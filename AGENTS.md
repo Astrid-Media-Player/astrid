@@ -199,9 +199,11 @@ and leave the changes uncommitted.
 
 Never commit or push to `main`. Work on a branch named `<type>/<short-topic>`
 from current `main`, with one concern per branch and no unrelated cleanup.
-Never create a pull request unless the developer explicitly asks for one. Use
-a Conventional Commit title in plain language; the squash merge uses it as the
-commit message.
+Never create a pull request unless the developer explicitly asks for one. Once
+work is committed and pushed, tell the developer the branch and commits are
+ready and ask whether they want a pull request opened; do not leave a pushed
+branch unmentioned. Use a Conventional Commit title in plain language; the
+squash merge uses it as the commit message.
 
 - Follow [Pull requests](CONTRIBUTING.md#pull-requests) and the
   [template](.github/pull_request_template.md), including the AI disclosure.

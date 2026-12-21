@@ -163,6 +163,9 @@ rebase on `origin/main` and push with `--force-with-lease`. When
 `Frontend/dist/` conflicts, resolve the source and rebuild rather than merging
 generated files.
 
+Once a branch is pushed, tell the developer it is ready and ask whether they
+want a pull request opened.
+
 Give the pull request a Conventional Commit title and fill in the
 [template](.github/pull_request_template.md). Say what is broken and what the
 change does in plain language, without restating the diff. Summarise the checks
