@@ -28,12 +28,15 @@ platform="$(uname -s)-$(uname -m)"
 case "$platform" in
     Darwin-arm64|Darwin-x86_64)
         asset=swiftformat
+        entry=swiftformat
         digest=0e72c4bbd35c795723fcb1d9baf672eecac1a9569fed1bd8afc2f79f0c0ce67b ;;
     Linux-x86_64)
         asset=swiftformat_linux
+        entry=swiftformat_linux
         digest=948ceac1e546861725c884027d67af936ceeea0e28ef52d269893e625559ce32 ;;
     Linux-aarch64|Linux-arm64)
         asset=swiftformat_linux_aarch64
+        entry=swiftformat_linux_aarch64
         digest=ea69b64331f3ea01a508198fee2eb62c1888ac2af1e20e07a3b85458428db996 ;;
     *) asset="" ;;
 esac

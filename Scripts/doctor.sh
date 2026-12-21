@@ -23,8 +23,8 @@ done
 if [[ $(uname -s) == Darwin ]]; then
     if xcode=$(xcodebuild -version); then
         echo "$xcode"
-        if [[ ! $xcode =~ ^Xcode[[:space:]]+([0-9]+) ]] || (( BASH_REMATCH[1] < 26 )); then
-            problem 'Select Xcode 26 or later'
+        if [[ ! $xcode =~ ^Xcode[[:space:]]+([0-9]+) ]] || (( BASH_REMATCH[1] < 27 )); then
+            problem 'Select Xcode 27 or later'
         fi
     else
         problem 'Check xcode-select -p and DEVELOPER_DIR'
