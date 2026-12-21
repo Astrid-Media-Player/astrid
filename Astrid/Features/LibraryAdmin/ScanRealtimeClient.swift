@@ -218,7 +218,7 @@ nonisolated enum ScanRealtimeEnd: Equatable, Sendable {
 }
 
 /// A live scan realtime session: a stream of updates plus a way to close it.
-final class ScanRealtimeSession: @unchecked Sendable {
+nonisolated final class ScanRealtimeSession: @unchecked Sendable {
     let updates: AsyncStream<ScanRealtimeUpdate>
     private let onClose: @Sendable () -> Void
 
