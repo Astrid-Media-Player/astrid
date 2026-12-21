@@ -63,6 +63,9 @@ nonisolated struct PlaybackRequest: Sendable {
     /// The profile's Next Up and buffering-quality settings, read once at
     /// start from the effective settings document.
     let prompts: PlaybackPromptSettings
+    /// The profile's configured video skip intervals, read once at start from
+    /// the effective settings document.
+    let skipIntervals: PlaybackSkipIntervals
     let timeFormat: PlayerTimeFormat
     let transport: PlaybackTransport
     let installationID: String
@@ -93,6 +96,43 @@ nonisolated struct PlaybackRequest: Sendable {
         EndOfMediaAction.decide(
             itemID: itemID, queue: queue, autoPlayNext: autoPlayNext,
             prompts: prompts, playingNextDismissed: playingNextDismissed, resolvedEpisode: resolvedEpisode)
+    }
+}
+
+/// The profile's video skip intervals, read from the effective settings
+/// document (`player.video_skip_back_seconds` and
+/// `player.video_skip_forward_seconds`).
+///
+/// The manifest defaults are 10 seconds back and 30 seconds forward. A value
+/// the server sends replaces the default; a non-positive or non-finite value
+/// falls back to the default rather than making a skip control inert.
+nonisolated struct PlaybackSkipIntervals: Equatable, Sendable {
+    static let defaultBackSeconds: Double = 10
+    static let defaultForwardSeconds: Double = 30
+
+    let backSeconds: Double
+    let forwardSeconds: Double
+
+    static let standard = PlaybackSkipIntervals(
+        backSeconds: defaultBackSeconds,
+        forwardSeconds: defaultForwardSeconds)
+
+    init(backSeconds: Double = defaultBackSeconds, forwardSeconds: Double = defaultForwardSeconds) {
+        self.backSeconds = Self.valid(backSeconds, fallback: Self.defaultBackSeconds)
+        self.forwardSeconds = Self.valid(forwardSeconds, fallback: Self.defaultForwardSeconds)
+    }
+
+    /// Resolves raw setting values, tolerating an older server that does not
+    /// publish the keys.
+    static func resolved(backSeconds: Double?, forwardSeconds: Double?) -> PlaybackSkipIntervals {
+        PlaybackSkipIntervals(
+            backSeconds: backSeconds ?? defaultBackSeconds,
+            forwardSeconds: forwardSeconds ?? defaultForwardSeconds)
+    }
+
+    private static func valid(_ value: Double, fallback: Double) -> Double {
+        guard value.isFinite, value > 0 else { return fallback }
+        return value
     }
 }
 

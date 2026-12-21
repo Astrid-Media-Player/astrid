@@ -67,7 +67,7 @@ final class PlaybackStage {
 
     /// The window the player is hosted in, watched for a move to another
     /// display so the plan's output can be renegotiated.
-    @ObservationIgnored private weak var hostWindow: NSWindow?
+    @ObservationIgnored weak var hostWindow: NSWindow?
     @ObservationIgnored private var screenObserver: NSObjectProtocol?
     /// Picture in Picture for the app's one player layer (AVFoundation path).
     @ObservationIgnored private lazy var pictureInPicture = PictureInPictureController(layer: playerLayer)
@@ -75,6 +75,17 @@ final class PlaybackStage {
     @ObservationIgnored private var aetherPictureInPicture: AetherPictureInPictureController?
 
     @ObservationIgnored var volumeStore = PlayerVolumeStore()
+    /// The Silo reader for the current season's episode ordering. Injectable
+    /// so the transition wiring can be tested without a server.
+    @ObservationIgnored var episodeNavigationReader: any PlayingNextReading = HomeClient()
+    /// Builds the next episode's playback request from Silo's data. Injectable
+    /// alongside `episodeNavigationReader` for tests.
+    @ObservationIgnored var playbackStartClient: any PlaybackStarting = HomeClient()
+    @ObservationIgnored var episodeNavigationTask: Task<Void, Never>?
+    @ObservationIgnored var episodeTransitionTask: Task<Void, Never>?
+    @ObservationIgnored var episodeTransitionGeneration: UInt64 = 0
+    /// The current season's playable episode IDs in Silo's order.
+    @ObservationIgnored var seasonEpisodeOrder: [String] = []
 
     var audibleVolume: Double {
         model?.audibleVolume ?? (volumeStore.isMuted ? 0 : volumeStore.volume)
@@ -154,6 +165,7 @@ final class PlaybackStage {
         self.session = session
         mode = .full
         hostWindow = window
+        beginEpisodeNavigation(for: playback, model: model)
         configurePictureInPicture(for: model, router: router)
         observeScreenChanges(for: window)
         let task = Task { await session.begin(request: playback.startRequest) }
@@ -187,9 +199,24 @@ final class PlaybackStage {
             backdropURL: playback.backdropURL,
             artworkServer: ArtworkServerContext(scope: playback.scope))
         model.timeFormat = playback.timeFormat
+        model.update(skipIntervals: playback.skipIntervals)
         model.onPlayNext = { [weak self] in
             guard let self, let current = self.currentRequest else { return }
             self.advanceToPlayingNext(current)
+        }
+        model.onPreviousEpisode = { [weak self, weak model] in
+            guard let self, let model, let current = self.currentRequest else {
+                model?.update(isChangingEpisode: false)
+                return
+            }
+            self.navigateToAdjacentEpisode(model.previousEpisode, from: current, model: model)
+        }
+        model.onNextEpisode = { [weak self, weak model] in
+            guard let self, let model, let current = self.currentRequest else {
+                model?.update(isChangingEpisode: false)
+                return
+            }
+            self.navigateToAdjacentEpisode(model.nextEpisode, from: current, model: model)
         }
         model.onStop = { [weak self] in
             self?.stop()
@@ -205,75 +232,21 @@ final class PlaybackStage {
         return model
     }
 
-    /// Builds the session for a playback against the engine router and carries
-    /// over the request's watch context (audio tracks, scope, subtitles and
-    /// the playing-next lookup).
-    private func makeSession(
-        for playback: PlaybackRequest,
-        model: PlayerModel,
-        router: PlaybackEngineRouter
-    ) -> PlayerSession {
-        let coordinator = PlaybackCoordinator(
-            transport: playback.transport, engine: router,
-            mediaBaseURL: playback.mediaBaseURL)
-        let session = PlayerSession(
-            model: model, engine: router, coordinator: coordinator,
-            nowPlaying: PlayerNowPlaying(),
-            installationID: playback.installationID,
-            transport: playback.transport,
-            capabilities: playback.startRequest.capabilities,
-            playbackContext: playback.startRequest.playbackContext,
-            clientFeatures: playback.startRequest.clientFeatures,
-            serverFeatures: playback.serverFeatures)
-        session.watchAudioTracks = playback.audioTracks
-        session.watchEffectiveAudioTrackIndex = playback.effectiveAudioTrackIndex
-        session.originalScope = playback.scope
-        session.originalWatch = playback.watch
-        session.playbackArtwork = playback.artwork
-        let preferredVersion = playback.watch.preferredVersion
-        session.originalFilePath = preferredVersion?.filePath ?? preferredVersion?.fileName
-        session.originalPreferredSubtitleLanguage = playback.preferredSubtitleLanguage
-        session.titleTracks = playback.titleTracks
-        session.initialSubtitlePreference = playback.initialSubtitlePreference
-        session.subtitleSyncSeconds = playback.subtitleSyncSeconds
-        if let playbackContainer {
-            let store = SubtitleDelayStore(
-                container: playbackContainer, server: playback.scope.baseURL.absoluteString,
-                profile: playback.scope.profileID, item: playback.itemID)
-            session.episodeAudioStore = EpisodeAudioStore(container: playbackContainer, scope: playback.scope, watch: playback.watch)
-            session.subtitleDelayStore = store
-            session.subtitleDelaySeconds = store.load()
-            model.update(subtitleDelaySeconds: session.subtitleDelaySeconds, supportsDelay: false)
-        }
-        session.playingNext = (loader: PlayingNextLoader(reader: HomeClient()), request: playback)
-        return session
-    }
-
     /// The viewer asked to play the announced "playing next" item now: a fresh
     /// start for that item, with the rest of the continuation queue after it.
     func advanceToPlayingNext(_ current: PlaybackRequest) {
-        guard let model, let next = model.playingNext?.id, next != current.itemID else { return }
+        guard let model, let next = model.playingNext?.id, next != current.itemID,
+              self.model === model, currentRequest?.itemID == current.itemID,
+              episodeTransitionTask == nil else {
+            if let model, self.model === model { model.restorePlayingNext() }
+            return
+        }
         let remaining = Array(current.queue.dropFirst())
         let queue = remaining.isEmpty ? [next] : remaining
-        Task { [weak self] in
-            guard let self else { return }
-            guard let scope = await self.profileScope?(), scope == current.scope else {
-                if self.model === model { model.restorePlayingNext() }
-                return
-            }
-            guard self.model === model else { return }
-            do {
-                let request = try await PlaybackStarter(client: HomeClient())
-                    .prepare(itemID: next, scope: scope,
-                             attemptID: UUID().uuidString,
-                             startPosition: 0, queue: queue, container: playbackContainer)
-                guard self.model === model else { return }
-                await self.start(request, relativeTo: self.hostWindow)
-            } catch {
-                guard self.model === model else { return }
-                model.restorePlayingNext()
-            }
-        }
+        beginEpisodeTransition(
+            to: next, from: current, model: model,
+            options: EpisodeTransitionOptions(
+                queue: queue, startPosition: 0, restoresPlayingNext: true))
     }
 
     /// Reads the profile scope for the playing-next continuation (the shell
@@ -371,6 +344,12 @@ final class PlaybackStage {
 
     /// Ends playback and clears the player.
     func stop() {
+        episodeNavigationTask?.cancel()
+        episodeNavigationTask = nil
+        episodeTransitionTask?.cancel()
+        episodeTransitionTask = nil
+        episodeTransitionGeneration &+= 1
+        seasonEpisodeOrder = []
         phoneRemote.stop()
         serverNotice = nil
         pausedTimeoutPrompt = nil
@@ -410,91 +389,5 @@ final class PlaybackStage {
             currentRequest = nil
             stateRevision &+= 1
         }
-    }
-}
-
-/// Hosts the app's single player layer inside SwiftUI.
-///
-/// The layer is owned by `PlaybackStage`, so the same picture follows the
-/// player between the full view and the mini bar instead of being recreated.
-struct PlayerLayerHost: NSViewRepresentable {
-    let layer: AVPlayerLayer
-
-    func makeNSView(context: Context) -> PlayerLayerHostView {
-        PlayerLayerHostView(layer: layer)
-    }
-
-    func updateNSView(_ view: PlayerLayerHostView, context: Context) {
-        view.attach(layer)
-    }
-}
-
-/// A view whose own layer is the player's, so the system resizes the video with
-/// the view and Picture in Picture has a layer to work with.
-final class PlayerLayerHostView: NSView {
-    private var hostedLayer: AVPlayerLayer?
-
-    init(layer: AVPlayerLayer) {
-        super.init(frame: .zero)
-        wantsLayer = true
-        self.layer?.backgroundColor = NSColor.black.cgColor
-        attach(layer)
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("PlayerLayerHostView is created in code")
-    }
-
-    /// Puts the layer under this view's own layer.
-    ///
-    /// One layer serves the whole app, and both the full player and the mini
-    /// bar can hold a host at once. Whichever is on screen claims it: the other
-    /// detaches when it goes away, so the picture is never left attached to a
-    /// view the person cannot see — which is how it appeared only in the
-    /// minimised view.
-    func attach(_ layer: AVPlayerLayer) {
-        guard hostedLayer !== layer else {
-            layer.frame = bounds
-            return
-        }
-        hostedLayer?.removeFromSuperlayer()
-        hostedLayer = layer
-        layer.frame = bounds
-        self.layer?.addSublayer(layer)
-        // A layer that is added while the player is paused keeps its last
-        // frame only if it is redrawn; without this the picture came back
-        // black until playback produced a new one.
-        layer.setNeedsDisplay()
-    }
-
-    /// Releases the layer so another host may take it.
-    ///
-    /// Only if this host still owns it. Moving between the full player and the
-    /// mini bar can create the arriving host before the leaving one is torn
-    /// down, so an unconditional removal here would strip a layer the arriving
-    /// host had just attached — leaving the picture attached to nothing, which
-    /// shows as a black window and video only in Picture in Picture.
-    func detach() {
-        guard let hostedLayer, hostedLayer.superlayer === self.layer else {
-            self.hostedLayer = nil
-            return
-        }
-        hostedLayer.removeFromSuperlayer()
-        self.hostedLayer = nil
-    }
-
-    override func layout() {
-        super.layout()
-        hostedLayer?.frame = bounds
-    }
-
-    /// A host that leaves the window gives the layer up, so the shape arriving
-    /// in its place can take it. Without this the picture stayed attached to
-    /// the view that had gone, which is why it appeared only in the minimised
-    /// player.
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        guard window == nil else { return }
-        detach()
     }
 }

@@ -145,7 +145,6 @@ private struct FullPlayerView: View {
                     .pointingHand(!model.isWaitingForPlayback && model.openMenu == nil && statsAnchor == nil)
                     .allowsHitTesting(false)
                 PlayerControls(model: model,
-                               airPlay: AirPlayControl(stage: stage, controls: controls),
                                onToggleFullScreen: toggleFullScreen,
                                onOpenItem: { id in
                                    stage.minimise()

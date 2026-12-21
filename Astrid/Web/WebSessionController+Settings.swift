@@ -67,6 +67,7 @@ extension WebSessionController {
                   let session = self.playback.session else { return }
             session.model.timeFormat = effective.playerTimeFormat
             session.applySubtitleSync(effective.subtitleSyncSeconds)
+            session.model.update(skipIntervals: effective.videoSkipIntervals)
             SubtitleAppearance.shared.apply(effective.subtitleAppearance)
         }
         return model
@@ -193,6 +194,9 @@ extension WebSessionController {
     ) async {
         if key == EffectiveSettings.subtitleSyncKey { adoptSubtitleSync(from: model) }
         if key == PlayerTimeFormat.key { adoptPlayerTimeFormat(from: model) }
+        if key == "player.video_skip_back_seconds" || key == "player.video_skip_forward_seconds" {
+            adoptSkipIntervals(from: model)
+        }
         if key == AppLanguageModel.key {
             adoptAppLanguage(from: model)
         }

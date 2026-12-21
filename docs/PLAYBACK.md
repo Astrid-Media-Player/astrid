@@ -1133,6 +1133,37 @@ wall clock uses Silo's profile `ui.time_format` (API-INTEGRATION.md §11k).
 The seek and volume tracks show a pointing hand when interactive. Play,
 pause and stop use filled Phosphor glyphs.
 
+### 17.7 Primary transport controls
+
+The full player's primary controls are one horizontally centred group, in the
+order **Previous episode · Skip Back · Play/Pause · Next episode · Stop**.
+The now-playing block stays at the left and retry, volume, subtitles and
+settings at the right; the row wraps to a second line when the window is too
+narrow, keeping the transport centred.
+
+- **Previous / Next** navigate between episodes of the current season only.
+  They read the authoritative ordering from `listSeasonEpisodes` (episode
+  number ascending, skipping rows without a readable file, matching folded
+  multi-episode rows by their episode range). Previous disables on the first
+  episode of the season, Next on the last, and both disable for standalone
+  media or when the current item has no series/season identity. Episode
+  transitions start a fresh playback attempt for the target episode through
+  `PlaybackStarter`, ending the current session through the normal final
+  progress sample and `DELETE`, updating player metadata, artwork and system
+  Now Playing, and allowing only one transition at a time.
+- **Skip Back** seeks backwards by the profile's effective
+  `player.video_skip_back_seconds` value from `getSettingsEffective` (default
+  10 seconds; `player.video_skip_forward_seconds`, default 30, drives the
+  forward arrow shortcut). The glyph, tooltip and accessibility label show the
+  configured interval, and seeks clamp at the start of the media. Settings
+  changes apply to an open player at once.
+- **Play/Pause** follows the viewer's intent (`wantsToPlay`) as before.
+- **Stop** ends the session through the normal stop lifecycle and returns to
+  browsing; playback is never left running in the background.
+
+The old Share/Cast route picker was removed from the player chrome; the shared
+AirPlay eligibility rule remains for native playback integration.
+
 Settings shows the current quality, audio track and speed in expandable
 rows, with one inline choice list open at a time.
 Subtitles keeps track details and disabled reasons in a scrollable list,
@@ -1428,20 +1459,13 @@ by default, deny a request, re-enable and approve, check pause and seek across
 a reanchor, then disconnect and change episodes. Confirm old controllers lose
 access and the Mac profile still owns resume progress.
 
-### AirPlay and Dock controls
+### Dock controls
 
-The full player attaches AVKit’s route picker to Aether’s current native
-AVPlayer or the active standalone AVFoundation player. Switching to software
-playback removes the picker. Astrid keeps the existing Silo plan, credentials
-and session lifecycle. The picker does not start a second stream or force
-a transcode. Receiver support for authenticated URLs, codecs and subtitles
-needs verification with the actual device.
-
-For manual testing, try an Apple TV and an audio-only receiver with a
-native original and server HLS. Check route selection, seeking, audio tracks,
-subtitle visibility, progress after returning to the Mac and disconnecting
-mid-playback. Check that switching to a software-only title removes the
-picker and restores local playback.
+The full player no longer draws an AVKit route picker in its chrome; system
+AirPlay remains native `AVPlayer`/Aether functionality for an eligible player,
+and Astrid keeps the existing Silo plan, credentials and session lifecycle.
+Receiver support for authenticated URLs, codecs and subtitles needs
+verification with the actual device.
 
 Settings → Player → Show progress in the Dock defaults to on and is
 saved on this Mac. Turning it off restores the normal icon immediately
