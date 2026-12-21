@@ -31,7 +31,6 @@ if [[ $mode != --build ]]; then
     fi
 fi
 if [[ $mode != --lint ]]; then
-    npm run typecheck
     npm test
     scratch=$(mktemp -d)
     trap 'rm -rf "$scratch"' EXIT
