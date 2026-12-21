@@ -29,10 +29,12 @@ nonisolated enum PlaybackLog {
     }
 
     static func watchStateFailed(itemID: String, scope: ProfileScope, error: Error) {
+        AstridDiagnosticIssueLog.shared.record(.playbackPreparationFailure)
         lifecycle.error("Watch state refused, profile token attached: \(scope.profileToken != nil, privacy: .public)")
     }
 
     static func prepareFailed(_ error: Error) {
+        AstridDiagnosticIssueLog.shared.record(.playbackPreparationFailure)
         lifecycle.error("Prepare failed")
     }
 
@@ -112,6 +114,7 @@ nonisolated enum PlaybackLog {
     }
 
     static func engineFault(_ fault: EngineFault, message: String?, beforeFirstFrame: Bool, action: PlaybackRecoveryAction) {
+        AstridDiagnosticIssueLog.shared.record(fault == .lostStream ? .playbackStreamLost : .playbackLoadFailure)
         engine.error("Engine fault, before first frame: \(beforeFirstFrame, privacy: .public)")
     }
 
@@ -154,26 +157,32 @@ nonisolated enum PlaybackLog {
     }
 
     static func subtitleBrowseActivationFailed(_ message: String) {
+        AstridDiagnosticIssueLog.shared.record(.playbackSubtitleFailure)
         lifecycle.error("Subtitle browse: activation failed")
     }
 
     static func subtitlePreferenceFailed() {
+        AstridDiagnosticIssueLog.shared.record(.playbackSubtitleFailure)
         api.error("Could not save the series subtitle preference")
     }
 
     static func subtitleFailed(_ error: Error) {
+        AstridDiagnosticIssueLog.shared.record(.playbackSubtitleFailure)
         engine.error("Subtitle artifact failed")
     }
 
     static func progressFailed(_ error: PlaybackTransportError) {
+        AstridDiagnosticIssueLog.shared.record(.playbackProgressFailure)
         api.error("Progress failed")
     }
 
     static func terminal(_ terminal: PlaybackTerminal) {
+        AstridDiagnosticIssueLog.shared.record(.playbackUnavailable)
         lifecycle.error("Playback refused, retryable: \(terminal.isRetryable, privacy: .public)")
     }
 
     static func mediaURLUnresolved(_ raw: String) {
+        AstridDiagnosticIssueLog.shared.record(.playbackLoadFailure)
         lifecycle.error("Media URL could not be resolved")
     }
 
@@ -253,6 +262,7 @@ nonisolated enum PlaybackLog {
     }
 
     static func engineLoadFailed(_ error: Error) {
+        AstridDiagnosticIssueLog.shared.record(.playbackLoadFailure)
         engine.error("Engine could not load the item")
     }
 
@@ -264,6 +274,7 @@ nonisolated enum PlaybackLog {
     }
 
     static func aetherUnavailable(_ error: Error) {
+        AstridDiagnosticIssueLog.shared.record(.playbackEngineUnavailable)
         engine.error("Aether playback engine unavailable")
     }
 
@@ -314,6 +325,7 @@ nonisolated enum PlaybackLog {
     }
 
     static func replanFailed(_ error: Error) {
+        AstridDiagnosticIssueLog.shared.record(.playbackReplanFailure)
         policy.error("Replan failed")
     }
 

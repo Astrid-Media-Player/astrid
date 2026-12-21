@@ -363,11 +363,13 @@ extension HomeClient: PreferencesReading {
     }
 
     func systemInfo(_ scope: ProfileScope) async throws -> SystemInfo {
-        try await get(
+        let info = try await get(
             SiloRequestURL.make(entryPoint: .systemInfo, baseURL: scope.baseURL),
             scope: scope,
             decoding: SystemInfo.self
         )
+        ServerDiagnosticStore.shared.record(apiMajor: info.apiMajor, serverVersion: info.serverVersion)
+        return info
     }
 
     func settingsContract(_ scope: ProfileScope) async throws -> SettingsManifest {

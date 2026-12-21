@@ -289,10 +289,25 @@ artwork delivery (`ArtworkImagePipeline`) — is recorded by `SiloDiagnostics`
 
 Records retain the method, application operation, generated correlation IDs,
 timestamp, duration, status, failure category, numeric error code and credential
-presence flags. The bounded buffer, console and **Help ▸ Copy Silo API Diagnostics**
-share this metadata. The report retains the `astrid.api-diagnostics.v1` shape.
+presence flags. The bounded buffer and console share this metadata; the
+structured `astrid.api-diagnostics.v1` report shape is retained internally.
 Addresses, paths, queries, headers, profile IDs, bodies and server-supplied error
 text are omitted. See [Authentication audit](AUTHENTICATION-AUDIT.md).
+
+**Help ▸ Copy Astrid Diagnostics** produces a fresh, compact text report
+(`Schema: 1`) generated in native Swift by `Astrid/Diagnostics/`. It covers the
+Astrid and macOS environment, CPU architecture, connection and authentication
+state, Silo API compatibility and sanitised server version, current playback
+engine/state/method/codecs/hardware-decoding status, native bridge, web view and
+persistence health, and recent deduplicated errors. Failed API operations reuse
+these records: only allowlisted operation names, HTTP statuses, transport
+categories and `URLError` codes are read. Other recent errors are recorded as
+typed, allowlisted categories. The report has no fields for credentials, URLs,
+hosts, account/profile/device/server/media identifiers, titles, filenames,
+paths, headers, bodies, raw messages or arbitrary configuration. Limits are
+8 error entries, 96-character field values, 60 lines and 4096 bytes. Collection
+is read-only: it makes no network request and does not change playback.
+
 Artwork records keep only the redacted original and resolved URLs, the acting
 server origin/prefix, artwork kind and media id, cache outcome, dispatch and
 completion flags, HTTP status, redirect targets, MIME type, byte count and a

@@ -90,6 +90,7 @@ final class ServerConnectionModel {
         errorMessage = nil
         showsAddressConflict = false
         attempts = candidates.map { ConnectionAttempt(address: $0, outcome: .notTried) }
+        ServerDiagnosticStore.shared.reset()
         let connector = connector
         isConnecting = true
         connectTask = Task {
@@ -170,6 +171,7 @@ final class ServerConnectionModel {
                     + "Remove the saved server first, then connect again."
             )
         } catch {
+            AstridDiagnosticIssueLog.shared.record(.persistenceSaveFailure)
             errorMessage = L10n.string("Astrid could not connect to this server.")
         }
     }

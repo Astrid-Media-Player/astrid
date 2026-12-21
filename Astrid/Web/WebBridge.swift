@@ -31,6 +31,7 @@ final class WebBridge: NSObject, WKScriptMessageHandler {
     /// Registers this bridge as the "astrid" message handler.
     func install(on webView: WKWebView) {
         self.webView = webView
+        session?.webRuntimeStatus.nativeBridge = .installed
         for name in [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification] {
             NotificationCenter.default.addObserver(
                 self, selector: #selector(fullScreenChanged(_:)), name: name, object: nil)
@@ -49,6 +50,7 @@ final class WebBridge: NSObject, WKScriptMessageHandler {
             forName: WebBridgeShim.messageHandlerName)
         NotificationCenter.default.removeObserver(self)
         self.webView = nil
+        session?.webRuntimeStatus.nativeBridge = .unavailable
     }
 
     /// Emits an event to the frontend. Called by the session controller when
@@ -94,6 +96,7 @@ final class WebBridge: NSObject, WKScriptMessageHandler {
             do {
                 _ = try WebBridgeRequest.validatedPayload(request, allowedFields: [])
                 hasHandshaken = true
+                session?.webRuntimeStatus.nativeBridge = .operational
                 respond(.success(id: request.id))
                 emit(event: WebBridgeEvents.snapshot, payload: try? WebJSON.encode(currentSnapshot()))
             } catch let error as WebBridgeError {

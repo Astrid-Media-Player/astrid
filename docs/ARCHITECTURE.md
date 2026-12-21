@@ -105,6 +105,10 @@ authentication, response decoding, error handling, cancellation and timeouts.
 Keep API-specific models separate from presentation models where that
 distinction is useful. Every Silo request is recorded by `SiloDiagnostics`
 (API-INTEGRATION.md §11c).
+**Help ▸ Copy Astrid Diagnostics** builds a fresh, read-only, allowlisted
+diagnostic snapshot in `Astrid/Diagnostics/`; it reuses `SiloDiagnostics` for
+failed API operations and never includes credentials, addresses, identifiers,
+paths, titles, headers, bodies or raw messages.
 Artwork and images use the shared `ArtworkImagePipeline`
 (API-INTEGRATION.md §11u): URL resolution against the acting server origin
 and reverse-proxy prefix, same-server-only credentials, redirect filtering,

@@ -212,6 +212,10 @@ final class WebSessionController {
     var lastSnapshot: WebAppStateSnapshot?
     var redirectObserver: NSObjectProtocol?
     var commandObserver: NSObjectProtocol?
+    /// Native bridge, web view and frontend state read by Astrid Diagnostics.
+    /// Updated by the hosting web view and bridge; never exposed to the
+    /// frontend.
+    @ObservationIgnored var webRuntimeStatus = WebRuntimeDiagnosticStatus()
 
     // MARK: - Playback
 
@@ -225,6 +229,7 @@ final class WebSessionController {
     ) {
         self.modelContext = modelContext
         self.openExternal = openExternal
+        AstridDiagnosticHub.shared.controller = self
         playback.playbackContainer = modelContext.container
         observeLanguageEnvironment()
         begin()
@@ -258,6 +263,7 @@ final class WebSessionController {
 
     func enterConnection() {
         stopWatchingAvailability()
+        ServerDiagnosticStore.shared.reset()
         connectionModel = ServerConnectionModel()
         signInModel = nil
         profileModel = nil
@@ -368,19 +374,6 @@ final class WebSessionController {
         }
         // Keep any launch interruption in place as the remembered Home opens.
         startWatchingAvailability()
-    }
-
-    func rememberProfile(_ profile: AccountProfile) {
-        savedServer?.rememberedProfileID = profile.id
-        let servers = (try? modelContext.fetch(FetchDescriptor<SavedServer>())) ?? []
-        let key = rememberedProfileServerKey
-        for record in servers where record.addressKey == key || record.baseURL == savedServer?.baseURL.absoluteString {
-            record.lastProfileID = profile.id
-        }
-        try? modelContext.save()
-        // The profile's public description is kept for an offline launch: its
-        // Home opens with the connection screen instead of an empty picker.
-        rememberedProfiles.save(profile, forServerKey: rememberedProfileServerKey)
     }
 
     /// Drop the remembered profile when its session ends, so another account

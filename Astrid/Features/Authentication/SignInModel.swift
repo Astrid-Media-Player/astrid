@@ -345,6 +345,7 @@ extension SignInModel {
         do {
             try persist(session)
         } catch {
+            AstridDiagnosticIssueLog.shared.record(.credentialStorageFailure)
             endAttempt(with: L10n.string("Couldn’t save the session. Check Keychain access and sign in again."))
             return
         }

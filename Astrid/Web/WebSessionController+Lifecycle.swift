@@ -35,12 +35,31 @@ extension WebSessionController {
         interruption.monitor?.stop()
         interruption.isWatchingAvailability = false
         playback.stop()
+        webRuntimeStatus = WebRuntimeDiagnosticStatus()
+        if AstridDiagnosticHub.shared.controller === self {
+            AstridDiagnosticHub.shared.controller = nil
+        }
     }
 
     /// The native player's header asked to open a title; forward it to the
     /// frontend so it navigates.
     func emitNavigation(_ itemID: String) {
         emitEvent(WebBridgeEvents.navigation, WebNavigation(itemID: itemID))
+    }
+
+    /// Remembers the acting profile for an offline launch and updates the
+    /// saved server's last profile.
+    func rememberProfile(_ profile: AccountProfile) {
+        savedServer?.rememberedProfileID = profile.id
+        let servers = (try? modelContext.fetch(FetchDescriptor<SavedServer>())) ?? []
+        let key = rememberedProfileServerKey
+        for record in servers where record.addressKey == key || record.baseURL == savedServer?.baseURL.absoluteString {
+            record.lastProfileID = profile.id
+        }
+        try? modelContext.save()
+        // The profile's public description is kept for an offline launch: its
+        // Home opens with the connection screen instead of an empty picker.
+        rememberedProfiles.save(profile, forServerKey: rememberedProfileServerKey)
     }
 
     // MARK: - Boot

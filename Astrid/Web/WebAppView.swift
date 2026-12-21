@@ -41,6 +41,13 @@ enum WebFrontendSource: Equatable {
     case bundled(indexURL: URL, readAccessDirectory: URL)
     case developmentServer(URL)
 
+    var diagnosticKind: AstridDiagnosticsFrontend {
+        switch self {
+        case .bundled: .bundled
+        case .developmentServer: .developmentServer
+        }
+    }
+
     /// The source for this build and environment. Release builds always
     /// resolve to the packaged bundle: the development-server branch does not
     /// exist there.
@@ -125,7 +132,10 @@ final class WebHostView: NSView {
 
         super.init(frame: .zero)
 
+        controller.webRuntimeStatus.frontend = source?.diagnosticKind
+        controller.webRuntimeStatus.webView = source == nil ? .failed : .loading
         navigationDelegate.host = self
+        navigationDelegate.controller = controller
         reloadHandler.host = self
         webView.configuration.userContentController.add(reloadHandler, name: "astridReload")
         bridge.session = controller
@@ -193,9 +203,11 @@ final class WebHostView: NSView {
     private func loadFrontend() {
         switch source {
         case .bundled(let indexURL, let readAccessDirectory):
+            controller?.webRuntimeStatus.webView = .loading
             webView.loadFileURL(indexURL, allowingReadAccessTo: readAccessDirectory)
         case .developmentServer(let baseURL):
             #if DEBUG
+            controller?.webRuntimeStatus.webView = .loading
             webView.load(URLRequest(url: baseURL))
             #else
             // Release builds never load the dev server (see `resolved`).
@@ -205,6 +217,8 @@ final class WebHostView: NSView {
         case nil:
             // The frontend is missing from the bundle. Report it rather than
             // leave a blank window: the bridge cannot answer without the shim.
+            controller?.webRuntimeStatus.webView = .failed
+            AstridDiagnosticIssueLog.shared.record(.webViewLoadFailure)
             webView.loadHTMLString(Self.missingFrontendHTML, baseURL: nil)
         }
     }
@@ -294,6 +308,7 @@ final class WebNavigationDelegate: NSObject, WKNavigationDelegate {
     /// hosts the Vite dev server; nil when it loads the bundled assets.
     var devServerOrigin: URLComponents?
     weak var host: WebHostView?
+    weak var controller: WebSessionController?
 
     init(openExternal: @escaping (URL) -> Void) {
         self.openExternal = openExternal
@@ -307,6 +322,8 @@ final class WebNavigationDelegate: NSObject, WKNavigationDelegate {
         // A cancelled navigation (e.g. teardown) is not a failure to show.
         let code = (error as NSError).code
         if (error as NSError).domain == NSURLErrorDomain, code == NSURLErrorCancelled { return }
+        controller?.webRuntimeStatus.webView = .failed
+        AstridDiagnosticIssueLog.shared.record(.webViewLoadFailure)
         #if DEBUG
         if let origin = devServerOrigin, let serverURL = origin.url {
             webView.loadHTMLString(
@@ -315,6 +332,22 @@ final class WebNavigationDelegate: NSObject, WKNavigationDelegate {
         }
         #endif
         webView.loadHTMLString(WebHostView.loadFailureHTML, baseURL: nil)
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        controller?.webRuntimeStatus.webView = .operational
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        let nsError = error as NSError
+        if nsError.domain == NSURLErrorDomain, nsError.code == NSURLErrorCancelled { return }
+        controller?.webRuntimeStatus.webView = .failed
+        AstridDiagnosticIssueLog.shared.record(.webViewLoadFailure)
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        controller?.webRuntimeStatus.webView = .failed
+        AstridDiagnosticIssueLog.shared.record(.webViewLoadFailure)
     }
 
     func webView(
