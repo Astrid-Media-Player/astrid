@@ -1,0 +1,298 @@
+//
+//  CatalogCard.swift
+//  Astrid
+//
+
+import Foundation
+
+/// One card on a Home row, as `CatalogItem` describes it.
+///
+/// Only what a card draws is kept. The contract sends far more (ratings, IDs for
+/// every metadata service, technical overlays); a card that stops at what it
+/// shows is what lets the gallery stay honest when the server adds fields.
+nonisolated struct CatalogCard: Identifiable, Equatable, Sendable {
+    /// Deterministic catalog identifier.
+    let id: String
+    /// `movie`, `series`, `season`, `episode`, `audiobook`, `ebook`, `podcast`,
+    /// `podcast_episode`, or a kind this build does not know yet.
+    let kind: String
+    let title: String
+    /// A series' title on an episode or season card, when it is not the title.
+    let seriesTitle: String?
+    /// The series this episode or season belongs to, for opening it.
+    let seriesID: String?
+    let year: Int?
+    let overview: String
+    let genres: [String]
+    /// Presigned and short-lived: the card must not cache it beyond the session.
+    let posterURL: URL?
+    /// Presigned backdrop, when the server sent one.
+    let backdropURL: URL?
+
+    /// Progress, when the server sent any: the Continue Watching row and a
+    /// catalog browse carry it.
+    let positionSeconds: Double?
+    let durationSeconds: Double?
+    /// When the profile last updated its progress (`progress_updated_at`), the
+    /// token a `continue_watching` dismissal carries so the dismissal holds
+    /// until the item is played again.
+    let progressUpdatedAt: String?
+    /// How the item continues: `in_progress` or `next_up`.
+    let itemSource: String?
+    let episodeNumber: Int?
+    let seasonNumber: Int?
+
+    /// The viewer's flags for the item.
+    var overlaySummary: [String: WebJSON]?
+    var userState: CardUserState?
+
+    /// `status`: the item's metadata match state as Silo reports it on every
+    /// `CatalogItem` card (`pending`, `matched`, `unmatched` or `ambiguous`).
+    /// `pending` is the per-item "metadata not yet processed" state: a newly
+    /// discovered item appears with it while the matcher/enrichment works on
+    /// it, and the status changes once that work reaches its outcome. Absent
+    /// only when a payload did not carry it.
+    var status: String?
+
+    /// Whether Silo reports the item's metadata as still being processed (its
+    /// match state is `pending`). This is per-item Silo data, never inferred
+    /// from the poster, a library scan or any other surrounding state.
+    var isMetadataPending: Bool {
+        status?.lowercased() == "pending"
+    }
+
+    /// Whether the card is an episode, whose own title is not what a row should
+    /// lead with.
+    var isEpisode: Bool { kind == "episode" }
+
+    /// The card's headline: the series for an episode, whose own title is the
+    /// episode name and belongs underneath; otherwise the title itself.
+    var headline: String {
+        if isEpisode, let seriesTitle, !seriesTitle.isEmpty { return seriesTitle }
+        return title
+    }
+
+    /// Episodes show their number and title. For a series the year is the
+    /// fallback until the poster has a positive season count.
+    var subtitle: String? {
+        if isSeries { return year.map(String.init) }
+        if isEpisode {
+            var parts: [String] = []
+            if let seasonNumber, let episodeNumber { parts.append(numbering(season: seasonNumber, episode: episodeNumber)) }
+            if !title.isEmpty { parts.append(title) }
+            return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        }
+        if let seriesTitle, !seriesTitle.isEmpty { return seriesTitle }
+        if let seasonNumber, let episodeNumber { return numbering(season: seasonNumber, episode: episodeNumber) }
+        if let year { return String(year) }
+        return nil
+    }
+
+    private func numbering(season: Int, episode: Int) -> String { "S\(season) E\(episode)" }
+
+    /// Whether the headline names something other than the card's own page, so
+    /// it is a separate destination. On an episode card the headline is the
+    /// show, and the episode has its own line; on every other card the headline
+    /// is the title and leads to it.
+    ///
+    /// Not limited to episodes: a title is a title, and whether it opens
+    /// something is the card's business, not the row's.
+    var headlineActionable: Bool { true }
+
+    /// Whether the line under the headline names the card's own title, so it is
+    /// a separate destination: true only for an episode, whose subtitle is that
+    /// episode, where the headline is the show.
+    var subtitleIsOwnTitle: Bool { isEpisode }
+
+    /// Fraction watched, strictly between 0 and 1, when the server sent a
+    /// position and a length for an item that is still being watched.
+    ///
+    /// One rule for every progress bar in Astrid, matching the episode page's
+    /// row and Silo's own contract: a watched item never shows a bar (the
+    /// contract omits `position_seconds` while `user_state.played` is true, and
+    /// a stale position on a watched card is not progress), a fully-watched
+    /// position (fraction 1) is not partial progress, and a `next_up` card is
+    /// the next episode waiting — not a resume point — so it shows none. The
+    /// same rule lives in the episode list (`EpisodeProgress.fraction`) and
+    /// the episode poster (`detailProgress` in the frontend).
+    var progress: Double? {
+        guard !isWatched, itemSource != "next_up" else { return nil }
+        guard let positionSeconds, let durationSeconds, positionSeconds > 0, durationSeconds > 0 else { return nil }
+        let fraction = positionSeconds / durationSeconds
+        guard fraction < 1 else { return nil }
+        return fraction
+    }
+
+    /// Whether the card names something the playback contract will play.
+    ///
+    /// A movie or an episode has a file; a series, season, collection or book
+    /// does not, and `getWatchState` refuses a series outright. A card that
+    /// offers Play for one of those would produce a `422`, so the rule lives
+    /// here rather than in each row that draws a card.
+    var isDirectlyPlayable: Bool {
+        switch kind {
+        case "movie", "episode", "audiobook", "ebook": true
+        default: false
+        }
+    }
+
+    /// Whether the card is a television series: it has no file of its own, but
+    /// it does have a play rule — its episodes are resolved through
+    /// `PlaybackResolver`, exactly as on its title page.
+    var isSeries: Bool { kind == "series" }
+
+    /// Whether the card offers a Play control of any kind: a directly playable
+    /// item plays itself, a series plays its resolved episode. Everything else
+    /// (a season, a collection, an unknown kind) offers no Play at all.
+    var isPlayable: Bool { isDirectlyPlayable || isSeries }
+
+    var isWatched: Bool { userState?.played == true }
+    var isInWatchlist: Bool { userState?.inWatchlist == true }
+
+    /// Whether the card is a television show rather than a film: a series
+    /// (with or without counts), or a card that belongs to one, such as a
+    /// season or an episode. History names the kind under a show's poster so a
+    /// show is never mistaken for a film.
+    var isTelevision: Bool {
+        kind == "series" || kind == "season" || kind == "episode"
+            || (seriesTitle.map { !$0.isEmpty } ?? false)
+            || (seriesID.map { !$0.isEmpty } ?? false)
+    }
+
+    /// A copy with the favourite flag replaced (for an in-place update).
+    func settingFavorite(_ favorite: Bool) -> CatalogCard {
+        replacingUserState(isFavorite: favorite, inWatchlist: userState?.inWatchlist ?? false)
+    }
+
+    /// A copy with the watchlist flag replaced (for an in-place update).
+    func settingInWatchlist(_ inWatchlist: Bool) -> CatalogCard {
+        replacingUserState(isFavorite: userState?.isFavorite ?? false, inWatchlist: inWatchlist)
+    }
+
+    private func replacingUserState(isFavorite: Bool, inWatchlist: Bool) -> CatalogCard {
+        let state = CardUserState(
+            watchedCount: userState?.watchedCount, unplayedCount: userState?.unplayedCount,
+            played: userState?.played ?? false,
+            isFavorite: isFavorite,
+            inWatchlist: inWatchlist
+        )
+        var copy = self
+        copy.userState = state
+        return copy
+    }
+}
+
+/// The parts of `CatalogItemUserState` a card shows.
+nonisolated struct CardUserState: Equatable, Sendable {
+    var watchedCount: Int?
+    var unplayedCount: Int?
+    let played: Bool
+    let isFavorite: Bool
+    let inWatchlist: Bool
+}
+
+extension CatalogCard: Decodable {
+    private enum CodingKeys: String, CodingKey {
+        case overlaySummary = "overlay_summary"
+        case ratingIMDB = "rating_imdb"
+        case ratingTMDB = "rating_tmdb"
+        case ratingCritic = "rating_rt_critic"
+        case ratingAudience = "rating_rt_audience"
+        case contentRating = "content_rating"
+        case id = "content_id"
+        case kind = "type"
+        case title
+        case seriesTitle = "series_title"
+        case seriesID = "series_id"
+        case year
+        case overview
+        case genres
+        case posterURL = "poster_url"
+        case backdropURL = "backdrop_url"
+        case positionSeconds = "position_seconds"
+        case durationSeconds = "duration_seconds"
+        case progressUpdatedAt = "progress_updated_at"
+        case itemSource = "item_source"
+        case episodeNumber = "episode_number"
+        case seasonNumber = "season_number"
+        case userState = "user_state"
+        case status
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        kind = try container.decodeIfPresent(String.self, forKey: .kind) ?? ""
+        title = try container.decodeIfPresent(String.self, forKey: .title) ?? ""
+        seriesTitle = try container.decodeIfPresent(String.self, forKey: .seriesTitle)
+        seriesID = try container.decodeIfPresent(String.self, forKey: .seriesID)
+        year = try container.decodeIfPresent(Int.self, forKey: .year)
+        overview = try container.decodeIfPresent(String.self, forKey: .overview) ?? ""
+        genres = try container.decodeIfPresent([String].self, forKey: .genres) ?? []
+        // Artwork is presigned and short-lived. A value that is not a URL is no
+        // artwork, never a failed row.
+        posterURL = (try container.decodeIfPresent(String.self, forKey: .posterURL)).flatMap(URL.init(string:))
+        backdropURL = (try container.decodeIfPresent(String.self, forKey: .backdropURL)).flatMap(URL.init(string:))
+        positionSeconds = try container.decodeIfPresent(Double.self, forKey: .positionSeconds)
+        durationSeconds = try container.decodeIfPresent(Double.self, forKey: .durationSeconds)
+        progressUpdatedAt = try container.decodeIfPresent(String.self, forKey: .progressUpdatedAt)
+        itemSource = try container.decodeIfPresent(String.self, forKey: .itemSource)
+        episodeNumber = try container.decodeIfPresent(Int.self, forKey: .episodeNumber)
+        seasonNumber = try container.decodeIfPresent(Int.self, forKey: .seasonNumber)
+        userState = try container.decodeIfPresent(CardUserState.self, forKey: .userState)
+        var badges = (try? container.decode([String: WebJSON].self, forKey: .overlaySummary)) ?? [:]
+        for field in [CodingKeys.ratingIMDB, .ratingTMDB, .ratingCritic, .ratingAudience, .contentRating] {
+            if let value = try? container.decodeIfPresent(WebJSON.self, forKey: field) { badges[field.rawValue] = value }
+        }
+        overlaySummary = badges.isEmpty ? nil : badges
+        status = try container.decodeIfPresent(String.self, forKey: .status)
+    }
+}
+
+extension CardUserState: Decodable {
+    private enum CodingKeys: String, CodingKey {
+        case watchedCount = "watched_count"
+        case unplayedCount = "unplayed_count"
+        case played
+        case isFavorite = "is_favorite"
+        case inWatchlist = "in_watchlist"
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        watchedCount = try? container.decode(Int.self, forKey: .watchedCount)
+        unplayedCount = try? container.decode(Int.self, forKey: .unplayedCount)
+        played = try container.decodeIfPresent(Bool.self, forKey: .played) ?? false
+        isFavorite = try container.decodeIfPresent(Bool.self, forKey: .isFavorite) ?? false
+        inWatchlist = try container.decodeIfPresent(Bool.self, forKey: .inWatchlist) ?? false
+    }
+}
+
+/// A card of a row of collections (`section_type: collection_posters`).
+nonisolated struct CollectionCard: Identifiable, Equatable, Sendable {
+    let id: String
+    /// `library` for a server collection, `user` for a personal one.
+    let source: String
+    let title: String
+    let posterURL: URL?
+    let itemCount: Int
+}
+
+extension CollectionCard: Decodable {
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case source
+        case title
+        case posterURL = "poster_url"
+        case itemCount = "item_count"
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        source = try container.decodeIfPresent(String.self, forKey: .source) ?? ""
+        title = try container.decodeIfPresent(String.self, forKey: .title) ?? ""
+        posterURL = (try container.decodeIfPresent(String.self, forKey: .posterURL)).flatMap(URL.init(string:))
+        itemCount = try container.decodeIfPresent(Int.self, forKey: .itemCount) ?? 0
+    }
+}

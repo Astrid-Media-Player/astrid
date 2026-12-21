@@ -1,0 +1,2023 @@
+import { ProfileImage } from "../../components/media/ProfileImage";
+import { Tooltip } from "../../components/common/Tooltip";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { AppearanceContext, useProfileAppearance } from "../../appearance";
+import type { HomeCommand } from "../../app/AppShell";
+import { Commands, Events } from "../../bridge/types";
+import type {
+  AppStateSnapshot,
+  CardToggleResult,
+  CatalogCardPayload,
+  HomeState,
+  LibraryFilterPayload,
+  LibraryPayload,
+  LibrarySortPayload,
+  MetadataCapabilities,
+  NavigationPayload,
+  SearchScope,
+} from "../../bridge/types";
+import { useServerManager } from "../../app/ServerManagerContext";
+import { useBridge } from "../../app/BridgeContext";
+import { isActingAdmin } from "../../utils/actingAdmin";
+import { analyzeBackdropImage } from "../../utils/backdropContrast";
+import { installScrollbarAutoHide } from "../../utils/scrollbarAutoHide";
+import { useScrollRestoration } from "../../hooks/useScrollRestoration";
+import { useBridgeEvent } from "../../hooks/useBridgeEvent";
+import { useCommandState } from "../../hooks/useCommandState";
+import { useTitleChangeRefresh } from "../../hooks/useTitleChangeRefresh";
+import { useCatalogItemEvents } from "../../hooks/useCatalogItemEvents";
+import { usePlaybackSurfaceRefresh } from "../../hooks/usePlaybackSurfaceRefresh";
+import { resetItemProcessing } from "../../components/media/ItemProcessing";
+import {
+  resetArtworkUpdates,
+  useArtworkChangedEvents,
+} from "../../components/media/ArtworkUpdates";
+import { AstridLogo } from "../../components/layout/AstridLogo";
+import {
+  Sidebar,
+  type SidebarDestination,
+  type SidebarGroup,
+} from "../../components/layout/Sidebar";
+import { useLibraryAdmin } from "../libraryAdmin/useLibraryAdmin";
+import { Toolbar } from "../../components/layout/Toolbar";
+import { Icon } from "../../components/common/Icon";
+import { Toast, ToastRegion } from "../../components/common/Toast";
+import { isInContinueWatching } from "./continueWatching";
+import { HomeScreen, type HomeScreenState } from "./HomeScreen";
+import { LibraryScreen, type LibraryTab } from "./LibraryScreen";
+import { resolveLibraryEntryTab } from "../library/defaultLibraryTab";
+import { genreFilter, normalizeLibraryFilters, normalizeLibrarySort } from "../library/filters";
+import { BrowseScreen } from "./BrowseScreen";
+import { SectionBrowserScreen } from "./SectionBrowserScreen";
+import { ConfirmDialog } from "../../components/common/ConfirmDialog";
+import { TitleDetailScreen } from "../detail/TitleDetailScreen";
+import { ShellBackdrop } from "../detail/ShellBackdrop";
+import { PersonScreen } from "../detail/PersonScreen";
+import { CalendarScreen } from "./CalendarScreen";
+import { SearchField } from "../search/SearchField";
+import { SearchScreen } from "../search/SearchScreen";
+import { DownloadsScreen } from "../downloads/DownloadsScreen";
+import {
+  CollectionsScreen,
+  CollectionDetailScreen,
+  CollectionViewScreen,
+  type CollectionOpenTarget,
+} from "../collections";
+import { SidebarEditor } from "./SidebarEditor";
+import { Button } from "../../components/common/Button";
+import { SettingsOverlay } from "../settings/SettingsOverlay";
+import { ServerActivityButton } from "../admin/ServerActivityButton";
+import { MetadataEditDialog } from "../metadata/MetadataEditDialog";
+import { MatchItemDialog } from "../metadata/MatchItemDialog";
+import { useItemMetadataRefresh, resetItemRefreshStates } from "../metadata/useItemMetadataRefresh";
+import {
+  sidebarLayoutKey,
+  arrangeSidebar,
+  isSidebarItemListKnown,
+  setSidebarHidden,
+  toggleSidebarPin,
+  useSidebarLayout,
+  type SidebarLayoutScope,
+} from "../../utils/sidebarLayout";
+import { CardFlagsContext, type CardFlagOverrides } from "../../components/media/CardFlags";
+import { SeriesCountsProvider } from "../../components/media/SeriesCounts";
+import { t } from "../../i18n";
+
+type SidebarId =
+  | "home"
+  | "forYou"
+  | "collections"
+  | "watchlist"
+  | "favorites"
+  | "calendar"
+  | "history"
+  | "downloads"
+  | `library:${string}`;
+
+export type Route =
+  | {
+      kind: "section";
+      sidebar: SidebarId;
+      tab?: LibraryTab;
+      /** Active title-grid filters (library sections). */
+      filters?: LibraryFilterPayload[];
+      /** Active title-grid order (library sections). */
+      sort?: LibrarySortPayload;
+      month?: string;
+      libraryID?: string;
+    }
+  | {
+      kind: "title";
+      itemID: string;
+      sidebarTitle?: SidebarTitle;
+      inheritedSidebar?: SidebarId;
+      from?: Route;
+    }
+  | { kind: "person"; personID: string; name: string; inheritedSidebar?: SidebarId; from?: Route }
+  | { kind: "search"; query: string; scope?: SearchScope; genre?: string; from?: Route }
+  | {
+      kind: "browse";
+      sectionID: string;
+      scope: "home" | "library";
+      libraryID?: string;
+      title: string;
+    }
+  | {
+      kind: "collection";
+      collectionID: string;
+      source: "user" | "library";
+      title: string;
+      edit?: boolean;
+      from?: Route;
+    };
+
+/** The pages kept apart below the libraries in the sidebar. */
+function secondaryDestinations(): SidebarDestination[] {
+  return [
+    { id: "forYou", title: t("For You"), icon: "forYou" },
+    { id: "collections", title: t("Collections"), icon: "collection" },
+    { id: "watchlist", title: t("Watchlist"), icon: "watchlist" },
+    { id: "favorites", title: t("Favourites"), icon: "heart" },
+    { id: "calendar", title: t("Calendar"), icon: "calendar" },
+    { id: "history", title: t("History"), icon: "history" },
+    // Always offered: the page itself reports whether Silo enables downloads
+    // for this profile, so the destination never disappears when they are off.
+    { id: "downloads", title: t("Downloads"), icon: "download" },
+  ];
+}
+
+/** The single media family a row's cards name: all films, or only series
+ * (and their seasons/episodes). Undefined for an empty or mixed row. */
+export function familyFromCards(
+  cards: Pick<CatalogCardPayload, "kind">[],
+): "movies" | "tvShows" | undefined {
+  if (cards.length === 0) return undefined;
+  if (cards.every((card) => card.kind === "movie")) return "movies";
+  if (
+    cards.every(
+      (card) => card.kind === "series" || card.kind === "episode" || card.kind === "season",
+    )
+  ) {
+    return "tvShows";
+  }
+  return undefined;
+}
+
+/** The sidebar destination a "See all" list belongs to: the row's resolved
+ * `relatedDestination` (a library id, or `forYou` for a Home "Recommended for
+ * You" row), else the library of the media family the row names, else the
+ * library it was opened from. Undefined for a mixed Home row that names no
+ * library (the sidebar then highlights Home). */
+export function relatedLibraryID(
+  location: { sectionID: string; scope: "home" | "library"; libraryID?: string },
+  home: Pick<HomeState, "rows" | "libraries"> | undefined,
+): string | undefined {
+  if (location.scope === "library" && location.libraryID) return location.libraryID;
+  const rows = home?.rows ?? [];
+  const row = rows.find((candidate) => candidate.id === location.sectionID);
+  if (!row) return undefined;
+  if (row.relatedDestination) return row.relatedDestination;
+  if (row.libraryID) return row.libraryID;
+  if (
+    row.sectionType === "recommended_for_you" ||
+    row.titleKey === "home.section.recommendedForYou"
+  )
+    return "forYou";
+  const family = row.mediaFamily ?? familyFromCards(row.items);
+  if (!family) return undefined;
+  const kind = family === "movies" ? "movies" : family === "tvShows" ? "tvShows" : "other";
+  return home?.libraries.find((library) => library.kind === kind)?.id;
+}
+
+/** The media family a title detail kind belongs to for library navigation. */
+function titleLibraryKind(kind: string | undefined): LibraryPayload["kind"] | undefined {
+  if (kind === "movie") return "movies";
+  if (kind === "series" || kind === "season" || kind === "episode") return "tvShows";
+  return undefined;
+}
+
+/** Libraries named by the pages a title was opened from, nearest first. */
+function originLibraryIDs(route: Route | undefined, depth = 0): string[] {
+  if (!route || depth > 50) return [];
+  if (route.kind === "section") {
+    if (!route.sidebar.startsWith("library:")) return [];
+    const id = route.sidebar.slice("library:".length);
+    return id ? [id] : [];
+  }
+  if (route.kind === "browse") {
+    return route.scope === "library" && route.libraryID ? [route.libraryID] : [];
+  }
+  if (route.kind === "title" || route.kind === "person") {
+    const inherited = route.inheritedSidebar?.startsWith("library:")
+      ? route.inheritedSidebar.slice("library:".length)
+      : undefined;
+    return [...(inherited ? [inherited] : []), ...originLibraryIDs(route.from, depth + 1)];
+  }
+  if (route.kind === "search" || route.kind === "collection") {
+    return originLibraryIDs(route.from, depth + 1);
+  }
+  return [];
+}
+
+/**
+ * The library a genre click on a title opens: the title's originating library
+ * when it holds the title's media type, else the first library of that type.
+ * Returns undefined when the title has no media family or the profile has no
+ * matching library.
+ */
+export function libraryIDForTitleGenre(
+  route: Route,
+  home: Pick<HomeState, "libraries"> | undefined,
+  titleKind: string | undefined,
+): string | undefined {
+  const wanted = titleLibraryKind(titleKind);
+  if (!wanted) return undefined;
+  const libraries = home?.libraries ?? [];
+  for (const id of originLibraryIDs(route)) {
+    const library = libraries.find((candidate) => candidate.id === id);
+    if (library?.kind === wanted) return library.id;
+  }
+  return libraries.find((library) => library.kind === wanted)?.id;
+}
+
+/** The minimal route shape the sidebar highlight rule reads. */
+export type SidebarRouteLike =
+  | { kind: "section"; sidebar: SidebarId }
+  | {
+      kind: "browse";
+      sectionID: string;
+      scope: "home" | "library";
+      libraryID?: string;
+      title: string;
+    }
+  | {
+      kind: "title";
+      itemID: string;
+      sidebarTitle?: SidebarTitle;
+      inheritedSidebar?: SidebarId;
+      from?: SidebarRouteLike;
+    }
+  | {
+      kind: "person";
+      personID: string;
+      name: string;
+      inheritedSidebar?: SidebarId;
+      from?: SidebarRouteLike;
+    }
+  | { kind: "search"; query: string; from?: SidebarRouteLike }
+  | {
+      kind: "collection";
+      collectionID: string;
+      source: "user" | "library";
+      title: string;
+      from?: SidebarRouteLike;
+    };
+
+type SidebarTitle = Pick<CatalogCardPayload, "id" | "kind">;
+
+/** Keep the section for Escape from search, and the nearest library for
+ * cast and related titles. Back already owns the full trail. */
+export function detailOrigin(
+  route: Route,
+  home: Pick<HomeState, "rows" | "libraries"> | undefined,
+) {
+  if (route.kind !== "title" && route.kind !== "person") return { from: route };
+  return { from: route.from, inheritedSidebar: sidebarSelectionFor(route, home) ?? undefined };
+}
+
+/** Highlight the displayed title's library independently of Back history. */
+export function sidebarSelectionFor(
+  candidate: SidebarRouteLike | undefined,
+  home: Pick<HomeState, "rows" | "libraries"> | undefined,
+  title?: SidebarTitle,
+): SidebarId | null {
+  if (!candidate) return null;
+  if (candidate.kind === "section") return candidate.sidebar;
+  if (candidate.kind === "collection") return "collections";
+  if (candidate.kind === "browse") {
+    // "See all" keeps the row's destination highlighted: its library, the
+    // For You nav item for "Recommended for You", or Home.
+    const destination = relatedLibraryID(candidate, home);
+    if (!destination) return "home";
+    return destination === "forYou" ||
+      destination === "watchlist" ||
+      destination === "favorites" ||
+      destination === "calendar" ||
+      destination === "history" ||
+      destination === "downloads"
+      ? destination
+      : `library:${destination}`;
+  }
+  if (candidate.kind === "title") {
+    const origin = candidate.inheritedSidebar ?? sidebarSelectionFor(candidate.from, home);
+    title ??= candidate.sidebarTitle;
+    // Detail data can briefly belong to the previous route while loading.
+    if (title?.id !== candidate.itemID) return origin;
+    const family = familyFromCards([title]);
+    if (!family) return origin;
+    const matching = home?.libraries.filter((library) => library.kind === family) ?? [];
+    if (matching.some((library) => origin === `library:${library.id}`)) return origin;
+    return matching[0] ? `library:${matching[0].id}` : origin;
+  }
+  if (candidate.kind === "person")
+    return candidate.inheritedSidebar ?? sidebarSelectionFor(candidate.from, home);
+  return null;
+}
+
+/**
+ * The value a card menu's Add to / Remove from Favourites or Watchlist press
+ * asks for: the opposite of the flag the card currently shows. An in-place
+ * override (a confirmed earlier press) wins over the card's own `userState`.
+ */
+export function nextCardFlag(
+  kind: "favorite" | "watchlist",
+  card: CatalogCardPayload,
+  overrides: CardFlagOverrides,
+): boolean {
+  const current =
+    kind === "favorite"
+      ? (overrides[card.id]?.isFavorite ?? card.userState?.isFavorite === true)
+      : (overrides[card.id]?.inWatchlist ?? card.userState?.inWatchlist === true);
+  return !current;
+}
+
+/**
+ * The name toasts use for the item a card action changed. An episode card
+ * shows its show's name as the headline (and its episode line as the
+ * subtitle); the action changed the episode, so the toast names the episode
+ * rather than the show.
+ */
+export function cardActionName(card: CatalogCardPayload): string {
+  if (card.kind === "episode") {
+    if (card.subtitle) return card.subtitle;
+    if (card.title) return card.title;
+  }
+  return card.headline;
+}
+
+export function HomeShell({
+  snapshot,
+  menuCommand,
+}: {
+  snapshot: AppStateSnapshot;
+  /** A native menu command aimed at the home screen (Settings / Switch Profile). */
+  menuCommand?: HomeCommand;
+}) {
+  const bridge = useBridge();
+  const manageServers = useServerManager();
+  const [route, setRoute] = useState<Route>({ kind: "section", sidebar: "home" });
+  // The current route, readable from long-lived callbacks (bridge events,
+  // menu commands) without re-subscribing whenever the route changes.
+  const routeRef = useRef(route);
+  routeRef.current = route;
+  // Pages visited before the current one, newest last: the back button walks
+  // this stack (title → person → title → home, search, etc.).
+  const [history, setHistory] = useState<Route[]>([]);
+  // The scrolling page element and the per-page scroll memory: returning to a
+  // page (Back, a title's neighbour, after playback) restores where it was.
+  const pageRef = useRef<HTMLElement>(null);
+  const visibleRouteKey = routeKey(route);
+  useScrollRestoration(pageRef, visibleRouteKey);
+  // Navigates to a page. Moving between top-level sidebar sections resets the
+  // history (they are peers, not a trail); drilling into a title, person,
+  // section browser or search pushes the page being left so Back can return.
+  const navigate = useCallback((next: Route) => {
+    setRoute((current) => {
+      const change = routeChange(current, next);
+      if (change === "none") return current;
+      if (next.kind === "section") {
+        // Top-level destinations are peers: moving to one starts a fresh trail.
+        setHistory([]);
+      } else if (change === "push") {
+        setHistory((stack) => [...stack, current].slice(-50));
+      }
+      return next;
+    });
+  }, []);
+  const goBack = useCallback(() => {
+    setHistory((stack) => {
+      const previous = stack[stack.length - 1];
+      if (!previous) return stack;
+      setRoute(previous);
+      return stack.slice(0, -1);
+    });
+  }, []);
+  // Back appears only when drilled into something (a title, person, section
+  // browser or search), not for top-level sidebar pages.
+  const isNestedRoute = route.kind !== "section";
+  const canGoBack = isNestedRoute && history.length > 0;
+  const [menuOpen, setMenuOpen] = useState(false);
+  const accountTriggerRef = useRef<HTMLDivElement>(null);
+  const [accountMenuAnchor, setAccountMenuAnchor] = useState<{
+    bottom: number;
+    right: number;
+  } | null>(null);
+  const accountMenuRef = useRef<HTMLDivElement>(null);
+
+  // Give every scrolling surface the native macOS scrollbar behaviour: it
+  // appears while scrolling and fades out once the gesture settles.
+  useEffect(() => installScrollbarAutoHide(), []);
+
+  // A title changed on the server (a match applied, metadata saved): re-read
+  // the Home page so its cards show the new facts, and let the screen under
+  // the dialog re-read itself through the same notice. The quiet `refresh`
+  // keeps the current cards on screen while the fresh layout lands (no
+  // skeleton flash while a dialog is open over the page).
+  useTitleChangeRefresh(() => home.refresh());
+  useBridgeEvent(Events.homePreferencesChanged, () => void home.refresh());
+  // Playback stops (this session's stop settled, or another client's stop via
+  // Silo's realtime `user_state` channel): re-read Home quietly so Continue
+  // Watching and Next Up show the latest progress without remounting the page
+  // or losing its scroll position.
+  usePlaybackSurfaceRefresh(() => home.refresh());
+  // Per-item `catalog.item.changed` events from Silo's realtime catalog
+  // channel: clear an item's loading treatment on `metadata_updated`, and
+  // quietly re-read the catalog listings (coalesced) so newly discovered items
+  // appear and finished ones carry their fresh per-item status.
+  useCatalogItemEvents(() => home.refresh());
+  // One item's artwork changed through the metadata editor's Images tab: the
+  // item's fresh poster/backdrop/still URL(s) apply to every mounted
+  // representation of that item in place, without re-reading any listing.
+  useArtworkChangedEvents();
+  // Leaving this profile's shell forgets the per-item completion records.
+  useEffect(
+    () => () => {
+      resetItemProcessing();
+      resetArtworkUpdates();
+    },
+    [],
+  );
+
+  // Position the account menu under its trigger each time it opens (the menu
+  // itself is portaled to the body so no ancestor's overflow can clip it).
+  useEffect(() => {
+    if (!menuOpen) return;
+    const trigger = accountTriggerRef.current;
+    if (!trigger) return;
+    const rect = trigger.getBoundingClientRect();
+    setAccountMenuAnchor({ bottom: rect.bottom, right: window.innerWidth - rect.right });
+  }, [menuOpen]);
+  const [searchText, setSearchText] = useState("");
+  const [scopeOverride, setSearchScope] = useState<SearchScope | undefined>(undefined);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const profileID = snapshot.profile?.id;
+  const account = snapshot.account;
+  const profile = snapshot.profile;
+  // Admin options follow Silo's acting-admin policy: the admin role on the
+  // household's primary profile only. Any other profile on an admin's account
+  // is a regular viewer, and offering admin controls there would leak that
+  // admin-only activity exists.
+  const actingAdmin = isActingAdmin(account, profile);
+  // The home payload belongs to one profile. Keying the request by profile
+  // re-reads it if this shell is ever reused across a profile change instead
+  // of showing the previous profile's page or a stale empty state.
+  const appearance = useProfileAppearance(profileID);
+  const defaultScope = appearance["search.media_scope"] ?? "video";
+  const searchScope = scopeOverride ?? defaultScope;
+  useEffect(() => setSearchScope(undefined), [defaultScope]);
+  const home = useCommandState<HomeState>(Commands.homeLayout, {}, profileID);
+  // Whether this account may curate metadata (administrator or the
+  // `metadata_curation` permission): the card menu offers "Edit Metadata…"
+  // only then. The capabilities are re-read when the profile changes.
+  const metadataCaps = useCommandState<MetadataCapabilities>(
+    Commands.metadataCapabilities,
+    {},
+    profileID,
+  );
+  const canEditMetadata = metadataCaps.data?.canCurate === true;
+  // Leaving this profile's shell forgets the per-item refresh state too.
+  useEffect(() => () => resetItemRefreshStates(), []);
+  const [editingMetadataID, setEditingMetadataID] = useState<string | undefined>(undefined);
+  const [matchingItemID, setMatchingItemID] = useState<string | undefined>(undefined);
+  const [confirmingSignOut, setConfirmingSignOut] = useState(false);
+  // Settings is its own full-screen sheet over the browsing screen; the page
+  // underneath (route, scroll, history) stays exactly as it was.
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const editMetadata = useCallback((card: CatalogCardPayload) => setEditingMetadataID(card.id), []);
+  const closeMetadataEditor = useCallback(() => setEditingMetadataID(undefined), []);
+  const editItemMetadata = useCallback((itemID: string) => setEditingMetadataID(itemID), []);
+  const matchItem = useCallback((card: CatalogCardPayload) => setMatchingItemID(card.id), []);
+  const matchItemByID = useCallback((itemID: string) => setMatchingItemID(itemID), []);
+  const closeMatchDialog = useCallback(() => setMatchingItemID(undefined), []);
+
+  // Give the mark time to finish on fast loads, but never hold up an error.
+  const [splash, setSplash] = useState<"showing" | "leaving" | "gone">("showing");
+  const splashShownAt = useRef(Date.now());
+  const homeReady = home.data !== undefined;
+  const homeFailed = !homeReady && home.error !== undefined;
+  useEffect(() => {
+    if (splash === "leaving") {
+      const done = window.setTimeout(() => setSplash("gone"), 180);
+      return () => window.clearTimeout(done);
+    }
+    if (splash === "gone" || (!homeReady && !homeFailed)) return;
+    if (homeFailed || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      setSplash("gone");
+      return;
+    }
+    const wait = Math.max(0, 700 - (Date.now() - splashShownAt.current));
+    const leave = window.setTimeout(() => setSplash("leaving"), wait);
+    return () => window.clearTimeout(leave);
+  }, [splash, homeReady, homeFailed]);
+
+  // A title's backdrop is a header wash painted at the shell level, behind the
+  // toolbar and the title's header/cast block, rather than page content. The
+  // title page reports the URL and the measured height of that block, so the
+  // wash stops just below the cast.
+  const [backdrop, setBackdrop] = useState<
+    { itemID: string; url?: string; glow: boolean; headerHeight?: number } | undefined
+  >(undefined);
+  // Keep the loaded title on its history entry so Back can select its library
+  // immediately, even before the detail screen reports its data again.
+  const setSidebarTitle = useCallback((title: SidebarTitle) => {
+    setRoute((current) => {
+      if (current.kind !== "title" || current.itemID !== title.id) return current;
+      if (current.sidebarTitle?.id === title.id && current.sidebarTitle.kind === title.kind)
+        return current;
+      return { ...current, sidebarTitle: title };
+    });
+  }, []);
+  const activeTitleID = route.kind === "title" ? route.itemID : undefined;
+  const backdropForRoute =
+    activeTitleID && backdrop?.itemID === activeTitleID ? backdrop : undefined;
+  // While a newly opened title has not reported yet, keep the previous title's
+  // wash on screen so moving between episodes crossfades rather than blanking.
+  const displayedBackdrop = activeTitleID ? (backdropForRoute ?? backdrop) : undefined;
+  useEffect(() => {
+    if (!activeTitleID) setBackdrop(undefined);
+  }, [activeTitleID]);
+
+  // Whether the active backdrop is bright enough behind the text to need a
+  // dark scrim, measured once per backdrop URL. Undefined while unknown.
+  const backdropURL = displayedBackdrop?.glow ? undefined : displayedBackdrop?.url;
+  const [backdropScrim, setBackdropScrim] = useState<{ url: string; scrim: number } | undefined>(
+    undefined,
+  );
+  useEffect(() => {
+    if (!backdropURL) return;
+    let cancelled = false;
+    analyzeBackdropImage(backdropURL)
+      .then((result) => {
+        if (cancelled) return;
+        setBackdropScrim(
+          result?.bright && result.scrim > 0
+            ? { url: backdropURL, scrim: result.scrim }
+            : undefined,
+        );
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [backdropURL]);
+  const activeScrim =
+    backdropURL && backdropScrim?.url === backdropURL ? backdropScrim.scrim : undefined;
+  const showBackdrop = useCallback(
+    (
+      itemID: string,
+      url: string | undefined,
+      headerHeight: number | undefined,
+      posterURL?: string,
+    ) => {
+      const glow = !!snapshot.posterGlow;
+      const source = glow ? posterURL : url;
+      setBackdrop((current) => {
+        if (
+          current?.itemID === itemID &&
+          current.url === source &&
+          current.glow === glow &&
+          current.headerHeight === headerHeight
+        ) {
+          return current;
+        }
+        return { itemID, url: source, glow, headerHeight };
+      });
+    },
+    [snapshot.posterGlow],
+  );
+  const shownBackdrop = displayedBackdrop?.url
+    ? {
+        url: displayedBackdrop.url,
+        glow: displayedBackdrop.glow,
+        headerHeight: displayedBackdrop.headerHeight,
+        scrim: activeScrim,
+      }
+    : undefined;
+  useEffect(() => {
+    setRoute({ kind: "section", sidebar: "home" });
+    setHistory([]);
+    setSearchText("");
+    setSearchScope(undefined);
+    setMenuOpen(false);
+  }, [profileID]);
+
+  // The native player's header asks to open a title. Remembering the page the
+  // viewer was on keeps the sidebar destination and Back journey intact.
+  useBridgeEvent<NavigationPayload>(Events.navigation, (payload) => {
+    navigate({ kind: "title", itemID: payload.itemID, from: routeRef.current });
+  });
+
+  // The Dock and app menu share the same navigation as the toolbar and sidebar.
+  useEffect(() => {
+    if (!menuCommand) return;
+    setMenuOpen(false);
+    if (menuCommand.command === "search") {
+      setSettingsOpen(false);
+      const frame = requestAnimationFrame(() => {
+        searchInput.current?.focus();
+        searchInput.current?.select();
+      });
+      return () => cancelAnimationFrame(frame);
+    } else if (menuCommand.command === "favorites") {
+      setSettingsOpen(false);
+      openSidebar("favorites");
+    } else if (menuCommand.command === "settings") {
+      setSettingsOpen(true);
+    } else if (menuCommand.command === "switchProfile") {
+      void bridge.send(Commands.profileSwitch, {}).catch(() => {});
+    }
+  }, [menuCommand?.nonce, bridge]);
+
+  // The account menu closes when a click lands anywhere outside it, or on
+  // Escape. Capture phase so an element inside the page that handles its own
+  // press (a poster, a button) cannot keep the menu open; the trigger is inside
+  // the ref, so clicking it still toggles the menu.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (accountMenuRef.current?.contains(target)) return;
+      // The trigger lives inside its own ref, so clicking it still toggles.
+      if (accountTriggerRef.current?.contains(target)) return;
+      setMenuOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMenuOpen(false);
+      }
+    };
+    const onResize = () => setMenuOpen(false);
+    document.addEventListener("mousedown", onPointerDown, true);
+    document.addEventListener("keydown", onKey);
+    window.addEventListener("resize", onResize);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown, true);
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("resize", onResize);
+    };
+  }, [menuOpen]);
+
+  const searchLocation = route.kind === "search" ? route : null;
+  useEffect(() => {
+    if (searchLocation) {
+      setSearchText(searchLocation.query);
+      setSearchScope(searchLocation.scope);
+    }
+  }, [searchLocation]);
+
+  const submitSearch = (query: string, scope: SearchScope) => {
+    const from = searchLocation ? searchLocation.from : route;
+    navigate({ kind: "search", query, scope, from });
+  };
+
+  // The genre chip on the search results: a change of filter on the same
+  // query replaces the route in place (no extra history entry) and survives a
+  // trip into a title and back.
+  const setSearchGenre = (genre: string | undefined) => {
+    if (route.kind !== "search") return;
+    if (genre === route.genre) return;
+    navigate({ ...route, genre });
+  };
+
+  // Clearing the query empties the field and resets the search route in place
+  // — the viewer stays on the search page (the suggestions view). With
+  // nothing left to clear (Escape on an empty field), the search closes back
+  // to the page it opened over.
+  const clearSearch = () => {
+    setSearchScope(undefined);
+    setSearchText("");
+    navigate(clearedSearchRoute(route));
+  };
+
+  const openTitle = (itemID: string) => navigate({ kind: "title", itemID, from: route });
+  const openCollection = (target: CollectionOpenTarget) =>
+    navigate({
+      kind: "collection",
+      collectionID: target.id,
+      source: target.source,
+      title: target.title,
+      edit: target.edit ? true : undefined,
+      from: route,
+    });
+
+  // Empty-state actions: one step that moves the user somewhere useful.
+  // "Browse libraries" and "Go to Home" are plain sidebar destinations.
+  // Entering a library through normal navigation resolves the viewer's default
+  // library tab (falling back to Library when Collections is unavailable).
+  // Explicit destinations (such as a genre link with `tab: "library"`) keep
+  // their own tab and filters.
+  const openSidebar = (id: SidebarId) => {
+    if (id.startsWith("library:")) {
+      navigate({
+        kind: "section",
+        sidebar: id,
+        tab: resolveLibraryEntryTab({
+          preference: snapshot.defaultLibraryTab,
+          collectionsAvailable: snapshot.collectionsAvailable === true,
+        }),
+      });
+      return;
+    }
+    navigate({ kind: "section", sidebar: id });
+  };
+  const firstLibrary = home.data?.libraries[0];
+  const firstLibraryDestination: SidebarId | undefined = firstLibrary
+    ? (`library:${firstLibrary.id}` as SidebarId)
+    : undefined;
+  const openSection = (location: {
+    sectionID: string;
+    scope: "home" | "library";
+    libraryID?: string;
+    title: string;
+  }) => navigate({ kind: "browse", ...location });
+
+  const playCard = (card: CatalogCardPayload) => {
+    if (card.isSeries) {
+      void bridge.send(Commands.playbackStartSeries, { seriesID: card.id }).catch(() => {});
+    } else if (card.isDirectlyPlayable) {
+      void bridge.send(Commands.playbackStartItem, { itemID: card.id }).catch(() => {});
+    }
+  };
+
+  // "Play from beginning" on a Continue Watching card: skip the resume prompt
+  // and start the item at 0.
+  const playFromBeginning = (card: CatalogCardPayload) => {
+    if (card.isDirectlyPlayable) {
+      void bridge
+        .send(Commands.playbackStartItem, { itemID: card.id, fromBeginning: true })
+        .catch(() => {});
+    }
+  };
+
+  // Right-click "Add to / Remove from Favourites" and Watchlist on any card.
+  // Native toggles the flag and answers the new value; the card's flag is
+  // patched in place through the card-flags context so every card showing it
+  // updates immediately, without reloading or remounting the screen, and a
+  // toast confirms. The next server read refreshes the stored values.
+  const [notice, setNotice] = useState<{
+    message: string;
+    tone: "success" | "error" | "neutral";
+    icon?: "spinner" | "checkCircle" | "warningCircle" | "info";
+  } | null>(null);
+  // Library management (Scan Library Files / Refresh All Metadata) on each
+  // library's own sidebar menu: acting-administrator only. A finished refresh
+  // or accepted scan shows a concise toast through the same notice slot, and
+  // a completed refresh reloads Home so its cards pick up the new metadata.
+  const libraryAdmin = useLibraryAdmin(
+    actingAdmin,
+    (next) => setNotice({ message: next.message, tone: next.tone }),
+    () => home.reload(),
+  );
+  const [cardFlags, setCardFlags] = useState<CardFlagOverrides>({});
+  // Flips the flag the card shows; resolves true when the server confirmed
+  // the new value. The target value is sent with the command so the write is
+  // the same with or without a card on the Home rows: the watchlist grid, a
+  // library listing and search all offer this menu for items Home may not
+  // hold. A confirmed watchlist change drops the cached watchlist grid
+  // natively, so a screen showing it can re-read its list.
+  const toggleCard = (
+    kind: "favorite" | "watchlist",
+    card: CatalogCardPayload,
+  ): Promise<boolean> => {
+    // The card's current flag tells whether this press is adding or removing;
+    // the server answer confirms the new value.
+    const target = nextCardFlag(kind, card, cardFlags);
+    const wasAdded = !target;
+    const name = cardActionName(card);
+    const failureMessage = wasAdded
+      ? t(
+          kind === "favorite"
+            ? "Unable to remove “{title}” from favourites"
+            : "Unable to remove “{title}” from watchlist",
+          { title: name },
+        )
+      : t(
+          kind === "favorite"
+            ? "Unable to add “{title}” to favourites"
+            : "Unable to add “{title}” to watchlist",
+          { title: name },
+        );
+    return bridge
+      .send<CardToggleResult>(Commands.homeToggleCard, { kind, itemID: card.id, value: target })
+      .then((result) => {
+        if (!result.accepted || result.added === undefined) {
+          setNotice({ message: failureMessage, tone: "error" });
+          return false;
+        }
+        const added = result.added;
+        setCardFlags((current) => ({
+          ...current,
+          [card.id]: {
+            ...current[card.id],
+            ...(kind === "favorite" ? { isFavorite: added } : { inWatchlist: added }),
+          },
+        }));
+        setNotice({
+          message: added
+            ? t(
+                kind === "favorite"
+                  ? "Added “{title}” to favourites"
+                  : "Added “{title}” to watchlist",
+                { title: name },
+              )
+            : t(
+                kind === "favorite"
+                  ? "Removed “{title}” from favourites"
+                  : "Removed “{title}” from watchlist",
+                { title: name },
+              ),
+          tone: "success",
+        });
+        return true;
+      })
+      .catch((error) => {
+        const message =
+          error && typeof error === "object" && "message" in error
+            ? String((error as { message: unknown }).message)
+            : failureMessage;
+        setNotice({ message, tone: "error" });
+        return false;
+      });
+  };
+  const toggleFavorite = (card: CatalogCardPayload) => toggleCard("favorite", card);
+  const toggleWatchlist = (card: CatalogCardPayload) => toggleCard("watchlist", card);
+  // A watchlist write confirmed from a title page (its own action, or an
+  // episode row on a series page) patches the shared card flags in place so
+  // every poster card showing that item — its context menu's Add to / Remove
+  // from Watchlist label — follows along without a reload.
+  const watchlistChanged = useCallback((itemID: string, inWatchlist: boolean) => {
+    setCardFlags((current) => ({
+      ...current,
+      [itemID]: { ...current[itemID], inWatchlist },
+    }));
+  }, []);
+  // The same for a favourites write confirmed from a title page: patch the
+  // shared card flags so every poster card showing that item follows along.
+  const favoriteChanged = useCallback((itemID: string, isFavorite: boolean) => {
+    setCardFlags((current) => ({
+      ...current,
+      [itemID]: { ...current[itemID], isFavorite },
+    }));
+  }, []);
+  const editMetadataAction = canEditMetadata ? editMetadata : undefined;
+  const matchItemAction = canEditMetadata ? matchItem : undefined;
+  const editItemMetadataAction = canEditMetadata ? editItemMetadata : undefined;
+  const matchItemByIDAction = canEditMetadata ? matchItemByID : undefined;
+  // Per-item "Refresh Metadata" (this item only): the same curation guard as
+  // Edit Metadata — a regular account that may not curate never sees it.
+  // Toasts share the shell's notice slot; a completed refresh also triggers
+  // `catalog.titleChanged`, which screens listen to and re-read the item.
+  const itemRefresh = useItemMetadataRefresh(canEditMetadata, (next) =>
+    setNotice({ message: next.message, tone: next.tone, icon: next.icon }),
+  );
+  const refreshMetadataAction = canEditMetadata
+    ? (card: CatalogCardPayload) => itemRefresh.refresh(card.id, cardActionName(card))
+    : undefined;
+  const refreshItemMetadataAction = canEditMetadata
+    ? (itemID: string, title: string) => itemRefresh.refresh(itemID, title)
+    : undefined;
+
+  // "Remove from Continue Watching" (custom context menu): ask native to
+  // dismiss the card, take the updated page it answers with, and confirm with
+  // a toast (or say why it could not be removed). The Toast's own timer
+  // dismisses it with the slide-down exit.
+  const [removingIDs, setRemovingIDs] = useState<Set<string>>(new Set());
+  const removeFromContinueWatching = (card: CatalogCardPayload) => {
+    if (removingIDs.has(card.id)) return;
+    setRemovingIDs((current) => new Set(current).add(card.id));
+    const settle = (apply: () => void, message: string, tone: "success" | "error") => {
+      apply();
+      setRemovingIDs((current) => {
+        const next = new Set(current);
+        next.delete(card.id);
+        return next;
+      });
+      setNotice({ message, tone });
+    };
+    bridge
+      .send<HomeState>(Commands.homeDismiss, { surface: "continue_watching", itemID: card.id })
+      .then((next) => {
+        if (next?.rows && isInContinueWatching(next, card.id)) {
+          settle(
+            () => home.reload(),
+            t("Unable to remove “{title}” from Continue Watching", { title: card.headline }),
+            "error",
+          );
+          return;
+        }
+        settle(
+          () => {
+            if (next && Array.isArray(next.rows)) {
+              home.replace(next);
+            } else {
+              home.reload();
+            }
+          },
+          t("Removed “{title}” from Continue Watching", { title: card.headline }),
+          "success",
+        );
+      })
+      .catch((error) => {
+        // Native throws with Silo's own reason (status, problem detail and
+        // field errors) when the request is refused or fails.
+        const message =
+          error &&
+          typeof error === "object" &&
+          "message" in error &&
+          String((error as { message: unknown }).message).length > 0
+            ? String((error as { message: unknown }).message)
+            : t("Unable to remove “{title}” from Continue Watching", { title: card.headline });
+        settle(() => {}, message, "error");
+      });
+  };
+
+  // Right-click "Hide Continue Watching banner": turns the local Appearance
+  // setting off; the snapshot update removes the banner in place.
+  const hideContinueWatchingBanner = () => {
+    void bridge
+      .send(Commands.preferencesSet, { key: "astrid.continueWatchingBanner", value: false })
+      .then(() => {
+        setNotice({
+          message: t("Continue Watching banner hidden. You can turn it back on in Appearance."),
+          tone: "success",
+        });
+      })
+      .catch(() => {
+        setNotice({ message: t("Couldn't hide the banner."), tone: "error" });
+      });
+  };
+
+  const selectSidebar = (id: string) => {
+    setMenuOpen(false);
+    setSearchScope(undefined);
+    setSearchText("");
+    openSidebar(id as SidebarId);
+  };
+
+  const homeDestination: SidebarDestination = { id: "home", title: t("Home"), icon: "home" };
+  const libraries: SidebarDestination[] = (home.data?.libraries ?? []).map((l) => ({
+    id: `library:${l.id}`,
+    title: l.name,
+    icon:
+      l.kind === "movies"
+        ? ("movies" as const)
+        : l.kind === "tvShows"
+          ? ("tv" as const)
+          : ("library" as const),
+    busy: actingAdmin && (libraryAdmin.isScanning(l.id) || libraryAdmin.isRefreshing(l.id)),
+    activityLabel: actingAdmin
+      ? libraryAdmin.isRefreshing(l.id)
+        ? t("Refreshing metadata…")
+        : libraryAdmin.isScanning(l.id)
+          ? t("Scanning library files…")
+          : undefined
+      : undefined,
+  }));
+  const secondary = secondaryDestinations();
+  // The profile's sidebar arrangement (pins, order, hidden items). The server
+  // is the source of truth for which items exist: anything the server no
+  // longer lists (a library the profile lost access to) drops out of the
+  // sidebar and out of the saved preference, whatever it asked for.
+  const layoutScope: SidebarLayoutScope = {
+    server: snapshot.server?.serverID ?? snapshot.server?.baseURL,
+    account: snapshot.account?.id ?? snapshot.account?.username,
+    profile: profileID,
+  };
+  const serverDestinationIDs = [homeDestination, ...libraries, ...secondary].map((item) => item.id);
+  // Only an authoritative item list may prune the saved arrangement: while
+  // Home is still loading, or its load or library read failed, `libraries` is
+  // not the server's list and a saved pin/order/hidden entry for a library
+  // must be kept (it simply is not drawn until the library is known). Pruning
+  // against an incomplete list would wipe the user's arrangement the moment
+  // the shell mounts (app launch, profile switch) or a refresh hits a blip.
+  const sidebarItemListKnown = isSidebarItemListKnown(home.data, profileID);
+  const {
+    layout: sidebarLayout,
+    setLayout: setSidebarLayout,
+    compact,
+    setCompact,
+  } = useSidebarLayout(layoutScope, serverDestinationIDs, sidebarItemListKnown);
+  // Storage may be unavailable. Keep the toggle usable for this shell's lifetime.
+  const [temporaryCompact, setTemporaryCompact] = useState<boolean>();
+  const editKey =
+    sidebarItemListKnown && sidebarLayoutKey(layoutScope)
+      ? JSON.stringify([sidebarLayoutKey(layoutScope), serverDestinationIDs, sidebarLayout])
+      : null;
+  const [editingKey, setEditingKey] = useState<string | null>(null);
+  const editingSidebar = editingKey !== null && editingKey === editKey;
+  const editButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (editingKey && editingKey !== editKey) setEditingKey(null);
+  }, [editingKey, editKey]);
+  const closeEditor = () => {
+    setEditingKey(null);
+    requestAnimationFrame(() => editButton.current?.focus());
+  };
+  const sidebarCompact = !editingSidebar && (temporaryCompact ?? compact);
+  const toggleSidebar = () => {
+    const next = !sidebarCompact;
+    if (setCompact(next)) {
+      setTemporaryCompact(undefined);
+    } else {
+      setTemporaryCompact(next);
+      setNotice({ message: t("Couldn't save the sidebar layout on this Mac."), tone: "error" });
+    }
+  };
+  const arranged = arrangeSidebar(sidebarLayout, serverDestinationIDs);
+  const destinationsByID = new Map<string, SidebarDestination>(
+    [homeDestination, ...libraries, ...secondary].map((item) => [item.id, item]),
+  );
+  const pinnedDestinations = arranged.pinned
+    .map((id) => destinationsByID.get(id))
+    .filter((item): item is SidebarDestination => item !== undefined);
+  const visibleDestinations = arranged.visible
+    .map((id) => destinationsByID.get(id))
+    .filter((item): item is SidebarDestination => item !== undefined);
+  // Home is folded into the first group (the pinned items if any, else the
+  // other visible items) so it is grouped with the navigation.
+  const sidebarGroups: SidebarGroup[] = [
+    ...(pinnedDestinations.length > 0
+      ? [{ kind: "pinned" as const, destinations: pinnedDestinations }]
+      : []),
+    { kind: "visible" as const, destinations: visibleDestinations },
+  ];
+  const isPinned = (id: string) => sidebarLayout.pinned.includes(id);
+  const sidebarDestinationMenu = (destination: SidebarDestination) => {
+    if (destination.id === homeDestination.id) return undefined;
+    const pinned = isPinned(destination.id);
+    // A library's own menu carries its management actions (Plex's placement):
+    // Scan Library Files and Refresh All Metadata, grouped after the sidebar
+    // arrangement actions with a separator, and offered only to the acting
+    // administrator. Ordinary users never see them.
+    const libraryID = destination.id.startsWith("library:")
+      ? destination.id.slice("library:".length)
+      : undefined;
+    const libraryName = libraryID
+      ? (home.data?.libraries.find((library) => library.id === libraryID)?.name ??
+        destination.title)
+      : destination.title;
+    const scanning = libraryID !== undefined && libraryAdmin.isScanning(libraryID);
+    const refreshing = libraryID !== undefined && libraryAdmin.isRefreshing(libraryID);
+    const managementItems =
+      actingAdmin && libraryID !== undefined
+        ? [
+            {
+              id: "scanLibrary",
+              // While running, the label says what is happening and the item
+              // is disabled so a redundant submission is prevented.
+              label: scanning ? t("Scanning library files…") : t("Scan Library Files"),
+              icon: "scanLibrary" as const,
+              disabled: scanning,
+              separatorBefore: true,
+            },
+            {
+              id: "refreshMetadata",
+              label: refreshing ? t("Refreshing metadata…") : t("Refresh All Metadata"),
+              icon: "refreshMetadata" as const,
+              disabled: refreshing,
+            },
+          ]
+        : [];
+    return {
+      items: [
+        ...managementItems,
+        {
+          id: "pin",
+          label: pinned ? t("Unpin from top") : t("Pin to top"),
+          icon: (pinned ? "unpin" : "pin") as "pin" | "unpin",
+          // When management items lead the menu, pin/hide follow them as the
+          // separate sidebar-arrangement group.
+          separatorBefore: managementItems.length > 0,
+        },
+        {
+          id: "hide",
+          label: t("Hide from sidebar"),
+          icon: "eyeSlash" as const,
+          separatorBefore: managementItems.length === 0,
+        },
+      ],
+      onSelect: (action: string) => {
+        if (action === "scanLibrary" && libraryID !== undefined) {
+          libraryAdmin.scan(libraryID, libraryName);
+        } else if (action === "refreshMetadata" && libraryID !== undefined) {
+          libraryAdmin.refresh(libraryID, libraryName);
+        } else if (action === "pin") {
+          const saved = setSidebarLayout(
+            toggleSidebarPin(sidebarLayout, serverDestinationIDs, destination.id),
+          );
+          setNotice({
+            message: saved
+              ? pinned
+                ? t("Unpinned “{title}” from the sidebar.", { title: destination.title })
+                : t("Pinned “{title}” to the top of the sidebar.", { title: destination.title })
+              : t("Couldn't save the sidebar layout on this Mac."),
+            tone: saved ? "success" : "error",
+          });
+        } else if (action === "hide") {
+          // Never strand the user on a page they just hid: selecting it is
+          // still possible from routes like a collection or a title link.
+          const saved = setSidebarLayout(
+            setSidebarHidden(sidebarLayout, serverDestinationIDs, destination.id, true),
+          );
+          setNotice({
+            message: saved
+              ? t("Hidden “{title}” from the sidebar.", { title: destination.title })
+              : t("Couldn't save the sidebar layout on this Mac."),
+            tone: saved ? "success" : "error",
+          });
+          if (selectedID === destination.id) navigate({ kind: "section", sidebar: "home" });
+        }
+      },
+    };
+  };
+
+  const selectedID = sidebarSelectionFor(route, home.data);
+
+  return (
+    <AppearanceContext.Provider value={appearance}>
+      <div className="astrid-main">
+        <Toolbar
+          leading={
+            <>
+              <Tooltip label={sidebarCompact ? t("Expand sidebar") : t("Collapse sidebar")}>
+                <button
+                  type="button"
+                  className="astrid-toolbar__toggle"
+                  disabled={editingSidebar}
+                  onClick={toggleSidebar}
+                  aria-label={sidebarCompact ? t("Expand sidebar") : t("Collapse sidebar")}
+                  aria-pressed={sidebarCompact}
+                >
+                  <Icon name="sidebar" size={19} />
+                </button>
+              </Tooltip>
+              <AstridLogo className="astrid-toolbar__logo" />
+              {canGoBack ? (
+                <Tooltip label={t("Back")}>
+                  <button
+                    type="button"
+                    className="astrid-back-button"
+                    onClick={() => {
+                      const ownBack = backRoute(route);
+                      if (ownBack) navigate(ownBack);
+                      else goBack();
+                    }}
+                    aria-label={t("Back")}
+                  >
+                    <Icon name="chevronLeft" size={16} />
+                  </button>
+                </Tooltip>
+              ) : null}
+            </>
+          }
+          search={
+            <SearchField
+              key={profileID}
+              input={searchInput}
+              value={searchText}
+              pageQuery={searchLocation?.query}
+              onChange={setSearchText}
+              scope={
+                searchScope === "video" && !scopeOverride ? "video_with_episodes" : searchScope
+              }
+              movies={home.data?.libraries.find((library) => library.kind === "movies")?.name}
+              onSubmit={submitSearch}
+              onClear={() => {
+                setSearchText("");
+                setSearchScope(undefined);
+                if (searchLocation?.query) {
+                  clearSearch();
+                  searchInput.current?.focus();
+                }
+              }}
+              openTitle={openTitle}
+              openPerson={(personID, name) =>
+                navigate({ kind: "person", personID, name, ...detailOrigin(route, home.data) })
+              }
+              playCard={playCard}
+            />
+          }
+          trailing={
+            <>
+              <FullScreenButton />
+              {actingAdmin ? <ServerActivityButton openTitle={openTitle} /> : null}
+              <div className="astrid-dropdown" ref={accountTriggerRef}>
+                <button
+                  className="astrid-toolbar__account"
+                  onClick={() => setMenuOpen((v) => !v)}
+                  aria-haspopup="menu"
+                  aria-expanded={menuOpen}
+                >
+                  <AccountProfilePhoto
+                    id={profile?.id}
+                    name={profile?.name ?? "?"}
+                    photoURL={profile?.profilePhotoURL}
+                  />
+                  <span
+                    className="astrid-toolbar__chevron"
+                    data-open={menuOpen || undefined}
+                    aria-hidden="true"
+                  >
+                    <Icon name="chevronDown" size={20} />
+                  </span>
+                </button>
+                {menuOpen
+                  ? createPortal(
+                      <div
+                        ref={accountMenuRef}
+                        className="astrid-menu astrid-account-menu"
+                        role="menu"
+                        style={{
+                          position: "fixed",
+                          top: (accountMenuAnchor?.bottom ?? 52) + 6,
+                          right: accountMenuAnchor?.right ?? 12,
+                          zIndex: 4000,
+                        }}
+                      >
+                        <div className="astrid-account-menu__identity">
+                          <AccountProfilePhoto
+                            id={profile?.id}
+                            name={profile?.name ?? "?"}
+                            photoURL={profile?.profilePhotoURL}
+                            size={36}
+                          />
+                          <div className="astrid-account-menu__who">
+                            <span className="astrid-account-menu__profile">
+                              {profile?.name ?? t("Profile")}
+                            </span>
+                            {account?.username ? (
+                              <span className="astrid-account-menu__account">
+                                {account.username}
+                              </span>
+                            ) : null}
+                          </div>
+                        </div>
+                        <div className="astrid-account-menu__divider" role="separator" />
+                        {actingAdmin ? (
+                          <Tooltip label={t("Opens in your web browser")}>
+                            <button
+                              className="astrid-account-menu__item astrid-account-menu__item--external"
+                              role="menuitem"
+                              aria-label={t("Manage admin")}
+                              onClick={() => {
+                                setMenuOpen(false);
+                                void bridge.send(Commands.openAdmin, {}).catch(() => {});
+                              }}
+                            >
+                              <Icon name="admin" size={18} />
+                              <span>{t("Manage admin")}</span>
+                              <Icon
+                                name="externalLink"
+                                size={16}
+                                className="astrid-account-menu__external"
+                              />
+                            </button>
+                          </Tooltip>
+                        ) : null}
+                        <button
+                          className="astrid-account-menu__item"
+                          role="menuitem"
+                          onClick={() => {
+                            setMenuOpen(false);
+                            setSettingsOpen(true);
+                          }}
+                        >
+                          <Icon name="settings" size={18} />
+                          <span>{t("Settings")}</span>
+                        </button>
+                        <button
+                          className="astrid-account-menu__item"
+                          role="menuitem"
+                          onClick={() => {
+                            setMenuOpen(false);
+                            void bridge.send(Commands.profileSwitch, {}).catch(() => {});
+                          }}
+                        >
+                          <Icon name="switchProfile" size={18} />
+                          <span>{t("Switch profile")}</span>
+                        </button>
+                        <button
+                          className="astrid-account-menu__item"
+                          role="menuitem"
+                          onClick={() => {
+                            setMenuOpen(false);
+                            manageServers();
+                          }}
+                        >
+                          <Icon name="servers" size={18} />
+                          <span>{t("Manage servers…")}</span>
+                        </button>
+                        <button
+                          className="astrid-account-menu__item"
+                          role="menuitem"
+                          data-tone="destructive"
+                          onClick={() => {
+                            setMenuOpen(false);
+                            setConfirmingSignOut(true);
+                          }}
+                        >
+                          <Icon name="signOut" size={18} />
+                          <span>{t("Sign out")}</span>
+                        </button>
+                      </div>,
+                      document.body,
+                    )
+                  : null}
+              </div>
+            </>
+          }
+        />
+
+        {editingSidebar ? (
+          <SidebarEditor
+            destinations={destinationsByID}
+            initial={sidebarLayout}
+            onCancel={closeEditor}
+            onSave={(next) => {
+              if (!setSidebarLayout(next)) return false;
+              if (
+                selectedID &&
+                next.hidden.includes(selectedID) &&
+                !sidebarLayout.hidden.includes(selectedID)
+              )
+                openSidebar("home");
+              closeEditor();
+              return true;
+            }}
+          />
+        ) : (
+          <Sidebar
+            footer={
+              <Button
+                ref={editButton}
+                variant="subtle"
+                size="sm"
+                icon="pencil"
+                aria-label={t("Edit Sidebar")}
+                disabled={!editKey}
+                onClick={() => setEditingKey(editKey)}
+              >
+                {sidebarCompact ? undefined : t("Edit Sidebar")}
+              </Button>
+            }
+            home={homeDestination}
+            groups={sidebarGroups}
+            selectedID={selectedID}
+            onSelect={selectSidebar}
+            compact={sidebarCompact}
+            destinationMenu={sidebarDestinationMenu}
+          />
+        )}
+
+        {/* The title page's backdrop is a header wash behind the toolbar and
+            the title's header/cast block, ending and fading out just below
+            the cast. */}
+        <ShellBackdrop source={shownBackdrop} />
+        <div className="astrid-main__content">
+          {home.data?.failure ? (
+            <div className="astrid-connection-notice">
+              <Icon name="warning" size={16} />
+              <span className="astrid-connection-notice__title">{home.data.failure.title}</span>
+              <span className="astrid-connection-notice__message">{home.data.failure.message}</span>
+              {home.data.failure.canRetry ? (
+                <button className="astrid-button" data-size="sm" onClick={() => home.reload()}>
+                  {t("Try again")}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+
+          <main ref={pageRef} className="astrid-page">
+            {/* Keying the page by its route replays the short enter transition
+              whenever the page changes, without remounting on search typing. */}
+            <div key={routeKey(route)} className="astrid-page__transition">
+              <CardFlagsContext.Provider value={cardFlags}>
+                <SeriesCountsProvider>
+                  <RouteView
+                    route={route}
+                    setRoute={(next) => navigate(next)}
+                    goBack={goBack}
+                    onNotice={(message, tone) => setNotice({ message, tone })}
+                    clearSearch={clearSearch}
+                    openSidebar={openSidebar}
+                    firstLibraryDestination={firstLibraryDestination}
+                    home={home}
+                    openTitle={openTitle}
+                    openCollection={openCollection}
+                    openSection={openSection}
+                    playCard={playCard}
+                    removeFromContinueWatching={removeFromContinueWatching}
+                    playFromBeginning={playFromBeginning}
+                    toggleFavorite={toggleFavorite}
+                    toggleWatchlist={toggleWatchlist}
+                    onWatchlistChanged={watchlistChanged}
+                    onFavoriteChanged={favoriteChanged}
+                    onEditMetadata={editMetadataAction}
+                    onMatch={matchItemAction}
+                    onEditItemMetadata={editItemMetadataAction}
+                    onMatchItem={matchItemByIDAction}
+                    onRefreshMetadata={refreshMetadataAction}
+                    onRefreshItemMetadata={refreshItemMetadataAction}
+                    removingIDs={removingIDs}
+                    onTitleLoaded={setSidebarTitle}
+                    onBackdrop={showBackdrop}
+                    continueWatchingBanner={snapshot.continueWatchingBanner}
+                    onHideContinueWatchingBanner={hideContinueWatchingBanner}
+                    search={{
+                      query: searchLocation?.query ?? "",
+                      scope: searchLocation?.scope ?? searchScope,
+                      genre: route.kind === "search" ? route.genre : undefined,
+                      onScopeChange: (scope) => submitSearch(searchLocation?.query ?? "", scope),
+                      onGenreChange: setSearchGenre,
+                    }}
+                  />
+                </SeriesCountsProvider>
+              </CardFlagsContext.Provider>
+            </div>
+          </main>
+        </div>
+
+        {notice ? (
+          <ToastRegion>
+            <Toast
+              message={notice.message}
+              tone={notice.tone}
+              icon={
+                notice.icon ??
+                (notice.tone === "success"
+                  ? "checkCircle"
+                  : notice.tone === "error"
+                    ? "warningCircle"
+                    : "info")
+              }
+              dismissAfter={notice.tone === "neutral" ? 4000 : 3500}
+              onDismiss={() => setNotice(null)}
+            />
+          </ToastRegion>
+        ) : null}
+
+        {settingsOpen ? <SettingsOverlay onClose={() => setSettingsOpen(false)} /> : null}
+
+        {confirmingSignOut ? (
+          <ConfirmDialog
+            title={t("Sign out?")}
+            message={t("Are you sure you want to sign out of Astrid?")}
+            icon="signOut"
+            destructive
+            confirmLabel={t("Sign out")}
+            onCancel={() => setConfirmingSignOut(false)}
+            onConfirm={() => {
+              void bridge.send(Commands.signOut, {}).catch(() => {});
+              setConfirmingSignOut(false);
+            }}
+          />
+        ) : null}
+
+        {matchingItemID ? (
+          <MatchItemDialog
+            itemID={matchingItemID}
+            onClose={closeMatchDialog}
+            onOutcome={(outcome) => setNotice(outcome)}
+            onApplied={(newItemID) => {
+              setMatchingItemID(undefined);
+              if (newItemID) {
+                // The match re-anchored the item (a `local-` item taking its
+                // provider ID, or a corrected match). Follow the new identity
+                // only when the page underneath is showing this very item — a
+                // match run from a grid, a collection or an episode's neighbour
+                // must not yank the viewer onto the title page.
+                if (route.kind === "title" && route.itemID === matchingItemID) {
+                  navigate({ ...route, itemID: newItemID });
+                }
+              }
+              // Re-read the screen under the dialog (and Home's cards, through
+              // the shell's `useTitleChangeRefresh`) so every view shows the
+              // matched title's fresh facts.
+              window.dispatchEvent(
+                new CustomEvent("astrid:title-changed", { detail: { itemID: matchingItemID } }),
+              );
+            }}
+          />
+        ) : null}
+
+        {editingMetadataID ? (
+          <MetadataEditDialog
+            itemID={editingMetadataID}
+            onClose={closeMetadataEditor}
+            onChanged={() => {
+              // Re-read the title page (and every screen showing the item) after
+              // a save or refresh so the view under the dialog shows the new
+              // metadata. Match repair lives in its own dialog, so the editor
+              // never moves the item's identity.
+              window.dispatchEvent(
+                new CustomEvent("astrid:title-changed", { detail: { itemID: editingMetadataID } }),
+              );
+            }}
+          />
+        ) : null}
+
+        {splash !== "gone" && (
+          <div
+            className="astrid-splash"
+            data-leaving={splash === "leaving" || undefined}
+            role="status"
+          >
+            <AstridLogo />
+          </div>
+        )}
+      </div>
+    </AppearanceContext.Provider>
+  );
+}
+
+/** Whether two routes are exactly the same route (same kind, ids and flags). */
+export function sameRoute(a: Route, b: Route): boolean {
+  if (a.kind !== b.kind) return false;
+  // Walk the two routes as plain values, skipping the nested `from` chain
+  // (which is not part of the route's identity): a fresh `from` object on each
+  // navigation must not make a route look different.
+  const equal = (left: unknown, right: unknown): boolean => {
+    if (left === right) return true;
+    if (typeof left !== "object" || typeof right !== "object" || left === null || right === null)
+      return false;
+    if (Array.isArray(left) !== Array.isArray(right)) return false;
+    const keys = new Set([...Object.keys(left), ...Object.keys(right)]);
+    keys.delete("from");
+    keys.delete("sidebarTitle");
+    keys.delete("inheritedSidebar");
+    for (const key of keys) {
+      if (!equal((left as Record<string, unknown>)[key], (right as Record<string, unknown>)[key]))
+        return false;
+    }
+    return true;
+  };
+  return equal(a, b);
+}
+
+/**
+ * What moving from `current` to `next` does to the route stack:
+ * - `"none"` — the same route again.
+ * - `"replace"` — the same page with changed state (the collection editor
+ *   opening over the collection's page, or closing back to it) or a
+ *   top-level section (peers are not a trail): the route swaps without a
+ *   history entry.
+ * - `"push"` — a different page: the current page goes on the back stack.
+ */
+export function routeChange(current: Route, next: Route): "none" | "replace" | "push" {
+  if (routeKey(current) === routeKey(next)) {
+    return sameRoute(current, next) ? "none" : "replace";
+  }
+  if (next.kind === "section") return "replace";
+  // Typing in the search field (or changing its scope) refines the same
+  // search page: the query replaces the route instead of pushing one
+  // history entry per keystroke, so Back leaves search in one step.
+  if (current.kind === "search" && next.kind === "search") return "replace";
+  return "push";
+}
+
+/**
+ * Where the toolbar's Back goes when the current route has its own notion of
+ * back: the collection editor closes onto the collection's own page (the
+ * view with the edit flag off), whatever page the editor was opened from,
+ * rather than popping the history stack back to an origin page. `null` means
+ * the ordinary history Back applies.
+ */
+export function backRoute(route: Route): Route | null {
+  if (route.kind === "collection" && route.edit) {
+    const { edit: _edit, ...rest } = route;
+    return rest;
+  }
+  return null;
+}
+
+/**
+ * Where the route goes when the search field is cleared: with an active query
+ * (or facet), the search route resets in place to the empty query — the
+ * viewer stays on the search page (the suggestions view) and the route keeps
+ * its origin for a later close. With an already-empty query there is nothing
+ * to clear, so the clear closes the search: back to the page it opened over,
+ * or Home if it opened there.
+ */
+export function clearedSearchRoute(route: Route): Route {
+  if (route.kind !== "search") return { kind: "section", sidebar: "home" };
+  if (route.query.trim() === "") return route.from ?? { kind: "section", sidebar: "home" };
+  return { kind: "search", query: "", scope: undefined, genre: route.genre, from: route.from };
+}
+
+/** A stable identity for the visible page, so a page change replays the enter
+ * transition but typing in search (same query/scope) does not, and opening
+ * the collection editor over a collection's page keeps the page underneath. */
+export function routeKey(route: Route): string {
+  switch (route.kind) {
+    case "section":
+      return `section:${route.sidebar}`;
+    case "title":
+      return `title:${route.itemID}`;
+    case "person":
+      return `person:${route.personID}`;
+    case "search":
+      return `search:${route.query}\u0000${route.scope ?? ""}`;
+    case "browse":
+      return `browse:${route.scope}:${route.libraryID ?? "-"}:${route.sectionID}`;
+    case "collection":
+      return `collection:${route.source}:${route.collectionID}`;
+  }
+}
+
+function AccountProfilePhoto({
+  id,
+  name,
+  photoURL,
+  size,
+}: {
+  id?: string;
+  name: string;
+  photoURL?: string;
+  size?: number;
+}) {
+  return (
+    <span
+      className="astrid-toolbar__photo"
+      style={size ? { width: size, height: size, fontSize: Math.round(size * 0.42) } : undefined}
+    >
+      <ProfileImage id={id} url={photoURL} fallback={name.charAt(0).toUpperCase()} />
+    </span>
+  );
+}
+
+function RouteView({
+  route,
+  setRoute,
+  goBack,
+  onNotice,
+  clearSearch,
+  openSidebar,
+  firstLibraryDestination,
+  home,
+  openTitle,
+  openCollection,
+  openSection,
+  playCard,
+  removeFromContinueWatching,
+  playFromBeginning,
+  toggleFavorite,
+  toggleWatchlist,
+  onWatchlistChanged,
+  onFavoriteChanged,
+  onEditMetadata,
+  onMatch,
+  onEditItemMetadata,
+  onMatchItem,
+  onRefreshMetadata,
+  onRefreshItemMetadata,
+  removingIDs,
+  onTitleLoaded,
+  onBackdrop,
+  continueWatchingBanner,
+  onHideContinueWatchingBanner,
+  search,
+}: {
+  route: Route;
+  setRoute: (route: Route) => void;
+  goBack: () => void;
+  onNotice?: (message: string, tone: "success" | "error") => void;
+  clearSearch: () => void;
+  openSidebar: (id: SidebarId) => void;
+  firstLibraryDestination?: SidebarId;
+  home: HomeScreenState;
+  openTitle: (itemID: string) => void;
+  openCollection: (target: CollectionOpenTarget) => void;
+  openSection: (location: {
+    sectionID: string;
+    scope: "home" | "library";
+    libraryID?: string;
+    title: string;
+  }) => void;
+  playCard: (card: CatalogCardPayload) => void;
+  removeFromContinueWatching: (card: CatalogCardPayload) => void;
+  playFromBeginning: (card: CatalogCardPayload) => void;
+  /** Resolves true when the server confirmed the new flag value. */
+  toggleFavorite: (card: CatalogCardPayload) => Promise<boolean>;
+  /** Resolves true when the server confirmed the new flag value. */
+  toggleWatchlist: (card: CatalogCardPayload) => Promise<boolean>;
+  /** A watchlist write confirmed by the server: sync the shared card flags. */
+  onWatchlistChanged?: (itemID: string, inWatchlist: boolean) => void;
+  /** A favourites write confirmed by the server: sync the shared card flags. */
+  onFavoriteChanged?: (itemID: string, isFavorite: boolean) => void;
+  onEditMetadata?: (card: CatalogCardPayload) => void;
+  onMatch?: (card: CatalogCardPayload) => void;
+  onEditItemMetadata?: (itemID: string) => void;
+  onMatchItem?: (itemID: string) => void;
+  onRefreshMetadata?: (card: CatalogCardPayload) => void;
+  onRefreshItemMetadata?: (itemID: string, title: string) => void;
+  removingIDs: ReadonlySet<string>;
+  onTitleLoaded: (title: SidebarTitle) => void;
+  onBackdrop: (
+    itemID: string,
+    url: string | undefined,
+    headerHeight: number | undefined,
+    posterURL?: string,
+  ) => void;
+  continueWatchingBanner?: boolean;
+  onHideContinueWatchingBanner?: () => void;
+  search: {
+    query: string;
+    scope?: SearchScope;
+    /** The route's genre filter (survives opening a title and coming back). */
+    genre?: string;
+    onScopeChange: (scope: SearchScope) => void;
+    onGenreChange: (genre: string | undefined) => void;
+  };
+}) {
+  const browseLibraries = firstLibraryDestination
+    ? () => openSidebar(firstLibraryDestination)
+    : undefined;
+  switch (route.kind) {
+    case "collection":
+      // The collection's own page shows its titles; "Edit collection" opens
+      // the editor sheet over it (same route, `edit` flag).
+      if (route.edit) {
+        return (
+          <CollectionDetailScreen
+            collectionID={route.collectionID}
+            source={route.source}
+            title={route.title}
+            onBack={() => setRoute({ ...route, edit: false })}
+            onDeleted={goBack}
+            onNotice={onNotice}
+          />
+        );
+      }
+      return (
+        <CollectionViewScreen
+          collectionID={route.collectionID}
+          source={route.source}
+          title={route.title}
+          onBack={goBack}
+          onEdit={() => setRoute({ ...route, edit: true })}
+          onDeleted={goBack}
+          onNotice={onNotice}
+          openTitle={(itemID) => setRoute({ kind: "title", itemID, from: route })}
+          playCard={playCard}
+          playFromBeginning={playFromBeginning}
+          toggleFavorite={toggleFavorite}
+          toggleWatchlist={toggleWatchlist}
+          onEditMetadata={onEditMetadata}
+          onMatch={onMatch}
+          onRefreshMetadata={onRefreshMetadata}
+        />
+      );
+    case "title":
+      return (
+        <TitleDetailScreen
+          itemID={route.itemID}
+          openPerson={(personID, name) =>
+            setRoute({ kind: "person", personID, name, ...detailOrigin(route, home.data) })
+          }
+          openTitle={(itemID) =>
+            setRoute({ kind: "title", itemID, ...detailOrigin(route, home.data) })
+          }
+          onSelectGenre={(genre, kind) => {
+            const libraryID = libraryIDForTitleGenre(route, home.data, kind);
+            if (!libraryID) return;
+            setRoute({
+              kind: "section",
+              sidebar: `library:${libraryID}` as SidebarId,
+              tab: "library",
+              filters: [genreFilter(genre)],
+            });
+          }}
+          openCollection={(target) => openCollection(target)}
+          onTitleLoaded={onTitleLoaded}
+          onBackdrop={onBackdrop}
+          playCard={playCard}
+          playFromBeginning={playFromBeginning}
+          toggleFavorite={toggleFavorite}
+          toggleWatchlist={toggleWatchlist}
+          onWatchlistChanged={onWatchlistChanged}
+          onFavoriteChanged={onFavoriteChanged}
+          onEditMetadata={onEditMetadata}
+          onMatch={onMatch}
+          onEditItemMetadata={onEditItemMetadata}
+          onMatchItem={onMatchItem}
+          onRefreshMetadata={onRefreshMetadata}
+          onRefreshItemMetadata={onRefreshItemMetadata}
+        />
+      );
+    case "person":
+      return (
+        <PersonScreen
+          personID={route.personID}
+          name={route.name}
+          openTitle={(itemID) =>
+            setRoute({ kind: "title", itemID, ...detailOrigin(route, home.data) })
+          }
+          onOpenHome={() => openSidebar("home")}
+          playCard={playCard}
+          playFromBeginning={playFromBeginning}
+          toggleFavorite={toggleFavorite}
+          toggleWatchlist={toggleWatchlist}
+          onEditMetadata={onEditMetadata}
+          onMatch={onMatch}
+          onRefreshMetadata={onRefreshMetadata}
+        />
+      );
+    case "search":
+      return (
+        <SearchScreen
+          query={search.query}
+          scope={search.scope}
+          genre={search.genre}
+          onScopeChange={search.onScopeChange}
+          onGenreChange={search.onGenreChange}
+          onClearSearch={clearSearch}
+          openTitle={openTitle}
+          openPerson={(personID, name) =>
+            setRoute({ kind: "person", personID, name, ...detailOrigin(route, home.data) })
+          }
+          playCard={playCard}
+          onEditMetadata={onEditMetadata}
+          onMatch={onMatch}
+          onRefreshMetadata={onRefreshMetadata}
+        />
+      );
+    case "browse":
+      return (
+        <SectionBrowserScreen
+          location={route}
+          openTitle={openTitle}
+          playCard={playCard}
+          playFromBeginning={playFromBeginning}
+          toggleFavorite={toggleFavorite}
+          toggleWatchlist={toggleWatchlist}
+          onEditMetadata={onEditMetadata}
+          onMatch={onMatch}
+          onRefreshMetadata={onRefreshMetadata}
+        />
+      );
+    case "section":
+      switch (route.sidebar) {
+        case "home":
+          return (
+            <HomeScreen
+              home={home}
+              openCollection={openCollection}
+              openTitle={openTitle}
+              openSection={openSection}
+              playCard={playCard}
+              removeFromContinueWatching={removeFromContinueWatching}
+              playFromBeginning={playFromBeginning}
+              toggleFavorite={toggleFavorite}
+              toggleWatchlist={toggleWatchlist}
+              onEditMetadata={onEditMetadata}
+              onMatch={onMatch}
+              onRefreshMetadata={onRefreshMetadata}
+              removingIDs={removingIDs}
+              continueWatchingBanner={continueWatchingBanner}
+              onHideContinueWatchingBanner={onHideContinueWatchingBanner}
+            />
+          );
+        case "collections":
+          return (
+            <CollectionsScreen openCollection={openCollection} onChanged={() => home.reload()} />
+          );
+        case "forYou":
+          return (
+            <BrowseScreen
+              kind="forYou"
+              openTitle={openTitle}
+              playCard={playCard}
+              playFromBeginning={playFromBeginning}
+              toggleFavorite={toggleFavorite}
+              toggleWatchlist={toggleWatchlist}
+              onEditMetadata={onEditMetadata}
+              onMatch={onMatch}
+              onRefreshMetadata={onRefreshMetadata}
+              onBrowseLibraries={browseLibraries}
+            />
+          );
+        case "watchlist":
+          return (
+            <BrowseScreen
+              kind="watchlist"
+              openTitle={openTitle}
+              playCard={playCard}
+              playFromBeginning={playFromBeginning}
+              toggleFavorite={toggleFavorite}
+              toggleWatchlist={toggleWatchlist}
+              onEditMetadata={onEditMetadata}
+              onMatch={onMatch}
+              onRefreshMetadata={onRefreshMetadata}
+              onBrowseLibraries={browseLibraries}
+            />
+          );
+        case "favorites":
+          return (
+            <BrowseScreen
+              kind="favorites"
+              openTitle={openTitle}
+              playCard={playCard}
+              playFromBeginning={playFromBeginning}
+              toggleFavorite={toggleFavorite}
+              toggleWatchlist={toggleWatchlist}
+              onEditMetadata={onEditMetadata}
+              onMatch={onMatch}
+              onRefreshMetadata={onRefreshMetadata}
+              onBrowseLibraries={browseLibraries}
+            />
+          );
+        case "calendar":
+          return (
+            <CalendarScreen
+              libraries={home.data?.libraries ?? []}
+              openTitle={openTitle}
+              selected={route.month}
+              library={route.libraryID}
+              onChange={(month, libraryID) => setRoute({ ...route, month, libraryID })}
+            />
+          );
+        case "history":
+          return (
+            <BrowseScreen
+              kind="history"
+              openTitle={openTitle}
+              playCard={playCard}
+              playFromBeginning={playFromBeginning}
+              toggleFavorite={toggleFavorite}
+              toggleWatchlist={toggleWatchlist}
+              onEditMetadata={onEditMetadata}
+              onMatch={onMatch}
+              onRefreshMetadata={onRefreshMetadata}
+              onBrowseLibraries={browseLibraries}
+            />
+          );
+        case "downloads":
+          return <DownloadsScreen />;
+        default: {
+          const libraryID = route.sidebar.replace("library:", "");
+          return (
+            <LibraryScreen
+              libraryID={libraryID}
+              libraryName={
+                home.data?.libraries.find((candidate) => candidate.id === libraryID)?.name
+              }
+              libraryKind={
+                home.data?.libraries.find((candidate) => candidate.id === libraryID)?.kind
+              }
+              tab={route.tab}
+              onTabChange={(tab) => setRoute({ ...route, tab })}
+              filters={route.filters}
+              onFiltersChange={(filters) =>
+                setRoute({ ...route, filters: normalizeLibraryFilters(filters) })
+              }
+              sort={route.sort}
+              onSortChange={(sort) => setRoute({ ...route, sort: normalizeLibrarySort(sort) })}
+              onOpenHome={() => openSidebar("home")}
+              openCollection={openCollection}
+              openTitle={openTitle}
+              openSection={openSection}
+              playCard={playCard}
+              playFromBeginning={playFromBeginning}
+              toggleFavorite={toggleFavorite}
+              toggleWatchlist={toggleWatchlist}
+              onEditMetadata={onEditMetadata}
+              onMatch={onMatch}
+              onRefreshMetadata={onRefreshMetadata}
+            />
+          );
+        }
+      }
+  }
+}
+
+function FullScreenButton() {
+  const bridge = useBridge();
+  const { data, replace } = useCommandState<boolean>(Commands.getFullScreen);
+  useBridgeEvent<boolean>(Events.fullScreenChanged, replace);
+  const fullScreen = data === true;
+  const label = fullScreen ? t("Exit Full Screen") : t("Enter Full Screen");
+
+  return (
+    <Tooltip label={label}>
+      <button
+        type="button"
+        className="astrid-toolbar__fullscreen"
+        aria-label={label}
+        onClick={() => void bridge.send(Commands.toggleFullScreen, {}).catch(() => {})}
+      >
+        <Icon name={fullScreen ? "exitFullscreen" : "fullscreen"} size={24} />
+      </button>
+    </Tooltip>
+  );
+}

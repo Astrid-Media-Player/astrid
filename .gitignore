@@ -1,0 +1,55 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Xcode user-specific data
+xcuserdata/
+*.xcuserstate
+*.xccheckout
+*.xcscmblueprint
+*.moved-aside
+*.hmap
+
+# Xcode build products
+build/
+DerivedData/
+*.ipa
+*.app
+*.dSYM
+*.dSYM.zip
+*.xcarchive
+*.xcresult
+
+# Swift Package Manager
+.build/
+.swiftpm/configuration/
+Packages/
+Package.pins
+
+# CocoaPods (if introduced)
+Pods/
+
+# Temporary files
+*.tmp
+*.swp
+*.orig
+
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+Secrets.swift
+Local.xcconfig
+
+# Coverage
+*.profdata
+*.profraw
+*.gcda
+*.gcno
+
+# Frontend (Node). The committed build output under Frontend/dist/ IS packaged
+# into the app bundle (see the Copy Bundle Resources phase), so only
+# node_modules and dev caches are ignored.
+Frontend/node_modules/
+Frontend/.vite/

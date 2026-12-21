@@ -1,0 +1,702 @@
+import { PageContinuation } from "../../components/common/PageContinuation";
+import { ArtworkImage } from "../../components/media/ArtworkImage";
+import { useEffect, useRef, useState } from "react";
+import { Commands } from "../../bridge/types";
+import type {
+  CatalogCardPayload,
+  CatalogGridState,
+  CollectionCapabilitiesPayload,
+  LibraryCollectionCardPayload,
+  LibraryCollectionsState,
+  LibraryKindPayload,
+  LibraryFiltersState,
+  LibraryState,
+} from "../../bridge/types";
+import { useCommandState } from "../../hooks/useCommandState";
+import { useCatalogChangeRefresh } from "../../hooks/useCatalogItemEvents";
+import { useTitleChangeRefresh } from "../../hooks/useTitleChangeRefresh";
+import { usePlaybackChangeRefresh } from "../../hooks/usePlaybackSurfaceRefresh";
+import { PosterGrid, PosterRow } from "../../components/media/PosterCard";
+import { Toast, ToastRegion } from "../../components/common/Toast";
+import { StateView } from "./HomeScreen";
+import { LibrarySkeleton, PosterGridSkeleton } from "./PageSkeletons";
+import { NewCollectionFlow } from "../collections";
+import { CollectionPlaceholder } from "../collections/CollectionPlaceholder";
+import { formatCount, t } from "../../i18n";
+import { canContinueLibrary, libraryCountLabel } from "./libraryPaging";
+import { rowTitle } from "./sectionTitle";
+import { LibraryFilterBar } from "../library/LibraryFilterBar";
+import { LibraryAlphabetRail } from "../library/LibraryAlphabetRail";
+import {
+  DEFAULT_LIBRARY_SORT,
+  isTitleLibrarySort,
+  libraryBrowsePayload,
+  libraryFilterKey,
+  librarySortKey,
+  normalizeLibraryFilters,
+  normalizeLibrarySort,
+  type LibraryFilter,
+  type LibrarySort,
+} from "../library/filters";
+import { LIBRARY_TABS, type LibraryTab } from "../library/defaultLibraryTab";
+
+export type { LibraryTab } from "../library/defaultLibraryTab";
+
+export interface SectionOpenLocation {
+  sectionID: string;
+  scope: "home" | "library";
+  libraryID?: string;
+  title: string;
+}
+
+interface LibraryScreenProps {
+  libraryID: string;
+  /** The library's name from the already-loaded sidebar, painted while the
+   * library page's own request is in flight so the title never flashes empty. */
+  libraryName?: string;
+  /** The library's kind from the already-loaded sidebar, used by the title
+   * grid's empty state without reading the Recommended tab's rows. */
+  libraryKind?: LibraryKindPayload;
+  openTitle: (itemID: string) => void;
+  /** Empty library: one step on to Home, where the server's shelves live. */
+  onOpenHome?: () => void;
+  openSection: (location: SectionOpenLocation) => void;
+  playCard: (card: CatalogCardPayload) => void;
+  playFromBeginning?: (card: CatalogCardPayload) => void;
+  toggleFavorite?: (card: CatalogCardPayload) => void;
+  toggleWatchlist?: (card: CatalogCardPayload) => void;
+  /** Right-click "Edit Metadata…" when the account may curate metadata. */
+  onEditMetadata?: (card: CatalogCardPayload) => void;
+  /** Right-click "Match…" when the account may curate metadata. */
+  onMatch?: (card: CatalogCardPayload) => void;
+  /** Right-click "Refresh Metadata" (this item only) when the account may curate metadata. */
+  onRefreshMetadata?: (card: CatalogCardPayload) => void;
+  /** Opens a collection's detail/editor page from the Collections tab. */
+  openCollection?: (target: { id: string; source: "user" | "library"; title: string }) => void;
+  /** The selected tab, owned by the shell's route so it is restored when the
+   * viewer comes back to this library (undefined falls back to local state). */
+  tab?: LibraryTab;
+  /** Reports a tab change to the route owner (undefined keeps local state). */
+  onTabChange?: (tab: LibraryTab) => void;
+  /** The active filters for the Library tab, owned by the shell's route so
+   * they survive opening a title and returning (undefined falls back to local
+   * state). */
+  filters?: LibraryFilter[];
+  /** Reports a filter change to the route owner (undefined keeps local state). */
+  onFiltersChange?: (filters: LibraryFilter[] | undefined) => void;
+  /** The Library tab's order, owned by the route (undefined falls back to
+   * local state). */
+  sort?: LibrarySort;
+  /** Reports a sort change to the route owner (undefined keeps local state). */
+  onSortChange?: (sort: LibrarySort) => void;
+}
+
+/** The library page: the server's rows as "Recommended", the whole library
+ * as a browsable grid ("Library"), and the library's curated collections
+ * ("Collections"), all sourced from Silo. */
+export function LibraryScreen(props: LibraryScreenProps) {
+  const { libraryID } = props;
+  const [localTab, setLocalTab] = useState<LibraryTab>("recommended");
+  const tab = props.tab ?? localTab;
+  const setTab = (next: LibraryTab) => {
+    if (props.onTabChange) props.onTabChange(next);
+    else setLocalTab(next);
+  };
+  const [localFilters, setLocalFilters] = useState<LibraryFilter[] | undefined>(undefined);
+  const activeFilters = normalizeLibraryFilters(props.filters ?? localFilters);
+  const setFilters = (next: LibraryFilter[] | undefined) => {
+    const normalized = normalizeLibraryFilters(next);
+    if (props.onFiltersChange) props.onFiltersChange(normalized);
+    else setLocalFilters(normalized);
+  };
+  const [localSort, setLocalSort] = useState<LibrarySort>(DEFAULT_LIBRARY_SORT);
+  const activeSort = normalizeLibrarySort(props.sort ?? localSort);
+  const setSort = (next: LibrarySort) => {
+    const normalized = normalizeLibrarySort(next);
+    if (props.onSortChange) props.onSortChange(normalized);
+    else setLocalSort(normalized);
+  };
+
+  const title = props.libraryName ?? "";
+
+  const selectTab = (next: LibraryTab) => {
+    setTab(next);
+  };
+
+  const renderHeader = (count?: string) => (
+    <header className="astrid-library__header">
+      <div className="astrid-library__heading">
+        <h2 className="astrid-page__title">{title}</h2>
+        {count && <span className="astrid-library__count">{count}</span>}
+      </div>
+      <div
+        className="astrid-library__tabs"
+        role="tablist"
+        aria-label={title || t("Library sections")}
+      >
+        {LIBRARY_TABS.map((spec) => (
+          <button
+            key={spec.id}
+            type="button"
+            role="tab"
+            className="astrid-library__tab"
+            id={`astrid-library-tab-${spec.id}`}
+            aria-selected={tab === spec.id}
+            aria-controls={`astrid-library-panel-${spec.id}`}
+            onClick={() => selectTab(spec.id)}
+          >
+            {t(spec.label)}
+          </button>
+        ))}
+      </div>
+    </header>
+  );
+
+  return (
+    <div className="astrid-page--scroll astrid-library">
+      {tab !== "library" && renderHeader()}
+
+      {tab === "recommended" ? (
+        <RecommendedTab {...props} />
+      ) : tab === "library" ? (
+        <LibraryTitlesTab
+          key={libraryID}
+          renderHeader={renderHeader}
+          {...props}
+          filters={activeFilters}
+          onFiltersChange={setFilters}
+          sort={activeSort}
+          onSortChange={setSort}
+          kind={props.libraryKind}
+        />
+      ) : (
+        <CollectionsTab
+          libraryID={libraryID}
+          libraryName={title}
+          onOpen={(collection) =>
+            props.openCollection?.({
+              id: collection.id,
+              source: collection.source,
+              title: collection.title,
+            })
+          }
+        />
+      )}
+    </div>
+  );
+}
+
+/** Recommended: the server's rows for this library, grouped as before. */
+function RecommendedTab({
+  libraryID,
+  onOpenHome,
+  openTitle,
+  openSection,
+  playCard,
+  playFromBeginning,
+  toggleFavorite,
+  toggleWatchlist,
+  onEditMetadata,
+  onMatch,
+  onRefreshMetadata,
+}: LibraryScreenProps) {
+  const library = useCommandState<LibraryState>(Commands.libraryPage, { libraryID }, libraryID);
+  // A coalesced catalog refresh (new items from a scan, finished metadata)
+  // re-reads this library's page quietly so new cards appear with their own
+  // per-item status and settled ones drop their loading treatment.
+  useCatalogChangeRefresh(() => library.refresh());
+  // A curation write (metadata saved, match applied) re-reads the library too.
+  useTitleChangeRefresh(() => library.refresh());
+  // A playback stop's watch-state writes landed somewhere: re-read progress.
+  usePlaybackChangeRefresh(() => library.refresh());
+  const state = library.data;
+
+  if (library.error) {
+    return (
+      <StateView
+        icon="warningCircle"
+        title={t("Unable to load this library")}
+        detail={library.error.message}
+        retry={library.reload}
+      />
+    );
+  }
+  if (library.loading && !state) {
+    return <LibrarySkeleton />;
+  }
+  if (!state) {
+    return null;
+  }
+
+  const rows = state.groups.flatMap((group) => group.rows);
+  if (rows.length === 0 || rows.every((row) => row.items.length === 0)) {
+    return (
+      <div
+        className="astrid-library__panel astrid-library__panel--rows"
+        role="tabpanel"
+        id="astrid-library-panel-recommended"
+        aria-labelledby="astrid-library-tab-recommended"
+      >
+        <StateView
+          icon={
+            state.library?.kind === "tvShows"
+              ? "tv"
+              : state.library?.kind === "movies"
+                ? "movies"
+                : "library"
+          }
+          title={t("Nothing in this library yet")}
+          detail={t(
+            "This library has no titles that this profile can see. If you've added titles to your server, check that the library is scanned and that you've been granted access.",
+          )}
+          action={onOpenHome ? { label: t("Go to Home"), onClick: onOpenHome } : undefined}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className="astrid-library__panel astrid-library__panel--rows"
+      role="tabpanel"
+      id="astrid-library-panel-recommended"
+      aria-labelledby="astrid-library-tab-recommended"
+    >
+      {state.groups.map((group) => (
+        <div key={group.group} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+          {group.rows.map((row) => (
+            <PosterRow
+              key={row.id}
+              title={rowTitle(row)}
+              items={row.items}
+              onOpen={openTitle}
+              onPlay={playCard}
+              onPlayFromBeginningCard={playFromBeginning}
+              onToggleFavoriteCard={toggleFavorite}
+              onToggleWatchlistCard={toggleWatchlist}
+              onEditMetadataCard={onEditMetadata}
+              onMatchCard={onMatch}
+              onRefreshMetadataCard={onRefreshMetadata}
+              onSeeAll={
+                row.hasMore
+                  ? () =>
+                      openSection({
+                        sectionID: row.id,
+                        scope: "library",
+                        libraryID: state.library?.id,
+                        title: rowTitle(row),
+                      })
+                  : undefined
+              }
+            />
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Library: the whole library as a paged poster grid. */
+function LibraryTitlesTab({
+  libraryID,
+  kind,
+  filters,
+  onFiltersChange,
+  sort,
+  onSortChange,
+  renderHeader,
+  onOpenHome,
+  openTitle,
+  playCard,
+  playFromBeginning,
+  toggleFavorite,
+  toggleWatchlist,
+  onEditMetadata,
+  onMatch,
+  onRefreshMetadata,
+}: {
+  renderHeader: (count?: string) => React.ReactNode;
+  kind?: LibraryKindPayload;
+  filters?: LibraryFilter[];
+  onFiltersChange: (filters: LibraryFilter[] | undefined) => void;
+  sort: LibrarySort;
+  onSortChange: (sort: LibrarySort) => void;
+} & LibraryScreenProps) {
+  const filterKey = libraryFilterKey(filters);
+  const sortKey = librarySortKey(sort);
+  const viewKey = `${filterKey}\u0000${sortKey}`;
+  const hasActiveFilters = (filters?.length ?? 0) > 0;
+  const browsePayload = libraryBrowsePayload(libraryID, filters, sort);
+  const browse = useCommandState<CatalogGridState>(
+    Commands.libraryBrowse,
+    browsePayload,
+    `${libraryID}\u0000${viewKey}`,
+  );
+  const filterOptions = useCommandState<LibraryFiltersState>(
+    Commands.libraryFilters,
+    { libraryID },
+    libraryID,
+  );
+  const browseRef = useRef<HTMLDivElement>(null);
+  useCatalogChangeRefresh(() => browse.refresh());
+  useTitleChangeRefresh(() => browse.refresh());
+  usePlaybackChangeRefresh(() => browse.refresh());
+
+  // A changed filter or order starts a new list: bring the scrolled page back
+  // to its top. Returning to the same route keeps the restored offset.
+  const previousViewKey = useRef(viewKey);
+  useEffect(() => {
+    if (previousViewKey.current === viewKey) return;
+    previousViewKey.current = viewKey;
+    const page = document.querySelector<HTMLElement>(".astrid-page");
+    if (page) page.scrollTop = 0;
+  }, [viewKey]);
+
+  const genresFailure =
+    filterOptions.data?.failure ??
+    (filterOptions.error
+      ? {
+          kind: "unreadable" as const,
+          title: t("Unable to load genres"),
+          message: filterOptions.error.message,
+          canRetry: true,
+        }
+      : undefined);
+
+  const loadEarlier = () =>
+    browse.continuePage(Commands.libraryEarlier, browsePayload, (_, next) => next);
+
+  const showAlphabet = isTitleLibrarySort(sort);
+  const showAlphabetRail =
+    showAlphabet && browse.data?.loading === "loaded" && browse.data.items.length > 0;
+
+  return (
+    <div
+      className="astrid-library__browse"
+      data-alphabet={showAlphabet ? "true" : undefined}
+      ref={browseRef}
+    >
+      <div className="astrid-library__browse-main">
+        {renderHeader(libraryCountLabel(browse.data))}
+        <LibraryFilterBar
+          filters={filters}
+          genres={filterOptions.data?.genres ?? []}
+          genresLoading={filterOptions.loading}
+          genresFailure={genresFailure}
+          onRetryGenres={() => void filterOptions.reload()}
+          sort={sort}
+          onSortChange={onSortChange}
+          onChange={onFiltersChange}
+        />
+        <div
+          className="astrid-library__panel"
+          role="tabpanel"
+          id="astrid-library-panel-library"
+          aria-labelledby="astrid-library-tab-library"
+        >
+          <CatalogGrid
+            state={browse.data}
+            error={browse.error}
+            loading={browse.loading}
+            reload={browse.reload}
+            loadMore={browse.refresh}
+            loadEarlier={loadEarlier}
+            empty={
+              hasActiveFilters ? (
+                <StateView
+                  icon="library"
+                  title={t("No titles match these filters")}
+                  detail={t(
+                    "Try changing or clearing the active filters to see more of this library.",
+                  )}
+                  action={{
+                    label: t("Clear filters"),
+                    onClick: () => onFiltersChange(undefined),
+                  }}
+                />
+              ) : (
+                <StateView
+                  icon={kind === "tvShows" ? "tv" : kind === "movies" ? "movies" : "library"}
+                  title={t("Nothing in this library yet")}
+                  detail={t(
+                    "This library has no titles that this profile can see. If you've added titles to your server, check that the library is scanned and that you've been granted access.",
+                  )}
+                  action={onOpenHome ? { label: t("Go to Home"), onClick: onOpenHome } : undefined}
+                />
+              )
+            }
+            openTitle={openTitle}
+            playCard={playCard}
+            playFromBeginning={playFromBeginning}
+            toggleFavorite={toggleFavorite}
+            toggleWatchlist={toggleWatchlist}
+            onEditMetadata={onEditMetadata}
+            onMatch={onMatch}
+            onRefreshMetadata={onRefreshMetadata}
+          />
+        </div>
+      </div>
+      {showAlphabetRail ? (
+        <LibraryAlphabetRail
+          libraryID={libraryID}
+          filters={filters}
+          sort={sort}
+          state={browse.data}
+          containerRef={browseRef}
+          onReplaceState={browse.replace}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+/** Collections: the library's curated collections, grouped, with the
+ * New collection entry and cards that open each collection's own page. */
+function CollectionsTab({
+  libraryID,
+  libraryName,
+  onOpen,
+}: {
+  libraryID: string;
+  libraryName?: string;
+  onOpen: (collection: LibraryCollectionCardPayload) => void;
+}) {
+  const collections = useCommandState<LibraryCollectionsState>(
+    Commands.libraryCollections,
+    { libraryID },
+    libraryID,
+  );
+  const capabilities = useCommandState<CollectionCapabilitiesPayload>(
+    Commands.collectionsCapabilities,
+    {},
+  );
+  const [flowOpen, setFlowOpen] = useState(false);
+  const [notice, setNotice] = useState<{ message: string; tone: "success" | "error" } | null>(null);
+  const state = collections.data;
+
+  if (collections.error) {
+    return (
+      <StateView
+        icon="warningCircle"
+        title={t("Unable to load this library")}
+        detail={collections.error.message}
+        retry={collections.reload}
+      />
+    );
+  }
+  if (collections.loading && !state) {
+    return <PosterGridSkeleton label={t("Loading collections…")} />;
+  }
+  if (!state) {
+    return null;
+  }
+  const canCreate = capabilities.data?.canCreate === true;
+  const empty = state.groups.length === 0 && state.ungrouped.length === 0;
+  return (
+    <div
+      className="astrid-library__panel astrid-library__panel--rows"
+      role="tabpanel"
+      id="astrid-library-panel-collections"
+      aria-labelledby="astrid-library-tab-collections"
+    >
+      {empty ? (
+        <StateView
+          icon="library"
+          title={t("No collections in this library yet")}
+          detail={t("Once one is added to this library, it will show up here.")}
+          action={
+            canCreate ? { label: t("New collection"), onClick: () => setFlowOpen(true) } : undefined
+          }
+        />
+      ) : (
+        <>
+          <div className="astrid-library__collections-toolbar">
+            {canCreate ? (
+              <button
+                type="button"
+                className="astrid-button"
+                data-variant="primary"
+                onClick={() => setFlowOpen(true)}
+              >
+                {t("New collection")}
+              </button>
+            ) : null}
+          </div>
+          {state.groups.map((group) => (
+            <section
+              key={group.id}
+              className="astrid-library__collections-group"
+              aria-label={group.name}
+            >
+              <h3 className="astrid-library__collections-title">{group.name}</h3>
+              <CollectionGrid collections={group.collections} onOpen={onOpen} />
+            </section>
+          ))}
+          {state.ungrouped.length > 0 ? (
+            <CollectionGrid collections={state.ungrouped} onOpen={onOpen} />
+          ) : null}
+        </>
+      )}
+
+      {flowOpen ? (
+        <NewCollectionFlow
+          capabilities={capabilities.data}
+          libraries={libraryName ? [{ id: libraryID, name: libraryName }] : []}
+          libraryID={libraryID}
+          onClose={() => setFlowOpen(false)}
+          onCreated={(target) => {
+            setFlowOpen(false);
+            onOpen({
+              id: target.id,
+              title: target.title,
+              posterURL: undefined,
+              itemCount: 0,
+              source: "user",
+            });
+            void collections.reload();
+          }}
+          onRefresh={() => void collections.reload()}
+          onNotice={(message, tone) => setNotice({ message, tone })}
+        />
+      ) : null}
+
+      {notice ? (
+        <ToastRegion>
+          <Toast
+            message={notice.message}
+            tone={notice.tone}
+            icon={notice.tone === "success" ? "checkCircle" : "warningCircle"}
+            dismissAfter={3500}
+            onDismiss={() => setNotice(null)}
+          />
+        </ToastRegion>
+      ) : null}
+    </div>
+  );
+}
+
+function CollectionGrid({
+  collections,
+  onOpen,
+}: {
+  collections: LibraryCollectionCardPayload[];
+  onOpen: (collection: LibraryCollectionCardPayload) => void;
+}) {
+  return (
+    <div className="astrid-grid">
+      {collections.map((collection) => (
+        <button
+          key={collection.id}
+          type="button"
+          className="astrid-collection-card"
+          onClick={() => onOpen(collection)}
+        >
+          <span className="astrid-collection-card__poster">
+            {collection.posterURL ? (
+              <ArtworkImage src={collection.posterURL} alt="" loading="lazy" draggable={false} />
+            ) : (
+              <CollectionPlaceholder name={collection.title} />
+            )}
+          </span>
+          <span className="astrid-collection-card__title">{collection.title}</span>
+          <span className="astrid-collection-card__count">
+            {t(collection.itemCount === 1 ? "1 title" : "{count} titles", {
+              count: formatCount(collection.itemCount),
+            })}
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+type LoadPage = () => Promise<CatalogGridState | undefined>;
+
+function CatalogGrid({
+  state,
+  error,
+  loading,
+  reload,
+  loadMore,
+  loadEarlier,
+  empty,
+  openTitle,
+  playCard,
+  playFromBeginning,
+  toggleFavorite,
+  toggleWatchlist,
+  onEditMetadata,
+  onMatch,
+  onRefreshMetadata,
+}: {
+  state?: CatalogGridState;
+  error?: { code: string; message: string };
+  loading: boolean;
+  reload: () => void;
+  loadMore: LoadPage;
+  loadEarlier?: LoadPage;
+  empty?: React.ReactNode;
+  openTitle: (itemID: string) => void;
+  playCard: (card: CatalogCardPayload) => void;
+  playFromBeginning?: (card: CatalogCardPayload) => void;
+  toggleFavorite?: (card: CatalogCardPayload) => void;
+  toggleWatchlist?: (card: CatalogCardPayload) => void;
+  onEditMetadata?: (card: CatalogCardPayload) => void;
+  onMatch?: (card: CatalogCardPayload) => void;
+  onRefreshMetadata?: (card: CatalogCardPayload) => void;
+}) {
+  if (error) {
+    return (
+      <StateView
+        icon="warningCircle"
+        title={t("Unable to load this library")}
+        detail={error.message}
+        retry={reload}
+      />
+    );
+  }
+  if (state?.failure) {
+    return (
+      <StateView
+        icon="warningCircle"
+        title={state.failure.title}
+        detail={state.failure.message}
+        retry={state.failure.canRetry ? reload : undefined}
+      />
+    );
+  }
+  if (loading && !state) {
+    return <PosterGridSkeleton />;
+  }
+  if (!state) {
+    return null;
+  }
+  const shown = state.items.length;
+  return (
+    <>
+      {state.hasEarlier && loadEarlier ? (
+        <PageContinuation
+          key={`before-${shown}`}
+          shown={shown}
+          loadMore={loadEarlier}
+          direction="before"
+        />
+      ) : null}
+      <PosterGrid
+        items={state.items}
+        onOpen={openTitle}
+        onPlay={playCard}
+        onPlayFromBeginning={playFromBeginning}
+        onToggleFavorite={toggleFavorite}
+        onToggleWatchlist={toggleWatchlist}
+        onEditMetadata={onEditMetadata}
+        onMatch={onMatch}
+        onRefreshMetadata={onRefreshMetadata}
+        empty={empty}
+      />
+      {canContinueLibrary(state) && (
+        <PageContinuation key={shown} shown={shown} loadMore={loadMore} />
+      )}
+    </>
+  );
+}

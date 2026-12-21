@@ -1,0 +1,137 @@
+//
+//  PlayerControlsVisibility.swift
+//  Astrid
+//
+
+import Foundation
+import Observation
+
+/// When the player's chrome is on screen.
+///
+/// The video is the focus: the controls reveal when the pointer moves over
+/// the player, stay while the viewer is using them
+/// (a menu open, a scrub in progress), and fade out after a quiet period while
+/// playback runs. Paused playback keeps them: the viewer must always have a
+/// way to resume. This is the official macOS player's rule — a timer that
+/// hides only while playing and is re-armed by every reveal.
+@MainActor
+@Observable
+final class PlayerControlsVisibility {
+    /// Quiet time before the controls fade while playing.
+    static let autoHideDelay: Duration = .milliseconds(500)
+
+    /// Whether the chrome is shown.
+    private(set) var isShown = true
+    /// Allow extra time to click when the pointer stops over a control.
+    private(set) var isPointerOverControls = false
+    /// A menu (NSMenu / SwiftUI Menu) is open, which keeps them up.
+    private(set) var isMenuOpen = false
+    /// A scrub drag is in progress, which keeps them up.
+    private(set) var isScrubbing = false
+    /// Playback is running and the viewer wants it to; only then may the
+    /// controls hide. Paused, ended or failed playback keeps them.
+    private(set) var isPlaying = false
+
+    @ObservationIgnored private var hideTask: Task<Void, Never>?
+    @ObservationIgnored private let delay: Duration
+    @ObservationIgnored private let hoverDelay: Duration
+
+    init(delay: Duration = PlayerControlsVisibility.autoHideDelay,
+         hoverDelay: Duration = .milliseconds(1500)) {
+        self.hoverDelay = hoverDelay
+        self.delay = delay
+    }
+
+    /// Whether the hide timer is armed.
+    var isHideScheduled: Bool { hideTask != nil }
+
+    /// Whether the controls may hide right now: playing, and the viewer is
+    /// not holding a menu or scrub open.
+    var canHide: Bool {
+        Self.shouldHide(isShown: isShown, isPlaying: isPlaying,
+                        isMenuOpen: isMenuOpen, isScrubbing: isScrubbing)
+    }
+
+    /// Movement over the player (or any interaction) brings the controls up
+    /// and restarts the quiet period.
+    func reveal() {
+        if !isShown { isShown = true }
+        scheduleHide()
+    }
+
+    /// Return to the shorter delay when the pointer leaves the player.
+    func pointerLeftPlayer() {
+        setPointerOverControls(false)
+    }
+
+    func setPlaying(_ playing: Bool) {
+        guard isPlaying != playing else { return }
+        isPlaying = playing
+        if playing {
+            scheduleHide()
+        } else {
+            // Paused, ended or failed: the controls stay, always reachable.
+            cancelHide()
+            if !isShown { isShown = true }
+        }
+    }
+
+    func setPointerOverControls(_ over: Bool) {
+        guard isPointerOverControls != over else { return }
+        isPointerOverControls = over
+        scheduleHide()
+    }
+
+    func setMenuOpen(_ open: Bool) {
+        guard isMenuOpen != open else { return }
+        isMenuOpen = open
+        if open { cancelHide() } else { scheduleHide() }
+    }
+
+    func setScrubbing(_ scrubbing: Bool) {
+        guard isScrubbing != scrubbing else { return }
+        isScrubbing = scrubbing
+        if scrubbing { cancelHide() } else { scheduleHide() }
+    }
+
+    /// Keeps the controls up without a timer (for example, while the player is
+    /// being presented).
+    func pin() {
+        cancelHide()
+        if !isShown { isShown = true }
+    }
+
+    /// Recomputes the hide timer from the current state.
+    func scheduleHide() {
+        cancelHide()
+        guard canHide else { return }
+        let quietPeriod = isPointerOverControls ? hoverDelay : delay
+        hideTask = Task { [weak self] in
+            try? await Task.sleep(for: quietPeriod)
+            guard !Task.isCancelled else { return }
+            self?.hideIfAllowed()
+        }
+    }
+
+    private func hideIfAllowed() {
+        hideTask = nil
+        // A pause, menu or drag may have interrupted the quiet period.
+        guard canHide else { return }
+        isShown = false
+    }
+
+    private func cancelHide() {
+        hideTask?.cancel()
+        hideTask = nil
+    }
+
+    /// Hover changes the delay, never eligibility.
+    static func shouldHide(
+        isShown: Bool,
+        isPlaying: Bool,
+        isMenuOpen: Bool,
+        isScrubbing: Bool
+    ) -> Bool {
+        isShown && isPlaying && !isMenuOpen && !isScrubbing
+    }
+}

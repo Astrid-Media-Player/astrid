@@ -1,0 +1,184 @@
+import { Tooltip } from "../common/Tooltip";
+import { useState } from "react";
+import { useAppearance, type Appearance } from "../../appearance";
+import { useBridge } from "../../app/BridgeContext";
+import { Commands, type CatalogCardPayload, type CardToggleResult } from "../../bridge/types";
+import { t } from "../../i18n";
+import { Icon } from "../common/Icon";
+
+const positions = ["top-left", "left-edge", "right-edge", "bottom-left", "bottom-right"];
+const color = (value?: string) =>
+  value && /^#[\da-f]{6}([\da-f]{2})?$/i.test(value) ? value : undefined;
+
+export function posterBadges(
+  card: Pick<CatalogCardPayload, "overlaySummary" | "year">,
+  prefs: Appearance,
+) {
+  if (!(prefs["ui.card_overlays_enabled"] ?? prefs.enabled)) return [];
+  const config = prefs["ui.card_overlays"] ?? prefs.defaults;
+  const items = config?.items ?? {};
+  const fields: Record<string, unknown> = { ...card.overlaySummary, year: card.year };
+  fields.rating_rt = fields.rating_rt_critic;
+  const labels: Record<string, string> = {
+    rating_imdb: "IMDb",
+    rating_tmdb: "TMDB",
+    rating_rt: "RT",
+    rating_rt_audience: "RT",
+  };
+  const text = (id: string) => {
+    const value = fields[id];
+    if (value === true) return id.replace(/_/g, " ");
+    if (typeof value !== "string" && typeof value !== "number") return "";
+    return [labels[id], String(value).slice(0, 60)].filter(Boolean).join(" ");
+  };
+  const combined = items.resolution_hdr_audio?.enabled
+    ? "resolution_hdr_audio"
+    : items.resolution_hdr?.enabled
+      ? "resolution_hdr"
+      : undefined;
+  if (combined) fields[combined] = combined.split("_").map(text).filter(Boolean).join(" · ");
+  const order = Array.isArray(config?.order)
+    ? config.order.filter((id) => typeof id === "string")
+    : [];
+  const ids = config ? [...new Set([...order, ...Object.keys(items)])] : ["resolution", "hdr"];
+  return positions.flatMap((position) => {
+    const badges = ids
+      .filter((id) => {
+        if (
+          combined &&
+          id !== combined &&
+          (id === "resolution" ||
+            id === "hdr" ||
+            (combined === "resolution_hdr_audio" && ["resolution_hdr", "audio"].includes(id)))
+        )
+          return false;
+        const entry = items[id];
+        const location = entry?.position === "top-right" ? "right-edge" : entry?.position;
+        return (
+          text(id) && (config ? entry?.enabled && location === position : position === "top-left")
+        );
+      })
+      .slice(0, position.endsWith("edge") ? 4 : 3);
+    return badges.length
+      ? [
+          {
+            position,
+            badges: badges.map((id) => ({
+              id,
+              label: text(id),
+              accent: color(items[id]?.accentColor),
+            })),
+          },
+        ]
+      : [];
+  });
+}
+
+export function PosterIndicators({ card }: { card: CatalogCardPayload }) {
+  const prefs = useAppearance();
+  const config = prefs["ui.card_overlays"] ?? prefs.defaults;
+  const style = config?.style;
+  const count =
+    (card.isSeries || card.kind === "season") &&
+    (card.unplayedCount ?? 0) > 0 &&
+    ((card.watchedCount ?? 0) > 0 || prefs["ui.card_unstarted_episode_counts"])
+      ? card.unplayedCount
+      : undefined;
+  return (
+    <>
+      {!card.isWatched && count ? <span className="astrid-watch-status">{count}</span> : null}
+      {posterBadges(card, prefs).map(({ position, badges }) => (
+        <span
+          key={position}
+          className="astrid-badges"
+          data-position={position}
+          data-preset={config?.preset}
+          style={{
+            fontSize: 11 * Math.min(2, Math.max(0.75, style?.size ?? 1)),
+            textTransform: style?.uppercase ? "uppercase" : undefined,
+          }}
+        >
+          {badges.map((badge) => (
+            <span
+              key={badge.id}
+              style={{
+                color: color(style?.textColor),
+                backgroundColor: badge.accent ?? color(style?.background),
+                borderRadius:
+                  style?.shape === "pill" ? 99 : style?.shape === "square" ? 2 : undefined,
+              }}
+            >
+              {badge.label}
+            </span>
+          ))}
+        </span>
+      ))}
+    </>
+  );
+}
+
+export function useWatchedAction(card: CatalogCardPayload) {
+  const bridge = useBridge();
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const watched = async () => {
+    setPending(true);
+    setFailed(false);
+    try {
+      const answer = await bridge.send<CardToggleResult>(Commands.homeToggleCard, {
+        kind: "watched",
+        itemID: card.id,
+        value: !card.isWatched,
+      });
+      setFailed(!answer.accepted);
+    } catch {
+      setFailed(true);
+    } finally {
+      setPending(false);
+    }
+  };
+  return { toggle: watched, pending, failed };
+}
+
+export function QuickActions({
+  card,
+  favorite,
+  toggle,
+  watched,
+}: {
+  card: CatalogCardPayload;
+  favorite: boolean;
+  toggle?: () => void;
+  watched: ReturnType<typeof useWatchedAction>;
+}) {
+  const prefs = useAppearance();
+  if (!(prefs["ui.card_quick_actions_enabled"] ?? prefs.quick_actions_enabled)) return null;
+  const mode = prefs["ui.card_quick_actions"] ?? prefs.quick_actions_default ?? "both";
+  const favoriteLabel = favorite ? t("Remove from Favourites") : t("Add to Favourites");
+  const watchedLabel = card.isWatched ? t("Mark as unwatched") : t("Mark as watched");
+  return (
+    <div className="astrid-quick-actions">
+      {toggle && mode !== "watched" ? (
+        <Tooltip label={favoriteLabel}>
+          <button type="button" aria-pressed={favorite} onClick={toggle} aria-label={favoriteLabel}>
+            <Icon name="heart" size={16} weight={favorite ? "fill" : "regular"} />
+          </button>
+        </Tooltip>
+      ) : null}
+      {mode !== "favorites" ? (
+        <Tooltip label={watchedLabel}>
+          <button
+            type="button"
+            className="astrid-quick-actions__watched"
+            aria-pressed={card.isWatched}
+            onClick={watched.toggle}
+            disabled={watched.pending}
+            aria-label={watchedLabel}
+          >
+            <Icon name={card.isWatched ? "watched" : "check"} size={16} />
+          </button>
+        </Tooltip>
+      ) : null}
+    </div>
+  );
+}

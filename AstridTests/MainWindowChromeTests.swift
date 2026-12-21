@@ -1,0 +1,42 @@
+import AppKit
+import Testing
+import WebKit
+
+@testable import Astrid
+
+@MainActor
+struct MainWindowChromeTests {
+    @Test(arguments: [NSAppearance.Name.aqua, .darkAqua])
+    func blankWebCanvasShowsNativeBackground(appearance: NSAppearance.Name) throws {
+        let webView = WebHostView.makeWebView()
+        webView.appearance = NSAppearance(named: appearance)
+        webView.frame = NSRect(x: 0, y: 0, width: 32, height: 32)
+        let bitmap = try #require(webView.bitmapImageRepForCachingDisplay(in: webView.bounds))
+        webView.cacheDisplay(in: webView.bounds, to: bitmap)
+        let pixel = try #require(bitmap.colorAt(x: 16, y: 16))
+        #expect(pixel.alphaComponent == 0)
+    }
+
+    @Test func recoveryPageUsesTheLaunchCanvas() {
+        let html = WebHostView.problemPageHTML(title: "Error", body: "")
+        #expect(html.contains("background:\(AstridTokens.backgroundCSS)"))
+    }
+
+    @Test func mainWindowChromeRemovesTitlebarSeparator() {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
+            styleMask: [.titled, .closable, .resizable, .miniaturizable],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.collectionBehavior.insert(.fullScreenNone)
+        defer { window.close() }
+
+        MainWindowDelegate.applyChrome(to: window)
+
+        #expect(window.titlebarSeparatorStyle == .none)
+        #expect(!window.collectionBehavior.contains(.fullScreenNone))
+        #expect(window.collectionBehavior.contains(.fullScreenPrimary))
+    }
+}

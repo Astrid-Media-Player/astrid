@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Let a phone on your local network find Astrid and control playback with your approval.</string>
+    <key>NSBonjourServices</key>
+    <array>
+        <string>_silocast._tcp</string>
+    </array>
+	<!--
+	  The app redirect the Silo server hands back to the system browser after a
+	  native sign-in (auth-api.md: org.siloserver.silo:/auth/callback). The
+	  server builds that redirect, so the client has to claim exactly this
+	  scheme. It is the only URL type Astrid declares; the scheme is the
+	  server's protocol, not a name of Astrid's own.
+	-->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>lewislarsen.Astrid.silo-sign-in</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>org.siloserver.silo</string>
+			</array>
+		</dict>
+	</array>
+	<!-- Silo servers are normally self-hosted on a local network and reached by
+	     IP address or a .local name. Since macOS 14 App Transport Security
+	     refuses plain HTTP to those by default, which would leave the stock
+	     Silo setup (HTTP on port 8090) unreachable. This exception covers only
+	     local resources; public addresses stay HTTPS-only. See
+	     API-INTEGRATION.md, "Transport security". -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+</dict>
+</plist>

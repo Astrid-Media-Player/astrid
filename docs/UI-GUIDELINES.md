@@ -1,0 +1,178 @@
+# Astrid UI guidelines
+
+Design tokens live in `Frontend/src/styles/tokens.css`; screen styles in
+`Frontend/src/styles/screens.css` and `base.css`. Always use the tokens and the
+shared components rather than new colours, fonts or ad-hoc controls.
+
+## 1. Choosing the container: dialog vs sheet vs page
+
+| You need… | Use | Why / example |
+|---|---|---|
+| A confirmation, a one-step prompt, a destructive check, or a very short form (1–3 fields) | **`ConfirmDialog`** or the small `.astrid-dialog` card | Fast, focused, low-commitment. Examples: "Sign out?", "Delete collection?", "New profile". |
+| A multi-field, multi-section **create / edit flow** (grouped fields, side sections, unsaved-changes state, footer Save bar) | **Sheet** — `.astrid-settings-overlay` + `.astrid-settings` (`CollectionSheet`, `MetadataEditDialog`, `SettingsOverlay`) | Has room, groups and stays calm. Examples: Edit Metadata, Settings, New collection, Collection editor. |
+| Browsing content that belongs to navigation (lists, grids, detail pages) | **Page** (`.astrid-page--scroll` inside the shell) | Scrollable main content with the sidebar/toolbar around it. Examples: Home, Library, Collections wall, Title detail. |
+
+**Do not** put a big form flow in the small dialog card. The dialog is great for
+"confirm this" or "pick one thing", not for a form with many groups — that is
+what the sheet is for.
+
+### 1.1 Dialog rules (`astrid-dialog-backdrop` / `astrid-dialog`, `ConfirmDialog`)
+
+- Small, focused, single purpose. A title, short body, and 1–2 buttons
+  (`Cancel` left, primary/destructive right).
+- **Escape** and clicking the backdrop cancel — but only while the dialog is
+  untouched (`!busy`); preserve unsaved input.
+- Use `ConfirmDialog` for destructive actions (`destructive` styles the confirm
+  button) — do not hand-roll a confirmation.
+
+### 1.2 Sheet rules (Settings / Edit Metadata / Collections)
+
+Structure (all three sheets share it, so new sheets should too):
+
+```text
+.astrid-settings-overlay  (fixed backdrop, blurred, fade/scale-in; class `astrid-collection-overlay` for collections)
+└── .astrid-settings .astrid-<name>-sheet
+    ├── .astrid-settings__close   (top-right X)
+    ├── .astrid-settings__sidebar (heading block + `.astrid-settings__nav` with sliding `.astrid-settings__pill`)
+    └── .astrid-settings__content
+        ├── inner scroll column (`astrid-settings__content-inner` / `astrid-collection-content__layout`)
+        │   ├── header: `.astrid-settings__header` → `__section-title` + `__section-desc`
+        │   ├── body: grouped fieldsets or rows
+        │   └── footer: `CollectionSheetFooter` / `.astrid-metadata-dialog__footer`
+```
+
+- **Sidebar navigation**: one row per section, icon + label, with the sliding
+  selection pill (`CollectionSheetNav` / the metadata & settings nav). Use this
+  instead of horizontal tabs when the sections are peers of a long form.
+- **Content header**: a section title (`.astrid-settings__section-title`) and
+  one-line description (`.astrid-settings__section-desc`). The sidebar heading
+  names the thing being edited ("Collection" + its name, "Edit Metadata" + the
+  item).
+- **Grouped fields**: `fieldset` + `legend` (`CollectionFieldGroup`), with a
+  two-column responsive field grid (`astrid-collection-form__grid`) and a
+  full-width `CollectionField full` for long text or complex editors. This is
+  the Edit Metadata form's pattern — use it for any multi-field section.
+- **Footer save bar**: `Discard` (subtle) · unsaved-changes summary · `Close` ·
+  `Save` (primary, disabled while clean) · destructive action. The summary
+  (`astrid-metadata-dialog__summary`) says "No changes" or "N unsaved changes".
+  Read-only sheets show just `Close`.
+- **Backdrop clicks never dismiss a sheet with a form**; opening mounts
+  hidden (`data-open` on the next animation frame), `prefers-reduced-motion`
+  respected, portaled to `document.body` via `createPortal`.
+
+## 2. Form controls
+
+| Element | Use it for | Avoid it for | Component / class |
+|---|---|---|---|
+| **Switch row** | A boolean option inside a form or settings list: title + short detail on the left, macOS-style toggle on the right. This is Astrid's checkbox — **prefer switches over checkboxes** for on/off settings ("Show to other profiles", "Show in the library's Collections tab" under Visibility, every Settings row). | A list of mutually exclusive values | `SwitchRow` (+ `Switch`); `.astrid-switch-row` |
+| **Checkbox** | A secondary boolean choice or acknowledgement beside a row or inside a form, such as "Apply to all devices" on Title art. Use Astrid's brand-accented checkbox, never a browser-default control. | Primary on/off settings (use a Switch) or a list of mutually exclusive values | `Checkbox` (`.astrid-checkbox`) |
+| **Segmented control** | 2–4 mutually exclusive options that should all be visible at once and change as you click (Show only → Watched / Media, chart media Movies / TV, time window Today / This week, synced source MDBList / TMDB chart / TMDB list). | Long lists, dynamic lists, more than ~4 options | `SegmentedControl` (`.astrid-segmented__option`, `aria-pressed`) |
+| **Select** | Choosing from a longer or dynamic list (sort field, schedule cadence, TMDB chart names, any list the server defines). Native form control with the Astrid popup menu and `.astrid-select` chevron. | 2–4 fixed options — the segmented control reads and clicks better | `Select` from `components/forms/Input.tsx` |
+| **Searchable dropdown** | A longer or dynamic list where typing to filter helps (languages, providers, large catalogues). Opens a searchable popup with a clear-`x` button. | Short fixed lists, or a plain action menu (`Dropdown`) | `SearchableSelect` from `components/forms/SearchableSelect.tsx` |
+| **Input / TextArea** | Single-line values (name, link, numeric limit) / multi-line text (description). Use `invalid` + `hint` for validation messages; never leave a refused value without saying why. | — | `Input`, `TextArea` |
+| **Search field** | Filtering a list or picking something from a catalogue (library search, add titles, synced-list search). Debounce remote searches (~250–300 ms); filter local lists instantly. | — | `.astrid-search-field`, or a compact `.astrid-synced-picker__search` |
+| **Pill / chips** | Selecting zero, one or more values from a small set (rule libraries). | Single mutually exclusive choice | `.astrid-rules__chip` |
+| **Buttons** | `data-variant="primary"` — the one main action per view (Create, Save, Play); default — secondary; `data-variant="subtle"` — quiet actions (Discard, Cancel in a sheet); `data-variant="destructive"` — destructive actions (Delete). Sizes `sm` in toolbars/footers, `md` in forms, `lg` rarely. Icon-only buttons need an `aria-label` and a tooltip (§2.2). | — | `button.astrid-button` or `Button` |
+
+**Aligned field rows**: when two labelled fields sit side by side, put them in
+`.astrid-form__row.astrid-form__row--fields` (top-aligned, equal width) so labels
+sit on one baseline and controls line up even when one field has a hint below
+it. Do not centre-align fields of different heights.
+
+**Labels on dark sheets**: the `.astrid-collection-overlay` /
+`.astrid-metadata-overlay` / `.astrid-settings-overlay` styles already restyle
+inputs, selects, switches, segmented controls and buttons for the dark sheet.
+Prefer placing new controls on a sheet over re-inventing a dark look.
+
+### 2.1 Iconography
+
+Icons come only from `<Icon name="…" />` (`Frontend/src/components/common/Icon.tsx`,
+Phosphor, MIT). Never import a Phosphor glyph in a screen, and never add a new
+name outside the semantic `IconName` union.
+
+- **Outlined by default.** Leave the weight alone (`regular`): that is the
+  app's icon style. `weight="fill"` exists for the few toggled glyphs only —
+  the Play triangle (`play`), the native player's play/pause/stop transport
+  controls, the favourite heart when on, and the watched
+  `checkCircle`. **Do not use `weight="bold"` (or other weights)** — it is not
+  part of the app's icon language (the avatar picker originally shipped a bold
+  check badge and it read as a different icon set).
+- **No icon chips or badge disks.** Do not put a glyph inside a coloured
+  circle/plate to decorate a section or dialog header. Dialog icons are plain
+  outlined glyphs in `--text-secondary` (like `ConfirmDialog`'s `.astrid-confirm__icon`),
+  and list/row icons sit inline at the text colour.
+- **Selection is shown by accent, not by a glyph badge.** Selected presets,
+  metadata image cells, chips, tabs and segmented options use an accent border
+  + soft ring/tinted background (`[data-selected]` / `[aria-pressed="true"]` /
+  `[aria-selected="true"]`). A check mark is reserved for inline menu rows
+  (`Dropdown`) and the episode-watched state; do not float a check badge over
+  a thumbnail or avatar preset.
+- **Sizes match their neighbour.** Icon-only buttons use `.astrid-icon-button`
+  (26 px, transparent, `--text-tertiary`) with an `aria-label` and tooltip; a
+  `Button` passes its `icon` prop at 16 px for `sm`, 18 px for `md`, 20 px for
+  `lg`. Inline glyphs next to text are 13–16 px.
+- **One fill per glyph.** Icons use `currentColor` so they follow the text
+  colour; never hard-code a fill colour on an icon.
+
+### 2.2 Button icons
+
+Apply these rules to React and native SwiftUI buttons, including player
+controls. Start with a clear verb. Choose by context in this order.
+Primary, subtle and destructive styling do not determine icon use.
+
+| Context | Treatment |
+|---|---|
+| Form, sheet, popover or confirmation footer | Text only, including Create, Save, Refresh, Delete, Resume and Cancel. Keep any dialog illustration separate. |
+| Labelled Add or New action, account or device management, ordinary form action | Text only. Examples include Add title, New collection, Rename, Revoke, Reset and Try again. |
+| Familiar action where the shape speeds recognition | One **leading** icon, then text. Examples include Play, Download, Upload, Crop, Search, Sync and favourite or watched toggles. Use the same symbol for the same action across screens. |
+| Disclosure, direction or external destination | Place the indicator **after** the label. Keep a split button’s menu trigger separate on the trailing edge. |
+| Familiar compact control | An icon alone works for transport, toolbar and card shortcuts, collapsed navigation, zoom, row controls, clear and close. Keep a visible label for unfamiliar actions and consequential confirmations. |
+
+Sidebar destinations and menu rows can use a consistent leading symbol to
+identify the destination or command. A trailing external-link indicator
+can accompany a menu destination. Artwork, provider logos and temporary
+progress spinners convey content or state and stay separate from action icons.
+
+Use `Button icon` for a leading glyph or place an inline `Icon` in reading
+order. Keep decorative glyphs hidden from accessibility. For icon-only
+controls, provide both an accessible name and one tooltip. The shared
+icon-only `Button` uses its `aria-label` for the tooltip. For other controls,
+use `aria-label` with `Tooltip` or keep an existing `data-tooltip`. Avoid
+native HTML `title` tooltips. In SwiftUI use `.accessibilityLabel`
+and `.help`. Update both when the action changes (Play/Pause, Pin/Unpin).
+
+When reviewing a button, check its peers, compact and expanded layouts,
+and both toggle states. Verify that the label still describes the action
+without the icon and that no tooltip repeats another.
+
+## 3. Content elements
+
+| Element | Use it for | Component / class |
+|---|---|---|
+| **Poster card** | Titles in grids/rows (posters 2:3). Right-click context menu carries the card actions. | `PosterCard`, `PosterGrid`, `PosterRow` |
+| **Collection card** | A collection poster + name + count (Collections wall, Library Collections tab, Home collections row). | `.astrid-collection-card` |
+| **Header / toolbar actions** | Page-level actions belong to the page header; a tab's action belongs to the tab panel. Do not show a create button twice — an empty view offers its one action from the empty state (`StateView action`), and the header/toolbar button is hidden until there is content. | page header, `.astrid-library__collections-toolbar` |
+| **Filter pills / tabs** | Peer views of one page (library tabs, Collections wall All / Mine / Shared / Server). A small pill group, selected one raised; for 2–4 peer values inside a form use the segmented control (§2). | `.astrid-library__tabs`, `.astrid-collections__filters` |
+| **Rules editor** | Building a rule sentence for smart collections (groups of field / operator / value with all/any, libraries, media scope). Vocabulary comes from `collections.schema` — never hard-code the server's fields. | `SmartRulesEditor` |
+| **Facts list** | Read-only key/value facts (sync status: source, last sync, next sync). | `.astrid-collection-detail__facts` (`dl`) |
+| **Notice / banner** | Inline problem or status inside a sheet (conflict banner, error, success). Tone via `data-tone="error" \| "warning" \| "success"`. | `.astrid-collection-notice`, `.astrid-metadata-dialog__notice` |
+| **Toast** | Transient confirmation after an action ("Added to collection", "Synced…"). Auto-dismisses; never carries the only copy of an error. | `Toast`, `ToastRegion` |
+| **StateView** | Full empty / error / unavailable state: one glyph, a short title, a sentence and at most one primary action (e.g. Retry, or "New collection"). | `StateView` from `HomeScreen` |
+| **Skeleton** | Loading placeholder that mirrors the loaded layout's geometry (grid cards, rows), shown only after a short delay so fast answers never flash. | `Skeleton`, `PageSkeletons`, `CollectionsSkeleton` |
+| **Menu / context menu** | Secondary actions on an item (collection card ⋯ menu: open, sync, share, delete; right-click on poster cards). | `ContextMenu`, `.astrid-menu`, `.astrid-account-menu__item` |
+| **Empty states** | Say what the view is for and offer the single next step. Never a dead end. | `StateView` |
+
+## 4. Copy and interaction conventions
+
+- Wrap English interface text in `t("Cancel")` or `L10n.string("Cancel")`,
+  including tooltips and accessibility labels. Use named placeholders for
+  variable content. Follow the [interface text workflow](../CONTRIBUTING.md#interface-translations).
+- Confirm destructive actions with `ConfirmDialog`; the confirm label is a verb
+  ("Delete", "Stop sharing"), not "OK".
+- Filters that the account has nothing for fall back to a valid default (e.g.
+  the Collections wall's "Shared" filter falls back to "All").
+- Disabled buttons explain themselves through a hint or summary line rather
+  than doing nothing silently (e.g. "Add at least one complete rule before
+  saving", "Enter the list's link").
+- Use `aria-label`s on icon-only buttons, `role="tablist"`/`aria-selected` for
+  tabs, `role="switch"` for switches, `aria-pressed` for segmented options.

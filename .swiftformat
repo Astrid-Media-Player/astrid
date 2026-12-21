@@ -1,0 +1,4 @@
+--exclude **/*.generated.swift
+--rules consecutiveBlankLines,consecutiveSpaces,duplicateImports,linebreakAtEndOfFile,spaceAroundBraces,spaceAroundBrackets,spaceAroundParens,spaceInsideBrackets,spaceInsideParens,trailingSpace
+--swift-version 6.2
+--language-mode 5

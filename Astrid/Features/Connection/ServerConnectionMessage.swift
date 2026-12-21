@@ -1,0 +1,94 @@
+//
+//  ServerConnectionMessage.swift
+//  Astrid
+//
+
+import Foundation
+
+/// What the connection screen tells a person about a failed attempt: what
+/// happened and what to do about it, without blaming the server when the
+/// network is at fault.
+enum ServerConnectionMessage {
+    nonisolated static func describe(_ error: ServerConnectionError) -> String {
+        switch error {
+        case .noCandidates, .malformedAddress:
+            return validationMessage(for: ServerAddressFormatter.ValidationError.invalidAddress)
+        case .unsupportedAPI(let major):
+            return L10n.string(
+                "This server speaks Silo API v{major}. Astrid needs Silo API v2. Update the server, then try again.",
+                arguments: ["major": String(major)]
+            )
+        case .cancelled:
+            return L10n.string("The connection was cancelled.")
+        case .allAttemptsFailed(_, let primary):
+            return describe(primary)
+        case .connectionFailed(let url, let failure):
+            return message(for: failure, at: url)
+        }
+    }
+
+    nonisolated static func validationMessage(for error: Error) -> String {
+        switch error as? ServerAddressFormatter.ValidationError {
+        case .invalidPort:
+            return L10n.string("The port must be a number from 1 to 65535.")
+        case .invalidAddress:
+            return L10n.string("That address is not an IP address, domain name or web address Astrid understands.")
+        default:
+            return L10n.string("Enter the IP address or domain of your Silo server.")
+        }
+    }
+
+    private nonisolated static func message(for failure: SiloAPIError, at url: URL) -> String {
+        switch failure {
+        case .network(let urlError):
+            return networkMessage(for: urlError)
+        case .malformedProblem:
+            return L10n.string(
+                "Something answered at {host}, but it did not answer as a Silo server.",
+                arguments: ["host": url.host() ?? L10n.string("this address")]
+            )
+        case .undecodableResponse, .decodingFailed:
+            return L10n.string("This address answered, but not like a Silo server. Check the address and try again.")
+        case .serializationFailed:
+            return L10n.string("Astrid could not prepare that request.")
+        case .problem(let problem):
+            return problemMessage(for: problem)
+        }
+    }
+
+    private nonisolated static func problemMessage(for problem: SiloProblem) -> String {
+        switch problem.code {
+        case "not_found", "validation_failed", "malformed_request":
+            return L10n.string("No Silo server answered at this address. Check it, or set a path prefix under Advanced Options.")
+        case "rate_limited":
+            return L10n.string("The server is busy. Wait a moment, then try again.")
+        case "dependency_unavailable", "internal_error":
+            return L10n.string("The server could not answer right now. Try again shortly.")
+        default:
+            return L10n.string("The server refused the connection: {title}.", arguments: ["title": problem.title])
+        }
+    }
+
+    /// A certificate the system does not trust looks like a transport failure,
+    /// so it is named before the generic cases.
+    private nonisolated static func networkMessage(for error: URLError) -> String {
+        switch error.code {
+        case .timedOut:
+            return L10n.string("The server did not answer in time. Check the address and that the server is running.")
+        case .cannotFindHost, .dnsLookupFailed:
+            return L10n.string("That address could not be found. Check the spelling, or the IP address.")
+        case .cannotConnectToHost:
+            return L10n.string("Nothing answered at that address and port. Check the server is running and reachable.")
+        case .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate,
+             .serverCertificateNotYetValid, .serverCertificateHasUnknownRoot, .clientCertificateRejected:
+            let advice = L10n.string("Check the certificate, or connect over HTTP under Advanced Options.")
+            return L10n.string("The server's HTTPS certificate could not be trusted. {advice}", arguments: ["advice": advice])
+        case .notConnectedToInternet, .networkConnectionLost, .internationalRoamingOff:
+            return L10n.string("This Mac is not connected to a network.")
+        default:
+            // Includes macOS refusing the request (App Transport Security) and
+            // a sandbox or firewall blocking this app's outgoing traffic.
+            return L10n.string("Could not reach that address. Check the IP address or domain, and the port.")
+        }
+    }
+}

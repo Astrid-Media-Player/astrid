@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <style>:root { --accent: rgb(40 95 224); }</style>
+
+    <meta charset="UTF-8" />
+    <!-- The production web app is served only from the app bundle and must never
+         load or execute remote content:
+           - script-src 'self': only the bundled Vite output runs; no inline,
+             eval, or remote script. (The bridge shim is injected by the native
+             host at document start, not parsed as page script.)
+           - connect-src 'none': React never issues XHR/fetch; all data crosses
+             the native bridge.
+           - img-src allows `astrid-artwork:` artwork — the native WKURLSchemeHandler
+             backed by Astrid's shared image pipeline. Posters/backdrops are
+             resolved, authenticated, cached and diagnosed by native code, never
+             fetched directly by React; `data:` covers thumbhashes and local
+             image previews.
+           - style-src 'unsafe-inline' permits inline style attributes used for
+             dynamic layout; stylesheets themselves stay bundled.
+         The Vite dev server only (never the production bundle) relaxes
+         script-src and connect-src for HMR; see vite.config.ts
+         `webKitDevServer`. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: astrid-artwork:; font-src 'self' data:; connect-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
+    <!-- The bundled stylesheet arrives with the deferred script. -->
+    <style>html { background: var(--bg, #17120f); }</style>
+    <title>Astrid</title>
+    <script defer src="./assets/index-W1uNkPSC.js"></script>
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>

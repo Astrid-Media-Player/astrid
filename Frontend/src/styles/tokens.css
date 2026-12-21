@@ -1,0 +1,224 @@
+/*
+ * Astrid design tokens.
+ *
+ * The visual language: warm, atmospheric dark surfaces (deep espresso,
+ * dark walnut, warm charcoal) paired with blue as the single
+ * primary accent. Blue stays the brand colour — primary actions, selection
+ * and interactive accents — while browns carry backgrounds, panels and
+ * supporting surfaces.
+ *
+ *   - Colour: surfaces climb in tone from the toolbar, to the window, to
+ *     raised cards and then controls, so hierarchy comes from tonal
+ *     variation rather than heavy borders.
+ *   - Type: the `AstridFont` scale, role-by-role.
+ *   - Shape: one radius family (6/10/14/20) with the pill reserved for
+ *     badges, profile photos and switches.
+ *   - Motion: short, eased, never bouncy.
+ *
+ * The application is always rendered in its dark appearance.
+ */
+
+:root {
+  color-scheme: dark;
+
+  /* --- Surfaces --- */
+  --bg: #17120f;
+  --bg-toolbar: #0b0908;
+  --surface: #211a16;
+  --surface-hover: #2a211c;
+  --surface-active: #33271f;
+  --surface-inset: #1b1512;
+  --surface-raised: #2a211c;
+  --surface-overlay: #241c18;
+
+  /* --- Text --- */
+  --text-primary: #f3ece4;
+  --text-secondary: rgba(243, 236, 228, 0.66);
+  --text-tertiary: rgba(243, 236, 228, 0.42);
+
+  /* --- Lines ---
+   * Borders are a last resort: surfaces separate by tone first. Where a line
+   * genuinely improves clarity (inputs, dividers between grouped rows, a
+   * subtle edge on floating menus) it is a thin warm-grey hairline that
+   * recedes into the surface rather than boxing the component in. */
+  --border: rgba(243, 236, 228, 0.07);
+  --border-strong: rgba(243, 236, 228, 0.13);
+  /* Group separators: a hairline that reads as a seam, not an outline. */
+  --separator: rgba(243, 236, 228, 0.055);
+
+  /* --- Accent --- */
+  /* Vite supplies --accent from AccentColor.colorset on the root element. */
+  accent-color: var(--accent);
+  --accent-hover: color-mix(in srgb, var(--accent) 90%, white);
+  --accent-pressed: color-mix(in srgb, var(--accent) 88%, black);
+  --accent-text: color-mix(in srgb, var(--accent) 52%, white);
+  --accent-pale: color-mix(in srgb, var(--accent) 18%, white);
+  --accent-contrast: #ffffff;
+  --accent-soft: color-mix(in srgb, var(--accent) 20%, transparent);
+  --accent-soft-strong: color-mix(in srgb, var(--accent) 30%, transparent);
+  --focus-ring: var(--accent-hover);
+  --preview-light: color-mix(in srgb, var(--accent) 20%, #a09a94);
+  --preview-shadow: color-mix(in srgb, var(--accent) 16%, var(--bg));
+  --preview-mid: color-mix(in srgb, var(--accent) 32%, #39332e);
+  --placeholder-blue: color-mix(in srgb, var(--accent) 24%, var(--surface));
+  --placeholder-blue-dark: color-mix(in srgb, var(--accent) 10%, var(--bg));
+
+  /* --- Semantic ---
+   * Status colour is used sparingly and in muted tones: a soft green for
+   * success, a muted warm red for errors, a restrained amber for warnings,
+   * and a warm neutral for informational states. Colour never carries a
+   * meaning on its own — a glyph or a word always accompanies it. */
+  --success: #7fb894;
+  --success-soft: rgba(127, 184, 148, 0.14);
+  --warning: #d1a25e;
+  --warning-soft: rgba(209, 162, 94, 0.14);
+  --danger: #d8776d;
+  --danger-soft: rgba(216, 119, 109, 0.14);
+  --info: rgba(243, 236, 228, 0.72);
+  --info-soft: rgba(243, 236, 228, 0.07);
+
+  /* --- Player (always dark) --- */
+  --player-black: #000000;
+  --player-overlay: rgba(8, 6, 5, 0.66);
+
+  /* --- Hover wash over primary (`Color.primary.opacity`) --- */
+  --hover-wash: rgba(243, 236, 228, 0.07);
+  --pressed-wash: rgba(243, 236, 228, 0.12);
+
+  /* --- Depth --- */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.34), 0 1px 3px rgba(0, 0, 0, 0.24);
+  --shadow-lg: 0 24px 56px rgba(0, 0, 0, 0.5), 0 4px 14px rgba(0, 0, 0, 0.3);
+  --shadow-poster: 0 10px 26px rgba(0, 0, 0, 0.42), 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+/* --- Typography (`AstridFont` roles) ---
+ * Nunito is the primary typeface (bundled locally, see fonts.css), with the
+ * macOS system face as the fallback for any glyph outside its subsets.
+ * Regular (400) carries body copy and descriptions; Medium (500) carries
+ * navigation labels, buttons and secondary headings; SemiBold (600) is the
+ * ceiling for page, section and modal headings. Heavier weights are not used.
+ * Sizes lean slightly larger and line heights a little looser than a compact
+ * utility for comfortable reading. */
+:root {
+  --font-sans:
+    "Nunito", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "Helvetica Neue", Arial,
+    sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+
+  /* Heading sizes are deliberately generous; weight carries the hierarchy
+   * below them (see the weight tokens). */
+  --text-hero-title: calc(43px * var(--type-scale, 1));
+  --text-screen-title: calc(33px * var(--type-scale, 1));
+  --text-large-title: calc(31px * var(--type-scale, 1));
+  --text-title: calc(27px * var(--type-scale, 1));
+  --text-title2: calc(23.5px * var(--type-scale, 1));
+  --text-title3: calc(19.5px * var(--type-scale, 1));
+  --text-headline: calc(17px * var(--type-scale, 1));
+  --text-body: calc(16px * var(--type-scale, 1));
+  --text-description: calc(17px * var(--type-scale, 1));
+  --text-callout: calc(15px * var(--type-scale, 1));
+  --text-subheadline: calc(14px * var(--type-scale, 1));
+  --text-caption: calc(14px * var(--type-scale, 1));
+  --text-caption2: calc(13.5px * var(--type-scale, 1));
+  --text-metadata: calc(13.5px * var(--type-scale, 1));
+  --text-sidebar: calc(14.5px * var(--type-scale, 1));
+  --text-dropdown-item: calc(14px * var(--type-scale, 1));
+  --text-context-menu-item: calc(14px * var(--type-scale, 1));
+
+  --leading-tight: 1.25;
+  --leading-normal: 1.5;
+
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 600;
+
+  /* Role weights — typography carries hierarchy through size and tone, not
+   * blanket boldness:
+   *   display  page / hero / screen titles   (large, light)
+   *   section  section and row headings      (medium)
+   *   body     descriptions and long copy    (regular)
+   *   meta     secondary metadata            (regular, muted) */
+  --weight-display: 500;
+  --weight-section: 500;
+}
+
+/* --- Spacing (4px base scale) --- */
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+}
+
+/* --- Radii --- */
+:root {
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
+  --radius-full: 9999px;
+}
+
+/* --- Motion ---
+ * One easing curve for everything that moves: a settle-out that decelerates
+ * smoothly without overshoot. Elements glide and settle; nothing bounces. */
+:root {
+  --ease-settle: cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-fast: 0.12s var(--ease-settle);
+  --motion: 0.2s var(--ease-settle);
+  --motion-slow: 0.32s var(--ease-settle);
+  --motion-glide: 0.42s var(--ease-settle);
+}
+
+:root {
+  /* The active-place thread. */
+  --thread-width: 3px;
+  --thread-color: var(--accent);
+}
+
+/* --- Layout --- */
+:root {
+  --sidebar-width: 232px;
+  --sidebar-rail-width: 72px;
+  --toolbar-height: 80px;
+  --page-gutter: clamp(20px, 3vw, 40px);
+}
+
+:root[data-text-scale="large"] {
+  --type-scale: 1.125;
+}
+:root[data-text-scale="x-large"] {
+  --type-scale: 1.25;
+}
+:root[data-text-weight="strong"] {
+  --weight-regular: 500;
+  --weight-medium: 600;
+  --weight-semibold: 700;
+  --weight-bold: 700;
+  --weight-display: 700;
+  --weight-section: 700;
+}
+:root[data-contrast="high"] {
+  --bg: #000;
+  --bg-toolbar: #080808;
+  --text-primary: #fff;
+  --text-secondary: #eee;
+  --text-tertiary: #ddd;
+  --border: #888;
+  --border-strong: #ccc;
+  --separator: #777;
+}
+:root[data-poster-size="compact"] {
+  --poster-width: 128px;
+}
+:root[data-poster-size="large"] {
+  --poster-width: 200px;
+}

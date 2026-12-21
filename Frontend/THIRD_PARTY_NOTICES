@@ -1,0 +1,59 @@
+# Third-Party Notices
+
+Astrid's frontend uses the following third-party software. Each entry retains
+its licence notice as required.
+
+---
+
+## Phosphor Icons
+
+`@phosphor-icons/react` — icon family used throughout the interface, imported
+only through `src/components/common/Icon.tsx`.
+
+- Homepage: https://phosphoricons.com
+- Source: https://github.com/phosphor-icons/react
+- Licence: MIT
+
+Copyright (c) 2024 Phosphor Icons
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+## React, Vite, TypeScript and development tooling
+
+The frontend is built with React (MIT), Vite (MIT), TypeScript (Apache-2.0),
+Vitest (MIT) and related tooling. These are build-time and runtime JavaScript
+dependencies installed via npm (`Frontend/package.json`, `package-lock.json`)
+and are not redistributed with the packaged application in source form. Their
+licence notices are retained in `Frontend/node_modules` at install time.
+
+---
+
+## Nunito
+
+Nunito — the application's primary typeface, bundled locally as variable woff2
+files in `src/assets/fonts/` (`nunito-latin.woff2`, `nunito-latin-ext.woff2`).
+
+- Homepage: https://fonts.google.com/specimen/Nunito
+- Source: https://fontsource.org/fonts/nunito (@fontsource-variable/nunito 5.3.1)
+- Licence: SIL Open Font License, Version 1.1 — full text in
+  `src/assets/fonts/OFL.txt`
+
+Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito)

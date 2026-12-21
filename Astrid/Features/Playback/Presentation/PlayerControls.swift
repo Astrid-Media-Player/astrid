@@ -1,0 +1,418 @@
+//
+//  PlayerControls.swift
+//  Astrid
+//
+
+import SwiftUI
+
+/// The player's in-window controls: transport, scrubber with buffered range,
+/// volume, and the subtitle and settings menus.
+///
+/// SwiftUI draws it, but it holds no player, no transport and no policy. Every
+/// intent goes through `PlayerModel`, which forwards to the session
+/// (PLAYBACK.md §4.1).
+///
+/// The chrome is Plex's placement — header back+title top-left, a full-width
+/// timeline, play+skips bottom-left and volume/subtitles/settings
+/// bottom-right — skinned as Astrid: Phosphor icons, Nunito, and the same
+/// tokens the hosted frontend draws with.
+struct PlayerControls: View {
+    @Bindable var model: PlayerModel
+    let airPlay: AirPlayControl
+    var onToggleFullScreen: () -> Void = {}
+    /// Navigates to an item's page from the now-playing block (the shell
+    /// minimises the player first, so playback keeps its position).
+    var onOpenItem: (String) -> Void = { _ in }
+    /// Fired when a menu dialog opens/closes, so the chrome keeps itself up
+    /// while the dialog is open (replacing the old `NSMenu` tracking). The
+    /// subtitle browser dialog is opened from inside the subtitles menu, so
+    /// the latch follows the model's menu state rather than the two buttons.
+    var onMenuOpen: (Bool) -> Void = { _ in }
+    var onMenuClose: () -> Void = {}
+
+    /// The scrub position while a drag is in progress.
+    ///
+    /// Dragging must not move the playhead on every pixel, and the reported
+    /// position must not drag the thumb back mid-gesture. The value is source
+    /// time, so it matches the plan's timeline (§5).
+    @State private var scrubbing: Double?
+    /// Keyboard focus for the whole control surface, so the transport shortcuts
+    /// (Space, arrows, M, F, PgUp/PgDn) work before the viewer has clicked.
+    /// Focus is given when the player appears and released when it goes, so the
+    /// browsing `WKWebView` never loses first responder to the player.
+    @FocusState private var isFocused: Bool
+
+    private var controls: PlayerControlsVisibility { model.controls }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let notice = model.notice {
+                PlayerNoticeBar(notice: notice) {
+                    model.performNoticeAction()
+                } onSecondaryAction: {
+                    model.performNoticeSecondaryAction()
+                }
+                .frame(maxWidth: 640)
+                .padding(.bottom, 12)
+            }
+            controlBar
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 6)
+        .padding(.bottom, 14)
+        .frame(maxWidth: .infinity, alignment: .bottom)
+        .background {
+            LinearGradient(
+                stops: [
+                    .init(color: .clear, location: 0),
+                    .init(color: AstridTokens.playerOverlay.opacity(0.8), location: 0.45),
+                    .init(color: AstridTokens.playerOverlay, location: 1)
+                ],
+                startPoint: .top, endPoint: .bottom)
+                .padding(.top, -32)
+                .allowsHitTesting(false)
+        }
+        // Give the viewer time to click without keeping the bar up indefinitely.
+        .onHover { over in
+            controls.setPointerOverControls(over)
+        }
+        // Keyboard control while the player has focus (macOS media-player
+        // conventions): space toggles, arrows skip or change volume, M mutes,
+        // F toggles full screen, and Escape is handled by the player view.
+        .focusable()
+        .focused($isFocused)
+        .focusEffectDisabled()
+        // While a menu dialog is open, the transport shortcuts must not fire
+        // underneath it: a key pass returns `.ignored` (unhandled) only when no
+        // menu is showing, so the dialog owns the keyboard until it closes.
+        .onKeyPress { _ in
+            model.openMenu == nil ? .ignored : .handled
+        }
+        // The subtitle browser dialog owns the keyboard while it is open (its
+        // search field takes Return). Binding the menu-open latch to the open
+        // state keeps the chrome from fading out under the dialog.
+        .onChange(of: model.openMenu != nil) { _, isOpen in
+            if isOpen {
+                onMenuOpen(true)
+            } else {
+                onMenuClose()
+            }
+        }
+        .onKeyPress(.space) {
+            controls.reveal()
+            model.togglePlayback()
+            return .handled
+        }
+        .onKeyPress(.leftArrow) {
+            controls.reveal()
+            model.skip(by: -10)
+            return .handled
+        }
+        .onKeyPress(.rightArrow) {
+            controls.reveal()
+            model.skip(by: 10)
+            return .handled
+        }
+        .onKeyPress(.upArrow) {
+            model.stepVolume(by: 0.1)
+            controls.reveal()
+            return .handled
+        }
+        .onKeyPress(.downArrow) {
+            model.stepVolume(by: -0.1)
+            controls.reveal()
+            return .handled
+        }
+        .onKeyPress("m") {
+            model.toggleMute()
+            controls.reveal()
+            return .handled
+        }
+        .onKeyPress("f") {
+            onToggleFullScreen()
+            return .handled
+        }
+        .onKeyPress(.pageUp) {
+            model.skip(by: 60)
+            return .handled
+        }
+        .onKeyPress(.pageDown) {
+            model.skip(by: -60)
+            return .handled
+        }
+        // Take keyboard focus when the player appears, so the shortcuts fire
+        // without a prior click. The controls exist only while the player is up
+        // in full view; minimising or stopping removes this view and SwiftUI
+        // hands focus back, so the browsing WKWebView is not disturbed.
+        .onAppear {
+            // Defer to the next main-queue turn: the view must be in the
+            // window's responder chain before focus can be handed to it.
+            DispatchQueue.main.async {
+                isFocused = true
+            }
+        }
+    }
+
+    private var controlBar: some View {
+        VStack(spacing: 2) {
+            timeline
+            // One row when the window is wide enough; the controls wrap onto a
+            // second row when it is not. `ViewThatFits` prefers the full row and
+            // falls back to the wrapped rows only when the full row overflows.
+            // The now-playing block leads far-left, the transport is centred
+            // between equal spacers, followed by the secondary controls.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 16) {
+                    nowPlayingDetails
+                    Spacer(minLength: 0)
+                    transportControls
+                    Spacer(minLength: 0)
+                    secondaryControls
+                }
+                wrappedControls
+            }
+        }
+        .foregroundStyle(.white)
+    }
+
+    /// The title / episode block at the far left of the bottom bar.
+    private var nowPlayingDetails: some View {
+        PlayerNowPlayingDetails(model: model, onOpenItem: onOpenItem)
+    }
+
+    /// Play/pause and the two skip buttons, always together — centred in the
+    /// bar when the window is wide enough — with the stop control beside the
+    /// forward skip, which ends playback and leaves the player entirely.
+    private var transportControls: some View {
+        HStack(spacing: 12) {
+            skipButton(by: -10, icon: .skipBack, label: L10n.string("Back 10 seconds"))
+            playButton
+            skipButton(by: 10, icon: .skipForward, label: L10n.string("Forward 10 seconds"))
+            stopButton
+        }
+    }
+
+    /// Stops playback and leaves the player entirely (not the mini player: the
+    /// whole session ends).
+    private var stopButton: some View {
+        Button {
+            model.stopPlayback()
+        } label: {
+            PhosphorIcon(name: .stopFill)
+                .frame(width: 22, height: 22)
+                .frame(width: 48, height: 48)
+                .contentShape(.rect)
+        }
+        .buttonStyle(PlayerIconButtonStyle())
+        .help(L10n.string("Stop watching"))
+        .accessibilityLabel(L10n.string("Stop watching"))
+        .accessibilityIdentifier("player-stop-button")
+    }
+
+    /// The right-hand cluster contains retry, volume, subtitles and settings.
+    private var secondaryControls: some View {
+        HStack(spacing: 12) {
+            if model.canRetry { retryButton }
+            volumeControl
+            airPlay
+            subtitleMenu
+            settingsMenu
+        }
+    }
+
+    /// The narrow-window fallback: the now-playing block leads, the transport
+    /// stays centred on the first row and secondary controls wrap below.
+    private var wrappedControls: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ZStack {
+                HStack {
+                    nowPlayingDetails
+                    Spacer(minLength: 0)
+                }
+                transportControls
+            }
+            HStack(spacing: 12) {
+                secondaryControls
+                Spacer(minLength: 0)
+            }
+        }
+    }
+
+    // MARK: - Transport
+
+    /// The play/pause control: white, on a soft dark disc so the white glyph
+    /// reads over any picture. Dips a touch while pressed.
+    private var playButton: some View {
+        Button {
+            model.togglePlayback()
+        } label: {
+            PhosphorIcon(name: model.wantsToPlay ? .pauseFill : .playFill)
+                .frame(width: 34, height: 34)
+                .foregroundStyle(.white)
+                .frame(width: 56, height: 56)
+                .background(Circle().fill(Color.black.opacity(0.35)))
+        }
+        .buttonStyle(PlayerPlayButtonStyle())
+        .frame(width: 56, height: 56)
+        .contentShape(.rect)
+        .help(model.wantsToPlay ? L10n.string("Pause") : L10n.string("Play"))
+        .accessibilityIdentifier("player-play-button")
+        .accessibilityLabel(model.wantsToPlay ? L10n.string("Pause") : L10n.string("Play"))
+    }
+
+    private func skipButton(by seconds: Double, icon: PhosphorIcon.Name, label: String) -> some View {
+        Button {
+            model.skip(by: seconds)
+        } label: {
+            PhosphorIcon(name: icon)
+                .frame(width: 28, height: 28)
+                .frame(width: 48, height: 48)
+                .contentShape(.rect)
+        }
+        .buttonStyle(PlayerIconButtonStyle())
+        .disabled(model.scrubbableDuration == nil)
+        .help(label)
+        .accessibilityLabel(label)
+    }
+
+    // MARK: - Volume
+
+    /// The retry control, offered only after a failure that can be retried.
+    private var retryButton: some View {
+        Button {
+            model.retry()
+        } label: {
+            PhosphorIcon(name: .arrowClockwise)
+                .frame(width: 26, height: 26)
+                .frame(width: 44, height: 44)
+                .contentShape(.rect)
+        }
+        .buttonStyle(PlayerIconButtonStyle())
+        .help(L10n.string("Try Again"))
+        .accessibilityLabel(L10n.string("Try Again"))
+        .accessibilityIdentifier("player-retry")
+    }
+
+    /// Picture in Picture is not offered in the chrome: the in-app mini player
+    /// (`PictureInPicturePlayer`, the `.mini` mode) is Astrid's collapse. The
+    /// OS-level PiP controllers and the model's `togglePictureInPicture` intent
+    /// stay in place (still reachable through the bridge and Now Playing), but
+    /// no control-bar button drives them.
+    private var volumeControl: some View {
+        PlayerVolumeControl(model: model, controls: controls)
+    }
+
+    // MARK: - Scrubber
+
+    private var timeline: some View {
+        PlayerTimelineView(model: model, controls: controls, scrubbing: $scrubbing)
+    }
+
+    // MARK: - Menus
+
+    /// The subtitles trigger: opens the subtitles dialog (an Astrid dialog over
+    /// the picture, not a native popover).
+    private var subtitleMenu: some View {
+        Button {
+            openMenu(.subtitles)
+        } label: {
+            PhosphorIcon(name: .subtitles)
+                .frame(width: 26, height: 26)
+                .frame(width: 44, height: 44)
+                .contentShape(.rect)
+        }
+        .buttonStyle(PlayerIconButtonStyle())
+        .help(L10n.string("Subtitles"))
+        .accessibilityLabel(L10n.string("Subtitles"))
+        .accessibilityIdentifier("player-subtitle-menu")
+    }
+
+    /// The settings trigger: one dialog with Quality, Audio and Speed sections.
+    private var settingsMenu: some View {
+        Button {
+            openMenu(.settings)
+        } label: {
+            PhosphorIcon(name: .gearSix)
+                .frame(width: 26, height: 26)
+                .frame(width: 44, height: 44)
+                .contentShape(.rect)
+        }
+        .buttonStyle(PlayerIconButtonStyle())
+        .help(L10n.string("Settings"))
+        .accessibilityLabel(L10n.string("Settings"))
+        .accessibilityIdentifier("player-settings-menu")
+    }
+
+    private func openMenu(_ menu: PlayerModel.PlayerMenu) {
+        controls.reveal()
+        model.openMenu(menu)
+    }
+
+    /// A media clock: hours only when there are hours to show.
+    static func clock(_ seconds: Double) -> String {
+        guard seconds.isFinite, seconds >= 0 else { return "0:00" }
+        let total = Int(seconds.rounded())
+        let hours = total / 3600
+        let minutes = (total % 3600) / 60
+        let rest = total % 60
+        return hours > 0
+            ? String(format: "%d:%02d:%02d", hours, minutes, rest)
+            : String(format: "%d:%02d", minutes, rest)
+    }
+
+    /// The time from `position` to `duration`, written as a count-down with a
+    /// leading minus (e.g. "-12:34"), so the timeline reads "elapsed — left".
+    /// Never negative: a position past the end reads "-0:00", not a negative
+    /// runtime.
+    static func remaining(position: Double, duration: Double) -> String {
+        "-" + clock(max(0, duration - position))
+    }
+}
+
+/// The play/pause control: an accent-filled circle with a white glyph. No wash
+/// — the circle is the control. Dips a touch while pressed.
+private struct PlayerPlayButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.94 : 1)
+            .pointingHand()
+            .animation(.easeInOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
+/// A player icon control: brightens on a soft wash under the pointer, dips a
+/// touch while pressed, and shows the pointing hand.
+struct PlayerIconButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        PlayerIconBody(configuration: configuration, isEnabled: isEnabled)
+    }
+}
+
+private struct PlayerIconBody: View {
+    let configuration: PlayerIconButtonStyle.Configuration
+    let isEnabled: Bool
+    @State private var isHovered = false
+
+    var body: some View {
+        configuration.label
+            .background {
+                Circle()
+                    .fill(background)
+                    .padding(4)
+            }
+            .scaleEffect(configuration.isPressed && isEnabled ? 0.92 : 1)
+            .opacity(isEnabled ? (isHovered ? 1 : 0.92) : 0.45)
+            .onHover { isHovered = $0 }
+            .pointingHand()
+            .animation(.easeInOut(duration: 0.12), value: isHovered)
+    }
+
+    /// The wash follows Astrid's hover/pressed tokens, not `white.opacity`.
+    private var background: Color {
+        if !isEnabled { return .clear }
+        if configuration.isPressed { return AstridTokens.pressedWash }
+        return isHovered ? AstridTokens.hoverWash : .clear
+    }
+}

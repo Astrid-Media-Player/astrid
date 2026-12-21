@@ -1,0 +1,785 @@
+/* Layout and composite component surfaces: the app shell, sidebar, toolbar,
+ * carousel, toasts, and boot/panel states. Kept apart from the base primitives
+ * so a screen's structure is readable on its own. */
+
+/* --- Page transition ---
+ * A short, restrained enter when the visible page changes: the new page
+ * settles up a few pixels and fades in. Keyed per route in HomeShell so it
+ * replays on navigation but not while typing in search. */
+/* Fill-mode backwards, not both: retaining the final `translateY(0)` frame
+ * keeps a transform on the wrapper, which makes it the containing block for
+ * any `position: fixed` descendant and anchored fixed elements (toasts) to
+ * the content instead of the window. */
+.astrid-page__transition {
+  animation: astrid-page-enter 220ms var(--ease-settle) backwards;
+}
+
+@keyframes astrid-page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .astrid-page__transition {
+    animation: none;
+  }
+}
+
+/* --- Boot / panel states --- */
+.astrid-boot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  height: 100%;
+  color: var(--text-secondary);
+}
+
+.astrid-boot__spinner {
+  animation: astrid-spin 1s linear infinite;
+}
+
+@keyframes astrid-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.astrid-boot__detail {
+  max-width: 420px;
+  font-size: var(--text-caption);
+  color: var(--text-tertiary);
+  text-align: center;
+}
+
+/* --- Problem page: the logo and one calm line, centred on the window --- */
+.astrid-problem {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+  height: 100%;
+  padding: var(--space-8);
+  background: var(--bg);
+  text-align: center;
+}
+
+.astrid-problem__logo {
+  width: 72px;
+  height: 72px;
+  object-fit: contain;
+  display: block;
+}
+
+.astrid-problem__title {
+  margin: 0;
+  font-size: var(--text-title3);
+  font-weight: var(--weight-section);
+  color: var(--text-primary);
+}
+
+.astrid-problem__detail {
+  margin: 0;
+  max-width: 40ch;
+  font-size: var(--text-caption);
+  line-height: 1.5;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.astrid-problem__retry {
+  margin-top: var(--space-2);
+}
+
+/* --- Connection interruption ---
+ * A full-screen takeover shown over the preserved interface while the Silo
+ * server is unreachable. It lives directly on the app's plain background — no
+ * card, no border, no alarm-coloured badge — and the browsing screens
+ * underneath stay mounted, never destroyed, revealed again on restoration. */
+.astrid-interruption {
+  position: fixed;
+  inset: 0;
+  /* Above the Settings / collection sheets (3500) and dialogs (3600), below
+   * toasts: the interruption owns the window while it is up. */
+  z-index: 3800;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  animation: astrid-interruption-enter 220ms var(--ease-settle) backwards;
+}
+
+@keyframes astrid-interruption-enter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .astrid-interruption {
+    animation: none;
+  }
+}
+
+/* The Astrid app mark, tucked into the top-left corner like the toolbar's
+ * brand mark, so the takeover still reads as Astrid. */
+.astrid-connection-interruption__brand {
+  position: absolute;
+  top: var(--space-5);
+  left: var(--space-5);
+  display: flex;
+  align-items: center;
+}
+
+.astrid-connection-interruption__logo {
+  display: block;
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+}
+
+.astrid-connection-interruption {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-10) var(--page-gutter);
+  overflow-y: auto;
+}
+
+.astrid-connection-interruption__content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  max-width: 440px;
+  margin: auto 0;
+  text-align: center;
+}
+
+.astrid-connection-interruption__title {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-screen-title);
+  font-weight: var(--weight-display);
+  letter-spacing: -0.012em;
+  line-height: 1.15;
+  color: var(--text-primary);
+}
+
+.astrid-connection-interruption__body {
+  margin: 0;
+  max-width: 40ch;
+  font-size: var(--text-body);
+  line-height: var(--leading-relaxed);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* The connection point: quiet metadata, a hairline apart from the message
+ * rather than a monospace URL dropped into the middle of the hierarchy. The
+ * address itself stays selectable so it can be copied. */
+.astrid-connection-interruption__server {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  margin: var(--space-1) 0 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--separator);
+  font-size: var(--text-caption);
+  line-height: var(--leading-normal);
+}
+
+.astrid-connection-interruption__server-label {
+  color: var(--text-tertiary);
+}
+
+.astrid-connection-interruption__server-address {
+  min-width: 0;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.astrid-connection-interruption__reassurance {
+  margin: 0;
+  max-width: 40ch;
+  font-size: var(--text-caption);
+  line-height: var(--leading-normal);
+  color: var(--text-tertiary);
+}
+
+.astrid-connection-interruption__status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 20px;
+  margin-top: var(--space-3);
+  font-size: var(--text-caption);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.astrid-connection-interruption__spinner {
+  animation: astrid-spin 1s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .astrid-connection-interruption__spinner {
+    animation: none;
+  }
+}
+
+.astrid-connection-interruption__retry {
+  margin-top: var(--space-2);
+  min-width: 140px;
+}
+
+/* --- Shell --- */
+.astrid-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.astrid-shell__bar {
+  display: flex;
+  align-items: center;
+  height: var(--toolbar-height);
+  padding: 0 var(--space-5);
+}
+
+.astrid-shell__brand {
+  font-size: var(--text-headline);
+  font-weight: var(--weight-section);
+}
+
+.astrid-shell__content {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: auto;
+  padding: var(--space-8);
+}
+
+/* --- Stage panel --- */
+.astrid-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 520px;
+  padding: var(--space-10);
+  background: var(--surface);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-md);
+  text-align: center;
+}
+
+.astrid-panel__icon {
+  color: var(--accent);
+  margin-bottom: var(--space-2);
+}
+
+.astrid-panel__title {
+  margin: 0;
+  font-size: var(--text-title2);
+  font-weight: var(--weight-section);
+  letter-spacing: -0.008em;
+}
+
+.astrid-panel__subtitle {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-callout);
+}
+
+.astrid-panel__facts {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: var(--space-2) var(--space-4);
+  margin: var(--space-4) 0 0;
+  padding: var(--space-4) 0 0;
+  border-top: 1px solid var(--separator);
+  width: 100%;
+  text-align: left;
+}
+
+.astrid-panel__fact {
+  display: contents;
+}
+
+.astrid-panel__fact dt {
+  color: var(--text-tertiary);
+  font-size: var(--text-caption);
+}
+
+.astrid-panel__fact dd {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--text-caption);
+  text-align: right;
+  word-break: break-all;
+}
+
+/* --- Toolbar --- */
+.astrid-toolbar {
+  grid-column: 1 / -1;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: 208px min(40vw, 420px) 1fr;
+  align-items: center;
+  gap: var(--space-4);
+  margin: var(--space-3) var(--space-4) var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-full);
+  background: var(--bg-toolbar);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+}
+
+.astrid-toolbar__leading,
+.astrid-toolbar__trailing {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.astrid-toolbar__trailing {
+  justify-self: end;
+}
+
+/* --- Sidebar ---
+ * Navigation rows share their selection treatment with sheet sidebars. */
+.astrid-sidebar {
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  width: calc(var(--sidebar-width) - var(--space-4));
+  margin: var(--space-2) 0 var(--space-4) var(--space-4);
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--radius-xl);
+  background: color-mix(in srgb, var(--bg-toolbar) 65%, var(--bg));
+  transition: width var(--motion);
+  --sidebar-row-gap: 2px;
+}
+
+.astrid-sidebar[data-compact] {
+  width: calc(var(--sidebar-rail-width) - var(--space-4));
+}
+
+.astrid-logo {
+  display: block;
+  object-fit: contain;
+}
+
+.astrid-logo--full {
+  height: 36px;
+  width: auto;
+  max-width: 100%;
+}
+
+.astrid-toolbar__logo.astrid-logo--full {
+  height: 28px;
+  margin-inline: var(--space-1) var(--space-2);
+}
+
+.astrid-toolbar__toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition:
+    background var(--motion-fast),
+    color var(--motion-fast),
+    transform var(--motion-fast);
+}
+
+.astrid-toolbar__toggle:hover {
+  background: var(--hover-wash);
+  color: var(--text-primary);
+}
+
+.astrid-toolbar__toggle:active {
+  transform: scale(0.94);
+}
+
+.astrid-sidebar__scroll {
+  position: relative;
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--space-3) var(--space-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* The other pages sit apart from Home and the libraries with extra breathing
+ * room marking the new group. */
+.astrid-sidebar__secondary {
+  position: relative;
+  z-index: 1;
+  margin-top: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: none;
+}
+
+.astrid-sidebar[data-compact] .astrid-sidebar__secondary {
+  margin-top: var(--space-2);
+}
+
+.astrid-sidebar__group {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sidebar-row-gap, 3px);
+}
+
+.astrid-sidebar__heading {
+  padding: var(--space-2) var(--space-3) var(--space-1);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  color: var(--text-tertiary);
+}
+
+/* Rows wrapped in a context menu sit inside the menu's wrapper div; stretch
+ * the wrapper and the row so every destination keeps the full sidebar width. */
+.astrid-sidebar__group > div:has(> .astrid-sidebar__row) {
+  display: flex;
+  width: 100%;
+}
+
+.astrid-nav-row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 36px;
+  gap: 10px;
+  padding: 0 10px;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--nav-text, var(--text-secondary));
+  font: inherit;
+  font-weight: var(--weight-regular);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
+.astrid-nav-row > svg {
+  flex: none;
+  color: var(--nav-icon, var(--text-tertiary));
+  transition: color 150ms ease;
+}
+
+.astrid-nav-row:enabled:hover:not([data-selected]) {
+  background-color: var(--nav-hover, var(--hover-wash));
+  color: var(--nav-hover-text, var(--text-primary));
+}
+
+.astrid-nav-row[data-selected] {
+  background-color: var(--accent-soft);
+  color: var(--accent-text);
+  font-weight: var(--weight-medium);
+}
+
+.astrid-nav-row:enabled:hover > svg,
+.astrid-nav-row[data-selected] > svg {
+  color: currentColor;
+}
+
+.astrid-nav-row:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.astrid-sidebar__row {
+  font-size: var(--text-sidebar);
+}
+
+.astrid-sidebar[data-compact] .astrid-sidebar__row {
+  justify-content: center;
+  padding: 0;
+}
+
+.astrid-sidebar__label {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.86;
+  transition: opacity 150ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .astrid-nav-row,
+  .astrid-nav-row > svg,
+  .astrid-sidebar__label {
+    transition: none;
+  }
+}
+
+.astrid-sidebar__row[data-selected] .astrid-sidebar__label,
+.astrid-sidebar__row:hover .astrid-sidebar__label {
+  opacity: 1;
+}
+
+/* Library management: a restrained spinner at the trailing edge of a library
+ * row while a scan or metadata refresh is running. It sits after the flexing
+ * label so the text ellipsis leaves room for it. */
+.astrid-sidebar__busy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  margin-left: auto;
+  width: 16px;
+  height: 16px;
+  color: var(--text-tertiary);
+}
+
+.astrid-sidebar__row[data-selected] .astrid-sidebar__busy {
+  color: var(--accent);
+}
+
+/* --- Carousel / horizontal row --- */
+.astrid-carousel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.astrid-carousel__header {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.astrid-carousel__title {
+  margin: 0;
+  font-size: var(--text-title2);
+  font-weight: var(--weight-section);
+  letter-spacing: -0.008em;
+}
+
+.astrid-carousel__count {
+  color: var(--text-tertiary);
+  font-size: var(--text-caption);
+}
+
+.astrid-carousel__track {
+  display: flex;
+  gap: var(--space-3);
+  overflow-x: auto;
+  padding-bottom: var(--space-1);
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+}
+
+.astrid-carousel__track::-webkit-scrollbar {
+  display: none;
+}
+
+.astrid-carousel__item {
+  flex: 0 0 auto;
+  scroll-snap-align: start;
+}
+
+/* --- Card media --- */
+.astrid-card-media {
+  width: 100%;
+  border-radius: var(--radius-md);
+  background: var(--surface-inset);
+  overflow: hidden;
+}
+
+.astrid-card-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.astrid-card--interactive {
+  transition:
+    transform var(--motion),
+    border-color var(--motion),
+    box-shadow var(--motion);
+  cursor: pointer;
+}
+
+.astrid-card--interactive:hover {
+  box-shadow: var(--shadow-md);
+  transform: translateY(-2px);
+}
+
+/* --- Menu item detail --- */
+.astrid-menu-item__detail {
+  display: block;
+  color: var(--text-tertiary);
+  font-size: var(--text-caption2);
+}
+
+.astrid-menu-item[data-tone="destructive"] {
+  color: var(--danger);
+}
+
+/* --- Field hint --- */
+.astrid-field__hint {
+  font-size: var(--text-caption);
+  color: var(--text-tertiary);
+}
+
+.astrid-field__hint[data-tone="error"] {
+  color: var(--danger);
+}
+
+/* --- Toast region --- */
+.astrid-toast-region {
+  position: fixed;
+  bottom: var(--space-5);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  /* Above the Settings / collection sheets (3500) and dialogs (3600): a toast
+   * raised from inside a sheet (saved, validation error, synced) must be
+   * visible over it. */
+  z-index: 3700;
+}
+
+.astrid-sidebar__footer {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-2);
+  border-top: 1px solid var(--separator);
+}
+
+.astrid-sidebar__footer .astrid-button {
+  width: 100%;
+  color: var(--text-secondary);
+}
+
+.sidebar-editor > header,
+.sidebar-editor > footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-3);
+  gap: var(--space-2);
+}
+
+.sidebar-editor > header {
+  padding-left: var(--space-4);
+  border-bottom: 1px solid var(--separator);
+}
+
+.sidebar-editor > footer {
+  border-top: 1px solid var(--separator);
+}
+
+.sidebar-editor > footer button {
+  flex: 1;
+}
+
+.sidebar-editor > p {
+  padding: 0 var(--space-3);
+  font-size: var(--text-caption);
+}
+
+.sidebar-editor__home,
+.sidebar-editor .sidebar-editor__row {
+  display: flex;
+  align-items: center;
+  position: relative;
+  min-height: 36px;
+  padding: 0 var(--space-1);
+  border: none;
+  border-radius: var(--radius-md);
+  gap: 0;
+}
+
+.sidebar-editor__home {
+  padding-left: var(--space-3);
+  gap: var(--space-2);
+  color: var(--text-secondary);
+}
+
+.sidebar-editor__row:hover,
+.sidebar-editor__row:focus-within {
+  background: var(--border);
+}
+
+.sidebar-editor__item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  padding: 0 var(--space-1);
+  height: 32px;
+  color: inherit;
+  font-size: var(--text-sidebar);
+}
+
+button.sidebar-editor__item {
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: grab;
+  touch-action: none;
+}
+
+.sidebar-editor__item svg {
+  flex: none;
+}
+
+.sidebar-editor__item span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+button.sidebar-editor__item svg:first-child,
+.sidebar-editor [data-group="hidden"] .sidebar-editor__item {
+  color: var(--text-tertiary);
+}
+
+.sidebar-editor__row .astrid-button[data-icon-only] {
+  width: 28px;
+  color: var(--text-secondary);
+}
+
+.sidebar-editor__row .astrid-button[aria-pressed="true"],
+.sidebar-editor__row .astrid-button:hover {
+  color: var(--accent-text);
+}

@@ -1,0 +1,224 @@
+//
+//  ServerConnectionModel.swift
+//  Astrid
+//
+
+import Foundation
+import Observation
+import SwiftData
+
+/// Drives the "Connect to your server" screen: the typed fields, the candidate
+/// addresses they produce, the verification against Silo, and saving the
+/// address that worked.
+@MainActor
+@Observable
+final class ServerConnectionModel {
+    var input = ServerAddressFormatter.Input()
+
+    /// Failure shown under the address field.
+    private(set) var errorMessage: String?
+    /// Plain-HTTP notice. Stays up for as long as traffic would be unencrypted.
+    private(set) var transportWarning: String?
+    private(set) var isConnecting = false
+    /// The verified server, once one has answered and been saved.
+    private(set) var connectedServer: VerifiedServer?
+    /// Set when the address belongs to a different Silo deployment than a
+    /// server already saved, so the two cannot share one local record.
+    private(set) var showsAddressConflict = false
+
+    @ObservationIgnored private let retireAddress: (String) throws -> Void
+    @ObservationIgnored private let connector: ServerConnector
+    @ObservationIgnored private var connectTask: Task<Void, Never>?
+    /// Stops outstanding requests and closes the client's connections when the
+    /// screen goes away, instead of leaving them to be torn down implicitly.
+    @ObservationIgnored private let invalidateConnector: @Sendable () -> Void
+
+    /// Candidate addresses for what is currently typed, for the preview line.
+    private(set) var candidateURLs: [URL] = []
+    /// What each candidate answered in the last attempt, so a failure is not
+    /// indistinguishable from an address that was never tried.
+    private(set) var attempts: [ConnectionAttempt] = []
+
+    /// Re-derives everything that depends on the typed fields. Called when they
+    /// change and before connecting, never while a view is being drawn.
+    func refreshPreview() {
+        candidateURLs = (try? ServerAddressFormatter.candidateURLs(for: input)) ?? []
+        if candidateURLs.first?.scheme == "http" {
+            transportWarning = L10n.string("Traffic to this address is not encrypted. Only use plain HTTP on a network you trust.")
+        } else if candidateURLs.contains(where: ServerAddressFormatter.isUnencrypted) {
+            transportWarning = L10n.string("Astrid tries HTTPS first. HTTP fallback is unencrypted.")
+        } else {
+            transportWarning = nil
+        }
+    }
+
+    /// The connector owns the probe, so there is one way to talk to a server
+    /// and nothing can bypass the verification it performs.
+    init() {
+        retireAddress = { key in
+            try MigratingCredentials().remove(for: key)
+            RememberedProfileStore().remove(forServerKey: key)
+        }
+        let client = SiloAPIClient()
+        connector = ServerConnector(probe: client)
+        invalidateConnector = { client.invalidate() }
+    }
+
+    init(connector: ServerConnector, retireAddress: @escaping (String) throws -> Void = { _ in }) {
+        self.retireAddress = retireAddress
+        self.connector = connector
+        invalidateConnector = {}
+    }
+
+    deinit {
+        connectTask?.cancel()
+        invalidateConnector()
+    }
+
+    /// Validates the fields and starts a connection attempt.
+    func connect(modelContext: ModelContext) {
+        guard !isConnecting else { return }
+        let candidates: [URL]
+        do {
+            candidates = try ServerAddressFormatter.candidateURLs(for: input)
+        } catch {
+            errorMessage = ServerConnectionMessage.validationMessage(for: error)
+            showsAddressConflict = false
+            return
+        }
+        refreshPreview()
+        errorMessage = nil
+        showsAddressConflict = false
+        attempts = candidates.map { ConnectionAttempt(address: $0, outcome: .notTried) }
+        let connector = connector
+        isConnecting = true
+        connectTask = Task {
+            let outcome = await connector.attempt(candidates: candidates)
+            await run(outcome, candidates: candidates, modelContext: modelContext)
+        }
+    }
+
+    /// Records what each candidate answered, in the order they were tried.
+    func recordAttempts(_ results: [FailedAttempt]) {
+        guard !attempts.isEmpty else { return }
+        for result in results {
+            guard let index = attempts.firstIndex(where: { $0.address == result.address }) else { continue }
+            if case .notTried = attempts[index].outcome {
+                switch result.error {
+                case .connectionFailed(_, let failure):
+                    attempts[index].outcome = .failed(failure)
+                default:
+                    attempts[index].outcome = .refused
+                }
+            }
+        }
+    }
+
+    /// Marks the candidate that answered and the ones after it, which were
+    /// never asked. A candidate before it that failed keeps its failure: the
+    /// connector does not report those, but nothing may claim it was skipped
+    /// when it was actually tried and refused.
+    func recordSuccess(at address: URL) {
+        guard let answered = attempts.firstIndex(where: { $0.address == address }) else { return }
+        attempts[answered].outcome = .connected
+        for index in attempts.indices where index > answered {
+            if attempts[index].isNotTried { attempts[index].outcome = .skipped }
+        }
+    }
+
+    func waitForResult() async {
+        await connectTask?.value
+    }
+
+    func cancel() {
+        connectTask?.cancel()
+        connectTask = nil
+        isConnecting = false
+    }
+
+    /// Cleaning up for a screen that is going away: stops the attempt and any
+    /// request already waiting on the network.
+    func stop() {
+        cancel()
+        invalidateConnector()
+    }
+
+    private func run(_ outcome: ConnectionOutcome, candidates: [URL], modelContext: ModelContext) async {
+        defer {
+            isConnecting = false
+            connectTask = nil
+        }
+        guard !Task.isCancelled, !outcome.stopped else { return }
+        recordAttempts(outcome.failures)
+        if let verified = outcome.verified {
+            recordSuccess(at: verified.address.url)
+            finishSaving(verified, modelContext: modelContext)
+        } else if let refusal = outcome.refusal {
+            errorMessage = ServerConnectionMessage.describe(refusal)
+        }
+    }
+
+    private func finishSaving(_ verified: VerifiedServer, modelContext: ModelContext) {
+        do {
+            try save(verified, modelContext: modelContext)
+            guard !Task.isCancelled else { return }
+            connectedServer = verified
+        } catch ServerSaveError.addressBelongsToAnotherServer {
+            showsAddressConflict = true
+            errorMessage = L10n.string(
+                "This address now belongs to a different Silo server than the one saved for it. "
+                    + "Remove the saved server first, then connect again."
+            )
+        } catch {
+            errorMessage = L10n.string("Astrid could not connect to this server.")
+        }
+    }
+
+    /// Keeps the verified address. The deployment identity groups a server
+    /// reached by several addresses; the address is what requests use.
+    /// One address belongs to one deployment. Replacing the record would
+    /// silently drop the other server's local state.
+    private func save(_ verified: VerifiedServer, modelContext: ModelContext) throws {
+        let existing = try modelContext.fetch(FetchDescriptor<SavedServer>())
+        let current: SavedServer
+        let deployment = existing.first { $0.belongsToSameDeployment(as: verified) }
+        let holder = existing.first { $0.addressKey == verified.address.identityKey }
+        // Older address keys fold case. A proxy path may be case-sensitive.
+        if let holder, URL(string: holder.baseURL)?.path != URL(string: verified.address.displayString)?.path {
+            throw ServerSaveError.addressBelongsToAnotherServer
+        }
+        if let holder, let heldID = holder.serverID, heldID != verified.serverID {
+            throw ServerSaveError.addressBelongsToAnotherServer
+        }
+        if let deployment, let holder, deployment !== holder {
+            throw ServerSaveError.addressBelongsToAnotherServer
+        }
+        if let server = deployment ?? holder {
+            // A public identity alone cannot authorize moving tokens to a new origin.
+            if server.addressKey != verified.address.identityKey {
+                try retireAddress(server.addressKey)
+                server.lastProfileID = nil
+            }
+            server.addressKey = verified.address.identityKey
+            server.baseURL = verified.address.displayString
+            server.lastUsedAt = .now
+            server.serverID = verified.serverID ?? server.serverID
+            current = server
+        } else {
+            let server = SavedServer(verified: verified)
+            modelContext.insert(server)
+            current = server
+        }
+        // Exactly one server is the current one.
+        for server in existing + [current] where server !== current {
+            server.isLastUsed = false
+        }
+        current.isLastUsed = true
+        do {
+            try modelContext.save()
+        } catch {
+            modelContext.rollback()
+            throw error
+        }
+    }
+}

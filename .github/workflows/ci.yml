@@ -1,0 +1,268 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+# CI validates regenerated files in the runner checkout and never pushes changes.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PROJECT: Astrid.xcodeproj
+  SCHEME: Astrid
+  CONFIGURATION: Debug
+  DERIVED_DATA: build/DerivedData
+  XCODE_APP: /Applications/Xcode.app
+
+jobs:
+  lint:
+    name: SwiftLint
+    runs-on: macos-26
+    timeout-minutes: 15
+    env:
+      XDG_CACHE_HOME: ${{ github.workspace }}/build/tool-cache
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: build/tool-cache/astrid/swiftlint
+          key: swiftlint-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Scripts/swiftlint.sh', 'Scripts/lib/swift-tool.sh') }}
+      - run: Scripts/swiftlint.sh lint --strict
+
+  tooling:
+    name: Development tooling
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install actionlint
+        run: GOBIN="$RUNNER_TEMP" go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+      - name: Check workflows and scripts
+        run: PATH="$RUNNER_TEMP:$PATH" Scripts/check-ci.sh
+
+  swiftformat:
+    name: SwiftFormat
+    strategy:
+      matrix:
+        os: [macos-26, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    env:
+      XDG_CACHE_HOME: ${{ github.workspace }}/build/tool-cache
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: build/tool-cache/astrid/swiftformat
+          key: swiftformat-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Scripts/swiftformat.sh', 'Scripts/lib/swift-tool.sh') }}
+      - name: Check Swift formatting
+        run: Scripts/swiftformat.sh --lint
+      - name: Test formatter on disposable sources
+        run: GITHUB_ACTIONS=false Scripts/check-swiftformat.sh
+
+  biome:
+    name: Frontend lint and format
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: Frontend
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: Frontend/package-lock.json
+      - run: npm ci
+      - name: Check lint, interface text and changed files
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
+        run: ../Scripts/check-frontend.sh --lint
+
+  build-and-test:
+    name: Build and Test
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Select Xcode
+        run: |
+          set -euo pipefail
+          mkdir -p build
+
+          if [[ ! -d "$XCODE_APP" ]]; then
+            echo "::error::Xcode was not found at $XCODE_APP."
+            find /Applications -maxdepth 1 -type d -name 'Xcode*.app' -print | sort
+            exit 1
+          fi
+
+          # Use the runner's default Xcode installation, which is the latest
+          # stable Xcode selected by the macOS runner image.
+          sudo xcode-select --switch "$XCODE_APP/Contents/Developer"
+
+          {
+            echo "Selected Xcode:"
+            xcodebuild -version
+            echo
+            echo "Selected Swift:"
+            swift --version
+            echo
+            echo "Developer directory:"
+            xcode-select -p
+          } | tee build/environment.log
+
+          XCODE_MAJOR="$(xcodebuild -version | awk 'NR == 1 { split($2, version, "."); print version[1] }')"
+          if (( XCODE_MAJOR < 26 )); then
+            echo "::error::Astrid requires Xcode 26 or later; found Xcode $XCODE_MAJOR."
+            exit 1
+          fi
+
+      - name: Confirm scheme and test targets
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          xcodebuild -list -json -project "$PROJECT" > build/project.json
+          python3 - <<'PY'
+          import json
+          import os
+          import sys
+
+          with open("build/project.json", encoding="utf-8") as file:
+              project = json.load(file)["project"]
+
+          schemes = project["schemes"]
+          targets = project["targets"]
+          expected_scheme = os.environ["SCHEME"]
+          expected_targets = {"Astrid", "AstridTests"}
+          # Astrid has no UI test target. Fail if one is ever reintroduced.
+          unexpected_targets = {"AstridUITests"}
+
+          overlapping = expected_targets.intersection(unexpected_targets)
+          if overlapping:
+              print(f"::error::Targets cannot be both expected and forbidden: {', '.join(sorted(overlapping))}.")
+              sys.exit(1)
+
+          print(f"Available schemes: {', '.join(schemes)}")
+          print(f"Available targets: {', '.join(targets)}")
+
+          if expected_scheme not in schemes:
+              print(f"::error::Expected scheme '{expected_scheme}' was not found.")
+              sys.exit(1)
+
+          missing_targets = expected_targets.difference(targets)
+          if missing_targets:
+              print(f"::error::Expected targets were not found: {', '.join(sorted(missing_targets))}.")
+              sys.exit(1)
+
+          present_forbidden = unexpected_targets.intersection(targets)
+          if present_forbidden:
+              print(f"::error::Automated UI testing is not supported: {', '.join(sorted(present_forbidden))}.")
+              sys.exit(1)
+          PY
+
+          xcodebuild -list -project "$PROJECT"
+
+      # CI builds without a developer certificate or provisioning profile.
+      # The test step below uses ad-hoc signing so the hosted app can be
+      # loaded by the test bundle; it still needs no developer identity.
+      - name: Build Astrid
+        run: |
+          set -euo pipefail
+          xcodebuild build \
+            -project "$PROJECT" \
+            -scheme "$SCHEME" \
+            -configuration "$CONFIGURATION" \
+            -destination "platform=macOS" \
+            -derivedDataPath "$DERIVED_DATA" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            2>&1 | tee build/build.log
+
+      # Unit and fixture-driven integration tests only. No UI automation and no
+      # application launch; the tests run inside the test bundle.
+      - name: Run tests
+        run: |
+          set -euo pipefail
+          rm -rf build/TestResults.xcresult
+          xcodebuild test \
+            -project "$PROJECT" \
+            -scheme "$SCHEME" \
+            -configuration "$CONFIGURATION" \
+            -destination "platform=macOS" \
+            -derivedDataPath "$DERIVED_DATA" \
+            -resultBundlePath build/TestResults.xcresult \
+            -only-testing:AstridTests \
+            -parallel-testing-enabled NO \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY=- \
+            CODE_SIGNING_REQUIRED=YES \
+            CODE_SIGNING_ALLOWED=YES \
+            DEVELOPMENT_TEAM= \
+            PROVISIONING_PROFILE_SPECIFIER= \
+            2>&1 | tee build/test.log
+
+      - name: Upload test results and logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ci-results-${{ github.run_id }}-${{ github.sha }}
+          path: |
+            build/TestResults.xcresult
+            build/*.log
+            build/project.json
+          if-no-files-found: warn
+          retention-days: 14
+
+  # The React frontend. Pure Node, so it runs on a Linux runner. It installs
+  # from the lockfile, type-checks, tests and builds, then verifies the fresh
+  # build matches the committed Frontend/dist (which the Xcode "Copy Web Assets"
+  # phase packages), so stale committed assets fail CI.
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: Frontend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: Frontend
+        run: npm ci
+
+      - name: Type-check, test and verify bundled assets and icons
+        run: Scripts/check-frontend.sh --build
+      - name: Test staged checks and failure reporting
+        run: Scripts/test-checks.sh

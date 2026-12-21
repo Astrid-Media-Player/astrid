@@ -1,0 +1,280 @@
+//
+//  SearchTests.swift
+//  AstridTests
+//
+
+import Foundation
+import Testing
+
+@testable import Astrid
+
+/// Search: capabilities decoding, the scope rules, the model's paging and
+/// replacement, and the request the search client builds.
+struct SearchTests {
+    @Test
+    func capabilitiesDecodeFromTheContractShape() throws {
+        let data = Data(#"""
+        {
+          "revision": "rev-1",
+          "state": "available",
+          "allowed": true,
+          "video_with_episodes_scope": true,
+          "people_media_scope": true
+        }
+        """#.utf8)
+        let capabilities = try JSONDecoder().decode(SearchCapabilities.self, from: data)
+        #expect(capabilities.isAvailable)
+        #expect(capabilities.videoWithEpisodesScope)
+        #expect(capabilities.offersPeople)
+    }
+
+    @Test
+    func disabledSearchOffersNothing() throws {
+        let data = Data(#"{"revision": "r", "state": "disabled", "allowed": false}"#.utf8)
+        let capabilities = try JSONDecoder().decode(SearchCapabilities.self, from: data)
+        #expect(!capabilities.isAvailable)
+        #expect(!capabilities.offersPeople)
+        #expect(!capabilities.videoWithEpisodesScope)
+    }
+
+    @Test
+    func scopesFollowTheVideoWithEpisodesCapability() {
+        #expect(SearchMediaScope.available(serverSupportsVideoWithEpisodes: true) == [.all, .video, .videoWithEpisodes, .movie, .series, .episode])
+        #expect(SearchMediaScope.available(serverSupportsVideoWithEpisodes: false) == [.all, .video, .movie, .series, .episode])
+        #expect(SearchMediaScope.videoWithEpisodes.wireValue(serverSupportsVideoWithEpisodes: false) == "video")
+        #expect(SearchMediaScope.videoWithEpisodes.wireValue(serverSupportsVideoWithEpisodes: true) == "video_with_episodes")
+        #expect(SearchMediaScope.movie.wireValue(serverSupportsVideoWithEpisodes: false) == "movie")
+    }
+
+    @Test
+    func searchPageDecodesUsingTheCatalogBrowseShape() throws {
+        let data = Data(#"""
+        {
+          "items": [
+            {"content_id": "movie:heat", "kind": "movie", "title": "Heat"}
+          ],
+          "page": {"next_cursor": "c2", "has_more": true},
+          "total": 12,
+          "total_exact": true
+        }
+        """#.utf8)
+        let page = try JSONDecoder().decode(SearchPage.self, from: data)
+        #expect(page.items.map(\.id) == ["movie:heat"])
+        #expect(page.nextCursor == "c2")
+        #expect(page.total == 12)
+        #expect(page.totalExact)
+    }
+
+    @Test
+    func entryPointsAreTheDocumentedPaths() {
+        #expect(SiloAPIEntryPoint.catalogSearchCapabilities.path == "/api/v2/catalog/search/capabilities")
+        #expect(SiloAPIEntryPoint.listPeople.path == "/api/v2/catalog/people")
+    }
+
+    @Test
+    func titleSearchIsAGetToCatalogWithQueryAndScope() async throws {
+        let sent = try await WireRecorder.capture { scope in
+            let client = HomeClient(session: WireRecorder.session())
+            _ = try? await client.searchTitles(
+                scope,
+                SearchRequest(query: "heat", mediaScope: "video_with_episodes", cursor: "c2", limit: 60,
+                              posterWidth: 300))
+        }
+        let url = try #require(sent?.url)
+        let components = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
+        let query = Dictionary(uniqueKeysWithValues: (components.queryItems ?? []).map { ($0.name, $0.value ?? "") })
+        #expect(components.path == "/api/v2/catalog")
+        #expect(sent?.httpMethod == "GET")
+        #expect(query["q"] == "heat")
+        #expect(query["type"] == "video_with_episodes")
+        #expect(query["cursor"] == "c2")
+        #expect(query["limit"] == "60")
+        #expect(query["poster_width"] == "300")
+        #expect(sent?.value(forHTTPHeaderField: "X-Profile-Id") == "p-owner")
+    }
+}
+
+/// The model's state rules against a stub client.
+@MainActor
+struct SearchModelTests {
+    private let base = URL(string: "http://10.10.0.2:8090")!
+
+    private func scope() -> ProfileScope {
+        ProfileScope(baseURL: base, accessToken: "token", profileID: "p-owner", profileToken: nil)
+    }
+
+    private func card(_ id: String) -> CatalogCard {
+        CatalogCard(
+            id: id, kind: "movie", title: id, seriesTitle: nil, seriesID: nil, year: nil,
+            overview: "", genres: [], posterURL: nil, backdropURL: nil,
+            positionSeconds: nil, durationSeconds: nil, progressUpdatedAt: nil, itemSource: nil,
+            episodeNumber: nil, seasonNumber: nil, userState: nil
+        )
+    }
+
+    private func model(_ client: SearchStub) -> SearchModel {
+        SearchModel(client: client, scope: { self.scope() }, posterWidth: { nil })
+    }
+
+    @Test
+    func profileScopesApplyToSuggestionsResultsAndPeople() async {
+        let client = SearchStub()
+        client.titles = client.more
+        let search = model(client)
+        _ = await search.suggestions(scope: .video)
+        await search.search(query: "heat", scope: .all)
+        await search.search(query: "heat", scope: .video)
+        let expected: [String?] = ["video", nil, "video"]
+        #expect(client.requests.map(\.mediaScope) == expected)
+        #expect(client.peopleScopes == expected)
+    }
+
+    @Test
+    func aQueryLoadsTitlesAndPeopleAndPagesAppendOnce() async {
+        let client = SearchStub()
+        client.capabilities = SearchCapabilities(
+            allowed: true, state: "available", videoWithEpisodesScope: true, peopleMediaScope: true)
+        client.titles = SearchPage(items: [card("a")], nextCursor: "c2", total: 2, totalExact: true)
+        client.more = SearchPage(items: [card("a"), card("b")], nextCursor: nil, total: 2, totalExact: true)
+        client.people = [PersonSummary(id: "p1", name: "Michael Mann", photoURL: nil)]
+        let search = model(client)
+
+        await search.search(query: "  mann  ")
+
+        #expect(search.query == "mann")
+        #expect(search.scope == .video)
+        #expect(search.items.map(\.id) == ["a"])
+        #expect(search.people.map(\.id) == ["p1"])
+        #expect(search.canLoadMore)
+
+        await search.loadMoreIfNeeded()
+
+        #expect(search.items.map(\.id) == ["a", "b"])
+        #expect(!search.canLoadMore)
+    }
+
+    @Test
+    func anEmptyQueryClearsResultsWithoutSearching() async {
+        let client = SearchStub()
+        client.titles = SearchPage(items: [card("a")], nextCursor: nil, total: 1, totalExact: true)
+        let search = model(client)
+        await search.search(query: "a")
+
+        await search.search(query: "   ")
+
+        #expect(search.loading == .idle)
+        #expect(search.items.isEmpty)
+        #expect(search.query.isEmpty)
+    }
+
+    @Test
+    func peopleAreRequestedOnlyWhereTheServerAdvertisesThem() async {
+        let client = SearchStub()
+        client.capabilities = SearchCapabilities(
+            allowed: true, state: "available", videoWithEpisodesScope: false, peopleMediaScope: false)
+        let search = model(client)
+
+        await search.search(query: "heat")
+
+        #expect(search.scope == .video, "an older server gets the conservative scope")
+        #expect(search.people.isEmpty)
+        #expect(!client.askedForPeople)
+    }
+
+    @Test
+    func aFailedSearchReportsTheFailure() async {
+        let client = SearchStub()
+        client.titles = nil
+        let search = model(client)
+
+        await search.search(query: "heat")
+
+        guard case .failed = search.loading else {
+            Issue.record("Expected a failure, got \(search.loading)")
+            return
+        }
+        #expect(search.items.isEmpty)
+    }
+
+    @Test
+    func suggestionsBringTopTitlesAndPeople() async {
+        let client = SearchStub()
+        client.capabilities = SearchCapabilities(
+            allowed: true, state: "available", videoWithEpisodesScope: true, peopleMediaScope: true)
+        client.titles = SearchPage(items: [card("a")], nextCursor: nil, total: 1, totalExact: true)
+        client.people = [PersonSummary(id: "p1", name: "Michael Mann", photoURL: nil)]
+        let search = model(client)
+
+        let result = await search.suggestions()
+
+        #expect(result.topResults.map(\.id) == ["a"])
+        #expect(result.people.map(\.id) == ["p1"])
+        #expect(result.scopesAvailable)
+    }
+}
+
+@Suite("Search scope titles")
+struct SearchScopeTitlesTests {
+    @Test
+    func scopeTitlesFollowTheProfileLibraryNames() {
+        let films = Library(id: "1", name: "Films", kind: .movies)
+        let shows = Library(id: "2", name: "TV Shows", kind: .tvShows)
+        let titles = SearchScopeTitles(libraries: [films, shows])
+        #expect(titles.title(for: .movie) == "Films")
+        #expect(titles.title(for: .series) == "TV Shows")
+        #expect(titles.title(for: .video) == "Films & TV Shows")
+        #expect(titles.title(for: .all) == "Everything")
+        #expect(titles.title(for: .videoWithEpisodes) == "Films & TV Shows + Episodes")
+        #expect(titles.title(for: .episode) == "Episodes")
+    }
+
+    @Test
+    func scopeTitlesFallBackToTheStandardWording() {
+        let titles = SearchScopeTitles(libraries: [])
+        #expect(titles.title(for: .movie) == "Movies")
+        #expect(titles.title(for: .series) == "Shows")
+        #expect(titles.title(for: .video) == "Movies & Shows")
+    }
+
+    @Test
+    func oneLibraryNameFillsTheVideoScope() {
+        #expect(SearchScopeTitles(movies: "Films").title(for: .video) == "Films")
+        #expect(SearchScopeTitles(shows: "TV Shows").title(for: .series) == "TV Shows")
+        #expect(SearchScopeTitles(shows: "TV Shows").title(for: .movie) == "Movies")
+    }
+}
+
+private final class SearchStub: SearchReading, @unchecked Sendable {
+    var capabilities = SearchCapabilities(
+        allowed: true, state: "available", videoWithEpisodesScope: true, peopleMediaScope: true)
+    var titles: SearchPage?
+    var more = SearchPage(items: [], nextCursor: nil, total: 0, totalExact: true)
+    var people: [PersonSummary] = []
+    private(set) var askedForPeople = false
+    private(set) var requests: [SearchRequest] = []
+    private(set) var peopleScopes: [String?] = []
+    private var firstPageRead = false
+
+    func capabilities(_ scope: ProfileScope) async throws -> SearchCapabilities {
+        capabilities
+    }
+
+    func searchTitles(_ scope: ProfileScope, _ request: SearchRequest) async throws -> SearchPage {
+        requests.append(request)
+        if request.cursor != nil { return more }
+        guard let titles else { throw SiloAPIError.network(URLError(.cannotConnectToHost)) }
+        if !firstPageRead {
+            firstPageRead = true
+            return titles
+        }
+        return more
+    }
+
+    func searchPeople(
+        _ scope: ProfileScope, query: String, mediaScope: String?, limit: Int
+    ) async throws -> [PersonSummary] {
+        peopleScopes.append(mediaScope)
+        askedForPeople = true
+        return people
+    }
+}

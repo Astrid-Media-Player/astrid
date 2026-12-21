@@ -1,0 +1,444 @@
+import { PageContinuation } from "../../components/common/PageContinuation";
+import { GridSkeleton } from "../../components/media/CardSkeleton";
+import { ArtworkImage } from "../../components/media/ArtworkImage";
+// The page keeps the submitted query while the toolbar previews edits.
+//
+// The empty field shows the server's first batch (top titles and people) as
+// suggestions; a query shows grouped results, with automatic paging.
+// Native owns the requests, the query and the scope; React renders the
+// state the bridge returns.
+import { useEffect, useRef, useState } from "react";
+import { Commands } from "../../bridge/types";
+import type {
+  CatalogCardPayload,
+  SearchFacets,
+  SearchPersonPayload,
+  SearchScope,
+  SearchState,
+  SearchSuggestions,
+} from "../../bridge/types";
+import { useCommandState } from "../../hooks/useCommandState";
+import { useTitleChangeRefresh } from "../../hooks/useTitleChangeRefresh";
+import { usePlaybackChangeRefresh } from "../../hooks/usePlaybackSurfaceRefresh";
+import { PosterCard } from "../../components/media/PosterCard";
+import { useSeriesCounts } from "../../components/media/SeriesCounts";
+import { Icon } from "../../components/common/Icon";
+import { Skeleton } from "../../components/common/Skeleton";
+import { StateView } from "../home/HomeScreen";
+import { t } from "../../i18n";
+
+export function SearchScreen({
+  query,
+  scope,
+  onScopeChange,
+  onClearSearch,
+  openTitle,
+  openPerson,
+  playCard,
+  onEditMetadata,
+  onMatch,
+  onRefreshMetadata,
+  genre: genreProp,
+  onGenreChange,
+}: {
+  query: string;
+  scope?: SearchScope;
+  onScopeChange: (scope: SearchScope) => void;
+  /** "Clear search" on the no-results state: empties the query in place, so
+   * the viewer stays on the search page (the suggestions view). */
+  onClearSearch?: () => void;
+  openTitle: (itemID: string) => void;
+  openPerson: (personID: string, name: string) => void;
+  playCard: (card: CatalogCardPayload) => void;
+  /** Right-click "Edit Metadata…" when the account may curate metadata. */
+  onEditMetadata?: (card: CatalogCardPayload) => void;
+  onMatch?: (card: CatalogCardPayload) => void;
+  /** Right-click "Refresh Metadata" (this item only) when the account may curate metadata. */
+  onRefreshMetadata?: (card: CatalogCardPayload) => void;
+  /** The active genre facet, owned by the shell's route so it is restored
+   * when the viewer comes back to these results (undefined falls back to
+   * local state). */
+  genre?: string;
+  /** Reports a genre change to the route owner (undefined keeps local state). */
+  onGenreChange?: (genre: string | undefined) => void;
+}) {
+  const trimmed = query.trim();
+  const hasQuery = trimmed.length > 0;
+  const [localGenre, setLocalGenre] = useState<string | undefined>(undefined);
+  const genre = genreProp ?? localGenre;
+  const setGenre = (
+    next: string | undefined | ((current: string | undefined) => string | undefined),
+  ) => {
+    const value = typeof next === "function" ? next(genre) : next;
+    if (onGenreChange) onGenreChange(value);
+    else setLocalGenre(value);
+  };
+
+  const search = useCommandState<SearchState>(
+    Commands.searchQuery,
+    { query: trimmed, scope, genre: genre ?? "" },
+    `${trimmed}\u0000${scope ?? ""}\u0000${genre ?? ""}`,
+  );
+  const suggestions = useCommandState<SearchSuggestions>(
+    Commands.searchSuggestions,
+    { scope },
+    scope,
+  );
+  const facets = useCommandState<SearchFacets>(
+    Commands.searchFacets,
+    {
+      scope,
+      query: "",
+    },
+    `${scope ?? ""}`,
+  );
+  // A curation write (metadata saved, match applied) re-reads the search
+  // results quietly so the cards show the fresh facts.
+  useTitleChangeRefresh(() => {
+    if (trimmed) void search.refresh();
+    else void suggestions.refresh();
+  });
+  // A playback stop's writes landed: re-read the results quietly (cards
+  // follow the fresh watch state without losing the query or scroll).
+  usePlaybackChangeRefresh(() => {
+    if (trimmed) void search.refresh();
+    else void suggestions.refresh();
+  });
+
+  const loaded = search.data;
+
+  // Clear the genre filter when the scope changes; it belongs to the scope's
+  // facet list. A restored route's genre is kept on mount (the first effect
+  // run is not a scope change).
+  const previousScope = useRef(scope);
+  useEffect(() => {
+    if (previousScope.current === scope) return;
+    previousScope.current = scope;
+    if (genre !== undefined) setGenre(undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scope]);
+
+  const loadMore = () => search.continuePage(Commands.searchMore, {}, appendState);
+
+  const activeScope = (loaded?.scope as SearchScope | undefined) ?? scope;
+  const scopePayloads = suggestions.data?.scopes ?? [];
+  const facetPayloads = facets.data?.values ?? [];
+
+  return (
+    <div className="astrid-page--scroll astrid-search">
+      <div className="astrid-search__header">
+        <h2 className="astrid-page__title">{hasQuery ? t("Search") : t("Explore")}</h2>
+        {hasQuery && loaded?.total !== undefined && loaded.totalExact ? (
+          <span className="astrid-carousel__count">
+            {t(loaded.total === 1 ? "1 result" : "{count} results", { count: loaded.total })}
+          </span>
+        ) : null}
+        {hasQuery && loaded?.semanticUsed ? (
+          <span className="astrid-search__semantic" aria-label={t("Ranked with semantic search")}>
+            <Icon name="sparkle" size={12} />
+            {t("Semantic")}
+          </span>
+        ) : null}
+      </div>
+
+      {suggestions.data?.scopesAvailable && scopePayloads.length > 0 ? (
+        <div className="astrid-search__scopes" aria-label={t("Search scope")}>
+          {scopePayloads.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className="astrid-chip"
+              aria-pressed={item.id === activeScope}
+              data-selected={item.id === activeScope ? "true" : undefined}
+              onClick={() => onScopeChange(item.id)}
+            >
+              {item.title}
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      {hasQuery && facetPayloads.length > 0 ? (
+        <div className="astrid-search__scopes" aria-label={t("Genre filter")}>
+          {facetPayloads.slice(0, 10).map((facet) => (
+            <button
+              key={facet.value}
+              type="button"
+              className="astrid-chip"
+              aria-pressed={genre === facet.value}
+              data-selected={genre === facet.value ? "true" : undefined}
+              onClick={() =>
+                setGenre((current) => (current === facet.value ? undefined : facet.value))
+              }
+            >
+              {facet.value}
+              <span className="astrid-search__facet-count">{facet.count}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      {hasQuery ? (
+        <QueryView
+          onClearSearch={onClearSearch}
+          state={
+            loaded &&
+            loaded.query === trimmed &&
+            (!scope || !loaded.scope || loaded.scope === scope)
+              ? loaded
+              : undefined
+          }
+          error={search.error}
+          loading={search.loading && !loaded}
+          retry={() => void search.reload({ query: trimmed, scope })}
+          loadMore={loadMore}
+          openTitle={openTitle}
+          openPerson={openPerson}
+          playCard={playCard}
+          onEditMetadata={onEditMetadata}
+          onMatch={onMatch}
+          onRefreshMetadata={onRefreshMetadata}
+        />
+      ) : (
+        <SuggestionsView
+          data={suggestions.data}
+          loading={suggestions.loading && !suggestions.data}
+          openTitle={openTitle}
+          openPerson={openPerson}
+          playCard={playCard}
+          onEditMetadata={onEditMetadata}
+          onMatch={onMatch}
+          onRefreshMetadata={onRefreshMetadata}
+        />
+      )}
+    </div>
+  );
+}
+
+function QueryView({
+  onClearSearch,
+  state,
+  error,
+  loading,
+  retry,
+  loadMore,
+  openTitle,
+  openPerson,
+  playCard,
+  onEditMetadata,
+  onMatch,
+  onRefreshMetadata,
+}: {
+  onClearSearch?: () => void;
+  state?: SearchState;
+  error?: { code: string; message: string };
+  loading: boolean;
+  retry: () => void;
+  loadMore: () => Promise<SearchState | undefined>;
+  openTitle: (itemID: string) => void;
+  openPerson: (personID: string, name: string) => void;
+  playCard: (card: CatalogCardPayload) => void;
+  onEditMetadata?: (card: CatalogCardPayload) => void;
+  onMatch?: (card: CatalogCardPayload) => void;
+  onRefreshMetadata?: (card: CatalogCardPayload) => void;
+}) {
+  useSeriesCounts(state?.items ?? []);
+  if (error) {
+    return (
+      <StateView
+        icon="warningCircle"
+        title={t("Search failed")}
+        detail={error.message}
+        retry={retry}
+      />
+    );
+  }
+  if (!state || loading || state.loading === "idle" || state.loading === "loading") {
+    return <SearchSkeleton />;
+  }
+  if (state.loading === "failed" && state.failure) {
+    return (
+      <StateView
+        icon="warningCircle"
+        title={state.failure.title}
+        detail={state.failure.message}
+        retry={state.failure.canRetry ? retry : undefined}
+      />
+    );
+  }
+  if (state.items.length === 0 && state.people.length === 0 && !state.hasMore) {
+    return (
+      <StateView
+        icon="search"
+        title={t("No results")}
+        detail={`${t("Nothing matches “{query}”.", { query: state.query })} ${t("Double check the spelling, or try searching for something else.")}`}
+        action={onClearSearch ? { label: t("Clear search"), onClick: onClearSearch } : undefined}
+      />
+    );
+  }
+  return (
+    <>
+      {state.people.length > 0 ? (
+        <section className="astrid-search__group" aria-label={t("People")}>
+          <h3 className="astrid-search__group-title">{t("People")}</h3>
+          <PeopleRow people={state.people} onOpen={openPerson} />
+        </section>
+      ) : null}
+      {state.items.length > 0 ? (
+        <section className="astrid-search__group" aria-label={t("Titles")}>
+          <h3 className="astrid-search__group-title">{t("Titles")}</h3>
+          <div className="astrid-grid">
+            {state.items.map((card) => (
+              <PosterCard
+                key={card.id}
+                card={card}
+                onOpen={openTitle}
+                onPlay={playCard}
+                onEditMetadata={onEditMetadata ? () => onEditMetadata(card) : undefined}
+                onMatch={onMatch ? () => onMatch(card) : undefined}
+                onRefreshMetadata={onRefreshMetadata ? () => onRefreshMetadata(card) : undefined}
+              />
+            ))}
+          </div>
+        </section>
+      ) : null}
+      {state.hasMore && !state.isLoadingMore && (
+        <PageContinuation key={state.items.length} shown={state.items.length} loadMore={loadMore} />
+      )}
+    </>
+  );
+}
+
+function SuggestionsView({
+  data,
+  loading,
+  openTitle,
+  openPerson,
+  playCard,
+  onEditMetadata,
+  onMatch,
+  onRefreshMetadata,
+}: {
+  data?: SearchSuggestions;
+  loading: boolean;
+  openTitle: (itemID: string) => void;
+  openPerson: (personID: string, name: string) => void;
+  playCard: (card: CatalogCardPayload) => void;
+  onEditMetadata?: (card: CatalogCardPayload) => void;
+  onMatch?: (card: CatalogCardPayload) => void;
+  onRefreshMetadata?: (card: CatalogCardPayload) => void;
+}) {
+  useSeriesCounts(data?.topResults ?? []);
+  if (loading) {
+    return <SearchSkeleton suggestions />;
+  }
+  if (!data || (data.topResults.length === 0 && data.people.length === 0)) {
+    return (
+      <StateView
+        icon="search"
+        title={t("Search your library")}
+        detail={t("Find films and series by title, or cast and crew by name.")}
+      />
+    );
+  }
+  return (
+    <>
+      {data.topResults.length > 0 ? (
+        <section className="astrid-search__group" aria-label={t("Top results")}>
+          <h3 className="astrid-search__group-title">{t("Top results")}</h3>
+          <div className="astrid-grid">
+            {data.topResults.map((card) => (
+              <PosterCard
+                key={card.id}
+                card={card}
+                onOpen={openTitle}
+                onPlay={playCard}
+                onEditMetadata={onEditMetadata ? () => onEditMetadata(card) : undefined}
+                onMatch={onMatch ? () => onMatch(card) : undefined}
+                onRefreshMetadata={onRefreshMetadata ? () => onRefreshMetadata(card) : undefined}
+              />
+            ))}
+          </div>
+        </section>
+      ) : null}
+      {data.people.length > 0 ? (
+        <section className="astrid-search__group" aria-label={t("People")}>
+          <h3 className="astrid-search__group-title">{t("People")}</h3>
+          <PeopleRow people={data.people} onOpen={openPerson} />
+        </section>
+      ) : null}
+    </>
+  );
+}
+
+function PeopleRow({
+  people,
+  onOpen,
+}: {
+  people: SearchPersonPayload[];
+  onOpen: (personID: string, name: string) => void;
+}) {
+  return (
+    <div className="astrid-search__people">
+      {people.map((person) => (
+        <button
+          key={person.id}
+          className="astrid-search__person"
+          onClick={() => onOpen(person.id, person.name)}
+        >
+          <span className="astrid-search__person-photo">
+            {person.photoURL ? (
+              <ArtworkImage
+                src={person.photoURL}
+                kind="photo"
+                mediaID={person.id}
+                alt=""
+                loading="lazy"
+              />
+            ) : (
+              <Icon name="user" size={20} />
+            )}
+          </span>
+          <span className="astrid-search__person-name">{person.name}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function SearchSkeleton({ suggestions = false }: { suggestions?: boolean }) {
+  const titles = (
+    <>
+      <Skeleton height={22} width={140} />
+      <GridSkeleton count={suggestions ? 8 : undefined} />
+    </>
+  );
+  return (
+    <div className="astrid-search__group" role="status" aria-busy="true" aria-label={t("Loading…")}>
+      {suggestions ? titles : null}
+      <Skeleton height={22} width={110} />
+      <div className="astrid-search__people astrid-search__people--loading">
+        {Array.from({ length: 32 }, (_, index) => (
+          <div className="astrid-search__person" key={index}>
+            <Skeleton width={76} height={76} radius={38} />
+            <Skeleton width={68} height={13} />
+          </div>
+        ))}
+      </div>
+      {!suggestions ? titles : null}
+    </div>
+  );
+}
+
+/** Appends a later `search.more` page: cards seen once, in arrival order. */
+export function appendState(previous: SearchState | undefined, next: SearchState): SearchState {
+  if (!previous) return next;
+  if (previous.scope !== next.scope || previous.query !== next.query) return previous;
+  const seen = new Set(previous.items.map((card) => card.id));
+  const knownPeople = new Set(previous.people.map((person) => person.id));
+  return {
+    ...next,
+    items: [...previous.items, ...next.items.filter((card) => !seen.has(card.id))],
+    people: [...previous.people, ...next.people.filter((person) => !knownPeople.has(person.id))],
+  };
+}

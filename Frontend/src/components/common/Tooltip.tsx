@@ -1,0 +1,223 @@
+// A portalled hover/focus tooltip for controls inside scrolling or
+// overflow-clipped containers (sheets, lists): the shared CSS `.astrid-tooltip`
+// pseudo-element is cut off by an ancestor's `overflow`, so this draws the
+// same pill in a portal at the trigger's fixed viewport position.
+import { cloneElement, useCallback, useEffect, useRef, useState } from "react";
+import type { ReactElement } from "react";
+import { createPortal } from "react-dom";
+
+const GAP_PX = 6;
+const MARGIN_PX = 8;
+const SHOW_DELAY_MS = 350;
+
+/** The Settings sheet is always dark whatever the system theme; a pill over
+ * it takes that palette (the pill is portalled to the body, outside the
+ * sheet's subtree, so it asks the trigger where it lives). */
+function nearSettingsSheet(element: HTMLElement | null): boolean {
+  return (
+    element !== null &&
+    (element.closest(".astrid-settings-overlay") !== null ||
+      element.closest("[data-dark-container]") !== null)
+  );
+}
+
+/** The toolbar and the dialogs it opens share the top bar's palette; a pill
+ * over any of them takes that palette too. As above, the trigger is asked
+ * because the pill lives in a body portal. */
+function inToolbarSection(element: HTMLElement | null): boolean {
+  return (
+    element !== null &&
+    element.closest(
+      ".astrid-toolbar, .astrid-quick-search, .astrid-account-menu, .astrid-activity-popover",
+    ) !== null
+  );
+}
+
+/** A portalled tooltip must belong to the frontmost modal, if one is open. */
+export function canShowTooltip(trigger: HTMLElement | null): boolean {
+  if (!trigger || (trigger instanceof HTMLButtonElement && trigger.disabled)) return false;
+  const modals = trigger.ownerDocument.querySelectorAll('[aria-modal="true"]');
+  // Popups such as selects portalled to the body belong to the dialog that
+  // opened them even though their DOM sits outside it.
+  if (trigger.closest(".astrid-select-menu")) return true;
+  return !modals.length || modals[modals.length - 1]!.contains(trigger);
+}
+
+export interface TooltipProps {
+  /** The tooltip label. Nothing is shown when empty. */
+  label?: string;
+  /** Which side the pill prefers; it flips when there is no room. */
+  placement?: "top" | "bottom";
+  /** The trigger. It keeps its own accessible name (`aria-label`). */
+  children: ReactElement<Record<string, unknown>>;
+}
+
+interface TooltipPosition {
+  left: number;
+  top: number;
+  arrowX: number;
+  side: "top" | "bottom";
+}
+
+/**
+ * Wraps one control with a portalled tooltip. The pill sits above (or below)
+ * the control, stays inside the window, and keeps its arrow over the control
+ * even when the pill has to shift sideways at a window edge. It appears after
+ * a short delay so sweeping across a row of icon buttons does not flash a
+ * trail of pills, and hides on pointer leave, blur, Escape or when the
+ * control becomes disabled.
+ */
+export function Tooltip({ label, placement = "top", children }: TooltipProps) {
+  const trigger = useRef<HTMLElement | null>(null);
+  const pillRef = useRef<HTMLDivElement>(null);
+  const showTimer = useRef<number | undefined>(undefined);
+  const [visible, setVisible] = useState(false);
+  const [position, setPosition] = useState<TooltipPosition | null>(null);
+
+  const clearTimer = useCallback(() => {
+    if (showTimer.current !== undefined) {
+      window.clearTimeout(showTimer.current);
+      showTimer.current = undefined;
+    }
+  }, []);
+
+  const show = useCallback(() => {
+    if (!label) return;
+    clearTimer();
+    showTimer.current = window.setTimeout(() => {
+      // Focus can return to a menu trigger just before a dialog mounts.
+      if (canShowTooltip(trigger.current)) setVisible(true);
+    }, SHOW_DELAY_MS);
+  }, [clearTimer, label]);
+
+  const hide = useCallback(() => {
+    clearTimer();
+    setVisible(false);
+  }, [clearTimer]);
+
+  useEffect(() => clearTimer, [clearTimer]);
+
+  // Hide if the label goes away or the control becomes disabled while shown.
+  useEffect(() => {
+    if (visible && (!label || !canShowTooltip(trigger.current))) setVisible(false);
+  }, [visible, label]);
+
+  const measure = useCallback(() => {
+    const element = trigger.current;
+    const pill = pillRef.current;
+    if (!element || !pill) return;
+    const rect = element.getBoundingClientRect();
+    const pillWidth = pill.offsetWidth;
+    const pillHeight = pill.offsetHeight;
+    const centreX = rect.left + rect.width / 2;
+    const left = Math.min(
+      Math.max(MARGIN_PX, centreX - pillWidth / 2),
+      Math.max(MARGIN_PX, window.innerWidth - pillWidth - MARGIN_PX),
+    );
+    const arrowX = Math.min(Math.max(12, centreX - left), Math.max(12, pillWidth - 12));
+    const above = rect.top - pillHeight - GAP_PX;
+    const below = rect.bottom + GAP_PX;
+    const side: "top" | "bottom" =
+      placement === "bottom"
+        ? below + pillHeight <= window.innerHeight - MARGIN_PX
+          ? "bottom"
+          : "top"
+        : above >= MARGIN_PX
+          ? "top"
+          : "bottom";
+    setPosition({ left, top: side === "top" ? above : below, arrowX, side });
+  }, [placement]);
+
+  useEffect(() => {
+    if (!visible) {
+      setPosition(null);
+      return;
+    }
+    // The pill is measured after it has mounted (its width is only known then),
+    // so place it on the next frame, hidden off-screen until positioned.
+    const frame = window.requestAnimationFrame(measure);
+    return () => window.cancelAnimationFrame(frame);
+  }, [visible, measure, label]);
+
+  useEffect(() => {
+    if (!visible) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setVisible(false);
+    };
+    const onMove = () => measure();
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("scroll", onMove, true);
+    window.addEventListener("resize", onMove);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("scroll", onMove, true);
+      window.removeEventListener("resize", onMove);
+    };
+  }, [visible, measure]);
+
+  const child = children as ReactElement<{
+    ref?: (element: HTMLElement | null) => void;
+    onMouseEnter?: (event: React.MouseEvent) => void;
+    onMouseLeave?: (event: React.MouseEvent) => void;
+    onFocus?: (event: React.FocusEvent) => void;
+    onBlur?: (event: React.FocusEvent) => void;
+  }>;
+  const originalRef = (child as unknown as { ref?: unknown }).ref;
+
+  const triggerElement = cloneElement(child, {
+    ref: (element: HTMLElement | null) => {
+      trigger.current = element;
+      if (typeof originalRef === "function")
+        (originalRef as (value: HTMLElement | null) => void)(element);
+      else if (originalRef && typeof originalRef === "object") {
+        (originalRef as { current: HTMLElement | null }).current = element;
+      }
+    },
+    onMouseEnter: (event: React.MouseEvent) => {
+      child.props.onMouseEnter?.(event);
+      show();
+    },
+    onMouseLeave: (event: React.MouseEvent) => {
+      child.props.onMouseLeave?.(event);
+      hide();
+    },
+    onFocus: (event: React.FocusEvent) => {
+      child.props.onFocus?.(event);
+      show();
+    },
+    onBlur: (event: React.FocusEvent) => {
+      child.props.onBlur?.(event);
+      hide();
+    },
+  });
+
+  return (
+    <>
+      {triggerElement}
+      {visible && label && typeof document !== "undefined" && document.body
+        ? createPortal(
+            <div
+              ref={pillRef}
+              className="astrid-tooltip-pill"
+              data-dark-container={nearSettingsSheet(trigger.current) || undefined}
+              data-toolbar-section={inToolbarSection(trigger.current) || undefined}
+              role="tooltip"
+              data-side={position?.side ?? placement}
+              style={
+                position
+                  ? {
+                      left: position.left,
+                      top: position.top,
+                      ["--tooltip-arrow-x" as string]: `${position.arrowX}px`,
+                    }
+                  : { left: -9999, top: -9999 }
+              }
+            >
+              {label}
+            </div>,
+            document.body,
+          )
+        : null}
+    </>
+  );
+}

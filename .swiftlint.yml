@@ -1,0 +1,52 @@
+# Run Scripts/swiftlint.sh lint --strict locally and in CI.
+
+included:
+  - Astrid
+  - AstridTests
+
+excluded:
+  - .build
+  - .git
+  - .swiftpm
+  - Astrid.xcodeproj
+  - DerivedData
+  - Packages
+  - Pods
+  - build
+  - "**/*.generated.swift"
+
+# A small, low-noise set of opt-in rules on top of SwiftLint's defaults.
+opt_in_rules:
+  - contains_over_filter_count
+  - contains_over_first_not_nil
+  - empty_string
+  - force_unwrapping
+  - last_where
+  - reduce_into
+  - unowned_variable_capture
+  - empty_count
+  - explicit_init
+  - first_where
+  - sorted_imports
+  - toggle_bool
+  - unused_optional_binding
+
+line_length:
+  warning: 140
+  error: 200
+  ignores_comments: true
+  ignores_urls: true
+
+file_length:
+  warning: 500
+  error: 1000
+
+type_body_length:
+  warning: 300
+  error: 500
+
+function_body_length:
+  warning: 60
+  error: 100
+
+baseline: .swiftlint-baseline.json

@@ -1,0 +1,24 @@
+/* Blend the whole poster at a small size before enlarging it. The radial
+ * mask keeps the glow strongest around the poster and fades into the page. */
+.astrid-shell-backdrop[data-glow] {
+  container-type: size;
+  mask-image: radial-gradient(ellipse 90% 80% at 24% 24%, black 15%, transparent 95%);
+}
+
+.astrid-shell-backdrop[data-glow] img {
+  width: 10%;
+  height: 10%;
+  object-fit: fill;
+  mask-image: none;
+  filter: blur(2cqw) saturate(1.65);
+  transform-origin: top left;
+  transform: scale(10);
+}
+
+.astrid-shell-backdrop[data-glow] img[data-loaded] {
+  opacity: 0.62;
+}
+
+.astrid-shell-backdrop[data-glow] img[data-leaving] {
+  opacity: 0;
+}

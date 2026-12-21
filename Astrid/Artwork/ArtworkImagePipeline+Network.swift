@@ -1,0 +1,149 @@
+//
+//  ArtworkImagePipeline+Network.swift
+//  Astrid
+//
+//  The network side of image delivery: same-server credentials, redirect
+//  policy, manual fallback for unfollowed 3xx answers, and response
+//  validation/decoding.
+//
+
+import Foundation
+
+extension ArtworkImagePipeline {
+    func fetchNetwork(
+        request: ArtworkImageRequest,
+        resolved: ArtworkURLResolver.Resolved,
+        raw: String,
+        cacheKey: String,
+        started: ContinuousClock.Instant
+    ) async throws -> ArtworkImageData {
+        var state = ArtworkFetchState(
+            request: request, resolved: resolved, raw: raw,
+            cacheKey: cacheKey, started: started)
+        for _ in 0..<ArtworkRedirectPolicy.maximumRedirects {
+            let (data, response) = try await performAttempt(&state)
+            guard let http = response as? HTTPURLResponse else {
+                try recordAndThrowTransportError(URLError(.badServerResponse), state: state, cache: "miss")
+            }
+            let mimeType = http.value(forHTTPHeaderField: "Content-Type")?.lowercased()
+            if let target = ArtworkRedirectPolicy.target(for: http, currentURL: state.currentURL) {
+                guard ArtworkRedirectPolicy.allows(target, from: state.currentURL) else {
+                    recordHTTPStatusFailure(
+                        status: http.statusCode, data: data, mimeType: mimeType, state: state)
+                    throw ArtworkImageError.httpStatus(http.statusCode)
+                }
+                Self.appendUnique([target.absoluteString], to: &state.redirects)
+                if state.redirects.count >= ArtworkRedirectPolicy.maximumRedirects {
+                    try recordAndThrowTooManyRedirects(state: state)
+                }
+                state.currentURL = target
+                continue
+            }
+            return try finishResponse(data: data, http: http, responseMIME: mimeType, state: state)
+        }
+        try recordAndThrowTooManyRedirects(state: state)
+    }
+
+    private func performAttempt(_ state: inout ArtworkFetchState) async throws -> (Data, URLResponse) {
+        var urlRequest = makeRequest(state)
+        state.credentials = applyCredentials(to: &urlRequest, state: state)
+        let delegate = ArtworkNoRedirectDelegate()
+        do {
+            return try await session.data(for: urlRequest, delegate: delegate)
+        } catch {
+            try recordAndThrowTransportError(error, state: state, cache: "miss")
+        }
+    }
+
+    private func makeRequest(_ state: ArtworkFetchState) -> URLRequest {
+        var request = URLRequest(url: state.currentURL)
+        request.httpMethod = "GET"
+        request.setValue(
+            "image/avif,image/webp,image/png,image/jpeg,image/gif,image/*,*/*;q=0.8",
+            forHTTPHeaderField: "Accept")
+        return request
+    }
+
+    private func applyCredentials(
+        to request: inout URLRequest, state: ArtworkFetchState
+    ) -> ArtworkCredentialState {
+        guard let server = state.request.server,
+              ArtworkURLResolver.isSameServer(state.currentURL, as: server.baseURL) else {
+            return .none
+        }
+        var hasToken = false
+        var hasProfileToken = false
+        if let token = server.accessToken, !token.isEmpty {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            hasToken = true
+        }
+        if let profileID = server.profileID, !profileID.isEmpty {
+            request.setValue(profileID, forHTTPHeaderField: "X-Profile-Id")
+        }
+        if let profileToken = server.profileToken, !profileToken.isEmpty {
+            request.setValue(profileToken, forHTTPHeaderField: "X-Profile-Token")
+            hasProfileToken = true
+        }
+        SiloClientIdentity.apply(to: &request)
+        return ArtworkCredentialState(hasAccessToken: hasToken, hasProfileToken: hasProfileToken)
+    }
+
+    private func finishResponse(
+        data: Data,
+        http: HTTPURLResponse,
+        responseMIME: String?,
+        state: ArtworkFetchState
+    ) throws -> ArtworkImageData {
+        guard (200..<300).contains(http.statusCode) else {
+            recordHTTPStatusFailure(
+                status: http.statusCode, data: data, mimeType: responseMIME, state: state)
+            throw ArtworkImageError.httpStatus(http.statusCode)
+        }
+        if data.count > Self.maximumBytes {
+            recordDecodingFailure(
+                status: http.statusCode, mimeType: responseMIME, bytes: data.count,
+                error: ArtworkImageError.tooLarge(data.count), state: state)
+            throw ArtworkImageError.tooLarge(data.count)
+        }
+        guard let decoded = ArtworkImageDecoder.validate(data, responseMimeType: responseMIME) else {
+            let error = data.isEmpty ? ArtworkImageError.emptyResponse : ArtworkImageError.decodingFailed
+            recordDecodingFailure(
+                status: http.statusCode, mimeType: responseMIME, bytes: data.count,
+                error: error, state: state)
+            throw error
+        }
+        let image = ArtworkImageData(
+            data: data, mimeType: decoded.mimeType,
+            pixelWidth: decoded.pixelWidth, pixelHeight: decoded.pixelHeight,
+            isVector: decoded.isVector, resolvedURL: state.resolved.url, cache: .miss)
+        storeDisk(image, resolvedString: state.resolved.string, request: state.request)
+        storeMemory(cacheKey: state.cacheKey, image: image)
+        recordSuccess(image: image, http: http, state: state)
+        return image
+    }
+
+    private func recordAndThrowTransportError(
+        _ error: Error, state: ArtworkFetchState, cache: String?
+    ) throws -> Never {
+        if error is CancellationError || (error as? URLError)?.code == .cancelled {
+            recordTransportFailure(
+                URLError(.cancelled), state: state, status: nil, cache: cache)
+            throw ArtworkImageError.cancelled
+        }
+        let urlError = error as? URLError ?? URLError(.unknown)
+        recordTransportFailure(urlError, state: state, status: nil, cache: cache)
+        throw ArtworkImageError.network(ArtworkDiagnostics.transportErrorCode(urlError))
+    }
+
+    private func recordAndThrowTooManyRedirects(state: ArtworkFetchState) throws -> Never {
+        let urlError = URLError(.httpTooManyRedirects)
+        recordTransportFailure(urlError, state: state, status: nil, cache: "miss")
+        throw ArtworkImageError.network(ArtworkDiagnostics.transportErrorCode(urlError))
+    }
+
+    static func appendUnique(_ values: [String], to list: inout [String]) {
+        for value in values where !list.contains(value) {
+            list.append(value)
+        }
+    }
+}

@@ -1,0 +1,377 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { createRoot } from "react-dom/client";
+import { act } from "react";
+import { BridgeProvider } from "../src/app/BridgeContext";
+import { BridgeClient } from "../src/bridge/client";
+import { createShim } from "../src/bridge/shim";
+import { AppShell } from "../src/app/AppShell";
+import type { AppStateSnapshot, BridgeRequest, HomeState } from "../src/bridge/types";
+import { readSidebarLayout, writeSidebarLayout } from "../src/utils/sidebarLayout";
+import { Sidebar } from "../src/components/layout/Sidebar";
+import { t } from "../src/i18n";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const SCOPE = { server: "srv-1", account: "a1", profile: "p1" };
+
+function snapshot(): AppStateSnapshot {
+  return {
+    schema: "app.state.v1",
+    stage: "home",
+    server: { baseURL: "http://10.10.0.2:8090", serverID: "srv-1" },
+    account: { id: "a1", username: "laura", isAdministrator: false },
+    profile: { id: "p1", name: "Laura", hasPIN: false, isChild: false, isPrimary: true },
+  };
+}
+
+function homeState(overrides: Partial<HomeState> = {}): HomeState {
+  return {
+    schema: "home.state.v1",
+    loading: "loaded",
+    accountName: "laura",
+    libraries: [
+      { id: "1", name: "Movies", kind: "movies" },
+      { id: "2", name: "Shows", kind: "tvShows" },
+    ],
+    rows: [],
+    ...overrides,
+  } as HomeState;
+}
+
+interface Harness {
+  container: HTMLElement;
+  posts: BridgeRequest[];
+  unmount: () => Promise<void>;
+}
+
+/**
+ * Mounts the real app shell over a bridge stub. `home` decides when the
+ * `home.layout` request answers: pass `hold` to keep it in flight (the app's
+ * real loading window), or an overrides object to script the answer.
+ */
+async function mountShell(
+  options: {
+    holdHome?: boolean;
+    home?: Partial<HomeState> | (() => unknown);
+    onCommand?: (request: BridgeRequest, respond: (result: unknown) => void) => boolean;
+  } = {},
+): Promise<Harness & { resolveHome: (result?: unknown) => void }> {
+  const state = snapshot();
+  const posts: BridgeRequest[] = [];
+  let pendingHome: ((result: unknown) => void) | undefined;
+  const { receive, bridge } = createShim((request) => {
+    posts.push(request);
+    const respond = (result: unknown) => receive({ id: request.id, ok: true, result });
+    if (options.onCommand?.(request, respond)) return;
+    if (request.command === "app.getState") respond(state);
+    else if (request.command === "home.layout") {
+      if (options.holdHome) {
+        pendingHome = respond;
+        return;
+      }
+      const answer = typeof options.home === "function" ? options.home() : options.home;
+      respond(answer ?? homeState());
+    } else if (request.command === "metadata.capabilities") respond({ canCurate: false });
+    else if (request.command === "admin.activity") {
+      respond({
+        schema: "admin.activity.v1",
+        available: false,
+        streams: [],
+        jobs: [],
+        watchingCount: 0,
+      });
+    } else if (request.command === "libraryAdmin.state") {
+      respond({ schema: "library.admin.v1", available: false, libraries: [] });
+    } else respond({});
+  });
+  const client = new BridgeClient(bridge);
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  await act(async () => {
+    root.render(
+      <BridgeProvider bridge={client}>
+        <AppShell snapshot={state} />
+      </BridgeProvider>,
+    );
+  });
+  return {
+    container,
+    posts,
+    resolveHome: (result?: unknown) => pendingHome?.(result ?? homeState()),
+    unmount: async () => {
+      await act(async () => root.unmount());
+      document.body.innerHTML = "";
+    },
+  };
+}
+
+async function openRowMenu(container: HTMLElement, name: string): Promise<void> {
+  const row = Array.from(container.querySelectorAll(".astrid-sidebar__row")).find(
+    (node) => node.textContent?.trim() === name,
+  ) as HTMLButtonElement | undefined;
+  expect(row, `sidebar row "${name}"`).toBeTruthy();
+  await act(async () => {
+    row!.dispatchEvent(
+      new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 120, clientY: 80 }),
+    );
+  });
+}
+
+function menuItem(label: string): HTMLButtonElement | undefined {
+  return Array.from(document.querySelectorAll(".astrid-context-menu [role='menuitem']")).find(
+    (node) => node.textContent?.includes(label),
+  ) as HTMLButtonElement | undefined;
+}
+
+async function pressMenu(label: string): Promise<void> {
+  const item = menuItem(label);
+  expect(item, `menu item "${label}"`).toBeTruthy();
+  await act(async () => {
+    item!.click();
+  });
+}
+
+describe("sidebar pin flow", () => {
+  beforeEach(() => window.localStorage.clear());
+
+  it("stages inline edits, commits them together and lets Escape discard a reset", async () => {
+    const harness = await mountShell();
+    const { container } = harness;
+    const click = async (label: string) => {
+      const button = Array.from(
+        container.querySelectorAll<HTMLButtonElement>(".astrid-sidebar button"),
+      ).find((node) => (node.getAttribute("aria-label") ?? node.textContent) === label);
+      expect(button, label).toBeTruthy();
+      await act(async () => button!.click());
+    };
+    await click("Edit Sidebar");
+    await click("Pin Watchlist");
+    await click("Hide Movies from sidebar");
+    await click("Show Movies in sidebar");
+    await click("Hide History from sidebar");
+    const shows = container.querySelector('[data-sidebar-row="library:2"] button')!;
+    await act(async () => {
+      shows.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+    });
+    expect(readSidebarLayout(SCOPE)).toEqual({ pinned: [], hidden: [], order: null });
+    await click("Done");
+    const saved = readSidebarLayout(SCOPE);
+    expect(saved.pinned).toEqual(["watchlist"]);
+    expect(saved.hidden).toEqual(["history"]);
+    expect(saved.order?.slice(0, 2)).toEqual(["library:2", "library:1"]);
+    await click("Edit Sidebar");
+    await click("Reset");
+    expect(container.querySelector('[data-group="hidden"]')).toBeNull();
+    await act(async () => {
+      container
+        .querySelector(".sidebar-editor")!
+        .dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(readSidebarLayout(SCOPE)).toEqual(saved);
+    expect(container.querySelector('[data-group="pinned"]')?.textContent).toContain("Watchlist");
+    await harness.unmount();
+  });
+
+  it("pins from the sidebar context menu, saves it, and confirms with a toast", async () => {
+    const harness = await mountShell();
+    await openRowMenu(harness.container, "Watchlist");
+    await pressMenu(t("Pin to top"));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+    // Saved locally, scoped per server/account/profile.
+    expect(readSidebarLayout(SCOPE).pinned).toEqual(["watchlist"]);
+    // Drawn in the pinned group (right after Home) and still pinned after a
+    // further render tick — the reported "quickly resets" regression.
+    const pinnedGroup = harness.container.querySelector('[data-group="pinned"]');
+    expect(pinnedGroup?.textContent).toContain("Watchlist");
+    expect(harness.container.querySelector(".astrid-sidebar__label")?.textContent).toBe("Home");
+    // Toast feedback names the action and the item.
+    expect(document.querySelector(".astrid-toast")?.textContent).toContain(
+      t("Pinned “{title}” to the top of the sidebar.", { title: "Watchlist" }),
+    );
+
+    // The menu now offers unpin; using it removes the pin and confirms.
+    await openRowMenu(harness.container, "Watchlist");
+    await pressMenu(t("Unpin from top"));
+    expect(readSidebarLayout(SCOPE).pinned).toEqual([]);
+    expect(document.querySelector(".astrid-toast")?.textContent).toContain(
+      t("Unpinned “{title}” from the sidebar.", { title: "Watchlist" }),
+    );
+    await harness.unmount();
+  });
+
+  it("keeps a saved library pin while Home is still loading (app launch / profile switch)", async () => {
+    // The profile pinned "Movies" (a library) in an earlier session.
+    writeSidebarLayout(SCOPE, { pinned: ["library:1"], order: null, hidden: [] });
+    const harness = await mountShell({ holdHome: true });
+    // Home has not answered yet: the saved arrangement must be untouched.
+    expect(readSidebarLayout(SCOPE).pinned).toEqual(["library:1"]);
+    // When the libraries arrive, the pin is drawn and kept.
+    await act(async () => {
+      harness.resolveHome();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(readSidebarLayout(SCOPE).pinned).toEqual(["library:1"]);
+    const pinnedGroup = harness.container.querySelector('[data-group="pinned"]');
+    expect(pinnedGroup?.textContent).toContain("Movies");
+    await harness.unmount();
+  });
+
+  it("keeps a saved library pin when the library read failed (librariesLoaded: false)", async () => {
+    writeSidebarLayout(SCOPE, { pinned: ["library:1"], order: null, hidden: [] });
+    const harness = await mountShell({
+      home: homeState({ libraries: [], librariesLoaded: false }),
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    // An unread (empty) library list is not proof the library is gone.
+    expect(readSidebarLayout(SCOPE).pinned).toEqual(["library:1"]);
+    await harness.unmount();
+  });
+
+  it("keeps a saved library pin when Home failed to load", async () => {
+    writeSidebarLayout(SCOPE, { pinned: ["library:1"], order: null, hidden: [] });
+    const harness = await mountShell({
+      home: homeState({
+        loading: "failed",
+        failure: {
+          kind: "unreachable",
+          title: "Unable to load",
+          message: "Offline",
+          canRetry: true,
+        },
+        libraries: [],
+      }),
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(readSidebarLayout(SCOPE).pinned).toEqual(["library:1"]);
+    await harness.unmount();
+  });
+
+  it("forgets a library the server no longer offers once the loaded list omits it", async () => {
+    writeSidebarLayout(SCOPE, { pinned: ["library:2", "watchlist"], order: null, hidden: [] });
+    const harness = await mountShell({
+      home: homeState({ libraries: [{ id: "1", name: "Movies", kind: "movies" }] }),
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    // Shows is really gone from the loaded list: pruned and forgotten.
+    expect(readSidebarLayout(SCOPE).pinned).toEqual(["watchlist"]);
+    await harness.unmount();
+  });
+
+  it("pinning another item while Home is still loading keeps a saved library pin", async () => {
+    writeSidebarLayout(SCOPE, { pinned: ["library:1"], order: null, hidden: [] });
+    const harness = await mountShell({ holdHome: true });
+    await openRowMenu(harness.container, "History");
+    await pressMenu(t("Pin to top"));
+    expect(readSidebarLayout(SCOPE).pinned).toEqual(["library:1", "history"]);
+    await act(async () => {
+      harness.resolveHome();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(readSidebarLayout(SCOPE).pinned).toEqual(["library:1", "history"]);
+    await harness.unmount();
+  });
+
+  it("hides from the sidebar context menu and confirms with a toast", async () => {
+    const harness = await mountShell();
+    await openRowMenu(harness.container, "History");
+    await pressMenu(t("Hide from sidebar"));
+    expect(readSidebarLayout(SCOPE).hidden).toEqual(["history"]);
+    expect(document.querySelector(".astrid-toast")?.textContent).toContain(
+      t("Hidden “{title}” from the sidebar.", { title: "History" }),
+    );
+    await harness.unmount();
+  });
+
+  it("reports when the arrangement could not be saved", async () => {
+    const harness = await mountShell();
+    const original = Storage.prototype.setItem;
+    Storage.prototype.setItem = () => {
+      throw new DOMException("quota", "QuotaExceededError");
+    };
+    try {
+      await openRowMenu(harness.container, "Watchlist");
+      await pressMenu(t("Pin to top"));
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      expect(readSidebarLayout(SCOPE).pinned).toEqual([]);
+      expect(document.querySelector(".astrid-toast")?.textContent).toContain(
+        t("Couldn't save the sidebar layout on this Mac."),
+      );
+    } finally {
+      Storage.prototype.setItem = original;
+      await harness.unmount();
+    }
+  });
+});
+
+describe("Sidebar with arranged groups", () => {
+  it("shows Favourites beside Watchlist in the inline editor and preserves compact mode", async () => {
+    const harness = await mountShell();
+    const { container } = harness;
+    const press = async (selector: string) => {
+      await act(async () => container.querySelector<HTMLButtonElement>(selector)!.click());
+    };
+    await press('[aria-label="Collapse sidebar"]');
+    await press('[aria-label="Edit Sidebar"]');
+    const favourite = container.querySelector(
+      '[data-sidebar-row="watchlist"] + [data-sidebar-row="favorites"]',
+    );
+    expect(favourite?.textContent).toContain("Favourites");
+    expect(favourite?.getAttribute("data-sidebar-icon")).toBe("heart");
+    await press('[aria-label="Pin Favourites"]');
+    await press('.sidebar-editor footer [data-variant="primary"]');
+    expect(container.querySelector(".astrid-sidebar")?.hasAttribute("data-compact")).toBe(true);
+    expect(readSidebarLayout(SCOPE).pinned).toEqual(["favorites"]);
+    await harness.unmount();
+  });
+
+  it("draws the pinned group under Home and the rest below", () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    act(() => {
+      root.render(
+        <Sidebar
+          home={{ id: "home", title: "Home", icon: "home" }}
+          groups={[
+            {
+              kind: "pinned",
+              destinations: [{ id: "watchlist", title: "Watchlist", icon: "watchlist" }],
+            },
+            {
+              kind: "visible",
+              destinations: [
+                { id: "collections", title: "Collections", icon: "collection" },
+                { id: "history", title: "History", icon: "history" },
+              ],
+            },
+          ]}
+          onSelect={() => {}}
+        />,
+      );
+    });
+    const labels = Array.from(document.querySelectorAll(".astrid-sidebar__label")).map(
+      (element) => element.textContent,
+    );
+    expect(labels).toEqual(["Home", "Watchlist", "Collections", "History"]);
+    expect(document.querySelector('[data-group="pinned"]')).not.toBeNull();
+    expect(
+      document
+        .querySelector('[data-group="visible"]')
+        ?.classList.contains("astrid-sidebar__secondary"),
+    ).toBe(true);
+    act(() => root.unmount());
+    document.body.innerHTML = "";
+  });
+});

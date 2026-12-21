@@ -1,0 +1,78 @@
+//
+//  WebSessionController+PlaybackStop.swift
+//  Astrid
+//
+//  Continue Watching refreshes after playback. Two documented signals drive
+//  it, mirroring Silo Web's playback-surface refresh:
+//
+//  * `playback.stopped` (this session): emitted once the stopped session's
+//    `DELETE /playback/{session_id}` has settled, because the page the viewer
+//    returned to read its watch state while the stop's final sample was still
+//    on its way (`onSessionStopped` in Silo Web).
+//  * `playback.progressChanged` (any client): Silo's `user_state.changed`
+//    event on the session's events socket with `playback_stopped: true` — a
+//    playback stop whose writes landed, from this Mac or another client
+//    (`docs/realtime-api.md`, "Playback stop events").
+//
+//  Both only *notify* the frontend. The native Home and list caches are
+//  invalidated in the same step so the frontend's re-read goes to the server
+//  for current progress rather than to the pre-playback page.
+//
+
+import Foundation
+
+extension WebSessionController {
+
+    /// `playback.stopped`: a playback session's stop settled. The item's
+    /// playback-derived data (Home rows — Continue Watching and Next Up — and
+    /// the browsing listings that show progress) is stale from this moment.
+    func playbackDidStop(_ request: PlaybackRequest?) {
+        playbackDidStop(itemID: request?.itemID, seriesID: request?.seriesID)
+    }
+
+    /// The same, for a caller that already holds the stopped item's ids.
+    func playbackDidStop(itemID: String?, seriesID: String?) {
+        invalidatePlaybackSurface()
+        emitEvent(
+            WebBridgeEvents.playbackStopped,
+            WebPlaybackStoppedPayload(itemID: itemID, seriesID: seriesID)
+        )
+    }
+
+    /// `user_state.changed` from the session events socket. A stop's finalized
+    /// writes (`playback_stopped: true`) are forwarded to the frontend as
+    /// `playback.progressChanged`, which re-reads the playback-derived
+    /// surfaces — the same prompt refresh for playback stopped on another
+    /// client. Ordinary progress (e.g. a periodic heartbeat or a progress
+    /// sync) is left to the frontend's own refresh cadence: the server emits
+    /// those in bursts and each stop already arrives with its own signal.
+    func handleUserStateChanged(_ change: UserStateChangedEvent) {
+        guard change.change == "progress", change.playbackStopped else { return }
+        invalidatePlaybackSurface()
+        emitEvent(
+            WebBridgeEvents.playbackProgressChanged,
+            WebPlaybackProgressChangedPayload(
+                itemID: change.contentID, seriesID: change.seriesID, playbackStopped: true)
+        )
+    }
+
+    /// Drops the cached pages whose contents are derived from watch progress,
+    /// so the next read (the frontend re-reads at once on the signals above)
+    /// asks Silo for the current state instead of answering the pre-playback
+    /// snapshot. Page models keep their current rows on screen until the fresh
+    /// answer lands (`HomeModel.invalidate()`), and already-loaded title
+    /// pages refresh their watch state in place (Play label, episode rows).
+    func invalidatePlaybackSurface(excluding updatedTitle: TitleDetailModel? = nil) {
+        homeModel?.invalidate()
+        libraryModels = [:]
+        browseModels = [:]
+        sectionModels = [:]
+        forYouModel = nil
+        catalogGridModels = [:]
+        libraryCollectionsModels = [:]
+        libraryFilterOptions = [:]
+        for model in titleModels.values where model !== updatedTitle {
+            Task { await model.refreshPlaybackState() }
+        }
+    }
+}

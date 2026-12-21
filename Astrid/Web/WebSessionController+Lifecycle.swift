@@ -1,0 +1,138 @@
+//
+//  WebSessionController+Lifecycle.swift
+//  Astrid
+//
+//  The session controller's teardown (`stop()`), boot, snapshot and event
+//  emitters. Kept apart from WebSessionController.swift so that file stays
+//  within the lint file-length and type-body limits.
+//
+
+import AppKit
+import Foundation
+import Observation
+import SwiftData
+
+extension WebSessionController {
+
+    /// Tears the controller down (removes observers, stops playback) when the
+    /// hosted window closes.
+    func stop() {
+        serverDraft?.stop()
+        connectionModel?.stop()
+        signInModel?.detach()
+        signInModel = nil
+        clearPageCaches()
+        if let observer = redirectObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
+        redirectObserver = nil
+        if let observer = commandObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
+        commandObserver = nil
+        stopObservingLanguage()
+        interruption.removeLifecycleObservers()
+        interruption.monitor?.stop()
+        interruption.isWatchingAvailability = false
+        playback.stop()
+    }
+
+    /// The native player's header asked to open a title; forward it to the
+    /// frontend so it navigates.
+    func emitNavigation(_ itemID: String) {
+        emitEvent(WebBridgeEvents.navigation, WebNavigation(itemID: itemID))
+    }
+
+    // MARK: - Boot
+
+    func begin() {
+        if let server = readSavedServer() {
+            savedServer = server
+            enterSignIn()
+        } else {
+            enterConnection()
+        }
+        reconcile()
+    }
+
+    func readSavedServer() -> SavedServerRef? {
+        let servers = (try? modelContext.fetch(FetchDescriptor<SavedServer>())) ?? []
+        guard let record = servers.first(where: \.isLastUsed) ?? servers.first,
+              let baseURL = URL(string: record.baseURL), ServerAddress(baseURL)?.identityKey == record.addressKey else {
+            return nil
+        }
+        return SavedServerRef(
+            baseURL: baseURL,
+            serverID: record.serverID,
+            rememberedProfileID: record.lastProfileID
+        )
+    }
+
+    // MARK: - Snapshot
+
+    var currentStage: WebAppStateSnapshot.Stage {
+        if let profileModel, case .selected = profileModel.stage { return .home }
+        if signInModel?.signedInAccount != nil { return .profilePicker }
+        if signInModel != nil { return .signIn }
+        return .connection
+    }
+
+    func currentSnapshot() -> WebAppStateSnapshot {
+        var server: WebAppStateSnapshot.ServerSummary?
+        if let savedServer {
+            server = WebAppStateSnapshot.ServerSummary(
+                baseURL: savedServer.baseURL.absoluteString, serverID: savedServer.serverID)
+        }
+        var account: WebAppStateSnapshot.AccountSummary?
+        if let signed = signInModel?.signedInAccount {
+            account = WebAppStateSnapshot.AccountSummary(
+                id: signed.id, username: signed.username, isAdministrator: signed.isAdministrator)
+        }
+        var profile: WebAppStateSnapshot.ProfileSummary?
+        if let profileModel, case .selected(let selected) = profileModel.stage {
+            profile = WebAppStateSnapshot.ProfileSummary(
+                id: selected.id,
+                name: selected.name,
+                hasPIN: selected.hasPIN,
+                isChild: selected.isChild,
+                isPrimary: selected.isPrimary,
+                profilePhotoURL: selected.resolvedProfilePhotoURL(against: profileModel.baseURL)?.absoluteString)
+        }
+        let defaultLibraryTab = currentDefaultLibraryTab
+        let hasSelectedProfile = profile != nil || homeModel != nil
+        let collectionsAvailable = hasSelectedProfile
+            ? collectionCapabilities.map(\.isAvailable) : nil
+        return WebAppStateSnapshot(
+            stage: currentStage, server: server, account: account, profile: profile,
+            smoothScrolling: WebPreferenceItem.smoothScrollingEnabled(),
+            posterGlow: UserDefaults.standard.bool(forKey: WebPreferenceItem.posterGlowKey),
+            continueWatchingBanner: UserDefaults.standard.bool(
+                forKey: WebPreferenceItem.continueWatchingBannerKey),
+            defaultLibraryTab: defaultLibraryTab?.rawValue,
+            collectionsAvailable: collectionsAvailable,
+            language: currentLanguageTag, interruption: currentInterruption
+        )
+    }
+
+    func emitSnapshotIfChanged() {
+        let snapshot = currentSnapshot()
+        if snapshot != lastSnapshot {
+            lastSnapshot = snapshot
+            emitEvent(WebBridgeEvents.stateChanged, snapshot)
+        }
+    }
+
+    func emitSignInChanged() {
+        guard let signInModel else { return }
+        emitEvent(WebBridgeEvents.signInChanged, Self.signInState(signInModel))
+    }
+
+    func emitConnectionChanged() {
+        guard let connectionModel else { return }
+        emitEvent(WebBridgeEvents.connectionChanged, connectionState(connectionModel))
+    }
+
+    func emitEvent<T: Encodable>(_ event: String, _ payload: T?) {
+        emit?(event, payload.flatMap { try? WebJSON.encode($0) })
+    }
+}

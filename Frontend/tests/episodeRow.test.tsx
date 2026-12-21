@@ -1,0 +1,126 @@
+import { describe, expect, it } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createRoot } from "react-dom/client";
+import { act } from "react";
+import { EpisodeRow } from "../src/features/detail/TitleDetailScreen";
+import type { TitleDetailState } from "../src/bridge/types";
+
+function episode(overrides: Partial<TitleDetailState["episodesBySeason"][string][number]> = {}) {
+  return {
+    id: "episode:s01e01",
+    seasonNumber: 1,
+    episodeNumber: 1,
+    title: "Pilot",
+    overview: "The first one.",
+    runtimeMinutes: 45,
+    airDate: "2022-02-18",
+    stillURL: "https://example.invalid/s01e01.jpg",
+    seriesTitle: "Severance",
+    numbering: "S1 E1",
+    runtimeLabel: "45 min",
+    isPlayed: false,
+    isFavorite: false,
+    inWatchlist: false,
+    ...overrides,
+  };
+}
+
+const noop = () => {};
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+describe("EpisodeRow", () => {
+  it("labels the thumbnail for playback and the title for episode details", () => {
+    const html = renderToStaticMarkup(<EpisodeRow episode={episode()} onOpen={noop} onPlay={noop} onToggleWatched={noop} />);
+    expect(html).toMatch(/<button[^>]*astrid-episode__still--play[^>]*aria-label="Play episode · S1 E1 · Pilot"/);
+    expect(html).toContain("astrid-episode__still-veil");
+    expect(html).toMatch(/<button[^>]*astrid-episode__title--play[^>]*aria-label="View S1 E1: Pilot"[^>]*>Pilot<\/button>/);
+  });
+
+  it("shows an empty check when unwatched and a filled green check when watched", () => {
+    const unwatched = renderToStaticMarkup(<EpisodeRow episode={episode()} onOpen={noop} onPlay={noop} onToggleWatched={noop} />);
+    expect(unwatched).toContain('data-watched="false"');
+    expect(unwatched).toContain("astrid-tooltip");
+    expect(unwatched).toContain('data-tooltip="Not watched yet"');
+    expect(unwatched).not.toContain("astrid-episode__still-progress");
+
+    const watched = renderToStaticMarkup(<EpisodeRow episode={episode({ isPlayed: true })} onOpen={noop} onPlay={noop} onToggleWatched={noop} />);
+    expect(watched).toContain('data-watched="true"');
+    expect(watched).toContain('data-tooltip="Watched"');
+  });
+
+  it("plays from the thumbnail and opens details from the title", () => {
+    let opened = 0;
+    let played = 0;
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    act(() => {
+      root.render(
+        <EpisodeRow
+          episode={episode()}
+          onOpen={() => {
+            opened += 1;
+          }}
+          onPlay={() => {
+            played += 1;
+          }}
+          onToggleWatched={noop}
+        />,
+      );
+    });
+    act(() => container.querySelector<HTMLButtonElement>(".astrid-episode__still")?.click());
+    expect(played).toBe(1);
+    expect(opened).toBe(0);
+    act(() => container.querySelector<HTMLButtonElement>(".astrid-episode__title")?.click());
+    expect(opened).toBe(1);
+    expect(played).toBe(1);
+    act(() => root.unmount());
+    document.body.innerHTML = "";
+  });
+
+  it("offers an ellipsis menu trigger for the episode", () => {
+    const html = renderToStaticMarkup(<EpisodeRow episode={episode()} onOpen={noop} onPlay={noop} onToggleWatched={noop} />);
+    expect(html).toContain("astrid-episode__more");
+    expect(html).toContain('aria-haspopup="menu"');
+    expect(html).toContain('aria-label="Options for S1 E1: Pilot"');
+    expect(html).not.toContain(" title=");
+  });
+
+  it("hides the progress bar once the episode is watched", () => {
+    const html = renderToStaticMarkup(
+      <EpisodeRow
+        episode={episode({
+          isPlayed: true,
+          progress: { played: false, isInProgress: true, positionSeconds: 600, durationSeconds: 2700, fraction: 0.22 },
+        })}
+        onOpen={noop}
+        onPlay={noop}
+        onToggleWatched={noop}
+      />,
+    );
+    expect(html).not.toContain("astrid-episode__still-progress");
+  });
+
+  it("draws a progress bar for a partially watched episode", () => {
+    const html = renderToStaticMarkup(
+      <EpisodeRow
+        episode={episode({
+          progress: {
+            played: false,
+            isInProgress: true,
+            positionSeconds: 600,
+            durationSeconds: 2700,
+            fraction: 0.222,
+            resumePosition: 600,
+          },
+        })}
+        onOpen={noop}
+        onPlay={noop}
+        onToggleWatched={noop}
+      />,
+    );
+    expect(html).toContain("astrid-episode__still-progress");
+    expect(html).toContain("width:22%");
+  });
+});

@@ -1,0 +1,69 @@
+//
+//  WebSessionController+RealtimeEvents.swift
+//  Astrid
+//
+//  The session-level realtime events connection (Silo's events socket). It is
+//  started as soon as a profile's Home is active — independently of any scan,
+//  refresh or other Astrid action — and carries:
+//
+//  * the `catalog` channel (every authenticated profile), whose
+//    `catalog.item.changed` events are forwarded to the frontend as
+//    `catalog.itemChanged` so per-item loading state follows Silo wherever
+//    the scan or metadata change originated;
+//  * the admin-only `scans` channel, whose events feed the library-management
+//    model's scan state (sidebar indicator);
+//  * a `catalog.synced` signal on every (re)connect, so the frontend re-reads
+//    the listings: the catalog channel has no snapshot, and the listing's own
+//    per-item `status` is Silo's documented current state.
+//
+
+import Foundation
+
+extension WebSessionController {
+
+    /// Starts the session events connection for the active profile if it is
+    /// not running yet. Called when a profile's Home is made active (in
+    /// `makeHome`) and after the page caches are cleared (profile switch).
+    func startRealtimeEventsIfNeeded() {
+        guard homeModel != nil else { return }
+        if realtimeEvents == nil {
+            let model = RealtimeEventsModel(scope: { [weak self] in
+                guard let home = self?.homeModel else { return nil }
+                return await home.scope()
+            })
+            model.client = realtimeClient ?? WebSocketScanRealtimeClient()
+            model.onConnected = { [weak self] in
+                self?.scheduleSeriesRefresh()
+                // Connected (first open or reconnect): ask the frontend to
+                // re-read the listings so items discovered or finished while
+                // disconnected are reconciled (the catalog channel sends no
+                // snapshot).
+                self?.emitEvent(
+                    WebBridgeEvents.catalogSynced,
+                    WebCatalogSyncedPayload()
+                )
+            }
+            model.onCatalogItemChanged = { [weak self] change in
+                self?.scheduleSeriesRefresh()
+                self?.emitEvent(WebBridgeEvents.catalogItemChanged, WebCatalogItemChangedPayload(change))
+            }
+            model.onUserStateChanged = { [weak self] change in
+                self?.handleUserStateChanged(change)
+            }
+            model.onScanSnapshot = { [weak self] runs in
+                self?.libraryAdminModel?.applyRealtimeScanSnapshot(runs)
+            }
+            model.onScanEvent = { [weak self] run in
+                self?.libraryAdminModel?.applyRealtimeScanEvent(run)
+            }
+            realtimeEvents = model
+        }
+        realtimeEvents?.start()
+    }
+
+    /// Stops the session events connection (profile change, sign-out).
+    func stopRealtimeEvents() {
+        realtimeEvents?.reset()
+        realtimeEvents = nil
+    }
+}

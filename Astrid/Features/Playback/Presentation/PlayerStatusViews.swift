@@ -1,0 +1,146 @@
+//
+//  PlayerStatusViews.swift
+//  Astrid
+//
+
+import SwiftUI
+
+/// A message above the controls: a degradation warning, or why playback stopped.
+///
+/// Rendered as an Astrid inline notice: a tone glyph (`Info`/`Warning`/
+/// `WarningCircle`), a dark overlay surface, caption text, and the
+/// action as a subtle Astrid button rather than a bordered macOS one.
+struct PlayerNoticeBar: View {
+    let notice: PlaybackNotice
+    var onAction: () -> Void = {}
+    var onSecondaryAction: () -> Void = {}
+
+    var body: some View {
+        HStack(spacing: 10) {
+            PhosphorIcon(name: icon)
+                .frame(width: 16, height: 16)
+                .foregroundStyle(toneColor)
+            Text(notice.message)
+                .font(AstridFont.primary(size: 13, weight: .regular))
+                .foregroundStyle(AstridTokens.textPrimary)
+                .lineLimit(2)
+            if let label = notice.secondaryActionLabel {
+                Button(label, action: onSecondaryAction)
+                    .font(AstridFont.primary(size: 13, weight: .medium))
+                    .foregroundStyle(AstridTokens.textSecondary)
+                    .layoutPriority(1)
+                    .buttonStyle(PlayerPromptButtonStyle(hoverFill: AstridTokens.surfaceActive,
+                                                        baseFill: AstridTokens.surfaceRaised, padded: true))
+                    .accessibilityIdentifier("player-notice-secondary-action")
+            }
+            if let label = notice.actionLabel {
+                Button(label, action: onAction)
+                    .font(AstridFont.primary(size: 13, weight: .medium))
+                    .foregroundStyle(AstridTokens.accentContrast)
+                    .layoutPriority(1)
+                    .buttonStyle(PlayerPromptButtonStyle(hoverFill: AstridTokens.accentHover,
+                                                        baseFill: AstridTokens.accent, padded: true))
+                    .accessibilityIdentifier("player-notice-action")
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background {
+            let shape = RoundedRectangle(cornerRadius: AstridTokens.radiusLg, style: .continuous)
+            shape.fill(AstridTokens.surfaceOverlay)
+                .overlay(shape.strokeBorder(AstridTokens.border, lineWidth: 1))
+                .shadow(color: .black.opacity(0.4), radius: 14, y: 5)
+        }
+        .accessibilityIdentifier("player-notice")
+    }
+
+    private var icon: PhosphorIcon.Name {
+        switch notice.kind {
+        case .information: .info
+        case .success: .check
+        case .warning: .warning
+        case .failure: .warningCircle
+        }
+    }
+
+    private var toneColor: Color {
+        switch notice.kind {
+        case .information: AstridTokens.textSecondary
+        case .success: AstridTokens.success
+        case .warning: AstridTokens.warning
+        case .failure: AstridTokens.danger
+        }
+    }
+}
+
+/// The state indicator shown over the picture while the player is not simply
+/// playing: connecting, preparing, buffering, seeking, rebuffering, or
+/// reconnecting. It never appears while paused, ended or failed so the picture
+/// is left alone.
+///
+/// Buffering is internal playback state: it is shown as a quiet spinner with
+/// no words (and only after a short delay, so a momentary wait does not
+/// flash), never as a "Buffering…" toast.
+struct PlayerStateIndicator: View {
+    let stage: PlayerModel.Stage
+
+    var body: some View {
+        if stage == .buffering || stage == .rebuffering {
+            PlayerBufferingIndicator()
+        } else if let label = Self.label(for: stage) {
+            HStack(spacing: 8) {
+                PhosphorSpinner(size: 14)
+                    .foregroundStyle(.white)
+                Text(label)
+                    .font(AstridFont.primary(size: 15, weight: .medium))
+                    .foregroundStyle(.white)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(Capsule().fill(AstridTokens.surfaceOverlay))
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("player-state-indicator")
+            .allowsHitTesting(false)
+        }
+    }
+
+    /// The words for something the player is actively doing. Buffering is not
+    /// one of them: it has no text. Waiting for the route to connect, prepare
+    /// or reconnect keeps its short, restrained label.
+    static func label(for stage: PlayerModel.Stage) -> String? {
+        switch stage {
+        case .buffering, .rebuffering, .seeking:
+            nil
+        default:
+            stage.spinnerLabel
+        }
+    }
+}
+
+/// A plain spinner over the picture for buffering and rebuffering: subtle, no
+/// capsule and no words, after a short delay so a brief wait does not flash.
+struct PlayerBufferingIndicator: View {
+    static let showDelay: Duration = .milliseconds(500)
+
+    @State private var isVisible = false
+
+    var body: some View {
+        Group {
+            if isVisible {
+                PhosphorSpinner(size: 16)
+                    .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.5), radius: 8)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: isVisible)
+        .task {
+            try? await Task.sleep(for: Self.showDelay)
+            guard !Task.isCancelled else { return }
+            isVisible = true
+        }
+        .allowsHitTesting(false)
+        .accessibilityLabel(L10n.string("Waiting for video"))
+        .accessibilityIdentifier("player-buffering-indicator")
+    }
+}

@@ -1,0 +1,304 @@
+//
+//  ProfilePickerModel+Household.swift
+//  Astrid
+//
+
+import Foundation
+import Observation
+
+@MainActor
+extension ProfilePickerModel {
+    /// Reads the preset profile photo catalog the editor offers, when it has
+    /// not been read yet. A failure simply leaves the catalog empty: the
+    /// editor still offers name, child flag and PIN.
+    func loadProfilePhotoCatalog() async {
+        guard profilePhotoCatalog == nil, let credentials = await credentials() else { return }
+        profilePhotoCatalog = try? await client.profilePhotoCatalog(
+            managerCredentials(accessToken: credentials.accessToken))
+    }
+
+    /// Applies a partial profile edit (`updateProfile`) and refreshes the
+    /// list. Returns whether the server accepted it; a refusal is reported
+    /// through `errorMessage`.
+    @discardableResult
+    func updateProfile(
+        _ profile: AccountProfile,
+        name: String? = nil,
+        isChild: Bool? = nil,
+        pin: String? = nil,
+        clearPIN: Bool = false,
+        profilePhotoPreset: String?? = nil
+    ) async -> Bool {
+        guard !isUpdatingProfile else { return false }
+        errorMessage = nil
+        guard let credentials = await credentials() else {
+            errorMessage = L10n.string("Your session has ended. Sign in again to choose a profile.")
+            return false
+        }
+        // Editing a household profile is a manager action in Silo: a
+        // PIN-locked primary profile must be verified first.
+        guard !needsManagerPIN else {
+            requestManagerPIN()
+            return false
+        }
+        guard let body = makeUpdateBody(
+            name: name, isChild: isChild, pin: pin,
+            clearPIN: clearPIN, profilePhotoPreset: profilePhotoPreset
+        ) else { return false }
+        isUpdatingProfile = true
+        defer { isUpdatingProfile = false }
+        do {
+            let record = try await client.updateProfile(
+                profileID: profile.id, body: body, credentials: managerCredentials(accessToken: credentials.accessToken)
+            )
+            // The write is authoritative even if the subsequent list read fails.
+            if let index = profiles.firstIndex(where: { $0.id == profile.id }) {
+                profiles[index] = profile.replacing(
+                    name: record.name, profilePhotoURL: record.resolvedProfilePhotoURL(against: baseURL),
+                    hasPIN: record.hasPIN, isChild: record.isChild)
+            }
+            await reloadProfiles(credentials)
+            // A changed PIN ends the tokens minted for the old one; forget a
+            // cached token for this profile (and, if it is the manager, the
+            // proof the next household write will need again).
+            if clearPIN || pin != nil { profileTokens[profile.id] = nil }
+            return true
+        } catch {
+            errorMessage = Self.describeWrite(
+                error, fallback: L10n.string("The profile could not be saved. Check the server and try again."))
+            return false
+        }
+    }
+
+    /// Builds the partial update body for a profile edit, reporting a missing
+    /// name or PIN through `errorMessage`. Returns nil when validation fails.
+    func makeUpdateBody(
+        name: String?,
+        isChild: Bool?,
+        pin: String?,
+        clearPIN: Bool,
+        profilePhotoPreset: String??
+    ) -> ProfileUpdateBody? {
+        var body = ProfileUpdateBody()
+        if let name {
+            let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else {
+                errorMessage = L10n.string("Enter a name for the profile.")
+                return nil
+            }
+            body.name = trimmed
+        }
+        if let isChild { body.isChild = isChild }
+        if clearPIN {
+            body.pin = .clear
+        } else if let pin {
+            let trimmed = pin.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else {
+                errorMessage = L10n.string("Enter a PIN to set one, or remove the current PIN.")
+                return nil
+            }
+            body.pin = .value(trimmed)
+        }
+        if let profilePhotoPreset {
+            // The API member is still named `avatar`; nil clears the photo.
+            body.avatar = profilePhotoPreset.map { .value("preset:\($0)") } ?? .clear
+        }
+        return body
+    }
+
+    /// Deletes a household profile (`deleteProfile`) and refreshes the list.
+    /// Returns whether it was deleted; a refusal is reported through
+    /// `errorMessage`.
+    @discardableResult
+    func deleteProfile(_ profile: AccountProfile) async -> Bool {
+        guard canDeleteProfile(profile) else { return false }
+        errorMessage = nil
+        guard let credentials = await credentials() else {
+            errorMessage = L10n.string("Your session has ended. Sign in again to choose a profile.")
+            return false
+        }
+        guard !needsManagerPIN else {
+            requestManagerPIN()
+            return false
+        }
+        isUpdatingProfile = true
+        defer { isUpdatingProfile = false }
+        do {
+            try await client.deleteProfile(
+                profileID: profile.id, credentials: managerCredentials(accessToken: credentials.accessToken)
+            )
+            profiles.removeAll { $0.id == profile.id }
+            await reloadProfiles(credentials)
+            profileTokens[profile.id] = nil
+            if unlocking == profile.id { cancelUnlock() }
+            if activeProfileID == profile.id { activeProfileID = nil }
+            return true
+        } catch {
+            errorMessage = Self.describeWrite(
+                error, fallback: L10n.string("The profile could not be deleted. Check the server and try again."))
+            return false
+        }
+    }
+
+    /// Reloads the household list from the server, keeping the list on screen
+    /// if the read fails (the write already succeeded).
+    func reloadProfiles(_ credentials: ProfileCredentials) async {
+        if let list = try? await client.profiles(credentials) {
+            profiles = list.profiles
+            maxProfiles = list.maxProfiles
+        }
+    }
+
+    /// A refused profile write, in the server's own terms where it gives
+    /// them: the primary profile, a conflict, a rate limit, or the fallback.
+    static func describeWrite(_ error: Error, fallback: String) -> String {
+        if let apiError = error as? SiloAPIError, case .problem(let problem) = apiError {
+            let explanation = problem.explanation
+            if !explanation.isEmpty { return explanation }
+            switch problem.status {
+            case 403:
+                return L10n.string("Only the household's primary profile can change these details.")
+            case 404:
+                return L10n.string("That profile is no longer on this account.")
+            case 409:
+                return L10n.string("The primary profile cannot be deleted, or that name is already in use.")
+            case 429:
+                return L10n.string("Too many attempts. Wait a moment, then try again.")
+            case 503:
+                return L10n.string("Another profile change is in progress. Try again in a moment.")
+            default:
+                return String(localized: "The server refused the request: \(problem.title).")
+            }
+        }
+        return fallback
+    }
+
+    /// Enters a profile and remembers it.
+    func enter(_ profile: AccountProfile) {
+        rememberProfile(profile)
+        activeProfileID = nil
+        stage = .selected(profile)
+    }
+
+    /// Resumes the profile this server was last used with, if the profile list
+    /// still holds it.
+    ///
+    /// Called after `load()` has the current list from the server, which is the
+    /// only proof that the profile still exists: a profile deleted elsewhere,
+    /// or one this account no longer holds, is simply absent from it. When the
+    /// remembered profile cannot be resumed the screen says so and stays on the
+    /// picker, rather than opening a page the server will refuse.
+    func resumeRememberedProfile(_ profileID: String?) async {
+        guard let profileID, stage == .choosing else { return }
+        guard let profile = profiles.first(where: { $0.id == profileID }) else {
+            restoredProfileNotice = L10n.string("The profile you were watching as is no longer on this server. Choose another one.")
+            return
+        }
+        // A PIN-locked profile still needs its PIN for this session: the token
+        // from a previous launch is bound to that session and is gone with it.
+        await choose(profile)
+        if profile.requiresUnlock, stage == .choosing {
+            restoredProfileNotice = String(
+                localized: "Welcome back. Enter the PIN for \(profile.name) to carry on."
+            )
+        }
+    }
+
+    /// Called once the screen has shown the notice, so it is not repeated.
+    func clearRestoredProfileNotice() {
+        restoredProfileNotice = nil
+    }
+
+    /// The `X-Profile-Token` for a profile, when it needed one.
+    func profileToken(for profile: AccountProfile) -> String? {
+        guard let token = profileTokens[profile.id]?.usableToken else {
+            profileTokens[profile.id] = nil
+            return nil
+        }
+        return token
+    }
+
+    /// What the chosen profile acts as: the session's base and token, plus the
+    /// profile headers every profile-scoped read requires.
+    ///
+    /// Returns nil once the session has ended, so a screen never sends a
+    /// credential the server already refused.
+    func scope(for profile: AccountProfile) async -> ProfileScope? {
+        guard let token = await accessToken() else { return nil }
+        return ProfileScope(
+            baseURL: baseURL,
+            accessToken: token,
+            profileID: profile.id,
+            profileToken: profileToken(for: profile)
+        )
+    }
+
+    /// Signs the account out from the picker.
+    ///
+    /// The button is disabled while this runs, because the session end is a
+    /// round trip to the server, and a second press would start it twice. The
+    /// screen behind the picker takes over once the session is gone.
+    func signOut(openURL: @escaping @MainActor (URL) -> Void) async {
+        guard !isSigningOut else { return }
+        isSigningOut = true
+        defer { isSigningOut = false }
+        await endSession(openURL)
+    }
+
+    /// Goes back to the picker so someone else can watch.
+    ///
+    /// The account stays signed in: only the choice of profile changes. A PIN
+    /// token already minted is kept, because it is bound to this login session
+    /// and to the profile's current PIN, so re-entering a PIN that has not
+    /// changed would prove nothing new. Any half-finished PIN entry is cleared,
+    /// so nobody returns to a stale prompt.
+    ///
+    /// The profile being left is remembered (`activeProfileID`) so the picker
+    /// can mark the profile that is signed in with a quiet "Signed in" cue.
+    func switchProfile() {
+        if case .selected(let profile) = stage {
+            activeProfileID = profile.id
+        }
+        cancelUnlock()
+        errorMessage = nil
+        stage = .choosing
+    }
+
+    func credentials() async -> ProfileCredentials? {
+        guard let token = await accessToken() else { return nil }
+        return ProfileCredentials(baseURL: baseURL, accessToken: token)
+    }
+
+    /// A refused creation, in the server's own terms: the profile limit, a
+    /// refused name, or the default.
+    static func describeCreate(_ error: Error) -> String {
+        if let apiError = error as? SiloAPIError, case .problem(let problem) = apiError {
+            switch problem.status {
+            case 409:
+                return L10n.string("This account already has as many profiles as it may have.")
+            case 422:
+                let explanation = problem.explanation
+                return explanation.isEmpty
+                    ? L10n.string("The server refused that profile.")
+                    : explanation
+            default:
+                return String(localized: "The server refused the request: \(problem.title).")
+            }
+        }
+        return L10n.string("The profile could not be created. Check the server and try again.")
+    }
+
+    static func describe(_ error: Error) -> String {
+        if let apiError = error as? SiloAPIError, case .problem(let problem) = apiError {
+            switch problem.code {
+            case "rate_limited":
+                return L10n.string("Too many attempts. Wait a moment, then try again.")
+            case "not_found":
+                return L10n.string("That profile is no longer on this account.")
+            default:
+                return String(localized: "The server refused the request: \(problem.title).")
+            }
+        }
+        return L10n.string("The profiles could not be loaded. Check the server and try again.")
+    }
+}

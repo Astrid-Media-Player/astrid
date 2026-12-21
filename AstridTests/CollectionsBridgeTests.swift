@@ -1,0 +1,284 @@
+//
+//  CollectionsBridgeTests.swift
+//  AstridTests
+//
+//  Collections bridge: the payloads the session controller sends the
+//  hosted frontend, and the requests the collections client puts on the wire.
+//
+
+import Foundation
+import Testing
+
+@testable import Astrid
+
+// MARK: - Bridge payloads
+
+@Suite("Collections bridge payloads")
+@MainActor
+struct WebCollectionPayloadTests {
+    private func roundTrip<T: Codable & Equatable>(_ value: T) throws -> T {
+        let data = try JSONEncoder().encode(value)
+        return try JSONDecoder().decode(T.self, from: data)
+    }
+
+    @Test
+    func capabilitiesPayloadUsesCamelCaseAndRoundTrips() throws {
+        let capabilities = try JSONDecoder().decode(CollectionCapabilities.self, from: CollectionFixture.capabilities)
+        let payload = try #require(WebCollectionMapper.capabilities(capabilities))
+        let data = try JSONEncoder().encode(payload)
+        let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(object["available"] as? Bool == true)
+        #expect(object["canCreate"] as? Bool == true)
+        #expect(object["loginSharing"] as? Bool == true)
+        #expect(object["importSources"] as? [String] == [])
+        #expect(object["containsItem"] as? Bool == true)
+        #expect(object["syncScheduleEditable"] as? Bool == false)
+        #expect(try roundTrip(payload) == payload)
+    }
+
+    @Test
+    func collectionMapperMarksOwnershipAndCreator() throws {
+        let own = try JSONDecoder().decode(PersonalCollection.self, from: CollectionFixture.collection)
+        let mapped = WebCollectionMapper.collection(own, actingProfileID: "p-owner")
+        #expect(mapped.isOwned)
+        #expect(mapped.creatorName == nil)
+        #expect(mapped.posterURL == nil)
+        #expect(mapped.collectionType == "manual")
+        let shared = PersonalCollection(
+            id: "c2", profileID: "p-primary", creatorProfileID: "p-primary", name: "Family night", isShared: true)
+        let mappedShared = WebCollectionMapper.collection(shared, actingProfileID: "p-owner", creatorName: "Alex")
+        #expect(mappedShared.isOwned == false)
+        #expect(mappedShared.creatorName == "Alex")
+    }
+
+    @Test
+    func collectionsStateRoundTrips() throws {
+        let state = WebCollectionsState(
+            loading: .loaded,
+            failure: nil,
+            capabilities: WebCollectionMapper.capabilities(
+                CollectionCapabilities(state: "available", allowed: true, createDescription: true)),
+            own: [
+                WebCollectionMapper.collection(
+                    PersonalCollection(id: "c1", profileID: "p1", creatorProfileID: "p1", name: "Mine", itemCount: 3),
+                    actingProfileID: "p1")
+            ],
+            shared: [
+                WebSharedCollectionGroup(
+                    creatorProfileID: "p2", creatorName: "Alex",
+                    collections: [
+                        WebCollectionMapper.collection(
+                            PersonalCollection(id: "c2", profileID: "p2", creatorProfileID: "p2", name: "Theirs", isShared: true),
+                            actingProfileID: "p1", creatorName: "Alex")
+                    ])
+            ],
+            serverLibraries: [
+                WebServerCollectionLibrary(
+                    libraryID: "1", libraryName: "Movies", totalCount: 1,
+                    collections: [
+                        WebServerCollection(
+                            id: "s1", title: "Oscar Winners", posterURL: nil, posterIsCollage: false,
+                            itemCount: 12, libraryID: "1", backdropURL: nil)
+                    ])
+            ])
+        let decoded = try roundTrip(state)
+        #expect(decoded == state)
+        let data = try JSONEncoder().encode(state)
+        let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(object["schema"] as? String == "collections.state.v1")
+        #expect(object["own"] is [Any])
+    }
+
+    @Test
+    func detailStateRoundTrips() throws {
+        let detail = WebCollectionDetailState(
+            loading: .loaded, failure: nil, source: "user", collectionID: "c1",
+            collection: WebCollectionMapper.collection(
+                PersonalCollection(id: "c1", profileID: "p1", creatorProfileID: "p1", name: "Mine"),
+                actingProfileID: "p1"),
+            serverCollection: nil, canEdit: true,
+            capabilities: WebCollectionMapper.capabilities(CollectionCapabilities(state: "available", allowed: true)),
+            items: [
+                WebCollectionItem(
+                    itemID: "movie:heat-1995", title: "Heat", kind: "movie", year: 1995,
+                    posterURL: nil, overview: "", isSeries: false, isDirectlyPlayable: true, canRemove: true)
+            ],
+            itemsLoading: false, itemsError: nil, total: 1, totalExact: true, hasMoreItems: false,
+            isLoadingMoreItems: false, busyItemIDs: [], itemsOrder: ["movie:heat-1995"], isSaving: false,
+            errorMessage: nil, notice: nil, hasConflict: false,
+            preview: WebCollectionPreview(
+                items: [WebCollectionPreviewItem(
+                    itemID: "movie:heat-1995", title: "Heat", kind: "movie", posterURL: nil)],
+                total: 1),
+            previewLoading: false, previewError: nil, searchQuery: "heat",
+            searchResults: [
+                WebCollectionSearchResult(
+                    itemID: "movie:heat-1995", title: "Heat", kind: "movie",
+                    subtitle: "1995", posterURL: nil, isSeries: false)
+            ],
+            searchLoading: false)
+        #expect(try roundTrip(detail) == detail)
+        let data = try JSONEncoder().encode(detail)
+        let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(object["schema"] as? String == "collection.detail.v1")
+        #expect(object["canEdit"] as? Bool == true)
+    }
+
+    @Test
+    func smartRulePayloadMapsTheWireOpKey() throws {
+        let rule = WebSmartRule(field: "genre", operation: "is", value: "Drama")
+        let data = try JSONEncoder().encode(rule)
+        let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(object["op"] as? String == "is")
+        #expect(object["operation"] == nil)
+        let decoded = try JSONDecoder().decode(WebSmartRule.self, from: data)
+        #expect(decoded == rule)
+    }
+
+    @Test
+    func webRuleDefinitionCoercesByFieldKind() {
+        let yearRange = WebSmartRule(field: "year", operation: "between", value: "1990", valueMax: "1999").definition
+        #expect(yearRange.value == .array([.number(1990), .number(1999)]))
+        let runtime = WebSmartRule(field: "runtime", operation: "gte", value: "90").definition
+        #expect(runtime.value == .number(90))
+        let watched = WebSmartRule(field: "watched", operation: "is", value: "", isBoolean: true).definition
+        #expect(watched.value == .bool(true))
+        let genre = WebSmartRule(field: "genre", operation: "is", value: "Drama").definition
+        #expect(genre.value == .string("Drama"))
+        let span = WebSmartRule(field: "added_at", operation: "in_last", value: "30d").definition
+        #expect(span.value == .string("30d"))
+    }
+
+    @Test
+    func schemaOffersTheVocabularyFromCapabilities() {
+        let caps = CollectionCapabilities(
+            state: "available", allowed: true, imports: true, importSources: ["mdblist"],
+            displayFilterPresets: CollectionDisplayFilterPresets(watched: ["all", "watched"], media: ["all", "movie"]))
+        let schema = WebCollectionSchema.build(capabilities: caps, isPersonal: true)
+        #expect(schema.fields.contains { $0.id == "watched" })
+        #expect(schema.importSources == ["mdblist"])
+        #expect(schema.displayFilterPresets.watched == ["all", "watched"])
+        #expect(schema.syncSchedules == ["", "daily", "weekly", "monthly"])
+        let serverSchema = WebCollectionSchema.build(capabilities: caps, isPersonal: false)
+        #expect(serverSchema.fields.contains { $0.id == "watched" } == false)
+    }
+}
+
+// MARK: - Wire requests
+
+@Suite("Collections client wire")
+struct CollectionsClientWireTests {
+    /// `updateCollection` is a PATCH to the documented path carrying
+    /// `If-Match` with the record's ETag and the profile's headers.
+    @Test
+    func updateSendsPatchIfMatchAndProfileHeaders() async throws {
+        let sent = try await WireRecorder.capture { scope in
+            let client = HomeClient(session: WireRecorder.session())
+            var body = PersonalCollectionUpdate()
+            body.name = "Sunny days"
+            _ = try? await client.update(id: "c1", body: body, ifMatch: "\"etag-1\"", scope)
+        }
+        let request = try #require(sent)
+        #expect(request.httpMethod == "PATCH")
+        #expect(request.url?.path == "/api/v2/collections/c1")
+        #expect(request.value(forHTTPHeaderField: "If-Match") == "\"etag-1\"")
+        #expect(request.value(forHTTPHeaderField: "X-Profile-Id") == "p-owner")
+        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer token")
+    }
+
+    /// `addCollectionItem` is a PUT to the item path with a `position` body
+    /// and a 204 answer: the client must not wait for a collection body.
+    @Test
+    func addItemSendsPutWithPositionAndAcceptsNoContent() async throws {
+        let host = SiloStubHost([.noContent])
+        defer { host.tearDown() }
+        let client = HomeClient(session: SiloStubProtocol.session(), diagnostics: SiloDiagnostics())
+        let scope = ProfileScope(baseURL: host.baseURL, accessToken: "token", profileID: "p-owner", profileToken: nil)
+        try await client.addItem(collectionID: "c1", itemID: "movie:heat-1995", position: 2, scope)
+        let request = try #require(host.captured.first)
+        #expect(request.method == "PUT")
+        #expect(request.url.path == "/api/v2/collections/c1/items/movie:heat-1995")
+        #expect(request.bodyJSON?["position"] as? Int == 2)
+        #expect(request.header("If-Match") == nil)
+        #expect(request.header("X-Profile-Id") == "p-owner")
+        #expect(request.header("Authorization") == "Bearer token")
+    }
+
+    @Test
+    func deleteSendsDeleteWithIfMatch() async throws {
+        let sent = try await WireRecorder.capture { scope in
+            let client = HomeClient(session: WireRecorder.session())
+            try? await client.delete(id: "c1", ifMatch: "\"etag-2\"", scope)
+        }
+        let request = try #require(sent)
+        #expect(request.httpMethod == "DELETE")
+        #expect(request.url?.path == "/api/v2/collections/c1")
+        #expect(request.value(forHTTPHeaderField: "If-Match") == "\"etag-2\"")
+    }
+
+    @Test
+    func listReadsTheCollectionsPathWithContainsItem() async throws {
+        let sent = try await WireRecorder.capture { scope in
+            let client = HomeClient(session: WireRecorder.session())
+            _ = try? await client.list(containsItem: "movie:heat-1995", scope)
+        }
+        let request = try #require(sent)
+        #expect(request.httpMethod == "GET")
+        #expect(request.url?.path == "/api/v2/collections")
+        #expect(request.url?.query?.contains("contains_item=movie:heat-1995") == true
+            || request.url?.query?.contains("contains_item=movie%3Aheat-1995") == true)
+    }
+
+    @Test
+    func itemsReadUsesTheCatalogCollectionSource() async throws {
+        let sent = try await WireRecorder.capture { scope in
+            let client = HomeClient(session: WireRecorder.session())
+            _ = try? await client.catalogItems(
+                CollectionCatalogQuery(source: "user", collectionID: "c1", cursor: nil, limit: 60, posterWidth: nil), scope)
+        }
+        let request = try #require(sent)
+        #expect(request.url?.path == "/api/v2/catalog")
+        let query = request.url?.query ?? ""
+        #expect(query.contains("source=user_collection"))
+        #expect(query.contains("collection_id=c1"))
+        #expect(query.contains("limit=60"))
+    }
+
+    @Test
+    func itemCollectionsReadsTheTitleCollectionsPath() async throws {
+        let sent = try await WireRecorder.capture { scope in
+            let client = HomeClient(session: WireRecorder.session())
+            _ = try? await client.itemCollections(itemID: "movie:heat-1995", scope)
+        }
+        let request = try #require(sent)
+        #expect(request.httpMethod == "GET")
+        #expect(request.url?.path == "/api/v2/catalog/items/movie:heat-1995/collections"
+            || request.url?.path == "/api/v2/catalog/items/movie%3Aheat-1995/collections")
+    }
+}
+
+@Suite("Collections client ETag")
+struct CollectionsClientETagTests {
+    @Test
+    func getCollectionKeepsTheETagHeader() async throws {
+        let body = Data(#"""
+        {"id": "c1", "profile_id": "p-owner", "creator_profile_id": "p-owner", "name": "Rainy days",
+         "description": "", "collection_type": "manual", "is_shared": false, "query_definition": {},
+         "sort_config": {}, "sort_order": 0, "group_id": null, "source_url": "", "sync_schedule": "",
+         "sync_cadence": "", "next_sync_at": null, "last_sync_at": null, "last_sync_status": "",
+         "last_sync_message": "", "item_count": 3, "include_in_server_collections": false,
+         "poster_url": "", "poster_thumbhash": "", "poster_is_collage": false,
+         "created_at": "2026-01-02T03:04:05.678Z", "updated_at": "2026-01-02T03:04:05.678Z"}
+        """#.utf8)
+        let host = SiloStubHost([
+            SiloStubResponse(
+                status: 200, headers: ["Content-Type": "application/json", "ETag": "\"etag-1\""], body: body)
+        ])
+        defer { host.tearDown() }
+        let client = HomeClient(session: SiloStubProtocol.session(), diagnostics: SiloDiagnostics())
+        let scope = ProfileScope(baseURL: host.baseURL, accessToken: "token", profileID: "p-owner", profileToken: nil)
+        let result = try await client.collection(id: "c1", scope)
+        #expect(result.collection.name == "Rainy days")
+        #expect(result.etag == "\"etag-1\"")
+    }
+}

@@ -1,0 +1,118 @@
+//
+//  WebPreferenceItem+Local.swift
+//  Astrid
+//
+
+import Foundation
+
+extension WebPreferenceItem {
+    /// Keys stored in this Mac's preferences rather than the server.
+    static func isLocalKey(_ key: String) -> Bool {
+        key == smoothScrollingKey || key == posterGlowKey || key == continueWatchingBannerKey
+            || key == defaultLibraryTabKey
+    }
+
+    static var localAppearance: [WebPreferenceItem] {
+        [.smoothScrolling(), .posterGlow()]
+    }
+
+    /// Continue Watching's banner is a Home layout choice, so it lives with
+    /// the Navigation preferences rather than Appearance.
+    static var localNavigation: [WebPreferenceItem] {
+        [.continueWatchingBanner()]
+    }
+
+    static let defaultLibraryTabKey = "astrid.defaultLibraryTab"
+
+    /// The profile's client-side default library tab preference. Collections is
+    /// offered only when Silo reports collections available and allowed for
+    /// the acting profile; a stored Collections choice reads as Library while
+    /// that capability is unavailable (the stored choice is kept for when the
+    /// server offers it again).
+    static func defaultLibraryTab(
+        stored: DefaultLibraryTab?,
+        collectionsAvailable: Bool
+    ) -> WebPreferenceItem {
+        let selected = stored ?? .fallback
+        let effective = DefaultLibraryTab.resolve(
+            selected, collectionsAvailable: collectionsAvailable)
+        var options = [
+            WebPreferenceOption(value: DefaultLibraryTab.recommended.rawValue, label: "Recommended"),
+            WebPreferenceOption(value: DefaultLibraryTab.library.rawValue, label: "Library")
+        ]
+        if collectionsAvailable {
+            options.append(
+                WebPreferenceOption(value: DefaultLibraryTab.collections.rawValue, label: "Collections"))
+        }
+        return WebPreferenceItem(
+            key: defaultLibraryTabKey,
+            title: "Default library tab",
+            detail: "Choose which tab opens when entering a library.",
+            category: "navigation",
+            kind: "segmented",
+            options: options,
+            value: .string(effective.rawValue),
+            defaultValue: .string(DefaultLibraryTab.fallback.rawValue),
+            isSet: selected != .fallback,
+            source: selected == .fallback ? "default" : "client_local",
+            writeScope: "client_local",
+            isWriting: false)
+    }
+
+    static let posterGlowKey = "astrid.posterGlow"
+
+    static func posterGlow(defaults: UserDefaults = .standard) -> WebPreferenceItem {
+        let enabled = defaults.bool(forKey: posterGlowKey)
+        return WebPreferenceItem(
+            key: posterGlowKey, title: "Poster glow",
+            detail: "Replace title backgrounds with a glow that matches the poster on this Mac.",
+            category: "appearance", kind: "boolean", options: [],
+            value: .bool(enabled), defaultValue: .bool(false), isSet: enabled,
+            source: enabled ? "client_local" : "default", writeScope: "client_local", isWriting: false)
+    }
+
+    static let continueWatchingBannerKey = "astrid.continueWatchingBanner"
+
+    static func continueWatchingBanner(defaults: UserDefaults = .standard) -> WebPreferenceItem {
+        let enabled = defaults.bool(forKey: continueWatchingBannerKey)
+        return WebPreferenceItem(
+            key: continueWatchingBannerKey, title: "Continue Watching banner",
+            detail: "Show a banner for your most recent Continue Watching title at the top of Home on this Mac.",
+            category: "navigation", kind: "boolean", options: [],
+            value: .bool(enabled), defaultValue: .bool(false), isSet: enabled,
+            source: enabled ? "client_local" : "default", writeScope: "client_local", isWriting: false)
+    }
+
+    static let smoothScrollingKey = "astrid.smoothScrolling"
+
+    static func smoothScrollingEnabled(in defaults: UserDefaults = .standard) -> Bool {
+        defaults.object(forKey: smoothScrollingKey) as? Bool ?? true
+    }
+
+    static func smoothScrolling(defaults: UserDefaults = .standard) -> WebPreferenceItem {
+        let enabled = smoothScrollingEnabled(in: defaults)
+        return WebPreferenceItem(
+            key: smoothScrollingKey, title: "Smooth scrolling",
+            detail: "Ease vertical scrolling on this Mac. Reduce Motion turns this effect off.",
+            category: "appearance", kind: "boolean", options: [],
+            value: .bool(enabled), defaultValue: .bool(true), isSet: !enabled,
+            source: enabled ? "default" : "client_local", writeScope: "client_local", isWriting: false)
+    }
+
+    @MainActor
+    static func stillWatching(defaults: UserDefaults = .standard) -> WebPreferenceItem {
+        let saved = StillWatching.stored(in: defaults)
+        return WebPreferenceItem(
+            key: StillWatching.key, title: "Still watching prompt",
+            detail: "How many episodes auto-play before Astrid asks whether you are still watching on this Mac.",
+            category: "playback", kind: "enum_number",
+            options: StillWatching.range.map { count in
+                let label = count == 0 ? "Disabled" : (count == 1 ? "1 episode" : "\(count) episodes")
+                return WebPreferenceOption(value: String(count), label: label)
+            },
+            value: .number(Double(saved ?? StillWatching.standard)),
+            defaultValue: .number(Double(StillWatching.standard)), isSet: saved != nil,
+            source: saved == nil ? "default" : "client_local", writeScope: "client_local",
+            isWriting: false)
+    }
+}

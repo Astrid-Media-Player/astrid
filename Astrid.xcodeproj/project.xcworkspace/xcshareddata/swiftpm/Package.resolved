@@ -1,0 +1,49 @@
+{
+  "originHash" : "8e477edc405a1cfcf337dfda6f9143e91efc32618367c51060b7d498ca8ac66c",
+  "pins" : [
+    {
+      "identity" : "aetherengine",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/Silo-Server/AetherEngine",
+      "state" : {
+        "revision" : "0ec76b86b802787c6afa4ad9efeb1bd38849eddd"
+      }
+    },
+    {
+      "identity" : "ffmpegbuild",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/superuser404notfound/FFmpegBuild",
+      "state" : {
+        "revision" : "1a76a7b839aaf3c1ae226e081c789767b8008084",
+        "version" : "4.1.4"
+      }
+    },
+    {
+      "identity" : "libdovi",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/superuser404notfound/LibDovi",
+      "state" : {
+        "revision" : "caff700968700467c089a3f38c8b4180620518b5",
+        "version" : "2.2.0"
+      }
+    },
+    {
+      "identity" : "smbclient",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/kishikawakatsumi/SMBClient",
+      "state" : {
+        "revision" : "e636c2b2458930770932a36d311ec9d478575b90",
+        "version" : "0.3.1"
+      }
+    },
+    {
+      "identity" : "swift-libass",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/mihai8804858/swift-libass",
+      "state" : {
+        "revision" : "59ebafb826f1909c018bc1df10e16af3dc3ea1b7"
+      }
+    }
+  ],
+  "version" : 3
+}

@@ -1,0 +1,205 @@
+# Astrid Architecture
+
+## 1. Application layers
+
+| Layer | Owner |
+|---|---|
+| Browsing UI, components, layout, styling, icons | React + TypeScript + CSS in `WKWebView` (`Frontend/`) |
+| Application shell, windows, lifecycle, native player surface/chrome | SwiftUI / AppKit |
+| Bridge | Swift (`Astrid/Web/`) + TypeScript (`Frontend/src/bridge/`) |
+| Application logic, use cases, feature coordination | Swift |
+| Networking, authentication | Swift (URLSession) |
+| Persistence | Swift (SwiftData) |
+| Playback | Native Swift only (AVFoundation / AetherEngine; see PLAYBACK.md) |
+| Platform integration (Keychain, media controls, PiP) | Native Swift only |
+
+## 2. The web layer
+
+- React never talks to the network, never controls `AVPlayer`/AetherEngine and
+  never keeps a competing playback state. Every read and mutation goes through
+  the typed bridge; native is the source of truth.
+- The player surface (the video layer) and player chrome are native, drawn
+  above the web view (`InWindowPlayer` in `ContentView`'s `WebRootView`).
+  React draws the browsing UI and overlays the resume/failure dialogs
+  (`PlaybackOverlay`); native owns subtitle rendering.
+- Presentation code must not directly implement API requests or database operations.
+- No dev server, hot reload or localhost dependency at runtime: the frontend is
+  built to static assets in `Frontend/dist/` (committed), packaged into
+  `Resources/WebAssets` by the "Copy Web Assets" run-script phase, so the Xcode
+  build stays hermetic — no Node or `node_modules` at build or runtime.
+- Debug builds may opt in to the local Vite dev server (`ASTRID_WEB_DEV_SERVER`
+  in `Astrid/Web/WebDevelopmentServer.swift`, `Scripts/start-dev.sh`); Release
+  builds compile that path out and always load the packaged assets.
+- The hosted frontend is the only browsing interface.
+
+## 3. Bridge
+
+The typed native ⇄ JavaScript bridge connects the React frontend to native
+logic. The wire format lives in `Frontend/src/bridge/types.ts` and
+`Astrid/Web/WebBridgeMessages.swift`, which are the single source of truth and
+must stay in lockstep; the bridge protocol is:
+
+- **JS → Swift**: one `WKScriptMessageHandler` named `astrid`; the body is a
+  JSON envelope `{ id, command, payload }`. Swift validates the shape and every
+  payload field before dispatch; unknown commands and invalid payloads return a
+  typed error and are never forwarded to native internals. No dynamic method
+  lookup.
+- **Swift → JS**: one receive function `window.__astridReceive(message)`; the
+  shim (installed at document start via `WKUserScript(.atDocumentStart)`)
+  exposes `window.astridBridge = { send, on }`.
+- **Responses**: `{ id, ok, result }` or `{ id, ok, error: { code, message } }`;
+  error codes: `invalid_message`, `invalid_payload`, `unknown_command`,
+  `not_implemented`, `invalid_url`, `internal_error`.
+- **Wire keys are camelCase** (an internal contract, independent of Silo's
+  snake_case API). Swift `Decodable` domain models decode the server's
+  snake_case documents; the bridge payloads are flat camelCase copies (for
+  example `WebAccountSecurityState`), matching `Frontend/src/bridge/types.ts`.
+  `AstridTests/Web/` locks the Swift side by round-trip; `Frontend/tests/`
+  locks the TypeScript contract to the same shapes.
+- **Commands and events** are defined in the two bridge files above.
+  Update both sides and their contract tests together.
+- **Lifecycle**: React sends `app.ready` when mounted and receives the initial
+  `app.snapshot`.
+- **Security**: `WKWebView` loads bundled assets only — no remote content, no
+  arbitrary JavaScript access to native internals; JS message handlers are
+  removed when the view goes away; navigation is restricted to the read-access
+  directory; `index.html` carries a CSP meta tag (`connect-src 'none'`,
+  `script-src 'self'`; `vite.config.ts` relaxes `script-src`/`connect-src` for
+  HMR in dev only). External and admin links open in the default browser
+  through `system.openExternal` / `system.openAdmin`.
+
+Bridge behaviour with cross-cutting rules (each in its authoritative section):
+
+- **Connection interruption** — API-INTEGRATION.md §11n.
+- **Artwork refresh after an Images-tab change** — API-INTEGRATION.md §11o.
+- **Artwork delivery (URL resolution, fetch, cache, diagnostics)** — API-INTEGRATION.md §11u.
+- **Per-item metadata processing state** — API-INTEGRATION.md §11g.
+- **Continue Watching refresh after playback** — API-INTEGRATION.md §11q.
+
+### Frontend conventions
+
+Use the design tokens in `Frontend/src/styles/tokens.css` and follow the
+[UI guidelines](UI-GUIDELINES.md).
+Icons are Phosphor (`@phosphor-icons/react`, MIT) imported only through
+`<Icon name="…" />` and its name map; no other icon family, no Unicode/emoji
+icons. Licensing notice in `Frontend/THIRD_PARTY_NOTICES`.
+
+## 4. Localisation
+
+The interface language is the acting profile's Silo `ui.app_language`
+(API-INTEGRATION.md §11p). `Features/Localization/` owns the resolution
+(`AppLanguage`, following Silo's matching and precedence rules), the process
+application and observation (`AppLanguageEnvironment`, `ActiveLanguage`), the
+per-profile read/adopt model (`AppLanguageModel`) and native text and
+formatting (`L10n`, `L10nFormat`). Astrid ships English only. Native lookup
+uses the active bundle localisation with English source text as fallback.
+React applies the tag from `app.stateChanged` and `app.languageChanged`
+through `Frontend/src/i18n/`. Future translations use the same English
+source messages in per-language maps registered with `registerLocale`.
+
+## 5. Networking
+
+Use URLSession and Swift Concurrency. A central networking layer owns base URL
+configuration (including proxy path prefixes), request construction,
+authentication, response decoding, error handling, cancellation and timeouts.
+Keep API-specific models separate from presentation models where that
+distinction is useful. Every Silo request is recorded by `SiloDiagnostics`
+(API-INTEGRATION.md §11c).
+Artwork and images use the shared `ArtworkImagePipeline`
+(API-INTEGRATION.md §11u): URL resolution against the acting server origin
+and reverse-proxy prefix, same-server-only credentials, redirect filtering,
+per-server memory/disk caching, request deduplication, decoding and
+diagnostics. Web artwork is fetched through the `astrid-artwork://` scheme
+handler; native SwiftUI artwork uses `ArtworkImageView`. React never fetches
+artwork directly.
+
+## 6. Persistence
+
+Use SwiftData. The local database provides application persistence and
+caching — it never replaces Silo's database. Silo is authoritative for
+server-owned media information and watch state; local data is reconciled with
+server responses, and optimistic updates must support rollback or
+reconciliation when server operations fail.
+
+- Use stable server-provided identifiers and preserve the association between
+  each entity and its originating server; never assume IDs are unique across
+  servers.
+- **Artwork**: filesystem cache (the macOS Caches directory). Never store large
+  artwork binaries in SwiftData.
+- **Credentials**: macOS Keychain only. Never persist credentials in SwiftData
+  or ordinary files.
+- **Migrations**: explicit SwiftData schema versioning and migration plans; test
+  against previous schema versions; never discard user data during migration.
+
+## 7. Synchronisation
+
+Synchronisation is explicit and controlled; avoid unnecessary repeated
+requests. Consider initial connection, library refresh, incremental updates
+(only where the API documents them), watch progress, cache invalidation,
+authentication expiry, network interruption and multiple server
+configurations.
+
+## 8. Playback
+
+See [PLAYBACK.md](PLAYBACK.md) — authoritative for playback. Separation
+requirements: networking, engine control and presentation are separate types;
+the native layer presents playback (surface and chrome); the player's clock is
+not the source clock — the plan's timeline fields decide seeking, progress
+reporting and subtitle alignment.
+
+## 9. Concurrency
+
+Use Swift Concurrency and respect actor isolation. Keep UI-related state on the
+main actor; avoid blocking the main thread; support task cancellation; avoid
+unnecessary unstructured tasks; use `Sendable` correctly; introduce no data
+races.
+
+## 10. Dependency management
+
+Prefer Apple frameworks. Third-party dependencies require justification and a
+small surface. Do not introduce multiple persistence frameworks or overlapping
+networking libraries.
+
+### 10.1 AetherEngine (playback engine dependency)
+
+**AetherEngine** (`https://github.com/Silo-Server/AetherEngine`, pinned to the
+revision the official Silo Apple client uses) plays supported original files,
+including Matroska/WebM, AVI, WMV, FLV, Ogg, the QuickTime family and
+188-byte transport streams (PLAYBACK.md §16). LGPL-3.0 with the Apple DRM exception; the FFmpeg libraries
+are bundled as dynamic frameworks by `FFmpegBuild`, and the engine's `LICENSE`
+and third-party notices ship with the app.
+
+- **Scope**: the native playback subsystem owns Aether, its presentation
+  surface, audio and picture controls, caption cues and PiP integration.
+  Aether uses AVPlayer internally for remote HLS. Astrid creates a separate
+  AVFoundation adapter only for plans requiring a fallback (PLAYBACK.md §19).
+  The router preserves volume, speed and the session event handler across
+  transitions. Retire the standalone adapter once the remaining routes pass
+  the same compatibility tests through Aether.
+- `Package.resolved` is committed.
+- The app sandbox must allow incoming connections
+  (`ENABLE_INCOMING_NETWORK_CONNECTIONS`, `com.apple.security.network.server`):
+  the engine serves its native route through a localhost loopback HLS server.
+
+### 10.2 SwiftLibass
+
+Astrid pins [SwiftLibass 1.5.0](https://github.com/mihai8804858/swift-libass/tree/59ebafb826f1909c018bc1df10e16af3dc3ea1b7)
+for authored ASS and SSA. AVPlayer and the plain cue parser cannot reproduce
+vector drawings, font attachments, karaoke or animation. Only
+StyledSubtitleRenderer imports it. One actor owns each script's C allocations
+and renders coverage masks into immutable Core Graphics images. Fonts stay in
+the track's libass instance. Native code fetches the issued script and font
+URLs through the authenticated subtitle transport. The bundled notices cover
+SwiftLibass, libass and its font and shaping libraries.
+
+## 11. Configuration
+
+Keep environment-specific configuration outside production source code.
+Development configuration must not contain production credentials. Signing
+credentials and secrets must never be committed.
+
+## 12. Architectural changes
+
+Significant architectural changes are documented before implementation. Prefer
+small, reversible decisions; do not introduce complexity for hypothetical
+future requirements.

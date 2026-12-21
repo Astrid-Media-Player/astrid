@@ -1,0 +1,1430 @@
+import { measureBackdropHeight } from "./measureBackdropHeight";
+import { UpcomingEpisodes } from "./UpcomingEpisodes";
+import { ExpandableText } from "./ExpandableText";
+import { EpisodeNavigator } from "./EpisodeNavigator";
+import { TitleTrackRows, TitleTrackSkeleton } from "./TitleTrackRows";
+import type { TitleTrackChoice } from "../../bridge/types";
+import { Tooltip } from "../../components/common/Tooltip";
+import { useAppearance } from "../../appearance";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Commands, Events } from "../../bridge/types";
+import type {
+  CastMemberPayload,
+  CatalogCardPayload,
+  PlaybackStateSnapshot,
+  SeasonSummaryPayload,
+  TitleDetailState,
+  TitleThemeMusicPayload,
+} from "../../bridge/types";
+import { useBridge } from "../../app/BridgeContext";
+import { useBridgeEvent } from "../../hooks/useBridgeEvent";
+import { useCommandState } from "../../hooks/useCommandState";
+import { useTitleChangeRefresh } from "../../hooks/useTitleChangeRefresh";
+import { usePlaybackChangeRefresh } from "../../hooks/usePlaybackSurfaceRefresh";
+import { useItemRefreshBusy } from "../metadata/useItemMetadataRefresh";
+import { PosterRow } from "../../components/media/PosterCard";
+import { ArtworkImage } from "../../components/media/ArtworkImage";
+import { useArtworkImage } from "../../components/media/ArtworkUpdates";
+import { HorizontalScroller } from "../../components/media/HorizontalScroller";
+import { ConfirmDialog } from "../../components/common/ConfirmDialog";
+import { Icon } from "../../components/common/Icon";
+import { ContextMenu } from "../../components/menus/ContextMenu";
+import { StateView } from "../home/HomeScreen";
+import { Skeleton } from "../../components/common/Skeleton";
+import { Toast, ToastRegion } from "../../components/common/Toast";
+import { formatCount, formatDate, t } from "../../i18n";
+import { TitleCollectionsRow } from "../collections";
+import type { CollectionOpenTarget } from "../collections";
+import { artworkSource } from "../../utils/artworkSource";
+
+export function TitleDetailScreen({
+  itemID,
+  openPerson,
+  openTitle,
+  onTitleLoaded,
+  onBackdrop,
+  playCard,
+  playFromBeginning,
+  toggleFavorite,
+  toggleWatchlist,
+  onWatchlistChanged,
+  onFavoriteChanged,
+  onEditMetadata,
+  onMatch,
+  onEditItemMetadata,
+  onMatchItem,
+  onRefreshMetadata,
+  onRefreshItemMetadata,
+  openCollection,
+  onSelectGenre,
+}: {
+  itemID: string;
+  openPerson: (personID: string, name: string) => void;
+  openTitle: (itemID: string) => void;
+  /** Opens the title's originating library filtered by one of its genres. */
+  onSelectGenre?: (genre: string, kind: string) => void;
+  /** Opens a collection from the "Also in" row. */
+  openCollection?: (target: CollectionOpenTarget) => void;
+  onTitleLoaded?: (title: Pick<CatalogCardPayload, "id" | "kind">) => void;
+  /** Hands the title's backdrop and header height to the shell, which paints
+   * it as a header wash behind the toolbar and header/cast block. */
+  onBackdrop?: (
+    itemID: string,
+    url: string | undefined,
+    headerHeight: number | undefined,
+    posterURL?: string,
+  ) => void;
+  playCard?: (card: CatalogCardPayload) => void;
+  playFromBeginning?: (card: CatalogCardPayload) => void;
+  toggleFavorite?: (card: CatalogCardPayload) => void;
+  toggleWatchlist?: (card: CatalogCardPayload) => void;
+  /** A watchlist write for one item was confirmed by the server: the shell
+   * updates the shared card flags so every poster card showing that item
+   * (its context menu's Add / Remove to Watchlist) follows along at once. */
+  onWatchlistChanged?: (itemID: string, inWatchlist: boolean) => void;
+  /** A favourites write for one item was confirmed by the server: the shell
+   * updates the shared card flags (and drops stale listings) so every card
+   * showing that item follows along at once. */
+  onFavoriteChanged?: (itemID: string, isFavorite: boolean) => void;
+  /** Right-click "Edit Metadata…" when the account may curate metadata. */
+  onEditMetadata?: (card: CatalogCardPayload) => void;
+  /** Right-click "Match…" when the account may curate metadata. */
+  onMatch?: (card: CatalogCardPayload) => void;
+  /** Right-click "Refresh Metadata" (this item only) when the account may curate metadata. */
+  onRefreshMetadata?: (card: CatalogCardPayload) => void;
+  /** Curator actions for the title itself ("Refresh Metadata" / "Edit Metadata…" / "Match…"). */
+  onEditItemMetadata?: (itemID: string) => void;
+  onMatchItem?: (itemID: string) => void;
+  /** Per-item "Refresh Metadata" for the title, a season or an episode. */
+  onRefreshItemMetadata?: (itemID: string, title: string) => void;
+}) {
+  const bridge = useBridge();
+  const title = useCommandState<TitleDetailState>(Commands.titleDetail, { itemID }, itemID);
+  const [toast, setToast] = useState<{ kind: string; message: string } | null>(null);
+  const [pendingWatched, setPendingWatched] = useState<boolean>();
+  useEffect(() => setPendingWatched(undefined), [itemID]);
+  const [openSeason, setOpenSeason] = useState<number | null>(null);
+  const [genresExpanded, setGenresExpanded] = useState(false);
+  useEffect(() => setGenresExpanded(false), [itemID]);
+
+  const detail = title.data?.detail;
+  const [tracks, setTracks] = useState<TitleTrackChoice>();
+  useEffect(() => setTracks(undefined), [itemID, detail?.playItemID]);
+  const detailKind = title.data?.itemID === itemID ? detail?.kind : undefined;
+  useEffect(() => {
+    if (detailKind) onTitleLoaded?.({ id: itemID, kind: detailKind });
+  }, [itemID, detailKind, onTitleLoaded]);
+  const overview = detail?.overview?.trim() ?? "";
+  const detailRefreshing = useItemRefreshBusy(detail?.id);
+  // A confirmed artwork change for this item swaps its poster, backdrop (the
+  // header wash), season cards and episode stills in place, without re-reading
+  // the page. Hooks are called before any early return below.
+  const appearance = useAppearance();
+  const [failedLogo, setFailedLogo] = useState<string>();
+  const detailPosterImage = useArtworkImage(itemID, "poster", detail?.posterURL);
+  const detailBackdropImage = useArtworkImage(itemID, "backdrop", detail?.backdropURL);
+
+  useBridgeEvent(Events.seriesInvalidated, () => {
+    if (detailKind === "series" || !detailKind) void title.refresh({ itemID });
+  });
+
+  // When playback ends or stops, re-read the page quietly so the Play label,
+  // watched flags and episode progress follow the server — without replacing
+  // the page with a skeleton or resetting its scroll position.
+  useBridgeEvent<PlaybackStateSnapshot>(Events.playbackState, (state) => {
+    if (state.mode === "hidden") {
+      void title.refresh({ itemID, force: true });
+    }
+  });
+  // Another client's playback stop landed (realtime `user_state`), or this
+  // session's stop settled: the page's playback state may have moved.
+  usePlaybackChangeRefresh(() => title.refresh({ itemID, force: true }));
+
+  // A match or metadata save changed this (or another) title on the server:
+  // re-read the page so its facts, artwork and cast follow the server. `force`
+  // asks native to refresh the already-loaded model quietly instead of
+  // answering from the pre-edit cached page.
+  useTitleChangeRefresh(() => title.refresh({ itemID, force: true }));
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  // Hand the backdrop to the shell, which paints it as a header wash behind the
+  // toolbar and the title's header/cast block; clear it when this title is
+  // left. Size the wash to the header with the season panel closed.
+  const headerRef = useRef<HTMLDivElement>(null);
+  const [headerHeight, setHeaderHeight] = useState<number | undefined>(undefined);
+  const backdropURL = detailBackdropImage.src;
+  const posterURL = detailPosterImage.src;
+  useEffect(() => {
+    // Wait for the page to settle before reporting: while a newly opened
+    // title is still loading, the shell keeps painting the previous backdrop
+    // so navigation between episodes crossfades instead of blanking.
+    if (!detail && !title.error) return;
+    onBackdrop?.(
+      itemID,
+      detail ? backdropURL : undefined,
+      detail ? headerHeight : undefined,
+      detail ? posterURL : undefined,
+    );
+  }, [detail, title.error, itemID, backdropURL, headerHeight, posterURL, onBackdrop]);
+  useEffect(() => {
+    const header = headerRef.current;
+    if (!header) return;
+    const measure = () => {
+      const height = measureBackdropHeight(header);
+      if (height !== undefined) setHeaderHeight(height);
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, [detail?.id]);
+
+  // Theme music: report what this screen shows so native plays the profile's
+  // theme music when its settings allow it. A settled title hands over its
+  // theme set; a loading or failed page suspends the same page's theme (its
+  // position is kept) — or stops it when this page is a different one; leaving
+  // the screen stops it. Hooks stay above the early returns.
+  const failed = Boolean(title.error);
+  const themeReport = useMemo<TitleThemeMusicPayload>(() => {
+    if (failed) return { itemID };
+    if (!detail) return { itemID, loading: true };
+    const themes =
+      detail.themes && detail.themes.ownerID
+        ? { ownerID: detail.themes.ownerID, items: detail.themes.items }
+        : null;
+    return { itemID, loading: false, themes };
+  }, [failed, detail, itemID]);
+  // The report key covers what native acts on (the settled item and its
+  // theme, or the loading/failed state), not unrelated re-renders.
+  const themeReportKey = JSON.stringify([
+    itemID,
+    themeReport.loading ?? false,
+    themeReport.themes ?? null,
+  ]);
+  const lastThemeReportKey = useRef<string | null>(null);
+  useEffect(() => {
+    if (lastThemeReportKey.current === themeReportKey) return;
+    lastThemeReportKey.current = themeReportKey;
+    void bridge.send(Commands.titleThemeMusic, themeReport).catch(() => {});
+    // The report key covers what native acts on (the item, its loading state
+    // and its theme set), not unrelated re-renders of the screen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bridge, themeReportKey]);
+  // Leaving the title screen stops its theme music.
+  useEffect(() => {
+    return () => {
+      lastThemeReportKey.current = null;
+      void bridge.send(Commands.titleThemeMusic, {}).catch(() => {});
+    };
+  }, [bridge]);
+
+  if (title.error) {
+    return (
+      <StateView
+        icon="warningCircle"
+        title={t("Unable to load this title")}
+        detail={title.error.message}
+        retry={title.reload}
+      />
+    );
+  }
+  if (!detail) {
+    return title.loading ? <TitleDetailSkeleton /> : null;
+  }
+
+  // A title action answers the refreshed page state; applying it straight
+  // away keeps the check / heart / watchlist controls in sync without a
+  // reload flicker. The server's answer is final: a refused write leaves the
+  // state as it was, so the callback below only fires when the page actually
+  // reports the flag that was asked for.
+  const runAction = (payload: Record<string, unknown>) =>
+    bridge
+      .send<TitleDetailState>(Commands.titleActions, { itemID, ...payload })
+      .then((next) => {
+        if (next.toast) setToast(next.toast);
+        title.replace(next);
+        return next;
+      })
+      .catch(() => undefined);
+  const setWatched = (value: boolean) => void runAction({ type: "watched", value });
+  const setFavorite = (value: boolean) => {
+    void runAction({ type: "favorite", value }).then((next) => {
+      const confirmed = next?.detail?.viewerState.isFavorite;
+      if (next?.detail && confirmed === value) onFavoriteChanged?.(next.detail.id, confirmed);
+    });
+  };
+  // The title page's own watchlist toggle: targets whatever this page is (a
+  // film, a series or an individual episode), never a parent series or season.
+  const setWatchlist = (value: boolean) => {
+    void runAction({ type: "watchlist", value }).then((next) => {
+      const confirmed = next?.detail?.viewerState.inWatchlist;
+      if (next?.detail && confirmed === value) onWatchlistChanged?.(next.detail.id, confirmed);
+    });
+  };
+  const setEpisodeWatched = (episodeID: string, value: boolean) =>
+    void runAction({ type: "episodeWatched", episodeID, value });
+  const setSeasonWatched = (seasonID: string, value: boolean) =>
+    void runAction({ type: "seasonWatched", seasonID, value });
+  const setEpisodeFavorite = (episodeID: string, value: boolean) => {
+    void runAction({ type: "episodeFavorite", episodeID, value }).then((next) => {
+      const episodes = next ? Object.values(next.episodesBySeason).flat() : [];
+      const confirmed = episodes.find((episode) => episode.id === episodeID)?.isFavorite;
+      if (confirmed === value) onFavoriteChanged?.(episodeID, confirmed);
+    });
+  };
+  const setEpisodeWatchlist = (episodeID: string, value: boolean) => {
+    void runAction({ type: "episodeWatchlist", episodeID, value }).then((next) => {
+      const episodes = next ? Object.values(next.episodesBySeason).flat() : [];
+      const confirmed = episodes.find((episode) => episode.id === episodeID)?.inWatchlist;
+      if (confirmed === value) onWatchlistChanged?.(episodeID, confirmed);
+    });
+  };
+  const play = (
+    target: "primary" | "season" | "episode",
+    seasonNumber?: number,
+    episodeID?: string,
+  ) => {
+    const payload: { itemID: string; target: string; seasonNumber?: number; episodeID?: string } = {
+      itemID,
+      target,
+    };
+    if (seasonNumber !== undefined) payload.seasonNumber = seasonNumber;
+    if (episodeID !== undefined) payload.episodeID = episodeID;
+    void bridge
+      .send(Commands.titlePlay, target === "primary" ? { ...payload, ...tracks } : payload)
+      .catch(() => {});
+  };
+
+  const seasons = title.data?.seasons ?? [];
+  const episodesBySeason = title.data?.episodesBySeason ?? {};
+  const seasonEpisodes =
+    detail.seasonNumber !== undefined ? (episodesBySeason[String(detail.seasonNumber)] ?? []) : [];
+
+  return (
+    <div className="astrid-detail">
+      {detail.isEpisode ? (
+        <EpisodeNavigator
+          episodes={seasonEpisodes}
+          currentEpisodeID={detail.id}
+          onOpenEpisode={openTitle}
+        />
+      ) : null}
+      {/* The episode list expands inside this block without enlarging the backdrop. */}
+      <div className="astrid-detail__header" ref={headerRef}>
+        <div className="astrid-detail__body">
+          {detailPosterImage.src ? (
+            <div className="astrid-detail__poster">
+              <ArtworkImage
+                src={detailPosterImage.src}
+                imageKey={detailPosterImage.key}
+                kind="poster"
+                mediaID={detail.id}
+                alt=""
+              />
+              {(() => {
+                const progress = detailProgress(detail);
+                if (progress === undefined) return null;
+                const percent = Math.round(progress * 100);
+                return (
+                  <div
+                    className="astrid-detail__poster-progress"
+                    role="progressbar"
+                    aria-label={t("Watched {percent} percent", { percent })}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={percent}
+                  >
+                    <span style={{ width: `${percent}%` }} />
+                  </div>
+                );
+              })()}
+            </div>
+          ) : null}
+
+          <div className="astrid-detail__meta">
+            {/* An episode's page leads with its series, which links to the
+                series' own page; the episode's own title and numbering sit
+                beneath it. */}
+            {detail.isEpisode ? (
+              <div className="astrid-detail__episode-heading">
+                <h1 className="astrid-detail__title">
+                  {detail.hasParentSeries && detail.seriesID ? (
+                    <button
+                      type="button"
+                      className="astrid-detail__series-link"
+                      onClick={() => openTitle(detail.seriesID!)}
+                    >
+                      {detail.seriesTitle}
+                    </button>
+                  ) : (
+                    detail.title
+                  )}
+                </h1>
+                {detail.hasParentSeries && detail.seriesID ? (
+                  <h2 className="astrid-detail__episode-title">{detail.title}</h2>
+                ) : null}
+                {episodeLabel(detail) ? (
+                  <p className="astrid-detail__episode-number">{episodeLabel(detail)}</p>
+                ) : null}
+              </div>
+            ) : (
+              <h1 className="astrid-detail__title">
+                {appearance["ui.title_art"] !== false &&
+                detail.logoURL &&
+                failedLogo !== detail.logoURL ? (
+                  <img
+                    className="astrid-title-logo"
+                    src={artworkSource(detail.logoURL, "logo", detail.id)}
+                    alt={detail.title}
+                    onError={() => setFailedLogo(detail.logoURL)}
+                  />
+                ) : (
+                  detail.title
+                )}
+              </h1>
+            )}
+            <div className="astrid-detail__facts">
+              {detail.contentRating ? (
+                <span className="astrid-detail__rating">{detail.contentRating}</span>
+              ) : null}
+              {detail.isEpisode ? (
+                <>
+                  {airDateLabel(detail.airDate) ? (
+                    <span>{airDateLabel(detail.airDate)}</span>
+                  ) : null}
+                  {detail.runtimeMinutes ? (
+                    <span>{runtimeLabel(detail.runtimeMinutes)}</span>
+                  ) : null}
+                </>
+              ) : (
+                <>
+                  {detail.year ? <span>{detail.year}</span> : null}
+                  {detail.runtimeMinutes ? (
+                    <span>{runtimeLabel(detail.runtimeMinutes)}</span>
+                  ) : null}
+                  {detail.genres?.length ? (
+                    <span className="astrid-detail__genres">
+                      {(genresExpanded ? detail.genres : detail.genres.slice(0, 2)).map(
+                        (genre, index) => (
+                          <Fragment key={`${genre}-${index}`}>
+                            {index > 0 ? ", " : null}
+                            {onSelectGenre ? (
+                              <button
+                                type="button"
+                                className="astrid-detail__genre"
+                                onClick={() => onSelectGenre(genre, detail.kind)}
+                              >
+                                {genre}
+                              </button>
+                            ) : (
+                              genre
+                            )}
+                          </Fragment>
+                        ),
+                      )}
+                      {!genresExpanded && detail.genres.length > 2 && (
+                        <>
+                          {" "}
+                          <button
+                            type="button"
+                            className="astrid-detail__genre-toggle"
+                            onClick={() => setGenresExpanded(true)}
+                          >
+                            {t("and more")}
+                          </button>
+                        </>
+                      )}
+                    </span>
+                  ) : null}
+                </>
+              )}
+            </div>
+
+            <div className="astrid-form__row astrid-detail__actions">
+              {detail.playLabel || detail.isSeries ? (
+                <button
+                  className="astrid-button"
+                  data-variant="primary"
+                  data-size="lg"
+                  disabled={!detail.playLabel}
+                  onClick={() => play("primary")}
+                >
+                  <Icon name="play" size={16} weight="fill" />
+                  {detail.playLabel || t("Play")}
+                </button>
+              ) : null}
+              {detail.playUnavailableReason ? (
+                <span className="astrid-note">{detail.playUnavailableReason}</span>
+              ) : null}
+              <Tooltip
+                label={
+                  detail.viewerState.inWatchlist
+                    ? t("Remove from Watchlist")
+                    : t("Add to Watchlist")
+                }
+              >
+                <button
+                  type="button"
+                  className="astrid-button"
+                  data-icon-only="true"
+                  data-size="lg"
+                  onClick={() => setWatchlist(!detail.viewerState.inWatchlist)}
+                  aria-label={
+                    detail.viewerState.inWatchlist
+                      ? t("Remove from Watchlist")
+                      : t("Add to Watchlist")
+                  }
+                >
+                  <Icon
+                    name="watchlist"
+                    size={20}
+                    weight={detail.viewerState.inWatchlist ? "fill" : "regular"}
+                  />
+                </button>
+              </Tooltip>
+              <Tooltip label={detail.isFullyWatched ? t("Mark unwatched") : t("Mark watched")}>
+                <button
+                  type="button"
+                  className="astrid-button"
+                  data-icon-only="true"
+                  data-size="lg"
+                  onClick={() => {
+                    const value = !detail.isFullyWatched;
+                    if (detail.isSeries) setPendingWatched(value);
+                    else setWatched(value);
+                  }}
+                  aria-label={detail.isFullyWatched ? t("Mark unwatched") : t("Mark watched")}
+                >
+                  <Icon name={detail.isFullyWatched ? "watched" : "check"} size={20} />
+                </button>
+              </Tooltip>
+              {onEditItemMetadata ? (
+                <Tooltip label={t("Edit Metadata…")}>
+                  <button
+                    type="button"
+                    className="astrid-button"
+                    data-icon-only="true"
+                    data-size="lg"
+                    onClick={() => onEditItemMetadata(detail.id)}
+                    aria-label={t("Edit Metadata…")}
+                  >
+                    <Icon name="pencil" size={20} />
+                  </button>
+                </Tooltip>
+              ) : null}
+              <ContextMenu
+                trigger="trigger"
+                items={[
+                  {
+                    id: "favorite",
+                    label: detail.viewerState.isFavorite
+                      ? t("Remove from favourites")
+                      : t("Add to favourites"),
+                    icon: "heart",
+                    iconFilled: detail.viewerState.isFavorite,
+                  },
+                  ...(onRefreshItemMetadata
+                    ? [
+                        {
+                          id: "refreshMetadata",
+                          label: detailRefreshing
+                            ? t("Refreshing metadata…")
+                            : t("Refresh Metadata"),
+                          icon: "refreshMetadata" as const,
+                          disabled: detailRefreshing,
+                        },
+                      ]
+                    : []),
+                  ...(onMatchItem
+                    ? [{ id: "matchItem", label: t("Match…"), icon: "search" as const }]
+                    : []),
+                ]}
+                onSelect={(id) => {
+                  if (id === "favorite") {
+                    void setFavorite(!detail.viewerState.isFavorite);
+                  }
+                  if (id === "refreshMetadata") onRefreshItemMetadata?.(detail.id, detail.title);
+                  if (id === "matchItem") onMatchItem?.(detail.id);
+                }}
+              >
+                <Tooltip label={t("Title options")}>
+                  <button
+                    type="button"
+                    className="astrid-button"
+                    data-icon-only="true"
+                    data-size="lg"
+                    aria-haspopup="menu"
+                    aria-label={t("Title options")}
+                  >
+                    <Icon name="moreVertical" size={20} />
+                  </button>
+                </Tooltip>
+              </ContextMenu>
+            </div>
+
+            {detail.isSeries && title.data?.itemID === itemID && (
+              <UpcomingEpisodes key={detail.id} seriesID={detail.id} />
+            )}
+            {overview && (
+              <ExpandableText key={itemID} className="astrid-detail__overview" text={overview} />
+            )}
+            {detail.playItemID && title.data?.itemID === itemID ? (
+              <TitleTrackRows
+                key={JSON.stringify([itemID, detail.playItemID])}
+                itemID={itemID}
+                choice={tracks}
+                onChange={setTracks}
+              />
+            ) : null}
+          </div>
+        </div>
+
+        {seasons.length > 0 ? (
+          <section style={{ display: "flex", flexDirection: "column" }}>
+            <h3 className="astrid-detail__section-title">{t("Seasons")}</h3>
+            <HorizontalScroller
+              className="astrid-seasons"
+              trackClassName="astrid-seasons__track"
+              itemSelector=".astrid-season-card"
+              itemCount={seasons.length}
+              ariaLabel={t("Seasons")}
+            >
+              {seasons.map((season) => (
+                <SeasonCard
+                  key={season.id}
+                  season={season}
+                  selected={openSeason === season.seasonNumber}
+                  onSelect={() =>
+                    setOpenSeason((current) =>
+                      current === season.seasonNumber ? null : season.seasonNumber,
+                    )
+                  }
+                  onToggleWatched={() => setSeasonWatched(season.id, !season.isPlayed)}
+                  onEditMetadata={
+                    onEditItemMetadata ? () => onEditItemMetadata(season.id) : undefined
+                  }
+                  onMatch={onMatchItem ? () => onMatchItem(season.id) : undefined}
+                  onRefreshMetadata={
+                    onRefreshItemMetadata
+                      ? () => onRefreshItemMetadata(season.id, season.title || season.label)
+                      : undefined
+                  }
+                />
+              ))}
+            </HorizontalScroller>
+            {(() => {
+              const selected = seasons.find((season) => season.seasonNumber === openSeason);
+              if (!selected) return null;
+              const episodes = episodesBySeason[String(selected.seasonNumber)] ?? [];
+              return (
+                <EpisodesPanel
+                  key={selected.id}
+                  season={selected}
+                  episodes={episodes}
+                  isLoading={title.data?.isLoadingEpisodes ?? false}
+                  onOpenEpisode={openTitle}
+                  onPlayEpisode={(episodeID) => play("episode", selected.seasonNumber, episodeID)}
+                  onToggleWatched={setEpisodeWatched}
+                  onToggleFavorite={(episodeID, value) => setEpisodeFavorite(episodeID, value)}
+                  onToggleWatchlist={(episodeID, value) => setEpisodeWatchlist(episodeID, value)}
+                  onRefreshMetadata={onRefreshItemMetadata}
+                  onClose={() => setOpenSeason(null)}
+                />
+              );
+            })()}
+          </section>
+        ) : title.data?.isLoadingSeasons ? (
+          <SeasonsSkeleton />
+        ) : null}
+
+        {/* The title page always reserves a spot for the cast row: the real
+            tiles when the cast is known, otherwise the skeleton standing in
+            its place, so the header never jumps as the credits settle. */}
+        {detail.cast?.length ? (
+          <section>
+            <h3 className="astrid-detail__section-title">{t("Cast")}</h3>
+            <HorizontalScroller
+              className="astrid-cast"
+              trackClassName="astrid-cast__track"
+              itemSelector=".astrid-cast__member"
+              itemCount={detail.cast.length}
+              ariaLabel={t("Cast")}
+            >
+              {detail.cast.map((member) => (
+                <CastTile key={castKey(member)} member={member} openPerson={openPerson} />
+              ))}
+            </HorizontalScroller>
+          </section>
+        ) : title.data?.isLoadingCast ? (
+          <CastSkeleton />
+        ) : null}
+      </div>
+
+      {openCollection ? (
+        <TitleCollectionsRow
+          itemID={itemID}
+          openCollection={openCollection}
+          openTitle={openTitle}
+        />
+      ) : null}
+
+      {title.data?.similar?.length ? (
+        <PosterRow
+          title={t("More like this")}
+          items={title.data.similar}
+          onOpen={openTitle}
+          onPlay={playCard}
+          onPlayFromBeginningCard={playFromBeginning}
+          onToggleFavoriteCard={toggleFavorite}
+          onToggleWatchlistCard={toggleWatchlist}
+          onEditMetadataCard={onEditMetadata}
+          onMatchCard={onMatch}
+          onRefreshMetadataCard={onRefreshMetadata}
+        />
+      ) : null}
+
+      {detail.isSeries && pendingWatched !== undefined ? (
+        <ConfirmDialog
+          title={
+            pendingWatched ? t("Mark entire show as watched?") : t("Mark entire show as unwatched?")
+          }
+          message={seriesWatchedMessage(pendingWatched, detail.episodeCount, seasons)}
+          confirmLabel={pendingWatched ? t("Mark watched") : t("Mark unwatched")}
+          onCancel={() => setPendingWatched(undefined)}
+          onConfirm={() => {
+            setPendingWatched(undefined);
+            setWatched(pendingWatched);
+          }}
+        />
+      ) : null}
+
+      {toast ? (
+        <ToastRegion>
+          <Toast message={toast.message} tone={toast.kind === "failed" ? "error" : "success"} />
+        </ToastRegion>
+      ) : null}
+    </div>
+  );
+}
+
+export function TitleDetailSkeleton() {
+  return (
+    <div
+      className="astrid-detail astrid-detail-skeleton"
+      role="status"
+      aria-busy="true"
+      aria-label={t("Loading title")}
+    >
+      <div className="astrid-detail__header">
+        <div className="astrid-detail__body">
+          <div className="astrid-skeleton astrid-detail-skeleton__poster" />
+          <div className="astrid-detail__meta">
+            <Skeleton width={280} height={34} radius={8} />
+            <div className="astrid-detail__facts">
+              <Skeleton width={60} height={14} radius={4} />
+              <Skeleton width={54} height={14} radius={4} />
+              <Skeleton width={72} height={14} radius={4} />
+            </div>
+            <div className="astrid-form__row">
+              <Skeleton width={34} height={34} radius={8} />
+              <Skeleton width={34} height={34} radius={8} />
+              <Skeleton width={34} height={34} radius={8} />
+              <Skeleton width={34} height={34} radius={8} />
+            </div>
+            <Skeleton width="72%" height={14} radius={4} />
+            <Skeleton width="60%" height={14} radius={4} />
+            <TitleTrackSkeleton />
+          </div>
+        </div>
+        <SeasonsSkeleton />
+        <CastSkeleton />
+      </div>
+    </div>
+  );
+}
+
+function SeasonsSkeleton() {
+  return (
+    <div className="astrid-detail-skeleton__seasons astrid-seasons" aria-busy="true">
+      <Skeleton width={130} height={24} radius={6} />
+      <div className="astrid-strip__track astrid-skeleton-track">
+        {Array.from({ length: 20 }, (_, index) => (
+          <div key={index} className="astrid-season-card astrid-detail-skeleton__season">
+            <div className="astrid-skeleton astrid-grid-skeleton__poster" />
+            <Skeleton width="70%" height={13} radius={4} />
+            <Skeleton width="50%" height={11} radius={4} />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** The cast row's placeholder, drawn in the real `CastTile`'s slot: round
+ * portrait discs above a name and a character line, the same 96px geometry and
+ * caption rhythm, so the row does not jump when the credits land. Each disc
+ * carries a faint head-and-shoulders silhouette (the generic cast photo
+ * stand-in), and the name and character bars vary in length and sometimes
+ * wrap to two lines, the way real billing does, so it reads as a row of
+ * people rather than a grid of blocks. */
+const CAST_SKELETON_TILES: Array<{ name: [number, number]; character: number }> = [
+  { name: [88, 0], character: 74 },
+  { name: [62, 56], character: 58 },
+  { name: [78, 0], character: 66 },
+  { name: [56, 0], character: 52 },
+  { name: [84, 0], character: 70 },
+  { name: [66, 48], character: 60 },
+  { name: [80, 0], character: 72 },
+  { name: [60, 0], character: 54 },
+];
+
+const castPlaceholders = Array.from({ length: 4 }, () => CAST_SKELETON_TILES).flat();
+
+export function CastSkeleton() {
+  return (
+    <section
+      className="astrid-cast-skeleton"
+      role="status"
+      aria-busy="true"
+      aria-label={t("Loading cast")}
+    >
+      <h3 className="astrid-detail__section-title">{t("Cast")}</h3>
+      <div
+        className="astrid-cast-skeleton__row astrid-strip__track astrid-skeleton-track"
+        aria-hidden="true"
+      >
+        {castPlaceholders.map((tile, index) => (
+          <div key={index} className="astrid-cast-skeleton__member">
+            <span className="astrid-cast-skeleton__photo">
+              <svg
+                className="astrid-cast-skeleton__portrait"
+                viewBox="0 0 96 96"
+                aria-hidden="true"
+              >
+                <circle cx="48" cy="38" r="15" />
+                <path d="M18 96c0-19 13.4-32 30-32s30 13 30 32z" />
+              </svg>
+            </span>
+            <span className="astrid-cast-skeleton__text">
+              {tile.name.filter(Boolean).map((width, line) => (
+                <Skeleton key={line} width={width} height={12} radius={4} />
+              ))}
+              <Skeleton width={tile.character} height={10} radius={4} />
+            </span>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function CastTile({
+  member,
+  openPerson,
+}: {
+  member: CastMemberPayload;
+  openPerson: (id: string, name: string) => void;
+}) {
+  const clickable = member.personID != null;
+  const initials = member.name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part.charAt(0).toUpperCase())
+    .join("");
+  return (
+    <button
+      className="astrid-cast__member"
+      style={{
+        background: "none",
+        border: "none",
+        padding: 0,
+        cursor: clickable ? "pointer" : "default",
+        color: "inherit",
+      }}
+      onClick={() => clickable && member.personID && openPerson(member.personID, member.name)}
+      disabled={!clickable}
+    >
+      <span className="astrid-cast__photo">
+        {member.photoURL ? (
+          <ArtworkImage
+            src={member.photoURL}
+            kind="photo"
+            mediaID={member.personID}
+            alt=""
+            loading="lazy"
+            draggable={false}
+          />
+        ) : (
+          <span className="astrid-cast__photo-placeholder" aria-hidden="true">
+            {initials || "?"}
+          </span>
+        )}
+      </span>
+      <span className="astrid-cast__text">
+        <span className="astrid-cast__name">{member.name}</span>
+        {member.character ? (
+          <span className="astrid-cast__character" title={member.character}>
+            {member.character}
+          </span>
+        ) : null}
+      </span>
+    </button>
+  );
+}
+
+/** One season as a Plex-style clickable card: poster artwork, the season
+ * label, its episode count and (when the server sent one) its air year. */
+export function SeasonCard({
+  season,
+  selected,
+  onSelect,
+  onToggleWatched,
+  onEditMetadata,
+  onMatch,
+  onRefreshMetadata,
+}: {
+  season: SeasonSummaryPayload;
+  selected: boolean;
+  onSelect: () => void;
+  /** Right-click "Mark season watched / unwatched". */
+  onToggleWatched?: () => void;
+  /** Right-click "Refresh Metadata" for the season (curators). */
+  onRefreshMetadata?: () => void;
+  /** Right-click "Edit Metadata…" for the season (curators). */
+  onEditMetadata?: () => void;
+  /** Right-click "Match…" for the season (curators). */
+  onMatch?: () => void;
+}) {
+  const watchedLabel = season.isPlayed ? t("Mark season unwatched") : t("Mark season watched");
+  const posterImage = useArtworkImage(season.id, "poster", season.posterURL);
+  const refreshing = useItemRefreshBusy(season.id);
+  return (
+    <div
+      className="astrid-season-card"
+      data-selected={selected || undefined}
+      data-watched={season.isPlayed || undefined}
+    >
+      <ContextMenu
+        items={[
+          {
+            id: "watched",
+            label: watchedLabel,
+            icon: season.isPlayed ? "watched" : "checkCircle",
+          },
+          ...(onRefreshMetadata
+            ? [
+                {
+                  id: "refreshMetadata",
+                  label: refreshing ? t("Refreshing metadata…") : t("Refresh Metadata"),
+                  icon: "refreshMetadata" as const,
+                  disabled: refreshing,
+                  separatorBefore: true,
+                },
+              ]
+            : []),
+          ...(onEditMetadata
+            ? [
+                {
+                  id: "editMetadata",
+                  label: t("Edit Metadata…"),
+                  icon: "pencil" as const,
+                  separatorBefore: !onRefreshMetadata,
+                },
+              ]
+            : []),
+          ...(onMatch ? [{ id: "matchItem", label: t("Match…"), icon: "search" as const }] : []),
+        ]}
+        onSelect={(id) => {
+          if (id === "watched") onToggleWatched?.();
+          if (id === "refreshMetadata") onRefreshMetadata?.();
+          if (id === "editMetadata") onEditMetadata?.();
+          if (id === "matchItem") onMatch?.();
+        }}
+      >
+        <button
+          type="button"
+          className="astrid-season-card__open"
+          onClick={onSelect}
+          aria-pressed={selected}
+          aria-label={`${season.label}, ${t(season.episodeCount === 1 ? "{count} episode" : "{count} episodes", { count: season.episodeCount })}`}
+        >
+          <div className="astrid-season-card__poster">
+            {posterImage.src ? (
+              <ArtworkImage
+                src={posterImage.src}
+                imageKey={posterImage.key}
+                kind="poster"
+                mediaID={season.id}
+                alt=""
+                loading="lazy"
+                draggable={false}
+              />
+            ) : (
+              <span className="astrid-season-card__fallback" aria-hidden="true">
+                {season.isSpecials ? "S" : season.seasonNumber}
+              </span>
+            )}
+            {season.isPlayed ? (
+              <span
+                className="astrid-watched-badge astrid-tooltip"
+                data-tooltip={t("Watched")}
+                role="img"
+                aria-label={t("Watched")}
+              >
+                <Icon name="watched" size={18} />
+              </span>
+            ) : null}
+          </div>
+          <span className="astrid-season-card__label">{season.label}</span>
+          <span className="astrid-season-card__count">
+            {t(season.episodeCount === 1 ? "{count} episode" : "{count} episodes", {
+              count: season.episodeCount,
+            })}
+          </span>
+        </button>
+      </ContextMenu>
+    </div>
+  );
+}
+
+/** Whether an episode matches a season search. Every whitespace-separated
+ * term must appear somewhere in the episode's numbering (`S1 E2`), its title
+ * or its description, so "2", "e2" and "s1e2" all find the second episode and
+ * a few words of a title find the rest. */
+export function episodeMatchesQuery(
+  episode: TitleDetailState["episodesBySeason"][string][number],
+  query: string,
+): boolean {
+  const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (terms.length === 0) return true;
+  const number = String(episode.episodeNumber);
+  const haystack = [
+    episode.numbering,
+    `s${episode.seasonNumber}e${number}`,
+    `e${number}`,
+    episode.title,
+    episode.overview,
+  ]
+    .join(" ")
+    .toLowerCase();
+  return terms.every((term) => haystack.includes(term));
+}
+
+/** The selected season's episodes: numbered rows with still, description,
+ * formatted air date and runtime. The still plays the episode and the
+ * title opens its detail page. A green check marks watched episodes.
+ *
+ * The panel's header carries a search field that filters the rows as you
+ * type (numbering, title or description); clearing it brings the whole season
+ * back. */
+export function EpisodesPanel({
+  season,
+  episodes,
+  isLoading,
+  onOpenEpisode,
+  onPlayEpisode,
+  onToggleWatched,
+  onToggleFavorite,
+  onToggleWatchlist,
+  onRefreshMetadata,
+  onClose,
+}: {
+  season: SeasonSummaryPayload;
+  episodes: TitleDetailState["episodesBySeason"][string];
+  isLoading: boolean;
+  /** Opens the episode's own detail page. */
+  onOpenEpisode: (episodeID: string) => void;
+  /** Plays the selected episode. */
+  onPlayEpisode: (episodeID: string) => void;
+  onToggleWatched: (episodeID: string, value: boolean) => void;
+  onToggleFavorite: (episodeID: string, value: boolean) => void;
+  onToggleWatchlist: (episodeID: string, value: boolean) => void;
+  /** Per-item "Refresh Metadata" for an episode (curators). */
+  onRefreshMetadata?: (itemID: string, title: string) => void;
+  onClose: () => void;
+}) {
+  const [query, setQuery] = useState("");
+  const searchRef = useRef<HTMLInputElement>(null);
+  const trimmed = query.trim();
+  const filtering = trimmed.length > 0;
+  const visible = useMemo(
+    () =>
+      filtering ? episodes.filter((episode) => episodeMatchesQuery(episode, trimmed)) : episodes,
+    [episodes, trimmed, filtering],
+  );
+
+  return (
+    <div
+      className="astrid-episodes-panel"
+      aria-busy={(isLoading && episodes.length === 0) || undefined}
+    >
+      <div className="astrid-episodes-panel__header">
+        <div className="astrid-episodes-panel__heading">
+          <h4 className="astrid-episodes-panel__title">{season.label}</h4>
+          <div className="astrid-episodes-panel__tools">
+            <div className="astrid-search-field astrid-episodes-panel__search" role="search">
+              <Icon name="search" size={14} className="astrid-search-field__icon" />
+              <input
+                ref={searchRef}
+                className="astrid-search-field__input"
+                type="search"
+                placeholder={t("Search episodes")}
+                aria-label={t("Search episodes")}
+                value={query}
+                spellCheck={false}
+                autoComplete="off"
+                autoCorrect="off"
+                onChange={(event) => setQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape" && query) {
+                    event.preventDefault();
+                    setQuery("");
+                  }
+                }}
+              />
+              {query ? (
+                <Tooltip label={t("Clear episode search")}>
+                  <button
+                    type="button"
+                    className="astrid-search-field__clear"
+                    aria-label={t("Clear episode search")}
+                    onClick={() => {
+                      setQuery("");
+                      searchRef.current?.focus();
+                    }}
+                  >
+                    <Icon name="close" size={12} />
+                  </button>
+                </Tooltip>
+              ) : null}
+            </div>
+            <Tooltip label={t("Close")}>
+              <button
+                type="button"
+                className="astrid-episodes-panel__close"
+                aria-label={t("Close")}
+                onClick={onClose}
+              >
+                <Icon name="close" size={14} />
+              </button>
+            </Tooltip>
+          </div>
+        </div>
+        {season.overview ? (
+          <p className="astrid-episodes-panel__overview">{season.overview}</p>
+        ) : null}
+      </div>
+      {filtering && episodes.length > 0 ? (
+        <div className="astrid-episodes-panel__status" role="status" aria-live="polite">
+          {t("{shown} of {total} episodes", { shown: visible.length, total: episodes.length })}
+        </div>
+      ) : null}
+      {episodes.length === 0 ? (
+        isLoading ? (
+          Array.from({ length: 8 }, (_, row) => (
+            <div key={row} className="astrid-episode astrid-episode--loading">
+              <Skeleton width={176} height={99} radius={6} />
+              <div
+                className="astrid-episode__body"
+                style={{ display: "flex", flexDirection: "column", gap: 8 }}
+              >
+                <Skeleton width={60} height={12} radius={4} />
+                <Skeleton width={180} height={14} radius={4} />
+                <Skeleton width="80%" height={12} radius={4} />
+              </div>
+            </div>
+          ))
+        ) : (
+          <div className="astrid-episode__empty">{t("No episodes listed for this season.")}</div>
+        )
+      ) : visible.length === 0 ? (
+        <div className="astrid-episode__empty">
+          {t("No episodes match “{query}”.", { query: trimmed })}
+        </div>
+      ) : (
+        visible.map((episode) => (
+          <EpisodeRow
+            key={episode.id}
+            episode={episode}
+            onOpen={() => onOpenEpisode(episode.id)}
+            onPlay={() => onPlayEpisode(episode.id)}
+            onToggleWatched={() => onToggleWatched(episode.id, !episode.isPlayed)}
+            onToggleFavorite={() => onToggleFavorite(episode.id, !episode.isFavorite)}
+            onToggleWatchlist={() => onToggleWatchlist(episode.id, !episode.inWatchlist)}
+            onRefreshMetadata={
+              onRefreshMetadata
+                ? () =>
+                    onRefreshMetadata(
+                      episode.id,
+                      episode.numbering ? `${episode.numbering} · ${episode.title}` : episode.title,
+                    )
+                : undefined
+            }
+          />
+        ))
+      )}
+    </div>
+  );
+}
+
+/** The thumbnail plays this episode and shows partial progress.
+ * The title opens the episode's detail page. */
+export function EpisodeRow({
+  episode,
+  onOpen,
+  onPlay,
+  onToggleWatched,
+  onToggleFavorite,
+  onToggleWatchlist,
+  onRefreshMetadata,
+}: {
+  episode: TitleDetailState["episodesBySeason"][string][number];
+  /** Opens the episode's own detail page. */
+  onOpen: () => void;
+  /** Plays the episode from its thumbnail or menu. */
+  onPlay: () => void;
+  onToggleWatched: () => void;
+  onToggleFavorite?: () => void;
+  onToggleWatchlist?: () => void;
+  /** Per-item "Refresh Metadata" for this episode (curators). */
+  onRefreshMetadata?: () => void;
+}) {
+  const playLabel = `${t("Play episode")} · ${episode.numbering} · ${episode.title}`;
+  const viewLabel = t("View {numbering}: {title}", {
+    numbering: episode.numbering,
+    title: episode.title,
+  });
+  const watchedLabel = episode.isPlayed ? t("Mark episode unwatched") : t("Mark episode watched");
+  const progress = episode.progress?.fraction;
+  const stillImage = useArtworkImage(episode.id, "still", episode.stillURL);
+  const refreshing = useItemRefreshBusy(episode.id);
+  return (
+    <div className="astrid-episode" data-watched={episode.isPlayed || undefined}>
+      <Tooltip label={playLabel}>
+        <button
+          type="button"
+          className="astrid-episode__still astrid-episode__still--play"
+          onClick={onPlay}
+          aria-label={playLabel}
+        >
+          {stillImage.src ? (
+            <ArtworkImage
+              src={stillImage.src}
+              imageKey={stillImage.key}
+              kind="still"
+              mediaID={episode.id}
+              alt=""
+              loading="lazy"
+              draggable={false}
+            />
+          ) : (
+            <span className="astrid-episode__still-fallback" aria-hidden="true">
+              <Icon name="tv" size={20} />
+            </span>
+          )}
+          <span className="astrid-episode__still-veil" aria-hidden="true">
+            <Icon name="play" size={20} weight="fill" />
+          </span>
+          {progress !== undefined && progress > 0 && progress < 1 && !episode.isPlayed ? (
+            <span className="astrid-episode__still-progress" aria-hidden="true">
+              <span style={{ width: `${Math.round(Math.min(Math.max(progress, 0), 1) * 100)}%` }} />
+            </span>
+          ) : null}
+        </button>
+      </Tooltip>
+      <div className="astrid-episode__body">
+        <div className="astrid-episode__heading">
+          {episode.isPlayed ? (
+            <span
+              className="astrid-episode__check astrid-tooltip"
+              data-watched="true"
+              data-tooltip={t("Watched")}
+              role="img"
+              aria-label={t("Watched")}
+              tabIndex={0}
+            >
+              <Icon name="watched" size={16} />
+            </span>
+          ) : (
+            <span
+              className="astrid-episode__check astrid-tooltip"
+              data-watched="false"
+              data-tooltip={t("Not watched yet")}
+              role="img"
+              aria-label={watchedLabel}
+              tabIndex={0}
+            >
+              <Icon name="checkCircle" size={16} />
+            </span>
+          )}
+          <span className="astrid-episode__number">{episode.numbering}</span>
+          <Tooltip label={viewLabel}>
+            <button
+              type="button"
+              className="astrid-episode__title astrid-episode__title--play"
+              onClick={onOpen}
+              aria-label={viewLabel}
+            >
+              {episode.title}
+            </button>
+          </Tooltip>
+        </div>
+        <div className="astrid-episode__meta">
+          {[airDateLabel(episode.airDate), episode.runtimeLabel].filter(Boolean).join(" · ")}
+        </div>
+        {episode.overview ? <p className="astrid-episode__overview">{episode.overview}</p> : null}
+      </div>
+      <div className="astrid-episode__actions">
+        <ContextMenu
+          trigger="trigger"
+          items={[
+            { id: "play", label: t("Play episode"), icon: "play" },
+            {
+              id: "watched",
+              label: watchedLabel,
+              icon: episode.isPlayed ? "watched" : "checkCircle",
+              separatorBefore: true,
+            },
+            ...(onToggleWatchlist
+              ? [
+                  {
+                    id: "watchlist",
+                    label: episode.inWatchlist ? t("Remove from watchlist") : t("Add to watchlist"),
+                    icon: "watchlist" as const,
+                    iconFilled: episode.inWatchlist,
+                  },
+                ]
+              : []),
+            ...(onToggleFavorite
+              ? [
+                  {
+                    id: "favorite",
+                    label: episode.isFavorite
+                      ? t("Remove from favourites")
+                      : t("Add to favourites"),
+                    icon: "heart" as const,
+                    iconFilled: episode.isFavorite,
+                  },
+                ]
+              : []),
+            ...(onRefreshMetadata
+              ? [
+                  {
+                    id: "refreshMetadata",
+                    label: refreshing ? t("Refreshing metadata…") : t("Refresh Metadata"),
+                    icon: "refreshMetadata" as const,
+                    disabled: refreshing,
+                    separatorBefore: true,
+                  },
+                ]
+              : []),
+          ]}
+          onSelect={(id) => {
+            if (id === "play") onPlay();
+            if (id === "watched") onToggleWatched();
+            if (id === "watchlist") onToggleWatchlist?.();
+            if (id === "favorite") onToggleFavorite?.();
+            if (id === "refreshMetadata") onRefreshMetadata?.();
+          }}
+        >
+          <Tooltip label={t("Episode options")}>
+            <button
+              type="button"
+              className="astrid-button astrid-episode__more"
+              data-size="sm"
+              data-icon-only="true"
+              aria-haspopup="menu"
+              aria-label={t("Options for {numbering}: {title}", {
+                numbering: episode.numbering,
+                title: episode.title,
+              })}
+            >
+              <Icon name="moreVertical" size={16} />
+            </button>
+          </Tooltip>
+        </ContextMenu>
+      </div>
+    </div>
+  );
+}
+
+export function seriesWatchedMessage(
+  watched: boolean,
+  episodeCount: number | undefined,
+  seasons: Pick<SeasonSummaryPayload, "episodeCount">[],
+): string {
+  const total = episodeCount ?? seasons.reduce((sum, season) => sum + season.episodeCount, 0);
+  if (total <= 0) {
+    return watched
+      ? t("This will mark all episodes as watched.")
+      : t("This will mark all episodes as unwatched.");
+  }
+  if (total === 1) {
+    return watched
+      ? t("This will mark 1 episode as watched.")
+      : t("This will mark 1 episode as unwatched.");
+  }
+  const count = formatCount(total);
+  return watched
+    ? t("This will mark all {count} episodes as watched.", { count })
+    : t("This will mark all {count} episodes as unwatched.", { count });
+}
+
+/** Fraction watched (0–1) for the title's poster bar, from the server's
+ * rollup: an episode (or film) part-way through, not finished. Undefined when
+ * there is no partial progress to show. */
+export function detailProgress(detail: {
+  isSeries: boolean;
+  isFullyWatched: boolean;
+  rollup?: { played: boolean; positionSeconds?: number; durationSeconds?: number };
+  positionSeconds?: number;
+  durationSeconds?: number;
+}): number | undefined {
+  if (detail.isSeries || detail.isFullyWatched) return undefined;
+  const rollup = detail.rollup;
+  if (rollup?.played) return undefined;
+  // The rollup's saved position is the item's own (`user_data`); a started
+  // item card also carries the pair at the top level, used as a fallback.
+  const positionSeconds = rollup?.positionSeconds ?? detail.positionSeconds;
+  const durationSeconds = rollup?.durationSeconds ?? detail.durationSeconds;
+  if (positionSeconds === undefined || durationSeconds === undefined || durationSeconds <= 0)
+    return undefined;
+  const fraction = positionSeconds / durationSeconds;
+  if (fraction <= 0 || fraction >= 1) return undefined;
+  return fraction;
+}
+
+function castKey(member: CastMemberPayload) {
+  return `${member.order}-${member.name}-${member.character}`;
+}
+
+/** "Season 1 Episode 2" for an episode page, or empty when the server sent no
+ * numbering. */
+function episodeLabel(detail: { seasonNumber?: number; episodeNumber?: number }): string {
+  const season = detail.seasonNumber;
+  const episode = detail.episodeNumber;
+  if (season === undefined || episode === undefined) return "";
+  return t("Season {season} Episode {episode}", { season, episode });
+}
+
+function runtimeLabel(minutes: number) {
+  if (minutes < 60) return t("{minutes} min", { minutes });
+  const hours = Math.floor(minutes / 60);
+  const remaining = minutes % 60;
+  return remaining === 0
+    ? t("{hours}h", { hours })
+    : t("{hours}h {minutes}m", { hours, minutes: remaining });
+}
+
+/** Formats the server's `YYYY-MM-DD` air date in the active locale, or empty
+ * when the server sent no valid calendar date (parsed at local noon). */
+function airDateLabel(raw: string | undefined): string {
+  return formatDate(raw);
+}

@@ -1,0 +1,99 @@
+.astrid-page--scroll.release-calendar { gap: 16px; }
+.release-calendar header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.release-calendar h2, .release-calendar h3 { margin: 0 auto 0 0; }
+.release-calendar h3 { font-size: 19px; letter-spacing: -.02em; }
+.release-calendar header > button, .release-calendar select {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  border: 1px solid var(--separator);
+  border-radius: 8px;
+  padding: 0 9px;
+  min-height: 30px;
+  max-width: 180px;
+  font-size: var(--text-callout);
+}
+.release-calendar .astrid-search-field { width: 230px; max-width: 100%; }
+.release-calendar :is(button, select):enabled { cursor: pointer; }
+.release-calendar button :is(img, svg, span) { pointer-events: none; }
+.release-calendar header > :is(button, select):enabled:hover {
+  background: var(--surface-hover);
+  border-color: var(--accent);
+}
+.release-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  border: 1px solid var(--separator);
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--surface-inset);
+  font-variant-numeric: tabular-nums;
+}
+.release-grid strong {
+  text-align: center;
+  padding: 10px 0;
+  font-size: var(--text-caption);
+  color: var(--text-secondary);
+}
+.release-grid section {
+  min-height: clamp(100px, 13vh, 160px);
+  background: var(--surface);
+  padding: 6px;
+  border-top: 1px solid var(--separator);
+  border-left: 1px solid var(--separator);
+}
+.release-grid section:nth-child(7n + 1) { border-left: none; }
+.release-grid time {
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  margin-bottom: 6px;
+  font-size: var(--text-caption);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.release-grid [aria-current] {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.release-grid [aria-current] time {
+  background: var(--accent);
+  color: white;
+  border-radius: 50%;
+}
+.release-grid section > div { display: flex; flex-wrap: wrap; gap: 4px; }
+.release-grid button {
+  position: relative;
+  border: none;
+  border-radius: 5px;
+  overflow: hidden;
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  padding: 0;
+  font-size: var(--text-caption);
+  max-width: 100%;
+  min-width: 0;
+}
+.release-grid button:hover, .release-grid button:focus-visible { outline: 2px solid var(--accent); }
+.release-grid button:hover { background: var(--surface-hover); }
+.release-grid .posters button { width: 34px; aspect-ratio: 2/3; font-size: 10px; overflow-wrap: anywhere; }
+.release-grid img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.release-grid .text button { width: 100%; text-align: left; padding: 4px 5px; overflow-wrap: anywhere; }
+.release-grid .text .watched { padding-right: 20px; }
+.release-grid .watched :is(img, span) { opacity: .6; filter: grayscale(1); }
+.release-grid .watched svg {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--accent);
+}

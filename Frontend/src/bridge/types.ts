@@ -1,0 +1,2284 @@
+// The Astrid native ⇄ JavaScript bridge contract.
+//
+// This file is the TypeScript half of the single source of truth. The Swift half
+// lives in Astrid/Web/ (WebBridgeMessages.swift, WebAppState.swift,
+// PlaybackBridgeSnapshot.swift). The two must stay in lockstep; the serialization
+// tests in tests/bridge.types.test.ts and the Swift round-trip tests in
+// AstridTests/Web/ guard that.
+//
+// Wire format (documented here and in ARCHITECTURE.md §3 "Bridge"):
+//
+//   JS → Swift   one WKScriptMessageHandler named "astrid",
+//                body = { id: string, command: string, payload: object | null }
+//   Swift → JS   one receive function window.__astridReceive(message) where
+//                message is exactly one of:
+//                  { id: string, ok: true,  result: object }
+//                  { id: string, ok: false, error: { code: string, message: string } }
+//                  { event: string, payload: object }
+//
+// The shim (installed by Swift at document start) exposes
+//   window.astridBridge = { send(command, payload): Promise<unknown>, on(event, handler): () => void }
+// and routes the receive calls into pending promises / event subscriptions.
+
+/** A request id. Minted by the client, echoed in the response. */
+export type RequestId = string;
+
+/** Typed bridge error codes. Mirrored as `WebBridgeErrorCode` in Swift. */
+export type BridgeErrorCode =
+  | "invalid_message" // envelope shape/id/command malformed
+  | "invalid_payload" // payload failed typed decoding / validation
+  | "unknown_command" // command not in the registry
+  | "not_implemented" // command recognized but its feature is not migrated yet
+  | "invalid_url" // an external/admin URL was refused
+  | "internal_error";
+
+export interface BridgeError {
+  code: BridgeErrorCode;
+  message: string;
+}
+
+/** The JS → Swift envelope. */
+export interface BridgeRequest {
+  id: RequestId;
+  command: string;
+  payload?: unknown;
+}
+
+/** A successful Swift → JS response. */
+export interface BridgeResponseOK {
+  id: RequestId;
+  ok: true;
+  result: unknown;
+}
+
+/** A failed Swift → JS response. */
+export interface BridgeResponseError {
+  id: RequestId;
+  ok: false;
+  error: BridgeError;
+}
+
+export type BridgeResponse = BridgeResponseOK | BridgeResponseError;
+
+/** A Swift → JS event. */
+export interface BridgeEvent {
+  event: string;
+  payload: unknown;
+}
+
+/** Anything Swift may hand to `window.__astridReceive`. */
+export type BridgeReceiveMessage = BridgeResponse | BridgeEvent;
+
+// ---------------------------------------------------------------------------
+// Commands
+// ---------------------------------------------------------------------------
+
+/** Every command the bridge understands, namespaced by feature. */
+export const Commands = {
+  // Lifecycle
+  ready: "app.ready",
+  getFullScreen: "window.getFullScreen",
+  toggleFullScreen: "window.toggleFullScreen",
+  getState: "app.getState",
+
+  // System
+  openExternal: "system.openExternal",
+  openAdmin: "system.openAdmin",
+  /** Server activity for administrators: live streams + running jobs. */
+  adminActivity: "admin.activity",
+  /** Library management (acting administrator): scan a library's files. */
+  libraryAdminScan: "libraryAdmin.scan",
+  /** Library management (acting administrator): refresh a library's metadata. */
+  libraryAdminRefresh: "libraryAdmin.refresh",
+  /** Library management (acting administrator): stop a running refresh. */
+  libraryAdminCancel: "libraryAdmin.cancel",
+  /** Library management state per library (for active-operation indicators). */
+  libraryAdminState: "libraryAdmin.state",
+
+  // Connection
+  connect: "connection.connect",
+  connectCancel: "connection.cancel",
+  connectPreview: "connection.preview",
+  connectionCheck: "connection.check",
+  /** Manual "Retry Connection" from the connection-interruption screen: uses
+   * the same recovery mechanism as automatic reconnection. */
+  connectionRetry: "connection.retry",
+
+  // Sign-in
+  manageServers: "servers.manage",
+  signInStart: "signin.start",
+  signInCancel: "signin.cancel",
+  signOut: "signin.signOut",
+  signInState: "signin.state",
+
+  // Profiles
+  profileList: "profile.list",
+  profilePhoto: "profile.photo",
+  /** Create a household profile (name, optional child flag). */
+  profileCreate: "profile.create",
+  profileSelect: "profile.select",
+  profileSubmitPIN: "profile.submitPIN",
+  profileCancelPIN: "profile.cancelPIN",
+  profileSwitch: "profile.switch",
+  /** Edits one household profile (name, child flag, PIN, preset profile photo). */
+  profileUpdate: "profile.update",
+  /** Removes a household profile (never the primary one). */
+  profileDelete: "profile.delete",
+  /** Checks the primary profile's PIN for a household write (creating,
+   * editing or deleting a profile). */
+  profileSubmitManagerPIN: "profile.submitManagerPIN",
+  /** Dismisses the primary profile's PIN prompt. */
+  profileCancelManagerPIN: "profile.cancelManagerPIN",
+  /** Clears the picker's one-time notice once the screen has shown it. */
+  profileClearNotice: "profile.clearNotice",
+
+  // Home / library / browse
+  homeLayout: "home.layout",
+  /** Hide a card from a home surface (Continue Watching / Next Up). */
+  homeDismiss: "home.dismiss",
+  /** Toggle a card's favourite or watchlist flag. */
+  homeToggleCard: "home.toggleCard",
+  libraryList: "library.list",
+  libraryPage: "library.page",
+  /** The library's curated collections (Collections tab). */
+  libraryCollections: "library.collections",
+  /** The library's whole catalog as a paged grid (Library tab). */
+  libraryBrowse: "library.browse",
+  /** The genre and other facet values available to filter a library. */
+  libraryFilters: "library.filters",
+  /** The alphabet index of a title-ordered, filtered library. */
+  libraryLetters: "library.letters",
+  /** Loads a window of the library starting at a list position (letter jump). */
+  libraryJump: "library.jump",
+  /** Loads the page before a jumped-to library window. */
+  libraryEarlier: "library.earlier",
+  /** One collection's titles as a paged grid. */
+  collectionItems: "collection.items",
+  /** Collections page: personal, shared and server collections together. */
+  collectionsList: "collections.list",
+  /** The server's collection capabilities (create, share, import, artwork…). */
+  collectionsCapabilities: "collections.capabilities",
+  /** The smart-collection rule vocabulary and presets the editor draws. */
+  collectionsSchema: "collections.schema",
+  /** Saves the acting profile's own collection order. */
+  collectionsReorder: "collections.reorder",
+  /** Templates, MDBList account lists and MDBList top lists. */
+  collectionsDiscovery: "collections.discovery",
+  /** MDBList free-text list search. */
+  collectionsMDBSearch: "collections.mdbSearch",
+  /** Creates a manual or smart collection. */
+  collectionsCreate: "collections.create",
+  /** Imports an MDBList or TMDB (list) as a synced collection. */
+  collectionsImport: "collections.import",
+  /** Opens or re-reads one collection's editor/detail page. */
+  collectionDetail: "collections.detail",
+  /** Reads the next page of a collection's titles. */
+  collectionMore: "collections.more",
+  /** Updates the editor's unsaved draft (no server write). */
+  collectionDraft: "collections.draft",
+  /** Saves the draft's changed fields under the record's ETag. */
+  collectionUpdate: "collections.update",
+  /** Discards the draft's unsaved edits. */
+  collectionDiscard: "collections.discard",
+  /** Deletes a collection from the list (reads its ETag, then deletes). */
+  collectionDelete: "collections.delete",
+  /** Turns "Show to other profiles" on or off from a list card. */
+  collectionsSetShared: "collections.setShared",
+  /** Deletes the collection whose editor is open. */
+  collectionDeleteRecord: "collections.deleteRecord",
+  /** Adds a title to a manual collection. */
+  collectionAddItem: "collections.addItem",
+  /** Removes a title from a manual collection. */
+  collectionRemoveItem: "collections.removeItem",
+  /** Moves a title within a manual collection's order. */
+  collectionReorderItems: "collections.reorderItems",
+  /** Uploads a base64 image as the collection poster. */
+  collectionUploadPoster: "collections.uploadPoster",
+  /** Removes the collection's uploaded poster. */
+  collectionRemovePoster: "collections.removePoster",
+  /** Runs one sync of an imported collection. */
+  collectionSync: "collections.sync",
+  /** Searches the catalog for titles to add. */
+  collectionSearchTitles: "collections.searchTitles",
+  /** The collections a title page lists under "Also in". */
+  titleCollections: "collections.titleCollections",
+  /** Season/episode counts for series cards (their subtitles). */
+  seriesCounts: "catalog.seriesCounts",
+  sectionItems: "section.items",
+  /** The next page of a "See all" row list. */
+  sectionMore: "section.more",
+  browseGrid: "browse.grid",
+
+  // Detail
+  titleDetail: "title.detail",
+  titleActions: "title.actions",
+  titleTracks: "title.tracks",
+  titlePlay: "title.play",
+  /** Reports what the title screen shows (a title's theme set, a loading title, or another destination) so native plays the profile's theme music for it. */
+  titleThemeMusic: "title.themeMusic",
+  personDetail: "person.detail",
+
+  // Settings (account, server and effective settings)
+  appearance: "preferences.appearance",
+  preferencesState: "preferences.state",
+  preferencesSync: "preferences.sync",
+  preferencesSet: "preferences.set",
+  preferencesReset: "preferences.reset",
+  /** Writes the acting profile's details (name, child flag, PIN, preset profile photo). */
+  preferencesProfile: "preferences.profile",
+  /** Uploads a photo (base64) as the acting profile's profile photo. */
+  preferencesUploadProfilePhoto: "preferences.uploadProfilePhoto",
+  /** Removes the acting profile's uploaded profile photo. */
+  preferencesRemoveProfilePhoto: "preferences.removeProfilePhoto",
+  /** Account-level settings material: password capability/policy, login sessions, linked identities and the acting profile's devices. */
+  settingsAccount: "settings.account",
+  /** Replaces the account password (optionally signing other sessions out). */
+  settingsChangePassword: "settings.changePassword",
+  /** Sets a first password on an account that has none. */
+  settingsAddPassword: "settings.addPassword",
+  /** Ends one of the caller's other login sessions. */
+  settingsRevokeSession: "settings.revokeSession",
+  /** Disconnects a linked external sign-in identity. */
+  settingsUnlinkIdentity: "settings.unlinkIdentity",
+  /** Gives a settings device a custom name, or clears it. */
+  settingsRenameDevice: "settings.renameDevice",
+  /** Forgets a settings device (clears its settings and registry entry). */
+  settingsForgetDevice: "settings.forgetDevice",
+  /** Clears a device's stored settings while keeping the device. */
+  settingsClearDeviceSettings: "settings.clearDeviceSettings",
+  /** Revokes one enrolled app or device key. */
+  settingsRevokeAppKey: "settings.revokeAppKey",
+
+  // Downloads (whether Silo offers downloads to the acting profile)
+  downloadsCapability: "downloads.capability",
+
+  // Metadata curation (administrator or metadata_curation permission)
+  metadataCapabilities: "metadata.capabilities",
+  metadataLoad: "metadata.load",
+  metadataEdit: "metadata.edit",
+  metadataRevert: "metadata.revert",
+  metadataRefresh: "metadata.refresh",
+  /** The per-item "Refresh Metadata" card/title action (one item, monitored). */
+  metadataItemRefresh: "metadata.itemRefresh",
+  metadataMatchHints: "metadata.matchHints",
+  metadataMatchSearch: "metadata.matchSearch",
+  metadataMatchApply: "metadata.matchApply",
+  metadataImages: "metadata.images",
+  metadataImagesApply: "metadata.imagesApply",
+  metadataImagesUpload: "metadata.imagesUpload",
+  metadataImagesFilter: "metadata.imagesFilter",
+  metadataImageSlot: "metadata.imageSlot",
+  metadataNoticeClear: "metadata.noticeClear",
+
+  // Search
+  searchQuery: "search.query",
+  searchMore: "search.more",
+  searchSuggestions: "search.suggestions",
+  calendarMonth: "calendar.month",
+  searchFacets: "search.facets",
+
+  // Playback (mirrors PlayerModel intents, PLAYBACK.md §4.1 / ARCHITECTURE.md §3)
+  playbackPlay: "playback.play",
+  playbackPause: "playback.pause",
+  playbackToggle: "playback.togglePlayback",
+  playbackSeek: "playback.seek",
+  playbackSkip: "playback.skip",
+  playbackSelectSubtitle: "playback.selectSubtitle",
+  playbackSelectAudio: "playback.selectAudio",
+  playbackSelectQuality: "playback.selectQuality",
+  playbackGetVolume: "playback.getVolume",
+  playbackSetVolume: "playback.setVolume",
+  playbackToggleMute: "playback.toggleMute",
+  playbackGetSubtitleAppearance: "playback.getSubtitleAppearance",
+  playbackSetSubtitleAppearance: "playback.setSubtitleAppearance",
+  playbackResetSubtitleAppearance: "playback.resetSubtitleAppearance",
+  playbackGetDockProgress: "playback.getDockProgress",
+  playbackSetDockProgress: "playback.setDockProgress",
+  playbackGetPhoneRemote: "playback.getPhoneRemote",
+  playbackSetPhoneRemote: "playback.setPhoneRemote",
+  playbackDisconnectPhoneRemote: "playback.disconnectPhoneRemote",
+  playbackGetDownmix: "playback.getDownmix",
+  playbackSetDownmix: "playback.setDownmix",
+  playbackGetAudioSourceFilter: "playback.getAudioSourceFilter",
+  playbackSetAudioSourceFilter: "playback.setAudioSourceFilter",
+  playbackStop: "playback.stop",
+  playbackMinimise: "playback.minimise",
+  playbackExpand: "playback.expand",
+  playbackTogglePictureInPicture: "playback.togglePictureInPicture",
+  playbackRetry: "playback.retry",
+  playbackRestoreQuality: "playback.restoreQuality",
+  // Session → playback start (the "Play" actions on browsing surfaces).
+  playbackStartItem: "playback.startItem",
+  playbackStartSeries: "playback.startSeries",
+  playbackAnswerResume: "playback.answerResume",
+  playbackDismissResume: "playback.dismissResume",
+} as const;
+
+export type CommandName = (typeof Commands)[keyof typeof Commands];
+
+// ---------------------------------------------------------------------------
+// Events
+// ---------------------------------------------------------------------------
+
+/** Every event the bridge emits. */
+export const Events = {
+  /** The initial state snapshot, sent once the app reports `app.ready`. */
+  snapshot: "app.snapshot",
+  /** Boolean reported after the host window enters or exits full screen. */
+  fullScreenChanged: "window.fullScreenChanged",
+  /** Session state changed (server connected, sign-in stage, profile, sign-out). */
+  stateChanged: "app.stateChanged",
+  /** Playback state snapshot, replayed on every change. */
+  phoneRemoteChanged: "playback.phoneRemoteChanged",
+  playbackState: "playback.state",
+  /** A feature payload changed (replayed when the native model mutates). */
+  signInChanged: "signin.changed",
+  /** The connection model changed (connect attempt completing). */
+  connectionChanged: "connection.changed",
+  /** A resume choice is waiting: Play found a saved position. */
+  resume: "playback.resume",
+  /** Playback could not start; carry the message. */
+  playbackFailure: "playback.failure",
+  /** A local playback session's stop has settled: its final progress sample
+   * was written to Silo by the `DELETE /playback/{session_id}` request (or the
+   * session had no plan to stop). Continue Watching is re-read from this
+   * point — the page the viewer returned to read its watch state before the
+   * stop's writes landed. */
+  playbackStopped: "playback.stopped",
+  /** Another client's playback stop wrote watch state on the server: Silo's
+   * `user_state.changed` event with `playback_stopped` on the events socket. */
+  playbackProgressChanged: "playback.progressChanged",
+  /** Silo confirmed a change to the profile’s Home rows. */
+  appearanceChanged: "preferences.appearanceChanged",
+  homePreferencesChanged: "home.preferencesChanged",
+  /** The native player asked to open a title (its header click). */
+  navigation: "navigation.openTitle",
+  /** A native macOS menu command for the hosted interface. */
+  command: "app.command",
+  /** A title's catalog facts changed on the server (a match applied moved
+   * an item's identity, for example); screens showing it re-read it. */
+  titleSubtitleAdded: "title.subtitleAdded",
+  titleChanged: "catalog.titleChanged",
+  /** One item's artwork changed through the metadata editor's Images tab:
+   * carries that item's fresh (cache-busted) poster/backdrop/still URLs so
+   * every mounted representation of that item swaps to the new image; no
+   * other item is touched and nothing is re-read. */
+  artworkChanged: "catalog.artworkChanged",
+  /** A library's management operations changed state (scan accepted, refresh
+   * running, finished, failed or canceled): the sidebar updates its indicator. */
+  libraryAdminChanged: "library.adminChanged",
+  /** `catalog.item.changed` from Silo's realtime catalog channel: one item's
+   * metadata/catalog state changed (`metadata_updated`, `added`, …). */
+  catalogItemChanged: "catalog.itemChanged",
+  /** The realtime events connection opened or reconnected: the catalog
+   * channel sends no snapshot, so listings re-read to reconcile state. */
+  catalogSynced: "catalog.synced",
+  /** Catalog changes settled. Re-read mounted series from the library. */
+  seriesInvalidated: "catalog.seriesInvalidated",
+  /** One item's per-item metadata refresh (`metadata.itemRefresh`) changed
+   * state: the menu's busy state and the completion/failure toast. */
+  itemMetadataRefreshChanged: "metadata.itemRefreshChanged",
+  /** The Silo server became unavailable while the app was in use: show the
+   * full-screen connection-interruption screen over the preserved interface. */
+  connectionInterrupted: "connection.interrupted",
+  /** The connection was re-established: dismiss the interruption overlay and
+   * reconcile stale content. The underlying interface state is untouched. */
+  connectionRestored: "connection.restored",
+  /** The resolved interface language changed (the acting profile's
+   * `ui.app_language`, or the profile/session changed): switch the catalog
+   * and re-render at once. */
+  languageChanged: "app.languageChanged",
+} as const;
+
+export type EventName = (typeof Events)[keyof typeof Events];
+
+// ---------------------------------------------------------------------------
+// Session state (app state snapshot)
+// ---------------------------------------------------------------------------
+
+/** Where the app is in connection → sign-in → profile → home. */
+export type AppStage = "connection" | "signIn" | "profilePicker" | "home";
+
+export interface ServerSummary {
+  /** The verified base URL the app talks to. */
+  baseURL: string;
+  /** Stable deployment identity, absent when the server did not offer one. */
+  serverID?: string;
+}
+
+export interface AccountSummary {
+  id: string;
+  username: string;
+  isAdministrator: boolean;
+}
+
+export interface ProfileSummary {
+  id: string;
+  name: string;
+  hasPIN: boolean;
+  isChild: boolean;
+  /** `is_primary`: the household parent. Admin options follow Silo's
+   * acting-admin policy: the admin role on the primary profile only. */
+  isPrimary: boolean;
+  profilePhotoURL?: string;
+}
+
+/** The app state snapshot, mirrored as `WebAppStateSnapshot` in Swift. */
+export interface AppStateSnapshot {
+  smoothScrolling?: boolean;
+  posterGlow?: boolean;
+  continueWatchingBanner?: boolean;
+  /** The acting profile's stored default library tab, scoped to the server
+   * and account. Absent until a profile is selected. */
+  defaultLibraryTab?: "recommended" | "library" | "collections";
+  /** Whether Silo reports collections supported and allowed for the acting
+   * profile. Absent until the capability read answers. */
+  collectionsAvailable?: boolean;
+  /** Version tag so a future shape change is explicit, never silent. */
+  schema: "app.state.v1";
+  stage: AppStage;
+  server?: ServerSummary;
+  account?: AccountSummary;
+  profile?: ProfileSummary;
+  interruption?: ConnectionInterruptedPayload;
+  /** The resolved interface language tag (the profile's `ui.app_language`
+   * matched against this build's shipped languages, else the device list,
+   * else English). Additive: absent on older hosts. */
+  language?: string;
+}
+
+/** `app.languageChanged`: the resolved interface language changed. Mirrors
+ * `WebAppLanguagePayload` in Swift. */
+export interface AppLanguagePayload {
+  schema: "app.language.v1";
+  language: string;
+}
+
+// ---------------------------------------------------------------------------
+// Media browsing payloads (shapes for the upcoming screen migration)
+// ---------------------------------------------------------------------------
+
+export type LibraryKind = "movies" | "tvShows" | "other";
+
+export interface LibrarySummary {
+  id: string;
+  name: string;
+  kind: LibraryKind;
+}
+
+export interface CatalogCard {
+  itemID: string;
+  title: string;
+  subtitle?: string;
+  posterURL?: string;
+  year?: number;
+  watched: boolean;
+  progress?: number;
+}
+
+export interface HomeSectionSummary {
+  id: string;
+  sectionType: string;
+  title: string;
+  isFeatured: boolean;
+  isCustom: boolean;
+  hasMore: boolean;
+  items: CatalogCard[];
+}
+
+// ---------------------------------------------------------------------------
+// Playback state (mirrors PlayerModel's published state)
+// ---------------------------------------------------------------------------
+
+export type PlaybackStageMode = "hidden" | "full" | "mini";
+
+export type PlaybackStage =
+  | "connecting"
+  | "preparing"
+  | "buffering"
+  | "ready"
+  | "playing"
+  | "paused"
+  | "seeking"
+  | "rebuffering"
+  | "reconnecting"
+  | "recovering"
+  | "ended"
+  | "failed";
+
+export interface TrackIdentity {
+  id: string;
+  index: number;
+}
+
+export interface AudioTrackOption {
+  index: number;
+  id: string;
+  name: string;
+  language?: string;
+  isSelected: boolean;
+}
+
+export interface SubtitleTrack {
+  trackID: string;
+  combinedIndex: number;
+  language?: string;
+  label?: string;
+  isForced: boolean;
+  delivery: "sidecar" | "burnInOnly" | "other";
+  isUnplayable: boolean;
+}
+
+export interface SubtitleChoice {
+  track: SubtitleTrack;
+  title: string;
+  detail?: string;
+  isSelected: boolean;
+}
+
+export interface QualityRung {
+  label: string;
+  displayName?: string;
+  height?: number;
+  bitrateKbps?: number;
+  preservesSource: boolean;
+}
+
+export interface PlaybackNotice {
+  kind: "information" | "success" | "warning" | "failure";
+  message: string;
+  actionLabel?: string;
+}
+
+/** Silo-backed subtitle appearance and brightness preferences, mirrored by
+ * `WebSubtitleAppearance` in Swift. */
+export interface SubtitleAppearancePayload {
+  appearance: {
+    fontSize: "small" | "medium" | "large" | "xlarge" | "xxlarge";
+    fontFamily: string;
+    fontColor: string;
+    textOpacity: number;
+    backgroundColor: string;
+    backgroundStyle: "box" | "shadow" | "outline" | "none";
+    backgroundOpacity: number;
+    textOutline: boolean;
+    textOutlineColor: string;
+    position: "bottom" | "lower-third" | "top";
+  };
+  brightness: { sdr: number; hdr: number; dolbyVision: number };
+  appearanceScope: "profile" | "profile_device" | "default" | "unavailable";
+  brightnessScope: "profile" | "profile_device" | "default" | "unavailable";
+}
+
+/** A Mac-local boolean preference (downmix to stereo, audio source filter),
+ * carried by `playback.getDownmix` / `playback.setDownmix` and
+ * `playback.getAudioSourceFilter` / `playback.setAudioSourceFilter` and
+ * mirrored as `WebEnabledPreference` in Swift. */
+export interface EnabledPreferencePayload {
+  enabled: boolean;
+}
+
+export interface PhoneRemoteSettings extends EnabledPreferencePayload {
+  connected: boolean;
+}
+
+/** The playback state snapshot, mirrored as `WebPlaybackStateSnapshot` in Swift. */
+export interface PlaybackStateSnapshot {
+  schema: "playback.state.v1";
+  mode: PlaybackStageMode;
+  stage: PlaybackStage;
+  title: string;
+  subtitle?: string;
+  seriesTitle?: string;
+  itemID: string;
+  seriesID?: string;
+  positionSeconds: number;
+  durationSeconds?: number;
+  isPlaying: boolean;
+  wantsToPlay: boolean;
+  bufferedAheadSeconds?: number;
+  volume: number;
+  isMuted: boolean;
+  canRetry: boolean;
+  hasVideo: boolean;
+  isPictureInPicturePossible: boolean;
+  isPictureInPictureActive: boolean;
+  notice?: PlaybackNotice;
+  audioOptions: AudioTrackOption[];
+  selectedAudio?: TrackIdentity;
+  subtitleChoices: SubtitleChoice[];
+  qualityChoices: QualityRung[];
+  activeQuality?: string;
+  /** The wall-clock finish time (ISO 8601), or absent when the runtime is unknown. */
+  finishTime?: string;
+}
+
+// ---------------------------------------------------------------------------
+// Feature payloads (screens migrated onto the bridge)
+// ---------------------------------------------------------------------------
+// These mirror the Swift `Codable` types in Astrid/Web/WebFeaturePayloads.swift.
+// They are returned by commands and, for sign-in/playback, replayed as events.
+
+/** A page's coarse loading state, flattened to what a screen draws. */
+export type LoadingState = "idle" | "loading" | "loaded" | "failed" | "unavailable";
+
+/** A failure in a person's terms, mirroring the native `LoadFailure`. */
+export interface LoadFailurePayload {
+  kind: "unreachable" | "signedOut" | "noAccess" | "refused" | "unreadable";
+  title: string;
+  message: string;
+  canRetry: boolean;
+}
+
+// --- Connection ------------------------------------------------------------
+
+export type ConnectionTransport = "auto" | "https" | "http";
+export type ConnectionAttemptOutcome = "notTried" | "connected" | "skipped" | "refused" | "failed";
+
+export interface ConnectionAttemptPayload {
+  address: string;
+  outcome: ConnectionAttemptOutcome;
+  summary: string;
+}
+
+export interface ConnectedServerPayload {
+  baseURL: string;
+  serverID?: string;
+  needsSetup: boolean;
+  isEncrypted: boolean;
+}
+
+export interface SavedServerRow {
+  address: string;
+  active: boolean;
+}
+
+export interface ConnectionState {
+  hasSavedServers?: boolean;
+  schema: "connection.state.v1";
+  address: string;
+  transport: ConnectionTransport;
+  port: string;
+  isConnecting: boolean;
+  errorMessage?: string;
+  transportWarning?: string;
+  candidates: string[];
+  attempts: ConnectionAttemptPayload[];
+  connectedServer?: ConnectedServerPayload;
+}
+
+// --- Connection interruption ------------------------------------------------
+
+/** The server became unavailable while the app was in use
+ * (`connection.interrupted`). The interface underneath stays mounted. */
+export interface ConnectionInterruptedPayload {
+  schema: "connection.interrupted.v1";
+  /** The server address the app lost its connection to. */
+  serverAddress?: string;
+  /** Whether an active playback session was preserved through the outage. */
+  playbackPreserved: boolean;
+}
+
+/** The connection was re-established (`connection.restored`). */
+export interface ConnectionRestoredPayload {
+  schema: "connection.restored.v1";
+  /** Whether an interrupted playback stream had to be re-established. */
+  playbackReacquired: boolean;
+}
+
+/** The answer to `connection.retry`. */
+export interface ConnectionRetryResult {
+  schema: "connection.retry.v1";
+  /** Whether the connection was re-established by this attempt. */
+  connected: boolean;
+}
+
+// --- Sign-in ---------------------------------------------------------------
+
+export type SignInStage = "loading" | "ready" | "waiting" | "signedIn";
+
+export interface SignInProviderPayload {
+  id: string;
+  displayName: string;
+  iconURL?: string;
+}
+
+export interface SignInNotePayload {
+  id: string;
+  text: string;
+}
+
+export interface SignedInAccountPayload {
+  id: string;
+  username: string;
+  email: string;
+  isAdministrator: boolean;
+  providerName: string;
+}
+
+export interface SignInState {
+  activity?: "password" | "device";
+  deviceAvailable?: boolean;
+  devicePrompt?: { address: string; code: string; activationURL: string; opened: boolean };
+  schema: "signin.state.v1";
+  stage: SignInStage;
+  providers: SignInProviderPayload[];
+  passwordLoginAvailable: boolean;
+  nativeSignInServed: boolean;
+  notes: SignInNotePayload[];
+  errorMessage?: string;
+  signedInAccount?: SignedInAccountPayload;
+}
+
+// --- Profiles --------------------------------------------------------------
+
+export type ProfilePickerStage = "loading" | "choosing" | "selected";
+
+export interface ProfilePayload {
+  id: string;
+  name: string;
+  hasPIN: boolean;
+  isChild: boolean;
+  isPrimary: boolean;
+  avatarURL?: string;
+}
+
+export interface ProfilePickerState {
+  schema: "profiles.state.v1";
+  stage: ProfilePickerStage;
+  accountName: string;
+  profiles: ProfilePayload[];
+  /** The household profile limit, when the server reported one. */
+  maxProfiles?: number;
+  /** Whether the picker offers a new-profile tile (under the limit or unknown). */
+  canCreateProfile: boolean;
+  /** A failed read can be retried. An empty household is a successful read. */
+  listLoadFailed?: boolean;
+  /** True while a new profile is being created. */
+  isCreatingProfile: boolean;
+  /** True while a profile is being edited or deleted. */
+  isUpdatingProfile: boolean;
+  /** The preset profile photos the profile editor offers, when the server has them. */
+  profilePhotoCategories: ProfilePhotoCategoryPayload[];
+  /** The profile the session is signed in as, when known: the signed-in
+   * profile a switcher is returning from, or the chosen one on the selected
+   * stage. Absent before any profile has been picked this session. */
+  activeProfileID?: string;
+  /** Set while the household-manager PIN prompt is up: the primary profile
+   * whose PIN must be verified before a profile can be created, edited or
+   * deleted. */
+  managerPINProfileID?: string;
+  managerPINRejected: boolean;
+  isCheckingManagerPIN: boolean;
+  unlockingProfileID?: string;
+  pinLength: number;
+  pinRejected: boolean;
+  isCheckingPIN: boolean;
+  isSigningOut: boolean;
+  errorMessage?: string;
+  restoredProfileNotice?: string;
+  selected?: ProfilePayload;
+}
+
+// --- Catalog (shared across home / library / browse / detail) --------------
+
+export interface CardUserStatePayload {
+  played: boolean;
+  isFavorite: boolean;
+  inWatchlist: boolean;
+}
+
+export interface CatalogCardPayload {
+  overlaySummary?: Record<string, unknown>;
+  watchedCount?: number;
+  unplayedCount?: number;
+  id: string;
+  kind: string;
+  title: string;
+  seriesTitle?: string;
+  seriesID?: string;
+  year?: number;
+  overview: string;
+  genres: string[];
+  posterURL?: string;
+  backdropURL?: string;
+  positionSeconds?: number;
+  durationSeconds?: number;
+  /** The profile's last progress update; the token a Continue Watching
+   * dismissal carries. */
+  progressUpdatedAt?: string;
+  itemSource?: string;
+  episodeNumber?: number;
+  seasonNumber?: number;
+  userState?: CardUserStatePayload;
+  /** Derived, sent so React never re-derives presentation rules. */
+  headline: string;
+  subtitle?: string;
+  progress?: number;
+  isDirectlyPlayable: boolean;
+  isSeries: boolean;
+  /** A television show: a series, or a season/episode card belonging to one. */
+  isTelevision?: boolean;
+  isPlayable: boolean;
+  isWatched: boolean;
+  isInWatchlist: boolean;
+  /** Silo's per-item metadata match state (`CatalogItem.status`): `pending`,
+   * `matched`, `unmatched` or `ambiguous`. `pending` means the item's metadata
+   * is still being processed (a newly discovered item); only that per-item
+   * state drives the poster's loading treatment. Absent when the payload did
+   * not carry one. */
+  status?: string;
+}
+
+export interface CollectionCardPayload {
+  id: string;
+  source: string;
+  title: string;
+  posterURL?: string;
+  itemCount: number;
+}
+
+export interface HomeSectionPayload {
+  id: string;
+  sectionType: string;
+  title: string;
+  isFeatured: boolean;
+  isCustom: boolean;
+  hasMore: boolean;
+  items: CatalogCardPayload[];
+  collections: CollectionCardPayload[];
+  /** The row's `library_id` when its filter names one library. */
+  libraryID?: string;
+  /** The server's `title_key` when the row title is the server's own text. */
+  titleKey?: string;
+  /** The server's `title_args`: values for the `title_key` template's
+   * placeholders, by name (`{"library": "Films"}`). */
+  titleArgs?: Record<string, string>;
+  /** `movies` / `tvShows` when the row names one media family. */
+  mediaFamily?: string;
+  /** The sidebar destination the row's "See all" highlights: a library id or `forYou`. */
+  relatedDestination?: string;
+}
+
+export type LibraryKindPayload = "movies" | "tvShows" | "other";
+
+export interface LibraryPayload {
+  id: string;
+  name: string;
+  kind: LibraryKindPayload;
+}
+
+// --- Home ------------------------------------------------------------------
+
+export interface HomeState {
+  schema: "home.state.v1";
+  loading: LoadingState;
+  failure?: LoadFailurePayload;
+  profile?: ProfilePayload;
+  accountName: string;
+  libraries: LibraryPayload[];
+  /** Whether `libraries` is the server's complete list for the profile:
+   * absent (older hosts) or true means yes; false means the library read did
+   * not succeed, so an empty or stale list must not be read as "removed". */
+  librariesLoaded?: boolean;
+  rows: HomeSectionPayload[];
+}
+
+export interface CardToggleResult {
+  kind: "favorite" | "watchlist" | "watched";
+  itemID: string;
+  accepted: boolean;
+  /** The flag's new value: true = added, false = removed. */
+  added?: boolean;
+}
+
+// --- Library ---------------------------------------------------------------
+
+export interface LibraryGroupPayload {
+  group: string;
+  title: string;
+  rows: HomeSectionPayload[];
+}
+
+export interface LibraryState {
+  schema: "library.state.v1";
+  loading: LoadingState;
+  failure?: LoadFailurePayload;
+  library?: LibraryPayload;
+  groups: LibraryGroupPayload[];
+}
+
+/** A curated collection card in the library's Collections tab. */
+export interface LibraryCollectionCardPayload {
+  id: string;
+  title: string;
+  posterURL?: string;
+  itemCount: number;
+  /** `library` (server collection) or `user` (personal collection). */
+  source: "library" | "user";
+  creatorProfileID?: string;
+}
+
+export interface LibraryCollectionGroupPayload {
+  id: string;
+  name: string;
+  /** `admin` (server collections) or `user_collections` (personal). */
+  kind: string;
+  collections: LibraryCollectionCardPayload[];
+}
+
+export interface LibraryCollectionsState {
+  schema: "library.collections.v1";
+  loading: LoadingState;
+  failure?: LoadFailurePayload;
+  groups: LibraryCollectionGroupPayload[];
+  ungrouped: LibraryCollectionCardPayload[];
+}
+
+/** A paged grid of a library's or collection's titles. */
+export interface CatalogGridState {
+  schema: "catalog.grid.v1";
+  loading: LoadingState;
+  failure?: LoadFailurePayload;
+  items: CatalogCardPayload[];
+  total: number;
+  totalExact: boolean;
+  hasMore: boolean;
+  isLoadingMore: boolean;
+  /** Index of `items[0]` in the whole filtered, sorted result. */
+  windowStart?: number;
+  /** True when pages before the current window can be loaded. */
+  hasEarlier?: boolean;
+}
+
+/** One criterion applied to a library's title grid. Extend `kind` as more
+ * filter criteria are supported; each maps to a documented catalog query. */
+export interface LibraryFilterPayload {
+  kind: "genre";
+  value: string;
+}
+
+/** The filter values available in a library's scope (`library.filters`). */
+export interface LibraryFiltersState {
+  schema: "library.filters.v1";
+  loading: LoadingState;
+  failure?: LoadFailurePayload;
+  genres: string[];
+}
+
+/** How a library's title grid is ordered. */
+export interface LibrarySortPayload {
+  field: "title" | "added_at";
+  order: "asc" | "desc";
+}
+
+export interface LibraryLetterPayload {
+  letter: string;
+  count: number;
+  /** Zero-based index of the letter's first title in the sorted result. */
+  position: number;
+}
+
+export interface LibraryLetterRunPayload {
+  letter: string;
+  /** Zero-based index where this consecutive run of titles starts. */
+  position: number;
+}
+
+/** The alphabet index of a title-ordered, filtered library (`library.letters`). */
+export interface LibraryLettersState {
+  schema: "library.letters.v1";
+  loading: LoadingState;
+  failure?: LoadFailurePayload;
+  /** False when this server does not offer the letter index. */
+  available: boolean;
+  total: number;
+  letters: LibraryLetterPayload[];
+  runs: LibraryLetterRunPayload[];
+}
+
+// --- Browse (watchlist / favourites / history) ---------------------------
+
+export interface WatchRecordPayload {
+  mediaItemID: string;
+  watchedAt?: string;
+  durationSeconds: number;
+  completed: boolean;
+  status: string;
+  whenLabel?: string;
+}
+
+export interface BrowseGridState {
+  schema: "browse.state.v1";
+  kind: "watchlist" | "favorites" | "history" | "forYou";
+  loading: LoadingState;
+  failure?: LoadFailurePayload;
+  items: CatalogCardPayload[];
+  watchRecords: Record<string, WatchRecordPayload>;
+  hasMore: boolean;
+  isLoadingMore: boolean;
+}
+
+// --- Section browser -------------------------------------------------------
+
+export interface SectionBrowserState {
+  schema: "section.state.v1";
+  loading: LoadingState;
+  failure?: LoadFailurePayload;
+  title: string;
+  items: CatalogCardPayload[];
+  total: number;
+  totalExact: boolean;
+  hasMore: boolean;
+  isLoadingMore: boolean;
+  /** The sidebar destination the list belongs to (a library id or `forYou`). */
+  relatedLibraryID?: string;
+}
+
+// --- Title detail ----------------------------------------------------------
+
+export interface CastMemberPayload {
+  name: string;
+  character: string;
+  order: number;
+  photoURL?: string;
+  personID?: string;
+}
+
+export interface WatchRollupPayload {
+  played: boolean;
+  watchedCount?: number;
+  unplayedCount?: number;
+  inProgressCount?: number;
+  isInProgress?: boolean;
+  positionSeconds?: number;
+  durationSeconds?: number;
+  lastFileID?: string;
+}
+
+export interface ViewerFlagsPayload {
+  played: boolean;
+  isFavorite: boolean;
+  inWatchlist: boolean;
+}
+
+export interface TitleTrackOption {
+  id: string;
+  label: string;
+}
+
+export interface TitleTracks {
+  fileID: string;
+  video: string;
+  audio: string[];
+  audioIndex: number;
+  subtitles: TitleTrackOption[];
+}
+
+export interface TitleTrackChoice {
+  fileID: string;
+  audio?: string;
+  subtitle?: string;
+}
+
+export interface TitleDetailPayload {
+  logoURL?: string;
+  id: string;
+  kind: string;
+  title: string;
+  overview: string;
+  tagline: string;
+  genres: string[];
+  backdropURL?: string;
+  posterURL?: string;
+  runtimeMinutes?: number;
+  year?: number;
+  contentRating: string;
+  seasonCount?: number;
+  episodeCount?: number;
+  /** The air or release date as the server sent it (`YYYY-MM-DD`). */
+  airDate: string;
+  showStatus: string;
+  seasonNumber?: number;
+  episodeNumber?: number;
+  seriesID?: string;
+  seriesTitle: string;
+  cast: CastMemberPayload[];
+  viewerState: ViewerFlagsPayload;
+  rollup?: WatchRollupPayload;
+  isSeries: boolean;
+  isEpisode: boolean;
+  hasParentSeries: boolean;
+  isFullyWatched: boolean;
+  isSeriesWatched: boolean;
+  playItemID?: string;
+  /** The primary Play button's label, resolved natively. */
+  playLabel?: string;
+  playUnavailableReason?: string;
+  /** The local theme songs the item inherits, when it has a set. */
+  themes?: TitleThemeSongSetPayload;
+}
+
+/** One local theme song on a title (`ThemeSong`). */
+export interface TitleThemeSongPayload {
+  id: string;
+  title: string;
+  durationSeconds: number;
+  container: string;
+}
+
+/** The item detail's inherited theme-song set (`ThemeSongSet`): the item that owns the theme and its songs in the server's order. */
+export interface TitleThemeSongSetPayload {
+  ownerID: string;
+  items: TitleThemeSongPayload[];
+}
+
+/** What the title screen reports so native can play the profile's theme music. */
+export interface TitleThemeMusicPayload {
+  /** The title page item; absent when no title page is open. */
+  itemID?: string;
+  /** The page's detail has not settled yet: native suspends the page's theme, keeping its position. */
+  loading?: boolean;
+  /** The detail's theme set when settled; null/absent when the item has none. */
+  themes?: TitleThemeSongSetPayload | null;
+}
+
+export interface SeasonSummaryPayload {
+  id: string;
+  seasonNumber: number;
+  title: string;
+  episodeCount: number;
+  airDate: string;
+  overview: string;
+  posterURL?: string;
+  isSpecials: boolean;
+  isPlayed: boolean;
+  rollup?: WatchRollupPayload;
+  label: string;
+  playLabel: string;
+}
+
+export interface EpisodeProgressPayload {
+  played: boolean;
+  isInProgress: boolean;
+  positionSeconds?: number;
+  durationSeconds?: number;
+  fraction?: number;
+  resumePosition?: number;
+}
+
+export interface EpisodeSummaryPayload {
+  id: string;
+  seasonNumber: number;
+  episodeNumber: number;
+  episodeNumberEnd?: number;
+  title: string;
+  overview: string;
+  runtimeMinutes: number;
+  airDate: string;
+  stillURL?: string;
+  seriesTitle: string;
+  numbering: string;
+  runtimeLabel: string;
+  isPlayed: boolean;
+  /** Whether the episode is on the profile's favourites list. */
+  isFavorite: boolean;
+  /** Whether the episode is on the profile's watchlist. */
+  inWatchlist: boolean;
+  progress?: EpisodeProgressPayload;
+}
+
+export interface TitleDetailState {
+  schema: "title.state.v1";
+  loading: LoadingState;
+  failure?: LoadFailurePayload;
+  itemID: string;
+  detail?: TitleDetailPayload;
+  seasons: SeasonSummaryPayload[];
+  episodesBySeason: Record<string, EpisodeSummaryPayload[]>;
+  isLoadingSeasons: boolean;
+  isLoadingEpisodes: boolean;
+  /** The title is up but its cast is still arriving; draw the cast skeleton. */
+  isLoadingCast?: boolean;
+  similar: CatalogCardPayload[];
+  isApplyingAction: boolean;
+  toast?: { kind: string; message: string };
+}
+
+// --- Server activity (administrators) --------------------------------------
+
+export interface AdminStreamPayload {
+  itemID?: string;
+  /** The playing title's poster, resolved to a URL the web view can load. */
+  posterURL?: string;
+  mediaTitle: string;
+  mediaType: string;
+  seriesTitle?: string;
+  seasonNumber?: number;
+  episodeNumber?: number;
+  isPaused: boolean;
+  detail: string;
+}
+
+export interface AdminJobPayload {
+  id: string;
+  kind: string;
+  title: string;
+  state: string;
+  terminal: boolean;
+  /** 0–1 when the job reported a total. */
+  progress?: number;
+  progressLabel?: string;
+}
+
+export interface AdminActivityState {
+  schema: "admin.activity.v1";
+  available: boolean;
+  failure?: LoadFailurePayload;
+  streams: AdminStreamPayload[];
+  jobs: AdminJobPayload[];
+  watchingCount: number;
+}
+
+// --- Library management (administrators) -----------------------------------
+
+/** One library operation's state. `phase` is free-form: for a scan `idle`,
+ * `starting`, `running`, `failed`; for a refresh `idle`, `starting`, `running`,
+ * `canceling`, `succeeded`, `failed`, `canceled`. */
+export interface LibraryAdminOperationPayload {
+  phase: string;
+  /** 0–1 when the refresh job reported progress. */
+  progress?: number;
+  /** A short result line for a finished refresh. */
+  detail?: string;
+  /** Why the last attempt failed. */
+  message?: string;
+  /** Whether a request is in flight right now. */
+  isBusy: boolean;
+}
+
+export interface LibraryAdminLibraryPayload {
+  libraryID: string;
+  scan: LibraryAdminOperationPayload;
+  refresh: LibraryAdminOperationPayload;
+}
+
+/** `libraryAdmin.state` and the `library.adminChanged` event. */
+export interface LibraryAdminSnapshot {
+  schema: "library.admin.v1";
+  /** Whether this session is acting as administrator right now. */
+  available: boolean;
+  libraries: LibraryAdminLibraryPayload[];
+}
+
+/** `catalog.itemChanged`: one item's `catalog.item.changed` event from Silo. */
+export interface CatalogItemChangedPayload {
+  schema: "catalog.itemChanged.v1";
+  contentID: string;
+  /** `metadata_updated`, `added`, `removed` or `files_changed`. */
+  change: string;
+  /** The library the change names, when it names one. */
+  libraryID?: string;
+}
+
+/** `catalog.synced`: the session events socket connected (first open or a
+ * reconnect). Listings re-read to reconcile items discovered or finished
+ * while disconnected. */
+export interface CatalogSyncedPayload {
+  schema: "catalog.synced.v1";
+}
+
+/** The answer to `libraryAdmin.scan` / `refresh` / `cancel`. */
+export interface LibraryAdminResult {
+  schema: "library.admin.result.v1";
+  /** `scan`, `refresh` or `cancel`. */
+  action: string;
+  libraryID: string;
+  outcome: "accepted" | "alreadyInProgress" | "failed";
+  /** What to show the person (accepted wording or the error). */
+  message?: string;
+  /** The refresh job id when a metadata refresh was accepted. */
+  jobID?: string;
+}
+
+// --- Settings (account, server and effective settings) ----------------------
+
+export interface PreferenceOptionPayload {
+  value: string;
+  label: string;
+}
+
+export interface PreferenceItemPayload {
+  key: string;
+  title: string;
+  detail: string;
+  category: string;
+  /** `boolean`, `enum`, `enum_number` (integer-valued enum), `integer` or
+   * `language` (a language tag picker). */
+  kind: string;
+  options: PreferenceOptionPayload[];
+  /** The effective value: a boolean, a string (enum) or a number. */
+  value?: boolean | string | number | null;
+  defaultValue?: boolean | string | number | null;
+  isSet: boolean;
+  source: string;
+  /** The scope a write lands at (`profile`). */
+  writeScope: string;
+  /** For a `language` setting: how the unset value reads ("Original language", …). */
+  unsetLabel?: string;
+  /** Numeric bounds for an `integer` setting. */
+  minimum?: number;
+  maximum?: number;
+  /** The declared step for a `number` setting (playback speed: 0.05). */
+  step?: number;
+  /** The manifest's unit (seconds, kbps, minutes), when declared. */
+  unit?: string;
+  /** Whether the value may be cleared (nullable schema). */
+  nullable?: boolean;
+  /** Whether a write is in flight for this key. */
+  isWriting: boolean;
+  /** Why the last write failed, when it did. */
+  writeError?: string;
+}
+
+export interface PreferenceGroupPayload {
+  id: string;
+  title: string;
+  items: PreferenceItemPayload[];
+}
+
+export interface SettingsAccountPayload {
+  id: string;
+  username: string;
+  email: string;
+  /** `admin` or `user`. */
+  role: string;
+  permissions: string[];
+  downloadAllowed: boolean;
+  profileName: string;
+  profileID: string;
+  profileHasPIN: boolean;
+  profileIsChild: boolean;
+  profilePhotoURL?: string;
+}
+
+export interface SettingsProfilePayload {
+  id: string;
+  name: string;
+  hasPIN: boolean;
+  isChild: boolean;
+  isPrimary: boolean;
+  /** `preset:farm-cow` for a preset profile photo, empty when none. */
+  avatar: string;
+  /** `none`, `preset` or `upload`. */
+  avatarSource: string;
+  avatarURL?: string;
+  /** Profile restrictions: empty / null / false means no limit. */
+  maxContentRating?: string;
+  maxAdvisoryAge?: number | null;
+  requireAdvisoryAge?: boolean;
+  requestsAllowed?: boolean;
+  libraryRestrictionsEnabled?: boolean;
+  allowedLibraryIDs?: string[];
+  maxAdvisoryAgeSupported?: boolean;
+  requireAdvisoryAgeSupported?: boolean;
+  requestsAllowedSupported?: boolean;
+}
+
+/** One library the profile may browse, for the library-restrictions picker. */
+export interface SettingsLibraryPayload {
+  id: string;
+  name: string;
+  type: string;
+}
+
+/** Whether requests (and watchlist auto-request) apply to this viewer. */
+export interface SettingsRequestsStatusPayload {
+  requestsEnabled: boolean;
+  watchlistRequests: boolean;
+}
+
+export interface ProfilePhotoPresetPayload {
+  id: string;
+  label: string;
+  url: string;
+}
+
+export interface ProfilePhotoCategoryPayload {
+  id: string;
+  label: string;
+  presets: ProfilePhotoPresetPayload[];
+}
+
+export interface SettingsServerPayload {
+  /** Omitted for the branding-only view on non-primary profiles. */
+  baseURL?: string;
+  /** The server's own name from its public branding. */
+  name?: string;
+  /** The origin/address the server is reached at. */
+  address?: string;
+  loginSubtitle?: string;
+  serverID?: string;
+  version?: string;
+  apiMajor?: number;
+  openAPIURL?: string;
+  apiDocsURL?: string;
+  manifestRevision?: number;
+  definitionCount?: number;
+  contractDigest?: string;
+}
+
+export interface PreferencesState {
+  schema: "settings.state.v1";
+  loading: LoadingState;
+  failure?: LoadFailurePayload;
+  accountName: string;
+  accountEmail: string;
+  role: string;
+  account?: SettingsAccountPayload;
+  server?: SettingsServerPayload;
+  /** The acting profile's editable record. */
+  profile?: SettingsProfilePayload;
+  profilePhotoCategories: ProfilePhotoCategoryPayload[];
+  profilePhotoUploadEnabled: boolean;
+  farmProfilePhotosSupported: boolean;
+  isUpdatingProfile: boolean;
+  profileError?: string;
+  groups: PreferenceGroupPayload[];
+  /** The libraries the profile may browse, for library restrictions. */
+  libraries?: SettingsLibraryPayload[];
+  /** Whether requests (and watchlist auto-request) apply to this viewer. */
+  requestsStatus?: SettingsRequestsStatusPayload;
+  /** The server's theme-audio capability for the acting profile, when it answered. */
+  themeSongsCapability?: ThemeSongsCapabilityPayload;
+  isSyncing: boolean;
+  syncError?: string;
+  loadedAt?: string;
+}
+
+/** The server's theme-audio capability (`getThemeSongsCapability`). */
+export interface ThemeSongsCapabilityPayload {
+  state: "available" | "disabled" | "not_configured" | "unsupported" | string;
+  allowed: boolean;
+  delivery: "local_direct_play" | "routed" | string;
+  transcode: boolean;
+  clusterRouting: boolean;
+  grantLifetimeSeconds: number;
+  revision: string;
+}
+
+// --- Account settings material (password, sessions, identities, devices) ---
+
+export interface AccountPasswordCapabilityPayload {
+  state: string;
+  allowed: boolean;
+  requiresCurrentPassword: boolean;
+  minimumPasswordLength: number;
+  maximumPasswordBytes: number;
+  signOutOtherSessions: boolean;
+  addPassword: boolean;
+  revision: string;
+}
+
+export interface PasswordPolicyPayload {
+  minimumLength: number;
+  maximumBytes: number;
+  requireUppercase: boolean;
+  requireSpecial: boolean;
+}
+
+export interface AccountPasswordStatePayload {
+  capability: AccountPasswordCapabilityPayload;
+  policy?: PasswordPolicyPayload;
+}
+
+export interface LoginSessionPayload {
+  id: string;
+  deviceName: string;
+  devicePlatform?: string;
+  ipAddress: string;
+  createdAt: string;
+  expiresAt: string;
+  lastSeenAt?: string | null;
+  current: boolean;
+}
+
+export interface LoginSessionCapabilitiesPayload {
+  state: string;
+  available: boolean;
+  lastSeen: boolean;
+  revokeOtherSessions: boolean;
+  revision: string;
+}
+
+export interface LoginSessionsStatePayload {
+  capabilities?: LoginSessionCapabilitiesPayload;
+  sessions: LoginSessionPayload[];
+  currentSession?: LoginSessionPayload | null;
+  hasMore: boolean;
+  nextCursor?: string | null;
+}
+
+export interface AccountIdentityPayload {
+  id: string;
+  providerID: string;
+  providerName: string;
+  username: string;
+  email: string;
+  displayName: string;
+  linkedAt: string;
+  lastSignInAt?: string | null;
+}
+
+export interface AccountIdentitiesStatePayload {
+  items: AccountIdentityPayload[];
+  canUnlink: boolean;
+  canLink: boolean;
+}
+
+export interface SettingsDevicePayload {
+  deviceID: string;
+  deviceName: string;
+  devicePlatform: string;
+  customName?: string | null;
+  profileID: string;
+  profileName: string;
+  isCurrentDevice: boolean;
+  changedCount: number;
+  lastSeenAt: string;
+}
+
+export interface AppKeyPayload {
+  id: string;
+  kind: string;
+  name: string;
+  platform: string;
+  status: string;
+  enrolledAt: string;
+  lastUsedAt?: string | null;
+}
+
+export interface AppKeysStatePayload {
+  canList: boolean;
+  canManage: boolean;
+  keys: AppKeyPayload[];
+}
+
+export interface AccountSecurityState {
+  password?: AccountPasswordStatePayload;
+  sessions?: LoginSessionsStatePayload;
+  identities?: AccountIdentitiesStatePayload;
+  devices: SettingsDevicePayload[];
+  appKeys?: AppKeysStatePayload | null;
+  failures: Record<string, string>;
+}
+
+// --- Person ----------------------------------------------------------------
+
+export interface PersonPayload {
+  id: string;
+  name: string;
+  biography: string;
+  birthDate: string;
+  birthplace: string;
+  deathDate: string;
+  photoURL?: string;
+  lifeLine: string;
+  homepage: string;
+  imdbID: string;
+  tmdbID: string;
+  tvdbID: string;
+}
+
+export interface PersonState {
+  schema: "person.state.v1";
+  loading: LoadingState;
+  failure?: LoadFailurePayload;
+  personID: string;
+  knownName: string;
+  person?: PersonPayload;
+  credits: CatalogCardPayload[];
+}
+
+// --- Search ----------------------------------------------------------------
+
+export type SearchScope = "all" | "video_with_episodes" | "video" | "movie" | "series" | "episode";
+
+export interface SearchScopePayload {
+  id: SearchScope;
+  title: string;
+}
+
+export interface SearchPersonPayload {
+  id: string;
+  name: string;
+  photoURL?: string;
+}
+
+export interface SearchFacetValuePayload {
+  value: string;
+  count: number;
+}
+
+export interface SearchFacets {
+  schema: "search.facets.v1";
+  values: SearchFacetValuePayload[];
+}
+
+export interface SearchSuggestions {
+  schema: "search.suggestions.v1";
+  scopes: SearchScopePayload[];
+  scopesAvailable: boolean;
+  topResults: CatalogCardPayload[];
+  people: SearchPersonPayload[];
+}
+
+export interface SearchState {
+  schema: "search.state.v1";
+  query: string;
+  scope: string;
+  loading: LoadingState;
+  failure?: LoadFailurePayload;
+  items: CatalogCardPayload[];
+  people: SearchPersonPayload[];
+  total?: number;
+  totalExact: boolean;
+  hasMore: boolean;
+  isLoadingMore: boolean;
+  /** True when the server ranked this search with the semantic/hybrid system. */
+  semanticUsed: boolean;
+  /** `keyword`, `semantic` or `hybrid` after any fallback. */
+  searchMode?: string;
+  /** The search backend that answered (`postgres` or `meilisearch`). */
+  searchProvider?: string;
+  /** The genre facet filter applied, if any. */
+  genreFilter?: string;
+  /** Whether the server advertises facet value search. */
+  offersFacets: boolean;
+}
+
+// --- Metadata curation (title editor) --------------------------------------
+
+export interface MetadataCapabilities {
+  schema: "metadata.capabilities.v1";
+  canCurate: boolean;
+  offersReset: boolean;
+  offersMatchHints: boolean;
+}
+
+/** One item's per-item metadata refresh state (`metadata.itemRefresh` and the
+ * `metadata.itemRefreshChanged` event). Mirrors `WebItemMetadataRefreshState`
+ * in Swift. `phase` is `idle`, `starting`, `running`, `succeeded`, `failed`
+ * or `canceled`. */
+export interface ItemMetadataRefreshStatePayload {
+  phase: string;
+  /** 0–1 when the refresh job reported progress. */
+  progress?: number;
+  /** A short result line for a finished refresh. */
+  detail?: string;
+  /** Why the last attempt failed. */
+  message?: string;
+  /** Whether a request or job is in flight right now. */
+  isBusy: boolean;
+}
+
+/** The answer to `metadata.itemRefresh` and the `metadata.itemRefreshChanged`
+ * event. Mirrors `WebItemMetadataRefreshPayload` in Swift. */
+export interface ItemMetadataRefreshPayload {
+  schema: "metadata.itemRefreshChanged.v1";
+  itemID: string;
+  /** The command's submission outcome; absent on a state event. */
+  outcome?: "accepted" | "alreadyInProgress" | "failed";
+  /** The refresh job id when the request was accepted. */
+  jobID?: string;
+  state: ItemMetadataRefreshStatePayload;
+}
+
+// --- Downloads -------------------------------------------------------------
+
+/**
+ * Why the Downloads page cannot offer downloads right now:
+ * - `serverDisabled`: downloads are switched off on the Silo server.
+ * - `accountNotAllowed`: the server allows downloads, but not for this profile.
+ * - `unsupported`: this server does not serve the downloads API.
+ * - `error`: the capability could not be read (see `failure`).
+ */
+export type DownloadsUnavailableReason =
+  "serverDisabled" | "accountNotAllowed" | "unsupported" | "error";
+
+/**
+ * The answer to `downloads.capability`, mirroring `WebDownloadsCapabilityState`
+ * in Astrid/Web/WebDownloadsPayloads.swift. `availability` is the page's
+ * branch: `available` when the server enables downloads and allows them for
+ * this profile; otherwise `disabled` or `unavailable` with a `reason`.
+ */
+export interface DownloadsCapabilityState {
+  schema: "downloads.capability.v1";
+  availability: "available" | "disabled" | "unavailable";
+  reason?: DownloadsUnavailableReason;
+  /** The server's coarse state (`available`, `disabled`, `not_configured`, `unsupported`). */
+  serverState?: string;
+  /** Ordered quality presets the profile may request; empty unless available. */
+  qualityPresets: string[];
+  seasonDownload: boolean;
+  seriesMonitoring: boolean;
+  fileDelivery: boolean;
+  boundedCreation: boolean;
+  boundedManifests: boolean;
+  failure?: LoadFailurePayload;
+  revision?: string;
+}
+
+export interface MetadataDraftPayload {
+  title: string;
+  sortTitle: string;
+  originalTitle: string;
+  overview: string;
+  tagline: string;
+  year: string;
+  releaseDate: string;
+  firstAirDate: string;
+  lastAirDate: string;
+  airDate: string;
+  airTime: string;
+  airTimezone: string;
+  runtime: string;
+  contentRating: string;
+  genres: string;
+  studios: string;
+  networks: string;
+  countries: string;
+  ratingImdb: string;
+  ratingTmdb: string;
+  ratingRTCritic: string;
+  ratingRTAudience: string;
+  imdbID: string;
+  tmdbID: string;
+  tvdbID: string;
+  seasonNumber: string;
+  episodeNumber: string;
+  status: string;
+}
+
+export interface MetadataItemPayload {
+  id: string;
+  kind: string;
+  title: string;
+  year?: number;
+  status: string;
+  lockedFields: number[];
+  seriesID?: string;
+  seriesTitle: string;
+  posterURL?: string;
+  /** The item's folders on disk (`folder_paths`), present when the server
+   * grants the caller file-path visibility. */
+  folderPaths?: string[];
+  supportsSortTitle: boolean;
+  supportsContentRating: boolean;
+  supportsAirDates: boolean;
+  supportsNumbering: boolean;
+}
+
+export interface MatchHintPayload {
+  title: string;
+  year: number;
+  providerIDs: Record<string, string>;
+}
+
+export interface MatchCandidatePayload {
+  id: string;
+  title: string;
+  year: number;
+  contentType: string;
+  matchedTitle?: string;
+  originalTitle?: string;
+  overview?: string;
+  imageURL?: string;
+  providerIDs: Record<string, string>;
+  sources: string[];
+  matchScore?: number;
+  matchReasons: string[];
+  agreementHints: string[];
+}
+
+export interface MatchResultsPayload {
+  candidates: MatchCandidatePayload[];
+  truncated: boolean;
+}
+
+export type MetadataMatchPhase = "idle" | "loadingHints" | "searching" | "applying";
+
+export interface ItemImagePayload {
+  providerID: string;
+  url: string;
+  originalURL: string;
+  type: string;
+  language: string;
+  width: number;
+  height: number;
+  rating: number;
+}
+
+export interface CurrentImagesPayload {
+  posterURL?: string;
+  backdropURL?: string;
+  logoURL?: string;
+  stillURL?: string;
+}
+
+export interface ImageProviderCountPayload {
+  id: string;
+  count: number;
+}
+
+export interface MetadataImagesPayload {
+  loading: LoadingState;
+  /** `poster`, `backdrop`, `logo` or `still` — the slots the item's kind offers. */
+  slots: string[];
+  slot: string;
+  choices: ItemImagePayload[];
+  providers: ImageProviderCountPayload[];
+  providerFilter?: string;
+  textlessOnly: boolean;
+  current: CurrentImagesPayload;
+  appliedURL?: string;
+  selectedURL?: string;
+  providerErrors: Record<string, string>;
+  isApplying: boolean;
+  error?: string;
+}
+
+export interface MetadataEditState {
+  schema: "metadata.edit.v1";
+  itemID: string;
+  loading: LoadingState;
+  failure?: LoadFailurePayload;
+  canCurate?: boolean;
+  offersReset: boolean;
+  offersMatchHints: boolean;
+  item?: MetadataItemPayload;
+  draft?: MetadataDraftPayload;
+  hasChanges: boolean;
+  isSaving: boolean;
+  refreshing?: "quick" | "complete" | "reset";
+  matchPhase: MetadataMatchPhase;
+  matchHint?: MatchHintPayload;
+  matchQuery: string;
+  matchYear: string;
+  matchImdbID: string;
+  matchTmdbID: string;
+  matchTvdbID: string;
+  matchProviderIDs: Record<string, string>;
+  matchResults?: MatchResultsPayload;
+  images: MetadataImagesPayload;
+  errorMessage?: string;
+  notice?: string;
+  appliedContentID?: string;
+}
+
+// --- Playback lifecycle events ---------------------------------------------
+
+export interface ResumePromptPayload {
+  schema: "playback.resume.v1";
+  itemID: string;
+  title: string;
+  positionSeconds: number;
+}
+
+export interface PlaybackFailurePayload {
+  schema: "playback.failure.v1";
+  message: string;
+}
+
+/** `playback.stopped`: the stopped session's final sample has been written.
+ * Mirrors `WebPlaybackStoppedPayload` in Swift. */
+export interface PlaybackStoppedPayload {
+  schema: "playback.stopped.v1";
+  /** The item that was playing, when one is known. */
+  itemID?: string;
+  /** The episode's series, when one is known. */
+  seriesID?: string;
+}
+
+/** `playback.progressChanged`: another playback's stop wrote watch state on
+ * the server (`user_state.changed`, `playback_stopped: true`).
+ * Mirrors `WebPlaybackProgressChangedPayload` in Swift. */
+export interface PlaybackProgressChangedPayload {
+  schema: "playback.progressChanged.v1";
+  /** The movie or episode that was playing, when the event names one. */
+  itemID?: string;
+  /** The episode's series, when the event names one. */
+  seriesID?: string;
+  playbackStopped: boolean;
+}
+
+export interface NavigationPayload {
+  schema: "navigation.v1";
+  itemID: string;
+}
+
+/** The commands the native macOS menu bar can send to the hosted interface. */
+export type AppCommandName = "settings" | "switchProfile" | "signOut" | "search" | "favorites";
+
+/** A native menu command, mirrored as `WebAppCommandPayload` in Swift. */
+export interface AppCommandPayload {
+  schema: "app.command.v1";
+  command: AppCommandName;
+}
+
+/** A title's catalog facts changed (a match applied or metadata saved):
+ * `itemID` is the item before the change; `contentID` is the item's current
+ * identity when it moved (a match can re-anchor an item to a new ID). Mirrors
+ * `WebTitleChangedPayload` in Swift. */
+export interface TitleChangedPayload {
+  schema: "catalog.titleChanged.v1";
+  itemID: string;
+  contentID?: string;
+}
+
+/** One item's artwork changed through the metadata editor's Images tab.
+ * Mirrors `WebArtworkChangedPayload` in Swift. */
+export interface ArtworkChangedPayload {
+  schema: "catalog.artworkChanged.v1";
+  /** The item whose artwork changed. */
+  itemID: string;
+  /** The item's fresh poster URL (a season's poster; an episode's still),
+   * already carrying the item's revision token. */
+  posterURL?: string;
+  /** The item's fresh backdrop URL, already carrying the revision token. */
+  backdropURL?: string;
+  /** The item's fresh still URL (episodes), already carrying the revision
+   * token. */
+  stillURL?: string;
+  /** The item's monotonic artwork revision. */
+  revision: number;
+  /** The slot that changed: `poster`, `backdrop`, `logo` or `still`. */
+  slot: string;
+}
+
+// ---------------------------------------------------------------------------
+// Collections (mirrors Astrid/Web/WebCollectionPayloads.swift and
+// WebCollectionEditorPayloads.swift)
+// ---------------------------------------------------------------------------
+
+/** `collections.capabilities`: what the server's collections feature offers. */
+export interface CollectionCapabilitiesPayload {
+  available: boolean;
+  state: string;
+  canCreate: boolean;
+  loginSharing: boolean;
+  imports: boolean;
+  importSources: string[];
+  artwork: boolean;
+  itemReorder: boolean;
+  displayFilterFields: string[];
+  displayFilterPresets: { watched: string[]; media: string[] };
+  collectionDefaultSort: boolean;
+  collectionSortPreferences: boolean;
+  sortPreferenceKinds: string[];
+  mdblistSearch: boolean;
+  mdblistAccountLists: boolean;
+  mdblistAccountListsConnectable: boolean;
+  syncScheduleEditable: boolean;
+  containsItem: boolean;
+  previewPosters: boolean;
+  posterCollages: boolean;
+  scheduleTimeZone?: string;
+  revision: string;
+}
+
+/** One collection record (personal or shared). */
+export interface CollectionPayload {
+  id: string;
+  profileID: string;
+  creatorProfileID: string;
+  name: string;
+  description: string;
+  /** `manual`, `smart`, or an import source (`mdblist`, `tmdb`, `tmdb_list`). */
+  collectionType: string;
+  isShared: boolean;
+  /** Whether the acting profile created and may change it. */
+  isOwned: boolean;
+  itemCount: number;
+  includeInServerCollections: boolean;
+  posterURL?: string;
+  posterIsCollage: boolean;
+  sortOrder: number;
+  sourceURL: string;
+  syncSchedule: string;
+  syncCadence: string;
+  nextSyncAt?: string;
+  lastSyncAt?: string;
+  lastSyncStatus: string;
+  lastSyncMessage: string;
+  createdAt: string;
+  updatedAt: string;
+  /** Stored smart query (`query_definition`), when the collection is smart. */
+  queryDefinition?: unknown;
+  /** Stored display filter (`display_query_definition`), when any. */
+  displayQueryDefinition?: unknown;
+  /** Stored default sort (`sort_config`), when any. */
+  sortConfig?: unknown;
+  /** The creator's name for a shared collection, resolved natively. */
+  creatorName?: string;
+  contains?: boolean;
+}
+
+/** A server (library) collection card. */
+export interface ServerCollectionPayload {
+  id: string;
+  title: string;
+  posterURL?: string;
+  posterIsCollage: boolean;
+  itemCount: number;
+  libraryID?: string;
+  backdropURL?: string;
+}
+
+export interface ServerCollectionLibraryPayload {
+  libraryID: string;
+  libraryName: string;
+  totalCount: number;
+  collections: ServerCollectionPayload[];
+}
+
+export interface SharedCollectionGroupPayload {
+  creatorProfileID: string;
+  creatorName?: string;
+  collections: CollectionPayload[];
+}
+
+/** `collections.list`: the Collections page's payload. */
+export interface CollectionsState {
+  schema: "collections.state.v1";
+  loading: LoadingState;
+  failure?: LoadFailurePayload;
+  capabilities?: CollectionCapabilitiesPayload;
+  own: CollectionPayload[];
+  shared: SharedCollectionGroupPayload[];
+  serverLibraries: ServerCollectionLibraryPayload[];
+}
+
+/** One collection title row in the editor grid. */
+export interface CollectionItemPayload {
+  itemID: string;
+  title: string;
+  kind: string;
+  year?: number;
+  posterURL?: string;
+  overview: string;
+  isSeries: boolean;
+  isDirectlyPlayable: boolean;
+  /** The profile's flags for the title (favourites / watchlist / watched). */
+  userState?: CardUserStatePayload;
+  canRemove: boolean;
+}
+
+export interface CollectionPreviewPayload {
+  items: CollectionPreviewItemPayload[];
+  total: number;
+}
+
+export interface CollectionPreviewItemPayload {
+  itemID: string;
+  title: string;
+  kind: string;
+  posterURL?: string;
+}
+
+export interface CollectionSearchResultPayload {
+  itemID: string;
+  title: string;
+  kind: string;
+  subtitle?: string;
+  posterURL?: string;
+  isSeries: boolean;
+}
+
+/** A smart-rule value: the form edits text, the native side coerces by kind. */
+export interface SmartRulePayload {
+  field: string;
+  op: string;
+  value: string;
+  valueMax?: string;
+  isBoolean?: boolean;
+}
+
+export interface SmartRuleGroupPayload {
+  match: "all" | "any" | string;
+  rules: SmartRulePayload[];
+}
+
+export interface SmartQueryPayload {
+  match: "all" | "any" | string;
+  groups: SmartRuleGroupPayload[];
+  libraryIDs: string[];
+  mediaScope: string;
+  sortField?: string;
+  sortOrder?: string;
+  limit?: number;
+}
+
+export interface CollectionDisplayFilterPayload {
+  watched: string;
+  media: string;
+}
+
+/** The editor's unsaved draft, sent to `collections.draft` / `update`. */
+export interface CollectionDraftPayload {
+  name: string;
+  description: string;
+  isShared: boolean;
+  includeInServerCollections: boolean;
+  smartQuery: SmartQueryPayload;
+  displayFilter: CollectionDisplayFilterPayload;
+  sortField: string;
+  sortOrder: string;
+  syncSchedule: string;
+  maxItems: number;
+  sourceURL: string;
+  collectionType: string;
+}
+
+/** `collections.detail`: the collection editor/detail page's payload. */
+export interface CollectionDetailState {
+  schema: "collection.detail.v1";
+  loading: LoadingState;
+  failure?: LoadFailurePayload;
+  source: string;
+  collectionID: string;
+  collection?: CollectionPayload;
+  serverCollection?: ServerCollectionPayload;
+  /** Whether the acting profile may change this collection. */
+  canEdit: boolean;
+  capabilities?: CollectionCapabilitiesPayload;
+  items: CollectionItemPayload[];
+  itemsLoading: boolean;
+  itemsError?: string;
+  total: number;
+  totalExact: boolean;
+  hasMoreItems: boolean;
+  isLoadingMoreItems: boolean;
+  busyItemIDs: string[];
+  itemsOrder: string[];
+  isSaving: boolean;
+  errorMessage?: string;
+  notice?: string;
+  hasConflict: boolean;
+  preview?: CollectionPreviewPayload;
+  previewLoading: boolean;
+  previewError?: string;
+  searchQuery: string;
+  searchResults: CollectionSearchResultPayload[];
+  searchLoading: boolean;
+}
+
+export interface CollectionTemplatePayload {
+  id: string;
+  title: string;
+  description: string;
+  source: string;
+  mediaKind: string;
+  category: string;
+  posterPath?: string;
+  defaultLimit?: number;
+  defaultSyncSchedule?: string;
+  mdblistURL?: string;
+  tmdbListURL?: string;
+  tmdbPreset?: string;
+  tmdbMediaType?: string;
+  tmdbTimeWindow?: string;
+}
+
+export interface MDBListAccountListPayload {
+  name: string;
+  url: string;
+  mediaTypes: string[];
+  itemCount: number;
+  isPrivate: boolean;
+  isDynamic: boolean;
+  isOwned: boolean;
+}
+
+export interface MDBListListPayload {
+  id: string;
+  name: string;
+  userName: string;
+  description: string;
+  mediaType: string;
+  itemCount: number;
+  likes: number;
+  url: string;
+}
+
+/** `collections.discovery`: the Synced list step's picks. */
+export interface CollectionDiscoveryState {
+  schema: "collections.discovery.v1";
+  loading: boolean;
+  errorMessage?: string;
+  templates: CollectionTemplatePayload[];
+  accountLists: MDBListAccountListPayload[];
+  accountListsConfigured: boolean;
+  topLists: MDBListListPayload[];
+  topListsConfigured: boolean;
+  searchResults: MDBListListPayload[];
+  searchConfigured: boolean;
+  isSearching: boolean;
+}
+
+/** `collections.titleCollections`: the title page's "Also in" row. */
+export interface TitleCollectionsState {
+  schema: "collections.title.v1";
+  itemID: string;
+  loading: LoadingState;
+  errorMessage?: string;
+  collections: ServerCollectionPayload[];
+  previewItems: CatalogCardPayload[];
+}
+
+/** `collections.schema`: the smart-rule vocabulary the editor form draws. */
+export interface CollectionSchemaPayload {
+  schema: "collections.schema.v1";
+  fields: CollectionRuleFieldPayload[];
+  operatorLabels: Record<string, string>;
+  sorts: CollectionSortOptionPayload[];
+  displayFilterPresets: { watched: string[]; media: string[] };
+  importSources: string[];
+  syncSchedules: string[];
+}
+
+export interface CollectionRuleFieldPayload {
+  id: string;
+  label: string;
+  ops: string[];
+  /** `text`, `number`, `year`, `date`, `boolean`, `choice` or `mediaType`. */
+  valueKind: string;
+  isPersonalized: boolean;
+  isExtended: boolean;
+}
+
+export interface CollectionSortOptionPayload {
+  field: string;
+  label: string;
+  defaultOrder: string;
+}
+
+export interface CalendarEvent {
+  content_id: string;
+  series_id?: string;
+  type: string;
+  title: string;
+  episode_title?: string;
+  season_number?: number;
+  episode_number?: number;
+  poster_url?: string;
+  watched: boolean;
+  badges: string[];
+  air_at?: string;
+  air_time?: string;
+  air_timezone?: string;
+}
+
+export interface CalendarMonth {
+  events: { date: string; items: CalendarEvent[] }[];
+}

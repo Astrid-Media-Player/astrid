@@ -1,0 +1,33 @@
+{
+  "name": "astrid-frontend",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Astrid's React + TypeScript presentation layer, hosted in WKWebView inside the native macOS app.",
+  "scripts": {
+    "dev": "vite",
+    "dev:webview": "vite --host 127.0.0.1 --port 5173 --strictPort",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "biome lint --diagnostic-level=error",
+    "format:check": "biome format --no-errors-on-unmatched",
+    "format": "biome format --write"
+  },
+  "dependencies": {
+    "@phosphor-icons/react": "^2.1.7",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.3",
+    "jsdom": "^25.0.1",
+    "typescript": "^5.6.3",
+    "vite": "^5.4.10",
+    "vitest": "^2.1.4"
+  }
+}

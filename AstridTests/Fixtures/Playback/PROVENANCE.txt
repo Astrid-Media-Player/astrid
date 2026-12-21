@@ -1,0 +1,24 @@
+Silo Server playback protocol v3 golden fixtures, vendored unmodified from
+
+https://github.com/Silo-Server/silo-server/tree/3f5ff7ea5a837324740c497a584a43917c589e34/internal/playback/testdata/protocol_v3
+
+The server documents these as part of the normative contract, alongside
+docs/architecture/playback-protocol-v3.md:
+
+    "This document, the JSON Schemas under docs/design/schemas/playback-v3/,
+     and the golden fixtures under internal/playback/testdata/protocol_v3/ are
+     the contract."
+
+PlaybackSchemas/ holds the matching JSON Schemas from
+docs/design/schemas/playback-v3/v3 at the same revision. They are reference
+material for the contract tests, not used at runtime.
+
+Copied as-is. Do not edit to make a test pass: if Astrid disagrees with a
+fixture, Astrid is wrong (playback-protocol-v3.md, status note).
+
+To refresh, re-run the copy against a newer upstream commit and update this
+note and PLAYBACK.md's inspected-revision table together.
+
+The separate subtitle-selection-conformance.json fixture is copied unmodified
+from the cross-client selection contract:
+https://github.com/Silo-Server/silo-server/blob/ae19f77aaf3f2e0372795d6a484b1c61165f220b/contracts/playback/subtitle-selection-conformance.json

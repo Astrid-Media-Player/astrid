@@ -1,0 +1,198 @@
+# Contributing to Astrid
+
+Read the [architecture guide](docs/ARCHITECTURE.md) before making changes.
+Coding agents should also read [AGENTS.md](AGENTS.md).
+Keep changes focused and accessible by keyboard. Explain the reason for the
+change, checks run and any limitations in the pull request. Update guides
+when behaviour or setup changes.
+
+Prefer Apple frameworks. Justify new dependencies against maintenance,
+licensing, security, performance, size and macOS 15.8 compatibility.
+Keep secrets, signing material and personal media out of Git. Telemetry
+and analytics require explicit approval. Respect Silo’s branding and licences.
+
+## Local development
+
+Run commands from the repository root. For the full suite use macOS,
+Xcode 26 or later, Node.js 22 with npm, Git, actionlint and ShellCheck.
+On a Mac with Homebrew, install the two shell and workflow checkers with
+`brew install actionlint shellcheck`. CI uses actionlint 1.7.12.
+
+```sh
+(cd Frontend && npm ci)
+Scripts/doctor.sh
+Scripts/check.sh
+```
+
+The doctor checks tool discovery, Xcode, frontend dependencies and write
+permissions, and can fetch both pinned Swift tools. It diagnoses the full
+Mac environment, so Linux users should expect a nonzero result. See the
+[development checks](docs/TESTING.md#development-checks) for portable commands.
+The full suite runs native tests in the foreground and preserves the first
+failure status while reporting other independent results.
+
+Run `Scripts/swiftlint.sh --version` to verify SwiftLint 0.65.1 and
+`Scripts/swiftlint.sh lint --strict` to check the baseline. On macOS the
+wrapper can download and verify `portable_swiftlint.zip` using the same
+[bootstrap prerequisites](#swift-formatting) as SwiftFormat. For offline
+use, put that archive in
+`${XDG_CACHE_HOME:-$HOME/.cache}/astrid/swiftlint/0.65.1/` or provide the
+exact version on PATH. Update the release version and digest together in
+`Scripts/swiftlint.sh` when upgrading. The SwiftLint baseline records
+existing violations so new ones fail CI.
+Remove resolved entries and avoid adding new exceptions.
+Keep the checkout on a direct path, as SwiftLint can miss baseline matches
+through symlinks.
+
+- `Scripts/run.sh` builds and launches the signed Debug app with bundled assets.
+  Use an Apple Development signature for sign-in to avoid repeated Keychain prompts.
+- `Scripts/build-app.sh` builds Debug into `build/Local` under the shared build lock.
+- For [live editing](README.md#development), let `Scripts/start-dev.sh` own Vite,
+  Xcode builds and the app. Never start another copy alongside it. Use
+  `--no-launch` to skip launching or `ASTRID_WATCH_DEBOUNCE_MS` to adjust
+  the delay before rebuilding (default 600 ms).
+- Run `Scripts/check-dev-scripts.sh` after changing the development scripts.
+
+If port 5173 is busy, run `ASTRID_WEB_DEV_SERVER_PORT=5174 Scripts/start-dev.sh`.
+Check `build/dev/` for build, Vite, watcher and app logs. A failed rebuild
+leaves the previous app running. Fix the error and save again.
+
+## Swift formatting
+
+Use the same commands locally and in CI. No global installation is required.
+
+```sh
+Scripts/swiftformat.sh --version    # verify or fetch SwiftFormat 0.64.8
+Scripts/swiftformat.sh --lint       # check without edits
+Scripts/swiftformat.sh format       # apply fixes, then review the diff
+```
+
+Both operations default to `Astrid` and `AstridTests`, keeping dependencies
+and build products out of scope. Append repository-relative paths under
+either tree to narrow the operation. The root `.swiftformat` excludes
+`*.generated.swift` and targets Swift 6.2 syntax in the project's Swift 5
+language mode. Checks ignore the formatter's file cache.
+
+The Bash script accepts an exact version on PATH. Otherwise it fetches a
+[release archive](https://github.com/nicklockwood/SwiftFormat/releases/tag/0.64.8)
+with curl and verifies SHA-256 with sha256sum or shasum before extracting
+with unzip. This works without Homebrew, SwiftPM, Xcode or administrator
+access. Automatic downloads cover macOS (universal) and Linux x86_64 and
+arm64. Linux support is for formatting only.
+
+For offline use, put the matching executable on PATH or copy the archive
+named in the download message to
+`${XDG_CACHE_HOME:-$HOME/.cache}/astrid/swiftformat/0.64.8/`.
+The script verifies cached archives on every run. Set `XDG_CACHE_HOME`
+to an absolute writable directory that permits execution if the default
+cache is restricted. For a checksum failure, remove the affected archive
+and retry from a trusted connection. Run `Scripts/check-swiftformat.sh`
+to test lint failures, fixes and exclusions on disposable files.
+
+### Troubleshooting SwiftFormat
+
+- **Shell cannot find SwiftFormat.** Run `Scripts/swiftformat.sh --version`
+  in the failing shell. A missing Homebrew directory on PATH is fine.
+  If the wrapper itself cannot start, check the working directory and
+  executable permissions with `pwd` and `ls -l Scripts/swiftformat.sh`.
+- **Cache is read-only or blocks execution.** Choose a writable location
+  that allows executables. For example, if the checkout permits execution,
+  run `XDG_CACHE_HOME="$PWD/build/tool-cache" Scripts/swiftformat.sh --lint`.
+  Use the same cache location for subsequent commands.
+- **Lint reports a file.** For example, to fix only the app entry point,
+  run `Scripts/swiftformat.sh format Astrid/AstridApp.swift`. Inspect
+  `git diff -- Astrid/AstridApp.swift` and rerun the full lint check.
+
+### Updating the formatter
+
+Update the version and all three release archive digests together in
+`Scripts/swiftformat.sh`. Check the upstream release digests and update the
+version examples in this guide and `AGENTS.md`. CI keys its archive cache
+by operating system, architecture and wrapper contents. Test with an empty
+cache and no matching formatter on PATH, then repeat with the warm cache.
+Run both [formatter checks](docs/TESTING.md#development-checks) and review
+any newly reported violations before changing formatting rules.
+
+## Frontend
+
+Follow the [UI guidelines](docs/UI-GUIDELINES.md). For changes to interface
+strings, complete the interface text checks below before building. Run the
+[frontend checks](Frontend/README.md#commands) and commit the rebuilt
+`Frontend/dist/` alongside the source. Xcode packages it into `Resources/WebAssets`.
+
+## Interface translations
+
+Astrid ships English only. Write the English message at its point of use,
+including tooltips and accessibility labels. Use `L10n.string("Cancel")` in
+Swift and `t("Cancel")` in React. Keep values out of the source text so that
+a translation can reorder them. For example, use `t("Track {number}", { number })`
+or `L10n.string("Track {number}", arguments: ["number": String(number)])`.
+Use the locale-aware formatters for dates, times and counts. Keep server
+identifiers separate from the wording shown to users.
+
+Run `node Scripts/lib/audit-raw-strings.mjs` from the repository root before
+building. Review the affected screens for raw copy the audit might miss.
+There are no catalogs to generate or external translation repositories to
+check out. Rebuild and include `Frontend/dist/` with frontend changes.
+
+To add a language, bundle a native localisation using the English messages
+as lookup keys and call `registerLocale` with the same tag and a flat map of
+English messages to translations before React mounts. Add the tag to
+`AppLanguage.shippedLanguages`. Preserve named
+placeholders. Test missing messages, language switching and the Settings
+picker on both sides before shipping. See [Silo integration](docs/API-INTEGRATION.md) §11p
+for profile language resolution.
+
+## Tests and CI
+
+Run `Scripts/test.sh` in the foreground. See [Testing](docs/TESTING.md)
+for filters, failure handling and the fallback command. The
+[CI workflow](.github/workflows/ci.yml) defines signing flags, SwiftLint,
+native tests and frontend checks, including the committed bundle comparison.
+CI runs on pull requests and on pushes to `main`.
+
+## Pull requests
+
+Don't commit to `main`. Branch from current `main` with a Conventional Commit
+type as the prefix, such as `feat/subtitle-timing`, and keep each branch to one
+concern. Run `Scripts/check.sh` before pushing. If the branch falls behind,
+rebase on `origin/main` and push with `--force-with-lease`. When
+`Frontend/dist/` conflicts, resolve the source and rebuild rather than merging
+generated files.
+
+Give the pull request a Conventional Commit title and fill in the
+[template](.github/pull_request_template.md). Say what is broken and what the
+change does in plain language, without restating the diff. Summarise the checks
+you ran and name any that were skipped or failed. Add `Closes #NNN` for each
+issue it resolves. Pull requests are squash merged, so the title becomes the
+commit message. Delete the branch afterwards.
+
+## AI disclosure
+
+Disclose AI use in every pull request with the template's fields, or write
+"No AI used":
+
+- **Harness:** where the agent ran.
+- **Tool(s):** agents, subagents and command-line tools.
+- **Model(s):** models and reasoning level.
+- **Involvement:** what the AI did and what you directed.
+- **Adversarial review:** reviews that ran, what they found and what changed, or "None".
+
+## Manual build and release
+
+Use raw `xcodebuild` for Debug only if the build script is unavailable.
+Stop the development launcher first.
+
+```sh
+xcodebuild -project Astrid.xcodeproj -scheme Astrid -configuration Debug \
+  -destination 'platform=macOS' -derivedDataPath build/DerivedData build
+```
+
+For direct distribution, rebuild the frontend and use `-configuration Release`
+with `-derivedDataPath build/DerivedData-Release`. Release loads bundled assets only.
+Developer ID signing, notarisation and DMG packaging are planned.
+
+Use [semantic versioning](https://semver.org/) and an annotated tag such as
+`v0.1.0`. Match the Xcode marketing version to the release and increment the
+build number for every distributed build. Before 1.0, minor releases may
+include breaking changes.

@@ -1,0 +1,129 @@
+import { describe, expect, it, vi } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import { PosterCard } from "../src/components/media/PosterCard";
+import type { CatalogCardPayload } from "../src/bridge/types";
+import type { ContextMenuProps } from "../src/components/menus/ContextMenu";
+
+const captureMenu = vi.fn((props: ContextMenuProps) => props.children);
+vi.mock("../src/components/menus/ContextMenu", () => ({
+  ContextMenu: (props: ContextMenuProps) => captureMenu(props),
+}));
+
+function card(overrides: Partial<CatalogCardPayload> = {}): CatalogCardPayload {
+  return {
+    id: "episode:fam-s04e02",
+    kind: "episode",
+    title: "Have a Nice Sol",
+    seriesTitle: "For All Mankind",
+    seriesID: "series:fam",
+    episodeNumber: 2,
+    seasonNumber: 4,
+    overview: "",
+    genres: [],
+    headline: "For All Mankind",
+    subtitle: "S4 E2 · Have a Nice Sol",
+    isDirectlyPlayable: true,
+    isSeries: false,
+    isPlayable: true,
+    isWatched: false,
+    isInWatchlist: false,
+    ...overrides,
+  };
+}
+
+const noop = () => {};
+
+// An episode card names two things: the show on the headline/poster and the
+// episode on the line underneath. The headline opens the show; the episode
+// line opens that episode's own page.
+describe("PosterCard", () => {
+  it("makes the episode line a button of its own", () => {
+    const html = renderToStaticMarkup(<PosterCard card={card()} onOpen={noop} />);
+    expect(html).toContain("astrid-poster-card__subtitle--link");
+    expect(html).toContain(">S4 E2 · Have a Nice Sol</button>");
+  });
+
+  it("keeps a non-episode subtitle as plain text", () => {
+    const movie = card({
+      id: "movie:heat",
+      kind: "movie",
+      title: "Heat",
+      seriesTitle: undefined,
+      seriesID: undefined,
+      headline: "Heat",
+      subtitle: "1995",
+    });
+    const html = renderToStaticMarkup(<PosterCard card={movie} onOpen={noop} />);
+    expect(html).not.toContain("astrid-poster-card__subtitle--link");
+    expect(html).toContain('<span class="astrid-poster-card__subtitle">1995</span>');
+  });
+
+  it.each([true, false])("marks watched cards in both layouts (landscape=%s)", (landscape) => {
+    const html = renderToStaticMarkup(
+      <PosterCard card={card({ isWatched: true })} landscape={landscape} onOpen={noop} />,
+    );
+    expect(html).toContain("astrid-watched-badge");
+    expect(html).toContain('aria-label="Watched"');
+    expect(html).toContain('fill="var(--success)"');
+  });
+
+  it("hides the progress bar on a watched card, even with a stale fraction", () => {
+    const html = renderToStaticMarkup(
+      <PosterCard card={card({ progress: 0.4, isWatched: true })} onOpen={noop} />,
+    );
+    expect(html).not.toContain("astrid-poster-card__progress");
+  });
+
+  it("shows the progress bar on an in-progress card", () => {
+    const html = renderToStaticMarkup(
+      <PosterCard card={card({ progress: 0.4, isWatched: false })} onOpen={noop} />,
+    );
+    expect(html).toContain("astrid-poster-card__progress");
+    expect(html).toContain("width:40%");
+  });
+
+  it("leaves a movie headline a button opening the movie", () => {
+    const movie = card({ id: "movie:heat", kind: "movie", title: "Heat", seriesTitle: undefined, seriesID: undefined, headline: "Heat", subtitle: "1995" });
+    const html = renderToStaticMarkup(<PosterCard card={movie} onOpen={noop} />);
+    expect(html).toContain("astrid-poster-card__title");
+  });
+});
+
+function capturedMenu() {
+  const menu = captureMenu.mock.lastCall?.[0];
+  if (!menu) throw new Error("Expected a poster context menu");
+  return menu;
+}
+
+describe("poster playback menu", () => {
+  it.each(["movie", "series"])("plays the selected %s through the poster callback", (kind) => {
+    const item = card({ kind, id: kind + ":1", isSeries: kind === "series", isDirectlyPlayable: kind === "movie" });
+    const play = vi.fn();
+    captureMenu.mockClear();
+    renderToStaticMarkup(<PosterCard card={item} onOpen={noop} onPlay={play} />);
+    const menu = capturedMenu();
+    expect(menu.items[0]).toMatchObject({ id: "play", label: "Play" });
+    menu.onSelect("play");
+    expect(play).toHaveBeenCalledWith(item);
+  });
+
+  it("offers restart without progress only for Continue Watching episodes", () => {
+    const restart = vi.fn();
+    for (const continuing of [false, true]) {
+      captureMenu.mockClear();
+      renderToStaticMarkup(
+        <PosterCard
+          card={card()}
+          onOpen={noop}
+          onPlay={noop}
+          onPlayFromBeginning={restart}
+          onRemoveFromContinueWatching={continuing ? noop : undefined}
+        />,
+      );
+      const menu = capturedMenu();
+      expect(menu.items.some((item) => item.id === "beginning")).toBe(continuing);
+      if (continuing) menu.onSelect("beginning");
+    }
+    expect(restart).toHaveBeenCalledOnce();
+  });
+});

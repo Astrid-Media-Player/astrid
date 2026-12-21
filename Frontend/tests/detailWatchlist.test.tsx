@@ -1,0 +1,499 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { createRoot } from "react-dom/client";
+import { act } from "react";
+import { BridgeProvider } from "../src/app/BridgeContext";
+import { BridgeClient } from "../src/bridge/client";
+import { createShim } from "../src/bridge/shim";
+import { Commands } from "../src/bridge/types";
+import type { BridgeRequest, TitleDetailPayload, TitleDetailState } from "../src/bridge/types";
+import { TitleDetailScreen } from "../src/features/detail/TitleDetailScreen";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+function detail(overrides: Partial<TitleDetailPayload> = {}): TitleDetailPayload {
+  return {
+    id: "movie:heat-1995",
+    kind: "movie",
+    title: "Heat",
+    overview: "A crew of thieves.",
+    tagline: "",
+    genres: ["Crime"],
+    backdropURL: undefined,
+    posterURL: undefined,
+    runtimeMinutes: 170,
+    year: 1995,
+    contentRating: "R",
+    seasonCount: undefined,
+    episodeCount: undefined,
+    airDate: "",
+    showStatus: "",
+    seasonNumber: undefined,
+    episodeNumber: undefined,
+    seriesID: undefined,
+    seriesTitle: "",
+    cast: [],
+    viewerState: { played: false, isFavorite: false, inWatchlist: false },
+    rollup: undefined,
+    isSeries: false,
+    isEpisode: false,
+    hasParentSeries: false,
+    isFullyWatched: false,
+    isSeriesWatched: false,
+    playLabel: "Play",
+    playUnavailableReason: undefined,
+    ...overrides,
+  };
+}
+
+function state(overrides: Partial<TitleDetailState> = {}): TitleDetailState {
+  return {
+    schema: "title.state.v1",
+    loading: "loaded",
+    itemID: "movie:heat-1995",
+    detail: detail(),
+    seasons: [],
+    episodesBySeason: {},
+    isLoadingSeasons: false,
+    isLoadingEpisodes: false,
+    isLoadingCast: false,
+    similar: [],
+    isApplyingAction: false,
+    ...overrides,
+  };
+}
+
+function mount() {
+  const posts: BridgeRequest[] = [];
+  const { receive, bridge } = createShim((request) => posts.push(request));
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  return { posts, receive, bridge, container, root };
+}
+
+async function mountWith(
+  payload: TitleDetailState,
+  onWatchlistChanged?: (itemID: string, inWatchlist: boolean) => void,
+) {
+  const harness = mount();
+  await act(async () => {
+    harness.root.render(
+      <BridgeProvider bridge={new BridgeClient(harness.bridge)}>
+        <TitleDetailScreen
+          itemID={payload.itemID}
+          openPerson={() => {}}
+          openTitle={() => {}}
+          onWatchlistChanged={onWatchlistChanged}
+        />
+      </BridgeProvider>,
+    );
+  });
+  await act(async () => {
+    harness.receive({ id: harness.posts[0]!.id, ok: true, result: payload });
+  });
+  return harness;
+}
+
+async function openWatchlistItem(container: HTMLElement) {
+  const actions = container.querySelector(".astrid-detail__actions");
+  expect(actions?.textContent).not.toContain("Watchlist");
+  const trigger = actions?.querySelector<HTMLButtonElement>('button[aria-label*="Watchlist"]');
+  if (!trigger) throw new Error("watchlist button not rendered");
+  return trigger;
+}
+
+async function toggleWatchlist(container: HTMLElement) {
+  const button = await openWatchlistItem(container);
+  await act(async () => button.click());
+}
+
+afterEach(() => {
+  document.body.innerHTML = "";
+});
+
+describe("Title detail runtime", () => {
+  it.each([
+    [59, "59 min"],
+    [60, "1h"],
+    [61, "1h 1m"],
+    [120, "2h"],
+  ] as const)("formats %i minutes as %s", async (runtimeMinutes, expected) => {
+    const { container, root } = await mountWith(state({ detail: detail({ runtimeMinutes }) }));
+    const labels = Array.from(
+      container.querySelectorAll(".astrid-detail__facts span"),
+      (span) => span.textContent,
+    );
+    expect(labels).toContain(expected);
+    await act(async () => root.unmount());
+  });
+});
+
+describe("Title detail series playback", () => {
+  it("keeps Play visible and disabled when no episode is available", async () => {
+    const reason = "This title has no episodes to play";
+    const { container, root } = await mountWith(
+      state({
+        itemID: "series:empty",
+        detail: detail({
+          id: "series:empty",
+          kind: "series",
+          isSeries: true,
+          episodeCount: 0,
+          playLabel: undefined,
+          playUnavailableReason: reason,
+        }),
+      }),
+    );
+    const button = container.querySelector<HTMLButtonElement>(
+      '.astrid-detail__actions button[data-variant="primary"]',
+    );
+    expect(button?.textContent).toBe("Play");
+    expect(button?.disabled).toBe(true);
+    expect(container.textContent).toContain(reason);
+    await act(async () => root.unmount());
+  });
+});
+
+describe("Title detail watchlist action", () => {
+  it("does not replay an old action toast when loading a title", async () => {
+    const { root } = await mountWith(
+      state({
+        toast: { kind: "watchlistAdded", message: "Added to watchlist" },
+      }),
+    );
+    expect(document.querySelector(".astrid-toast")).toBeNull();
+    await act(async () => root.unmount());
+  });
+
+  it("shows Add to Watchlist when the title is not on the watchlist", async () => {
+    const { container, root } = await mountWith(state());
+    expect((await openWatchlistItem(container)).getAttribute("aria-label")).toBe(
+      "Add to Watchlist",
+    );
+    act(() => root.unmount());
+  });
+
+  it("shows Remove from Watchlist when the title is already on the watchlist", async () => {
+    const { container, root } = await mountWith(
+      state({
+        detail: detail({ viewerState: { played: false, isFavorite: false, inWatchlist: true } }),
+      }),
+    );
+    expect((await openWatchlistItem(container)).getAttribute("aria-label")).toBe(
+      "Remove from Watchlist",
+    );
+    act(() => root.unmount());
+  });
+
+  it("adds a movie to the watchlist, updates the label and reports it", async () => {
+    const changes: Array<[string, boolean]> = [];
+    const { container, root, posts, receive } = await mountWith(state(), (id, value) =>
+      changes.push([id, value]),
+    );
+    await toggleWatchlist(container);
+    const action = posts.find((post) => post.command === Commands.titleActions);
+    expect(action?.payload).toEqual({ itemID: "movie:heat-1995", type: "watchlist", value: true });
+    await act(async () => {
+      receive({
+        id: action!.id,
+        ok: true,
+        result: state({
+          detail: detail({ viewerState: { played: false, isFavorite: false, inWatchlist: true } }),
+          toast: { kind: "watchlistAdded", message: "Added to watchlist" },
+        }),
+      });
+    });
+    expect((await openWatchlistItem(container)).getAttribute("aria-label")).toBe(
+      "Remove from Watchlist",
+    );
+    expect(document.querySelector(".astrid-toast__message")?.textContent).toBe(
+      "Added to watchlist",
+    );
+    expect(changes).toEqual([["movie:heat-1995", true]]);
+    act(() => root.unmount());
+  });
+
+  it("removes a movie already on the watchlist", async () => {
+    const { container, root, posts, receive } = await mountWith(
+      state({
+        detail: detail({ viewerState: { played: false, isFavorite: false, inWatchlist: true } }),
+      }),
+    );
+    await toggleWatchlist(container);
+    const action = posts.find((post) => post.command === Commands.titleActions);
+    expect(action?.payload).toEqual({ itemID: "movie:heat-1995", type: "watchlist", value: false });
+    await act(async () => {
+      receive({
+        id: action!.id,
+        ok: true,
+        result: state({
+          detail: detail({ viewerState: { played: false, isFavorite: false, inWatchlist: false } }),
+          toast: { kind: "watchlistRemoved", message: "Removed from watchlist" },
+        }),
+      });
+    });
+    expect((await openWatchlistItem(container)).getAttribute("aria-label")).toBe(
+      "Add to Watchlist",
+    );
+    expect(document.querySelector(".astrid-toast__message")?.textContent).toBe(
+      "Removed from watchlist",
+    );
+    act(() => root.unmount());
+  });
+
+  it("targets the series itself on a TV show detail page", async () => {
+    const { container, root, posts } = await mountWith(
+      state({
+        itemID: "series:severance",
+        detail: detail({
+          id: "series:severance",
+          kind: "series",
+          title: "Severance",
+          isSeries: true,
+        }),
+      }),
+    );
+    await toggleWatchlist(container);
+    const action = posts.find((post) => post.command === Commands.titleActions);
+    expect(action?.payload).toEqual({ itemID: "series:severance", type: "watchlist", value: true });
+    act(() => root.unmount());
+  });
+
+  it("targets the episode itself (not its show) on an episode detail page", async () => {
+    const { container, root, posts } = await mountWith(
+      state({
+        itemID: "episode:severance-s01e01",
+        detail: detail({
+          id: "episode:severance-s01e01",
+          kind: "episode",
+          title: "Good News About Hell",
+          isEpisode: true,
+          hasParentSeries: true,
+          seriesID: "series:severance",
+          seriesTitle: "Severance",
+          seasonNumber: 1,
+          episodeNumber: 1,
+        }),
+      }),
+    );
+    await toggleWatchlist(container);
+    const action = posts.find((post) => post.command === Commands.titleActions);
+    expect(action?.payload).toEqual({
+      itemID: "episode:severance-s01e01",
+      type: "watchlist",
+      value: true,
+    });
+    expect(action?.payload).not.toHaveProperty("seriesID");
+    act(() => root.unmount());
+  });
+
+  it("leaves the label as it was when the server refuses the write", async () => {
+    const { container, root, posts, receive } = await mountWith(state());
+    await toggleWatchlist(container);
+    const action = posts.find((post) => post.command === Commands.titleActions);
+    await act(async () => {
+      receive({
+        id: action!.id,
+        ok: true,
+        result: state({
+          detail: detail(),
+          toast: { kind: "failed", message: "Permission denied" },
+        }),
+      });
+    });
+    expect((await openWatchlistItem(container)).getAttribute("aria-label")).toBe(
+      "Add to Watchlist",
+    );
+    expect(document.querySelector(".astrid-toast__message")?.textContent).toBe("Permission denied");
+    act(() => root.unmount());
+  });
+});
+
+describe("Watchlist sync from detail pages to poster cards", () => {
+  /**
+   * A detail page inside a shared card-flags provider: when the server
+   * confirms an add for a movie, the card's right-click menu — which reads
+   * the flag override — offers "Remove from Watchlist" right away.
+   */
+  it("updates a poster card's context menu after the detail page adds the movie", async () => {
+    const { useState } = await import("react");
+    const { CardFlagsContext } = await import("../src/components/media/CardFlags");
+    type CardFlagOverrides = import("../src/components/media/CardFlags").CardFlagOverrides;
+    const { PosterCard } = await import("../src/components/media/PosterCard");
+    const movieCard = {
+      id: "movie:heat-1995",
+      kind: "movie",
+      title: "Heat",
+      overview: "",
+      genres: [],
+      headline: "Heat",
+      subtitle: "1995",
+      isDirectlyPlayable: true,
+      isSeries: false,
+      isPlayable: true,
+      isWatched: false,
+      isInWatchlist: false,
+      userState: { played: false, isFavorite: false, inWatchlist: false },
+    };
+    const posts: BridgeRequest[] = [];
+    const { receive, bridge } = createShim((request) => posts.push(request));
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    function Harness() {
+      const [flags, setFlags] = useState<CardFlagOverrides>({});
+      return (
+        <CardFlagsContext.Provider value={flags}>
+          <TitleDetailScreen
+            itemID="movie:heat-1995"
+            openPerson={() => {}}
+            openTitle={() => {}}
+            onWatchlistChanged={(itemID, inWatchlist) =>
+              setFlags((current) => ({ ...current, [itemID]: { ...current[itemID], inWatchlist } }))
+            }
+          />
+          <PosterCard card={movieCard} onOpen={() => {}} onToggleWatchlist={() => {}} />
+        </CardFlagsContext.Provider>
+      );
+    }
+
+    await act(async () => {
+      root.render(
+        <BridgeProvider bridge={new BridgeClient(bridge)}>
+          <Harness />
+        </BridgeProvider>,
+      );
+    });
+    await act(async () => {
+      receive({ id: posts[0]!.id, ok: true, result: state() });
+    });
+
+    // Before the add, the card's menu reads "Add to Watchlist".
+    const openMenuLabels = async () => {
+      const card = container.querySelector(".astrid-poster-card__open") as HTMLElement;
+      await act(async () => {
+        card.dispatchEvent(
+          new MouseEvent("contextmenu", {
+            bubbles: true,
+            cancelable: true,
+            clientX: 40,
+            clientY: 40,
+          }),
+        );
+      });
+      const labels = Array.from(
+        document.querySelectorAll(".astrid-context-menu [role='menuitem']"),
+      ).map((node) => node.textContent ?? "");
+      await act(async () => {
+        document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      });
+      return labels;
+    };
+    expect((await openMenuLabels()).some((label) => label.includes("Add to Watchlist"))).toBe(true);
+
+    await toggleWatchlist(container);
+    const action = posts.find((post) => post.command === Commands.titleActions);
+    await act(async () => {
+      receive({
+        id: action!.id,
+        ok: true,
+        result: state({
+          detail: detail({ viewerState: { played: false, isFavorite: false, inWatchlist: true } }),
+          toast: { kind: "watchlistAdded", message: "Added to watchlist" },
+        }),
+      });
+    });
+    expect((await openMenuLabels()).some((label) => label.includes("Remove from Watchlist"))).toBe(
+      true,
+    );
+    act(() => root.unmount());
+  });
+
+  it("reports the episode id (not the show) when a season row toggles watchlist", async () => {
+    const season = {
+      id: "series:severance-S01",
+      seasonNumber: 1,
+      title: "Season 1",
+      episodeCount: 1,
+      airDate: "2022-02-18",
+      overview: "",
+      isSpecials: false,
+      isPlayed: false,
+      label: "Season 1",
+      playLabel: "Play Season 1",
+    };
+    const episode = {
+      id: "episode:severance-s01e01",
+      seasonNumber: 1,
+      episodeNumber: 1,
+      title: "Good News About Hell",
+      overview: "",
+      runtimeMinutes: 45,
+      airDate: "2022-02-18",
+      stillURL: undefined,
+      seriesTitle: "Severance",
+      numbering: "S1 E1",
+      runtimeLabel: "45 min",
+      isPlayed: false,
+      isFavorite: false,
+      inWatchlist: false,
+    };
+    const changes: Array<[string, boolean]> = [];
+    const { container, root, posts, receive } = await mountWith(
+      state({
+        itemID: "series:severance",
+        detail: detail({
+          id: "series:severance",
+          kind: "series",
+          title: "Severance",
+          isSeries: true,
+        }),
+        seasons: [season],
+        episodesBySeason: { "1": [episode] },
+      }),
+      (id, value) => changes.push([id, value]),
+    );
+    // Open the season, then the episode row's ellipsis menu → Add to Watchlist.
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>(".astrid-season-card__open")!.click();
+    });
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>(".astrid-episode__more")!.click();
+    });
+    const item = Array.from(
+      document.querySelectorAll(".astrid-context-menu [role='menuitem']"),
+    ).find((node) => node.textContent?.includes("Add to watchlist")) as HTMLElement | undefined;
+    expect(item).toBeDefined();
+    await act(async () => {
+      item!.click();
+    });
+    const action = posts.find((post) => post.command === Commands.titleActions);
+    expect(action?.payload).toEqual({
+      itemID: "series:severance",
+      type: "episodeWatchlist",
+      episodeID: "episode:severance-s01e01",
+      value: true,
+    });
+    await act(async () => {
+      receive({
+        id: action!.id,
+        ok: true,
+        result: state({
+          itemID: "series:severance",
+          detail: detail({
+            id: "series:severance",
+            kind: "series",
+            title: "Severance",
+            isSeries: true,
+          }),
+          seasons: [season],
+          episodesBySeason: { "1": [{ ...episode, inWatchlist: true }] },
+          toast: { kind: "watchlistAdded", message: "Added to watchlist" },
+        }),
+      });
+    });
+    expect(changes).toEqual([["episode:severance-s01e01", true]]);
+    act(() => root.unmount());
+  });
+});

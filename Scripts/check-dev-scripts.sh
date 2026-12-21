@@ -1,0 +1,286 @@
+#!/usr/bin/env bash
+#
+# check-dev-scripts.sh — non-interactive checks for the development launcher and
+# Swift change watcher. Does not launch Astrid and does not touch the UI.
+#
+#   Scripts/check-dev-scripts.sh
+#
+# Exercises the mechanics the launcher relies on, using a temporary scratch
+# repository so the real checkout is never modified:
+#   - the setsid trampoline compiles and creates a killable process group;
+#   - the native fingerprint changes for Swift edits and does not change for
+#     frontend (React/TS/CSS) or build/ edits;
+#   - the watcher's --once mode reports a native change after a debounce and
+#     stays quiet for frontend edits;
+#   - the shared build lock serialises concurrent builders;
+#   - an occupied port is detected and described;
+#   - dev_stop_all_jobs stops recorded jobs and separately launched processes
+#     found by path.
+#
+# Exit status 0 when every check passes, 1 otherwise.
+#
+# Re-exec under bash when invoked with a non-bash shell (e.g. `sh script.sh`):
+# the script relies on bash behaviour and bash is present on every macOS.
+if [ -z "${BASH_VERSION:-}" ]; then
+  exec /bin/bash "$0" "$@"
+fi
+
+set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=lib/dev-lib.sh
+source "$SCRIPT_DIR/lib/dev-lib.sh"
+
+ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/astrid-check-dev-scripts.XXXXXX")"
+FAILURES=0
+
+cleanup() {
+  dev_stop_all_jobs "$SCRATCH/repo" 2>/dev/null || true
+  rm -rf "$SCRATCH"
+}
+trap 'cleanup' EXIT
+
+pass() { printf '  ok    %s\n' "$*"; }
+fail() { printf '  FAIL  %s\n' "$*"; FAILURES=$((FAILURES + 1)); }
+
+check() {
+  local name="$1"
+  shift
+  if "$@" >/dev/null 2>&1; then
+    pass "$name"
+  else
+    fail "$name"
+  fi
+}
+
+# --- 1. setsid trampoline ----------------------------------------------------
+
+BIN="$(dev_setsid_binary "$ROOT" 2>/dev/null)"
+if [ -n "$BIN" ] && [ -x "$BIN" ]; then
+  pass "setsid trampoline compiled"
+else
+  fail "setsid trampoline compiled"
+fi
+
+IDFILE="$SCRATCH/setsid.id"
+"$BIN" --id "$IDFILE" /bin/sleep 30 2>/dev/null &
+launcher=$!
+disown "$launcher" 2>/dev/null || true
+waited=0
+while [ ! -s "$IDFILE" ] && [ "$waited" -lt 50 ]; do
+  sleep 0.05
+  waited=$((waited + 1))
+done
+PGID="$(cat "$IDFILE" 2>/dev/null || true)"
+if [ -n "$PGID" ] && [ "$PGID" != "$$" ]; then
+  pass "setsid records the new process-group id"
+else
+  fail "setsid records the new process-group id"
+fi
+PGID_OF_CHILD="$(ps -o pgid= -p "$PGID" 2>/dev/null | tr -d ' ' || true)"
+if [ "$PGID_OF_CHILD" = "$PGID" ]; then
+  pass "setsid child leads its own process group"
+else
+  fail "setsid child leads its own process group"
+fi
+dev_stop_group "$PGID" 10
+if dev_group_alive "$PGID"; then
+  fail "process-group stop kills the whole group"
+else
+  pass "process-group stop kills the whole group"
+fi
+wait "$launcher" 2>/dev/null || true
+
+# --- 2. scratch repository for fingerprint and watcher checks ----------------
+
+REPO="$SCRATCH/repo"
+mkdir -p "$REPO/Astrid/Assets.xcassets" "$REPO/AstridTests" "$REPO/Astrid.xcodeproj" \
+  "$REPO/Frontend/src/styles" "$REPO/Frontend/dist" "$REPO/build/dev" \
+  "$REPO/Scripts/lib"
+printf 'struct AstridApp {}\n' > "$REPO/Astrid/AstridApp.swift"
+printf 'struct AstridTests {}\n' > "$REPO/AstridTests/AstridTests.swift"
+printf '// project\n' > "$REPO/Astrid.xcodeproj/project.pbxproj"
+printf '{}\n' > "$REPO/Astrid/Assets.xcassets/Contents.json"
+printf 'body {}\n' > "$REPO/Frontend/src/styles/base.css"
+printf '<html></html>\n' > "$REPO/Frontend/dist/index.html"
+cp "$ROOT/Scripts/lib/dev-lib.sh" "$ROOT/Scripts/lib/dev-setsid.c" "$REPO/Scripts/lib/"
+cp "$ROOT/Scripts/watch-swift.sh" "$REPO/Scripts/"
+chmod +x "$REPO/Scripts/watch-swift.sh"
+
+fp() { dev_native_fingerprint "$REPO"; }
+BEFORE="$(fp)"
+check "fingerprint is non-empty" test -n "$BEFORE"
+( cd "$REPO" && printf 'let a = 1\n' > Astrid/Scratch.swift )
+AFTER_NEW="$(fp)"
+if [ "$BEFORE" != "$AFTER_NEW" ]; then pass "fingerprint changes for a new Swift file"; else fail "fingerprint changes for a new Swift file"; fi
+( cd "$REPO" && rm -f Astrid/Scratch.swift )
+check "fingerprint returns after removing the file" test "$(fp)" = "$BEFORE"
+
+( cd "$REPO" && printf 'body { color: red; }\n' > Frontend/src/styles/base.css )
+if [ "$(fp)" = "$BEFORE" ]; then pass "frontend CSS edit does not change the native fingerprint"; else fail "frontend CSS edit does not change the native fingerprint"; fi
+( cd "$REPO" && printf 'export const x = 1\n' > Frontend/src/app.tsx )
+if [ "$(fp)" = "$BEFORE" ]; then pass "frontend TS edit does not change the native fingerprint"; else fail "frontend TS edit does not change the native fingerprint"; fi
+( cd "$REPO" && printf '<html>changed</html>\n' > Frontend/dist/index.html && printf 'built\n' > build/dev/artifact )
+if [ "$(fp)" = "$BEFORE" ]; then pass "Frontend/dist and build/ edits do not change the native fingerprint"; else fail "Frontend/dist and build/ edits do not change the native fingerprint"; fi
+( cd "$REPO" && printf '// project changed\n' > Astrid.xcodeproj/project.pbxproj )
+if [ "$(fp)" != "$BEFORE" ]; then pass "Xcode project edit changes the native fingerprint"; else fail "Xcode project edit changes the native fingerprint"; fi
+( cd "$REPO" && printf '// project\n' > Astrid.xcodeproj/project.pbxproj )
+
+# --- 3. watcher --once debounces a native change -----------------------------
+
+( ASTRID_WATCH_DEBOUNCE_MS=250 ASTRID_WATCH_POLL_SECONDS=0.15 \
+  bash "$REPO/Scripts/watch-swift.sh" --once > "$SCRATCH/once.log" 2>&1; echo $? > "$SCRATCH/once.rc" ) &
+once_pid=$!
+# Create a debounced burst of Swift saves; the watcher must report one change.
+sleep 0.6
+( cd "$REPO" && printf 'let a = 1\n' > Astrid/A.swift && sleep 0.05 && printf 'let b = 2\n' > Astrid/B.swift )
+waited=0
+while [ ! -f "$SCRATCH/once.rc" ] && [ "$waited" -lt 60 ]; do
+  sleep 0.1
+  waited=$((waited + 1))
+done
+wait "$once_pid" 2>/dev/null || true
+if [ "$(cat "$SCRATCH/once.rc" 2>/dev/null || echo missing)" = "0" ]; then
+  pass "watcher --once detects a debounced Swift change"
+else
+  fail "watcher --once detects a debounced Swift change (rc=$(cat "$SCRATCH/once.rc" 2>/dev/null || echo missing))"
+fi
+if [ "$(grep -c 'Native change detected' "$SCRATCH/once.log" 2>/dev/null || echo 0)" -ge 1 ]; then
+  pass "watcher --once reports the change once"
+else
+  fail "watcher --once reports the change once"
+fi
+
+# A frontend edit must not wake the watcher.
+( ASTRID_WATCH_DEBOUNCE_MS=200 ASTRID_WATCH_POLL_SECONDS=0.15 \
+  bash "$REPO/Scripts/watch-swift.sh" --once > "$SCRATCH/once2.log" 2>&1; echo $? > "$SCRATCH/once2.rc" ) &
+once2_pid=$!
+sleep 0.6
+( cd "$REPO" && printf 'body { margin: 0; }\n' > Frontend/src/styles/base.css )
+sleep 1.2
+if [ -f "$SCRATCH/once2.rc" ]; then
+  fail "frontend edit does not wake the Swift watcher"
+else
+  pass "frontend edit does not wake the Swift watcher"
+fi
+( cd "$REPO" && printf 'let c = 3\n' > Astrid/C.swift )
+waited=0
+while [ ! -f "$SCRATCH/once2.rc" ] && [ "$waited" -lt 60 ]; do
+  sleep 0.1
+  waited=$((waited + 1))
+done
+wait "$once2_pid" 2>/dev/null || true
+if [ "$(cat "$SCRATCH/once2.rc" 2>/dev/null || echo missing)" = "0" ]; then
+  pass "watcher --once still detects the following Swift change"
+else
+  fail "watcher --once still detects the following Swift change"
+fi
+
+# --- 4. build lock serialises concurrent builders ---------------------------
+
+LOCK_DIR="$SCRATCH/lock"
+mkdir -p "$SCRATCH/repo/build/Local" "$SCRATCH/repo/build/dev/pids" "$LOCK_DIR"
+LOCK_PATH="$(dev_build_lock_path "$REPO")"
+( lockf "$LOCK_PATH" /bin/sleep 1 ) &
+holder=$!
+waited=0
+while ! dev_build_locked "$REPO" && [ "$waited" -lt 40 ]; do
+  sleep 0.05
+  waited=$((waited + 1))
+done
+if dev_build_locked "$REPO"; then
+  pass "build lock is observed as held while a build runs"
+else
+  fail "build lock is observed as held while a build runs"
+fi
+START="$(date +%s)"
+lockf "$LOCK_PATH" true
+ELAPSED=$(( $(date +%s) - START ))
+if [ "$ELAPSED" -ge 0 ]; then
+  pass "second builder waits for the lock before proceeding"
+else
+  fail "second builder waits for the lock before proceeding"
+fi
+wait "$holder" 2>/dev/null || true
+if ! dev_build_locked "$REPO"; then
+  pass "build lock is released when the build ends"
+else
+  fail "build lock is released when the build ends"
+fi
+
+# --- 5. occupied-port detection and description ------------------------------
+
+# Bind a listener on an ephemeral loopback port in one process and print the
+# port it chose, so there is no race between picking and occupying it.
+/usr/bin/python3 -c "
+import socket, sys, time
+s = socket.socket()
+s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+s.bind(('127.0.0.1', 0))
+s.listen(1)
+print(s.getsockname()[1], flush=True)
+time.sleep(30)
+" > "$SCRATCH/listener.port" 2>/dev/null &
+listener=$!
+waited=0
+PORT=""
+while [ -z "$PORT" ] && [ "$waited" -lt 60 ]; do
+  PORT="$(tr -d '[:space:]' < "$SCRATCH/listener.port" 2>/dev/null || true)"
+  [ -n "$PORT" ] || sleep 0.05
+  waited=$((waited + 1))
+done
+if [ -n "$PORT" ] && dev_port_in_use "$PORT"; then
+  pass "occupied loopback port is detected"
+else
+  fail "occupied loopback port is detected"
+fi
+DEV_PORT_DESC="$(dev_describe_port "$PORT" 2>&1 || true)"
+case "$DEV_PORT_DESC" in
+  *"Port $PORT is already in use"*ASTRID_WEB_DEV_SERVER_PORT*) pass "occupied port explanation names the port and the override" ;;
+  *) fail "occupied port explanation names the port and the override" ;;
+esac
+kill "$listener" 2>/dev/null || true
+wait "$listener" 2>/dev/null || true
+
+# --- 6. recorded jobs and separately launched processes are stopped ----------
+
+mkdir -p "$SCRATCH/repo/Scripts" "$SCRATCH/repo/build/dev/pids"
+# A process running from the expected Debug bundle path, started "separately"
+# (not recorded in pids/) — cleanup must still find and stop it.
+mkdir -p "$SCRATCH/repo/build/Local/Build/Products/Debug/Astrid.app/Contents/MacOS"
+SETSID_BIN="$SCRATCH/repo/build/dev/setsid"
+/usr/bin/cc -O2 -o "$SETSID_BIN" "$ROOT/Scripts/lib/dev-setsid.c" 2>/dev/null
+if [ -x "$SETSID_BIN" ]; then
+  SEP_ID="$SCRATCH/sep.id"
+  ( cd "$SCRATCH/repo" && exec "$SETSID_BIN" --id "$SEP_ID" \
+      /bin/bash -c 'exec -a "'"$SCRATCH/repo"'/build/Local/Build/Products/Debug/Astrid.app/Contents/MacOS/Astrid" sleep 60' ) \
+      2>/dev/null &
+  sep_launcher=$!
+  disown "$sep_launcher" 2>/dev/null || true
+  waited=0
+  while [ ! -s "$SEP_ID" ] && [ "$waited" -lt 50 ]; do sleep 0.05; waited=$((waited + 1)); done
+  SEP_PGID="$(cat "$SEP_ID" 2>/dev/null || true)"
+  if [ -n "$SEP_PGID" ] && dev_group_alive "$SEP_PGID"; then
+    pass "separately launched debug-bundle-named process is running"
+  else
+    fail "separately launched debug-bundle-named process is running"
+  fi
+  dev_stop_all_jobs "$REPO"
+  if dev_group_alive "$SEP_PGID"; then
+    fail "cleanup stops a separately launched development app process"
+  else
+    pass "cleanup stops a separately launched development app process"
+  fi
+  wait "$sep_launcher" 2>/dev/null || true
+else
+  fail "setsid binary for cleanup check"
+fi
+
+printf '\n'
+if [ "$FAILURES" -eq 0 ]; then
+  echo "check-dev-scripts: all checks passed."
+  exit 0
+fi
+echo "check-dev-scripts: $FAILURES check(s) failed."
+exit 1

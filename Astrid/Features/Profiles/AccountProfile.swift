@@ -1,0 +1,160 @@
+//
+//  AccountProfile.swift
+//  Astrid
+//
+
+import Foundation
+
+/// One household profile on the account, as `listProfiles` describes it.
+///
+/// A profile is who the person is watching as: it carries the profile photo the
+/// picker shows and the PIN, if any, that must be entered before it can be
+/// used. The
+/// account may hold several, so signing in is followed by choosing one.
+nonisolated struct AccountProfile: Identifiable, Equatable, Sendable {
+    let id: String
+    let name: String
+    /// `avatar_url`, a URI reference relative to the server base (for example
+    /// `/profile-avatars/farm-cow.png`), or absent when there is none to fetch.
+    let avatarURL: URL?
+    /// `has_pin`: whether entering the profile needs its PIN.
+    let hasPIN: Bool
+    /// `is_child`: a child profile, shown under parental controls.
+    let isChild: Bool
+    /// `is_primary`: the household parent (not the server admin role).
+    let isPrimary: Bool
+
+    /// Whether the profile still needs its PIN entered for this session.
+    var requiresUnlock: Bool { hasPIN }
+
+    /// A copy with the same identity and the given editable details, used
+    /// when the server confirms a change made on the Settings page.
+    func replacing(name: String, profilePhotoURL: URL?, hasPIN: Bool, isChild: Bool) -> AccountProfile {
+        AccountProfile(
+            id: id, name: name, avatarURL: profilePhotoURL, hasPIN: hasPIN, isChild: isChild, isPrimary: isPrimary
+        )
+    }
+}
+
+/// What `listProfiles` answers: the page of profiles, without the settings the
+/// picker does not show, and how many profiles the account may hold.
+nonisolated struct AccountProfileList: Equatable, Sendable {
+    let profiles: [AccountProfile]
+    /// `max_profiles`: the household profile limit, when the server reported
+    /// one. Absent means the server could not read it; creation stays the
+    /// check.
+    let maxProfiles: Int?
+
+    init(profiles: [AccountProfile], maxProfiles: Int? = nil) {
+        self.profiles = profiles
+        self.maxProfiles = maxProfiles
+    }
+}
+
+extension AccountProfile: Decodable {
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case name
+        case avatarURL = "avatar_url"
+        case hasPIN = "has_pin"
+        case isChild = "is_child"
+        case isPrimary = "is_primary"
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        name = try container.decode(String.self, forKey: .name)
+        avatarURL = AccountProfile.profilePhotoURL(from: try container.decodeIfPresent(String.self, forKey: .avatarURL))
+        // Members the contract always sends; absent only if a build omits them,
+        // where the safe reading is "no PIN", "not a child", "not primary".
+        hasPIN = try container.decodeIfPresent(Bool.self, forKey: .hasPIN) ?? false
+        isChild = try container.decodeIfPresent(Bool.self, forKey: .isChild) ?? false
+        isPrimary = try container.decodeIfPresent(Bool.self, forKey: .isPrimary) ?? false
+    }
+
+    /// `avatar_url` is a URI reference, as the SSO icon was: a path below the
+    /// server base keeps its reverse-proxy prefix when resolved. Anything
+    /// unusable is "no profile photo", never a failed response.
+    private static func profilePhotoURL(from value: String?) -> URL? {
+        guard let value, !value.isEmpty else { return nil }
+        if value.hasPrefix("/") { return URL(string: "silo-avatar:\(value)") }
+        guard let url = URL(string: value), let scheme = url.scheme?.lowercased(),
+              scheme == "https" || scheme == "http" else { return nil }
+        return url
+    }
+
+    /// The profile photo as a URL the app can load for a server at `baseURL`.
+    func resolvedProfilePhotoURL(against baseURL: URL) -> URL? {
+        guard let avatarURL else { return nil }
+        // The marker scheme relative paths carry is internal only.
+        let raw = avatarURL.scheme == "silo-avatar"
+            ? String(avatarURL.absoluteString.dropFirst("silo-avatar:".count))
+            : avatarURL.absoluteString
+        switch ArtworkURLResolver.resolve(raw, against: baseURL) {
+        case .success(let resolved): return resolved.url
+        case .failure: return nil
+        }
+    }
+}
+
+extension AccountProfileList: Decodable {
+    private enum CodingKeys: String, CodingKey {
+        case items
+        case maxProfiles = "max_profiles"
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        profiles = try container.decode([AccountProfile].self, forKey: .items)
+        maxProfiles = try container.decodeIfPresent(Int.self, forKey: .maxProfiles)
+    }
+}
+
+/// `verifyProfilePIN`: whether the PIN matched, and the proof to send with it.
+///
+/// The token is bound to the login session and to the profile's current PIN, so
+/// entering the PIN again after either changes is expected.
+nonisolated struct ProfilePINVerification: Equatable, Sendable {
+    let valid: Bool
+    /// Absent when the PIN did not match.
+    let profileToken: String?
+    /// When the token stops being accepted; nil when there is none or it does
+    /// not expire.
+    let expiresAt: Date?
+
+    var usableToken: String? {
+        guard valid, let profileToken, !profileToken.isEmpty,
+              expiresAt.map({ $0 > Date() }) ?? true else { return nil }
+        return profileToken
+    }
+}
+
+extension ProfilePINVerification: Decodable {
+    private enum CodingKeys: String, CodingKey {
+        case valid
+        case profileToken = "profile_token"
+        case expiresAt = "expires_at"
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        valid = try container.decode(Bool.self, forKey: .valid)
+        profileToken = try container.decodeIfPresent(String.self, forKey: .profileToken)
+        if let value = try container.decodeIfPresent(String.self, forKey: .expiresAt) {
+            guard let expiry = Self.instant(value) else {
+                throw DecodingError.dataCorruptedError(forKey: .expiresAt, in: container, debugDescription: "Invalid PIN proof expiry")
+            }
+            expiresAt = expiry
+        } else {
+            expiresAt = nil
+        }
+    }
+
+    /// The contract's instants are RFC 3339 with millisecond precision.
+    private static func instant(_ value: String) -> Date? {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter.date(from: value) ?? ISO8601DateFormatter().date(from: value)
+    }
+}
