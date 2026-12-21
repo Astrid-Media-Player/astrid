@@ -70,6 +70,12 @@ nonisolated struct PlaybackStarter: Sendable {
             // is not a positive integer cannot be sent as a start's `file_id`.
             throw PlaybackStartError.unaddressableFile(version.rawFileID)
         }
+        let artwork: PlaybackArtwork?
+        if let watchArtwork = watch.nowPlayingArtwork {
+            artwork = watchArtwork
+        } else {
+            artwork = await client.nowPlayingArtworkFallback(itemID: itemID, scope: scope)
+        }
         let server = try await client.capabilities(scope: scope)
         guard server.supportsProtocolV3 else {
             throw PlaybackStartError.protocolUnsupported
@@ -106,6 +112,7 @@ nonisolated struct PlaybackStarter: Sendable {
             start: PlaybackFacts(
                 startRequest: startRequest, transport: transport, server: server,
                 scope: scope, watch: watch, itemID: itemID, queue: queue,
+                artwork: artwork,
                 effective: effective, mixesOriginalToStereo: scopedProbe.mixesOriginalToStereo))
         request.titleTracks = choice
         return request
@@ -132,6 +139,7 @@ nonisolated struct PlaybackStarter: Sendable {
         let watch: WatchState
         let itemID: String
         let queue: [String]?
+        let artwork: PlaybackArtwork?
         let effective: EffectiveSettings
         let mixesOriginalToStereo: Bool
     }
@@ -180,6 +188,7 @@ nonisolated struct PlaybackStarter: Sendable {
             episodeNumber: facts.watch.episodeNumber,
             queue: continuation,
             backdropURL: facts.watch.playerBackdropURL,
+            artwork: facts.artwork,
             audioTracks: facts.watch.preferredVersion?.audioTracks ?? [],
             effectiveAudioTrackIndex: facts.watch.preferredVersion?.effectiveAudioTrackIndex,
             preferredSubtitleLanguage: facts.watch.subtitleLanguage(fallback: facts.effective),
@@ -202,6 +211,14 @@ nonisolated protocol PlaybackStarting: Sendable {
     func capabilities(scope: ProfileScope) async throws -> PlaybackCapabilities
     /// The acting profile and device's effective playback and display settings.
     func effectiveSettings(_ scope: ProfileScope) async throws -> EffectiveSettings
+    /// The catalog detail's artwork when `getWatchState` carried none.
+    func nowPlayingArtworkFallback(itemID: String, scope: ProfileScope) async -> PlaybackArtwork?
+}
+
+extension PlaybackStarting {
+    func nowPlayingArtworkFallback(itemID: String, scope: ProfileScope) async -> PlaybackArtwork? {
+        nil
+    }
 }
 
 extension HomeClient: PlaybackStarting {
@@ -210,6 +227,29 @@ extension HomeClient: PlaybackStarting {
             SiloRequestURL.make(path: "/api/v2/playback/capabilities", baseURL: scope.baseURL),
             scope: scope)
         return try PlaybackContractDecoder.decodeCapabilities(data)
+    }
+
+    func nowPlayingArtworkFallback(itemID: String, scope: ProfileScope) async -> PlaybackArtwork? {
+        guard let detail = try? await get(
+            TitleRequestURL.item(itemID: itemID, baseURL: scope.baseURL),
+            scope: scope, decoding: TitleDetail.self) else {
+            return nil
+        }
+        if let poster = Self.resolvedArtwork(detail.posterURL, against: scope.baseURL) {
+            return PlaybackArtwork(url: poster, kind: .poster)
+        }
+        if let backdrop = Self.resolvedArtwork(detail.backdropURL, against: scope.baseURL) {
+            return PlaybackArtwork(url: backdrop, kind: .backdrop)
+        }
+        return nil
+    }
+
+    private static func resolvedArtwork(_ url: URL?, against baseURL: URL) -> URL? {
+        guard let url else { return nil }
+        switch ArtworkURLResolver.resolve(url, against: baseURL) {
+        case .success(let resolved): return resolved.url
+        case .failure: return nil
+        }
     }
 }
 

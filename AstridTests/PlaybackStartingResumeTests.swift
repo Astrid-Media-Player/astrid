@@ -150,6 +150,27 @@ extension PlaybackStartingTests {
         #expect(watch.backdropURL == nil)
         #expect(watch.posterURL == nil)
         #expect(watch.playerBackdropURL == nil)
+        #expect(watch.nowPlayingArtwork == nil)
+    }
+
+    /// The system Now Playing panel shows the poster when the server has one,
+    /// else the backdrop.
+    @Test
+    func theNowPlayingArtworkPrefersThePosterAndFallsBackToTheBackdrop() throws {
+        let both = try WatchState(data: Self.watchDocument(
+            fileIDs: ["42"],
+            backdrop: "/api/v2/artwork/backdrop/heat.jpg",
+            poster: "/api/v2/artwork/poster/heat.jpg"),
+            baseURL: Self.scope.baseURL)
+        let poster = try #require(URL(string: "https://silo.example.com/api/v2/artwork/poster/heat.jpg"))
+        let backdrop = try #require(URL(string: "https://silo.example.com/api/v2/artwork/backdrop/heat.jpg"))
+        #expect(both.nowPlayingArtwork == PlaybackArtwork(
+            url: poster, kind: .poster))
+        let backdropOnly = try WatchState(data: Self.watchDocument(
+            fileIDs: ["42"], backdrop: "/api/v2/artwork/backdrop/heat.jpg"),
+            baseURL: Self.scope.baseURL)
+        #expect(backdropOnly.nowPlayingArtwork == PlaybackArtwork(
+            url: backdrop, kind: .backdrop))
     }
 
     /// Preparing a start carries the artwork to the player, so the window can
@@ -166,6 +187,49 @@ extension PlaybackStartingTests {
             capabilitiesProbe: Self.probe)
         #expect(request.backdropURL?.absoluteString
                 == "https://silo.example.com/api/v2/artwork/backdrop/heat.jpg")
+    }
+
+    @Test
+    func preparingAStartCarriesTheNowPlayingArtwork() async throws {
+        let client = FakePlaybackClient(
+            watch: try WatchState(data: Self.watchDocument(
+                fileIDs: ["42"],
+                backdrop: "/api/v2/artwork/backdrop/heat.jpg",
+                poster: "/api/v2/artwork/poster/heat.jpg"),
+                baseURL: Self.scope.baseURL),
+            capabilities: Self.capabilities)
+        let request = try await PlaybackStarter(client: client).prepare(
+            itemID: "movie-1", scope: Self.scope, attemptID: "attempt-abcdefgh",
+            capabilitiesProbe: Self.probe)
+        let poster = try #require(URL(string: "https://silo.example.com/api/v2/artwork/poster/heat.jpg"))
+        #expect(request.artwork == PlaybackArtwork(
+            url: poster, kind: .poster))
+    }
+
+    /// A watch document without artwork falls back to the catalog detail's.
+    @Test
+    func missingWatchArtworkFallsBackToTheCatalogDetail() async throws {
+        let fallbackURL = try #require(URL(string: "https://silo.example.com/api/v2/artwork/poster/fallback.jpg"))
+        let fallback = PlaybackArtwork(
+            url: fallbackURL, kind: .poster)
+        let client = FakePlaybackClient(
+            watch: try WatchState(data: Self.watchDocument(fileIDs: ["42"]),
+                                  baseURL: Self.scope.baseURL),
+            capabilities: Self.capabilities,
+            artworkFallback: fallback)
+        let request = try await PlaybackStarter(client: client).prepare(
+            itemID: "movie-1", scope: Self.scope, attemptID: "attempt-abcdefgh",
+            capabilitiesProbe: Self.probe)
+        #expect(request.artwork == fallback)
+
+        let withoutArtwork = FakePlaybackClient(
+            watch: try WatchState(data: Self.watchDocument(fileIDs: ["42"]),
+                                  baseURL: Self.scope.baseURL),
+            capabilities: Self.capabilities)
+        let bare = try await PlaybackStarter(client: withoutArtwork).prepare(
+            itemID: "movie-1", scope: Self.scope, attemptID: "attempt-abcdefgh",
+            capabilitiesProbe: Self.probe)
+        #expect(bare.artwork == nil)
     }
 
     // MARK: - Plan media URLs (§4.2)

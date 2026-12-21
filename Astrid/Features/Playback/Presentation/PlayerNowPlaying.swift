@@ -3,8 +3,24 @@
 //  Astrid
 //
 
+import AppKit
 import Foundation
 import MediaPlayer
+
+/// The process-wide Now Playing destination, behind a small boundary so tests
+/// can drive it without touching the real system centre.
+@MainActor
+protocol NowPlayingInfoCenterProtocol: AnyObject {
+    var nowPlayingInfo: [String: Any]? { get set }
+    var playbackState: MPNowPlayingPlaybackState { get set }
+}
+
+extension MPNowPlayingInfoCenter: NowPlayingInfoCenterProtocol {}
+
+/// An image decoded off the main actor, ready to hand to MediaPlayer.
+private nonisolated struct PreparedNowPlayingArtwork: @unchecked Sendable {
+    let image: NSImage
+}
 
 /// System media controls: Now Playing, the media keys, and the menu bar.
 ///
@@ -12,7 +28,13 @@ import MediaPlayer
 /// reports what the coordinator says happened; it never drives playback itself.
 @MainActor
 final class PlayerNowPlaying {
+    typealias ArtworkLoader = @Sendable (ArtworkImageRequest) async throws -> ArtworkImageData
+
+    private let center: any NowPlayingInfoCenterProtocol
+    private let loadArtwork: ArtworkLoader
     private var configuredRemoteCommands = false
+    private var artworkTask: Task<Void, Never>?
+    private var artworkGeneration: UInt64 = 0
 
     /// Handlers the media keys invoke. Set once, by the presentation layer.
     var onPlay: (() -> Void)?
@@ -20,15 +42,51 @@ final class PlayerNowPlaying {
     var onToggle: (() -> Void)?
     var onSeek: ((Double) -> Void)?
 
+    init(
+        center: any NowPlayingInfoCenterProtocol = MPNowPlayingInfoCenter.default(),
+        artworkPipeline: ArtworkImagePipeline = .shared
+    ) {
+        self.center = center
+        self.loadArtwork = { try await artworkPipeline.load($0) }
+    }
+
+    init(
+        center: any NowPlayingInfoCenterProtocol,
+        loadArtwork: @escaping ArtworkLoader
+    ) {
+        self.center = center
+        self.loadArtwork = loadArtwork
+    }
+
     /// Describes the title now playing.
-    func start(title: String, subtitle: String?, duration: Double?) {
+    func start(
+        title: String, subtitle: String?, duration: Double?,
+        artwork: ArtworkImageRequest? = nil
+    ) {
         configureRemoteCommandsIfNeeded()
+        cancelArtwork()
         var info: [String: Any] = [MPMediaItemPropertyTitle: title]
         if let subtitle { info[MPMediaItemPropertyAlbumTitle] = subtitle }
         if let duration {
             info[MPMediaItemPropertyPlaybackDuration] = duration
         }
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        center.nowPlayingInfo = info
+        guard let artwork else { return }
+        let generation = artworkGeneration
+        artworkTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let data = try await self.loadArtwork(artwork)
+                try Task.checkCancellation()
+                let prepared = await Self.prepare(data)
+                try Task.checkCancellation()
+                guard let prepared, generation == self.artworkGeneration else { return }
+                self.publish(prepared.image, generation: generation)
+            } catch {
+                // A cancelled or failed load leaves the previous artwork
+                // cleared; ArtworkImagePipeline records the diagnostics.
+            }
+        }
     }
 
     /// Updates the position and rate the system shows.
@@ -36,17 +94,46 @@ final class PlayerNowPlaying {
     /// The position is source time, so the system's scrubber matches the one in
     /// the player rather than drifting by a plan's timeline offset (§5).
     func update(positionSeconds: Double, isPlaying: Bool, rate: Double = 1) {
-        guard var info = MPNowPlayingInfoCenter.default().nowPlayingInfo else { return }
+        guard var info = center.nowPlayingInfo else { return }
         info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = positionSeconds
-        info[MPNowPlayingInfoPropertyPlaybackRate] = isPlaying ? rate : 0
+        info[MPNowPlayingInfoPropertyPlaybackRate] = isPlaying ? rate : 0.0
         info[MPNowPlayingInfoPropertyDefaultPlaybackRate] = rate
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
-        MPNowPlayingInfoCenter.default().playbackState = isPlaying ? .playing : .paused
+        center.nowPlayingInfo = info
+        center.playbackState = isPlaying ? .playing : .paused
     }
 
     func stop() {
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
-        MPNowPlayingInfoCenter.default().playbackState = .stopped
+        cancelArtwork()
+        center.nowPlayingInfo = nil
+        center.playbackState = .stopped
+    }
+
+    private func cancelArtwork() {
+        artworkTask?.cancel()
+        artworkTask = nil
+        artworkGeneration &+= 1
+    }
+
+    private func publish(_ image: NSImage, generation: UInt64) {
+        guard generation == artworkGeneration, var info = center.nowPlayingInfo else { return }
+        info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+        center.nowPlayingInfo = info
+    }
+
+    /// Decodes the validated image bytes away from the main actor. The
+    /// original image keeps its own aspect ratio and pixel size.
+    private nonisolated static func prepare(
+        _ imageData: ArtworkImageData
+    ) async -> PreparedNowPlayingArtwork? {
+        await Task.detached(priority: .utility) {
+            guard let image = NSImage(data: imageData.data),
+                  image.size.width > 0, image.size.height > 0 else { return nil }
+            if let width = imageData.pixelWidth, let height = imageData.pixelHeight,
+               width > 0, height > 0 {
+                image.size = NSSize(width: width, height: height)
+            }
+            return PreparedNowPlayingArtwork(image: image)
+        }.value
     }
 
     /// Registers the transport keys once. Registering twice would leave the

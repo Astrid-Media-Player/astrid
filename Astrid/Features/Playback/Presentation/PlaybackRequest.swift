@@ -40,6 +40,8 @@ nonisolated struct PlaybackRequest: Sendable {
     /// The title's wide backdrop (or poster fallback) from `getWatchState`,
     /// shown behind the spinner while the media is being prepared.
     let backdropURL: URL?
+    /// The artwork the system Now Playing panel publishes for this playback.
+    let artwork: PlaybackArtwork?
     /// The preferred version's selectable audio tracks, from `getWatchState`.
     ///
     /// A remux/transcode plan names only the selected track, so the session
@@ -92,6 +94,12 @@ nonisolated struct PlaybackRequest: Sendable {
             itemID: itemID, queue: queue, autoPlayNext: autoPlayNext,
             prompts: prompts, playingNextDismissed: playingNextDismissed, resolvedEpisode: resolvedEpisode)
     }
+}
+
+/// One artwork reference for the system Now Playing panel.
+nonisolated struct PlaybackArtwork: Equatable, Sendable {
+    let url: URL
+    let kind: ArtworkKind
 }
 
 /// What follows an item playing to its end.
