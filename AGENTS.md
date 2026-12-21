@@ -32,9 +32,13 @@ Follow the most specific applicable instruction and document unresolved conflict
 Follow [Semantic Versioning](https://semver.org/) and Astrid’s
 [release guide](CONTRIBUTING.md#manual-build-and-release). Astrid does not
 publish releases during development. Do not bump the app target’s version
-automatically on every code change. For each change, check the current
-`MARKETING_VERSION` and suggest whether it should be bumped, then wait for the
-developer to confirm before changing the version.
+automatically on every code change. Check the current `MARKETING_VERSION` and
+the changes since the last version bump, then suggest whether it should be
+bumped and wait for the developer to confirm before changing the version.
+Recommend a bump proactively when enough accumulated shipped changes warrant
+it, for example after a large number of useful commits; do not count CI,
+documentation, tests, linting, formatting, tooling, or other non-shipped
+changes toward that recommendation.
 
 Use the current `MARKETING_VERSION` as the starting point and suggest the
 highest applicable bump for the change:
