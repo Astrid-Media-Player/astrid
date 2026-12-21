@@ -40,8 +40,14 @@ it, for example after a large number of useful commits; do not count CI,
 documentation, tests, linting, formatting, tooling, or other non-shipped
 changes toward that recommendation.
 
+Be conservative when suggesting or applying a version bump. Do not be
+overzealous or jump to a larger bump than the changes warrant. Consider the
+actual shipped changes, explain why the proposed version fits, and ask the
+developer whether they are okay with the bump before changing
+`MARKETING_VERSION` or `CURRENT_PROJECT_VERSION`.
+
 Use the current `MARKETING_VERSION` as the starting point and suggest the
-highest applicable bump for the change:
+smallest bump that accurately reflects the change:
 
 - **Patch** for backwards-compatible fixes, including very small fixes.
 - **Minor** for new backwards-compatible features, such as a release calendar,

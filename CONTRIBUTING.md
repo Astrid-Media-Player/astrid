@@ -201,7 +201,10 @@ Developer ID signing, notarisation and DMG packaging are planned.
 Astrid does not publish releases during development. Do not bump the app
 target’s version automatically on every code change. Check the current version
 and the changes since the last bump, then suggest whether a bump is warranted
-and wait for the developer to confirm. Recommend a bump proactively when
+and wait for the developer to confirm. Be conservative: consider the actual
+shipped changes, do not jump to a larger bump than they warrant, explain why
+the proposed version fits, and ask the developer whether they are okay with
+the bump before applying it. Recommend a bump proactively when
 enough accumulated shipped changes warrant it, for example after a large
 number of useful commits; do not count CI, documentation, tests, linting,
 formatting, tooling, or other non-shipped changes toward that recommendation.
