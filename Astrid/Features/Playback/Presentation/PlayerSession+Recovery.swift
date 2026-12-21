@@ -243,7 +243,7 @@ extension PlayerSession {
         // setup. The replacement is the first playable plan in that case.
         if !started {
             started = true
-            nowPlaying.start(title: model.title, subtitle: model.subtitle, duration: plan.sourceDurationSeconds)
+            publishNowPlaying(duration: plan.sourceDurationSeconds)
             startHeartbeat()
             applyInitialSubtitles(for: plan)
         }

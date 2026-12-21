@@ -180,7 +180,7 @@ extension PlayerSession {
             try await coordinator.adopt(decision)
             guard !finished else { return }
             if !started {
-                nowPlaying.start(title: model.title, subtitle: model.subtitle, duration: plan.sourceDurationSeconds)
+                publishNowPlaying(duration: plan.sourceDurationSeconds)
             }
             started = true
             lastOutputChangeContext = nil

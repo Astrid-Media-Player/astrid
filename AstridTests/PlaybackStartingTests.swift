@@ -378,18 +378,24 @@ final class FakePlaybackClient: PlaybackStarting, @unchecked Sendable {
     let watch: WatchState
     let capabilitiesValue: PlaybackCapabilities
     let effective: EffectiveSettings
+    var artworkFallback: PlaybackArtwork?
 
     init(
         watch: WatchState,
         capabilities: PlaybackCapabilities,
-        effective: EffectiveSettings = EffectiveSettings(items: [])
+        effective: EffectiveSettings = EffectiveSettings(items: []),
+        artworkFallback: PlaybackArtwork? = nil
     ) {
         self.watch = watch
         self.capabilitiesValue = capabilities
         self.effective = effective
+        self.artworkFallback = artworkFallback
     }
 
     func watchState(itemID: String, scope: ProfileScope) async throws -> WatchState { watch }
     func capabilities(scope: ProfileScope) async throws -> PlaybackCapabilities { capabilitiesValue }
     func effectiveSettings(_ scope: ProfileScope) async throws -> EffectiveSettings { effective }
+    func nowPlayingArtworkFallback(itemID: String, scope: ProfileScope) async -> PlaybackArtwork? {
+        artworkFallback
+    }
 }

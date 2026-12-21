@@ -229,6 +229,7 @@ final class PlaybackStage {
         session.watchEffectiveAudioTrackIndex = playback.effectiveAudioTrackIndex
         session.originalScope = playback.scope
         session.originalWatch = playback.watch
+        session.playbackArtwork = playback.artwork
         let preferredVersion = playback.watch.preferredVersion
         session.originalFilePath = preferredVersion?.filePath ?? preferredVersion?.fileName
         session.originalPreferredSubtitleLanguage = playback.preferredSubtitleLanguage

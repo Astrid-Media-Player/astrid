@@ -157,6 +157,8 @@ final class PlayerSession {
     /// The artifact most recently fetched (or being fetched), so adopting a
     /// replan that names the same sidecar does not re-download it.
     var loadedSubtitleKey: String?
+    /// The artwork the system Now Playing panel publishes for this playback.
+    var playbackArtwork: PlaybackArtwork?
     /// How the overlay's subtitle artifact fetch is going, so the subtitle
     /// browser can confirm the cues actually loaded before it reports the
     /// subtitle as active.

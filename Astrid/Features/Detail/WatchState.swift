@@ -60,6 +60,15 @@ nonisolated struct WatchState: Equatable, Sendable {
     /// The artwork the player shows behind its spinner while the media is
     /// being prepared: the wide backdrop when there is one, else the poster.
     var playerBackdropURL: URL? { backdropURL ?? posterURL }
+
+    /// The artwork the system Now Playing panel publishes: the poster when
+    /// there is one, else the wide backdrop. Resolved by `PlaybackStarter`
+    /// against the catalog detail when the watch document carries neither.
+    var nowPlayingArtwork: PlaybackArtwork? {
+        if let posterURL { return PlaybackArtwork(url: posterURL, kind: .poster) }
+        if let backdropURL { return PlaybackArtwork(url: backdropURL, kind: .backdrop) }
+        return nil
+    }
 }
 
 /// The acting profile's progress for an item, from `getWatchState`'s

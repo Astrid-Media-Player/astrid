@@ -159,6 +159,19 @@ extension PlayerSession {
         nowPlaying.onSeek = { [weak self] in self?.seek(toSourcePosition: $0) }
     }
 
+    func publishNowPlaying(duration: Double?) {
+        nowPlaying.start(
+            title: model.title, subtitle: model.subtitle, duration: duration,
+            artwork: nowPlayingArtworkRequest())
+    }
+
+    private func nowPlayingArtworkRequest() -> ArtworkImageRequest? {
+        guard let playbackArtwork else { return nil }
+        return ArtworkImageRequest(
+            url: playbackArtwork.url, kind: playbackArtwork.kind,
+            mediaID: model.itemID, server: model.artworkServer)
+    }
+
     func begin(request: StartRequest) async {
         // The coordinator tracks phase for the policy; the window observes the
         // same facts for display. `observe` replaces the handler, so the engine
@@ -205,8 +218,7 @@ extension PlayerSession {
             started = true
             adoptPlanAccounting()
             model.update(plan: plan)
-            nowPlaying.start(title: model.title, subtitle: model.subtitle,
-                             duration: plan.sourceDurationSeconds)
+            publishNowPlaying(duration: plan.sourceDurationSeconds)
             if !model.hasVideo { model.update(stage: .preparing) }
             monitorStartup()
             showBandwidthLimitNoticeIfNeeded(plan)
