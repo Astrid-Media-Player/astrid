@@ -40,8 +40,9 @@ resolve_tool() {
     if [[ "$source_zip" != "$archive" ]]; then
         mv "$source_zip" "$archive"
     fi
-    binary="$work/$tool"
-    unzip -q "$archive" "$tool" -d "$work" || fail "cannot extract $archive. Check unzip and free space."
+    entry=${entry:-$tool}
+    binary="$work/$entry"
+    unzip -q "$archive" "$entry" -d "$work" || fail "cannot extract $archive. Check unzip and free space."
     chmod +x "$binary"
     actual=$("$binary" --version) || fail "cannot run $platform binary. Check runtime compatibility and execution permissions on $cache or set XDG_CACHE_HOME."
     [[ "$actual" == "$version" ]] || fail "unexpected version $actual in $archive"

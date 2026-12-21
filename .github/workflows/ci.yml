@@ -23,91 +23,38 @@ env:
   CONFIGURATION: Debug
   DERIVED_DATA: build/DerivedData
   XCODE_APP: /Applications/Xcode.app
+  XDG_CACHE_HOME: ${{ github.workspace }}/build/tool-cache
 
 jobs:
-  lint:
-    name: SwiftLint
-    runs-on: macos-26
-    timeout-minutes: 15
-    env:
-      XDG_CACHE_HOME: ${{ github.workspace }}/build/tool-cache
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/cache@v4
-        with:
-          path: build/tool-cache/astrid/swiftlint
-          key: swiftlint-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Scripts/swiftlint.sh', 'Scripts/lib/swift-tool.sh') }}
-      - run: Scripts/swiftlint.sh lint --strict
-
-  tooling:
-    name: Development tooling
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Install actionlint
-        run: GOBIN="$RUNNER_TEMP" go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
-      - name: Check workflows and scripts
-        run: PATH="$RUNNER_TEMP:$PATH" Scripts/check-ci.sh
-
-  swiftformat:
-    name: SwiftFormat
-    strategy:
-      matrix:
-        os: [macos-26, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
-    env:
-      XDG_CACHE_HOME: ${{ github.workspace }}/build/tool-cache
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/cache@v4
-        with:
-          path: build/tool-cache/astrid/swiftformat
-          key: swiftformat-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Scripts/swiftformat.sh', 'Scripts/lib/swift-tool.sh') }}
-      - name: Check Swift formatting
-        run: Scripts/swiftformat.sh --lint
-      - name: Test formatter on disposable sources
-        run: GITHUB_ACTIONS=false Scripts/check-swiftformat.sh
-
-  biome:
-    name: Frontend lint and format
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: Frontend
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: Frontend/package-lock.json
-      - run: npm ci
-      - name: Check lint, interface text and changed files
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
-        run: ../Scripts/check-frontend.sh --lint
-
-  build-and-test:
-    name: Build and Test
-    runs-on: macos-26
+  macos:
+    name: macOS
+    runs-on: xcode-27
     timeout-minutes: 30
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
         with:
           persist-credentials: false
+
+      - name: Cache Swift packages
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/org.swift.swiftpm/repositories
+          key: swiftpm-repos-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Astrid.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
+          restore-keys: |
+            swiftpm-repos-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Cache SwiftFormat
+        uses: actions/cache@v4
+        with:
+          path: build/tool-cache/astrid/swiftformat
+          key: swiftformat-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Scripts/swiftformat.sh', 'Scripts/lib/swift-tool.sh') }}
+
+      - name: Cache SwiftLint
+        uses: actions/cache@v4
+        with:
+          path: build/tool-cache/astrid/swiftlint
+          key: swiftlint-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Scripts/swiftlint.sh', 'Scripts/lib/swift-tool.sh') }}
 
       - name: Select Xcode
         run: |
@@ -136,10 +83,18 @@ jobs:
           } | tee build/environment.log
 
           XCODE_MAJOR="$(xcodebuild -version | awk 'NR == 1 { split($2, version, "."); print version[1] }')"
-          if (( XCODE_MAJOR < 26 )); then
-            echo "::error::Astrid requires Xcode 26 or later; found Xcode $XCODE_MAJOR."
+          if (( XCODE_MAJOR < 27 )); then
+            echo "::error::Astrid requires Xcode 27 or later; found Xcode $XCODE_MAJOR."
             exit 1
           fi
+
+      - name: Check Swift formatting
+        run: Scripts/swiftformat.sh --lint
+      - name: Test formatter on disposable sources
+        run: GITHUB_ACTIONS=false Scripts/check-swiftformat.sh
+
+      - name: Lint Swift
+        run: Scripts/swiftlint.sh lint --strict
 
       - name: Confirm scheme and test targets
         run: |
@@ -186,25 +141,11 @@ jobs:
 
           xcodebuild -list -project "$PROJECT"
 
-      # CI builds without a developer certificate or provisioning profile.
-      # The test step below uses ad-hoc signing so the hosted app can be
-      # loaded by the test bundle; it still needs no developer identity.
-      - name: Build Astrid
-        run: |
-          set -euo pipefail
-          xcodebuild build \
-            -project "$PROJECT" \
-            -scheme "$SCHEME" \
-            -configuration "$CONFIGURATION" \
-            -destination "platform=macOS" \
-            -derivedDataPath "$DERIVED_DATA" \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            2>&1 | tee build/build.log
-
-      # Unit and fixture-driven integration tests only. No UI automation and no
-      # application launch; the tests run inside the test bundle.
-      - name: Run tests
+      # CI builds and tests without a developer certificate or provisioning
+      # profile. Ad-hoc signing lets the hosted app load in the test bundle;
+      # it still needs no developer identity. Unit and fixture-driven
+      # integration tests only; no UI automation and no application launch.
+      - name: Build and run tests
         run: |
           set -euo pipefail
           rm -rf build/TestResults.xcresult
@@ -226,7 +167,7 @@ jobs:
             2>&1 | tee build/test.log
 
       - name: Upload test results and logs
-        if: always()
+        if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: ci-results-${{ github.run_id }}-${{ github.sha }}
@@ -235,14 +176,10 @@ jobs:
             build/*.log
             build/project.json
           if-no-files-found: warn
-          retention-days: 14
+          retention-days: 7
 
-  # The React frontend. Pure Node, so it runs on a Linux runner. It installs
-  # from the lockfile, type-checks, tests and builds, then verifies the fresh
-  # build matches the committed Frontend/dist (which the Xcode "Copy Web Assets"
-  # phase packages), so stale committed assets fail CI.
-  frontend:
-    name: Frontend
+  linux:
+    name: Linux
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -250,6 +187,33 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 0
+
+      - name: Cache actionlint
+        id: actionlint-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/astrid-ci/actionlint
+          key: actionlint-${{ runner.os }}-${{ runner.arch }}-v1.7.12
+
+      - name: Cache SwiftFormat
+        uses: actions/cache@v4
+        with:
+          path: build/tool-cache/astrid/swiftformat
+          key: swiftformat-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Scripts/swiftformat.sh', 'Scripts/lib/swift-tool.sh') }}
+
+      - name: Install actionlint
+        if: steps.actionlint-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$HOME/.cache/astrid-ci/actionlint"
+          GOBIN="$HOME/.cache/astrid-ci/actionlint" go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+
+      - name: Check workflows and scripts
+        run: PATH="$HOME/.cache/astrid-ci/actionlint:$PATH" Scripts/check-ci.sh
+      - name: Check Swift formatting
+        run: Scripts/swiftformat.sh --lint
+      - name: Test formatter on disposable sources
+        run: GITHUB_ACTIONS=false Scripts/check-swiftformat.sh
 
       - name: Set up Node
         uses: actions/setup-node@v4
@@ -262,7 +226,13 @@ jobs:
         working-directory: Frontend
         run: npm ci
 
+      - name: Check lint, interface text and changed files
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
+        run: Scripts/check-frontend.sh --lint
+
       - name: Type-check, test and verify bundled assets and icons
         run: Scripts/check-frontend.sh --build
+
       - name: Test staged checks and failure reporting
         run: Scripts/test-checks.sh

@@ -8,7 +8,7 @@ See the [bridge contract](../docs/ARCHITECTURE.md#3-bridge) and
 ## Commands
 
 From the repository root, run `Scripts/check-frontend.sh` after installing
-dependencies. CI runs its `--lint` and `--build` phases separately. The
+dependencies. CI runs its `--lint` and `--build` phases as separate steps. The
 lint phase checks local edits and untracked source files by default.
 Set `BASE=origin/main` to check committed formatting changes against that
 ref as CI does. The build phase compares a temporary build with `dist/`.

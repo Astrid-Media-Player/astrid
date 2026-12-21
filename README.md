@@ -21,7 +21,7 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/Astrid-Media-Player/astrid/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/Astrid-Media-Player/astrid/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/Astrid-Media-Player/astrid?include_prereleases&sort=semver&display_name=tag&style=flat-square&label=release)](https://github.com/Astrid-Media-Player/astrid/releases)
 [![macOS 15.8+](https://img.shields.io/badge/macOS-15.8%2B-000000?style=flat-square&logo=apple&logoColor=white)](#building)
-[![Swift 6.2](https://img.shields.io/badge/Swift-6.2-F05138?style=flat-square&logo=swift&logoColor=white)](https://www.swift.org)
+[![Swift 6.4](https://img.shields.io/badge/Swift-6.4-F05138?style=flat-square&logo=swift&logoColor=white)](https://www.swift.org)
 [![React](https://img.shields.io/github/package-json/dependency-version/Astrid-Media-Player/astrid/react?filename=Frontend%2Fpackage.json&style=flat-square&logo=react&logoColor=white&label=React&color=149ECA)](https://react.dev)
 [![AGPL-3.0 license](https://img.shields.io/badge/license-AGPL--3.0-blue?style=flat-square)](LICENSE)
 
@@ -46,7 +46,7 @@ Inspired by Plex's media player but with a modern aesthetic, Astrid brings your 
 
 ## Building
 
-You'll need an Apple Silicon Mac running macOS 15.8 or later, Xcode 26 or later
+You'll need an Apple Silicon Mac running macOS 15.8 or later, Xcode 27 or later
 and access to a Silo Server. From the repository root, run:
 
 ```sh

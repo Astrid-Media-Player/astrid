@@ -30,7 +30,7 @@ if [[ $mode != --frontend ]]; then
         run_check 'Native tests' Scripts/test.sh
         if [[ $mode == --all ]]; then run_check 'Development scripts' Scripts/check-dev-scripts.sh; fi
     else
-        summary+=("UNAVAILABLE macOS checks require Xcode 26 or later")
+        summary+=("UNAVAILABLE macOS checks require Xcode 27 or later")
         if [[ $result == 0 ]]; then result=2; fi
     fi
 fi

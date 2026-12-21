@@ -14,7 +14,7 @@ and analytics require explicit approval. Respect Silo’s branding and licences.
 ## Local development
 
 Run commands from the repository root. For the full suite use macOS,
-Xcode 26 or later, Node.js 22 with npm, Git, actionlint and ShellCheck.
+Xcode 27 or later, Node.js 22 with npm, Git, actionlint and ShellCheck.
 On a Mac with Homebrew, install the two shell and workflow checkers with
 `brew install actionlint shellcheck`. CI uses actionlint 1.7.12.
 
