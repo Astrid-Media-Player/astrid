@@ -942,22 +942,6 @@ export function HomeShell({
       });
   };
 
-  // Right-click "Hide Continue Watching banner": turns the local Appearance
-  // setting off; the snapshot update removes the banner in place.
-  const hideContinueWatchingBanner = () => {
-    void bridge
-      .send(Commands.preferencesSet, { key: "astrid.continueWatchingBanner", value: false })
-      .then(() => {
-        setNotice({
-          message: t("Continue Watching banner hidden. You can turn it back on in Appearance."),
-          tone: "success",
-        });
-      })
-      .catch(() => {
-        setNotice({ message: t("Couldn't hide the banner."), tone: "error" });
-      });
-  };
-
   const selectSidebar = (id: string) => {
     setMenuOpen(false);
     setSearchScope(undefined);
@@ -1432,8 +1416,6 @@ export function HomeShell({
                     removingIDs={removingIDs}
                     onTitleLoaded={setSidebarTitle}
                     onBackdrop={showBackdrop}
-                    continueWatchingBanner={snapshot.continueWatchingBanner}
-                    onHideContinueWatchingBanner={hideContinueWatchingBanner}
                     search={{
                       query: searchLocation?.query ?? "",
                       scope: searchLocation?.scope ?? searchScope,
@@ -1684,8 +1666,6 @@ function RouteView({
   removingIDs,
   onTitleLoaded,
   onBackdrop,
-  continueWatchingBanner,
-  onHideContinueWatchingBanner,
   search,
 }: {
   route: Route;
@@ -1729,8 +1709,6 @@ function RouteView({
     headerHeight: number | undefined,
     posterURL?: string,
   ) => void;
-  continueWatchingBanner?: boolean;
-  onHideContinueWatchingBanner?: () => void;
   search: {
     query: string;
     scope?: SearchScope;
@@ -1884,8 +1862,6 @@ function RouteView({
               onMatch={onMatch}
               onRefreshMetadata={onRefreshMetadata}
               removingIDs={removingIDs}
-              continueWatchingBanner={continueWatchingBanner}
-              onHideContinueWatchingBanner={onHideContinueWatchingBanner}
             />
           );
         case "collections":

@@ -133,7 +133,7 @@ final class AccountPreferencesModel {
             "player.match_frame_rate", "player.seek_cache_enabled"
         ],
         "navigation": [
-            WebPreferenceItem.continueWatchingBannerKey, "home.hide_watched_items",
+            "home.hide_watched_items",
             "ui.next_up_mode", "ui.next_up_new_releases_first"
         ],
         "catalog": [

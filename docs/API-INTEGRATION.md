@@ -931,9 +931,9 @@ revision 35 and `contracts/api/v2/openapi.json`).
   Search, in that order. Related controls are ordered explicitly within each
   section (language and format, text and contrast, cards and artwork, quality
   and episodes, and so on); new manifest keys follow alphabetically. The
-  Continue Watching banner lives under Navigation, the audio sync offset under
-  Audio beside the subtitle sync offset, and Dock progress and Silo Remote
-  under Player. Values of kind `boolean`, `enum`, `enum_number` (integer-valued
+  audio sync offset lives under Audio beside the subtitle sync offset, and
+  Dock progress and Silo Remote under Player. Values of kind `boolean`,
+  `enum`, `enum_number` (integer-valued
   enum, e.g. skip intervals), `nullable_boolean` (a three-state select whose
   "Server default" clears the row, for `ui.card_overlays_enabled`,
   `ui.card_quick_actions_enabled`), `integer`, `number` (stepped, e.g.

@@ -38,28 +38,6 @@ struct SettingsClientTests {
     }
 
     @Test
-    func continueWatchingBannerIsLocalAndOffByDefault() throws {
-        let suite = UUID().uuidString
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let initial = WebPreferenceItem.continueWatchingBanner(defaults: defaults)
-        #expect(initial.value == .bool(false))
-        #expect(initial.defaultValue == .bool(false))
-        #expect(initial.writeScope == "client_local")
-        #expect(initial.category == "navigation")
-        #expect(WebPreferenceItem.localNavigation.map(\.key) == [WebPreferenceItem.continueWatchingBannerKey])
-        #expect(!WebPreferenceItem.localAppearance.contains { $0.key == WebPreferenceItem.continueWatchingBannerKey })
-        #expect(WebPreferenceItem.isLocalKey(WebPreferenceItem.continueWatchingBannerKey))
-        #expect(!initial.isSet)
-        defaults.set(true, forKey: initial.key)
-        let enabled = WebPreferenceItem.continueWatchingBanner(defaults: defaults)
-        #expect(enabled.value == .bool(true))
-        #expect(enabled.isSet)
-        defaults.removeObject(forKey: initial.key)
-        #expect(WebPreferenceItem.continueWatchingBanner(defaults: defaults) == initial)
-    }
-
-    @Test
     func smoothScrollingIsLocalAndOnByDefault() throws {
         let suite = UUID().uuidString
         let defaults = try #require(UserDefaults(suiteName: suite))

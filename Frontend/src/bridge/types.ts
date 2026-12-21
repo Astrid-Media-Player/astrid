@@ -427,7 +427,6 @@ export interface ProfileSummary {
 export interface AppStateSnapshot {
   smoothScrolling?: boolean;
   posterGlow?: boolean;
-  continueWatchingBanner?: boolean;
   /** The acting profile's stored default library tab, scoped to the server
    * and account. Absent until a profile is selected. */
   defaultLibraryTab?: "recommended" | "library" | "collections";

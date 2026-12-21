@@ -1,21 +1,16 @@
 import { type CSSProperties, useId, useLayoutEffect, useRef, useState } from "react";
 import { t } from "../../i18n";
 
-/** A description that collapses to a fixed number of lines with a disclosure.
- * Title and person detail screens use six lines; the Continue Watching banner
- * uses two. */
+/** A description that collapses to a fixed number of lines with a disclosure. */
 export function ExpandableText({
   text,
   className,
   lines = 6,
-  inert = false,
 }: {
   text: string;
   className: string;
   /** Lines shown while collapsed. */
   lines?: number;
-  /** Keep the disclosure out of the tab order while a banner fades out. */
-  inert?: boolean;
 }) {
   const id = useId();
   const paragraph = useRef<HTMLParagraphElement>(null);
@@ -65,7 +60,6 @@ export function ExpandableText({
           className={`${className}-toggle astrid-expandable-text__toggle`}
           aria-controls={id}
           aria-expanded={expanded}
-          tabIndex={inert ? -1 : undefined}
           onClick={() => setExpanded((value) => !value)}
         >
           {expanded ? t("Show less") : t("Show more")}
