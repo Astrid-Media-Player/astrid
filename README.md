@@ -35,6 +35,38 @@ Inspired by Plex's media player but with a modern aesthetic, Astrid brings your 
 > Astrid is in active development and doesn't have a downloadable release yet.
 > For now, you'll need to build it yourself with Xcode.
 
+## Screenshots
+
+Click any screenshot to open it full size.
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <a href="images/home.png"><img src="images/home.png" alt="Astrid home screen" width="100%"></a>
+      <br><sub>Home</sub>
+    </td>
+    <td width="50%" align="center">
+      <a href="images/player.png"><img src="images/player.png" alt="Astrid video player" width="100%"></a>
+      <br><sub>Player</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <a href="images/show-detail.png"><img src="images/show-detail.png" alt="TV show details" width="100%"></a>
+      <br><sub>TV show</sub>
+    </td>
+    <td width="50%" align="center">
+      <a href="images/episode-detail.png"><img src="images/episode-detail.png" alt="Episode details" width="100%"></a>
+      <br><sub>Episode</sub>
+    </td>
+  </tr>
+</table>
+
+<p align="center">
+  <a href="images/sign-in.png"><img src="images/sign-in.png" alt="Astrid sign-in screen" width="49%"></a>
+  <br><sub>Sign in</sub>
+</p>
+
 ## Features
 
 - Browse and search your movie and TV libraries.
