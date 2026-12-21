@@ -128,9 +128,11 @@ final class PlayerModel {
     var isPictureInPicturePossible = false
     var isPictureInPictureActive = false
     /// Whether a picture has reached the screen for the current plan. Until it
-    /// has, the player shows the title's artwork behind the spinner instead of
-    /// an empty black surface.
+    /// has, the player shows the title's artwork behind the status card instead
+    /// of an empty black surface.
     var hasVideo = false
+    /// The engine's measured startup progress (0...1), drawn inside the
+    /// loading card while the first frame is being prepared.
     var startupFraction: Double?
     var localPlayback: LocalPlaybackSettings?
     @ObservationIgnored var onDialogueEnhancement: (Bool) -> Void = { _ in }

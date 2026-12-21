@@ -125,6 +125,19 @@ struct PlayerModelStateTests {
     }
 
     @Test
+    func startupProgressReplacesTheSpinnerInsideTheStatusCard() {
+        // No measured progress, or a non-finite one, leaves the spinner.
+        #expect(PlayerLoadingProgress(nil) == nil)
+        #expect(PlayerLoadingProgress(.nan) == nil)
+        // Any finite fraction, including zero, draws the bar and hides the
+        // spinner. Out-of-range values stay on the track.
+        #expect(PlayerLoadingProgress(0)?.fraction == 0)
+        #expect(PlayerLoadingProgress(0.42)?.fraction == 0.42)
+        #expect(PlayerLoadingProgress(-0.3)?.fraction == 0)
+        #expect(PlayerLoadingProgress(1.5)?.fraction == 1)
+    }
+
+    @Test
     func aTitleWithoutArtworkNeverShowsTheBackdrop() {
         let model = PlayerModel(title: "T", subtitle: nil)
         model.update(stage: .preparing)
