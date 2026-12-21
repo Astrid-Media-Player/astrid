@@ -28,6 +28,7 @@ struct PhosphorIcon: View {
         case skipBack
         case skipForward
         case arrowClockwise
+        case arrowCounterClockwise
         case pictureInPicture
         case arrowsOut
         case arrowsIn

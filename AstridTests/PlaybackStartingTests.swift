@@ -271,6 +271,43 @@ struct PlaybackStartingTests {
             capabilitiesProbe: Self.probe)
         #expect(request.autoPlayNext == false)
     }
+
+    /// The Skip Back interval comes from Silo's effective settings, not from a
+    /// constant in the player.
+    @Test
+    func videoSkipIntervalsReadTheEffectiveValuesAndDefaults() async throws {
+        let defaults = EffectiveSettings(items: []).videoSkipIntervals
+        #expect(defaults == PlaybackSkipIntervals(backSeconds: 10, forwardSeconds: 30))
+
+        let custom = EffectiveSettings(items: [
+            EffectiveSettingValue(key: "player.video_skip_back_seconds", value: .number(45),
+                                  source: "profile", scope: "profile"),
+            EffectiveSettingValue(key: "player.video_skip_forward_seconds", value: .number(15),
+                                  source: "profile", scope: "profile")
+        ]).videoSkipIntervals
+        #expect(custom == PlaybackSkipIntervals(backSeconds: 45, forwardSeconds: 15))
+
+        let invalid = EffectiveSettings(items: [
+            EffectiveSettingValue(key: "player.video_skip_back_seconds", value: .number(0),
+                                  source: "profile", scope: "profile"),
+            EffectiveSettingValue(key: "player.video_skip_forward_seconds", value: .number(-5),
+                                  source: "profile", scope: "profile")
+        ]).videoSkipIntervals
+        #expect(invalid == defaults)
+
+        let watch = try WatchState(data: Self.watchDocument(fileIDs: ["42"]))
+        let client = FakePlaybackClient(
+            watch: watch, capabilities: Self.capabilities,
+            effective: EffectiveSettings(items: [
+                EffectiveSettingValue(key: "player.video_skip_back_seconds", value: .number(30),
+                                      source: "profile", scope: "profile")
+            ]))
+        let request = try await PlaybackStarter(client: client).prepare(
+            itemID: "movie-1", scope: Self.scope, attemptID: "attempt-abcdefgh",
+            capabilitiesProbe: Self.probe)
+        #expect(request.skipIntervals.backSeconds == 30)
+        #expect(request.skipIntervals.forwardSeconds == 30)
+    }
 }
 
 // MARK: - Fixtures

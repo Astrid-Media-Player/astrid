@@ -1,0 +1,53 @@
+//
+//  PlaybackStage+Session.swift
+//  Astrid
+//
+
+import Foundation
+
+@MainActor
+extension PlaybackStage {
+    /// Builds the session for a playback against the engine router and carries
+    /// over the request's watch context (audio tracks, scope, subtitles and
+    /// the playing-next lookup).
+    func makeSession(
+        for playback: PlaybackRequest,
+        model: PlayerModel,
+        router: PlaybackEngineRouter
+    ) -> PlayerSession {
+        let coordinator = PlaybackCoordinator(
+            transport: playback.transport, engine: router,
+            mediaBaseURL: playback.mediaBaseURL)
+        let session = PlayerSession(
+            model: model, engine: router, coordinator: coordinator,
+            nowPlaying: PlayerNowPlaying(),
+            installationID: playback.installationID,
+            transport: playback.transport,
+            capabilities: playback.startRequest.capabilities,
+            playbackContext: playback.startRequest.playbackContext,
+            clientFeatures: playback.startRequest.clientFeatures,
+            serverFeatures: playback.serverFeatures)
+        session.watchAudioTracks = playback.audioTracks
+        session.watchEffectiveAudioTrackIndex = playback.effectiveAudioTrackIndex
+        session.originalScope = playback.scope
+        session.originalWatch = playback.watch
+        session.playbackArtwork = playback.artwork
+        let preferredVersion = playback.watch.preferredVersion
+        session.originalFilePath = preferredVersion?.filePath ?? preferredVersion?.fileName
+        session.originalPreferredSubtitleLanguage = playback.preferredSubtitleLanguage
+        session.titleTracks = playback.titleTracks
+        session.initialSubtitlePreference = playback.initialSubtitlePreference
+        session.subtitleSyncSeconds = playback.subtitleSyncSeconds
+        if let playbackContainer {
+            let store = SubtitleDelayStore(
+                container: playbackContainer, server: playback.scope.baseURL.absoluteString,
+                profile: playback.scope.profileID, item: playback.itemID)
+            session.episodeAudioStore = EpisodeAudioStore(container: playbackContainer, scope: playback.scope, watch: playback.watch)
+            session.subtitleDelayStore = store
+            session.subtitleDelaySeconds = store.load()
+            model.update(subtitleDelaySeconds: session.subtitleDelaySeconds, supportsDelay: false)
+        }
+        session.playingNext = (loader: PlayingNextLoader(reader: HomeClient()), request: playback)
+        return session
+    }
+}

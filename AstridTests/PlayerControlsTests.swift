@@ -145,6 +145,24 @@ struct PlayerControlsTests {
         #expect(requested == [60, 40])
     }
 
+    @Test
+    func skipBackUsesTheConfiguredSiloIntervalAndClampsAtTheStart() {
+        let model = PlayerModel(title: "T", subtitle: nil)
+        var requested: [Double] = []
+        model.onSeek = { requested.append($0) }
+        model.update(plan: Self.plan(duration: 100))
+        model.update(skipIntervals: PlaybackSkipIntervals(backSeconds: 30, forwardSeconds: 45))
+        #expect(model.skipBackLabel == "Back 30 seconds")
+        #expect(model.skipForwardLabel == "Forward 45 seconds")
+
+        model.update(positionSeconds: 12)
+        model.skipBack()
+        model.update(positionSeconds: 80)
+        model.skipBack()
+        model.skipForward()
+        #expect(requested == [0, 50, 100])
+    }
+
     /// The scrubber must never be built from the player's own duration (§5).
     @Test
     func theScrubberUsesTheServersDurationOnly() {

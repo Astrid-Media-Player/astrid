@@ -13,12 +13,11 @@ import SwiftUI
 /// (PLAYBACK.md §4.1).
 ///
 /// The chrome is Plex's placement — header back+title top-left, a full-width
-/// timeline, play+skips bottom-left and volume/subtitles/settings
-/// bottom-right — skinned as Astrid: Phosphor icons, Nunito, and the same
-/// tokens the hosted frontend draws with.
+/// timeline, the primary transport centred and volume/subtitles/settings at
+/// the right — skinned as Astrid: Phosphor icons, Nunito, and the same tokens
+/// the hosted frontend draws with.
 struct PlayerControls: View {
     @Bindable var model: PlayerModel
-    let airPlay: AirPlayControl
     var onToggleFullScreen: () -> Void = {}
     /// Navigates to an item's page from the now-playing block (the shell
     /// minimises the player first, so playback keeps its position).
@@ -105,12 +104,12 @@ struct PlayerControls: View {
         }
         .onKeyPress(.leftArrow) {
             controls.reveal()
-            model.skip(by: -10)
+            model.skipBack()
             return .handled
         }
         .onKeyPress(.rightArrow) {
             controls.reveal()
-            model.skip(by: 10)
+            model.skipForward()
             return .handled
         }
         .onKeyPress(.upArrow) {
@@ -159,20 +158,30 @@ struct PlayerControls: View {
             // One row when the window is wide enough; the controls wrap onto a
             // second row when it is not. `ViewThatFits` prefers the full row and
             // falls back to the wrapped rows only when the full row overflows.
-            // The now-playing block leads far-left, the transport is centred
-            // between equal spacers, followed by the secondary controls.
+            // Equal side columns keep the transport centred on the player's
+            // true horizontal centreline regardless of either side's width.
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 16) {
-                    nowPlayingDetails
-                    Spacer(minLength: 0)
-                    transportControls
-                    Spacer(minLength: 0)
-                    secondaryControls
-                }
+                wideControls
                 wrappedControls
             }
         }
         .foregroundStyle(.white)
+    }
+
+    private var wideControls: some View {
+        HStack(spacing: 16) {
+            HStack(spacing: 0) {
+                nowPlayingDetails
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            transportControls.fixedSize()
+            HStack(spacing: 0) {
+                Spacer(minLength: 0)
+                secondaryControls
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
+        }
     }
 
     /// The title / episode block at the far left of the bottom bar.
@@ -180,14 +189,14 @@ struct PlayerControls: View {
         PlayerNowPlayingDetails(model: model, onOpenItem: onOpenItem)
     }
 
-    /// Play/pause and the two skip buttons, always together — centred in the
-    /// bar when the window is wide enough — with the stop control beside the
-    /// forward skip, which ends playback and leaves the player entirely.
+    /// The primary transport, always one centred group in this order:
+    /// previous episode, skip back, play/pause, next episode, stop.
     private var transportControls: some View {
         HStack(spacing: 12) {
-            skipButton(by: -10, icon: .skipBack, label: L10n.string("Back 10 seconds"))
+            previousEpisodeButton
+            skipBackButton
             playButton
-            skipButton(by: 10, icon: .skipForward, label: L10n.string("Forward 10 seconds"))
+            nextEpisodeButton
             stopButton
         }
     }
@@ -214,7 +223,6 @@ struct PlayerControls: View {
         HStack(spacing: 12) {
             if model.canRetry { retryButton }
             volumeControl
-            airPlay
             subtitleMenu
             settingsMenu
         }
@@ -260,19 +268,65 @@ struct PlayerControls: View {
         .accessibilityLabel(model.wantsToPlay ? L10n.string("Pause") : L10n.string("Play"))
     }
 
-    private func skipButton(by seconds: Double, icon: PhosphorIcon.Name, label: String) -> some View {
-        Button {
-            model.skip(by: seconds)
-        } label: {
+    private var previousEpisodeButton: some View {
+        episodeButton(
+            .skipBack,
+            label: L10n.string("Previous episode"),
+            identifier: "player-previous-button",
+            enabled: model.canGoToPreviousEpisode
+        ) {
+            model.goToPreviousEpisode()
+        }
+    }
+
+    private var nextEpisodeButton: some View {
+        episodeButton(
+            .skipForward,
+            label: L10n.string("Next episode"),
+            identifier: "player-next-button",
+            enabled: model.canGoToNextEpisode
+        ) {
+            model.goToNextEpisode()
+        }
+    }
+
+    private func episodeButton(
+        _ icon: PhosphorIcon.Name,
+        label: String,
+        identifier: String,
+        enabled: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
             PhosphorIcon(name: icon)
+                .frame(width: 26, height: 26)
+                .frame(width: 48, height: 48)
+                .contentShape(.rect)
+        }
+        .buttonStyle(PlayerIconButtonStyle())
+        .disabled(!enabled)
+        .help(label)
+        .accessibilityLabel(label)
+        .accessibilityIdentifier(identifier)
+    }
+
+    /// Seek backwards by Silo's configured `player.video_skip_back_seconds`.
+    /// The glyph carries the interval so recognition does not depend on the
+    /// tooltip.
+    private var skipBackButton: some View {
+        Button {
+            model.skipBack()
+        } label: {
+            SkipBackGlyph(secondsText: PlayerModel.skipSecondsText(model.skipBackSeconds))
                 .frame(width: 28, height: 28)
                 .frame(width: 48, height: 48)
                 .contentShape(.rect)
         }
         .buttonStyle(PlayerIconButtonStyle())
         .disabled(model.scrubbableDuration == nil)
-        .help(label)
-        .accessibilityLabel(label)
+        .help(model.skipBackLabel)
+        .accessibilityLabel(model.skipBackLabel)
+        .accessibilityIdentifier("player-skip-back-button")
     }
 
     // MARK: - Volume
@@ -348,6 +402,9 @@ struct PlayerControls: View {
         model.openMenu(menu)
     }
 
+}
+
+extension PlayerControls {
     /// A media clock: hours only when there are hours to show.
     static func clock(_ seconds: Double) -> String {
         guard seconds.isFinite, seconds >= 0 else { return "0:00" }
@@ -366,6 +423,23 @@ struct PlayerControls: View {
     /// runtime.
     static func remaining(position: Double, duration: Double) -> String {
         "-" + clock(max(0, duration - position))
+    }
+}
+
+/// The Skip Back glyph: a counter-clockwise arrow with the configured
+/// interval drawn inside it, matching the rest of Astrid's Phosphor controls.
+private struct SkipBackGlyph: View {
+    let secondsText: String
+
+    var body: some View {
+        ZStack {
+            PhosphorIcon(name: .arrowCounterClockwise)
+            Text(secondsText)
+                .font(AstridFont.primary(size: 8, weight: .semibold))
+                .minimumScaleFactor(0.5)
+                .lineLimit(1)
+        }
+        .accessibilityHidden(true)
     }
 }
 

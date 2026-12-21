@@ -197,6 +197,7 @@ nonisolated struct PlaybackStarter: Sendable {
             subtitleSyncSeconds: facts.effective.subtitleSyncSeconds,
             autoPlayNext: facts.effective.autoPlayNext,
             prompts: facts.effective.playbackPrompts,
+            skipIntervals: facts.effective.videoSkipIntervals,
             timeFormat: facts.effective.playerTimeFormat,
             transport: facts.transport,
             installationID: facts.server.installationID,
@@ -328,6 +329,17 @@ nonisolated extension EffectiveSettings {
             nextUpPromptSeconds: clampedSeconds,
             bufferingQualityMode: modeRaw.flatMap(PlaybackPromptSettings.BufferingQualityMode.init(rawValue:))
                 ?? .always)
+    }
+
+    /// The profile's configured video skip intervals (`player.video_skip_back_seconds`
+    /// and `player.video_skip_forward_seconds`), with the manifest defaults when
+    /// the server does not send a usable value.
+    var videoSkipIntervals: PlaybackSkipIntervals {
+        PlaybackSkipIntervals.resolved(
+            backSeconds: items.first(where: { $0.key == "player.video_skip_back_seconds" })?
+                .value?.numberValue(),
+            forwardSeconds: items.first(where: { $0.key == "player.video_skip_forward_seconds" })?
+                .value?.numberValue())
     }
 }
 

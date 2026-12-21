@@ -1,0 +1,87 @@
+//
+//  PlayerModel+Transport.swift
+//  Astrid
+//
+
+import Foundation
+
+@MainActor
+extension PlayerModel {
+    var canGoToPreviousEpisode: Bool {
+        previousEpisode != nil && !isChangingEpisode
+    }
+
+    var canGoToNextEpisode: Bool {
+        nextEpisode != nil && !isChangingEpisode
+    }
+
+    /// The Skip Back label/tooltip for the configured interval.
+    var skipBackLabel: String {
+        L10n.string("Back {seconds} seconds", arguments: ["seconds": Self.skipSecondsText(skipBackSeconds)])
+    }
+
+    /// The Skip Forward label/tooltip for the configured interval.
+    var skipForwardLabel: String {
+        L10n.string("Forward {seconds} seconds", arguments: ["seconds": Self.skipSecondsText(skipForwardSeconds)])
+    }
+
+    /// The interval as written in skip labels: "15" for a whole number of
+    /// seconds, with one decimal only if a server ever sends a fraction.
+    nonisolated static func skipSecondsText(_ seconds: Double) -> String {
+        seconds.rounded() == seconds
+            ? String(Int(seconds))
+            : seconds.formatted(.number.precision(.fractionLength(0...1)).locale(L10nFormat.locale))
+    }
+
+    /// Seeks backwards by the configured Silo interval, clamped to the start.
+    func skipBack() {
+        skip(by: -skipBackSeconds)
+    }
+
+    /// Seeks forwards by the configured Silo interval, clamped to the end
+    /// when the server knows the runtime.
+    func skipForward() {
+        skip(by: skipForwardSeconds)
+    }
+
+    /// Moves to the previous episode within the current season. The stage
+    /// resolves and starts the target; the model latches the transition so
+    /// rapid repeated presses cannot start overlapping sessions.
+    func goToPreviousEpisode() {
+        guard previousEpisode != nil, canGoToPreviousEpisode else { return }
+        isChangingEpisode = true
+        onPreviousEpisode()
+    }
+
+    /// Moves to the next episode within the current season, with the same
+    /// transition guard as `goToPreviousEpisode`.
+    func goToNextEpisode() {
+        guard nextEpisode != nil, canGoToNextEpisode else { return }
+        isChangingEpisode = true
+        onNextEpisode()
+    }
+
+    func update(episodeNavigation: EpisodeNavigation) {
+        if previousEpisode != episodeNavigation.previous {
+            previousEpisode = episodeNavigation.previous
+        }
+        if nextEpisode != episodeNavigation.next {
+            nextEpisode = episodeNavigation.next
+        }
+    }
+
+    func update(isChangingEpisode: Bool) {
+        if self.isChangingEpisode != isChangingEpisode {
+            self.isChangingEpisode = isChangingEpisode
+        }
+    }
+
+    func update(skipIntervals: PlaybackSkipIntervals) {
+        if skipBackSeconds != skipIntervals.backSeconds {
+            skipBackSeconds = skipIntervals.backSeconds
+        }
+        if skipForwardSeconds != skipIntervals.forwardSeconds {
+            skipForwardSeconds = skipIntervals.forwardSeconds
+        }
+    }
+}
