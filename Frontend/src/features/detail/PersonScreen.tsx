@@ -1,4 +1,4 @@
-import { ExpandableText } from "./ExpandableText";
+import { ExpandableText } from "../../components/common/ExpandableText";
 import { GridSkeleton } from "../../components/media/CardSkeleton";
 import { ArtworkImage } from "../../components/media/ArtworkImage";
 import { Commands } from "../../bridge/types";

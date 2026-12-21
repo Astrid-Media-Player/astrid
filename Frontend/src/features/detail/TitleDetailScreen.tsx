@@ -1,6 +1,6 @@
 import { measureBackdropHeight } from "./measureBackdropHeight";
 import { UpcomingEpisodes } from "./UpcomingEpisodes";
-import { ExpandableText } from "./ExpandableText";
+import { ExpandableText } from "../../components/common/ExpandableText";
 import { EpisodeNavigator } from "./EpisodeNavigator";
 import { TitleTrackRows, TitleTrackSkeleton } from "./TitleTrackRows";
 import type { TitleTrackChoice } from "../../bridge/types";

@@ -1798,16 +1798,19 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   color: var(--text-primary);
 }
 
+.astrid-continue-banner__overview-wrap {
+  margin-top: var(--space-1);
+  width: 100%;
+  max-width: 56ch;
+}
+
 .astrid-continue-banner__overview {
-  margin: var(--space-1) 0 0;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  margin: 0;
   max-width: 56ch;
   font-size: var(--text-callout);
   line-height: 1.5;
   color: rgba(243, 236, 228, 0.78);
+  white-space: pre-line;
 }
 
 .astrid-continue-banner__actions {
@@ -1905,7 +1908,7 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
     display: none;
   }
 
-  .astrid-continue-banner__overview {
+  .astrid-continue-banner__overview-wrap {
     display: none;
   }
 
@@ -2524,14 +2527,12 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   white-space: pre-line;
 }
 
-.astrid-detail__overview,
-.astrid-person__bio {
+.astrid-expandable-text__paragraph {
   width: 100%;
   overflow-wrap: anywhere;
 }
 
-.astrid-detail__overview-wrap,
-.astrid-person__bio-wrap {
+.astrid-expandable-text {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -2542,16 +2543,14 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   margin-bottom: var(--space-2);
 }
 
-.astrid-detail__overview.is-collapsed,
-.astrid-person__bio.is-collapsed {
+.astrid-expandable-text__paragraph.is-collapsed {
   display: -webkit-box;
-  -webkit-line-clamp: 6;
+  -webkit-line-clamp: var(--expandable-lines, 6);
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
 
-.astrid-detail__overview-toggle,
-.astrid-person__bio-toggle {
+.astrid-expandable-text__toggle {
   padding: 0;
   border: none;
   background: none;
@@ -2563,14 +2562,12 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   opacity: 0.82;
 }
 
-.astrid-detail__overview-toggle:hover,
-.astrid-person__bio-toggle:hover {
+.astrid-expandable-text__toggle:hover {
   opacity: 1;
   text-decoration: underline;
 }
 
-.astrid-detail__overview-toggle:focus-visible,
-.astrid-person__bio-toggle:focus-visible {
+.astrid-expandable-text__toggle:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
   border-radius: 4px;
