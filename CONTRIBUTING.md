@@ -153,9 +153,12 @@ CI runs on pull requests and on pushes to `main`.
 
 ## Pull requests
 
-Don't commit to `main`. Branch from current `main` with a Conventional Commit
-type as the prefix, such as `feat/subtitle-timing`, and keep each branch to one
-concern. Run `Scripts/check.sh` before pushing. If the branch falls behind,
+Before starting work, check the current branch with `git status -sb` and fetch
+`origin`; switch to the intended branch or create one from the latest
+`origin/main`, pulling or rebasing if it is behind. Don't commit to `main`.
+Branch from current `main` with a Conventional Commit type as the prefix, such
+as `feat/subtitle-timing`, and keep each branch to one concern. Run
+`Scripts/check.sh` before pushing. If the branch falls behind,
 rebase on `origin/main` and push with `--force-with-lease`. When
 `Frontend/dist/` conflicts, resolve the source and rebuild rather than merging
 generated files.

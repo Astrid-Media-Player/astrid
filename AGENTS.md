@@ -10,6 +10,11 @@ example, `feat(playback): add subtitle support`.
 Never commit or push to `main`. Work on a branch and open a pull request, as
 described in [Pull requests](#pull-requests).
 
+Before starting work, run `git status -sb` to check the current branch and
+working tree. Never assume you are on the right branch: fetch `origin`, switch
+to the intended branch or create one from the latest `origin/main`, and pull or
+rebase if the branch is behind.
+
 ## Before editing
 
 Read this file, [README](README.md) and [Architecture](docs/ARCHITECTURE.md)
