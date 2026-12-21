@@ -31,12 +31,12 @@ Follow the most specific applicable instruction and document unresolved conflict
 
 Follow [Semantic Versioning](https://semver.org/) and Astrid’s
 [release guide](CONTRIBUTING.md#manual-build-and-release). Astrid does not
-publish releases during development. Always bump the app target’s version on
-any code change, even a tiny fix, in the same pull request. Do not bump for
-documentation, Markdown, comments, linting, formatting, tests, tooling or other
-non-shipped changes.
+publish releases during development. Do not bump the app target’s version
+automatically on every code change. For each change, check the current
+`MARKETING_VERSION` and suggest whether it should be bumped, then wait for the
+developer to confirm before changing the version.
 
-Use the current `MARKETING_VERSION` as the starting point and choose the
+Use the current `MARKETING_VERSION` as the starting point and suggest the
 highest applicable bump for the change:
 
 - **Patch** for backwards-compatible fixes, including very small fixes.
@@ -48,10 +48,12 @@ highest applicable bump for the change:
 
 Reset lower components to zero when bumping a minor or major version.
 Keep Debug and Release in sync on the Astrid app target. Increment
-`CURRENT_PROJECT_VERSION` for each distributed build, including rebuilds
-of the same version. Leave test targets alone. A version bump does not
-authorise publishing a release. Create annotated tags such as `v0.3.0` for
-version bumps as a convenience while releases remain unpublished.
+`CURRENT_PROJECT_VERSION` whenever `MARKETING_VERSION` changes, even if the
+change is not built or distributed, and for rebuilds of the same version.
+Leave test targets alone. A version bump does not authorise publishing a
+release. Whenever a commit bumps the app version, create an annotated tag
+matching the version, such as `v0.3.0`, even if no build or distribution is
+made; for a squashed pull request, tag the merged commit on `main`.
 
 ## Silo
 
