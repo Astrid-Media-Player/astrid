@@ -10,6 +10,11 @@ example, `feat(playback): add subtitle support`.
 Never commit or push to `main`. Work on a branch and open a pull request, as
 described in [Pull requests](#pull-requests).
 
+Before starting work, run `git status -sb` to check the current branch and
+working tree. Never assume you are on the right branch: fetch `origin`, switch
+to the intended branch or create one from the latest `origin/main`, and pull or
+rebase if the branch is behind.
+
 ## Before editing
 
 Read this file, [README](README.md) and [Architecture](docs/ARCHITECTURE.md)
@@ -25,18 +30,16 @@ Follow the most specific applicable instruction and document unresolved conflict
 ## Versioning
 
 Follow [Semantic Versioning](https://semver.org/) and Astrid’s
-[release guide](CONTRIBUTING.md#manual-build-and-release). Leave versions
-alone during routine development. When asked to assess a bump, recommend a
-version and explain why. Apply it when asked to bump or prepare a release.
+[release guide](CONTRIBUTING.md#manual-build-and-release). Astrid does not
+publish releases during development. Always bump the app target’s version on
+any code change, even a tiny fix, in the same pull request. Do not bump for
+documentation, Markdown, comments, linting, formatting, tests, tooling or other
+non-shipped changes.
 
-Compare the app target’s `MARKETING_VERSION` with the latest released Astrid
-tag on the release line. Review all changes since that tag, including pending
-work intended for the release. Choose the highest applicable change once
-for the whole release. Keep an unreleased version that already covers it.
+Use the current `MARKETING_VERSION` as the starting point and choose the
+highest applicable bump for the change:
 
-- **No bump** for docs, tests, tooling or internal refactors alone with no
-  change to shipped behaviour.
-- **Patch** for backwards-compatible fixes, such as restoring resume playback.
+- **Patch** for backwards-compatible fixes, including very small fixes.
 - **Minor** for new backwards-compatible features, such as a release calendar,
   or deprecating a public interface. While on `0.x`, also use a minor bump for
   breaking changes and call them out explicitly.
@@ -46,9 +49,9 @@ for the whole release. Keep an unreleased version that already covers it.
 Reset lower components to zero when bumping a minor or major version.
 Keep Debug and Release in sync on the Astrid app target. Increment
 `CURRENT_PROJECT_VERSION` for each distributed build, including rebuilds
-of the same version. Leave test targets alone. A version bump alone does
-not authorise tagging or publishing. Include a version bump in a pull request
-only when asked.
+of the same version. Leave test targets alone. A version bump does not
+authorise publishing a release. Create annotated tags such as `v0.3.0` for
+version bumps as a convenience while releases remain unpublished.
 
 ## Silo
 
@@ -196,9 +199,11 @@ and leave the changes uncommitted.
 
 Never commit or push to `main`. Work on a branch named `<type>/<short-topic>`
 from current `main`, with one concern per branch and no unrelated cleanup.
-Never create a pull request unless the developer explicitly asks for one. Use
-a Conventional Commit title in plain language; the squash merge uses it as the
-commit message.
+Never create a pull request unless the developer explicitly asks for one. Once
+work is committed and pushed, tell the developer the branch and commits are
+ready and ask whether they want a pull request opened; do not leave a pushed
+branch unmentioned. Use a Conventional Commit title in plain language; the
+squash merge uses it as the commit message.
 
 - Follow [Pull requests](CONTRIBUTING.md#pull-requests) and the
   [template](.github/pull_request_template.md), including the AI disclosure.

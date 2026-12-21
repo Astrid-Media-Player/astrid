@@ -153,12 +153,18 @@ CI runs on pull requests and on pushes to `main`.
 
 ## Pull requests
 
-Don't commit to `main`. Branch from current `main` with a Conventional Commit
-type as the prefix, such as `feat/subtitle-timing`, and keep each branch to one
-concern. Run `Scripts/check.sh` before pushing. If the branch falls behind,
+Before starting work, check the current branch with `git status -sb` and fetch
+`origin`; switch to the intended branch or create one from the latest
+`origin/main`, pulling or rebasing if it is behind. Don't commit to `main`.
+Branch from current `main` with a Conventional Commit type as the prefix, such
+as `feat/subtitle-timing`, and keep each branch to one concern. Run
+`Scripts/check.sh` before pushing. If the branch falls behind,
 rebase on `origin/main` and push with `--force-with-lease`. When
 `Frontend/dist/` conflicts, resolve the source and rebuild rather than merging
 generated files.
+
+Once a branch is pushed, tell the developer it is ready and ask whether they
+want a pull request opened.
 
 Give the pull request a Conventional Commit title and fill in the
 [template](.github/pull_request_template.md). Say what is broken and what the
@@ -192,7 +198,11 @@ For direct distribution, rebuild the frontend and use `-configuration Release`
 with `-derivedDataPath build/DerivedData-Release`. Release loads bundled assets only.
 Developer ID signing, notarisation and DMG packaging are planned.
 
-Use [semantic versioning](https://semver.org/) and an annotated tag such as
-`v0.1.0`. Match the Xcode marketing version to the release and increment the
-build number for every distributed build. Before 1.0, minor releases may
-include breaking changes.
+Astrid does not publish releases during development. Every code change, even a
+tiny fix, must bump the app target’s version in the same pull request;
+documentation, Markdown, linting, tests and other non-shipped changes are
+exempt. Use [semantic versioning](https://semver.org/) and the current version
+as the base. Create annotated tags such as `v0.1.0` for version bumps as a
+convenience while releases remain unpublished. Match the Xcode marketing
+version to the tag and increment the build number for every distributed build.
+Before 1.0, minor releases may include breaking changes.
