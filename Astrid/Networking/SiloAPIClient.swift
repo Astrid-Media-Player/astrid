@@ -56,15 +56,20 @@ final class SiloAPIClient: SiloProbing, @unchecked Sendable {
     }
 
     func checkAPICompatibility(baseURL: URL) async throws -> APISupport {
-        let major = try await text(for: .systemInfo, baseURL: baseURL, key: "api_major")
-        switch Int(major) {
-        case 2:
-            return .supported
-        case let value?:
-            return .unsupportedAPI(major: value)
-        case nil:
+        let body = try await document(for: .systemInfo, baseURL: baseURL)
+        guard let object = body as? [String: Any] else {
             throw SiloAPIError.undecodableResponse(.systemInfo)
         }
+        let major = Int(Self.text(of: object["api_major"]))
+        let version = object["server_version"] as? String
+        if let major {
+            ServerDiagnosticStore.shared.record(apiMajor: major, serverVersion: version)
+            return major == 2 ? .supported : .unsupportedAPI(major: major)
+        }
+        if let version {
+            ServerDiagnosticStore.shared.record(apiMajor: nil, serverVersion: version)
+        }
+        throw SiloAPIError.undecodableResponse(.systemInfo)
     }
 
     func fetchSetupStatus(baseURL: URL) async throws -> Bool {
@@ -88,18 +93,6 @@ final class SiloAPIClient: SiloProbing, @unchecked Sendable {
         return serverID
     }
 
-    /// Fetches one documented operation and returns a scalar member as text:
-    /// numbers and booleans as their JSON spelling, strings unchanged. Empty
-    /// when the body is not an object or lacks the member.
-    private func text(for entryPoint: SiloAPIEntryPoint, baseURL: URL, key: String) async throws -> String {
-        let body = try await document(for: entryPoint, baseURL: baseURL)
-        guard let object = body as? [String: Any], object[key] != nil else {
-            Self.logger.debug("Discovery response missing a required field")
-            return ""
-        }
-        return Self.text(of: object[key])
-    }
-
     /// Fetches one documented operation and returns its decoded JSON body.
     ///
     /// Every exchange is recorded in `SiloDiagnostics` with its status, body,
@@ -116,7 +109,7 @@ final class SiloAPIClient: SiloProbing, @unchecked Sendable {
             request,
             session: session,
             context: .publicRequest(baseURL: baseURL),
-            operationName: "GET \(entryPoint.path)"
+            operationName: entryPoint.diagnosticOperationName
         )
 
         switch response.status {

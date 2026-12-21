@@ -25,7 +25,10 @@ struct ServerRegistry {
     }
 
     private func save() throws {
-        do { try context.save() } catch {
+        do {
+            try context.save()
+        } catch {
+            AstridDiagnosticIssueLog.shared.record(.persistenceSaveFailure)
             context.rollback()
             throw error
         }
@@ -67,6 +70,7 @@ extension WebSessionController {
                 throw WebBridgeError.invalidPayload("Unknown server")
             }
             let registry = ServerRegistry(context: modelContext)
+            ServerDiagnosticStore.shared.reset()
             if action == "forget" {
                 let key = server.addressKey
                 try registry.forget(server)

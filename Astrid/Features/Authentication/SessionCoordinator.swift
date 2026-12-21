@@ -176,6 +176,7 @@ final class SessionCoordinator {
         do {
             try store.remove(for: serverKey)
         } catch {
+            AstridDiagnosticIssueLog.shared.record(.credentialStorageFailure)
             deletionFailed = true
             SignInLog.signOutStepFailed("keychain", error: error)
         }
@@ -222,6 +223,7 @@ final class SessionCoordinator {
         } catch {
             // The session still works for this run; a storage failure must not
             // sign the person out, and is reported rather than hidden.
+            AstridDiagnosticIssueLog.shared.record(.credentialStorageFailure)
             SignInLog.signOutStepFailed("keychain save", error: error)
         }
         SignInLog.refreshed()

@@ -90,10 +90,10 @@ struct AstridApp: App {
                 }
                 .keyboardShortcut("r", modifiers: [.command, .option])
             }
-            // The structured Silo API diagnostic report for the recent
-            // exchanges, redacted of credentials, for pasting into a bug
-            // report. The same details are in Xcode's console under the
-            // `lewislarsen.Astrid` subsystem, category `api`.
+            // A fresh, allowlisted client diagnostic snapshot for pasting into
+            // a public issue. It covers the environment, server state,
+            // playback, client health and recent sanitised errors, and never
+            // includes credentials, addresses, identifiers or raw messages.
             CommandGroup(replacing: .help) {
                 Button(L10n.string("Astrid Help")) {
                     _ = NSWorkspace.shared.open(Self.astridHelpURL)
@@ -102,10 +102,8 @@ struct AstridApp: App {
                     _ = NSWorkspace.shared.open(Self.siloServerWebsiteURL)
                 }
                 Divider()
-                Button(L10n.string("Copy Silo API Diagnostics")) {
-                    let pasteboard = NSPasteboard.general
-                    pasteboard.clearContents()
-                    pasteboard.setString(SiloDiagnostics.shared.copyableReport(), forType: .string)
+                Button(L10n.string("Copy Astrid Diagnostics")) {
+                    AstridDiagnostics.copyToPasteboard()
                 }
             }
         }

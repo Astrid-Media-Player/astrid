@@ -56,6 +56,7 @@ enum SignInLog {
     }
 
     static func redeemFailed(_ error: Error) {
+        AstridDiagnosticIssueLog.shared.record(.authenticationFailure)
         let description = describe(error)
         logger.debug("Redemption failed: \(description, privacy: .public)")
     }
@@ -76,6 +77,7 @@ enum SignInLog {
 
     /// The server refused the refresh: the only answer that ends a session.
     static func sessionEnded(reason: String) {
+        AstridDiagnosticIssueLog.shared.record(.sessionExpired)
         logger.debug("Session refused")
     }
 
@@ -93,6 +95,8 @@ enum SignInLog {
     }
 
     static func signOutStepFailed(_ step: String, error: Error) {
+        AstridDiagnosticIssueLog.shared.record(
+            step.contains("keychain") ? .credentialStorageFailure : .authenticationFailure)
         let reason = describe(error)
         logger.debug("Sign-out step \(step, privacy: .public) failed: \(reason, privacy: .public)")
     }

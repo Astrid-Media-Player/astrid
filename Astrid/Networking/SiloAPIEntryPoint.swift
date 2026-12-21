@@ -228,6 +228,17 @@ nonisolated enum SiloAPIEntryPoint: Equatable {
     case adminItemMetadataEdit, adminItemRefreshMetadata, adminItemMatchSearch,
          adminItemMatchApply, adminItemMatchHints
 
+    /// A fixed operation label for diagnostics. Never derived from a path or
+    /// interpolated value.
+    var diagnosticOperationName: String {
+        switch self {
+        case .systemInfo: "getSystemInfo"
+        case .setupStatus: "getSetupStatus"
+        case .serverIdentity: "getServerIdentity"
+        default: "discovery"
+        }
+    }
+
     /// Path relative to the saved base URL, which may itself carry a
     /// reverse-proxy path prefix.
     var path: String {
