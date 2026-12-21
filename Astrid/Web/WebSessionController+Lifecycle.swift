@@ -106,8 +106,6 @@ extension WebSessionController {
             stage: currentStage, server: server, account: account, profile: profile,
             smoothScrolling: WebPreferenceItem.smoothScrollingEnabled(),
             posterGlow: UserDefaults.standard.bool(forKey: WebPreferenceItem.posterGlowKey),
-            continueWatchingBanner: UserDefaults.standard.bool(
-                forKey: WebPreferenceItem.continueWatchingBannerKey),
             defaultLibraryTab: defaultLibraryTab?.rawValue,
             collectionsAvailable: collectionsAvailable,
             language: currentLanguageTag, interruption: currentInterruption

@@ -5,7 +5,6 @@ import type { PreferenceItemPayload } from "../../bridge/types";
 export function preferenceTitle(item: Pick<PreferenceItemPayload, "key" | "title">): string {
   if (item.key === "astrid.smoothScrolling") return t("Smooth scrolling");
   if (item.key === "astrid.posterGlow") return t("Poster glow");
-  if (item.key === "astrid.continueWatchingBanner") return t("Continue Watching banner");
   if (item.key === "astrid.defaultLibraryTab") return t("Default library tab");
   return t(item.title);
 }
@@ -18,10 +17,6 @@ export function preferenceDetail(item: Pick<PreferenceItemPayload, "key" | "deta
     );
   if (item.key === "astrid.posterGlow")
     return t("Replace title backgrounds with a glow that matches the poster on this Mac.");
-  if (item.key === "astrid.continueWatchingBanner")
-    return t(
-      "Show a banner for your most recent Continue Watching title at the top of Home on this Mac.",
-    );
   if (item.key === "astrid.defaultLibraryTab")
     return t("Choose which tab opens when entering a library.");
   return item.detail ? t(item.detail) : item.detail;

@@ -61,8 +61,7 @@ extension WebSessionController {
         return [
             .defaultLibraryTab(
                 stored: stored,
-                collectionsAvailable: collectionCapabilities?.isAvailable == true),
-            .continueWatchingBanner()
+                collectionsAvailable: collectionCapabilities?.isAvailable == true)
         ]
     }
 

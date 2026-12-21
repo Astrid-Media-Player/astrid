@@ -63,11 +63,10 @@ struct WebBridgeContractTests {
             server: .init(baseURL: "http://10.0.0.2:8090", serverID: "deployment-1"),
             account: .init(id: "a1", username: "sam", isAdministrator: false),
             profile: .init(id: "p1", name: "Sam", hasPIN: true, isChild: false),
-            smoothScrolling: false, posterGlow: true, continueWatchingBanner: true
+            smoothScrolling: false, posterGlow: true
         )
         let decoded = try Self.roundTrip(snapshot)
         #expect(decoded == snapshot)
-        #expect(decoded.continueWatchingBanner == true)
     }
 
     @Test

@@ -14,8 +14,6 @@ import { Skeleton } from "../../components/common/Skeleton";
 import { t } from "../../i18n";
 import { rowTitle } from "./sectionTitle";
 import { CollectionPlaceholder } from "../collections/CollectionPlaceholder";
-import { ContinueWatchingBanner } from "./ContinueWatchingBanner";
-import { mostRecentContinueWatchingItem } from "./continueWatching";
 
 /** The subset of the shell's Home command state this screen renders from. */
 export type HomeScreenState = Pick<
@@ -37,8 +35,6 @@ export function HomeScreen({
   onRefreshMetadata,
   removingIDs,
   openCollection,
-  continueWatchingBanner,
-  onHideContinueWatchingBanner,
 }: {
   /** The Home command state owned by the shell: the one `home.dismiss` and
    * `home.toggleCard` answers replace, so the rendered rows stay in lockstep
@@ -69,10 +65,6 @@ export function HomeScreen({
   removingIDs?: ReadonlySet<string>;
   /** Opens a collection card from a row of collections. */
   openCollection?: (target: { id: string; source: "user" | "library"; title: string }) => void;
-  /** Show the most recent Continue Watching title as a banner above Home. */
-  continueWatchingBanner?: boolean;
-  /** Right-click "Hide Continue Watching banner" in the banner's menu. */
-  onHideContinueWatchingBanner?: () => void;
 }) {
   if (home.error && !home.data) {
     return (
@@ -90,19 +82,10 @@ export function HomeScreen({
 
   const featured = home.data.rows.find((row) => row.isFeatured);
   const rows = home.data.rows.filter((row) => !row.isFeatured);
-  const bannerCard = continueWatchingBanner ? mostRecentContinueWatchingItem(home.data) : undefined;
 
   return (
     <div className="astrid-page--scroll">
       <h2 className="astrid-page__title">{t("Home")}</h2>
-      {bannerCard ? (
-        <ContinueWatchingBanner
-          card={bannerCard}
-          onOpen={openTitle}
-          onPlay={playCard}
-          onHide={onHideContinueWatchingBanner}
-        />
-      ) : null}
       {featured ? <HeroSection section={featured} onOpen={openTitle} onPlay={playCard} /> : null}
       {rows.map((row) =>
         row.collections.length > 0 && row.items.length === 0 ? (

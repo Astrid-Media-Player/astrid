@@ -8,18 +8,11 @@ import Foundation
 extension WebPreferenceItem {
     /// Keys stored in this Mac's preferences rather than the server.
     static func isLocalKey(_ key: String) -> Bool {
-        key == smoothScrollingKey || key == posterGlowKey || key == continueWatchingBannerKey
-            || key == defaultLibraryTabKey
+        key == smoothScrollingKey || key == posterGlowKey || key == defaultLibraryTabKey
     }
 
     static var localAppearance: [WebPreferenceItem] {
         [.smoothScrolling(), .posterGlow()]
-    }
-
-    /// Continue Watching's banner is a Home layout choice, so it lives with
-    /// the Navigation preferences rather than Appearance.
-    static var localNavigation: [WebPreferenceItem] {
-        [.continueWatchingBanner()]
     }
 
     static let defaultLibraryTabKey = "astrid.defaultLibraryTab"
@@ -67,18 +60,6 @@ extension WebPreferenceItem {
             key: posterGlowKey, title: "Poster glow",
             detail: "Replace title backgrounds with a glow that matches the poster on this Mac.",
             category: "appearance", kind: "boolean", options: [],
-            value: .bool(enabled), defaultValue: .bool(false), isSet: enabled,
-            source: enabled ? "client_local" : "default", writeScope: "client_local", isWriting: false)
-    }
-
-    static let continueWatchingBannerKey = "astrid.continueWatchingBanner"
-
-    static func continueWatchingBanner(defaults: UserDefaults = .standard) -> WebPreferenceItem {
-        let enabled = defaults.bool(forKey: continueWatchingBannerKey)
-        return WebPreferenceItem(
-            key: continueWatchingBannerKey, title: "Continue Watching banner",
-            detail: "Show a banner for your most recent Continue Watching title at the top of Home on this Mac.",
-            category: "navigation", kind: "boolean", options: [],
             value: .bool(enabled), defaultValue: .bool(false), isSet: enabled,
             source: enabled ? "client_local" : "default", writeScope: "client_local", isWriting: false)
     }
