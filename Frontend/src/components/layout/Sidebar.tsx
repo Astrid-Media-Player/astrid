@@ -1,5 +1,6 @@
 import { SidebarRow } from "./SidebarRow";
 import { Tooltip } from "../common/Tooltip";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Icon, type IconName } from "../common/Icon";
 import { ContextMenu } from "../menus/ContextMenu";
@@ -60,6 +61,22 @@ export interface SidebarProps {
   footer?: ReactNode;
 }
 
+interface PillRect {
+  top: number;
+  left: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * The app's navigation sidebar, mirroring the native `MainShell` sidebar:
+ * Home at the top, the libraries directly below it, then the other pages
+ * separated by a gap.
+ *
+ * The selected item is marked by a floating pill behind the rows; when the
+ * selection changes the pill glides from the old row to the new one on the
+ * shared settle curve, while the rows' icons and labels colour in place.
+ */
 export function Sidebar({
   home,
   libraries = [],
@@ -71,13 +88,86 @@ export function Sidebar({
   groups,
   destinationMenu,
 }: SidebarProps) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const rowRefs = useRef(new Map<string, HTMLButtonElement>());
+  const [pill, setPill] = useState<PillRect | null>(null);
+  // Whether the pill has been placed once: the first placement appears
+  // without travelling from 0,0; later ones glide from the previous position.
+  const hasPlaced = useRef(false);
+
+  const registerRow = (id: string) => (element: HTMLButtonElement | null) => {
+    if (element) {
+      rowRefs.current.set(id, element);
+    } else {
+      rowRefs.current.delete(id);
+    }
+  };
+
+  // Measure the selected row relative to the scrolling list and move the pill.
+  useLayoutEffect(() => {
+    const measure = () => {
+      const scroller = scrollRef.current;
+      const row = selectedID ? rowRefs.current.get(selectedID) : undefined;
+      if (!scroller || !row) {
+        setPill(null);
+        hasPlaced.current = false;
+        return;
+      }
+      const scrollerRect = scroller.getBoundingClientRect();
+      const rowRect = row.getBoundingClientRect();
+      const next: PillRect = {
+        top: rowRect.top - scrollerRect.top + scroller.scrollTop,
+        left: rowRect.left - scrollerRect.left + scroller.scrollLeft,
+        width: rowRect.width,
+        height: rowRect.height,
+      };
+      setPill((previous) =>
+        previous &&
+        previous.top === next.top &&
+        previous.left === next.left &&
+        previous.width === next.width &&
+        previous.height === next.height
+          ? previous
+          : next,
+      );
+      hasPlaced.current = true;
+    };
+    measure();
+    // Rows move when the sidebar collapses/expands, when libraries load, or
+    // when the window resizes: re-measure on any of those. Observing every
+    // row also catches width/height changes while the sidebar transitions.
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    if (scrollRef.current) observer?.observe(scrollRef.current);
+    rowRefs.current.forEach((row) => observer?.observe(row));
+    window.addEventListener("resize", measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [selectedID, compact, home, libraries.length, secondary.length, groups]);
+
   return (
     <nav
       className="astrid-sidebar"
       data-compact={compact || undefined}
       aria-label={t("Navigation")}
     >
-      <div className="astrid-sidebar__scroll">
+      <div className="astrid-sidebar__scroll" ref={scrollRef}>
+        {/* The floating selection indicator behind the rows. */}
+        <span
+          className="astrid-sidebar__pill"
+          aria-hidden="true"
+          data-ready={pill && hasPlaced.current ? true : undefined}
+          style={
+            pill
+              ? {
+                  transform: `translate(${pill.left}px, ${pill.top}px)`,
+                  width: pill.width,
+                  height: pill.height,
+                }
+              : undefined
+          }
+        />
         {/* Home and the items below it share one list so Home is grouped with
             the navigation instead of floating in a separate block. */}
         {groups ? (
@@ -97,6 +187,7 @@ export function Sidebar({
                   selectedID={selectedID}
                   onSelect={onSelect}
                   compact={compact}
+                  registerRow={registerRow}
                   destinationMenu={destinationMenu}
                 />
               </div>
@@ -109,6 +200,7 @@ export function Sidebar({
               selectedID={selectedID}
               onSelect={onSelect}
               compact={compact}
+              registerRow={registerRow}
               destinationMenu={destinationMenu}
             />
             {secondary.length > 0 ? (
@@ -118,6 +210,7 @@ export function Sidebar({
                   selectedID={selectedID}
                   onSelect={onSelect}
                   compact={compact}
+                  registerRow={registerRow}
                   destinationMenu={destinationMenu}
                 />
               </div>
@@ -136,6 +229,7 @@ function SidebarGroupList({
   selectedID,
   onSelect,
   compact,
+  registerRow,
   destinationMenu,
 }: {
   title?: string;
@@ -143,6 +237,7 @@ function SidebarGroupList({
   selectedID?: string | null;
   onSelect: (id: string) => void;
   compact: boolean;
+  registerRow: (id: string) => (element: HTMLButtonElement | null) => void;
   destinationMenu?: SidebarProps["destinationMenu"];
 }) {
   return (
@@ -157,6 +252,7 @@ function SidebarGroupList({
             label={compact ? (destination.activityLabel ?? destination.title) : undefined}
           >
             <SidebarRow
+              ref={registerRow(destination.id)}
               className="astrid-sidebar__row"
               icon={destination.icon}
               selected={selected}

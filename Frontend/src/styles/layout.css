@@ -438,6 +438,37 @@
   gap: var(--space-2);
 }
 
+/* The floating selection indicator: positioned at the selected row's rect via
+ * an inline transform, gliding between rows on the shared settle curve. The
+ * rows sit above it (z-index), so the pill carries their tonal selection
+ * background while icons, labels and hover states change in place. */
+.astrid-sidebar__pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  border-radius: var(--radius-md);
+  background-color: var(--accent-soft);
+  pointer-events: none;
+  opacity: 0;
+  will-change: transform, width, height;
+  transition:
+    transform var(--motion-glide),
+    width var(--motion-glide),
+    height var(--motion-glide),
+    opacity 140ms ease;
+}
+
+.astrid-sidebar__pill[data-ready] {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .astrid-sidebar__pill {
+    transition: opacity 120ms ease;
+  }
+}
+
 /* The other pages sit apart from Home and the libraries with extra breathing
  * room marking the new group. */
 .astrid-sidebar__secondary {
@@ -523,6 +554,12 @@
 
 .astrid-sidebar__row {
   font-size: var(--text-sidebar);
+}
+
+/* The indicator behind the row draws the selected background, so the row
+ * itself stays transparent while the pill travels between destinations. */
+.astrid-sidebar__row[data-selected] {
+  background-color: transparent;
 }
 
 .astrid-sidebar[data-compact] .astrid-sidebar__row {
