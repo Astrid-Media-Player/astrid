@@ -3,6 +3,7 @@ import type { CatalogCardPayload } from "../../bridge/types";
 import { ArtworkImage } from "../../components/media/ArtworkImage";
 import { useArtworkImage } from "../../components/media/ArtworkUpdates";
 import { Icon } from "../../components/common/Icon";
+import { ExpandableText } from "../../components/common/ExpandableText";
 import { ContextMenu } from "../../components/menus/ContextMenu";
 import { t } from "../../i18n";
 
@@ -147,7 +148,15 @@ function ContinueWatchingBannerGraphic({
             <span className="astrid-continue-banner__subtitle">{card.subtitle}</span>
           )
         ) : null}
-        {card.overview ? <p className="astrid-continue-banner__overview">{card.overview}</p> : null}
+        {card.overview ? (
+          <ExpandableText
+            key={card.id}
+            className="astrid-continue-banner__overview"
+            text={card.overview}
+            lines={2}
+            inert={inert}
+          />
+        ) : null}
         {canPlay ? (
           <div className="astrid-continue-banner__actions">
             <div

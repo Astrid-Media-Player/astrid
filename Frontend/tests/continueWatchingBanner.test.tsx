@@ -241,4 +241,116 @@ describe("most recent Continue Watching banner", () => {
     });
     document.body.innerHTML = "";
   });
+
+  it("does not offer expansion for a banner overview that fits", async () => {
+    document.body.innerHTML = '<div id="app"></div>';
+    const container = document.getElementById("app")!;
+    const root = createRoot(container);
+    const recent = card("movie:heat-1995", "Heat", "2026-01-03T04:05:06.000Z", {
+      overview: "A crew of thieves.",
+    });
+    await act(async () => {
+      root.render(
+        <BridgeProvider bridge={unusedBridge}>
+          <HomeScreen
+            home={homeWith(state([recent]))}
+            openTitle={() => {}}
+            openSection={() => {}}
+            playCard={() => {}}
+            continueWatchingBanner
+          />
+        </BridgeProvider>,
+      );
+    });
+
+    const overview = container.querySelector(".astrid-continue-banner__overview");
+    expect(overview?.classList.contains("is-collapsed")).toBe(false);
+    expect(container.querySelector(".astrid-continue-banner__overview-toggle")).toBeNull();
+
+    await act(async () => {
+      root.unmount();
+    });
+    document.body.innerHTML = "";
+  });
+
+  it("expands a long banner overview, collapses it and resets for a new item", async () => {
+    document.body.innerHTML = '<div id="app"></div>';
+    const container = document.getElementById("app")!;
+    const root = createRoot(container);
+    const longOverview =
+      "Mark attends a wellness session while the team at Lumon investigates the circumstances surrounding his arrival and the true purpose of the severed floor.";
+    const newer = card("episode:severance-s01e02", "Severance", "2026-01-03T04:05:06.000Z", {
+      kind: "episode",
+      seriesTitle: "Severance",
+      seriesID: "series:severance",
+      subtitle: "S1 E2 · Half Loop",
+      overview: longOverview,
+    });
+    const older = card("movie:heat-1995", "Heat", "2026-01-02T03:04:05.000Z", {
+      overview: longOverview,
+    });
+    const render = (items: CatalogCardPayload[]) =>
+      act(async () => {
+        root.render(
+          <BridgeProvider bridge={unusedBridge}>
+            <HomeScreen
+              home={homeWith(state(items))}
+              openTitle={() => {}}
+              openSection={() => {}}
+              playCard={() => {}}
+              continueWatchingBanner
+            />
+          </BridgeProvider>,
+        );
+      });
+    const currentLayer = () => container.querySelector(".astrid-continue-banner-layer--entering");
+    const overview = () =>
+      currentLayer()?.querySelector<HTMLElement>(".astrid-continue-banner__overview");
+    const toggle = () =>
+      currentLayer()?.querySelector<HTMLButtonElement>(".astrid-continue-banner__overview-toggle");
+
+    await render([older, newer]);
+    expect(overview()?.classList.contains("is-collapsed")).toBe(true);
+    expect(
+      overview()
+        ?.closest<HTMLElement>(".astrid-continue-banner__overview-wrap")
+        ?.style.getPropertyValue("--expandable-lines"),
+    ).toBe("2");
+    expect(toggle()?.textContent).toBe("Show more");
+    expect(toggle()?.getAttribute("aria-expanded")).toBe("false");
+    expect(toggle()?.getAttribute("aria-controls")).toBe(overview()?.id);
+
+    await act(async () => toggle()!.click());
+    expect(overview()?.classList.contains("is-collapsed")).toBe(false);
+    expect(toggle()?.textContent).toBe("Show less");
+    expect(toggle()?.getAttribute("aria-expanded")).toBe("true");
+
+    await act(async () => toggle()!.click());
+    expect(overview()?.classList.contains("is-collapsed")).toBe(true);
+    expect(toggle()?.textContent).toBe("Show more");
+
+    await act(async () => toggle()!.click());
+    await render([older]);
+    expect(overview()?.classList.contains("is-collapsed")).toBe(true);
+    expect(toggle()?.textContent).toBe("Show more");
+    expect(
+      container
+        .querySelector(
+          ".astrid-continue-banner-layer--leaving .astrid-continue-banner__overview-toggle",
+        )
+        ?.getAttribute("tabindex"),
+    ).toBe("-1");
+
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 450));
+    });
+    expect(container.querySelectorAll(".astrid-continue-banner-layer")).toHaveLength(1);
+    expect(overview()?.classList.contains("is-collapsed")).toBe(true);
+    expect(toggle()?.textContent).toBe("Show more");
+
+    await act(async () => {
+      root.unmount();
+    });
+    document.body.innerHTML = "";
+  });
 });
