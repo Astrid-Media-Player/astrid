@@ -7,6 +7,7 @@
 //
 
 import Foundation
+import os
 import Testing
 
 @testable import Astrid
@@ -50,33 +51,45 @@ struct LibraryAdminPayloadShapeTests {
 /// A scripted `scans` realtime stream: each `openScanStream` returns a fresh
 /// session whose updates the test can push, and it records how many times the
 /// model opened (so reconnect behaviour is observable).
-actor ScanRealtimeStub: ScanRealtimeStreaming {
-    private(set) var opens = 0
-    private var openFailures: [SiloAPIError] = []
-    private var continuations: [AsyncStream<ScanRealtimeUpdate>.Continuation] = []
+final class ScanRealtimeStub: ScanRealtimeStreaming, @unchecked Sendable {
+    private struct State: Sendable {
+        var opens = 0
+        var openFailures: [SiloAPIError] = []
+        var continuations: [AsyncStream<ScanRealtimeUpdate>.Continuation] = []
+    }
 
-    func setOpenFailures(_ failures: [SiloAPIError]) {
-        openFailures = failures
+    private let state = OSAllocatedUnfairLock(initialState: State())
+
+    var opens: Int {
+        get async { state.withLock { $0.opens } }
+    }
+
+    func setOpenFailures(_ failures: [SiloAPIError]) async {
+        state.withLock { $0.openFailures = failures }
     }
 
     func openScanStream(_ scope: ProfileScope) async throws -> ScanRealtimeSession {
-        opens += 1
-        if !openFailures.isEmpty {
-            throw openFailures.removeFirst()
+        let failure = state.withLock { state -> SiloAPIError? in
+            state.opens += 1
+            guard state.openFailures.isEmpty else {
+                return state.openFailures.removeFirst()
+            }
+            return nil
         }
+        if let failure { throw failure }
         let (stream, continuation) = AsyncStream<ScanRealtimeUpdate>.makeStream()
-        continuations.append(continuation)
+        state.withLock { $0.continuations.append(continuation) }
         return ScanRealtimeSession(updates: stream, onClose: {})
     }
 
     /// Pushes one update into the most recently opened session.
-    func send(_ update: ScanRealtimeUpdate) {
-        continuations.last?.yield(update)
+    func send(_ update: ScanRealtimeUpdate) async {
+        state.withLock { $0.continuations.last?.yield(update) }
     }
 
     /// Ends the most recently opened session's stream with `reason`.
-    func end(_ reason: ScanRealtimeEnd) {
-        let continuation = continuations.last
+    func end(_ reason: ScanRealtimeEnd) async {
+        let continuation = state.withLock { $0.continuations.last }
         continuation?.yield(.ended(reason))
         continuation?.finish()
     }
