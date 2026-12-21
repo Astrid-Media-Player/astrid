@@ -25,18 +25,16 @@ Follow the most specific applicable instruction and document unresolved conflict
 ## Versioning
 
 Follow [Semantic Versioning](https://semver.org/) and Astrid’s
-[release guide](CONTRIBUTING.md#manual-build-and-release). Leave versions
-alone during routine development. When asked to assess a bump, recommend a
-version and explain why. Apply it when asked to bump or prepare a release.
+[release guide](CONTRIBUTING.md#manual-build-and-release). Astrid does not
+publish releases during development. Always bump the app target’s version on
+any code change, even a tiny fix, in the same pull request. Do not bump for
+documentation, Markdown, comments, linting, formatting, tests, tooling or other
+non-shipped changes.
 
-Compare the app target’s `MARKETING_VERSION` with the latest released Astrid
-tag on the release line. Review all changes since that tag, including pending
-work intended for the release. Choose the highest applicable change once
-for the whole release. Keep an unreleased version that already covers it.
+Use the current `MARKETING_VERSION` as the starting point and choose the
+highest applicable bump for the change:
 
-- **No bump** for docs, tests, tooling or internal refactors alone with no
-  change to shipped behaviour.
-- **Patch** for backwards-compatible fixes, such as restoring resume playback.
+- **Patch** for backwards-compatible fixes, including very small fixes.
 - **Minor** for new backwards-compatible features, such as a release calendar,
   or deprecating a public interface. While on `0.x`, also use a minor bump for
   breaking changes and call them out explicitly.
@@ -46,9 +44,9 @@ for the whole release. Keep an unreleased version that already covers it.
 Reset lower components to zero when bumping a minor or major version.
 Keep Debug and Release in sync on the Astrid app target. Increment
 `CURRENT_PROJECT_VERSION` for each distributed build, including rebuilds
-of the same version. Leave test targets alone. A version bump alone does
-not authorise tagging or publishing. Include a version bump in a pull request
-only when asked.
+of the same version. Leave test targets alone. A version bump does not
+authorise publishing a release. Create annotated tags such as `v0.3.0` for
+version bumps as a convenience while releases remain unpublished.
 
 ## Silo
 
