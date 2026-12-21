@@ -198,11 +198,19 @@ For direct distribution, rebuild the frontend and use `-configuration Release`
 with `-derivedDataPath build/DerivedData-Release`. Release loads bundled assets only.
 Developer ID signing, notarisation and DMG packaging are planned.
 
-Astrid does not publish releases during development. Every code change, even a
-tiny fix, must bump the app target’s version in the same pull request;
-documentation, Markdown, linting, tests and other non-shipped changes are
-exempt. Use [semantic versioning](https://semver.org/) and the current version
-as the base. Create annotated tags such as `v0.1.0` for version bumps as a
-convenience while releases remain unpublished. Match the Xcode marketing
-version to the tag and increment the build number for every distributed build.
-Before 1.0, minor releases may include breaking changes.
+Astrid does not publish releases during development. Do not bump the app
+target’s version automatically on every code change. Check the current version
+and the changes since the last bump, then suggest whether a bump is warranted
+and wait for the developer to confirm. Recommend a bump proactively when
+enough accumulated shipped changes warrant it, for example after a large
+number of useful commits; do not count CI, documentation, tests, linting,
+formatting, tooling, or other non-shipped changes toward that recommendation.
+Use [semantic versioning](https://semver.org/) and the current version as the
+base. When updating the version, increment `CURRENT_PROJECT_VERSION` at the
+same time so the build number stays in sync, even if the change is not built
+or distributed, and for rebuilds of the same version. Match the Xcode
+marketing version to the tag. Create an annotated tag such as `v0.1.0` for
+every commit that bumps the version, even when no build or distribution is
+made while releases remain unpublished; for a squashed pull request, tag the
+merged commit on `main`. Before 1.0, minor releases may include breaking
+changes.
