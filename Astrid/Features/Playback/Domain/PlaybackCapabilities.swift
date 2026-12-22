@@ -131,6 +131,13 @@ nonisolated extension PlaybackCapabilities {
         /// Exact/platform-attested clients may qualify bounded software entries.
         case codecChannelCeilings = "codec_channel_ceilings_v1"
         case softwareVideoDecode = "software_video_decode_v1"
+        /// A delivery's video and audio codec lists are authoritative: an
+        /// empty list excludes that stream type instead of inheriting the
+        /// device-wide list.
+        case explicitCodecLists = "explicit_codec_lists_v1"
+        /// The server accepts codec-scoped
+        /// `client_managed_dynamic_range_<codec>_v1` claims on `original_http`.
+        case codecManagedDynamicRange = "codec_managed_dynamic_range_v1"
     }
 
     /// Delivery feature carried inside `deliveries.hls.features`, not

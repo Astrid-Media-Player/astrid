@@ -24,6 +24,7 @@ nonisolated struct PlaybackCapabilityProbe: Equatable, Sendable {
     let downmixToStereo: Bool
     private let aetherAvailable: Bool
     private var managesOriginalRange = false
+    private var managedRangeCodecs: [String] = []
     private(set) var mixesOriginalToStereo = false
 
     init(
@@ -100,15 +101,34 @@ nonisolated struct PlaybackCapabilityProbe: Equatable, Sendable {
             var scoped = self
             // A stereo output preference is not a two-channel decoder limit.
             scoped.mixesOriginalToStereo = downmixToStereo
-            // Silo may switch files. The range claim covers the entire
-            // original delivery, so every candidate must use this executor.
-            scoped.managesOriginalRange = output.display?.hdrEvidence == .exact
-                && decoder.videoDecodeEntries.contains {
-                    $0.hardware && $0.codec == "hevc" && $0.bitDepths.contains(10)
+            // Silo may switch files. A verified codec can only be claimed when
+            // every version carrying it uses a container and executor this app
+            // can present locally.
+            let presentCodecs = Set(versions.compactMap {
+                LocalHDRPlayback.managedRangeCodec(for: $0.codecVideo)
+            })
+            let verifiedCodecs = output.display?.hdrEvidence == .exact
+                ? LocalHDRPlayback.managedRangeCodecs.filter { codec in
+                    guard presentCodecs.contains(codec),
+                          decoder.videoDecodeEntries.contains(where: {
+                              $0.hardware && LocalHDRPlayback.managedRangeCodec(for: $0.codec) == codec
+                                  && $0.bitDepths.contains(10)
+                          }) else { return false }
+                    return versions.allSatisfy { version in
+                        LocalHDRPlayback.managedRangeCodec(for: version.codecVideo) != codec
+                            || LocalHDRPlayback.supports(
+                                container: version.container, codec: version.codecVideo)
+                    }
                 }
-                && versions.allSatisfy {
-                    LocalHDRPlayback.supports(container: $0.container, codec: $0.codecVideo)
-                }
+                : []
+            scoped.managedRangeCodecs = verifiedCodecs.sorted()
+            // The generic claim covers every codec the delivery advertises, so
+            // an older server only gets it when every version is verified.
+            scoped.managesOriginalRange = !verifiedCodecs.isEmpty && versions.allSatisfy { version in
+                guard let codec = LocalHDRPlayback.managedRangeCodec(for: version.codecVideo),
+                      verifiedCodecs.contains(codec) else { return false }
+                return LocalHDRPlayback.supports(container: version.container, codec: version.codecVideo)
+            }
             return scoped
         }
         let native = DecodeCapabilities(videoCodecs: decoder.videoCodecsHardware,
@@ -157,13 +177,21 @@ nonisolated struct PlaybackCapabilityProbe: Equatable, Sendable {
     func deliveries(server: PlaybackCapabilities?) -> [String: DeliveryCapability] {
         var originalClaims = ["client_selected_audio_track_v1"]
         var baseLayers: [Int] = []
-        if managesOriginalRange {
+        if server?.has(.codecManagedDynamicRange) == true {
+            originalClaims.append(contentsOf: managedRangeCodecs.compactMap {
+                LocalHDRPlayback.managedRangeClaim(for: $0)
+            })
+        } else if managesOriginalRange {
             originalClaims.append("client_managed_dynamic_range_v1")
+        }
+        if managesOriginalRange {
             if server?.features.contains("dv8_base_layer_compatibility_ids_v1") == true {
                 originalClaims.append("client_dv8_base_layer_fallback_v1")
                 baseLayers = LocalHDRPlayback.compatibilityIDs
             }
         }
+        let explicitCodecLists = server?.has(.explicitCodecLists) == true
+            ? [PlaybackCapabilities.Feature.explicitCodecLists.rawValue] : []
         return [
             // The source file byte for byte. Preferred: no server work at all.
             //
@@ -173,7 +201,7 @@ nonisolated struct PlaybackCapabilityProbe: Equatable, Sendable {
             // remux the file.
             "original_http": delivery(
                 enabled: true, containers: decoder.containers,
-                subtitles: subtitles(native: true, server: server), features: [],
+                subtitles: subtitles(native: true, server: server), features: explicitCodecLists,
                 validatedClaims: originalClaims, baseLayers: baseLayers, localStereo: mixesOriginalToStereo),
 
             // Disabled: AVFoundation cannot open a progressive remux.
@@ -187,14 +215,14 @@ nonisolated struct PlaybackCapabilityProbe: Equatable, Sendable {
             // failed to load at all.
             "progressive": delivery(
                 enabled: false, containers: decoder.containers,
-                subtitles: subtitles(native: false), features: []),
+                subtitles: subtitles(native: false), features: explicitCodecLists),
 
             // AVPlayer's strongest asset. Codec vocabulary stays the decoder's:
             // server-packaged HLS is not a different player.
             "hls": delivery(
                 enabled: hlsEnabled, containers: ["hls"],
                 subtitles: subtitles(native: false),
-                features: Self.hlsDeliveryFeatures, hls: true,
+                features: Self.hlsDeliveryFeatures + explicitCodecLists, hls: true,
                 channelLimits: server?.has(.codecChannelCeilings) == true)
         ]
     }

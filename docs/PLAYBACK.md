@@ -551,6 +551,12 @@ Rules:
   `VTIsHardwareDecodeSupported`, so the inventory is true on any Mac rather than
   a hardware guess. Measured on the development machine: H.264, HEVC and
   Apple ProRes decode; AV1 and VP9 do not.
+- Each delivery lists its own codecs. On servers advertising
+  `explicit_codec_lists_v1`, Astrid sends that flag in every delivery's
+  `features`, making those lists authoritative: an empty video or audio list
+  means that route supports no codec of that type instead of inheriting the
+  device-wide list. Older servers are not sent the flag and keep the legacy
+  fallback.
 - Validate the static audio inventory against media samples (§9.4).
 - Subtitles support `sidecar_text` and `embedded_bitmap` on all routes.
   Astrid advertises ASS styling and font attachments with preserve fidelity.
@@ -563,9 +569,14 @@ does not establish either format. The output snapshot is refreshed on display
 changes and accompanies the device capabilities.
 
 Silo v3 §3 also allows local presentation on `original_http`. With a measured
-output, Aether available, hardware 10-bit HEVC and only HEVC Matroska or MP4-family versions,
-Astrid sends `client_managed_dynamic_range_v1`. Aether uses its media playlist
-path for AVFoundation tone mapping of PQ and HLG. On servers advertising
+output, Aether available, hardware 10-bit HEVC and Matroska or MP4-family
+versions, Astrid claims local dynamic range management on `original_http` for
+HEVC. On servers advertising `codec_managed_dynamic_range_v1` it sends
+`client_managed_dynamic_range_hevc_v1`; older servers receive the generic
+`client_managed_dynamic_range_v1` only when every version is a verified HEVC
+one. Only a codec with a verified local presenter path earns a claim; decode
+entries alone do not, so AV1, VP9 and H.264 are not claimed. Aether uses its
+media playlist path for AVFoundation tone mapping of PQ and HLG. On servers advertising
 `dv8_base_layer_compatibility_ids_v1`, Astrid also offers the Profile 8 base
 layer route for IDs 1 and 4. The returned plan must identify a proven
 single-layer HDR10 or HLG base before Astrid strips Dolby Vision metadata.
