@@ -391,12 +391,19 @@ nonisolated final class PlaybackAPIClient: PlaybackTransport, @unchecked Sendabl
         case 401, 403:
             return credentialFailure(code: code)
         case 404:
-            // A start's `404` reports the requested media file missing or out
-            // of reach, not a vanished session. In other operations it is the
-            // restart/expiry case; a replay of a stored decision served by a
-            // proxy answers a terminal instead, which the decoder turns into
-            // `.replacementRequired`.
-            if isStart { return .mediaUnavailable }
+            // A start's documented `404 not_found` reports the requested
+            // media file missing, hidden or out of reach, not a vanished
+            // session. A 404 without that Silo problem (for example an
+            // unavailable route) is not treated as missing media. In other
+            // operations `404` is the restart/expiry case; a replay of a
+            // stored decision served by a proxy answers a terminal instead,
+            // which the decoder turns into `.replacementRequired`.
+            if isStart {
+                if let problem, problem.isSiloContractProblem, code == "not_found" {
+                    return .mediaUnavailable
+                }
+                return .refused(reason: "http_404", message: nil, retryable: false)
+            }
             return .sessionGone
         case 409:
             return conflictFailure(code: code)

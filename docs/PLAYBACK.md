@@ -346,12 +346,13 @@ idle
     ├─ probe connection/bandwidth     → optional; server-side reading preferred
     ├─ POST /playback/start           → 201 decision
     │    ├─ playable   → load plan into engine
-    │    └─ terminal   → present reason; offer retry only if terminal.retryable
+    │    ├─ terminal   → present reason; offer retry only if terminal.retryable
+    │    └─ 404 not_found → media file unavailable; show notice and offer Retry
     ├─ engine ready                   → seek to player_start, play
     ├─ first frame                    → route event first_frame (with first_frame_ms)
     ├─ every 10 s (playing or paused)  → progress {sequence, position, is_paused}
     │    ├─ applied / replayed / stale_sample → continue
-    │    ├─ 404 → new attempt at saved position (if viewer still watching)
+    │    ├─ progress 404 → session gone; new attempt at saved position (if viewer still watching)
     │    ├─ 410 ended / paused_timeout → leave playback
     │    └─ 5xx / network → keep playing, back off, retry
     ├─ user action
@@ -413,6 +414,10 @@ fault observed
 ├─ seek outside the window              → not a failure  → seek_reanchor
 └─ two stalls ≥1 s in 2 min, or one ≥6s → bandwidth      → quality_change with auto + lower estimate
 ```
+
+Only `startPlayback` reads its `404` as unavailable media; a `404` from progress,
+replan or stop is a gone session and restarts at the saved position when the
+viewer is still watching.
 
 Notes:
 

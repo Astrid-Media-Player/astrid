@@ -253,9 +253,13 @@ extension PlayerSession {
     /// that cannot be reached says so on the first attempt as well as on retry;
     /// other preparation failures keep the generic message.
     private func startFailureNotice(for error: Error) -> PlaybackNotice {
-        if let transportError = error as? PlaybackTransportError,
-           case .mediaUnavailable = transportError {
-            return PlaybackNotice.from(transportError: transportError)
+        if let transportError = error as? PlaybackTransportError {
+            switch transportError {
+            case .mediaUnavailable, .refused:
+                return PlaybackNotice.from(transportError: transportError)
+            default:
+                break
+            }
         }
         return PlaybackNotice(kind: .failure, message: L10n.string("Playback could not start."))
     }

@@ -29,6 +29,10 @@ struct PlaybackStartFailureTests {
         """.utf8)
         #expect(PlaybackAPIClient.mapFailure(status: 404, body: offline, isStart: true) == .mediaUnavailable)
         #expect(PlaybackAPIClient.mapFailure(status: 404, body: offline) == .sessionGone)
+        // A bare 404 without Silo's `not_found` problem is not missing media,
+        // for example an unavailable start route.
+        #expect(PlaybackAPIClient.mapFailure(status: 404, body: Data(), isStart: true)
+            == .refused(reason: "http_404", message: nil, retryable: false))
     }
 
     @Test
