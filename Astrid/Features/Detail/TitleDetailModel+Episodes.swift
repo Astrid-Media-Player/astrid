@@ -36,6 +36,7 @@ extension TitleDetailModel {
               let seasonNumber = current.seasonNumber else { return }
         isLoadingEpisodes = true
         defer { isLoadingEpisodes = false }
+        let previous = episodesBySeason[seasonNumber] ?? []
         guard let list = try? await client.episodes(
             seriesID: seriesID, season: seasonNumber, scope
         ) else { return }
@@ -44,7 +45,9 @@ extension TitleDetailModel {
         for index in stamped.indices {
             stamped[index].seriesTitle = seriesTitle
         }
-        episodesBySeason[seasonNumber] = stamped
+        let currentList = episodesBySeason[seasonNumber] ?? []
+        episodesBySeason[seasonNumber] = reconcileEpisodeWatchedProgress(
+            fresh: stamped, previous: previous, current: currentList).episodes
     }
 
     /// Rebuilds the displayed episode list from the cached season reads.
@@ -277,21 +280,32 @@ extension TitleDetailModel {
     /// a refused write leaves the episode as it was and reports why.
     @discardableResult
     func setEpisodeWatched(_ episodeID: String, watched: Bool) async -> Bool {
-        guard !isApplyingAction else { return false }
-        isApplyingAction = true
-        defer { isApplyingAction = false }
+        let result = await performEpisodeWatched(episodeID, watched: watched)
+        if let toast = result.toast { self.toast = toast }
+        return result.changed
+    }
+
+    /// Runs the episode watched write and returns its own confirmed outcome
+    /// and feedback without touching the shared `toast`, so overlapping
+    /// episode actions keep independent replies.
+    func performEpisodeWatched(_ episodeID: String, watched: Bool) async -> ActionResult {
+        if let current = episodesBySeason.values.flatMap({ $0 }).first(where: { $0.id == episodeID }),
+           current.isPlayed == watched {
+            return ActionResult(changed: false, toast: nil)
+        }
+        guard beginEpisodeWatched(episodeID) else {
+            return ActionResult(changed: false, toast: nil)
+        }
+        defer { endEpisodeWatched(episodeID) }
         guard let scope = await scope() else {
-            toast = .failed(LoadFailure(kind: .signedOut))
-            return false
+            return ActionResult(changed: false, toast: .failed(LoadFailure(kind: .signedOut)))
         }
         do {
             try await client.setWatched(watched, itemID: episodeID, scope)
             episodeWatchedChanged(episodeID, watched: watched)
-            toast = watched ? .watched : .unwatched
-            return true
+            return ActionResult(changed: true, toast: watched ? .watched : .unwatched)
         } catch {
-            toast = .failed(Self.failure(for: error))
-            return false
+            return ActionResult(changed: false, toast: .failed(Self.failure(for: error)))
         }
     }
 
@@ -302,9 +316,8 @@ extension TitleDetailModel {
     /// refused write leaves the season as it was and reports why.
     @discardableResult
     func setSeasonWatched(_ seasonID: String, watched: Bool) async -> Bool {
-        guard !isApplyingAction else { return false }
-        isApplyingAction = true
-        defer { isApplyingAction = false }
+        guard beginTitleAction() else { return false }
+        defer { endTitleAction() }
         guard let scope = await scope() else {
             toast = .failed(LoadFailure(kind: .signedOut))
             return false
@@ -323,9 +336,8 @@ extension TitleDetailModel {
     /// Adds one episode to, or removes it from, the profile's favourites
     /// (`addFavorite` / `deleteFavorite` accept the episode's content id).
     func setEpisodeFavorite(_ episodeID: String, favorite: Bool) async {
-        guard !isApplyingAction else { return }
-        isApplyingAction = true
-        defer { isApplyingAction = false }
+        guard beginTitleAction() else { return }
+        defer { endTitleAction() }
         guard let scope = await scope() else {
             toast = .failed(LoadFailure(kind: .signedOut))
             return
@@ -343,9 +355,8 @@ extension TitleDetailModel {
     /// (`addWatchlistItem` / `removeWatchlistItem`). `itemID` is the episode's
     /// own content id: it never reaches the show or the season.
     func setEpisodeWatchlist(_ episodeID: String, inWatchlist: Bool) async {
-        guard !isApplyingAction else { return }
-        isApplyingAction = true
-        defer { isApplyingAction = false }
+        guard beginTitleAction() else { return }
+        defer { endTitleAction() }
         guard let scope = await scope() else {
             toast = .failed(LoadFailure(kind: .signedOut))
             return

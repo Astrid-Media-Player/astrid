@@ -85,9 +85,8 @@ extension TitleDetailModel {
     /// old episode.
     @discardableResult
     func setWatched(_ watched: Bool) async -> Bool {
-        guard var current = detail, !isApplyingAction else { return false }
-        isApplyingAction = true
-        defer { isApplyingAction = false }
+        guard var current = detail, beginTitleAction() else { return false }
+        defer { endTitleAction() }
         guard let scope = await scope() else {
             toast = .failed(LoadFailure(kind: .signedOut))
             return false
@@ -130,6 +129,7 @@ extension TitleDetailModel {
                 }
                 markEpisodes(played: watched)
             }
+            watchedRevision += 1
             toast = watched ? .watched : .unwatched
             // Re-read in the background so the page keeps the server's exact
             // counts and any cleared resume positions.
@@ -164,9 +164,8 @@ extension TitleDetailModel {
 
     /// Adds or removes the title from favourites.
     func setFavorite(_ favorite: Bool) async {
-        guard var current = detail, !isApplyingAction else { return }
-        isApplyingAction = true
-        defer { isApplyingAction = false }
+        guard var current = detail, beginTitleAction() else { return }
+        defer { endTitleAction() }
         guard let scope = await scope() else {
             toast = .failed(LoadFailure(kind: .signedOut))
             return
@@ -204,9 +203,8 @@ extension TitleDetailModel {
     /// after the server accepts it, so a refused write leaves the button as
     /// it was and reports why.
     func setWatchlist(_ inWatchlist: Bool) async {
-        guard var current = detail, !isApplyingAction else { return }
-        isApplyingAction = true
-        defer { isApplyingAction = false }
+        guard var current = detail, beginTitleAction() else { return }
+        defer { endTitleAction() }
         guard let scope = await scope() else {
             toast = .failed(LoadFailure(kind: .signedOut))
             return

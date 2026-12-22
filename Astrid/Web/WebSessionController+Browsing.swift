@@ -236,8 +236,13 @@ extension WebSessionController {
             favoritesDidChange()
         }
         // Only the action reply carries feedback. Cached page reads must never replay it.
-        let toast = WebFeatureMapper.toast(model.toast)
-        model.toast = nil
+        let toast: WebToast?
+        if changes.includesToast {
+            toast = WebFeatureMapper.toast(changes.toast)
+        } else {
+            toast = WebFeatureMapper.toast(model.toast)
+            model.toast = nil
+        }
         return titleState(model, toast: toast)
     }
 

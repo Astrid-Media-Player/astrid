@@ -65,10 +65,12 @@ final class TitleDetailModel {
     /// When the profile last changed progress for each item (`listProgress`),
     /// so several incomplete episodes resume the most recently watched one.
     private(set) var activity: PlaybackActivity = .unknown
-    /// A write is in flight, so its button cannot be pressed twice.
-    var isApplyingAction = false
-    /// Titles like this one. A failure leaves the row out rather than taking
-    /// the page down with it.
+    /// Watched writes in flight per episode, and whether a title-level write is in flight.
+    internal(set) var pendingWatchedEpisodeIDs: Set<String> = []
+    internal(set) var isApplyingTitleAction = false
+    /// Increments on each confirmed local watched change, ordering overlapping replies.
+    internal(set) var watchedRevision = 0
+    /// Titles like this one; a failure leaves the row out rather than taking the page down.
     private(set) var similar: [CatalogCard] = []
     private(set) var isLoadingSimilar = false
     /// The last thing an action reported, cleared by the view once shown.
@@ -251,8 +253,16 @@ final class TitleDetailModel {
     private func loadSeasons(scope: ProfileScope) async {
         isLoadingSeasons = true
         defer { isLoadingSeasons = false }
+        let startRevision = watchedRevision
         do {
             seasons = try await client.seasons(seriesID: itemID, scope)
+            if watchedRevision != startRevision {
+                for index in seasons.indices {
+                    let list = episodesBySeason[seasons[index].seasonNumber] ?? []
+                    guard !list.isEmpty else { continue }
+                    applySeasonProgress(at: index, episodes: list)
+                }
+            }
             let count = seasons.librarySeasonCount
             detail?.seasonCount = count > 0 ? count : nil
         } catch {
@@ -266,6 +276,8 @@ final class TitleDetailModel {
     private func loadEpisodes(scope: ProfileScope) async {
         isLoadingEpisodes = true
         defer { isLoadingEpisodes = false }
+        let previousEpisodes = episodesBySeason
+        var preservedSeasons = Set<Int>()
         async let activityRead = try? client.incompleteActivity(scope: scope)
         var bySeason: [Int: [EpisodeSummary]] = [:]
         for season in seasons {
@@ -276,21 +288,33 @@ final class TitleDetailModel {
             for index in stamped.indices {
                 stamped[index].seriesTitle = detail?.title ?? ""
             }
-            if let cached = episodesBySeason[season.seasonNumber], !cached.isEmpty, cached == stamped {
-                bySeason[season.seasonNumber] = cached
-            } else {
-                bySeason[season.seasonNumber] = stamped
-            }
+            bySeason[season.seasonNumber] = stamped
         }
         let activity = (await activityRead) ?? .unknown
         self.activity = activity
         // Keep the last-known season's list when a re-read failed, so the
         // open season does not empty out under the viewer.
-        for season in seasons where bySeason[season.seasonNumber] == nil {
-            bySeason[season.seasonNumber] = episodesBySeason[season.seasonNumber]
+        let currentEpisodes = episodesBySeason
+        for season in seasons {
+            let number = season.seasonNumber
+            let current = currentEpisodes[number] ?? []
+            guard let fresh = bySeason[number] else {
+                bySeason[number] = current
+                continue
+            }
+            let previous = previousEpisodes[number] ?? []
+            let reconciled = reconcileEpisodeWatchedProgress(
+                fresh: fresh, previous: previous, current: current)
+            if reconciled.preserved { preservedSeasons.insert(number) }
+            bySeason[number] = reconciled.episodes
         }
         episodesBySeason = bySeason
         rebuildEpisodes()
+        for index in seasons.indices where preservedSeasons.contains(seasons[index].seasonNumber) {
+            let list = bySeason[seasons[index].seasonNumber] ?? []
+            guard !list.isEmpty else { continue }
+            applySeasonProgress(at: index, episodes: list)
+        }
         await loadEpisodePersonalLists(bySeason.flatMap(\.value), scope: scope)
     }
 
@@ -323,84 +347,6 @@ final class TitleDetailModel {
             prefetched: { [weak self] in self?.episodesBySeason ?? [:] },
             watchedWriter: client as? any WatchedWriting
         )
-    }
-
-    /// Brings the series page in line after the season listing marked one
-    /// episode watched or unwatched on the server.
-    ///
-    /// The fresh state is applied locally at once so the season cards, the
-    /// page's Play button and the title's watched flag follow the episode
-    /// without a reload, then the page re-reads the server's own rollups in
-    /// the background so its counts are exact.
-    func episodeWatchedChanged(_ episodeID: String, watched: Bool) {
-        for (number, list) in episodesBySeason {
-            guard let index = list.firstIndex(where: { $0.id == episodeID }) else { continue }
-            var updated = list
-            let progress = EpisodeProgress(
-                played: watched,
-                isInProgress: false,
-                positionSeconds: nil,
-                durationSeconds: updated[index].progress?.durationSeconds)
-            updated[index] = updated[index].replacingProgress(progress)
-            episodesBySeason[number] = updated
-        }
-        for index in seasons.indices {
-            let list = episodesBySeason[seasons[index].seasonNumber] ?? []
-            guard !list.isEmpty else { continue }
-            applySeasonProgress(at: index, episodes: list)
-        }
-        rebuildEpisodes()
-        if detail?.isSeries == true {
-            Task { [weak self] in await self?.refreshPlaybackState() }
-        }
-    }
-
-    /// Brings the series page in line after a whole season was marked watched
-    /// or unwatched on the server (`markWatched` / `unmarkWatched` on the
-    /// season expands to its episodes).
-    ///
-    /// The season's loaded episodes and the season card are updated at once,
-    /// then the page re-reads the server's own rollups in the background so
-    /// its counts are exact.
-    func seasonWatchedChanged(_ seasonID: String, watched: Bool) {
-        guard let index = seasons.firstIndex(where: { $0.id == seasonID }) else { return }
-        let number = seasons[index].seasonNumber
-        if var list = episodesBySeason[number] {
-            for position in list.indices {
-                let progress = EpisodeProgress(
-                    played: watched,
-                    isInProgress: false,
-                    positionSeconds: nil,
-                    durationSeconds: list[position].progress?.durationSeconds)
-                list[position] = list[position].replacingProgress(progress)
-            }
-            episodesBySeason[number] = list
-            applySeasonProgress(at: index, episodes: list)
-        } else {
-            let count = seasons[index].episodeCount
-            seasons[index].isPlayed = watched
-            seasons[index].rollup = WatchRollup(
-                played: watched,
-                watchedCount: watched ? count : 0,
-                unplayedCount: watched ? 0 : count,
-                inProgressCount: 0)
-        }
-        rebuildEpisodes()
-        if detail?.isSeries == true {
-            Task { [weak self] in await self?.refreshPlaybackState() }
-        }
-    }
-
-    /// Sets one season's watched rollup from its episode list.
-    private func applySeasonProgress(at index: Int, episodes list: [EpisodeSummary]) {
-        let played = list.filter(\.isPlayed).count
-        let unfinished = list.filter { !$0.isPlayed && ($0.progress?.isUnfinished ?? false) }.count
-        seasons[index].isPlayed = played == list.count
-        seasons[index].rollup = WatchRollup(
-            played: played == list.count,
-            watchedCount: played,
-            unplayedCount: max(list.count - played - unfinished, 0),
-            inProgressCount: unfinished)
     }
 
     /// Whether the title has been watched, as the page reads it after any write.

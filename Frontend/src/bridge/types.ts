@@ -1226,6 +1226,8 @@ export interface TitleDetailState {
   isLoadingCast?: boolean;
   similar: CatalogCardPayload[];
   isApplyingAction: boolean;
+  /** Monotonic revision of confirmed local watched changes; orders action replies. */
+  watchedRevision?: number;
   toast?: { kind: string; message: string };
 }
 

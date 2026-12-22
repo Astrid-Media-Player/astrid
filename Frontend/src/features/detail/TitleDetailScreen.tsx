@@ -17,6 +17,7 @@ import type {
   TitleThemeMusicPayload,
 } from "../../bridge/types";
 import { useBridge } from "../../app/BridgeContext";
+import { isBridgeError } from "../../bridge/client";
 import { useBridgeEvent } from "../../hooks/useBridgeEvent";
 import { useCommandState } from "../../hooks/useCommandState";
 import { useTitleChangeRefresh } from "../../hooks/useTitleChangeRefresh";
@@ -110,9 +111,32 @@ export function TitleDetailScreen({
 }) {
   const bridge = useBridge();
   const title = useCommandState<TitleDetailState>(Commands.titleDetail, { itemID }, itemID);
+  const activeItemIDRef = useRef(itemID);
+  activeItemIDRef.current = itemID;
+  const titleDataRef = useRef<TitleDetailState | undefined>(title.data);
+  titleDataRef.current = title.data;
+  const latestWatchedRevisionRef = useRef<number | undefined>(undefined);
   const [toast, setToast] = useState<{ kind: string; message: string } | null>(null);
   const [pendingWatched, setPendingWatched] = useState<boolean>();
   useEffect(() => setPendingWatched(undefined), [itemID]);
+  const [pendingWatchedEpisodes, setPendingWatchedEpisodes] = useState<Set<string>>(new Set());
+  const episodeWatchedInFlight = useRef<Map<string, symbol>>(new Map());
+  useEffect(() => {
+    episodeWatchedInFlight.current.clear();
+    setPendingWatchedEpisodes(new Set());
+    latestWatchedRevisionRef.current = undefined;
+  }, [itemID]);
+  useEffect(() => {
+    if (title.data?.itemID !== itemID) return;
+    const revision = title.data.watchedRevision;
+    if (revision === undefined) return;
+    if (
+      latestWatchedRevisionRef.current === undefined ||
+      revision > latestWatchedRevisionRef.current
+    ) {
+      latestWatchedRevisionRef.current = revision;
+    }
+  }, [itemID, title.data?.itemID, title.data?.watchedRevision]);
   const [openSeason, setOpenSeason] = useState<number | null>(null);
   const [genresExpanded, setGenresExpanded] = useState(false);
   const [revealedOverviewID, setRevealedOverviewID] = useState<string | null>(null);
@@ -275,15 +299,65 @@ export function TitleDetailScreen({
   // reload flicker. The server's answer is final: a refused write leaves the
   // state as it was, so the callback below only fires when the page actually
   // reports the flag that was asked for.
-  const runAction = (payload: Record<string, unknown>) =>
-    bridge
+  const applyTitleActionState = (next: TitleDetailState, episodeID?: string) => {
+    if (next.itemID !== itemID) return;
+    if (episodeID === undefined) {
+      title.replace(next);
+      titleDataRef.current = next;
+      return;
+    }
+    const revision = next.watchedRevision;
+    const latest = latestWatchedRevisionRef.current;
+    if (revision !== undefined && latest !== undefined && revision < latest) return;
+    if (revision !== undefined) latestWatchedRevisionRef.current = revision;
+    let incoming = next;
+    // Older hosts (and test fixtures) omit watchedRevision. Merge the targeted
+    // episode and preserve the other rows rather than letting an older
+    // full-state reply overwrite a newer episode change.
+    if (revision === undefined) {
+      const current = titleDataRef.current;
+      if (current && current.itemID === next.itemID) {
+        const episodesBySeason: TitleDetailState["episodesBySeason"] = {};
+        const keys = new Set([
+          ...Object.keys(next.episodesBySeason),
+          ...Object.keys(current.episodesBySeason),
+        ]);
+        for (const key of keys) {
+          const nextList = next.episodesBySeason[key] ?? [];
+          const currentList = current.episodesBySeason[key] ?? [];
+          const currentByID = new Map(currentList.map((entry) => [entry.id, entry]));
+          const nextIDs = new Set(nextList.map((entry) => entry.id));
+          episodesBySeason[key] = [
+            ...nextList.map((entry) =>
+              entry.id === episodeID ? entry : (currentByID.get(entry.id) ?? entry),
+            ),
+            ...currentList.filter((entry) => !nextIDs.has(entry.id)),
+          ];
+        }
+        incoming = { ...next, episodesBySeason };
+      }
+    }
+    title.replace(incoming);
+    titleDataRef.current = incoming;
+  };
+  const runAction = (
+    payload: Record<string, unknown>,
+    options?: { episodeID?: string; onError?: (error: unknown) => void },
+  ) => {
+    const actionItemID = itemID;
+    return bridge
       .send<TitleDetailState>(Commands.titleActions, { itemID, ...payload })
       .then((next) => {
+        if (activeItemIDRef.current !== actionItemID) return undefined;
+        applyTitleActionState(next, options?.episodeID);
         if (next.toast) setToast(next.toast);
-        title.replace(next);
         return next;
       })
-      .catch(() => undefined);
+      .catch((error) => {
+        if (activeItemIDRef.current === actionItemID) options?.onError?.(error);
+        return undefined;
+      });
+  };
   const setWatched = (value: boolean) => void runAction({ type: "watched", value });
   const setFavorite = (value: boolean) => {
     void runAction({ type: "favorite", value }).then((next) => {
@@ -299,8 +373,40 @@ export function TitleDetailScreen({
       if (next?.detail && confirmed === value) onWatchlistChanged?.(next.detail.id, confirmed);
     });
   };
-  const setEpisodeWatched = (episodeID: string, value: boolean) =>
-    void runAction({ type: "episodeWatched", episodeID, value });
+  // One watched write per episode at a time: a rapid repeat double-click
+  // joins the request already in flight instead of sending a conflicting
+  // write, and the row stays marked pending until the authoritative answer
+  // (success or failure) lands.
+  const setEpisodeWatched = (episodeID: string, value: boolean): Promise<void> => {
+    if (episodeWatchedInFlight.current.has(episodeID)) return Promise.resolve();
+    const token = Symbol(episodeID);
+    episodeWatchedInFlight.current.set(episodeID, token);
+    setPendingWatchedEpisodes((current) => new Set(current).add(episodeID));
+    return runAction(
+      { type: "episodeWatched", episodeID, value },
+      {
+        episodeID,
+        onError: (error) => {
+          const message =
+            isBridgeError(error) && error.message.trim().length > 0
+              ? error.message
+              : t("Could not sync from server");
+          setToast({ kind: "failed", message });
+        },
+      },
+    )
+      .then(() => undefined)
+      .finally(() => {
+        if (episodeWatchedInFlight.current.get(episodeID) !== token) return;
+        episodeWatchedInFlight.current.delete(episodeID);
+        setPendingWatchedEpisodes((current) => {
+          if (!current.has(episodeID)) return current;
+          const next = new Set(current);
+          next.delete(episodeID);
+          return next;
+        });
+      });
+  };
   const setSeasonWatched = (seasonID: string, value: boolean) =>
     void runAction({ type: "seasonWatched", seasonID, value });
   const setEpisodeFavorite = (episodeID: string, value: boolean) => {
@@ -681,6 +787,7 @@ export function TitleDetailScreen({
                   season={selected}
                   episodes={episodes}
                   isLoading={title.data?.isLoadingEpisodes ?? false}
+                  pendingWatchedEpisodeIDs={pendingWatchedEpisodes}
                   onOpenEpisode={openTitle}
                   onPlayEpisode={(episodeID) => play("episode", selected.seasonNumber, episodeID)}
                   onToggleWatched={setEpisodeWatched}
@@ -1099,6 +1206,7 @@ export function EpisodesPanel({
   season,
   episodes,
   isLoading,
+  pendingWatchedEpisodeIDs,
   onOpenEpisode,
   onPlayEpisode,
   onToggleWatched,
@@ -1110,11 +1218,13 @@ export function EpisodesPanel({
   season: SeasonSummaryPayload;
   episodes: TitleDetailState["episodesBySeason"][string];
   isLoading: boolean;
+  /** Episodes whose watched write is currently in flight. */
+  pendingWatchedEpisodeIDs?: ReadonlySet<string>;
   /** Opens the episode's own detail page. */
   onOpenEpisode: (episodeID: string) => void;
   /** Plays the selected episode. */
   onPlayEpisode: (episodeID: string) => void;
-  onToggleWatched: (episodeID: string, value: boolean) => void;
+  onToggleWatched: (episodeID: string, value: boolean) => void | Promise<void>;
   onToggleFavorite: (episodeID: string, value: boolean) => void;
   onToggleWatchlist: (episodeID: string, value: boolean) => void;
   /** Per-item "Refresh Metadata" for an episode (curators). */
@@ -1234,6 +1344,7 @@ export function EpisodesPanel({
           <EpisodeRow
             key={episode.id}
             episode={episode}
+            watchedPending={pendingWatchedEpisodeIDs?.has(episode.id) ?? false}
             onOpen={() => onOpenEpisode(episode.id)}
             onPlay={() => onPlayEpisode(episode.id)}
             onToggleWatched={() => onToggleWatched(episode.id, !episode.isPlayed)}
@@ -1259,6 +1370,7 @@ export function EpisodesPanel({
  * The title opens the episode's detail page. */
 export function EpisodeRow({
   episode,
+  watchedPending: watchedPendingProp = false,
   onOpen,
   onPlay,
   onToggleWatched,
@@ -1267,11 +1379,13 @@ export function EpisodeRow({
   onRefreshMetadata,
 }: {
   episode: TitleDetailState["episodesBySeason"][string][number];
+  /** The episode's watched write is in flight, so further toggles wait. */
+  watchedPending?: boolean;
   /** Opens the episode's own detail page. */
   onOpen: () => void;
   /** Plays the episode from its thumbnail or menu. */
   onPlay: () => void;
-  onToggleWatched: () => void;
+  onToggleWatched: () => void | Promise<void>;
   onToggleFavorite?: () => void;
   onToggleWatchlist?: () => void;
   /** Per-item "Refresh Metadata" for this episode (curators). */
@@ -1291,6 +1405,84 @@ export function EpisodeRow({
   const hideStill = hidesEpisodeImage(spoilerPrefs, watchState, episode.stillIsEpisodeStill);
   const hideOverview = hidesEpisodeOverview(spoilerPrefs, watchState);
   const refreshing = useItemRefreshBusy(episode.id);
+  const [localWatchedPending, setLocalWatchedPending] = useState(false);
+  const watchedPendingRef = useRef(false);
+  const watchedReleaseTimer = useRef<number | undefined>(undefined);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (watchedReleaseTimer.current !== undefined) {
+        window.clearTimeout(watchedReleaseTimer.current);
+        watchedReleaseTimer.current = undefined;
+      }
+    };
+  }, []);
+  useEffect(() => {
+    watchedPendingRef.current = false;
+    if (watchedReleaseTimer.current !== undefined) {
+      window.clearTimeout(watchedReleaseTimer.current);
+      watchedReleaseTimer.current = undefined;
+    }
+    setLocalWatchedPending(false);
+  }, [episode.isPlayed]);
+  const watchedPending = watchedPendingProp || localWatchedPending;
+  const finishWatchedInteraction = () => {
+    watchedPendingRef.current = false;
+    if (mountedRef.current) setLocalWatchedPending(false);
+  };
+  const toggleWatchedFromDoubleClick = () => {
+    if (watchedPendingRef.current || watchedPendingProp) return;
+    watchedPendingRef.current = true;
+    setLocalWatchedPending(true);
+    let result: void | Promise<void>;
+    try {
+      result = onToggleWatched();
+    } catch (error) {
+      finishWatchedInteraction();
+      throw error;
+    }
+    if (result && typeof (result as PromiseLike<unknown>).then === "function") {
+      void Promise.resolve(result).then(
+        () => finishWatchedInteraction(),
+        () => finishWatchedInteraction(),
+      );
+      return;
+    }
+    // Synchronous callers have no promise to await: collapse a rapid burst of
+    // double-clicks before accepting the next toggle.
+    watchedReleaseTimer.current = window.setTimeout(() => {
+      watchedReleaseTimer.current = undefined;
+      finishWatchedInteraction();
+    }, 300);
+  };
+  const watchedCheckRef = useRef<HTMLSpanElement>(null);
+  const toggleWatchedRef = useRef(toggleWatchedFromDoubleClick);
+  toggleWatchedRef.current = toggleWatchedFromDoubleClick;
+  useEffect(() => {
+    const check = watchedCheckRef.current;
+    if (!check) return;
+    const stop = (event: Event) => event.stopPropagation();
+    const onDoubleClick = (event: MouseEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      toggleWatchedRef.current();
+    };
+    // Native listeners on the target itself stop the click/double-click before
+    // it reaches the card, whether the parent handles it through React or a
+    // DOM listener.
+    check.addEventListener("mousedown", stop);
+    check.addEventListener("pointerdown", stop);
+    check.addEventListener("click", stop);
+    check.addEventListener("dblclick", onDoubleClick);
+    return () => {
+      check.removeEventListener("mousedown", stop);
+      check.removeEventListener("pointerdown", stop);
+      check.removeEventListener("click", stop);
+      check.removeEventListener("dblclick", onDoubleClick);
+    };
+  }, []);
   return (
     <div className="astrid-episode" data-watched={episode.isPlayed || undefined}>
       <Tooltip label={playLabel}>
@@ -1328,29 +1520,20 @@ export function EpisodeRow({
       </Tooltip>
       <div className="astrid-episode__body">
         <div className="astrid-episode__heading">
-          {episode.isPlayed ? (
-            <span
-              className="astrid-episode__check astrid-tooltip"
-              data-watched="true"
-              data-tooltip={t("Watched")}
-              role="img"
-              aria-label={t("Watched")}
-              tabIndex={0}
-            >
-              <Icon name="watched" size={16} />
-            </span>
-          ) : (
-            <span
-              className="astrid-episode__check astrid-tooltip"
-              data-watched="false"
-              data-tooltip={t("Not watched yet")}
-              role="img"
-              aria-label={watchedLabel}
-              tabIndex={0}
-            >
-              <Icon name="checkCircle" size={16} />
-            </span>
-          )}
+          <span
+            ref={watchedCheckRef}
+            className="astrid-episode__check astrid-tooltip"
+            data-watched={episode.isPlayed ? "true" : "false"}
+            data-tooltip={episode.isPlayed ? t("Watched") : t("Not watched yet")}
+            data-pending={watchedPending || undefined}
+            aria-busy={watchedPending || undefined}
+            role="img"
+            aria-label={episode.isPlayed ? t("Watched") : watchedLabel}
+            aria-description={t("Double-click to toggle watched status")}
+            tabIndex={0}
+          >
+            <Icon name={episode.isPlayed ? "watched" : "checkCircle"} size={16} />
+          </span>
           <span className="astrid-episode__number">{episode.numbering}</span>
           <Tooltip label={viewLabel}>
             <button
@@ -1379,6 +1562,7 @@ export function EpisodeRow({
               id: "watched",
               label: watchedLabel,
               icon: episode.isPlayed ? "watched" : "checkCircle",
+              disabled: watchedPending,
               separatorBefore: true,
             },
             ...(onToggleWatchlist
@@ -1417,7 +1601,7 @@ export function EpisodeRow({
           ]}
           onSelect={(id) => {
             if (id === "play") onPlay();
-            if (id === "watched") onToggleWatched();
+            if (id === "watched" && !watchedPending) void onToggleWatched();
             if (id === "watchlist") onToggleWatchlist?.();
             if (id === "favorite") onToggleFavorite?.();
             if (id === "refreshMetadata") onRefreshMetadata?.();
