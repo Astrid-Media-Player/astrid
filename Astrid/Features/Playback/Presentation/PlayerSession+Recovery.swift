@@ -95,6 +95,13 @@ extension PlayerSession {
             // A pick from the menu is a deliberate change of intent.
             keptEstimateKbps = nil
         }
+        if intent.operation == .qualityChange, let requested = intent.qualityPreference {
+            // Auto lowerings and recovery downshifts move the session to Auto
+            // as well; the menu marks Auto from the preference, not from
+            // `active_quality` (§10).
+            qualityPreference = requested
+            model.update(qualityPreference: requested)
+        }
         let request = ReplanRequest(
             installationID: installationID,
             sessionID: plan.sessionID,

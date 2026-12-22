@@ -16,8 +16,11 @@ import VideoToolbox
 ///
 /// `platform_attested` is the honest evidence tier: VideoToolbox can be
 /// enumerated per codec through `VTIsHardwareDecodeSupported`, but does not
-/// expose profiles or levels. Hardware entries therefore name no profile or
-/// level bound, and the protocol reads an omitted bound as *unconstrained* (§3).
+/// expose profiles or levels. Hardware entries therefore name no profile,
+/// while the H.264 hardware entry states the verified level whose frame,
+/// macroblock-rate and bitrate limits its tested 4K60 8-bit envelope fits.
+/// The protocol reads an omitted bound as *unconstrained* (§3), so the other
+/// hardware envelopes stay bounded by their dimensions, rate and bit depth.
 ///
 /// Two decoders stand behind the entries:
 ///
@@ -85,9 +88,12 @@ nonisolated struct DecodeCapabilities: Equatable, Sendable {
     ///
     /// The planner grants a direct route only from an entry that admits the
     /// source (protocol §3). These bounds are the decoder classes every Mac on
-    /// the minimum target ships: H.264 and HEVC up to 4K, 8- and 10-bit. A
-    /// decoder that VideoToolbox does not report is left out entirely, so no
-    /// entry exists to be over-claimed.
+    /// the minimum target ships: UHD 4K, 8- and 10-bit where the codec carries
+    /// it. A decoder that VideoToolbox does not report is left out entirely, so
+    /// no entry exists to be over-claimed. The envelopes keep their dimensions
+    /// and rates inside the codec's attested limits: H.264's 3840×2160 at
+    /// 60 fps and 120 Mbps fit level 5.2, while ProRes is bounded to its tested
+    /// 4K30 envelope.
     ///
     /// Bounds rather than source-specific probing: VideoToolbox can only be
     /// asked about a stream it has a header for, and a capability document is
@@ -101,29 +107,35 @@ nonisolated struct DecodeCapabilities: Equatable, Sendable {
             guard let codec = VideoCodec(rawValue: name) else { return nil }
             switch codec {
             case .h264:
-                // H.264 hardware decode is 4K60 on the Apple silicon and recent
-                // Intel Macs this targets; 8-bit only.
+                // H.264 hardware decode is UHD 4K60 8-bit on the Apple silicon
+                // and recent Intel Macs this targets. Those bounds fit H.264
+                // level 5.2 (36,864 macroblocks/frame, 2,073,600 MB/s and
+                // 150 Mbps with a two-times buffer): 3840×2160 at 60 fps is
+                // 32,400 macroblocks and 1,944,000 MB/s. Silo's planner fits
+                // H.264 encodes to this advertised envelope.
                 return VideoDecodeCapability(
-                    codec: name, decoderName: "VideoToolbox", profiles: [], levels: [],
-                    maxWidth: 4096, maxHeight: 2304, maxFrameRate: 60,
+                    codec: name, decoderName: "VideoToolbox", profiles: [], levels: [52],
+                    maxWidth: 3840, maxHeight: 2160, maxFrameRate: 60,
                     bitDepths: [8], maxBitrateKbps: 120_000, hardware: true)
             case .hevc:
-                // HEVC is 4K60 and carries 10-bit, which is what HDR needs.
+                // HEVC is UHD 4K60 and carries 10-bit, which is what HDR needs.
+                // Level stays omitted: Apple's stack cannot enumerate HEVC
+                // levels and listing one would also withhold HEVC transcoding.
                 return VideoDecodeCapability(
                     codec: name, decoderName: "VideoToolbox", profiles: [], levels: [],
-                    maxWidth: 4096, maxHeight: 2304, maxFrameRate: 60,
+                    maxWidth: 3840, maxHeight: 2160, maxFrameRate: 60,
                     bitDepths: [8, 10], maxBitrateKbps: 120_000, hardware: true)
             case .proRes:
                 return VideoDecodeCapability(
                     codec: name, decoderName: "VideoToolbox", profiles: [], levels: [],
-                    maxWidth: 4096, maxHeight: 2304, maxFrameRate: 60,
+                    maxWidth: 3840, maxHeight: 2160, maxFrameRate: 30,
                     bitDepths: [10], maxBitrateKbps: nil, hardware: true)
             case .av1:
                 // AV1 only appears when VideoToolbox reports a hardware decoder
                 // (the M3/A17 families and later); those handle 4K60 10-bit.
                 return VideoDecodeCapability(
                     codec: name, decoderName: "VideoToolbox", profiles: [], levels: [],
-                    maxWidth: 4096, maxHeight: 2304, maxFrameRate: 60,
+                    maxWidth: 3840, maxHeight: 2160, maxFrameRate: 60,
                     bitDepths: [8, 10], maxBitrateKbps: 120_000, hardware: true)
             default:
                 // Hardware MPEG-2 and MPEG-4 entries are independent of
@@ -163,7 +175,7 @@ nonisolated struct DecodeCapabilities: Equatable, Sendable {
             maxWidth: 720, maxHeight: 576, maxFrameRate: 25,
             bitDepths: [8], maxBitrateKbps: 3_000, hardware: false),
         VideoDecodeCapability(
-            codec: "h264", decoderName: "libavcodec", profiles: ["high 10"], levels: [],
+            codec: "h264", decoderName: "libavcodec", profiles: ["high 10"], levels: [40],
             maxWidth: 1920, maxHeight: 1080, maxFrameRate: 30,
             bitDepths: [10], maxBitrateKbps: 10_000, hardware: false),
         VideoDecodeCapability(

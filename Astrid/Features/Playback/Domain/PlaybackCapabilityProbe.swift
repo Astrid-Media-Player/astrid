@@ -271,7 +271,7 @@ nonisolated struct PlaybackCapabilityProbe: Equatable, Sendable {
     func capabilities(server: PlaybackCapabilities?) -> ClientCapabilities {
         ClientCapabilities(
             // VideoToolbox is a platform-backed stack that enumerates codecs but
-            // not profiles or levels (§3).
+            // not profiles; entries state only verified bounds (§3).
             videoEvidence: .platformAttested,
             audioEvidence: .platformAttested,
             codecsVideo: decoder.videoCodecs,

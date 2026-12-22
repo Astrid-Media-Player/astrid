@@ -180,6 +180,7 @@ extension PlayerSession {
         originalRequest = request
         clientFeatures = request.clientFeatures
         qualityPreference = request.qualityPreference ?? "auto"
+        model.update(qualityPreference: qualityPreference)
         connectNowPlayingControls()
 
         // The controls forward here; the session owns the engine and the

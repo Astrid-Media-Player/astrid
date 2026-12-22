@@ -163,7 +163,7 @@ struct AstridPlayerMenu: View {
         let audio = audioRows
         return VStack(spacing: 8) {
             if !quality.isEmpty {
-                setting(.quality, label: L10n.string("Quality"), rows: quality)
+                qualitySetting(rows: quality)
                 separator
             }
             if !audio.isEmpty {
@@ -245,13 +245,42 @@ struct AstridPlayerMenu: View {
         }
     }
 
+    /// Quality shows the viewer's selected preset in the header and the
+    /// server's actual dimensions and bitrate underneath, so a server encode
+    /// that had to fit decoder limits never reads as the preset's nominal
+    /// values.
+    private func qualitySetting(rows: [AstridMenuRowModel]) -> some View {
+        VStack(spacing: 2) {
+            PlayerSettingHeader(
+                label: L10n.string("Quality"),
+                value: model.selectedQualityTitle,
+                expanded: expanded == .quality
+            ) {
+                expanded = expanded == .quality ? nil : .quality
+            }
+            if let output = model.deliveredQualitySummary {
+                Text(L10n.string("Playing at {output}", arguments: ["output": output]))
+                    .font(AstridFont.primary(size: 12.5))
+                    .foregroundStyle(AstridTokens.textTertiary)
+                    .padding(.horizontal, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("player-quality-output")
+            }
+            if expanded == .quality {
+                ForEach(rows) { row in AstridMenuDialogRow(row: row) }
+            }
+        }
+    }
+
     private var qualityRows: [AstridMenuRowModel] {
         guard !model.qualityChoices.isEmpty else { return [] }
+        let selectedID = model.selectedQualityOptionID
         var rows = [AstridMenuRowModel(
             id: "auto",
             title: L10n.string("Auto"),
             detail: nil,
-            isSelected: model.activeQuality == nil,
+            isSelected: selectedID == "auto",
             isEnabled: true,
             action: { pick { model.select(quality: "auto") } }
         )]
@@ -259,8 +288,8 @@ struct AstridPlayerMenu: View {
             AstridMenuRowModel(
                 id: rung.label,
                 title: rung.displayName ?? rung.label,
-                detail: nil,
-                isSelected: rung.label == model.activeQuality,
+                detail: PlayerModel.qualityBitrateLabel(rung.bitrateKbps),
+                isSelected: rung.label == selectedID,
                 isEnabled: true,
                 action: { pick { model.select(quality: rung.label) } }
             )

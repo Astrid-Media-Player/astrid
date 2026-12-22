@@ -211,6 +211,7 @@ extension PlayerSession {
     /// (§10), so this is a `quality_change` replan carrying the rung's label.
     func select(quality label: String) {
         qualityPreference = label
+        model.update(qualityPreference: label)
         noteQualityChanged()
         if model.notice?.secondaryActionLabel == L10n.string("Keep quality") { model.show(nil) }
         requestReplan(operation: .qualityChange, qualityPreference: label)

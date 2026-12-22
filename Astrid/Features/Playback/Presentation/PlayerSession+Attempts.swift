@@ -139,7 +139,7 @@ extension PlayerSession {
             profileID: original.profileID,
             playbackAttemptID: attemptID,
             clientFeatures: clientFeatures,
-            qualityPreference: original.qualityPreference,
+            qualityPreference: qualityPreference,
             subtitleFidelityPreference: original.subtitleFidelityPreference,
             startPositionSeconds: sourcePosition == nil && !started
                 ? original.startPositionSeconds : startPosition(at: sourcePosition ?? model.positionSeconds),
