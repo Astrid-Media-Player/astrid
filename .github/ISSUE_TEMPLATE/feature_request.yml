@@ -31,7 +31,7 @@ body:
     id: astrid-version
     attributes:
       label: Astrid version or commit
-      placeholder: "0.2.0 or a commit hash"
+      placeholder: "Version from About Astrid or a commit hash"
   - type: textarea
     id: extra
     attributes:
