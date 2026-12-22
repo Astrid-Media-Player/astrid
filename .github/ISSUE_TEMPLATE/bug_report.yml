@@ -35,7 +35,7 @@ body:
     id: astrid-version
     attributes:
       label: Astrid version or commit
-      placeholder: "0.2.0 or a commit hash"
+      placeholder: "Version from About Astrid or a commit hash"
     validations:
       required: true
   - type: input
@@ -48,15 +48,16 @@ body:
   - type: input
     id: silo-version
     attributes:
-      label: Silo Server version
-      description: Include how you connect, such as local network or reverse proxy.
+      label: Silo Server version and connection
+      description: Include how you connect, such as local network, reverse proxy or remote HTTPS.
   - type: textarea
     id: logs
     attributes:
       label: Logs or diagnostics
       description: |
-        Paste raw logs or an exported diagnostics report if you have one. Remove
-        tokens, passwords and personal details, and mark each redaction.
+        Paste the report from Help ▸ Copy Astrid Diagnostics. It is designed to
+        omit credentials and personal details, but review it before posting. Add
+        relevant logs separately and remove tokens, passwords and personal details.
       render: shell
   - type: textarea
     id: extra
