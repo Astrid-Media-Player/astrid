@@ -32,6 +32,8 @@ import { t } from "../../i18n";
 import { CollectionPlaceholder } from "./CollectionPlaceholder";
 import { KIND_ICONS, kindOf } from "./collectionKind";
 import { useCollectionSharing } from "./useCollectionSharing";
+import { SPOILER_IMAGE_CLASS, episodeSpoilerPrefs, hidesEpisodeImage } from "../../episodeSpoilers";
+import { useAppearance } from "../../appearance";
 
 export interface CollectionViewScreenProps {
   collectionID: string;
@@ -77,6 +79,7 @@ export function CollectionViewScreen({
   onRefreshMetadata,
 }: CollectionViewScreenProps) {
   const bridge = useBridge();
+  const appearance = useAppearance();
   const detail = useCommandState<CollectionDetailState>(
     Commands.collectionDetail,
     { collectionID, source },
@@ -430,33 +433,46 @@ export function CollectionViewScreen({
               className="astrid-collection-detail__search-results"
               aria-label={t("Search titles")}
             >
-              {addResults.map((result) => (
-                <li key={result.itemID} className="astrid-collection-detail__search-row">
-                  <span className="astrid-collection-detail__search-poster">
-                    {result.posterURL ? (
-                      <ArtworkImage
-                        src={result.posterURL}
-                        alt=""
-                        loading="lazy"
-                        draggable={false}
-                      />
-                    ) : null}
-                  </span>
-                  <span className="astrid-collection-detail__search-copy">
-                    <strong>{result.title}</strong>
-                    {result.subtitle ? <small>{result.subtitle}</small> : null}
-                  </span>
-                  <button
-                    type="button"
-                    className="astrid-button"
-                    data-size="sm"
-                    onClick={() => addItem(result.itemID)}
-                    disabled={busy}
-                  >
-                    {t("Add")}
-                  </button>
-                </li>
-              ))}
+              {addResults.map((result) => {
+                const hideStill =
+                  result.kind === "episode" &&
+                  hidesEpisodeImage(
+                    episodeSpoilerPrefs(appearance),
+                    {
+                      played: result.userState?.played,
+                      positionSeconds: result.positionSeconds,
+                    },
+                    result.posterIsEpisodeStill,
+                  );
+                return (
+                  <li key={result.itemID} className="astrid-collection-detail__search-row">
+                    <span className="astrid-collection-detail__search-poster">
+                      {result.posterURL ? (
+                        <ArtworkImage
+                          src={result.posterURL}
+                          className={hideStill ? SPOILER_IMAGE_CLASS : undefined}
+                          alt=""
+                          loading="lazy"
+                          draggable={false}
+                        />
+                      ) : null}
+                    </span>
+                    <span className="astrid-collection-detail__search-copy">
+                      <strong>{result.title}</strong>
+                      {result.subtitle ? <small>{result.subtitle}</small> : null}
+                    </span>
+                    <button
+                      type="button"
+                      className="astrid-button"
+                      data-size="sm"
+                      onClick={() => addItem(result.itemID)}
+                      disabled={busy}
+                    >
+                      {t("Add")}
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           ) : null}
           {searchText.trim() && !state.searchLoading && addResults.length === 0 ? (
@@ -699,6 +715,8 @@ function itemToCard(item: CollectionItemPayload): CatalogCardPayload {
     overview: item.overview,
     genres: [],
     posterURL: item.posterURL,
+    posterIsEpisodeStill: item.posterIsEpisodeStill,
+    positionSeconds: item.positionSeconds,
     userState: item.userState,
     headline: item.title,
     subtitle: item.isSeries ? undefined : item.year !== undefined ? String(item.year) : undefined,

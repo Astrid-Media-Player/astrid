@@ -311,6 +311,10 @@ nonisolated struct WebCatalogCard: Codable, Equatable, Sendable {
     /// On a series or season card, the episode the server says to play next
     /// (`play_content_id`). Absent when the item plays itself.
     let playContentID: String?
+    /// Whether the card's artwork is an episode still. Absent when provenance
+    /// is unavailable (`episode_still_provenance` on older servers).
+    var posterIsEpisodeStill: Bool?
+    var backdropIsEpisodeStill: Bool?
 }
 
 nonisolated struct WebCollectionCard: Codable, Equatable, Sendable {

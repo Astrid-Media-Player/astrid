@@ -11,7 +11,15 @@ import { appendState } from "./SearchScreen";
 import { Icon } from "../../components/common/Icon";
 import { Tooltip } from "../../components/common/Tooltip";
 import { ArtworkImage } from "../../components/media/ArtworkImage";
+import { useAppearance } from "../../appearance";
+import {
+  SPOILER_IMAGE_CLASS,
+  cardEpisodeWatchState,
+  episodeSpoilerPrefs,
+  hidesEpisodeImage,
+} from "../../episodeSpoilers";
 import { useCommandState } from "../../hooks/useCommandState";
+import { useTitleChangeRefresh } from "../../hooks/useTitleChangeRefresh";
 import { t } from "../../i18n";
 import "./SearchField.css";
 
@@ -258,53 +266,68 @@ function Preview({
   openPerson,
   playCard,
 }: Actions & { query: string; commit: () => void }) {
-  const { data, error, continuePage } = useCommandState<SearchState>(Commands.searchQuery, {
-    query,
-    scope,
-    preview: true,
-  });
+  const appearance = useAppearance();
+  const { data, error, continuePage, refresh } = useCommandState<SearchState>(
+    Commands.searchQuery,
+    {
+      query,
+      scope,
+      preview: true,
+    },
+  );
+  useTitleChangeRefresh(refresh);
   if (error || data?.failure) return <p role="status">{t("Search failed")}</p>;
   if (!data) return <SearchingStatus />;
   if (!data.items.length && !data.people.length)
     return <p role="status">{t("No results found")}</p>;
-  const titleRow = (card: CatalogCardPayload) => (
-    <div className="quick-row" key={card.id}>
-      <button
-        type="button"
-        className="astrid-menu-item"
-        onClick={() => {
-          commit();
-          openTitle(card.id);
-        }}
-      >
-        <span className="quick-art">
-          <Icon name="movies" size={18} />
-          <ArtworkImage
-            loading="lazy"
-            src={card.posterURL ?? card.backdropURL}
-            kind={card.posterURL ? "poster" : "backdrop"}
-            mediaID={card.id}
-          />
-        </span>
-        <span className="quick-copy">
-          <strong>{card.title}</strong>
-          <small>{resultDetails(card, movies)}</small>
-        </span>
-      </button>
-      {card.isDirectlyPlayable ? (
-        <Button
+  const titleRow = (card: CatalogCardPayload) => {
+    const hideStill =
+      card.kind === "episode" &&
+      hidesEpisodeImage(
+        episodeSpoilerPrefs(appearance),
+        cardEpisodeWatchState(card),
+        card.posterURL ? card.posterIsEpisodeStill : card.backdropIsEpisodeStill,
+      );
+    return (
+      <div className="quick-row" key={card.id}>
+        <button
           type="button"
-          variant="subtle"
-          icon="play"
-          aria-label={t("Play {title}", { title: card.title })}
+          className="astrid-menu-item"
           onClick={() => {
             commit();
-            playCard(card);
+            openTitle(card.id);
           }}
-        />
-      ) : null}
-    </div>
-  );
+        >
+          <span className="quick-art">
+            <Icon name="movies" size={18} />
+            <ArtworkImage
+              loading="lazy"
+              src={card.posterURL ?? card.backdropURL}
+              kind={card.posterURL ? "poster" : "backdrop"}
+              mediaID={card.id}
+              className={hideStill ? SPOILER_IMAGE_CLASS : undefined}
+            />
+          </span>
+          <span className="quick-copy">
+            <strong>{card.title}</strong>
+            <small>{resultDetails(card, movies)}</small>
+          </span>
+        </button>
+        {card.isDirectlyPlayable ? (
+          <Button
+            type="button"
+            variant="subtle"
+            icon="play"
+            aria-label={t("Play {title}", { title: card.title })}
+            onClick={() => {
+              commit();
+              playCard(card);
+            }}
+          />
+        ) : null}
+      </div>
+    );
+  };
   // Keep people within reach even when a title search spans many pages.
   const split = data.people.length ? 5 : data.items.length;
   return (

@@ -199,6 +199,7 @@ final class PlaybackStage {
             backdropURL: playback.backdropURL,
             artworkServer: ArtworkServerContext(scope: playback.scope))
         model.timeFormat = playback.timeFormat
+        model.episodeSpoilers = playback.episodeSpoilers
         model.update(skipIntervals: playback.skipIntervals)
         model.onPlayNext = { [weak self] in
             guard let self, let current = self.currentRequest else { return }

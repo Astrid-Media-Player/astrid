@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PosterCard } from "../src/components/media/PosterCard";
+import { AppearanceContext, type Appearance } from "../src/appearance";
 import type { CatalogCardPayload } from "../src/bridge/types";
 import type { ContextMenuProps } from "../src/components/menus/ContextMenu";
 
@@ -83,9 +84,96 @@ describe("PosterCard", () => {
   });
 
   it("leaves a movie headline a button opening the movie", () => {
-    const movie = card({ id: "movie:heat", kind: "movie", title: "Heat", seriesTitle: undefined, seriesID: undefined, headline: "Heat", subtitle: "1995" });
+    const movie = card({
+      id: "movie:heat",
+      kind: "movie",
+      title: "Heat",
+      seriesTitle: undefined,
+      seriesID: undefined,
+      headline: "Heat",
+      subtitle: "1995",
+    });
     const html = renderToStaticMarkup(<PosterCard card={movie} onOpen={noop} />);
     expect(html).toContain("astrid-poster-card__title");
+  });
+
+  it("blurs an unwatched episode's still while the profile asks for it", () => {
+    const appearance: Appearance = { "catalog.hide_unwatched_episode_images": true };
+    const html = renderToStaticMarkup(
+      <AppearanceContext.Provider value={appearance}>
+        <PosterCard
+          card={card({
+            posterURL: "https://example.invalid/still.jpg",
+            posterIsEpisodeStill: true,
+          })}
+          onOpen={noop}
+        />
+      </AppearanceContext.Provider>,
+    );
+    expect(html).toContain("astrid-spoiler-image");
+  });
+
+  it("keeps a started episode's still and non-episode artwork visible", () => {
+    const appearance: Appearance = { "catalog.hide_unwatched_episode_images": true };
+    const started = renderToStaticMarkup(
+      <AppearanceContext.Provider value={appearance}>
+        <PosterCard
+          card={card({
+            posterURL: "https://example.invalid/still.jpg",
+            posterIsEpisodeStill: true,
+            positionSeconds: 120,
+          })}
+          onOpen={noop}
+        />
+      </AppearanceContext.Provider>,
+    );
+    expect(started).not.toContain("astrid-spoiler-image");
+    const seriesArtwork = renderToStaticMarkup(
+      <AppearanceContext.Provider value={appearance}>
+        <PosterCard
+          card={card({
+            posterURL: "https://example.invalid/series.jpg",
+            posterIsEpisodeStill: false,
+          })}
+          onOpen={noop}
+        />
+      </AppearanceContext.Provider>,
+    );
+    expect(seriesArtwork).not.toContain("astrid-spoiler-image");
+  });
+
+  it("selects the landscape backdrop's provenance for spoiler protection", () => {
+    const appearance: Appearance = { "catalog.hide_unwatched_episode_images": true };
+    const hidden = renderToStaticMarkup(
+      <AppearanceContext.Provider value={appearance}>
+        <PosterCard
+          card={card({
+            backdropURL: "https://example.invalid/still-wide.jpg",
+            backdropIsEpisodeStill: true,
+            posterURL: "https://example.invalid/series-poster.jpg",
+            posterIsEpisodeStill: false,
+          })}
+          landscape
+          onOpen={noop}
+        />
+      </AppearanceContext.Provider>,
+    );
+    expect(hidden).toContain("astrid-spoiler-image");
+    const visible = renderToStaticMarkup(
+      <AppearanceContext.Provider value={appearance}>
+        <PosterCard
+          card={card({
+            backdropURL: "https://example.invalid/season-backdrop.jpg",
+            backdropIsEpisodeStill: false,
+            posterURL: "https://example.invalid/still.jpg",
+            posterIsEpisodeStill: true,
+          })}
+          landscape
+          onOpen={noop}
+        />
+      </AppearanceContext.Provider>,
+    );
+    expect(visible).not.toContain("astrid-spoiler-image");
   });
 });
 
@@ -97,7 +185,12 @@ function capturedMenu() {
 
 describe("poster playback menu", () => {
   it.each(["movie", "series"])("plays the selected %s through the poster callback", (kind) => {
-    const item = card({ kind, id: kind + ":1", isSeries: kind === "series", isDirectlyPlayable: kind === "movie" });
+    const item = card({
+      kind,
+      id: kind + ":1",
+      isSeries: kind === "series",
+      isDirectlyPlayable: kind === "movie",
+    });
     const play = vi.fn();
     captureMenu.mockClear();
     renderToStaticMarkup(<PosterCard card={item} onOpen={noop} onPlay={play} />);

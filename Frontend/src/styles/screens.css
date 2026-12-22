@@ -2255,6 +2255,42 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   white-space: pre-line;
 }
 
+/* An unwatched episode's description is withheld until the viewer chooses to
+ * reveal it. */
+.astrid-detail__overview-reveal {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--detail-muted);
+  font: inherit;
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+  transition: color var(--motion-fast);
+}
+
+.astrid-detail__overview-reveal:hover {
+  color: var(--text-primary);
+}
+
+.astrid-detail__overview-reveal:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* A hidden episode still (catalog.hide_unwatched_episode_images): the image is
+ * blurred beyond recognition while its media box clips the extra scale, so
+ * the card, still and hero footprints never change. */
+.astrid-spoiler-image,
+.astrid-poster-card[data-metadata-loading] .astrid-poster-card__media img.astrid-spoiler-image {
+  filter: blur(18px);
+  transform: scale(1.12);
+}
+
 .astrid-expandable-text__paragraph {
   width: 100%;
   overflow-wrap: anywhere;

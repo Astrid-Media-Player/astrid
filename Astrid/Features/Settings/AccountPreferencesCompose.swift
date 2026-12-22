@@ -168,6 +168,17 @@ extension AccountPreferencesModel {
            !options.contains(where: { $0.value == stored }) {
             options.insert(PreferenceOption(value: stored, label: ""), at: 0)
         }
+        // Silo resolves `x-silo-original` to each item's original language for
+        // the metadata language from manifest revision 3; the option set only
+        // lists concrete languages.
+        if definition.key == "catalog.metadata_language", manifest.revision >= 3 {
+            let original = PreferenceOption(value: "x-silo-original", label: "Original language")
+            if let existing = options.firstIndex(where: { $0.value == original.value }) {
+                options[existing] = original
+            } else {
+                options.insert(original, at: 0)
+            }
+        }
         return options
     }
 

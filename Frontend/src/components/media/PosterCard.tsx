@@ -12,6 +12,13 @@ import { ArtworkImage } from "./ArtworkImage";
 import { useArtworkImage } from "./ArtworkUpdates";
 import { useItemMetadataLoading } from "./ItemProcessing";
 import { useItemRefreshBusy } from "../../features/metadata/useItemMetadataRefresh";
+import { useAppearance } from "../../appearance";
+import {
+  SPOILER_IMAGE_CLASS,
+  cardEpisodeWatchState,
+  episodeSpoilerPrefs,
+  hidesEpisodeImage,
+} from "../../episodeSpoilers";
 import {
   useSeriesCounts,
   useSeriesSeasonCount,
@@ -79,6 +86,7 @@ export function PosterCard({
 }) {
   const watched = useWatchedAction(card);
   const flags = useCardFlags(card.id);
+  const appearance = useAppearance();
   // Per-item refresh in flight (from the shared refresh store): the menu item
   // says "Refreshing metadata…" and is disabled so it cannot be sent twice.
   const refreshing = useItemRefreshBusy(card.id) || refreshMetadataBusy;
@@ -118,6 +126,21 @@ export function PosterCard({
   const posterImage = useArtworkImage(card.id, "poster", card.posterURL);
   const backdropImage = useArtworkImage(card.id, "backdrop", card.backdropURL);
   const landscapeImage = backdropImage.src !== undefined ? backdropImage : posterImage;
+  // A specific episode's still is hidden (blurred) until the profile has
+  // started that episode. Pick the provenance of the image actually drawn:
+  // landscape cards prefer the backdrop and fall back to the poster.
+  const displayedIsEpisodeStill = landscape
+    ? backdropImage.src !== undefined
+      ? card.backdropIsEpisodeStill
+      : card.posterIsEpisodeStill
+    : card.posterIsEpisodeStill;
+  const hideStill =
+    isEpisode &&
+    hidesEpisodeImage(
+      episodeSpoilerPrefs(appearance),
+      cardEpisodeWatchState(card),
+      displayedIsEpisodeStill,
+    );
   const handleOpen = useCallback(() => onOpen(primaryID), [primaryID, onOpen]);
   const handleOpenEpisode = useCallback(() => onOpen(card.id), [card.id, onOpen]);
   const handlePlay = useCallback(
@@ -151,6 +174,7 @@ export function PosterCard({
               imageKey={landscapeImage.key}
               kind={landscape ? "backdrop" : "poster"}
               mediaID={card.id}
+              className={hideStill ? SPOILER_IMAGE_CLASS : undefined}
               alt=""
               loading="lazy"
               draggable={false}
@@ -163,6 +187,7 @@ export function PosterCard({
               imageKey={posterImage.key}
               kind="poster"
               mediaID={card.id}
+              className={hideStill ? SPOILER_IMAGE_CLASS : undefined}
               alt=""
               loading="lazy"
               draggable={false}

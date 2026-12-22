@@ -13,10 +13,12 @@ struct PlayerPlayingNextCard: View {
     let item: PlayingNextItem
 
     var body: some View {
+        let hidesStill = item.hidesImage(model.episodeSpoilers)
+        let hidesOverview = item.hidesOverview(model.episodeSpoilers)
         VStack(alignment: .leading, spacing: 12) {
             header
             if item.stillURL != nil {
-                thumbnail
+                thumbnail(hidden: hidesStill)
             }
             metadataLine
             if !item.title.isEmpty {
@@ -25,7 +27,7 @@ struct PlayerPlayingNextCard: View {
                     .foregroundStyle(AstridTokens.textPrimary)
                     .lineLimit(2)
             }
-            if !item.overview.isEmpty {
+            if !item.overview.isEmpty && !hidesOverview {
                 Text(item.overview)
                     .font(AstridFont.primary(size: 14, weight: .regular))
                     .foregroundStyle(AstridTokens.textSecondary)
@@ -74,7 +76,7 @@ struct PlayerPlayingNextCard: View {
 
     // MARK: - Thumbnail
 
-    private var thumbnail: some View {
+    private func thumbnail(hidden: Bool) -> some View {
         Color.clear
             .frame(maxWidth: .infinity, minHeight: 88, maxHeight: 210)
             .layoutPriority(-1)
@@ -85,6 +87,8 @@ struct PlayerPlayingNextCard: View {
                             url: url, kind: .still, mediaID: item.id, server: model.artworkServer),
                         content: { image in
                             image.resizable().scaledToFill()
+                                .blur(radius: hidden ? 18 : 0)
+                                .scaleEffect(hidden ? 1.12 : 1)
                         },
                         placeholder: { placeholder }
                     )

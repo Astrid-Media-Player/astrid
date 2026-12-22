@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { act } from "react";
 import { EpisodeRow } from "../src/features/detail/TitleDetailScreen";
 import type { TitleDetailState } from "../src/bridge/types";
+import { AppearanceContext, type Appearance } from "../src/appearance";
 
 function episode(overrides: Partial<TitleDetailState["episodesBySeason"][string][number]> = {}) {
   return {
@@ -31,20 +32,35 @@ const noop = () => {};
 
 describe("EpisodeRow", () => {
   it("labels the thumbnail for playback and the title for episode details", () => {
-    const html = renderToStaticMarkup(<EpisodeRow episode={episode()} onOpen={noop} onPlay={noop} onToggleWatched={noop} />);
-    expect(html).toMatch(/<button[^>]*astrid-episode__still--play[^>]*aria-label="Play episode · S1 E1 · Pilot"/);
+    const html = renderToStaticMarkup(
+      <EpisodeRow episode={episode()} onOpen={noop} onPlay={noop} onToggleWatched={noop} />,
+    );
+    expect(html).toMatch(
+      /<button[^>]*astrid-episode__still--play[^>]*aria-label="Play episode · S1 E1 · Pilot"/,
+    );
     expect(html).toContain("astrid-episode__still-veil");
-    expect(html).toMatch(/<button[^>]*astrid-episode__title--play[^>]*aria-label="View S1 E1: Pilot"[^>]*>Pilot<\/button>/);
+    expect(html).toMatch(
+      /<button[^>]*astrid-episode__title--play[^>]*aria-label="View S1 E1: Pilot"[^>]*>Pilot<\/button>/,
+    );
   });
 
   it("shows an empty check when unwatched and a filled green check when watched", () => {
-    const unwatched = renderToStaticMarkup(<EpisodeRow episode={episode()} onOpen={noop} onPlay={noop} onToggleWatched={noop} />);
+    const unwatched = renderToStaticMarkup(
+      <EpisodeRow episode={episode()} onOpen={noop} onPlay={noop} onToggleWatched={noop} />,
+    );
     expect(unwatched).toContain('data-watched="false"');
     expect(unwatched).toContain("astrid-tooltip");
     expect(unwatched).toContain('data-tooltip="Not watched yet"');
     expect(unwatched).not.toContain("astrid-episode__still-progress");
 
-    const watched = renderToStaticMarkup(<EpisodeRow episode={episode({ isPlayed: true })} onOpen={noop} onPlay={noop} onToggleWatched={noop} />);
+    const watched = renderToStaticMarkup(
+      <EpisodeRow
+        episode={episode({ isPlayed: true })}
+        onOpen={noop}
+        onPlay={noop}
+        onToggleWatched={noop}
+      />,
+    );
     expect(watched).toContain('data-watched="true"');
     expect(watched).toContain('data-tooltip="Watched"');
   });
@@ -80,7 +96,9 @@ describe("EpisodeRow", () => {
   });
 
   it("offers an ellipsis menu trigger for the episode", () => {
-    const html = renderToStaticMarkup(<EpisodeRow episode={episode()} onOpen={noop} onPlay={noop} onToggleWatched={noop} />);
+    const html = renderToStaticMarkup(
+      <EpisodeRow episode={episode()} onOpen={noop} onPlay={noop} onToggleWatched={noop} />,
+    );
     expect(html).toContain("astrid-episode__more");
     expect(html).toContain('aria-haspopup="menu"');
     expect(html).toContain('aria-label="Options for S1 E1: Pilot"');
@@ -92,7 +110,13 @@ describe("EpisodeRow", () => {
       <EpisodeRow
         episode={episode({
           isPlayed: true,
-          progress: { played: false, isInProgress: true, positionSeconds: 600, durationSeconds: 2700, fraction: 0.22 },
+          progress: {
+            played: false,
+            isInProgress: true,
+            positionSeconds: 600,
+            durationSeconds: 2700,
+            fraction: 0.22,
+          },
         })}
         onOpen={noop}
         onPlay={noop}
@@ -122,5 +146,62 @@ describe("EpisodeRow", () => {
     );
     expect(html).toContain("astrid-episode__still-progress");
     expect(html).toContain("width:22%");
+  });
+
+  it("hides an unwatched episode's still and description when the profile asks", () => {
+    const appearance: Appearance = {
+      "catalog.hide_unwatched_episode_images": true,
+      "catalog.hide_unwatched_episode_overviews": true,
+    };
+    const html = renderToStaticMarkup(
+      <AppearanceContext.Provider value={appearance}>
+        <EpisodeRow
+          episode={episode({ stillIsEpisodeStill: true })}
+          onOpen={noop}
+          onPlay={noop}
+          onToggleWatched={noop}
+        />
+      </AppearanceContext.Provider>,
+    );
+    expect(html).toContain("astrid-spoiler-image");
+    expect(html).not.toContain("The first one.");
+  });
+
+  it("shows a started episode's still, description and non-still fallback artwork", () => {
+    const appearance: Appearance = {
+      "catalog.hide_unwatched_episode_images": true,
+      "catalog.hide_unwatched_episode_overviews": true,
+    };
+    const started = renderToStaticMarkup(
+      <AppearanceContext.Provider value={appearance}>
+        <EpisodeRow
+          episode={episode({
+            stillIsEpisodeStill: true,
+            progress: {
+              played: false,
+              isInProgress: true,
+              positionSeconds: 60,
+              durationSeconds: 2700,
+            },
+          })}
+          onOpen={noop}
+          onPlay={noop}
+          onToggleWatched={noop}
+        />
+      </AppearanceContext.Provider>,
+    );
+    expect(started).not.toContain("astrid-spoiler-image");
+    expect(started).toContain("The first one.");
+    const seriesArtwork = renderToStaticMarkup(
+      <AppearanceContext.Provider value={appearance}>
+        <EpisodeRow
+          episode={episode({ stillIsEpisodeStill: false })}
+          onOpen={noop}
+          onPlay={noop}
+          onToggleWatched={noop}
+        />
+      </AppearanceContext.Provider>,
+    );
+    expect(seriesArtwork).not.toContain("astrid-spoiler-image");
   });
 });

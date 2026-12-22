@@ -25,11 +25,35 @@ nonisolated struct PlayingNextItem: Equatable, Sendable {
     /// The episode's runtime in source seconds, when the listing knows it.
     let runtimeSeconds: Double?
     /// An empty catalogue series title also prevents a movie suggestion from
-    /// inheriting the finishing episode’s series name.
+    /// inheriting the finishing episode's series name.
     var seriesTitle: String?
+    /// Whether the item is an episode (spoiler protection covers episodes only).
+    var isEpisode: Bool = true
+    /// Whether `stillURL` is the episode's own still; nil when unknown.
+    var stillIsEpisodeStill: Bool?
+    /// The next episode's watch state, for spoiler protection.
+    var isPlayed: Bool = false
+    var isInProgress: Bool = false
+    var positionSeconds: Double?
+
+    /// An episode is unwatched while it is neither played nor in progress.
+    var isUnwatchedEpisode: Bool {
+        isEpisode
+            && EpisodeSpoilerSettings.isUnwatched(
+                played: isPlayed, isInProgress: isInProgress, positionSeconds: positionSeconds)
+    }
+
+    func hidesImage(_ settings: EpisodeSpoilerSettings) -> Bool {
+        settings.hidesImage(unwatched: isUnwatchedEpisode, isEpisodeStill: stillIsEpisodeStill)
+    }
+
+    func hidesOverview(_ settings: EpisodeSpoilerSettings) -> Bool {
+        isEpisode && settings.hidesOverview(unwatched: isUnwatchedEpisode)
+    }
 
     func enriched(with detail: TitleDetail) -> Self {
         guard detail.id == id else { return self }
+        let usedDetailBackdrop = stillURL == nil
         return Self(
             id: id,
             title: title.isEmpty ? detail.title : title,
@@ -39,7 +63,13 @@ nonisolated struct PlayingNextItem: Equatable, Sendable {
             stillURL: stillURL ?? detail.backdropURL,
             overview: overview.isEmpty ? detail.overview : overview,
             runtimeSeconds: runtimeSeconds ?? detail.runtimeMinutes.map { Double($0) * 60 },
-            seriesTitle: detail.seriesTitle)
+            seriesTitle: detail.seriesTitle,
+            isEpisode: detail.isEpisode,
+            stillIsEpisodeStill: usedDetailBackdrop
+                ? detail.backdropIsEpisodeStill : stillIsEpisodeStill,
+            isPlayed: detail.rollup?.played ?? detail.viewerState.played,
+            isInProgress: detail.rollup?.isInProgress ?? false,
+            positionSeconds: detail.rollup?.positionSeconds)
     }
 
     /// How the episode is numbered: `S1 E2`, or `S1 E2–E3` for a multi-episode
@@ -150,7 +180,8 @@ nonisolated enum PlayingNextPlanner {
     /// is in the listing, otherwise the bare id the queue named.
     static func resolveItem(
         episodeID: String,
-        episodes: [EpisodeSummary]
+        episodes: [EpisodeSummary],
+        isEpisode: Bool = true
     ) -> PlayingNextItem {
         if let summary = episodes.first(where: { $0.id == episodeID }) {
             return PlayingNextItem(
@@ -163,7 +194,12 @@ nonisolated enum PlayingNextPlanner {
                 overview: summary.overview,
                 runtimeSeconds: summary.runtimeMinutes > 0
                     ? Double(summary.runtimeMinutes) * 60
-                    : nil)
+                    : nil,
+                isEpisode: true,
+                stillIsEpisodeStill: summary.stillIsEpisodeStill,
+                isPlayed: summary.progress?.played ?? false,
+                isInProgress: summary.progress?.isInProgress ?? false,
+                positionSeconds: summary.progress?.positionSeconds)
         }
         return PlayingNextItem(
             id: episodeID,
@@ -173,7 +209,8 @@ nonisolated enum PlayingNextPlanner {
             episodeNumberEnd: nil,
             stillURL: nil,
             overview: "",
-            runtimeSeconds: nil)
+            runtimeSeconds: nil,
+            isEpisode: isEpisode)
     }
 }
 
@@ -237,7 +274,7 @@ nonisolated struct PlayingNextLoader: Sendable {
         guard let progress = try? await reader.inProgress(scope: scope),
               let next = PlayingNextPlanner.nextFromProgress(entries: progress, excluding: request.itemID)
         else { return nil }
-        return (await details(for: next.mediaItemID, episodes: [], scope: scope), false)
+        return (await details(for: next.mediaItemID, episodes: [], isEpisode: false, scope: scope), false)
     }
 
     private func currentEpisodes(for request: PlaybackRequest, scope: ProfileScope) async -> [EpisodeSummary] {
@@ -256,8 +293,14 @@ nonisolated struct PlayingNextLoader: Sendable {
         return PlayingNextPlanner.nextEpisode(after: id, episodes: episodes + following)
     }
 
-    func details(for id: String, episodes: [EpisodeSummary], scope: ProfileScope) async -> PlayingNextItem {
-        let item = PlayingNextPlanner.resolveItem(episodeID: id, episodes: episodes)
+    func details(
+        for id: String,
+        episodes: [EpisodeSummary],
+        isEpisode: Bool = true,
+        scope: ProfileScope
+    ) async -> PlayingNextItem {
+        let item = PlayingNextPlanner.resolveItem(
+            episodeID: id, episodes: episodes, isEpisode: isEpisode)
         guard item.title.isEmpty || item.overview.isEmpty || item.stillURL == nil,
               !Task.isCancelled,
               let detail = try? await reader.item(itemID: id, scope, posterWidth: nil, backdropWidth: nil)

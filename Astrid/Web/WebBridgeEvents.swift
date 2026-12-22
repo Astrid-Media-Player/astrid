@@ -42,6 +42,9 @@ nonisolated enum WebBridgeEvents {
     /// A title's catalog facts changed on the server (a match applied moved
     /// an item's identity, or an edit saved): screens showing it re-read it.
     static let titleChanged = "catalog.titleChanged"
+    /// Localized media changed (the profile's `catalog.metadata_language` was
+    /// written or reset): screens showing catalog text re-read it.
+    static let localizationChanged = "catalog.localizationChanged"
     /// One item's artwork changed through the metadata editor's Images tab:
     /// the item's freshly signed artwork URLs (poster/backdrop/still), already
     /// cache-busted for that item only, so every mounted representation of the

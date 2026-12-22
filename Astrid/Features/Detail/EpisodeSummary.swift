@@ -33,6 +33,9 @@ nonisolated struct EpisodeSummary: Identifiable, Equatable, Sendable {
     /// episode list knows only the series it was asked about, so the caller
     /// fills this in from the page it is on.
     var seriesTitle: String = ""
+    /// Whether `stillURL` is the episode's own still. Absent when provenance is
+    /// unavailable; `false` when series artwork is used as a fallback.
+    var stillIsEpisodeStill: Bool?
 
     /// How the episode is numbered: `S1 E2`, or `S1 E2–E3` for a row that plays
     /// more than one.
@@ -150,6 +153,7 @@ extension EpisodeSummary: Decodable {
         case runtimeMinutes = "runtime"
         case airDate = "air_date"
         case stillURL = "still_url"
+        case stillIsEpisodeStill = "still_is_episode_still"
         case files
         case progress = "user_data"
     }
@@ -165,6 +169,7 @@ extension EpisodeSummary: Decodable {
         runtimeMinutes = try container.decodeIfPresent(Int.self, forKey: .runtimeMinutes) ?? 0
         airDate = try container.decodeIfPresent(String.self, forKey: .airDate) ?? ""
         stillURL = (try container.decodeIfPresent(String.self, forKey: .stillURL)).flatMap(URL.init(string:))
+        stillIsEpisodeStill = try container.decodeIfPresent(Bool.self, forKey: .stillIsEpisodeStill)
         // Silo omits files when the viewer has no accessible version.
         let files = try container.decodeIfPresent([EpisodeFile].self, forKey: .files)
         hasReadableFile = files?.contains { $0.unreadable != true } == true
