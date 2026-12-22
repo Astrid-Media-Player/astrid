@@ -5,6 +5,7 @@ import { useBridge } from "../../app/BridgeContext";
 import { Commands, type CatalogCardPayload, type CardToggleResult } from "../../bridge/types";
 import { t } from "../../i18n";
 import { Icon } from "../common/Icon";
+import { ContentRatingBadge } from "./ContentRatingBadge";
 
 const positions = ["top-left", "left-edge", "right-edge", "bottom-left", "bottom-right"];
 const color = (value?: string) =>
@@ -98,19 +99,34 @@ export function PosterIndicators({ card }: { card: CatalogCardPayload }) {
             textTransform: style?.uppercase ? "uppercase" : undefined,
           }}
         >
-          {badges.map((badge) => (
-            <span
-              key={badge.id}
-              style={{
-                color: color(style?.textColor),
-                backgroundColor: badge.accent ?? color(style?.background),
-                borderRadius:
-                  style?.shape === "pill" ? 99 : style?.shape === "square" ? 2 : undefined,
-              }}
-            >
-              {badge.label}
-            </span>
-          ))}
+          {badges.map((badge) =>
+            badge.id === "content_rating" ? (
+              <ContentRatingBadge
+                key={badge.id}
+                rating={badge.label}
+                guidance={card.contentRatingGuidance}
+                focusable={false}
+                style={{
+                  color: color(style?.textColor),
+                  backgroundColor: badge.accent ?? color(style?.background),
+                  borderRadius:
+                    style?.shape === "pill" ? 99 : style?.shape === "square" ? 2 : undefined,
+                }}
+              />
+            ) : (
+              <span
+                key={badge.id}
+                style={{
+                  color: color(style?.textColor),
+                  backgroundColor: badge.accent ?? color(style?.background),
+                  borderRadius:
+                    style?.shape === "pill" ? 99 : style?.shape === "square" ? 2 : undefined,
+                }}
+              >
+                {badge.label}
+              </span>
+            ),
+          )}
         </span>
       ))}
     </>

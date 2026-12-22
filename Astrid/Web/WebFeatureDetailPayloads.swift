@@ -51,6 +51,51 @@ nonisolated struct WebThemeSongSet: Codable, Equatable, Sendable {
     let items: [WebThemeSong]
 }
 
+/// Native classification guidance for a content-rating badge tooltip.
+///
+/// `original` is the rating string exactly as Silo sent it; `rating` is present
+/// only for a recognised label, and `possibilities` lists every supported
+/// system that uses an ambiguous label (never an invented conversion).
+nonisolated struct WebContentRatingDetail: Codable, Equatable, Sendable {
+    let system: ContentRatingSystem
+    let authority: String
+    let country: String
+    let medium: ContentRatingMedium
+    let classification: String
+    let summary: String
+    let guidance: String?
+    let minimumAge: Int?
+    let restriction: String?
+    let enforcement: ContentRatingEnforcement
+
+    init(_ detail: ContentRatingDetail) {
+        system = detail.system
+        authority = detail.authority
+        country = detail.country
+        medium = detail.medium
+        classification = detail.classification
+        summary = detail.summary
+        guidance = detail.guidance
+        minimumAge = detail.minimumAge
+        restriction = detail.restriction
+        enforcement = detail.enforcement
+    }
+}
+
+nonisolated struct WebContentRatingGuidance: Codable, Equatable, Sendable {
+    let original: String
+    let status: ContentRatingStatus
+    let rating: WebContentRatingDetail?
+    let possibilities: [WebContentRatingDetail]
+
+    init(_ guidance: ContentRatingGuidance) {
+        original = guidance.original
+        status = guidance.status
+        rating = guidance.rating.map(WebContentRatingDetail.init)
+        possibilities = guidance.possibilities.map(WebContentRatingDetail.init)
+    }
+}
+
 nonisolated struct WebTitleDetailPayload: Codable, Equatable, Sendable {
     let id: String
     let kind: String
@@ -93,6 +138,9 @@ nonisolated struct WebTitleDetailPayload: Codable, Equatable, Sendable {
     let playUnavailableReason: String?
     /// The local theme songs the item inherits, when it has a set.
     let themes: WebThemeSongSet?
+    /// Native interpretation of `contentRating` for its badge tooltip. Nil when
+    /// the title has no content rating.
+    var contentRatingGuidance: WebContentRatingGuidance?
 }
 
 nonisolated struct WebSeasonSummary: Codable, Equatable, Sendable {

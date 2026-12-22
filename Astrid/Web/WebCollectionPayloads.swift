@@ -8,6 +8,14 @@
 
 import Foundation
 
+nonisolated struct WebCollectionCard: Codable, Equatable, Sendable {
+    let id: String
+    let source: String
+    let title: String
+    let posterURL: String?
+    let itemCount: Int
+}
+
 // MARK: - Capabilities
 
 /// `collections.capabilities`: what the server's collections feature offers

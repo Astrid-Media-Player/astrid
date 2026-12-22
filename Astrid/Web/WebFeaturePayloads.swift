@@ -317,14 +317,8 @@ nonisolated struct WebCatalogCard: Codable, Equatable, Sendable {
     var backdropIsEpisodeStill: Bool?
     /// Whether the profile has started this item and not finished it.
     var isInProgress: Bool?
-}
-
-nonisolated struct WebCollectionCard: Codable, Equatable, Sendable {
-    let id: String
-    let source: String
-    let title: String
-    let posterURL: String?
-    let itemCount: Int
+    /// Native interpretation of the card's `content_rating` overlay badge.
+    var contentRatingGuidance: WebContentRatingGuidance?
 }
 
 nonisolated struct WebHomeSection: Codable, Equatable, Sendable {

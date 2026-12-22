@@ -919,6 +919,98 @@ html {
   border-bottom-color: var(--tooltip-pill-bg, #2e241e);
 }
 
+/* Rich tooltip content (for example a content-rating explanation) wraps to a
+ * readable measure and uses normal body weight while keeping the same dark
+ * pill, arrow and palette as every other tooltip. */
+.astrid-tooltip-pill[data-rich] {
+  width: auto;
+  max-width: min(340px, calc(100vw - 16px));
+  padding: 10px 12px;
+  white-space: normal;
+  font-weight: var(--weight-regular);
+  line-height: 1.4;
+  text-align: left;
+}
+
+.astrid-rating-tip {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--text-caption2);
+}
+
+.astrid-rating-tip__heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px;
+  font-size: var(--text-caption);
+  font-weight: var(--weight-semibold);
+}
+
+.astrid-rating-tip__country {
+  font-weight: var(--weight-regular);
+  opacity: 0.74;
+}
+
+.astrid-rating-tip__meta,
+.astrid-rating-tip__authority,
+.astrid-rating-tip__label {
+  font-size: var(--text-caption2);
+  opacity: 0.78;
+}
+
+.astrid-rating-tip__label {
+  margin-top: 2px;
+  font-weight: var(--weight-medium);
+}
+
+.astrid-rating-tip__summary,
+.astrid-rating-tip__guidance,
+.astrid-rating-tip__restriction {
+  margin: 0;
+}
+
+.astrid-rating-tip__guidance {
+  font-weight: var(--weight-medium);
+}
+
+.astrid-rating-tip__restriction {
+  opacity: 0.9;
+}
+
+.astrid-rating-tip__enforcement {
+  margin-top: 2px;
+  padding-top: 4px;
+  border-top: 1px solid rgb(255 255 255 / 14%);
+  font-size: var(--text-caption2);
+  opacity: 0.86;
+}
+
+.astrid-rating-tip__enforcement[data-enforcement="legal"] {
+  color: var(--warning);
+  opacity: 1;
+}
+
+.astrid-rating-tip__possibilities {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.astrid-rating-tip__possibility {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-top: 6px;
+  border-top: 1px solid rgb(255 255 255 / 14%);
+}
+
+.astrid-rating-tip__possibility .astrid-rating-tip__authority {
+  font-weight: var(--weight-medium);
+}
+
 .astrid-select[aria-expanded="true"] {
   border-color: var(--focus-ring);
 }

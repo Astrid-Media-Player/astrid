@@ -794,6 +794,45 @@ export interface CardUserStatePayload {
   inWatchlist: boolean;
 }
 
+export type ContentRatingStatus = "recognised" | "ambiguous" | "unrecognised";
+export type ContentRatingSystem = "bbfc" | "mpa" | "fsk" | "acb" | "usTv";
+export type ContentRatingMedium = "film" | "television";
+export type ContentRatingEnforcement = "advisory" | "voluntaryCinema" | "legal";
+
+/** One issuing body's independent interpretation of a rating label. */
+export interface ContentRatingDetailPayload {
+  system: ContentRatingSystem;
+  authority: string;
+  country: string;
+  medium: ContentRatingMedium;
+  /** The canonical label in that system, for example `PG-13`. */
+  classification: string;
+  /** Plain-English explanation of the rating. */
+  summary: string;
+  /** Recommended minimum age or parental guidance, when stated separately. */
+  guidance?: string;
+  /** The minimum age the system states, when it states one. */
+  minimumAge?: number;
+  /** Applicable viewing or admission restriction, when any. */
+  restriction?: string;
+  enforcement: ContentRatingEnforcement;
+}
+
+/**
+ * Native interpretation of a stored content-rating string, mirroring
+ * `WebContentRatingGuidance` in Astrid/Web/WebFeatureDetailPayloads.swift.
+ * `original` is preserved exactly; an ambiguous label carries the systems that
+ * actually use it rather than a guessed country or converted rating.
+ */
+export interface ContentRatingGuidancePayload {
+  original: string;
+  status: ContentRatingStatus;
+  /** Present only when `status` is `recognised`. */
+  rating?: ContentRatingDetailPayload;
+  /** Present only when `status` is `ambiguous`. */
+  possibilities: ContentRatingDetailPayload[];
+}
+
 export interface CatalogCardPayload {
   overlaySummary?: Record<string, unknown>;
   watchedCount?: number;
@@ -844,6 +883,8 @@ export interface CatalogCardPayload {
   /** On a series or season card, the episode the server says to play next
    * (`play_content_id`). Absent when the item plays itself. */
   playContentID?: string;
+  /** Native interpretation of the card's `content_rating` overlay badge. */
+  contentRatingGuidance?: ContentRatingGuidancePayload;
 }
 
 export interface CollectionCardPayload {
@@ -1115,6 +1156,8 @@ export interface TitleDetailPayload {
   /** Recommended minimum viewer age from an advisory service, when present. */
   advisoryAge?: number;
   advisorySource?: string;
+  /** Native interpretation of `contentRating` for the badge tooltip. */
+  contentRatingGuidance?: ContentRatingGuidancePayload;
   seasonCount?: number;
   episodeCount?: number;
   /** The air or release date as the server sent it (`YYYY-MM-DD`). */

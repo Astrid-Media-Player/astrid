@@ -3,7 +3,7 @@
 // pseudo-element is cut off by an ancestor's `overflow`, so this draws the
 // same pill in a portal at the trigger's fixed viewport position.
 import { cloneElement, useCallback, useEffect, useRef, useState } from "react";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 const GAP_PX = 6;
@@ -46,6 +46,8 @@ export function canShowTooltip(trigger: HTMLElement | null): boolean {
 export interface TooltipProps {
   /** The tooltip label. Nothing is shown when empty. */
   label?: string;
+  /** Rich tooltip content. Takes precedence over `label` when present. */
+  content?: ReactNode;
   /** Which side the pill prefers; it flips when there is no room. */
   placement?: "top" | "bottom";
   /** The trigger. It keeps its own accessible name (`aria-label`). */
@@ -67,12 +69,13 @@ interface TooltipPosition {
  * trail of pills, and hides on pointer leave, blur, Escape or when the
  * control becomes disabled.
  */
-export function Tooltip({ label, placement = "top", children }: TooltipProps) {
+export function Tooltip({ label, content, placement = "top", children }: TooltipProps) {
   const trigger = useRef<HTMLElement | null>(null);
   const pillRef = useRef<HTMLDivElement>(null);
   const showTimer = useRef<number | undefined>(undefined);
   const [visible, setVisible] = useState(false);
   const [position, setPosition] = useState<TooltipPosition | null>(null);
+  const hasContent = content !== undefined && content !== null && content !== false;
 
   const clearTimer = useCallback(() => {
     if (showTimer.current !== undefined) {
@@ -82,13 +85,13 @@ export function Tooltip({ label, placement = "top", children }: TooltipProps) {
   }, []);
 
   const show = useCallback(() => {
-    if (!label) return;
+    if (!label && !hasContent) return;
     clearTimer();
     showTimer.current = window.setTimeout(() => {
       // Focus can return to a menu trigger just before a dialog mounts.
       if (canShowTooltip(trigger.current)) setVisible(true);
     }, SHOW_DELAY_MS);
-  }, [clearTimer, label]);
+  }, [clearTimer, hasContent, label]);
 
   const hide = useCallback(() => {
     clearTimer();
@@ -99,8 +102,8 @@ export function Tooltip({ label, placement = "top", children }: TooltipProps) {
 
   // Hide if the label goes away or the control becomes disabled while shown.
   useEffect(() => {
-    if (visible && (!label || !canShowTooltip(trigger.current))) setVisible(false);
-  }, [visible, label]);
+    if (visible && ((!label && !hasContent) || !canShowTooltip(trigger.current))) setVisible(false);
+  }, [visible, hasContent, label]);
 
   const measure = useCallback(() => {
     const element = trigger.current;
@@ -137,7 +140,7 @@ export function Tooltip({ label, placement = "top", children }: TooltipProps) {
     // so place it on the next frame, hidden off-screen until positioned.
     const frame = window.requestAnimationFrame(measure);
     return () => window.cancelAnimationFrame(frame);
-  }, [visible, measure, label]);
+  }, [visible, measure, label, content]);
 
   useEffect(() => {
     if (!visible) return;
@@ -194,11 +197,12 @@ export function Tooltip({ label, placement = "top", children }: TooltipProps) {
   return (
     <>
       {triggerElement}
-      {visible && label && typeof document !== "undefined" && document.body
+      {visible && (content ?? label) && typeof document !== "undefined" && document.body
         ? createPortal(
             <div
               ref={pillRef}
               className="astrid-tooltip-pill"
+              data-rich={hasContent || undefined}
               data-dark-container={nearSettingsSheet(trigger.current) || undefined}
               data-toolbar-section={inToolbarSection(trigger.current) || undefined}
               role="tooltip"
@@ -213,7 +217,7 @@ export function Tooltip({ label, placement = "top", children }: TooltipProps) {
                   : { left: -9999, top: -9999 }
               }
             >
-              {label}
+              {content ?? label}
             </div>,
             document.body,
           )

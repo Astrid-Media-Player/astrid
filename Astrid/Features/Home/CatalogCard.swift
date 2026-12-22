@@ -69,6 +69,14 @@ nonisolated struct CatalogCard: Identifiable, Equatable, Sendable {
         userState?.played != true && (itemSource == "in_progress" || positionSeconds != nil)
     }
 
+    /// The card's raw content-rating string when its overlay summary carries
+    /// one, so the bridge can attach native interpretation guidance to the
+    /// overlay badge.
+    var contentRating: String? {
+        if case .string(let value)? = overlaySummary?["content_rating"] { return value }
+        return nil
+    }
+
     /// Whether Silo reports the item's metadata as still being processed (its
     /// match state is `pending`). This is per-item Silo data, never inferred
     /// from the poster, a library scan or any other surrounding state.

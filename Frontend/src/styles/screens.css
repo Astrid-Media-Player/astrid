@@ -2133,6 +2133,12 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   font-size: var(--text-caption2);
   font-weight: var(--weight-medium);
   color: var(--text-primary);
+  cursor: help;
+}
+
+.astrid-detail__rating:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 /* Clickable genres in the facts line: quiet text links with a faint underline
