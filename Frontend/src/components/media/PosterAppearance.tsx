@@ -5,7 +5,7 @@ import { useBridge } from "../../app/BridgeContext";
 import { Commands, type CatalogCardPayload, type CardToggleResult } from "../../bridge/types";
 import { t } from "../../i18n";
 import { Icon } from "../common/Icon";
-import { ContentRatingBadge } from "./ContentRatingBadge";
+import { ContentRatingBadge, contentRatingAccessibleLabel } from "./ContentRatingBadge";
 
 const positions = ["top-left", "left-edge", "right-edge", "bottom-left", "bottom-right"];
 const color = (value?: string) =>
@@ -73,6 +73,19 @@ export function posterBadges(
         ]
       : [];
   });
+}
+
+/** The accessible description for a visible `content_rating` overlay badge.
+ * Poster cards use it on their open button because the badge sits inside that
+ * button and cannot take its own focus stop. */
+export function posterContentRatingDescription(
+  card: Pick<CatalogCardPayload, "overlaySummary" | "year" | "contentRatingGuidance">,
+  prefs: Appearance,
+): string | undefined {
+  const badge = posterBadges(card, prefs)
+    .flatMap(({ badges }) => badges)
+    .find((candidate) => candidate.id === "content_rating");
+  return badge ? contentRatingAccessibleLabel(badge.label, card.contentRatingGuidance) : undefined;
 }
 
 export function PosterIndicators({ card }: { card: CatalogCardPayload }) {

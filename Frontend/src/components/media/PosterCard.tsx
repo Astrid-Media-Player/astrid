@@ -1,12 +1,17 @@
 import { Tooltip } from "../common/Tooltip";
 import { CardSkeleton } from "./CardSkeleton";
-import { useCallback } from "react";
+import { useCallback, useId } from "react";
 import type { ReactNode } from "react";
 import type { CatalogCardPayload } from "../../bridge/types";
 import { Icon } from "../common/Icon";
 import { HorizontalScroller } from "./HorizontalScroller";
 import { ContextMenu, type ContextMenuProps } from "../menus/ContextMenu";
-import { PosterIndicators, QuickActions, useWatchedAction } from "./PosterAppearance";
+import {
+  PosterIndicators,
+  QuickActions,
+  posterContentRatingDescription,
+  useWatchedAction,
+} from "./PosterAppearance";
 import { useCardFlags } from "./CardFlags";
 import { ArtworkImage } from "./ArtworkImage";
 import { useArtworkImage } from "./ArtworkUpdates";
@@ -87,6 +92,8 @@ export function PosterCard({
   const watched = useWatchedAction(card);
   const flags = useCardFlags(card.id);
   const appearance = useAppearance();
+  const contentRatingDescription = posterContentRatingDescription(card, appearance);
+  const contentRatingDescriptionID = useId();
   // Per-item refresh in flight (from the shared refresh store): the menu item
   // says "Refreshing metadata…" and is disabled so it cannot be sent twice.
   const refreshing = useItemRefreshBusy(card.id) || refreshMetadataBusy;
@@ -166,6 +173,7 @@ export function PosterCard({
         className="astrid-poster-card__open"
         onClick={handleOpen}
         aria-label={card.headline}
+        aria-describedby={contentRatingDescription ? contentRatingDescriptionID : undefined}
       >
         <div className="astrid-poster-card__media">
           {landscape && landscapeImage.src ? (
@@ -219,6 +227,11 @@ export function PosterCard({
           {onPlay ? <PlayBadge onClick={handlePlay} /> : null}
         </div>
       </button>
+      {contentRatingDescription ? (
+        <span id={contentRatingDescriptionID} className="astrid-visually-hidden">
+          {contentRatingDescription}
+        </span>
+      ) : null}
       <QuickActions
         card={card}
         favorite={flags?.isFavorite ?? card.userState?.isFavorite === true}

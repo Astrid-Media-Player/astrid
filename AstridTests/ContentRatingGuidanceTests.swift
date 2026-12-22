@@ -143,6 +143,42 @@ struct ContentRatingGuidanceTests {
         #expect(detail.classification == "TV-14")
         #expect(detail.summary.contains("under 14"))
         #expect(detail.summary.contains("V (violence)"))
+
+        let multiple = try #require(ContentRatingInterpreter.guidance(for: "TV-PG-DLSV")?.rating)
+        #expect(multiple.classification == "TV-PG")
+        #expect(multiple.summary.contains("D (suggestive dialogue)"))
+        #expect(multiple.summary.contains("L (coarse language)"))
+        #expect(multiple.summary.contains("S (sexual situations)"))
+        #expect(multiple.summary.contains("V (violence)"))
+
+        let mature = try #require(ContentRatingInterpreter.guidance(for: "TV-MA-LSV")?.rating)
+        #expect(mature.classification == "TV-MA")
+        #expect(mature.summary.contains("L (coarse language)"))
+    }
+
+    @Test
+    func invalidTvDescriptorCombinationsAreNotGivenOfficialGuidance() {
+        for raw in ["TV-Y7-V", "TV-14-FV", "TV-MA-D", "TV-G-V", "TV-Y-L", "TV-14-VV"] {
+            let guidance = ContentRatingInterpreter.guidance(for: raw)
+            #expect(guidance?.status == .unrecognised, "\(raw) should not be recognised")
+            #expect(guidance?.rating == nil)
+        }
+    }
+
+    @Test
+    func qualifiedTvDescriptorsStillResolveWithinTheUsTvSystem() throws {
+        let qualified = try #require(
+            ContentRatingInterpreter.guidance(for: "USTV:TV-14-V")?.rating)
+        #expect(qualified.system == .usTv)
+        #expect(qualified.classification == "TV-14")
+        #expect(qualified.summary.contains("V (violence)"))
+
+        let countryQualified = try #require(
+            ContentRatingInterpreter.guidance(for: "US:TV-PG-L")?.rating)
+        #expect(countryQualified.system == .usTv)
+        #expect(countryQualified.summary.contains("L (coarse language)"))
+
+        #expect(ContentRatingInterpreter.guidance(for: "UK:TV-14-V")?.status == .unrecognised)
     }
 
     @Test

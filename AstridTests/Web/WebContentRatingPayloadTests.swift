@@ -86,7 +86,7 @@ struct WebContentRatingPayloadTests {
     @MainActor
     @Test
     func titleDetailPayloadCarriesNativeGuidanceForItsContentRating() async throws {
-        let base = URL(string: "http://10.0.0.2:8090")!
+        let base = try #require(URL(string: "http://10.0.0.2:8090"))
         let scope = ProfileScope(baseURL: base, accessToken: "token", profileID: "p-owner", profileToken: nil)
         let model = TitleDetailModel(
             client: TitleStub(movie: TitleFixture.movie),

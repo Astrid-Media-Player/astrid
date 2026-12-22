@@ -925,11 +925,15 @@ html {
 .astrid-tooltip-pill[data-rich] {
   width: auto;
   max-width: min(340px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
   padding: 10px 12px;
   white-space: normal;
   font-weight: var(--weight-regular);
   line-height: 1.4;
   text-align: left;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  pointer-events: auto;
 }
 
 .astrid-rating-tip {

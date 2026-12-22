@@ -135,6 +135,12 @@ nonisolated enum ContentRatingInterpreter {
 
         if let qualified = qualified(trimmed) {
             let details = resolve(qualified.text, systems: qualified.systems)
+            if details.isEmpty, qualified.systems.contains(.usTv),
+                let tvDetail = tvDescriptorDetail(
+                    for: ContentRatingKey.normalized(qualified.text)) {
+                return ContentRatingGuidance(
+                    original: raw, status: .recognised, rating: tvDetail, possibilities: [])
+            }
             return assembled(original: raw, details: details)
         }
 
@@ -253,7 +259,13 @@ nonisolated enum ContentRatingInterpreter {
             guard let entry = systemLookup[.usTv]?[base]?.first else { return nil }
             let detail = detail(from: entry)
             if suffix.isEmpty { return detail }
-            guard base != "TVY7FV", let descriptors = tvDescriptors(suffix) else { return nil }
+            guard base != "TVY7FV",
+                let allowed = tvDescriptorRules[base],
+                let tokens = tvDescriptorTokens(suffix),
+                tokens.allSatisfy(allowed.contains),
+                Set(tokens).count == tokens.count
+            else { return nil }
+            let descriptors = tokens.map(tvDescriptorLabel)
             let label = L10n.string(
                 "Content descriptors: {descriptors}.",
                 arguments: ["descriptors": descriptors.joined(separator: ", ")])
@@ -273,25 +285,48 @@ nonisolated enum ContentRatingInterpreter {
         return nil
     }
 
-    private static func tvDescriptors(_ suffix: String) -> [String]? {
-        var descriptors: [String] = []
+    /// Content descriptors allowed by the TV Parental Guidelines for each
+    /// age rating: children's ratings take none (TV-Y7-FV is its own label),
+    /// TV-PG and TV-14 take D/L/S/V, and TV-MA takes L/S/V.
+    private static let tvDescriptorRules: [String: Set<String>] = [
+        "TVY": [],
+        "TVY7": ["FV"],
+        "TVG": [],
+        "TVPG": ["D", "L", "S", "V"],
+        "TV14": ["D", "L", "S", "V"],
+        "TVMA": ["L", "S", "V"]
+    ]
+
+    private static func tvDescriptorTokens(_ suffix: String) -> [String]? {
+        var tokens: [String] = []
         var index = suffix.startIndex
         while index < suffix.endIndex {
             if suffix[index...].hasPrefix("FV") {
-                descriptors.append(L10n.string("FV (fantasy violence)"))
+                tokens.append("FV")
                 index = suffix.index(index, offsetBy: 2)
                 continue
             }
             switch suffix[index] {
-            case "D": descriptors.append(L10n.string("D (suggestive dialogue)"))
-            case "L": descriptors.append(L10n.string("L (coarse language)"))
-            case "S": descriptors.append(L10n.string("S (sexual situations)"))
-            case "V": descriptors.append(L10n.string("V (violence)"))
+            case "D": tokens.append("D")
+            case "L": tokens.append("L")
+            case "S": tokens.append("S")
+            case "V": tokens.append("V")
             default: return nil
             }
             index = suffix.index(after: index)
         }
-        return descriptors.isEmpty ? nil : descriptors
+        return tokens.isEmpty ? nil : tokens
+    }
+
+    private static func tvDescriptorLabel(_ token: String) -> String {
+        switch token {
+        case "D": return L10n.string("D (suggestive dialogue)")
+        case "L": return L10n.string("L (coarse language)")
+        case "S": return L10n.string("S (sexual situations)")
+        case "V": return L10n.string("V (violence)")
+        case "FV": return L10n.string("FV (fantasy violence)")
+        default: return token
+        }
     }
 
     // MARK: - Lookups

@@ -69,6 +69,9 @@ extension WebSessionController {
     func observeLanguageEnvironment() {
         languageEnvironment.onChange = { [weak self] language in
             self?.emitEvent(WebBridgeEvents.languageChanged, WebAppLanguagePayload(language: language.tag))
+            // Rating guidance and other native-localized payload text is built
+            // when a page is read, so rebuild cached pages in the new language.
+            self?.clearLocalizedContent()
         }
         if languageActiveObserver == nil {
             languageActiveObserver = NotificationCenter.default.addObserver(

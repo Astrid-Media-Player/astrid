@@ -175,6 +175,44 @@ describe("PosterCard", () => {
     );
     expect(visible).not.toContain("astrid-spoiler-image");
   });
+
+  it("describes a visible content_rating overlay on the poster open button", () => {
+    const appearance: Appearance = {
+      "ui.card_overlays_enabled": true,
+      defaults: {
+        order: ["content_rating"],
+        items: { content_rating: { enabled: true, position: "top-left" } },
+      },
+    };
+    const html = renderToStaticMarkup(
+      <AppearanceContext.Provider value={appearance}>
+        <PosterCard
+          card={card({
+            overlaySummary: { content_rating: "PG-13" },
+            contentRatingGuidance: {
+              original: "PG-13",
+              status: "recognised",
+              rating: {
+                system: "mpa",
+                authority: "Motion Picture Association (MPA)",
+                country: "United States",
+                medium: "film",
+                classification: "PG-13",
+                summary: "Parents strongly cautioned.",
+                enforcement: "advisory",
+              },
+              possibilities: [],
+            },
+          })}
+          onOpen={noop}
+        />
+      </AppearanceContext.Provider>,
+    );
+    expect(html).toContain("aria-describedby=");
+    expect(html).toContain("astrid-visually-hidden");
+    expect(html).toContain("PG-13 · United States");
+    expect(html).toContain("Advisory guidance — not legally enforced");
+  });
 });
 
 function capturedMenu() {

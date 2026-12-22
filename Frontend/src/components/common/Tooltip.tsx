@@ -59,6 +59,7 @@ interface TooltipPosition {
   top: number;
   arrowX: number;
   side: "top" | "bottom";
+  maxHeight?: number;
 }
 
 /**
@@ -111,25 +112,32 @@ export function Tooltip({ label, content, placement = "top", children }: Tooltip
     if (!element || !pill) return;
     const rect = element.getBoundingClientRect();
     const pillWidth = pill.offsetWidth;
-    const pillHeight = pill.offsetHeight;
+    const contentHeight = pill.scrollHeight;
     const centreX = rect.left + rect.width / 2;
     const left = Math.min(
       Math.max(MARGIN_PX, centreX - pillWidth / 2),
       Math.max(MARGIN_PX, window.innerWidth - pillWidth - MARGIN_PX),
     );
     const arrowX = Math.min(Math.max(12, centreX - left), Math.max(12, pillWidth - 12));
-    const above = rect.top - pillHeight - GAP_PX;
-    const below = rect.bottom + GAP_PX;
-    const side: "top" | "bottom" =
-      placement === "bottom"
-        ? below + pillHeight <= window.innerHeight - MARGIN_PX
-          ? "bottom"
-          : "top"
-        : above >= MARGIN_PX
-          ? "top"
-          : "bottom";
-    setPosition({ left, top: side === "top" ? above : below, arrowX, side });
-  }, [placement]);
+    const spaceAbove = Math.max(0, rect.top - GAP_PX - MARGIN_PX);
+    const spaceBelow = Math.max(0, window.innerHeight - rect.bottom - GAP_PX - MARGIN_PX);
+    const preferred: "top" | "bottom" = placement === "bottom" ? "bottom" : "top";
+    const preferredSpace = preferred === "top" ? spaceAbove : spaceBelow;
+    const other: "top" | "bottom" = preferred === "top" ? "bottom" : "top";
+    const otherSpace = other === "top" ? spaceAbove : spaceBelow;
+    const side =
+      contentHeight <= preferredSpace || preferredSpace >= otherSpace ? preferred : other;
+    const available = side === "top" ? spaceAbove : spaceBelow;
+    const maxHeight = hasContent ? available : undefined;
+    const renderedHeight =
+      maxHeight === undefined ? contentHeight : Math.min(contentHeight, maxHeight);
+    const rawTop = side === "top" ? rect.top - GAP_PX - renderedHeight : rect.bottom + GAP_PX;
+    const top = Math.min(
+      Math.max(MARGIN_PX, rawTop),
+      Math.max(MARGIN_PX, window.innerHeight - renderedHeight - MARGIN_PX),
+    );
+    setPosition({ left, top, arrowX, side, maxHeight });
+  }, [hasContent, placement]);
 
   useEffect(() => {
     if (!visible) {
@@ -182,6 +190,8 @@ export function Tooltip({ label, content, placement = "top", children }: Tooltip
     },
     onMouseLeave: (event: React.MouseEvent) => {
       child.props.onMouseLeave?.(event);
+      const next = event.relatedTarget;
+      if (next instanceof Node && pillRef.current?.contains(next)) return;
       hide();
     },
     onFocus: (event: React.FocusEvent) => {
@@ -207,11 +217,14 @@ export function Tooltip({ label, content, placement = "top", children }: Tooltip
               data-toolbar-section={inToolbarSection(trigger.current) || undefined}
               role="tooltip"
               data-side={position?.side ?? placement}
+              onMouseEnter={clearTimer}
+              onMouseLeave={hide}
               style={
                 position
                   ? {
                       left: position.left,
                       top: position.top,
+                      maxHeight: position.maxHeight,
                       ["--tooltip-arrow-x" as string]: `${position.arrowX}px`,
                     }
                   : { left: -9999, top: -9999 }

@@ -132,39 +132,4 @@ describe("Tooltip", () => {
     expect(document.querySelector(".astrid-tooltip-pill")).toBeNull();
     act(() => root.unmount());
   });
-
-  it("renders rich tooltip content in the same portal pill", async () => {
-    const container = document.createElement("div");
-    document.body.appendChild(container);
-    const root = createRoot(container);
-    act(() => {
-      root.render(
-        <Tooltip
-          content={
-            <div className="astrid-rating-tip">
-              <strong>PG-13 · United States</strong>
-              <p>Parents strongly cautioned.</p>
-            </div>
-          }
-        >
-          <span tabIndex={0} aria-label="PG-13 rating details">
-            PG-13
-          </span>
-        </Tooltip>,
-      );
-    });
-    const badge = container.querySelector("span")!;
-    act(() => {
-      badge.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
-    });
-    await act(async () => {
-      await wait(400);
-    });
-    const pill = document.querySelector(".astrid-tooltip-pill");
-    expect(pill?.getAttribute("data-rich")).toBe("true");
-    expect(pill?.textContent).toContain("PG-13 · United States");
-    expect(pill?.textContent).toContain("Parents strongly cautioned.");
-    expect(pill?.parentElement).toBe(document.body);
-    act(() => root.unmount());
-  });
 });

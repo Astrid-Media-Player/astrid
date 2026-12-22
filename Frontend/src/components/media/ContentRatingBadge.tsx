@@ -44,6 +44,18 @@ function authorityLine(detail: ContentRatingDetailPayload): string {
   return `${detail.authority} · ${mediumLabel(detail.medium)}`;
 }
 
+function detailAccessibleText(detail: ContentRatingDetailPayload): string {
+  return [
+    detailHeading(detail),
+    detail.summary,
+    detail.guidance,
+    detail.restriction,
+    enforcementLabel(detail.enforcement),
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
 function ContentRatingTooltip({
   rating,
   guidance,
@@ -127,12 +139,15 @@ export function contentRatingAccessibleLabel(
     });
   }
   if (guidance.status === "ambiguous") {
-    const systems = guidance.possibilities.map((detail) => detailHeading(detail)).join("; ");
     const intro = t(
       "{rating}. Rating system not specified. This rating is used by more than one classification system.",
       { rating: original },
     );
-    return systems ? `${intro} ${t("Could be issued by")}: ${systems}.` : intro;
+    if (guidance.possibilities.length === 0) return intro;
+    const possibilities = guidance.possibilities
+      .map((detail) => detailAccessibleText(detail))
+      .join(" ");
+    return `${intro} ${t("Could be issued by")}: ${possibilities}`;
   }
   if (guidance.status === "unrecognised" || !guidance.rating) {
     return t("{rating}. Unrecognised rating. Astrid doesn't have guidance for this rating.", {
