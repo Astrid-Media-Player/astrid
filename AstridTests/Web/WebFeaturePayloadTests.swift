@@ -127,7 +127,8 @@ struct WebFeaturePayloadTests {
             isPlayable: true,
             isWatched: false,
             isInWatchlist: true,
-            status: "pending"
+            status: "pending",
+            playContentID: "episode:show-s01e02"
         )
         let object = try Self.asObject(Self.encode(card))
         #expect(object["itemID"] == nil) // id stays `id`
@@ -137,6 +138,7 @@ struct WebFeaturePayloadTests {
         // The per-item metadata match state (Silo `CatalogItem.status`) rides
         // on the card so the poster can show its per-item loading treatment.
         #expect(object["status"] as? String == "pending")
+        #expect(object["playContentID"] as? String == "episode:show-s01e02")
         let userState = object["userState"] as? [String: Any]
         #expect(userState.map { Set($0.keys) } == Set(["played", "isFavorite", "inWatchlist"]))
     }

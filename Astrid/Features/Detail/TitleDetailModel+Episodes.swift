@@ -10,6 +10,13 @@
 
 import Foundation
 
+/// Outcome of trying the catalog batch path for episode personal-list flags.
+private enum EpisodePersonalListsReadOutcome {
+    case flags(favorites: [String: Bool], watchlist: [String: Bool])
+    case unavailable
+    case cancelled
+}
+
 extension TitleDetailModel {
 
     /// Re-reads the parent-series facts an episode page shows: its season's
@@ -58,71 +65,198 @@ extension TitleDetailModel {
     /// When the server advertises `items_batch`, one batch request per 100
     /// episodes carries each item's viewer state (`user_state`), replacing
     /// two membership requests per episode. Older servers keep the
-    /// single-item membership reads. A failure leaves that flag unknown
-    /// (false) rather than failing the page.
+    /// single-item membership reads. A failed chunk falls back individually
+    /// only for its ids, and `missing_ids` leave that flag unknown (false)
+    /// rather than failing the page. Cancellation stops the read without
+    /// caching a capability failure or falling back to more requests.
     func loadEpisodePersonalLists(_ episodes: [EpisodeSummary], scope: ProfileScope) async {
-        guard !episodes.isEmpty else { return }
+        guard !episodes.isEmpty, !Task.isCancelled else { return }
         let ids = episodes.map(\.id)
-        if let reader = client as? any CatalogBatchReading,
-           await supportsCatalogItemsBatch(reader, scope: scope),
-           let result = try? await reader.catalogItemsBatch(ids, libraryID: nil, scope) {
-            applyEpisodePersonalLists(from: result, requestedIDs: ids)
+        let previousFavorites = episodeFavorites
+        let previousWatchlist = episodeWatchlist
+        switch await loadEpisodePersonalListsBatch(ids, scope: scope) {
+        case .cancelled:
             return
+        case .flags(let favorites, let watchlist):
+            guard !Task.isCancelled else { return }
+            commitEpisodePersonalLists(
+                favorites: favorites, watchlist: watchlist,
+                previousFavorites: previousFavorites, previousWatchlist: previousWatchlist)
+            return
+        case .unavailable:
+            break
         }
-        guard let reader = client as? any EpisodePersonalListActing else { return }
-        await loadEpisodePersonalListsIndividually(ids, reader: reader, scope: scope)
+        guard let reader = client as? any EpisodePersonalListActing, !Task.isCancelled else { return }
+        let flags = await loadEpisodePersonalListsIndividually(ids, reader: reader, scope: scope)
+        guard !Task.isCancelled else { return }
+        commitEpisodePersonalLists(
+            favorites: flags.favorites, watchlist: flags.watchlist,
+            previousFavorites: previousFavorites, previousWatchlist: previousWatchlist)
+    }
+
+    /// Tries the batch path. Failure or an older server leaves the caller to
+    /// run the single-item path; cancellation stops the whole read.
+    private func loadEpisodePersonalListsBatch(
+        _ ids: [String], scope: ProfileScope
+    ) async -> EpisodePersonalListsReadOutcome {
+        guard let reader = client as? any CatalogBatchReading else { return .unavailable }
+        let availability = await supportsCatalogItemsBatch(reader, scope: scope)
+        guard let supported = availability else { return .cancelled }
+        guard supported, !Task.isCancelled else { return supported ? .cancelled : .unavailable }
+        do {
+            let result = try await catalogItemsBatch(reader, ids: ids, scope: scope)
+            guard !Task.isCancelled else { return .cancelled }
+            var favorites = Self.emptyFlags(ids)
+            var watchlist = Self.emptyFlags(ids)
+            Self.apply(
+                result.items, requested: Set(ids),
+                favorites: &favorites, watchlist: &watchlist)
+            if !result.failedIDs.isEmpty {
+                guard let fallback = client as? any EpisodePersonalListActing else {
+                    return .flags(favorites: favorites, watchlist: watchlist)
+                }
+                let failed = await loadEpisodePersonalListsIndividually(
+                    result.failedIDs, reader: fallback, scope: scope)
+                guard !Task.isCancelled else { return .cancelled }
+                for id in result.failedIDs {
+                    favorites[id] = failed.favorites[id] ?? false
+                    watchlist[id] = failed.watchlist[id] ?? false
+                }
+            }
+            return .flags(favorites: favorites, watchlist: watchlist)
+        } catch {
+            if Self.isCancellation(error) || Task.isCancelled { return .cancelled }
+            return .unavailable
+        }
     }
 
     /// Reads `getCatalogSearchCapabilities` once for this page and returns
-    /// whether the server serves `getCatalogItemsBatch`.
+    /// whether the server serves `getCatalogItemsBatch`. A failed read is not
+    /// cached so a recovered server can still enable batching on a later
+    /// refresh; cancellation returns nil without touching the cache. Overlapping
+    /// refreshes share the in-flight capability request.
     private func supportsCatalogItemsBatch(
         _ reader: any CatalogBatchReading, scope: ProfileScope
-    ) async -> Bool {
-        if let catalogItemsBatchSupported { return catalogItemsBatchSupported }
-        let supported: Bool
-        do {
-            supported = try await reader.catalogSearchCapabilities(scope).itemsBatch
-        } catch {
-            supported = false
+    ) async -> Bool? {
+        let state = catalogBatchState
+        if let supported = state.supported { return supported }
+        if let task = state.capabilityTask {
+            let value = await withTaskCancellationHandler {
+                await task.value
+            } onCancel: {
+                task.cancel()
+            }
+            guard !Task.isCancelled else { return nil }
+            return value
         }
-        catalogItemsBatchSupported = supported
-        return supported
+        let task = Task { [state, reader, scope] () -> Bool? in
+            guard !Task.isCancelled else { return nil }
+            do {
+                let supported = try await reader.catalogSearchCapabilities(scope).itemsBatch
+                guard !Task.isCancelled else { return nil }
+                state.supported = supported
+                return supported
+            } catch {
+                if isCatalogBatchCancellation(error) || Task.isCancelled { return nil }
+                return false
+            }
+        }
+        state.capabilityTask = task
+        let value = await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
+        if state.capabilityTask == task { state.capabilityTask = nil }
+        guard !Task.isCancelled else { return nil }
+        return value
+    }
+
+    /// Shares one in-flight batch read across overlapping refreshes of the
+    /// same episode ids.
+    private func catalogItemsBatch(
+        _ reader: any CatalogBatchReading, ids: [String], scope: ProfileScope
+    ) async throws -> CatalogItemsBatchResult {
+        let state = catalogBatchState
+        if let inFlight = state.batchTask, inFlight.ids == ids {
+            return try await withTaskCancellationHandler {
+                try await inFlight.task.value
+            } onCancel: {
+                inFlight.task.cancel()
+            }
+        }
+        let task = Task { [reader, ids, scope] in
+            try await reader.catalogItemsBatch(ids, libraryID: nil, scope)
+        }
+        state.batchTask = CatalogBatchReadState.InFlightBatch(ids: ids, task: task)
+        defer {
+            if state.batchTask?.task == task { state.batchTask = nil }
+        }
+        return try await withTaskCancellationHandler {
+            try await task.value
+        } onCancel: {
+            task.cancel()
+        }
     }
 
     /// Applies the cards' viewer state to every requested episode. Ids the
-    /// server put in `missing_ids` (absent, inaccessible or failed) keep the
-    /// unknown/false default; accessible cards are never dropped because a
-    /// sibling id was missing.
-    private func applyEpisodePersonalLists(
-        from result: CatalogItemsBatchResult, requestedIDs: [String]
+    /// server put in `missing_ids` keep the unknown/false default; accessible
+    /// cards are never dropped because a sibling id was missing.
+    private static func apply(
+        _ cards: [CatalogCard], requested: Set<String>,
+        favorites: inout [String: Bool], watchlist: inout [String: Bool]
     ) {
-        let requested = Set(requestedIDs)
-        var favorites: [String: Bool] = [:]
-        var watchlist: [String: Bool] = [:]
-        for id in requestedIDs {
-            favorites[id] = false
-            watchlist[id] = false
-        }
-        for card in result.items where requested.contains(card.id) {
+        for card in cards where requested.contains(card.id) {
             favorites[card.id] = card.userState?.isFavorite ?? false
             watchlist[card.id] = card.userState?.inWatchlist ?? false
         }
-        episodeFavorites = favorites
-        episodeWatchlist = watchlist
+    }
+
+    private static func emptyFlags(_ ids: [String]) -> [String: Bool] {
+        var flags: [String: Bool] = [:]
+        flags.reserveCapacity(ids.count)
+        for id in ids { flags[id] = false }
+        return flags
+    }
+
+    /// Replaces the dictionaries with the fresh read, keeping any flag a
+    /// confirmed local action changed while the read was in flight so a stale
+    /// answer cannot revert the person's action.
+    private func commitEpisodePersonalLists(
+        favorites: [String: Bool], watchlist: [String: Bool],
+        previousFavorites: [String: Bool], previousWatchlist: [String: Bool]
+    ) {
+        episodeFavorites = Self.reconciling(
+            fresh: favorites, current: episodeFavorites, previous: previousFavorites)
+        episodeWatchlist = Self.reconciling(
+            fresh: watchlist, current: episodeWatchlist, previous: previousWatchlist)
+    }
+
+    private static func reconciling(
+        fresh: [String: Bool], current: [String: Bool], previous: [String: Bool]
+    ) -> [String: Bool] {
+        var merged = fresh
+        for (id, value) in current where previous[id] != value {
+            merged[id] = value
+        }
+        return merged
     }
 
     /// The single-item membership path for servers without `items_batch`.
     private func loadEpisodePersonalListsIndividually(
         _ ids: [String], reader: any EpisodePersonalListActing, scope: ProfileScope
-    ) async {
-        var favorites: [String: Bool] = [:]
-        var watchlist: [String: Bool] = [:]
+    ) async -> (favorites: [String: Bool], watchlist: [String: Bool]) {
+        var favorites = Self.emptyFlags(ids)
+        var watchlist = Self.emptyFlags(ids)
+        guard !Task.isCancelled else { return (favorites, watchlist) }
         let perBatch = 6
         for start in stride(from: 0, to: ids.count, by: perBatch) {
+            guard !Task.isCancelled else { break }
             let batch = Array(ids[start..<min(start + perBatch, ids.count)])
             await withTaskGroup(of: (String, Bool, Bool).self) { group in
                 for id in batch {
                     group.addTask {
+                        guard !Task.isCancelled else { return (id, false, false) }
                         async let favorite = try? reader.personalListMembership(favorites: true, itemID: id, scope)
                         async let listed = try? reader.personalListMembership(favorites: false, itemID: id, scope)
                         return await (id, favorite ?? false, listed ?? false)
@@ -134,8 +268,7 @@ extension TitleDetailModel {
                 }
             }
         }
-        episodeFavorites = favorites
-        episodeWatchlist = watchlist
+        return (favorites, watchlist)
     }
 
     /// Marks one episode watched or unwatched through the documented

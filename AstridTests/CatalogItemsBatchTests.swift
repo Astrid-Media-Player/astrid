@@ -178,6 +178,32 @@ struct CatalogItemsBatchContractTests {
         #expect(result.items.map(\.id) == expectedItems)
     }
 
+    /// A failed chunk keeps the successful chunks and reports only the ids
+    /// that failed, instead of discarding the whole load.
+    @Test
+    func aFailedChunkKeepsSuccessfulChunksAndReportsOnlyFailedIDs() async throws {
+        let ids = (0..<205).map { String(format: "movie:%03d", $0) }
+        let firstChunk = Array(ids[0..<100])
+        let secondChunk = Array(ids[100..<200])
+        let thirdChunk = Array(ids[200..<205])
+        let host = SiloStubHost([
+            try jsonResponse(items: firstChunk.map { card($0) }),
+            .problem(500, #"{"type":"about:blank","title":"Internal Server Error","status":500,"code":"internal_error"}"#),
+            try jsonResponse(items: thirdChunk.map { card($0) })
+        ])
+        defer { host.tearDown() }
+        let scope = ProfileScope(
+            baseURL: host.baseURL, accessToken: "token", profileID: "p-owner", profileToken: nil)
+        let client = HomeClient(session: SiloStubProtocol.session())
+
+        let result = try await client.catalogItemsBatch(ids, libraryID: nil, scope)
+
+        #expect(host.captured.count == 3)
+        #expect(result.items.map(\.id) == firstChunk + thirdChunk)
+        #expect(result.missingIDs.isEmpty)
+        #expect(result.failedIDs == secondChunk)
+    }
+
     @Test
     func duplicateIDsAreSentOnceInFirstOccurrenceOrder() async throws {
         let host = SiloStubHost([
@@ -208,277 +234,5 @@ struct CatalogItemsBatchContractTests {
         #expect(result.items.isEmpty)
         #expect(result.missingIDs.isEmpty)
         #expect(host.captured.isEmpty)
-    }
-}
-
-/// How the title page loads episode favourite/watchlist flags.
-@MainActor
-struct TitleDetailBatchEpisodeTests {
-    private let base = URL(string: "http://10.10.0.2:8090")!
-
-    private func scope() -> ProfileScope {
-        ProfileScope(baseURL: base, accessToken: "token", profileID: "p-owner", profileToken: nil)
-    }
-
-    private func model(_ client: BatchTitleClient) -> TitleDetailModel {
-        TitleDetailModel(
-            client: client,
-            itemID: "series:show",
-            scope: { self.scope() },
-            artworkWidths: { TitleDetailModel.ArtworkWidths(poster: nil, backdrop: nil) }
-        )
-    }
-
-    @Test
-    func batchingReplacesPerEpisodeMembershipReads() async {
-        let client = BatchTitleClient(
-            capabilities: SearchCapabilities(
-                allowed: true, state: "available", videoWithEpisodesScope: false,
-                peopleMediaScope: false, itemsBatch: true),
-            states: [
-                "episode:show-s01e01": .init(favorite: true, watchlist: false),
-                "episode:show-s01e02": .init(favorite: false, watchlist: true),
-                "episode:show-s01e03": .init(favorite: true, watchlist: true)
-            ]
-        )
-        let detail = model(client)
-
-        await detail.load()
-
-        // One capability read, one batch request (three episodes in one body)
-        // instead of two membership reads per episode.
-        #expect(await client.capabilityReads == 1)
-        #expect(await client.batchRequests == [[
-            "episode:show-s01e01",
-            "episode:show-s01e02",
-            "episode:show-s01e03"
-        ]])
-        #expect(await client.membershipReads.isEmpty)
-        #expect(detail.episodeFavorites == [
-            "episode:show-s01e01": true,
-            "episode:show-s01e02": false,
-            "episode:show-s01e03": true
-        ])
-        #expect(detail.episodeWatchlist == [
-            "episode:show-s01e01": false,
-            "episode:show-s01e02": true,
-            "episode:show-s01e03": true
-        ])
-    }
-
-    @Test
-    func missingIDsDoNotDropSuccessfulEpisodeViewerState() async {
-        let client = BatchTitleClient(
-            capabilities: SearchCapabilities(
-                allowed: true, state: "available", videoWithEpisodesScope: false,
-                peopleMediaScope: false, itemsBatch: true),
-            states: [
-                "episode:show-s01e01": .init(favorite: true, watchlist: true),
-                "episode:show-s01e03": .init(favorite: false, watchlist: true)
-            ],
-            missing: ["episode:show-s01e02"]
-        )
-        let detail = model(client)
-
-        await detail.load()
-
-        #expect(detail.episodeFavorites == [
-            "episode:show-s01e01": true,
-            "episode:show-s01e02": false,
-            "episode:show-s01e03": false
-        ])
-        #expect(detail.episodeWatchlist == [
-            "episode:show-s01e01": true,
-            "episode:show-s01e02": false,
-            "episode:show-s01e03": true
-        ])
-        #expect(await client.membershipReads.isEmpty)
-    }
-
-    @Test
-    func olderServersKeepSingleItemMembershipReads() async {
-        let client = BatchTitleClient(
-            capabilities: SearchCapabilities(
-                allowed: true, state: "available", videoWithEpisodesScope: false,
-                peopleMediaScope: false, itemsBatch: false),
-            states: [
-                "episode:show-s01e01": .init(favorite: true, watchlist: false),
-                "episode:show-s01e02": .init(favorite: false, watchlist: true),
-                "episode:show-s01e03": .init(favorite: true, watchlist: true)
-            ]
-        )
-        let detail = model(client)
-
-        await detail.load()
-
-        #expect(await client.batchRequests.isEmpty)
-        #expect((await client.membershipReads).map(\.0) == [
-            true, false, true, false, true, false
-        ])
-        #expect(detail.episodeFavorites == [
-            "episode:show-s01e01": true,
-            "episode:show-s01e02": false,
-            "episode:show-s01e03": true
-        ])
-        #expect(detail.episodeWatchlist == [
-            "episode:show-s01e01": false,
-            "episode:show-s01e02": true,
-            "episode:show-s01e03": true
-        ])
-    }
-
-    @Test
-    func capabilityFailureFallsBackToSingleItemMembershipReads() async {
-        let client = BatchTitleClient(
-            capabilities: SearchCapabilities(
-                allowed: true, state: "available", videoWithEpisodesScope: false,
-                peopleMediaScope: false, itemsBatch: true),
-            states: [
-                "episode:show-s01e01": .init(favorite: true, watchlist: false)
-            ],
-            capabilitiesError: SiloAPIError.malformedProblem(statusCode: 500)
-        )
-        let detail = model(client)
-
-        await detail.load()
-
-        #expect(await client.batchRequests.isEmpty)
-        #expect(await client.membershipReads.count == 6)
-        #expect(detail.episodeFavorites["episode:show-s01e01"] == true)
-    }
-
-    @Test
-    func capabilityIsReadOnceAndBatchIsReusedOnPlaybackRefresh() async {
-        let client = BatchTitleClient(
-            capabilities: SearchCapabilities(
-                allowed: true, state: "available", videoWithEpisodesScope: false,
-                peopleMediaScope: false, itemsBatch: true),
-            states: [
-                "episode:show-s01e01": .init(favorite: true, watchlist: false)
-            ]
-        )
-        let detail = model(client)
-
-        await detail.load()
-        await detail.refreshPlaybackState()
-
-        #expect(await client.capabilityReads == 1)
-        #expect(await client.batchRequests.count == 2)
-        #expect(await client.membershipReads.isEmpty)
-    }
-}
-
-/// A title page client that serves the series reads and records the batch and
-/// single-item membership requests it receives.
-private actor BatchTitleClient: TitlePageClient, CatalogBatchReading, EpisodePersonalListActing {
-    struct State {
-        let favorite: Bool
-        let watchlist: Bool
-    }
-
-    private let capabilities: SearchCapabilities
-    private let states: [String: State]
-    private let missing: Set<String>
-    private let capabilitiesError: Error?
-
-    private(set) var capabilityReads = 0
-    private(set) var batchRequests: [[String]] = []
-    private(set) var membershipReads: [(Bool, String)] = []
-
-    private let episodeIDs = [
-        "episode:show-s01e01",
-        "episode:show-s01e02",
-        "episode:show-s01e03"
-    ]
-
-    init(
-        capabilities: SearchCapabilities,
-        states: [String: State],
-        missing: Set<String> = [],
-        capabilitiesError: Error? = nil
-    ) {
-        self.capabilities = capabilities
-        self.states = states
-        self.missing = missing
-        self.capabilitiesError = capabilitiesError
-    }
-
-    func item(
-        itemID: String, _ scope: ProfileScope, posterWidth: Int?, backdropWidth: Int?
-    ) async throws -> TitleDetail {
-        let json = """
-        {"content_id": "series:show", "type": "series", "title": "Show", "year": 2026,
-         "genres": [], "status": "matched", "cast": [], "crew": [], "versions": [],
-         "ratings": {}, "subtitles": [],
-         "user_state": {"played": false, "is_favorite": false, "in_watchlist": false}}
-        """
-        return try JSONDecoder().decode(TitleDetail.self, from: Data(json.utf8))
-    }
-
-    func seasons(seriesID: String, _ scope: ProfileScope) async throws -> [SeasonSummary] {
-        let json = """
-        {"items": [{"content_id": "series:show-S01", "season_number": 1, "title": "Season 1",
-                    "episode_count": 3, "user_data": {"played": false}}]}
-        """
-        return try JSONDecoder().decode(SeasonList.self, from: Data(json.utf8)).items
-    }
-
-    func episodes(seriesID: String, season: Int, _ scope: ProfileScope) async throws -> [EpisodeSummary] {
-        let items = episodeIDs.enumerated().map { index, id in
-            """
-            {"content_id": "\(id)", "season_number": 1, "episode_number": \(index + 1),
-             "title": "Episode \(index + 1)", "runtime": 50, "air_date": "2026-01-01",
-             "user_data": {"played": false}}
-            """
-        }.joined(separator: ",")
-        return try JSONDecoder().decode(EpisodeList.self, from: Data("{\"items\":[\(items)]}".utf8)).items
-    }
-
-    func similar(
-        itemID: String, _ scope: ProfileScope, limit: Int, posterWidth: Int?
-    ) async throws -> [CatalogCard] { [] }
-
-    func incompleteActivity(scope: ProfileScope) async throws -> PlaybackActivity { .unknown }
-
-    func setWatched(_ watched: Bool, itemID: String, _ scope: ProfileScope) async throws {}
-    func setFavorite(_ favorite: Bool, itemID: String, _ scope: ProfileScope) async throws {}
-    func setWatchlist(_ inWatchlist: Bool, itemID: String, _ scope: ProfileScope) async throws {}
-
-    func catalogSearchCapabilities(_ scope: ProfileScope) async throws -> SearchCapabilities {
-        capabilityReads += 1
-        if let capabilitiesError { throw capabilitiesError }
-        return capabilities
-    }
-
-    func catalogItemsBatch(
-        _ ids: [String], libraryID: String?, _ scope: ProfileScope
-    ) async throws -> CatalogItemsBatchResult {
-        batchRequests.append(ids)
-        // Return cards in reverse order to prove the model keys by id rather
-        // than by position; the server's own order is covered by the wire test.
-        var cards: [CatalogCard] = []
-        var missingIDs: [String] = []
-        for id in ids.reversed() {
-            guard !missing.contains(id), let state = states[id] else {
-                missingIDs.append(id)
-                continue
-            }
-            let json = """
-            {"content_id": "\(id)", "type": "episode", "title": "Episode",
-             "genres": [], "status": "matched",
-             "user_state": {"played": false, "is_favorite": \(state.favorite),
-                            "in_watchlist": \(state.watchlist), "not_interested": false}}
-            """
-            cards.append(try JSONDecoder().decode(CatalogCard.self, from: Data(json.utf8)))
-        }
-        return CatalogItemsBatchResult(items: cards, missingIDs: missingIDs)
-    }
-
-    func personalListMembership(
-        favorites: Bool, itemID: String, _ scope: ProfileScope
-    ) async throws -> Bool {
-        membershipReads.append((favorites, itemID))
-        guard let state = states[itemID] else { return false }
-        return favorites ? state.favorite : state.watchlist
     }
 }

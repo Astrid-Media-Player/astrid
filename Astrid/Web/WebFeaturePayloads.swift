@@ -308,6 +308,9 @@ nonisolated struct WebCatalogCard: Codable, Equatable, Sendable {
     /// the poster card shows the per-item loading treatment for it. Absent
     /// when the payload did not carry one.
     let status: String?
+    /// On a series or season card, the episode the server says to play next
+    /// (`play_content_id`). Absent when the item plays itself.
+    let playContentID: String?
 }
 
 nonisolated struct WebCollectionCard: Codable, Equatable, Sendable {

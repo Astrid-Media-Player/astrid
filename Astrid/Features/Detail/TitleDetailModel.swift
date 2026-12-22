@@ -96,8 +96,8 @@ final class TitleDetailModel {
     /// The read in flight, so a second caller waits for it rather than seeing
     /// an idle placeholder.
     @ObservationIgnored private var loadTask: Task<Void, Never>?
-    /// Whether `getCatalogSearchCapabilities` advertises `items_batch`; nil until read.
-    @ObservationIgnored var catalogItemsBatchSupported: Bool?
+    /// Shared `items_batch` capability and in-flight batch read state.
+    @ObservationIgnored let catalogBatchState = CatalogBatchReadState()
     /// What the server should size artwork to for this page.
     struct ArtworkWidths: Sendable {
         let poster: Int?

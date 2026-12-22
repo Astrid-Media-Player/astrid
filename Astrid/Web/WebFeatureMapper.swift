@@ -55,7 +55,8 @@ enum WebFeatureMapper {
             isPlayable: card.isPlayable,
             isWatched: card.isWatched,
             isInWatchlist: card.isInWatchlist,
-            status: card.status
+            status: card.status,
+            playContentID: card.playContentID
         )
     }
 

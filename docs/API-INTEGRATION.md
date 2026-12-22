@@ -1929,7 +1929,9 @@ The client (`Astrid/Features/Home/CatalogItemsBatch.swift`) uses the ordinary
 `catalog:read` profile request headers (bearer plus profile headers, never an
 administrator credential), removes duplicate ids in first-occurrence order,
 splits larger loads into bodies of at most 100 ids and concatenates the chunks
-in request order. A chunk's `missing_ids` leaves accessible cards in place.
+in request order. A chunk's `missing_ids` leaves accessible cards in place, and
+a failed chunk keeps the successful chunks while falling back only for the
+failed chunk's ids.
 `CatalogCard` decodes `play_content_id` and `not_interested` alongside the
 existing viewer flags and rating overlay members.
 

@@ -17,21 +17,30 @@ nonisolated struct CatalogItemsBatchResult: Decodable, Equatable, Sendable {
     /// Requested ids that do not exist or that the viewer cannot access, in
     /// request order.
     let missingIDs: [String]
+    /// Requested ids whose chunk failed after another chunk succeeded. These
+    /// are local bookkeeping, not part of the server contract: callers can
+    /// fall back individually only for this subset without discarding the
+    /// successful chunks.
+    let failedIDs: [String]
 
     private enum CodingKeys: String, CodingKey {
         case items
         case missingIDs = "missing_ids"
     }
 
-    init(items: [CatalogCard] = [], missingIDs: [String] = []) {
+    init(
+        items: [CatalogCard] = [], missingIDs: [String] = [], failedIDs: [String] = []
+    ) {
         self.items = items
         self.missingIDs = missingIDs
+        self.failedIDs = failedIDs
     }
 
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         items = try container.decodeIfPresent([CatalogCard].self, forKey: .items) ?? []
         missingIDs = try container.decodeIfPresent([String].self, forKey: .missingIDs) ?? []
+        failedIDs = []
     }
 
     /// The card for a requested id, when it was accessible.
@@ -80,6 +89,29 @@ nonisolated protocol CatalogBatchReading: Sendable {
     ) async throws -> CatalogItemsBatchResult
 }
 
+/// Per-page sharing of the capability check and in-flight batch read, so
+/// overlapping title-page refreshes do not repeat either request.
+@MainActor
+final class CatalogBatchReadState {
+    struct InFlightBatch {
+        let ids: [String]
+        let task: Task<CatalogItemsBatchResult, Error>
+    }
+
+    /// Cached `items_batch` answer. Nil until a successful capability read.
+    var supported: Bool?
+    var capabilityTask: Task<Bool?, Never>?
+    var batchTask: InFlightBatch?
+}
+
+nonisolated func isCatalogBatchCancellation(_ error: Error) -> Bool {
+    if error is CancellationError { return true }
+    guard let apiError = error as? SiloAPIError,
+          case .network(let urlError) = apiError
+    else { return false }
+    return urlError.code == .cancelled
+}
+
 extension HomeClient: CatalogBatchReading {
     /// The catalog item batch contract caps one request at 100 ids.
     static let catalogItemsBatchLimit = 100
@@ -101,14 +133,27 @@ extension HomeClient: CatalogBatchReading {
         let library = libraryID.flatMap { $0.isEmpty ? nil : $0 }
         var items: [CatalogCard] = []
         var missing: [String] = []
+        var failed: [String] = []
+        var firstError: Error?
         for start in stride(from: 0, to: unique.count, by: Self.catalogItemsBatchLimit) {
             try Task.checkCancellation()
             let chunk = Array(unique[start..<min(start + Self.catalogItemsBatchLimit, unique.count)])
-            let page = try await catalogItemsBatchChunk(chunk, libraryID: library, scope: scope)
-            items += page.items
-            missing += page.missingIDs
+            do {
+                let page = try await catalogItemsBatchChunk(chunk, libraryID: library, scope: scope)
+                items += page.items
+                missing += page.missingIDs
+            } catch {
+                if isCatalogBatchCancellation(error) || Task.isCancelled { throw error }
+                failed += chunk
+                if firstError == nil { firstError = error }
+            }
         }
-        return CatalogItemsBatchResult(items: items, missingIDs: missing)
+        // A total failure stays an error; a partial failure returns the
+        // successful chunks plus the ids the caller may retry individually.
+        if items.isEmpty && missing.isEmpty && failed.count == unique.count, let firstError {
+            throw firstError
+        }
+        return CatalogItemsBatchResult(items: items, missingIDs: missing, failedIDs: failed)
     }
 
     private static func uniqueIDsInOrder(_ ids: [String]) -> [String] {
