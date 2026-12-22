@@ -23,10 +23,12 @@ final class ReacquireTransport: PlaybackTransport, @unchecked Sendable {
     private(set) var progress: [ProgressSample] = []
     var startError: PlaybackTransportError?
     var replanError: PlaybackTransportError?
+    var capabilityFeatures: Set<String> = []
 
     func capabilities() async throws -> PlaybackCapabilities {
         PlaybackCapabilities(installationID: "install-1", revision: nil, state: nil,
-                             isAllowed: true, protocolVersions: [3], features: [], deliveries: [])
+                             isAllowed: true, protocolVersions: [3],
+                             features: capabilityFeatures, deliveries: [])
     }
 
     func start(_ request: StartRequest) async throws -> PlaybackDecision {

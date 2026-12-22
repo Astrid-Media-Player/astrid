@@ -3,6 +3,7 @@
 //  AstridTests
 //
 
+import AppKit
 import Foundation
 import Testing
 
@@ -85,10 +86,17 @@ struct PlaybackRouteCapabilityTests {
             appVersion: "1", appBuild: "1", hlsEnabled: true)
         let server = PlaybackCapabilities(
             installationID: "i", revision: nil, state: nil, isAllowed: true, protocolVersions: [3],
-            features: ["playback_plan_v3", "explicit_codec_lists_v1"],
+            features: ["playback_plan_v3", "explicit_codec_lists_v1",
+                       "codec_managed_dynamic_range_v1"],
             deliveries: ["original_http", "server_transcode_hls"])
 
         let routes = probe.deliveries(server: server)
+        let original = try #require(routes["original_http"])
+        #expect(original.videoCodecs == ["av1"])
+        #expect(original.audioDecodeCodecs == ["opus"])
+        let progressive = try #require(routes["progressive"])
+        #expect(progressive.videoCodecs == ["av1"])
+        #expect(progressive.audioDecodeCodecs == ["opus"])
         for name in ["original_http", "progressive", "hls"] {
             let route = try #require(routes[name])
             #expect(route.features.contains("explicit_codec_lists_v1"))
@@ -96,7 +104,17 @@ struct PlaybackRouteCapabilityTests {
         let hls = try #require(routes["hls"])
         #expect(hls.videoCodecs.isEmpty)
         #expect(hls.audioDecodeCodecs.isEmpty)
+        let clientFeatures = probe.clientFeatures(server: server)
+        #expect(clientFeatures.contains("playback_plan_v3"))
+        #expect(!clientFeatures.contains("explicit_codec_lists_v1"))
+        #expect(!clientFeatures.contains("codec_managed_dynamic_range_v1"))
         let context = try #require(probe.context(server: server).encoded()["deliveries"] as? [String: Any])
+        let encodedOriginal = try #require(context["original_http"] as? [String: Any])
+        #expect(encodedOriginal["video_codecs"] as? [String] == ["av1"])
+        #expect(encodedOriginal["audio_decode_codecs"] as? [String] == ["opus"])
+        let encodedProgressive = try #require(context["progressive"] as? [String: Any])
+        #expect(encodedProgressive["video_codecs"] as? [String] == ["av1"])
+        #expect(encodedProgressive["audio_decode_codecs"] as? [String] == ["opus"])
         let encodedHLS = try #require(context["hls"] as? [String: Any])
         #expect(encodedHLS["video_codecs"] as? [String] == [])
         #expect(encodedHLS["audio_decode_codecs"] as? [String] == [])
@@ -125,5 +143,134 @@ struct PlaybackRouteCapabilityDecodingTests {
             try JSONSerialization.data(withJSONObject: root))
         #expect(capabilities.has(.explicitCodecLists))
         #expect(capabilities.has(.codecManagedDynamicRange))
+    }
+}
+
+/// Fresh attempts and display changes rebuild the negotiated request instead
+/// of replaying stale opt-ins.
+@MainActor
+struct PlaybackNegotiationRefreshTests {
+
+    private static let clientCapabilities = ClientCapabilities(
+        videoEvidence: .platformAttested, audioEvidence: .platformAttested,
+        codecsVideo: ["hevc", "av1"], codecsVideoHardware: ["hevc", "av1"],
+        codecsAudio: ["aac"], containers: ["mkv", "mp4"], maxResolution: nil,
+        hdr: false, hdrDetails: nil, videoDecode: [])
+
+    private func makeProbe(watch: WatchState) -> PlaybackCapabilityProbe {
+        let decoder = DecodeCapabilities(
+            videoCodecs: ["hevc", "av1"], audioCodecs: ["aac"], containers: ["mkv", "mp4"])
+        let display = PlaybackOutputProbe(
+            maximumEDR: 1, maximumPotentialEDR: 1, referenceEDR: 0, displayID: "1",
+            isEligibleForHDRPlayback: false)
+        return PlaybackCapabilityProbe(
+            decoder: decoder, output: display.output(decoder: decoder),
+            appVersion: "1", appBuild: "1", hlsEnabled: true, aetherAvailable: true)
+            .forVersions(watch.versions)
+    }
+
+    @Test func freshAttemptRefreshesNegotiationAfterServerRollback() async throws {
+        let watch = try WatchState(data: Data("""
+        {"versions":[{"file_id":"42","container":"mkv","codec_video":"hevc","codec_audio":"aac"}]}
+        """.utf8))
+        let probe = makeProbe(watch: watch)
+        let currentFeatures: Set<String> = [
+            "playback_plan_v3", "explicit_codec_lists_v1", "codec_managed_dynamic_range_v1"
+        ]
+        let current = PlaybackCapabilities(
+            installationID: "install-1", revision: nil, state: nil, isAllowed: true,
+            protocolVersions: [3], features: currentFeatures, deliveries: ["original_http"])
+        let start = StartRequest(
+            installationID: "install-1", fileID: 42, profileID: "p",
+            playbackAttemptID: "attempt-aaaaaaaa",
+            clientFeatures: probe.clientFeatures(server: current), qualityPreference: nil,
+            subtitleFidelityPreference: .compatible, startPositionSeconds: nil,
+            progressPersistence: .server, audioTrack: nil, subtitleTrack: nil, metered: nil,
+            bandwidthEstimateKbps: nil, bandwidthEstimateSource: nil,
+            capabilities: probe.capabilities(server: current),
+            playbackContext: probe.context(server: current))
+
+        let transport = ReacquireTransport()
+        transport.capabilityFeatures = currentFeatures
+        let engine = SessionEngine()
+        let router = PlaybackEngineRouter(scriptedEngine: engine)
+        let coordinator = PlaybackCoordinator(
+            transport: transport, engine: router,
+            mediaBaseURL: URL(string: "https://silo.example.com")!)
+        let session = PlayerSession(
+            model: PlayerModel(title: "Film", subtitle: nil, itemID: "movie:1"),
+            engine: router, coordinator: coordinator, nowPlaying: PlayerNowPlaying(),
+            installationID: "install-1", transport: transport,
+            capabilities: start.capabilities, playbackContext: start.playbackContext,
+            clientFeatures: start.clientFeatures, serverFeatures: current.features,
+            capabilityProbe: probe)
+        defer { session.finish() }
+        session.originalRequest = start
+        // The server rolled back before the fresh attempt.
+        transport.capabilityFeatures = ["playback_plan_v3"]
+
+        await session.runFreshAttempt(at: 10)
+
+        let request = try #require(transport.starts.first)
+        #expect(request.clientFeatures == ["playback_plan_v3"])
+        let deliveries = request.playbackContext.deliveries
+        #expect(deliveries.values.allSatisfy {
+            !$0.features.contains("explicit_codec_lists_v1")
+        })
+        let direct = try #require(deliveries["original_http"])
+        #expect(direct.validatedClaims.contains("client_managed_dynamic_range_v1"))
+        #expect(!direct.validatedClaims.contains("client_managed_dynamic_range_hevc_v1"))
+        #expect(session.serverFeatures == ["playback_plan_v3"])
+    }
+
+    @Test func displayChangeRebuildsDeliveriesForTheNewOutput() async throws {
+        let staleDelivery = DeliveryCapability(
+            enabled: true, supportedOnDevice: true, containers: ["mp4"],
+            videoCodecs: ["hevc"], audioDecodeCodecs: ["aac"],
+            audioPassthroughCodecs: [],
+            subtitles: SubtitleCapabilities(
+                sidecarText: true, embeddedText: true, assStyling: false,
+                embeddedBitmap: false, sidecarBitmap: false, fontAttachments: false),
+            features: ["explicit_codec_lists_v1"],
+            authHeaderRefresh: false,
+            validatedClaims: ["client_managed_dynamic_range_hevc_v1"],
+            transformations: [])
+        let context = ClientPlaybackContext(
+            formFactor: "desktop", appVersion: "1", appBuild: "1",
+            devicePlatform: "macOS", deviceOSVersion: "15.8",
+            output: nil,
+            deliveries: ["original_http": staleDelivery, "progressive": staleDelivery,
+                         "hls": staleDelivery])
+        let transport = ReacquireTransport()
+        let engine = SessionEngine()
+        let router = PlaybackEngineRouter(scriptedEngine: engine)
+        let coordinator = PlaybackCoordinator(
+            transport: transport, engine: router,
+            mediaBaseURL: URL(string: "https://silo.example.com")!)
+        let serverFeatures: Set<String> = [
+            "output_change_v1", "explicit_codec_lists_v1", "codec_managed_dynamic_range_v1"
+        ]
+        let session = PlayerSession(
+            model: PlayerModel(title: "Film", subtitle: nil, itemID: "movie:1"),
+            engine: router, coordinator: coordinator, nowPlaying: PlayerNowPlaying(),
+            installationID: "install-1", transport: transport,
+            capabilities: Self.clientCapabilities, playbackContext: context,
+            clientFeatures: [], serverFeatures: serverFeatures)
+        defer { session.finish() }
+        let plan = ReacquireTransport.plan(position: 100)
+        coordinator.beginNewAttempt(attemptID: "attempt-aaaaaaaa")
+        _ = try? await coordinator.adopt(.playable(plan))
+
+        session.noteDisplayChanged(screen: NSScreen.main)
+        await waitUntil { transport.replans.count >= 1 }
+
+        let replan = try #require(transport.replans.first)
+        let deliveries = replan.playbackContext.deliveries
+        #expect(deliveries.values.allSatisfy {
+            $0.features.contains("explicit_codec_lists_v1")
+        })
+        let direct = try #require(deliveries["original_http"])
+        #expect(!direct.validatedClaims.contains("client_managed_dynamic_range_hevc_v1"))
+        #expect(!direct.validatedClaims.contains("client_managed_dynamic_range_v1"))
     }
 }

@@ -214,6 +214,11 @@ struct PlaybackStartingTests {
         let direct = try #require(deliveries["original_http"])
         #expect(direct.validatedClaims.contains("client_managed_dynamic_range_hevc_v1"))
         #expect(!direct.validatedClaims.contains("client_managed_dynamic_range_v1"))
+        #expect(direct.videoCodecs == ["hevc", "av1"])
+        #expect(direct.audioDecodeCodecs == ["aac"])
+        let progressive = try #require(deliveries["progressive"])
+        #expect(progressive.videoCodecs == ["hevc", "av1"])
+        #expect(progressive.audioDecodeCodecs == ["aac"])
         for route in deliveries.values {
             #expect(route.features.contains("explicit_codec_lists_v1"))
         }

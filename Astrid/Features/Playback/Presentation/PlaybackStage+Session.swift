@@ -26,7 +26,8 @@ extension PlaybackStage {
             capabilities: playback.startRequest.capabilities,
             playbackContext: playback.startRequest.playbackContext,
             clientFeatures: playback.startRequest.clientFeatures,
-            serverFeatures: playback.serverFeatures)
+            serverFeatures: playback.serverFeatures,
+            capabilityProbe: playback.capabilityProbe)
         session.watchAudioTracks = playback.audioTracks
         session.watchEffectiveAudioTrackIndex = playback.effectiveAudioTrackIndex
         session.originalScope = playback.scope

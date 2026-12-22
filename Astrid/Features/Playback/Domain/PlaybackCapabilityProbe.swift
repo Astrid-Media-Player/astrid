@@ -80,7 +80,9 @@ nonisolated struct PlaybackCapabilityProbe: Equatable, Sendable {
             return [PlaybackCapabilities.Feature.playbackPlanV3.rawValue]
         }
         return PlaybackCapabilities.Feature.allCases
-            .filter { server.has($0) && !Self.unhonourable.contains($0) }
+            .filter {
+                server.has($0) && !Self.unhonourable.contains($0) && !Self.serverOnly.contains($0)
+            }
             .map(\.rawValue)
             .sorted()
     }
@@ -90,6 +92,12 @@ nonisolated struct PlaybackCapabilityProbe: Equatable, Sendable {
     static let unhonourable: Set<PlaybackCapabilities.Feature> = [
         .headerAuthenticatedMedia, .subripSidecar, .hlsSubtitleRenditions,
         .hlsRemuxSubtitleRenditions, .hlsSubtitleRenditionsAll, .layoutAwarePassthrough
+    ]
+
+    /// Server advertisements that belong only in delivery capabilities or
+    /// `validated_claims`, never in the top-level `client_features` list.
+    static let serverOnly: Set<PlaybackCapabilities.Feature> = [
+        .explicitCodecLists, .codecManagedDynamicRange
     ]
 
     /// A direct plan may switch versions. Only attest Aether's extra

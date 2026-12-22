@@ -73,6 +73,9 @@ nonisolated struct PlaybackRequest: Sendable {
     /// (`first_frame`, `plan_summary`) are sent only to a server that accepts
     /// them.
     let serverFeatures: Set<String>
+    /// The measured probe behind `startRequest`, kept so a fresh attempt can
+    /// rebuild the negotiation if the server's advertised features changed.
+    let capabilityProbe: PlaybackCapabilityProbe?
     /// Captured with the capabilities so changing preferences affects the next session.
     var mixesOriginalToStereo = false
     var titleTracks: TitleTrackChoice?
