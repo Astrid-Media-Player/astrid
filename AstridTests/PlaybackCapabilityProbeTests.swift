@@ -217,7 +217,7 @@ struct PlaybackCapabilityProbeTests {
         let hevc = try #require(decode.first { $0["codec"] as? String == "hevc" })
         // 10-bit is what HDR needs, and the bound is exact equality.
         #expect(hevc["bit_depths"] as? [Int] == [8, 10])
-        #expect(hevc["max_width"] as? Int == 4096)
+        #expect(hevc["max_width"] as? Int == 3840 && hevc["max_height"] as? Int == 2160)
         #expect(hevc["hardware"] as? Bool == true)
     }
 

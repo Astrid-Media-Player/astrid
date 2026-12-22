@@ -525,9 +525,11 @@ principle that decoder support is stated once.
 Rules:
 
 - `platform_attested` evidence, with `video_decode[]` populated for every codec
-  listed. Entries carry no profile or level bound, because VideoToolbox cannot
-  enumerate them; the protocol reads an omitted bound as *unconstrained* (§3),
-  which is the accurate description of what was measured.
+  listed. Hardware entries carry no profile bound, because VideoToolbox cannot
+  enumerate profiles; the protocol reads an omitted bound as *unconstrained*
+  (§3). The H.264 hardware entry states the verified H.264 level 5.2 envelope
+  (UHD 4K60, 8-bit, 120 Mbps) its tested bounds fit; the other hardware entries
+  remain bounded by their dimensions, frame rate and bit depth.
 
   **The decode entries are load-bearing, and were missing at first.** At a
   strict tier the planner grants nothing from the flat codec lists: it walks
@@ -539,10 +541,17 @@ Rules:
 
   VideoToolbox cannot be asked about a stream it has no header for, and the
   capability document is sent before any media arrives, so the entries state a
-  **tested envelope** rather than a per-source probe: H.264 4K30 8-bit, HEVC
-  4K60 8- and 10-bit, ProRes 4K30, and a cautious 1080p30 bound for any other
-  codec VideoToolbox reports. A codec it does not report gets no entry at all,
-  so nothing is claimed for it.
+  **tested envelope** rather than a per-source probe: H.264 UHD 4K60 8-bit at
+  level 5.2 (3840×2160 is 32,400 macroblocks and 1,944,000 MB/s, inside the
+  level's 36,864 and 2,073,600 ceilings), HEVC UHD 4K60 8- and 10-bit, ProRes
+  UHD 4K30, hardware AV1 UHD 4K60 where reported, and a cautious 1080p30 bound
+  for any other codec VideoToolbox reports. The Aether software H.264 High 10
+  entry states level 4.0, which fits its 1080p30 10 Mbps envelope. A codec
+  VideoToolbox does not report gets no entry at all, so nothing is claimed for
+  it. Silo Server #6529 plans automatic and manual H.264 encodes inside these
+  decoder bounds (width, height, frame rate, bitrate and level), shrinking the
+  picture further and rounding odd sources to even dimensions when the limits
+  bind.
 - Containers are listed only where the bundled playback stack was verified to
   open them — codec-specific routing for `m2ts`, `mts`; AetherEngine's
   FFmpeg demuxer for `mkv`, `matroska`, `webm`, `avi`, `wmv`, `flv`, `ogg`,
@@ -614,8 +623,20 @@ why — but with `enabled: false`, so the planner chooses HLS for a remux.
 
 `server_transcode_hls` is not requested directly — it is the planner's answer
 when direct play and copy remux cannot serve. The "quality" menu is the plan's
-`available_qualities` rendered verbatim, with Auto marked when the session
-preference is `auto`.
+`available_qualities` rendered verbatim. The session's preference decides the
+mark: Auto is selected whenever the preference is `auto` (or its alias
+`original`), whatever `active_quality` names; a pinned preference selects the
+`available_qualities` entry `active_quality` names when the menu contains it.
+The Quality row names the selected preset (for example `1080p High`), while a
+`Playing at …` line under it shows the dimensions and bitrate of the plan's
+`effective_recipe` (for example `1920×804 · 10 Mbps`), so a server encode held
+within decoder limits is not misread as the preset's nominal values. Menu rows
+show each rung's nominal bitrate in the same notation. A fresh attempt repeats
+an omitted `quality_preference` so the profile's saved quality stays in force,
+while a viewer choice makes the preference explicit; a choice or Restore made
+while a fresh start is in flight is applied as a `quality_change` once its plan
+is adopted. The legacy `original` alias counts as Auto in buffering-quality
+handling too.
 
 Astrid's *own* preferences (a user "prefer direct play / never transcode" switch)
 are expressed as `deliveries.*.enabled = false` and a `quality_preference`, never
@@ -871,11 +892,12 @@ and `plan_summary` route events are sent only when the server advertises
 Capabilities: `PlaybackOutputProbe` claims HDR10/HLG only from
 `AVPlayer.eligibleForHDRPlayback` ∩ 10-bit HEVC decode, and sends
 `output.display` only with a real panel measurement. `DecodeCapabilities`
-includes 4K60 H.264/HEVC bounds (10-bit HEVC), ProRes and hardware AV1 where
-VideoToolbox reports it, and the DTS/TrueHD/PCM audio codecs. `original_http`
-claims `client_selected_audio_track_v1`. Aether-only software decode entries,
-DTS, TrueHD and Vorbis are withheld when a candidate version uses AVFoundation.
-HLS declares hardware H.264 and HEVC with AAC, AC-3, E-AC-3 and MP3.
+includes UHD 4K60 H.264 (level 5.2) and HEVC bounds (10-bit HEVC), ProRes 4K30
+and hardware AV1 4K60 where VideoToolbox reports it, and the DTS/TrueHD/PCM
+audio codecs. `original_http` claims `client_selected_audio_track_v1`.
+Aether-only software decode entries, DTS, TrueHD and Vorbis are withheld when
+a candidate version uses AVFoundation. HLS declares hardware H.264 and HEVC
+with AAC, AC-3, E-AC-3 and MP3.
 On supporting servers HLS limits these to 8, 6, 8 and 2 channels respectively.
 The explicit stereo setting still takes precedence. Audio evidence remains
 platform-attested. Astrid makes no bitstream passthrough claim.
@@ -1176,7 +1198,13 @@ The old Share/Cast route picker was removed from the player chrome; the shared
 AirPlay eligibility rule remains for native playback integration.
 
 Settings shows the current quality, audio track and speed in expandable
-rows, with one inline choice list open at a time.
+rows, with one inline choice list open at a time. The Quality row's value is
+the selected preset (`Auto` or the rung's display name), the `Playing at …`
+line names the actual width × height and bitrate from `effective_recipe`, and
+the expanded rows show each rung's nominal bitrate. This keeps the selected
+preset distinct from an encode the server fitted to decoder limits or an odd
+source's even output. Auto stays marked when the preference is `auto`, even if
+`active_quality` names the delivered rung.
 Subtitles keeps track details and disabled reasons in a scrollable list,
 with delay controls and Browse Subtitles outside it. Escape or a backdrop
 click closes the compact dialogs.

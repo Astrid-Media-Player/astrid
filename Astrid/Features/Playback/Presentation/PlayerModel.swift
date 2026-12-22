@@ -18,6 +18,11 @@ final class PlayerModel {
     var stage: Stage = .connecting
     /// The plan being played, for titles, quality and subtitle menus.
     var plan: PlaybackPlan?
+    /// The viewer's current quality preference: `auto` or a rung label from
+    /// the plan's menu. Kept separately from the plan's `active_quality` so
+    /// Auto stays selected while the server names the rung it actually
+    /// delivers (§10).
+    var qualityPreference = "auto"
     /// Where the playhead is, in source time.
     var positionSeconds: Double = 0
     /// The full runtime, when the server knows it.
@@ -335,6 +340,10 @@ final class PlayerModel {
         } else if notice?.kind != .failure {
             self.notice = nil
         }
+    }
+
+    func update(qualityPreference: String) {
+        self.qualityPreference = qualityPreference
     }
 
     func update(positionSeconds: Double) {

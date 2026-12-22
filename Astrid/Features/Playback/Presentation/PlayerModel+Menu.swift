@@ -48,6 +48,78 @@ extension PlayerModel {
         plan?.activeQuality
     }
 
+    // MARK: - Selected preset versus delivered output
+
+    /// The quality preference normalised to its wire alias: `original` is the
+    /// legacy alias of `auto`.
+    static func normalizedQualityPreference(_ value: String) -> String {
+        PlaybackQualityPreference.normalized(value)
+    }
+
+    var normalizedQualityPreference: String {
+        Self.normalizedQualityPreference(qualityPreference)
+    }
+
+    var isAutoQualitySelected: Bool {
+        normalizedQualityPreference == "auto"
+    }
+
+    /// The menu row to light. Auto wins whenever the session's preference is
+    /// `auto`, whatever `active_quality` names; a pinned preference lights the
+    /// plan's `active_quality` entry when the menu contains it (§10).
+    var selectedQualityOptionID: String? {
+        guard let qualities = plan?.availableQualities, !qualities.isEmpty else { return nil }
+        if isAutoQualitySelected { return "auto" }
+        guard let active = plan?.activeQuality,
+              qualities.contains(where: { $0.label == active }) else { return nil }
+        return active
+    }
+
+    /// The viewer's selected preset, shown independently of what the server
+    /// actually encoded.
+    var selectedQualityTitle: String {
+        if isAutoQualitySelected { return L10n.string("Auto") }
+        let preference = normalizedQualityPreference
+        if let rung = plan?.availableQualities.first(where: { $0.label == preference }) {
+            return rung.displayName ?? rung.label
+        }
+        return qualityPreference
+    }
+
+    /// The dimensions and bitrate of the bytes the server actually delivers
+    /// (`effective_recipe`, falling back to the source when a plan omits
+    /// recipe fields), separate from the selected preset's nominal values.
+    var deliveredQualitySummary: String? {
+        guard let plan else { return nil }
+        let recipe = plan.effectiveRecipe
+        let source = plan.source
+        let width = recipe?.width ?? source?.width
+        let height = recipe?.height ?? source?.height
+        let bitrate = recipe?.bitrateKbps ?? source?.bitrateKbps
+        var parts: [String] = []
+        if let width, let height, width > 0, height > 0 {
+            parts.append("\(width)×\(height)")
+        }
+        if let label = Self.qualityBitrateLabel(bitrate) {
+            parts.append(label)
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    /// A quality bitrate in the menu's notation: Mbps for 1,000 kbps and up,
+    /// kbps below that, in the active interface locale.
+    static func qualityBitrateLabel(_ kbps: Int?) -> String? {
+        guard let kbps, kbps > 0 else { return nil }
+        if kbps >= 1_000 {
+            let mbps = Double(kbps) / 1_000
+            let fractionDigits = mbps == mbps.rounded() ? 0 : 1
+            let value = mbps.formatted(
+                .number.locale(L10nFormat.locale).precision(.fractionLength(fractionDigits)))
+            return L10n.string("{rate} Mbps", arguments: ["rate": value])
+        }
+        return L10n.string("{rate} kbps", arguments: ["rate": L10nFormat.count(kbps)])
+    }
+
     /// The player menus, drawn as Astrid dialogs over the picture.
     ///
     /// `browseSubtitles` is a full dialog with its own model; the two menu

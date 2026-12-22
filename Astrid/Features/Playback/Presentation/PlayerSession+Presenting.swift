@@ -179,7 +179,7 @@ extension PlayerSession {
         observeEngine()
         originalRequest = request
         clientFeatures = request.clientFeatures
-        qualityPreference = request.qualityPreference ?? "auto"
+        applyStartQualityPreference(request)
         connectNowPlayingControls()
 
         // The controls forward here; the session owns the engine and the
@@ -231,6 +231,7 @@ extension PlayerSession {
             let requested = titleTracks?.audio.map { TrackIdentity(id: "file:\(request.fileID):audio:\($0)", index: $0) }
             applyInitialSubtitles(for: plan)
             await applyAudioTracks(for: plan, requested: requested)
+            applyPendingQualityChangeIfNeeded()
         } catch is CancellationError {
             return
         } catch let error as PlaybackTerminalError {
@@ -246,6 +247,13 @@ extension PlayerSession {
             }
             fail(PlaybackNotice(kind: .failure, message: L10n.string("Playback could not start.")))
         }
+    }
+
+    func applyStartQualityPreference(_ request: StartRequest) {
+        qualityPreferenceOmitted = request.qualityPreference == nil
+        qualityPreference = request.qualityPreference ?? "auto"
+        pendingQualityChange = nil
+        model.update(qualityPreference: qualityPreference)
     }
 
     func applyInitialSubtitles(for plan: PlaybackPlan) {
