@@ -35,6 +35,11 @@ Pods/
 *.swp
 *.orig
 
+# Claude Code local configuration and state
+.claude/settings.local.json
+.claude/worktrees/
+CLAUDE.local.md
+
 # Secrets and local configuration
 .env
 .env.*
