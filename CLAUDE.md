@@ -42,9 +42,6 @@ in AGENTS.md and add only Claude Code-specific guidance here.
 ## Claude Code tools
 
 - `/check [swift|frontend|ci|full]` runs the checks that cover the change.
-- `sourcery-reviewer` subagent reviews a diff against `AGENTS.md`,
-  `SOURCERY.md` and the linked guides. Use it only when the developer asks for a
-  review.
 - `/unslop` edits prose with the shared writing skill in
   `.agents/skills/unslop`.
 - `.claude/settings.json` allows routine git inspection, check and frontend
@@ -52,5 +49,3 @@ in AGENTS.md and add only Claude Code-specific guidance here.
   Read tool on ignored secret files. Put personal overrides in
   `.claude/settings.local.json`, `CLAUDE.local.md` or `.claude/worktrees/`.
   Those paths are ignored.
-- For review work, read `SOURCERY.md` and apply its rules to changed files that
-  match each rule's path patterns.
