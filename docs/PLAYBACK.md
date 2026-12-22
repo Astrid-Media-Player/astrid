@@ -631,7 +631,12 @@ The Quality row names the selected preset (for example `1080p High`), while a
 `Playing at …` line under it shows the dimensions and bitrate of the plan's
 `effective_recipe` (for example `1920×804 · 10 Mbps`), so a server encode held
 within decoder limits is not misread as the preset's nominal values. Menu rows
-show each rung's nominal bitrate in the same notation.
+show each rung's nominal bitrate in the same notation. A fresh attempt repeats
+an omitted `quality_preference` so the profile's saved quality stays in force,
+while a viewer choice makes the preference explicit; a choice or Restore made
+while a fresh start is in flight is applied as a `quality_change` once its plan
+is adopted. The legacy `original` alias counts as Auto in buffering-quality
+handling too.
 
 Astrid's *own* preferences (a user "prefer direct play / never transcode" switch)
 are expressed as `deliveries.*.enabled = false` and a `quality_preference`, never

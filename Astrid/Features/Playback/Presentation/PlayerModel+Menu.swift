@@ -53,8 +53,7 @@ extension PlayerModel {
     /// The quality preference normalised to its wire alias: `original` is the
     /// legacy alias of `auto`.
     static func normalizedQualityPreference(_ value: String) -> String {
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return trimmed.isEmpty || trimmed == "original" ? "auto" : trimmed
+        PlaybackQualityPreference.normalized(value)
     }
 
     var normalizedQualityPreference: String {

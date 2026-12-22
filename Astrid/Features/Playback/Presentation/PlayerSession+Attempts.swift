@@ -82,6 +82,7 @@ extension PlayerSession {
         await awaitPendingSummaries()
         await refreshNegotiationForFreshAttempt()
         guard !finished, !Task.isCancelled else { return }
+        pendingQualityChange = nil
         let attemptID = UUID().uuidString
         let request = makeFreshAttemptRequest(
             original: original, sourcePosition: sourcePosition, attemptID: attemptID)
@@ -139,7 +140,7 @@ extension PlayerSession {
             profileID: original.profileID,
             playbackAttemptID: attemptID,
             clientFeatures: clientFeatures,
-            qualityPreference: qualityPreference,
+            qualityPreference: qualityPreferenceOmitted ? nil : qualityPreference,
             subtitleFidelityPreference: original.subtitleFidelityPreference,
             startPositionSeconds: sourcePosition == nil && !started
                 ? original.startPositionSeconds : startPosition(at: sourcePosition ?? model.positionSeconds),
@@ -226,6 +227,7 @@ extension PlayerSession {
             Task { [weak self] in await self?.readConnectionState() }
             applyInitialSubtitles(for: plan)
             await applyAudioTracks(for: plan)
+            applyPendingQualityChangeIfNeeded()
         case .unavailable(let terminal):
             throw PlaybackTerminalError(terminal: terminal)
         }

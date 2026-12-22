@@ -321,6 +321,19 @@ nonisolated struct SubtitleClaims: Equatable, Sendable {
 
 // MARK: - Quality (§10)
 
+/// Quality preference vocabulary shared by the session and its menus.
+nonisolated enum PlaybackQualityPreference {
+    /// `original` is the legacy alias of `auto` (protocol §10).
+    static func normalized(_ value: String) -> String {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return trimmed.isEmpty || trimmed == "original" ? "auto" : trimmed
+    }
+
+    static func isAuto(_ value: String) -> Bool {
+        normalized(value) == "auto"
+    }
+}
+
 /// One entry of the server's quality menu. The client renders this list and
 /// sends `label` back on a `quality_change` replan; it computes no rungs itself.
 nonisolated struct QualityRung: Equatable, Sendable {

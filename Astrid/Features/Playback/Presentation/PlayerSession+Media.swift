@@ -47,7 +47,7 @@ extension PlayerSession {
         }
     }
 
-    var isAutoQuality: Bool { qualityPreference == "auto" }
+    var isAutoQuality: Bool { PlaybackQualityPreference.isAuto(qualityPreference) }
 
     func hasQualityReductionUnavailable(_ plan: PlaybackPlan?) -> Bool {
         guard let plan else { return false }

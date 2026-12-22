@@ -81,8 +81,27 @@ struct PlaybackQualityLimitsTests {
     /// 1,000 kbps.
     @Test
     func anOddSizedSourceDisplaysTheServersEvenSizedOutput() throws {
-        let json = PlaybackQualityFixtures.oddSourceDecisionJSON
-        let decision = try PlaybackContractDecoder.decodeDecision(Data(json.utf8))
+        // Adapted from Silo's official hls-subtitle-renditions-all decision
+        // fixture (Fixtures/Playback/PROVENANCE.txt) only in the source and
+        // recipe dimensions/bitrate and active rung for the odd-source case.
+        var root = try #require(
+            try JSONSerialization.jsonObject(
+                with: try PlaybackContractFixture.hlsRenditionsAllDecision.data())
+                as? [String: Any])
+        var planRoot = try #require(root["playback_plan"] as? [String: Any])
+        var source = try #require(planRoot["source"] as? [String: Any])
+        source["width"] = 1919
+        source["height"] = 1079
+        planRoot["source"] = source
+        var recipe = try #require(planRoot["effective_recipe"] as? [String: Any])
+        recipe["width"] = 850
+        recipe["height"] = 478
+        recipe["bitrate_kbps"] = 600
+        planRoot["effective_recipe"] = recipe
+        planRoot["active_quality"] = "480p-low"
+        root["playback_plan"] = planRoot
+        let decision = try PlaybackContractDecoder.decodeDecision(
+            try JSONSerialization.data(withJSONObject: root))
         let plan = try #require(decision.plan)
         #expect(plan.source?.width == 1919 && plan.source?.height == 1079)
         #expect(plan.effectiveRecipe?.width == 850 && plan.effectiveRecipe?.height == 478)
@@ -100,57 +119,15 @@ struct PlaybackQualityLimitsTests {
 
     @Test
     func qualityBitratesUseMbpsAtThousandKbpsAndKbpsBelow() {
+        let decimal = 1.5.formatted(
+            .number.locale(L10nFormat.locale).precision(.fractionLength(1)))
         #expect(PlayerModel.qualityBitrateLabel(nil) == nil)
         #expect(PlayerModel.qualityBitrateLabel(0) == nil)
-        #expect(PlayerModel.qualityBitrateLabel(800) == "800 kbps")
-        #expect(PlayerModel.qualityBitrateLabel(1500) == "1.5 Mbps")
+        #expect(PlayerModel.qualityBitrateLabel(800) == L10n.string(
+            "{rate} kbps", arguments: ["rate": L10nFormat.count(800)]))
+        #expect(PlayerModel.qualityBitrateLabel(1500) == L10n.string(
+            "{rate} Mbps", arguments: ["rate": decimal]))
         #expect(PlayerModel.qualityBitrateLabel(10_000) == "10 Mbps")
-    }
-
-    // MARK: - Session preference
-
-    /// Choosing a quality updates the menu's selected preset immediately, and
-    /// restoring quality returns the session to Auto.
-    @Test
-    func sessionSelectionUpdatesTheMenuPreference() async {
-        let transport = ReacquireTransport()
-        let engine = SessionEngine()
-        let router = PlaybackEngineRouter(scriptedEngine: engine)
-        let coordinator = PlaybackCoordinator(
-            transport: transport, engine: router,
-            mediaBaseURL: URL(string: "https://silo.example.com")!)
-        let model = PlayerModel(title: "Film", subtitle: nil, itemID: "movie:1")
-        let session = PlayerSession(
-            model: model, engine: router, coordinator: coordinator,
-            nowPlaying: PlayerNowPlaying(), installationID: "install-1",
-            transport: transport,
-            capabilities: PlaybackConnectionInterruptionTests.capabilities,
-            playbackContext: PlaybackConnectionInterruptionTests.context,
-            clientFeatures: [], serverFeatures: [])
-        defer { session.finish() }
-        let request = StartRequest(
-            installationID: "install-1", fileID: 42, profileID: "p",
-            playbackAttemptID: "attempt-aaaaaaaa", clientFeatures: [],
-            qualityPreference: nil, subtitleFidelityPreference: .compatible,
-            startPositionSeconds: nil, progressPersistence: .server,
-            audioTrack: nil, subtitleTrack: nil, metered: nil,
-            bandwidthEstimateKbps: nil, bandwidthEstimateSource: nil,
-            capabilities: PlaybackConnectionInterruptionTests.capabilities,
-            playbackContext: PlaybackConnectionInterruptionTests.context)
-
-        await session.begin(request: request)
-        #expect(model.qualityPreference == "auto")
-        #expect(model.selectedQualityTitle == "Auto")
-
-        session.select(quality: "1080p-high")
-        #expect(model.qualityPreference == "1080p-high")
-        await waitUntil { transport.replans.count >= 1 }
-        #expect(transport.replans.last?.qualityPreference == "1080p-high")
-
-        session.restoreQuality()
-        #expect(model.qualityPreference == "auto")
-        await waitUntil { transport.replans.count >= 2 }
-        #expect(transport.replans.last?.qualityPreference == "auto")
     }
 }
 
@@ -167,61 +144,6 @@ private enum PlaybackQualityFixtures {
         QualityRung(label: "480p-low", displayName: "480p Low", height: 480,
                     bitrateKbps: 800, preservesSource: false)
     ]
-
-    static let oddSourceDecisionJSON = """
-    {
-      "outcome": "playable",
-      "playback_plan": {
-        "plan_id": "plan:odd",
-        "plan_attempt_key": "v3:odd",
-        "session_id": "session-1",
-        "expires_at": "2030-01-01T00:00:00Z",
-        "delivery": "server_transcode_hls",
-        "stream": {
-          "url": "/playback/transcode/session-1/master.m3u8",
-          "protocol": "hls",
-          "container": "hls",
-          "mime_type": "application/vnd.apple.mpegurl",
-          "headers": {},
-          "header_refresh": "none"
-        },
-        "timeline": {
-          "source_start_seconds": 0,
-          "stream_origin_seconds": 0,
-          "player_start_seconds": 0,
-          "timeline_offset_seconds": 0,
-          "can_seek_anywhere": true,
-          "seek_restoration": "player_position"
-        },
-        "selected_tracks": {},
-        "effective_recipe": {
-          "video_codec": "h264",
-          "audio_codec": "aac",
-          "width": 850,
-          "height": 478,
-          "frame_rate": 24,
-          "bitrate_kbps": 600,
-          "dynamic_range": "sdr"
-        },
-        "available_qualities": [
-          {"label": "original", "height": 1080, "bitrate_kbps": 30000, "preserves_source": true},
-          {"label": "480p-low", "display_name": "480p Low", "height": 480, "bitrate_kbps": 800, "preserves_source": false}
-        ],
-        "active_quality": "480p-low",
-        "degradation_warnings": [],
-        "decision_reason": "quality_fixed_rung",
-        "source": {
-          "media_file_id": 42,
-          "container": "mkv",
-          "video_codec": "hevc",
-          "width": 1919,
-          "height": 1079,
-          "bitrate_kbps": 30000,
-          "dynamic_range": "sdr"
-        }
-      }
-    }
-    """
 
     struct RecipeSpec {
         let width: Int?

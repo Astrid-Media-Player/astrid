@@ -33,6 +33,13 @@ final class PlayerSession {
     /// pinned a rung). Sent on every replan so the server keeps it rather than
     /// reverting to auto.
     var qualityPreference = "auto"
+    /// Whether the original start omitted `quality_preference`, leaving the
+    /// profile's saved quality in force. A viewer choice, restore or automatic
+    /// lowering makes the preference explicit.
+    var qualityPreferenceOmitted = false
+    /// A quality choice made while no plan exists (a fresh start is in flight),
+    /// applied as a `quality_change` once that plan is adopted.
+    var pendingQualityChange: PendingQualityChange?
     /// The step-down estimate of a buffering lowering, kept for the rest of
     /// the attempt and sent on later replans without a source until a quality
     /// change, a Restore or a new start (design doc "Later replans after a
@@ -470,6 +477,11 @@ final class PlayerSession {
         evaluatePlayingNext(at: source)
     }
 
+}
+
+nonisolated struct PendingQualityChange: Equatable, Sendable {
+    let preference: String
+    let learnedLimit: String?
 }
 
 /// The state of the overlay's subtitle document fetch.

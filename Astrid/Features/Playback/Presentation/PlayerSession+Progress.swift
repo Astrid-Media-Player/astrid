@@ -235,6 +235,7 @@ extension PlayerSession {
     func restoreQuality() {
         keptEstimateKbps = nil
         qualityPreference = "auto"
+        qualityPreferenceOmitted = false
         model.update(qualityPreference: "auto")
         bufferingQualityAnswered = true
         bufferingReofferNotBefore = 0

@@ -45,7 +45,16 @@ extension PlayerSession {
         learnedLimit: String? = nil,
         resumePlayback: Bool = true
     ) {
-        guard coordinator.currentPlan != nil else { return }
+        guard coordinator.currentPlan != nil else {
+            if operation == .qualityChange, let requested = qualityPreference {
+                self.qualityPreference = requested
+                qualityPreferenceOmitted = false
+                model.update(qualityPreference: requested)
+                pendingQualityChange = PendingQualityChange(
+                    preference: requested, learnedLimit: learnedLimit)
+            }
+            return
+        }
         let intent = ReplanIntent(
             operation: operation,
             positionSeconds: positionSeconds ?? coordinator.sourcePosition(),
@@ -78,13 +87,24 @@ extension PlayerSession {
         }
     }
 
+    /// Applies a quality choice made while a fresh start was in flight, now
+    /// that its plan exists to replan against.
+    func applyPendingQualityChangeIfNeeded() {
+        guard let pending = pendingQualityChange, coordinator.currentPlan != nil else { return }
+        pendingQualityChange = nil
+        requestReplan(
+            operation: .qualityChange,
+            qualityPreference: pending.preference,
+            learnedLimit: pending.learnedLimit)
+    }
+
     func performReplan(_ intent: ReplanIntent) async {
         guard let plan = coordinator.currentPlan, let attemptID = coordinator.attemptID else { return }
         // After a buffering lowering, later replans repeat its step-down
         // estimate with no source until a quality change, a Restore or a fresh
         // attempt; the server plans under it and records nothing from it.
         let isAutoLowering = intent.operation == .qualityChange
-            && (intent.qualityPreference == nil || intent.qualityPreference == "auto")
+            && (intent.qualityPreference.map(PlaybackQualityPreference.isAuto) ?? true)
         let estimate: Int? = intent.operation == .qualityChange
             ? intent.bandwidthEstimateKbps
             : (intent.bandwidthEstimateKbps ?? keptEstimateKbps)
@@ -100,6 +120,7 @@ extension PlayerSession {
             // as well; the menu marks Auto from the preference, not from
             // `active_quality` (§10).
             qualityPreference = requested
+            qualityPreferenceOmitted = false
             model.update(qualityPreference: requested)
         }
         let request = ReplanRequest(

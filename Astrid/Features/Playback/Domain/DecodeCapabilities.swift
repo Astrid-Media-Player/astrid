@@ -152,8 +152,10 @@ nonisolated struct DecodeCapabilities: Equatable, Sendable {
     /// extend the official Silo Apple client's Aether attestation
     /// (`AppleDecodeCapabilities.videoDecodeAttestation`) for the same engine
     /// build: profiles are enforced on software entries at `platform_attested`,
-    /// while levels stay omitted (unconstrained) because the stack does not
-    /// enumerate them.
+    /// while levels stay omitted (unconstrained) except where an entry's tested
+    /// envelope fits a known H.264 level: the H.264 High 10 entry states level
+    /// 4.0 for its 1080p30 10 Mbps envelope even though the FFmpeg stack does
+    /// not enumerate levels itself.
     ///
     /// - `h264` "high 10": 10-bit H.264 that VideoToolbox does not decode in
     ///   hardware, through libavcodec.
