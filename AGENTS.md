@@ -219,6 +219,9 @@ squash merge uses it as the commit message.
 
 - Follow [Pull requests](CONTRIBUTING.md#pull-requests) and the
   [template](.github/pull_request_template.md), including the AI disclosure.
+- Add appropriate labels to every pull request you open or update, using the
+  repository's labels where they apply (for example `playback`, `ui/ux`,
+  `silo`, `accessibility` or `documentation`).
 - Lead with the outcome. Open the Problem section with a short, plain summary
   of what goes wrong and what the change does. Do not restate the diff, list
   tests, or describe how you got there.
