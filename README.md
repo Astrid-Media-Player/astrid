@@ -93,10 +93,25 @@ You can either [build Astrid yourself](#building) or download an unsigned build 
 Only do this for builds downloaded from this repo's [Releases](https://github.com/Astrid-Media-Player/astrid/releases) page.
 
 1. Move Astrid into your Applications folder, then double-click it. macOS will show a warning and won't open it yet.
+
+   <p align="center">
+     <a href="images/gatekeeper-warning.png"><img src="images/gatekeeper-warning.png" alt="macOS warning saying Astrid.app was not opened" width="300"></a>
+   </p>
+
 2. Open System Settings.
 3. Click **Privacy & Security** in the sidebar, then scroll down until you see **Security**.
 4. Click **Open Anyway** next to the message about Astrid.
-5. If the warning appears again, click **Open**. If prompted, enter your Mac login password and click **OK** (or use Touch ID if you prefer).
+
+   <p align="center">
+     <a href="images/privacy-security-open-anyway.png"><img src="images/privacy-security-open-anyway.png" alt="Privacy &amp; Security settings showing the Open Anyway button next to the Astrid.app blocked message" width="520"></a>
+   </p>
+
+5. If the warning appears again, click **Open Anyway**. If prompted, enter your Mac login password and click **OK** (or use Touch ID if you prefer).
+
+   <p align="center">
+     <a href="images/open-anyway-confirmation.png"><img src="images/open-anyway-confirmation.png" alt="macOS confirmation dialog asking whether to open Astrid.app, with the Open Anyway button" width="300"></a>
+   </p>
+
 6. Astrid should now open. Your Mac will remember your exception, so you'll only need to do this once.
 
 For more information and screenshots, see Apple's guides to [opening apps safely](https://support.apple.com/en-gb/102445) and [opening a Mac app from an unknown developer](https://support.apple.com/en-gb/guide/mac-help/mh40616/mac).
