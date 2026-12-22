@@ -180,3 +180,202 @@ private actor EpisodeWatchedStub: TitleReading, WatchedWriting {
         }
     }
 }
+
+/// Rapid double-clicks on one episode share one in-flight write, while a
+/// different episode remains independent. Failures leave the authoritative
+/// state alone and release the episode for a retry.
+@MainActor
+struct EpisodeWatchedSpamTests {
+    private let base = URL(string: "http://10.10.0.2:8090")!
+
+    private func scope() -> ProfileScope {
+        ProfileScope(baseURL: base, accessToken: "token", profileID: "p-owner", profileToken: nil)
+    }
+
+    private func model(_ client: RapidWatchedClient) -> TitleDetailModel {
+        TitleDetailModel(
+            client: client,
+            itemID: "series:x",
+            scope: { self.scope() },
+            artworkWidths: { TitleDetailModel.ArtworkWidths(poster: nil, backdrop: nil) }
+        )
+    }
+
+    @Test
+    func repeatedRequestsForOneEpisodeShareTheInFlightWrite() async {
+        let client = RapidWatchedClient()
+        let page = model(client)
+        await page.load()
+        await client.holdWrites(for: "episode:1e1")
+
+        let first = Task { await page.setEpisodeWatched("episode:1e1", watched: true) }
+        await client.waitForWrite()
+
+        #expect(page.pendingWatchedEpisodeIDs == ["episode:1e1"])
+        #expect(page.isApplyingAction)
+        #expect(await page.setEpisodeWatched("episode:1e1", watched: false) == false)
+        #expect(await client.writes == ["watched:true:episode:1e1"])
+
+        await client.releaseWrites()
+        #expect(await first.value == true)
+        #expect(page.episodesBySeason[1]?.first?.isPlayed == true)
+        #expect(page.toast == .watched)
+        #expect(page.pendingWatchedEpisodeIDs.isEmpty)
+        #expect(!page.isApplyingAction)
+    }
+
+    @Test
+    func aDifferentEpisodeCanBeToggledWhileAnotherIsInFlight() async {
+        let client = RapidWatchedClient()
+        let page = model(client)
+        await page.load()
+        await client.holdWrites(for: "episode:1e1")
+
+        let first = Task { await page.setEpisodeWatched("episode:1e1", watched: true) }
+        await client.waitForWrite()
+
+        #expect(await page.setEpisodeWatched("episode:1e2", watched: true))
+        #expect(await client.writes == [
+            "watched:true:episode:1e1",
+            "watched:true:episode:1e2"
+        ])
+
+        await client.releaseWrites()
+        _ = await first.value
+        #expect(page.pendingWatchedEpisodeIDs.isEmpty)
+    }
+
+    @Test
+    func repeatingTheCurrentStateSendsNoRequest() async {
+        let client = RapidWatchedClient()
+        let page = model(client)
+        await page.load()
+
+        #expect(await page.setEpisodeWatched("episode:1e1", watched: false) == false)
+        #expect(await client.writes.isEmpty)
+        #expect(page.toast == nil)
+    }
+
+    @Test
+    func aFailedWatchedWriteLeavesTheStateAndAllowsARetry() async {
+        let client = RapidWatchedClient()
+        await client.failWrites(true)
+        let page = model(client)
+        await page.load()
+
+        #expect(await page.setEpisodeWatched("episode:1e1", watched: true) == false)
+        #expect(page.episodesBySeason[1]?.first?.isPlayed == false)
+        guard case .failed = page.toast else {
+            Issue.record("Expected a failure toast, got \(String(describing: page.toast))")
+            return
+        }
+        #expect(page.pendingWatchedEpisodeIDs.isEmpty)
+        #expect(!page.isApplyingAction)
+
+        await client.failWrites(false)
+        #expect(await page.setEpisodeWatched("episode:1e1", watched: true))
+        #expect(page.episodesBySeason[1]?.first?.isPlayed == true)
+        #expect(await client.writes == [
+            "watched:true:episode:1e1",
+            "watched:true:episode:1e1"
+        ])
+    }
+}
+
+private actor RapidWatchedClient: TitlePageClient, EpisodePersonalListActing {
+    private var heldItemID: String?
+    private var gate: CheckedContinuation<Void, Never>?
+    private var entered: CheckedContinuation<Void, Never>?
+    private var shouldFail = false
+    private(set) var writes: [String] = []
+
+    func holdWrites(for itemID: String) {
+        heldItemID = itemID
+    }
+
+    func waitForWrite() async {
+        if gate != nil { return }
+        await withCheckedContinuation { entered = $0 }
+    }
+
+    func releaseWrites() {
+        gate?.resume()
+        gate = nil
+    }
+
+    func failWrites(_ fail: Bool) {
+        shouldFail = fail
+    }
+
+    func item(
+        itemID: String, _ scope: ProfileScope, posterWidth: Int?, backdropWidth: Int?
+    ) async throws -> TitleDetail {
+        let json = """
+        {
+          "content_id": "\(itemID)", "type": "series", "title": "Show", "year": 2026,
+          "genres": [], "status": "matched", "cast": [], "crew": [], "versions": [],
+          "ratings": {}, "subtitles": [],
+          "user_state": {"played": false, "is_favorite": false, "in_watchlist": false}
+        }
+        """
+        return try JSONDecoder().decode(TitleDetail.self, from: Data(json.utf8))
+    }
+
+    func seasons(seriesID: String, _ scope: ProfileScope) async throws -> [SeasonSummary] {
+        let json = """
+        {"items": [{"content_id": "\(seriesID)-S01", "season_number": 1, "title": "Season 1",
+                    "episode_count": 2, "user_data": {"played": false}}]}
+        """
+        return try JSONDecoder().decode(SeasonList.self, from: Data(json.utf8)).items
+    }
+
+    func episodes(seriesID: String, season: Int, _ scope: ProfileScope) async throws -> [EpisodeSummary] {
+        let json = """
+        {"items": [
+          {"content_id": "episode:1e1", "season_number": 1, "episode_number": 1,
+           "title": "One", "runtime": 50, "air_date": "2026-01-01",
+           "user_data": {"played": false}},
+          {"content_id": "episode:1e2", "season_number": 1, "episode_number": 2,
+           "title": "Two", "runtime": 50, "air_date": "2026-01-08",
+           "user_data": {"played": false}}
+        ]}
+        """
+        return try JSONDecoder().decode(EpisodeList.self, from: Data(json.utf8)).items
+    }
+
+    func similar(
+        itemID: String, _ scope: ProfileScope, limit: Int, posterWidth: Int?
+    ) async throws -> [CatalogCard] {
+        []
+    }
+
+    func incompleteActivity(scope: ProfileScope) async throws -> PlaybackActivity {
+        .unknown
+    }
+
+    func setWatched(_ watched: Bool, itemID: String, _ scope: ProfileScope) async throws {
+        writes.append("watched:\(watched):\(itemID)")
+        if shouldFail {
+            throw SiloAPIError.problem(SiloProblem(
+                type: "https://siloserver.org/docs/api/v2/problems/permission_denied",
+                title: "Permission denied", status: 403, detail: "", instance: ""))
+        }
+        guard heldItemID == itemID else { return }
+        await withCheckedContinuation { continuation in
+            gate = continuation
+            entered?.resume()
+            entered = nil
+        }
+        heldItemID = nil
+    }
+
+    func setFavorite(_ favorite: Bool, itemID: String, _ scope: ProfileScope) async throws {}
+
+    func setWatchlist(_ inWatchlist: Bool, itemID: String, _ scope: ProfileScope) async throws {}
+
+    func personalListMembership(
+        favorites: Bool, itemID: String, _ scope: ProfileScope
+    ) async throws -> Bool {
+        false
+    }
+}

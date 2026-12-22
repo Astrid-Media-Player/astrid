@@ -2835,6 +2835,28 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   align-self: center;
   color: var(--text-tertiary);
   flex: 0 0 auto;
+  border-radius: var(--radius-xs);
+  cursor: pointer;
+  user-select: none;
+  transition:
+    color var(--motion-fast),
+    opacity var(--motion-fast),
+    transform var(--motion-fast);
+}
+
+.astrid-episode__check:hover,
+.astrid-episode__check:focus-visible {
+  color: var(--text-primary);
+}
+
+.astrid-episode__check:active {
+  transform: scale(0.9);
+}
+
+.astrid-episode__check[data-pending] {
+  cursor: progress;
+  opacity: 0.55;
+  transform: none;
 }
 
 .astrid-episode[data-watched] .astrid-episode__title {

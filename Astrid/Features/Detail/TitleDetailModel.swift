@@ -65,10 +65,10 @@ final class TitleDetailModel {
     /// When the profile last changed progress for each item (`listProgress`),
     /// so several incomplete episodes resume the most recently watched one.
     private(set) var activity: PlaybackActivity = .unknown
-    /// A write is in flight, so its button cannot be pressed twice.
-    var isApplyingAction = false
-    /// Titles like this one. A failure leaves the row out rather than taking
-    /// the page down with it.
+    /// Watched writes in flight per episode, and whether a title-level write is in flight.
+    internal(set) var pendingWatchedEpisodeIDs: Set<String> = []
+    internal(set) var isApplyingTitleAction = false
+    /// Titles like this one; a failure leaves the row out rather than taking the page down.
     private(set) var similar: [CatalogCard] = []
     private(set) var isLoadingSimilar = false
     /// The last thing an action reported, cleared by the view once shown.

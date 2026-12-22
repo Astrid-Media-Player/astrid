@@ -204,4 +204,180 @@ describe("EpisodeRow", () => {
     );
     expect(seriesArtwork).not.toContain("astrid-spoiler-image");
   });
+
+  it("ignores a single click on the watched icon and stops it reaching the card", () => {
+    let toggled = 0;
+    let cardClicks = 0;
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    act(() => {
+      root.render(
+        <div
+          onClick={() => {
+            cardClicks += 1;
+          }}
+        >
+          <EpisodeRow
+            episode={episode()}
+            onOpen={noop}
+            onPlay={noop}
+            onToggleWatched={() => {
+              toggled += 1;
+            }}
+          />
+        </div>,
+      );
+    });
+    const check = container.querySelector<HTMLElement>(".astrid-episode__check")!;
+    act(() => check.click());
+    expect(toggled).toBe(0);
+    expect(cardClicks).toBe(0);
+    expect(check.getAttribute("data-watched")).toBe("false");
+    act(() => root.unmount());
+    document.body.innerHTML = "";
+  });
+
+  it("toggles watched only on a double-click and stops the event propagating", () => {
+    let toggled = 0;
+    let opened = 0;
+    let played = 0;
+    let cardClicks = 0;
+    let cardDoubleClicks = 0;
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    act(() => {
+      root.render(
+        <div
+          onClick={() => {
+            cardClicks += 1;
+          }}
+          onDoubleClick={() => {
+            cardDoubleClicks += 1;
+          }}
+        >
+          <EpisodeRow
+            episode={episode()}
+            onOpen={() => {
+              opened += 1;
+            }}
+            onPlay={() => {
+              played += 1;
+            }}
+            onToggleWatched={() => {
+              toggled += 1;
+            }}
+          />
+        </div>,
+      );
+    });
+    const check = container.querySelector<HTMLElement>(".astrid-episode__check")!;
+    act(() => {
+      check.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
+    });
+    expect(toggled).toBe(1);
+    expect(opened).toBe(0);
+    expect(played).toBe(0);
+    expect(cardClicks).toBe(0);
+    expect(cardDoubleClicks).toBe(0);
+    act(() => root.unmount());
+    document.body.innerHTML = "";
+  });
+
+  it("collapses rapid repeated double-clicks while the watched request is in flight", async () => {
+    let toggled = 0;
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(
+        <EpisodeRow
+          episode={episode()}
+          onOpen={noop}
+          onPlay={noop}
+          onToggleWatched={() => {
+            toggled += 1;
+            return pending;
+          }}
+        />,
+      );
+    });
+    const check = container.querySelector<HTMLElement>(".astrid-episode__check")!;
+    await act(async () => {
+      check.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
+    });
+    expect(toggled).toBe(1);
+    expect(check.getAttribute("data-pending")).toBe("true");
+    expect(check.getAttribute("aria-busy")).toBe("true");
+    await act(async () => {
+      check.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
+      check.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
+    });
+    expect(toggled).toBe(1);
+    await act(async () => {
+      finish();
+      await pending;
+    });
+    expect(check.getAttribute("data-pending")).toBeNull();
+    expect(check.getAttribute("aria-busy")).toBeNull();
+    await act(async () => {
+      check.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
+    });
+    expect(toggled).toBe(2);
+    await act(async () => {
+      finish();
+    });
+    act(() => root.unmount());
+    document.body.innerHTML = "";
+  });
+
+  it("clears the pending state when a watched request fails", async () => {
+    let toggled = 0;
+    let reject!: (error: unknown) => void;
+    const pending = new Promise<void>((_resolve, rejectPromise) => {
+      reject = rejectPromise;
+    });
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(
+        <EpisodeRow
+          episode={episode()}
+          onOpen={noop}
+          onPlay={noop}
+          onToggleWatched={() => {
+            toggled += 1;
+            return pending;
+          }}
+        />,
+      );
+    });
+    const check = container.querySelector<HTMLElement>(".astrid-episode__check")!;
+    await act(async () => {
+      check.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
+    });
+    expect(check.getAttribute("data-pending")).toBe("true");
+    await act(async () => {
+      reject(new Error("refused"));
+      await pending.catch(() => {});
+    });
+    expect(check.getAttribute("data-pending")).toBeNull();
+    expect(check.getAttribute("data-watched")).toBe("false");
+    await act(async () => {
+      check.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
+    });
+    expect(toggled).toBe(2);
+    await act(async () => {
+      reject(new Error("refused"));
+      await pending.catch(() => {});
+    });
+    act(() => root.unmount());
+    document.body.innerHTML = "";
+  });
 });

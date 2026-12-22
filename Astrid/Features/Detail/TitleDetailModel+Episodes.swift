@@ -277,9 +277,12 @@ extension TitleDetailModel {
     /// a refused write leaves the episode as it was and reports why.
     @discardableResult
     func setEpisodeWatched(_ episodeID: String, watched: Bool) async -> Bool {
-        guard !isApplyingAction else { return false }
-        isApplyingAction = true
-        defer { isApplyingAction = false }
+        if let current = episodesBySeason.values.flatMap({ $0 }).first(where: { $0.id == episodeID }),
+           current.isPlayed == watched {
+            return false
+        }
+        guard beginEpisodeWatched(episodeID) else { return false }
+        defer { endEpisodeWatched(episodeID) }
         guard let scope = await scope() else {
             toast = .failed(LoadFailure(kind: .signedOut))
             return false
@@ -302,9 +305,8 @@ extension TitleDetailModel {
     /// refused write leaves the season as it was and reports why.
     @discardableResult
     func setSeasonWatched(_ seasonID: String, watched: Bool) async -> Bool {
-        guard !isApplyingAction else { return false }
-        isApplyingAction = true
-        defer { isApplyingAction = false }
+        guard beginTitleAction() else { return false }
+        defer { endTitleAction() }
         guard let scope = await scope() else {
             toast = .failed(LoadFailure(kind: .signedOut))
             return false
@@ -323,9 +325,8 @@ extension TitleDetailModel {
     /// Adds one episode to, or removes it from, the profile's favourites
     /// (`addFavorite` / `deleteFavorite` accept the episode's content id).
     func setEpisodeFavorite(_ episodeID: String, favorite: Bool) async {
-        guard !isApplyingAction else { return }
-        isApplyingAction = true
-        defer { isApplyingAction = false }
+        guard beginTitleAction() else { return }
+        defer { endTitleAction() }
         guard let scope = await scope() else {
             toast = .failed(LoadFailure(kind: .signedOut))
             return
@@ -343,9 +344,8 @@ extension TitleDetailModel {
     /// (`addWatchlistItem` / `removeWatchlistItem`). `itemID` is the episode's
     /// own content id: it never reaches the show or the season.
     func setEpisodeWatchlist(_ episodeID: String, inWatchlist: Bool) async {
-        guard !isApplyingAction else { return }
-        isApplyingAction = true
-        defer { isApplyingAction = false }
+        guard beginTitleAction() else { return }
+        defer { endTitleAction() }
         guard let scope = await scope() else {
             toast = .failed(LoadFailure(kind: .signedOut))
             return
