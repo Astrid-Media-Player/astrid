@@ -1,0 +1,52 @@
+name: Question / setup help
+description: Ask for help building, configuring or using Astrid.
+labels:
+  - question
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For security issues, please follow the [security policy](../blob/main/SECURITY.md)
+        instead of opening a public issue.
+  - type: textarea
+    id: question
+    attributes:
+      label: What do you need help with?
+      description: Describe your goal and where you're stuck.
+    validations:
+      required: true
+  - type: textarea
+    id: tried
+    attributes:
+      label: What have you tried?
+      description: Include steps, settings or workarounds you've already attempted.
+  - type: input
+    id: astrid-version
+    attributes:
+      label: Astrid version or commit
+      placeholder: "Version from About Astrid or a commit hash"
+  - type: input
+    id: macos-version
+    attributes:
+      label: macOS version and Mac
+      placeholder: "macOS 15.8, Apple Silicon"
+  - type: input
+    id: silo-version
+    attributes:
+      label: Silo Server version and connection
+      description: Include how you connect, such as local network, reverse proxy or remote HTTPS.
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Logs or diagnostics
+      description: |
+        If relevant, paste the report from Help ▸ Copy Astrid Diagnostics. It is
+        designed to omit credentials and personal details, but review it before
+        posting. Add relevant logs separately and remove tokens, passwords and
+        personal details.
+      render: shell
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: Screenshots or other context.

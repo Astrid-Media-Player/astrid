@@ -1,0 +1,39 @@
+name: Feature request
+description: Suggest an improvement or new capability for Astrid.
+type: Feature
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping improve Astrid. For security issues, please follow the
+        [security policy](../blob/main/SECURITY.md) instead of opening a public
+        issue.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem are you trying to solve?
+      description: Describe the limitation or workflow that isn't working for you.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like to happen?
+      description: Describe the behaviour you want, rather than the implementation.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives or workarounds
+      description: Other approaches you've tried or seen in other players.
+  - type: input
+    id: astrid-version
+    attributes:
+      label: Astrid version or commit
+      placeholder: "Version from About Astrid or a commit hash"
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: Mockups, screenshots, references or other context.
