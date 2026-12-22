@@ -1,6 +1,6 @@
 name: Bug report
 description: Something in Astrid isn't working as expected.
-labels: ["bug"]
+type: Bug
 body:
   - type: markdown
     attributes:
