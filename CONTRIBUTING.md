@@ -196,36 +196,29 @@ xcodebuild -project Astrid.xcodeproj -scheme Astrid -configuration Debug \
 
 For direct distribution, rebuild the frontend and use `-configuration Release`
 with `-derivedDataPath build/DerivedData-Release`. Release loads bundled assets only.
-The `.github/workflows/release.yml` workflow builds, signs, notarises and packages
-stable releases, then publishes the Sparkle update feed.
+The `.github/workflows/release.yml` workflow builds an ad-hoc signed release,
+packages it and publishes the Sparkle update feed.
 
 ### Required GitHub secrets for releases
 
 The release workflow runs when a stable (non-prerelease, non-draft) GitHub
 Release is published. It validates the `vX.Y.Z` tag against
-`MARKETING_VERSION` and requires these repository secrets:
+`MARKETING_VERSION` and requires this repository secret:
 
 | Secret | Contents |
 | --- | --- |
 | `SPARKLE_EDDSA_PRIVATE_KEY` | The Sparkle EdDSA private key file exported by `generate_keys -x` (base64 of the 32-byte seed). Keep it out of Git. |
-| `MACOS_CERTIFICATE_P12` | The Developer ID Application certificate and private key exported as `.p12`, base64-encoded. |
-| `MACOS_CERTIFICATE_PASSWORD` | The password for the `.p12`. |
-| `APPLE_TEAM_ID` | The Apple Developer team ID used for signing and notarisation. |
-| `APPLE_ID` | The Apple ID used with `notarytool`. |
-| `APPLE_APP_SPECIFIC_PASSWORD` | An app-specific password for `APPLE_ID` used with `notarytool`. |
 
-### One-time Sparkle and signing setup
+### One-time Sparkle setup
 
 1. Resolve packages once so Sparkle's tools are available under
    `build/DerivedData/SourcePackages/artifacts/sparkle/Sparkle/bin/`.
 2. Run `generate_keys` and keep the private key safe. Export it with
    `generate_keys -x <private-key-file>` and store the file's contents as the
    `SPARKLE_EDDSA_PRIVATE_KEY` secret.
-3. Replace the placeholder `SUPublicEDKey` in `Astrid/Info.plist` with the
-   public key printed by `generate_keys`. The release workflow refuses to run
-   if `SUPublicEDKey` does not match the private key secret.
-4. Export the Developer ID Application certificate as a `.p12`, base64-encode
-   it, and add the remaining secrets above.
+3. Commit the public key printed by `generate_keys` as `SUPublicEDKey` in
+   `Astrid/Info.plist`. The release workflow refuses to run if `SUPublicEDKey`
+   does not match the private key secret.
 
 The app is sandboxed, so it enables Sparkle's `Installer` XPC service
 (`SUEnableInstallerLauncherService` plus the `-spks`/`-spki` mach-lookup
@@ -233,6 +226,15 @@ entitlement exceptions in `Astrid/Astrid.entitlements`). It already has the
 outgoing network entitlement, so Sparkle's Downloader XPC service is not used.
 `SUVerifyUpdateBeforeExtraction`, `SURequireSignedFeed` and
 `SURequireFeedBundleIdentifier` are enabled.
+
+Astrid does not require a paid Apple Developer account to publish updates.
+Sparkle validates updates with the free EdDSA signing key above and accepts
+ad-hoc signed apps. Release builds are therefore ad-hoc signed and not
+notarised, just like existing builds, so the Gatekeeper instructions in the
+README still apply. The release workflow disables the hardened runtime and
+injected test entitlements for ad-hoc builds so Sparkle can load without a
+Developer ID. If a Developer ID becomes available later, signing and
+notarisation can be added to the workflow independently of the update feed.
 
 When a stable release is published, the workflow uploads `Astrid-<version>.dmg`
 and a signed `appcast.xml` containing the release body as embedded markdown

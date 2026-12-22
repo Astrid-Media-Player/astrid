@@ -41,12 +41,12 @@
 	</dict>
 	<!-- Sparkle 2 automatic updates. The feed is GitHub's latest published
 	     (non-prerelease) release asset, so Sparkle only sees stable releases.
-	     Replace SUPublicEDKey with the public key printed by Sparkle's
-	     generate_keys tool before publishing updates; see CONTRIBUTING.md. -->
+	     SUPublicEDKey must match the SPARKLE_EDDSA_PRIVATE_KEY release secret;
+	     see CONTRIBUTING.md. -->
 	<key>SUFeedURL</key>
 	<string>https://github.com/Astrid-Media-Player/astrid/releases/latest/download/appcast.xml</string>
 	<key>SUPublicEDKey</key>
-	<string>emklLwx6uipJHpe0hKlr4QT14ptxzfaiT5LVtvr9XP8=</string>
+	<string>xO1QHlskp3J8lgIQRIY8dKK/2kjeTcJI07q7UVTVnns=</string>
 	<key>SUEnableAutomaticChecks</key>
 	<true/>
 	<key>SUAutomaticallyUpdate</key>

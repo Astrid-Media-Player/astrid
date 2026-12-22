@@ -22,7 +22,7 @@ env:
 
 jobs:
   release:
-    name: Signed release
+    name: Stable release
     if: ${{ !github.event.release.prerelease && !github.event.release.draft }}
     runs-on: xcode-27
     timeout-minutes: 60
@@ -44,14 +44,9 @@ jobs:
           xcodebuild -version
           swift --version
 
-      - name: Validate release tag, secrets and signing key
+      - name: Validate release tag and signing key
         env:
           TAG: ${{ github.event.release.tag_name }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-          MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
-          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
           SPARKLE_EDDSA_PRIVATE_KEY: ${{ secrets.SPARKLE_EDDSA_PRIVATE_KEY }}
         run: |
           set -euo pipefail
@@ -70,14 +65,10 @@ jobs:
             echo "::error::Release tag $TAG does not match MARKETING_VERSION $MARKETING_VERSION."
             exit 1
           fi
-          for name in \
-            APPLE_TEAM_ID APPLE_ID APPLE_APP_SPECIFIC_PASSWORD \
-            MACOS_CERTIFICATE_P12 MACOS_CERTIFICATE_PASSWORD SPARKLE_EDDSA_PRIVATE_KEY; do
-            if [[ -z "${!name:-}" ]]; then
-              echo "::error::Missing GitHub Actions secret $name. See CONTRIBUTING.md."
-              exit 1
-            fi
-          done
+          if [[ -z "${SPARKLE_EDDSA_PRIVATE_KEY:-}" ]]; then
+            echo "::error::Missing GitHub Actions secret SPARKLE_EDDSA_PRIVATE_KEY. See CONTRIBUTING.md."
+            exit 1
+          fi
           printf '%s' "$SPARKLE_EDDSA_PRIVATE_KEY" | base64 --decode > build/sparkle-ed25519.seed
           python3 - <<'PY'
           from pathlib import Path
@@ -110,107 +101,54 @@ jobs:
           restore-keys: |
             swiftpm-repos-${{ runner.os }}-${{ runner.arch }}-
 
-      - name: Import signing certificate
-        env:
-          MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
-          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+      # No paid Apple Developer account is required: releases are ad-hoc signed
+      # and Sparkle updates are authenticated by the EdDSA key. Hardened
+      # runtime is disabled for the ad-hoc build so Library Validation can load
+      # Sparkle.framework without a Developer ID team.
+      - name: Build ad-hoc signed app
         run: |
           set -euo pipefail
-          KEYCHAIN="$RUNNER_TEMP/astrid-signing.keychain-db"
-          KEYCHAIN_PASSWORD="$(openssl rand -base64 32)"
-          printf '%s' "$MACOS_CERTIFICATE_P12" | base64 --decode > "$RUNNER_TEMP/astrid-developer-id.p12"
-          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
-          security set-keychain-settings -lut 21600 "$KEYCHAIN"
-          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
-          security import "$RUNNER_TEMP/astrid-developer-id.p12" \
-            -P "$MACOS_CERTIFICATE_PASSWORD" \
-            -A -t cert -f pkcs12 -k "$KEYCHAIN"
-          security list-keychain -d user -s "$KEYCHAIN"
-          security set-key-partition-list \
-            -S apple-tool:,apple:,codesign: \
-            -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
-          security find-identity -v -p codesigning "$KEYCHAIN"
-
-      - name: Archive and export signed app
-        env:
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: |
-          set -euo pipefail
-          xcodebuild archive \
+          xcodebuild build \
             -project "$PROJECT" \
             -scheme "$SCHEME" \
             -configuration "$CONFIGURATION" \
             -destination "generic/platform=macOS" \
-            -archivePath build/Astrid.xcarchive \
             -derivedDataPath "$DERIVED_DATA" \
             CODE_SIGN_STYLE=Manual \
-            CODE_SIGN_IDENTITY="Developer ID Application" \
-            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
-            PROVISIONING_PROFILE_SPECIFIER="" \
+            CODE_SIGN_IDENTITY=- \
+            CODE_SIGNING_REQUIRED=YES \
+            CODE_SIGNING_ALLOWED=YES \
+            CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO \
+            DEVELOPMENT_TEAM= \
+            PROVISIONING_PROFILE_SPECIFIER= \
+            ENABLE_HARDENED_RUNTIME=NO \
             COMPILER_INDEX_STORE_ENABLE=NO \
-            2>&1 | tee build/archive.log
-          APPLE_TEAM_ID="$APPLE_TEAM_ID" python3 - <<'PY'
-          import os
-          import plistlib
+            2>&1 | tee build/release.log
 
-          options = {
-              "method": "developer-id",
-              "signingStyle": "manual",
-              "signingCertificate": "Developer ID Application",
-              "teamID": os.environ["APPLE_TEAM_ID"],
-          }
-          with open("build/ExportOptions.plist", "wb") as file:
-              plistlib.dump(options, file)
-          PY
-          xcodebuild -exportArchive \
-            -archivePath build/Astrid.xcarchive \
-            -exportPath build/export \
-            -exportOptionsPlist build/ExportOptions.plist \
-            2>&1 | tee build/export.log
-
-      - name: Verify signed app
-        env:
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      - name: Verify ad-hoc signed app
         run: |
           set -euo pipefail
-          APP_PATH="build/export/Astrid.app"
+          APP_PATH="$DERIVED_DATA/Build/Products/Release/Astrid.app"
           test -d "$APP_PATH"
           test -d "$APP_PATH/Contents/Frameworks/Sparkle.framework"
           codesign --verify --deep --strict --verbose=2 "$APP_PATH"
           SIGNATURE_INFO="$(codesign -dv --verbose=4 "$APP_PATH" 2>&1)"
-          [[ "$SIGNATURE_INFO" == *"Authority=Developer ID Application"* ]]
-          [[ "$SIGNATURE_INFO" == *"TeamIdentifier=$APPLE_TEAM_ID"* ]]
+          [[ "$SIGNATURE_INFO" == *"Signature=adhoc"* ]]
+          ENTITLEMENTS="$(codesign -d --entitlements :- "$APP_PATH" 2>&1)"
+          [[ "$ENTITLEMENTS" == *"com.apple.security.app-sandbox"* ]]
+          [[ "$ENTITLEMENTS" == *"lewislarsen.Astrid-spks"* ]]
 
-      - name: Notarize and staple app
-        env:
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-        run: |
-          set -euo pipefail
-          APP_PATH="build/export/Astrid.app"
-          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" build/Astrid-app-notarization.zip
-          xcrun notarytool submit build/Astrid-app-notarization.zip \
-            --apple-id "$APPLE_ID" \
-            --password "$APPLE_APP_SPECIFIC_PASSWORD" \
-            --team-id "$APPLE_TEAM_ID" \
-            --wait
-          xcrun stapler staple "$APP_PATH"
-          xcrun stapler validate "$APP_PATH"
-
-      - name: Create, sign, notarize and staple DMG
+      - name: Create DMG
         env:
           TAG: ${{ github.event.release.tag_name }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
         run: |
           set -euo pipefail
           VERSION="${TAG#v}"
+          APP_PATH="$DERIVED_DATA/Build/Products/Release/Astrid.app"
           STAGING="$RUNNER_TEMP/astrid-dmg"
           rm -rf "$STAGING"
           mkdir -p "$STAGING"
-          ditto build/export/Astrid.app "$STAGING/Astrid.app"
+          ditto "$APP_PATH" "$STAGING/Astrid.app"
           ln -s /Applications "$STAGING/Applications"
           DMG="build/Astrid-${VERSION}.dmg"
           hdiutil create \
@@ -220,14 +158,6 @@ jobs:
             -format ULFO \
             -ov \
             "$DMG"
-          codesign --force --timestamp --sign "Developer ID Application" "$DMG"
-          xcrun notarytool submit "$DMG" \
-            --apple-id "$APPLE_ID" \
-            --password "$APPLE_APP_SPECIFIC_PASSWORD" \
-            --team-id "$APPLE_TEAM_ID" \
-            --wait
-          xcrun stapler staple "$DMG"
-          xcrun stapler validate "$DMG"
 
       - name: Generate signed appcast
         env:
@@ -283,7 +213,3 @@ jobs:
             --repo "$GITHUB_REPOSITORY" --clobber
           gh release upload "$TAG" build/updates/appcast.xml \
             --repo "$GITHUB_REPOSITORY" --clobber
-
-      - name: Remove signing keychain
-        if: always()
-        run: security delete-keychain "$RUNNER_TEMP/astrid-signing.keychain-db" || true
