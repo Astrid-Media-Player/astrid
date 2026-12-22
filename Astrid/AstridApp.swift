@@ -80,6 +80,7 @@ struct AstridApp: App {
                     )
                     NSApp.orderFrontStandardAboutPanel(options: [.credits: credits])
                 }
+                CheckForUpdatesMenuItem(updates: mainWindowDelegate.updates)
             }
             // The Astrid menu: app-level actions. Session actions (Settings,
             // Switch Profile, Sign Out) live in the in-app account menu.

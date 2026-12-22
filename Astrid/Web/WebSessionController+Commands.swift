@@ -262,6 +262,9 @@ extension WebSessionController {
         case WebBridgeCommands.settingsRevokeAppKey:
             return try await WebJSON.encode(handleSettingsRevokeAppKey(payload))
 
+        case WebBridgeCommands.updatesGetAutomaticChecks, WebBridgeCommands.updatesSetAutomaticChecks:
+            return try handleUpdatesCommand(command, payload)
+
         case WebBridgeCommands.downloadsCapability:
             return try await WebJSON.encode(handleDownloadsCapability(payload))
 

@@ -196,7 +196,53 @@ xcodebuild -project Astrid.xcodeproj -scheme Astrid -configuration Debug \
 
 For direct distribution, rebuild the frontend and use `-configuration Release`
 with `-derivedDataPath build/DerivedData-Release`. Release loads bundled assets only.
-Developer ID signing, notarisation and DMG packaging are planned.
+The `.github/workflows/release.yml` workflow builds, signs, notarises and packages
+stable releases, then publishes the Sparkle update feed.
+
+### Required GitHub secrets for releases
+
+The release workflow runs when a stable (non-prerelease, non-draft) GitHub
+Release is published. It validates the `vX.Y.Z` tag against
+`MARKETING_VERSION` and requires these repository secrets:
+
+| Secret | Contents |
+| --- | --- |
+| `SPARKLE_EDDSA_PRIVATE_KEY` | The Sparkle EdDSA private key file exported by `generate_keys -x` (base64 of the 32-byte seed). Keep it out of Git. |
+| `MACOS_CERTIFICATE_P12` | The Developer ID Application certificate and private key exported as `.p12`, base64-encoded. |
+| `MACOS_CERTIFICATE_PASSWORD` | The password for the `.p12`. |
+| `APPLE_TEAM_ID` | The Apple Developer team ID used for signing and notarisation. |
+| `APPLE_ID` | The Apple ID used with `notarytool`. |
+| `APPLE_APP_SPECIFIC_PASSWORD` | An app-specific password for `APPLE_ID` used with `notarytool`. |
+
+### One-time Sparkle and signing setup
+
+1. Resolve packages once so Sparkle's tools are available under
+   `build/DerivedData/SourcePackages/artifacts/sparkle/Sparkle/bin/`.
+2. Run `generate_keys` and keep the private key safe. Export it with
+   `generate_keys -x <private-key-file>` and store the file's contents as the
+   `SPARKLE_EDDSA_PRIVATE_KEY` secret.
+3. Replace the placeholder `SUPublicEDKey` in `Astrid/Info.plist` with the
+   public key printed by `generate_keys`. The release workflow refuses to run
+   if `SUPublicEDKey` does not match the private key secret.
+4. Export the Developer ID Application certificate as a `.p12`, base64-encode
+   it, and add the remaining secrets above.
+
+The app is sandboxed, so it enables Sparkle's `Installer` XPC service
+(`SUEnableInstallerLauncherService` plus the `-spks`/`-spki` mach-lookup
+entitlement exceptions in `Astrid/Astrid.entitlements`). It already has the
+outgoing network entitlement, so Sparkle's Downloader XPC service is not used.
+`SUVerifyUpdateBeforeExtraction`, `SURequireSignedFeed` and
+`SURequireFeedBundleIdentifier` are enabled.
+
+When a stable release is published, the workflow uploads `Astrid-<version>.dmg`
+and a signed `appcast.xml` containing the release body as embedded markdown
+release notes. The app's `SUFeedURL` points at
+`https://github.com/Astrid-Media-Player/astrid/releases/latest/download/appcast.xml`,
+which GitHub serves only for the latest stable release; prereleases never
+replace it. Re-run the release workflow after changing a release's notes so the
+signed appcast is regenerated. `SUAllowsAutomaticUpdates` and
+`SUAutomaticallyUpdate` are `NO`: Sparkle asks before downloading or installing
+an update, and never installs one silently.
 
 Astrid does not publish releases during development. Do not bump the app
 target’s version automatically on every code change. Check the current version

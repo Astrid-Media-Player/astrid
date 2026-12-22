@@ -65,6 +65,7 @@ export type SettingsSection =
   | "appearance"
   | "playback"
   | "player"
+  | "updates"
   | "audio"
   | "subtitles"
   | "navigation"
@@ -134,6 +135,13 @@ export function settingsSections(state?: PreferencesState | null): SectionSpec[]
       icon: "settings",
       group: "profile",
       category: "player",
+    },
+    {
+      id: "updates",
+      label: "Updates",
+      description: "Keep Astrid up to date on this Mac.",
+      icon: "download",
+      group: "profile",
     },
     {
       id: "navigation",
@@ -234,6 +242,10 @@ export function searchSettings(state: PreferencesState | null | undefined, query
           spec.id === "player" &&
           !whole &&
           [t("Silo Remote"), remoteDetail(), t("Disconnect phone")].some(includes),
+        updateChecks:
+          spec.id === "updates" &&
+          !whole &&
+          [t("Automatically check for updates on launch"), automaticUpdatesDetail()].some(includes),
         volume: audioGroup || (audio && includes(t("Volume"))),
         downmix:
           audioGroup ||
@@ -583,7 +595,9 @@ export function SettingsPanel({
             </div>
           )}
 
-          {failed || loadFailure ? (
+          {active?.id === "updates" ? (
+            <UpdatesCard />
+          ) : failed || loadFailure ? (
             <StateView
               icon="warningCircle"
               title={t("Unable to load preferences")}
@@ -1716,6 +1730,58 @@ function AudioClientSettings({ matches }: { matches?: { downmix: boolean; source
 
 function dockProgressDetail() {
   return t("Show a playback progress bar on Astrid’s Dock icon on this Mac.");
+}
+
+function automaticUpdatesDetail() {
+  return t(
+    "Check for new stable Astrid releases when the app opens on this Mac. You choose whether to download and install an update.",
+  );
+}
+
+function UpdatesCard() {
+  const bridge = useBridge();
+  const automaticChecks = useCommandState<EnabledPreferencePayload>(
+    Commands.updatesGetAutomaticChecks,
+    {},
+  );
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  async function update(enabled: boolean) {
+    setSaving(true);
+    setFailed(false);
+    try {
+      automaticChecks.replace(
+        await bridge.send<EnabledPreferencePayload>(Commands.updatesSetAutomaticChecks, {
+          enabled,
+        }),
+      );
+    } catch {
+      setFailed(true);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="astrid-settings-card astrid-settings-card--list">
+      <div className="astrid-pref-list astrid-pref-list--plain">
+        <ClientSwitchRow
+          label={t("Automatically check for updates on launch")}
+          detail={automaticUpdatesDetail()}
+          checked={automaticChecks.data?.enabled ?? true}
+          disabled={saving || !automaticChecks.data}
+          writing={saving}
+          onChange={(enabled) => void update(enabled)}
+        />
+      </div>
+      {(failed || automaticChecks.error) && (
+        <span className="astrid-pref-row__error" role="alert">
+          {t("Couldn’t update automatic update checks.")}
+        </span>
+      )}
+    </div>
+  );
 }
 
 function DockProgressCard() {

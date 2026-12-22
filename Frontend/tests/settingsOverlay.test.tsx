@@ -346,7 +346,7 @@ describe("SettingsOverlay", () => {
     // The sidebar entries, the first (Profile) selected. Profile comes first;
     // the account sections follow it.
     const items = Array.from(document.querySelectorAll(".astrid-settings__nav-item"));
-    expect(items).toHaveLength(13);
+    expect(items).toHaveLength(14);
     expect(items.map((item) => item.textContent)).not.toContain("Sidebar");
     expect(items[0]?.getAttribute("data-selected")).toBe("true");
     expect(items[0]?.getAttribute("aria-current")).toBe("page");
@@ -374,6 +374,51 @@ describe("SettingsOverlay", () => {
     const region = document.querySelector(".astrid-settings__content");
     expect(region?.querySelector(".astrid-settings__section-title")).not.toBeNull();
     expect(region?.querySelector(".astrid-settings__sidebar")).toBeNull();
+    act(() => root.unmount());
+    document.body.innerHTML = "";
+  });
+
+  it("loads and saves the automatic update check toggle", async () => {
+    const writes: unknown[] = [];
+    let enabled = true;
+    const bridge = new BridgeClient({
+      send: (command, payload) => {
+        if (command === Commands.updatesGetAutomaticChecks) return Promise.resolve({ enabled });
+        if (command === Commands.updatesSetAutomaticChecks) {
+          writes.push(payload);
+          enabled = (payload as { enabled: boolean }).enabled;
+          return Promise.resolve({ enabled });
+        }
+        if (command === Commands.settingsAccount) return Promise.resolve(accountSecurity());
+        return Promise.resolve(state());
+      },
+      on: () => () => {},
+    });
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(
+        <BridgeProvider bridge={bridge}>
+          <SettingsPanel onClose={() => {}} />
+        </BridgeProvider>,
+      );
+    });
+    const nav = Array.from(document.querySelectorAll(".astrid-settings__nav-item"));
+    const updatesNav = nav.find((item) => item.textContent === "Updates") as HTMLButtonElement;
+    await act(async () => {
+      updatesNav.click();
+    });
+    const toggle = document.querySelector(
+      '[aria-label="Automatically check for updates on launch"]',
+    ) as HTMLButtonElement | null;
+    expect(toggle).not.toBeNull();
+    expect(toggle?.getAttribute("aria-checked")).toBe("true");
+    await act(async () => {
+      toggle?.click();
+    });
+    expect(writes).toEqual([{ enabled: false }]);
+    expect(toggle?.getAttribute("aria-checked")).toBe("false");
     act(() => root.unmount());
     document.body.innerHTML = "";
   });

@@ -39,5 +39,29 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<!-- Sparkle 2 automatic updates. The feed is GitHub's latest published
+	     (non-prerelease) release asset, so Sparkle only sees stable releases.
+	     Replace SUPublicEDKey with the public key printed by Sparkle's
+	     generate_keys tool before publishing updates; see CONTRIBUTING.md. -->
+	<key>SUFeedURL</key>
+	<string>https://github.com/Astrid-Media-Player/astrid/releases/latest/download/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>emklLwx6uipJHpe0hKlr4QT14ptxzfaiT5LVtvr9XP8=</string>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUAutomaticallyUpdate</key>
+	<false/>
+	<key>SUAllowsAutomaticUpdates</key>
+	<false/>
+	<key>SUVerifyUpdateBeforeExtraction</key>
+	<true/>
+	<key>SURequireSignedFeed</key>
+	<true/>
+	<key>SURequireFeedBundleIdentifier</key>
+	<true/>
+	<key>SUAllowsPackageUpdates</key>
+	<false/>
+	<key>SUEnableInstallerLauncherService</key>
+	<true/>
 </dict>
 </plist>

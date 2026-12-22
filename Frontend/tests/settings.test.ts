@@ -155,6 +155,7 @@ describe("settings screen", () => {
       "audio",
       "subtitles",
       "player",
+      "updates",
       "navigation",
       "catalog",
       "search",
@@ -171,6 +172,7 @@ describe("settings screen", () => {
     expect(sections.find((section) => section.id === "appearance")?.category).toBe("appearance");
     expect(sections.find((section) => section.id === "playback")?.category).toBe("playback");
     expect(sections.find((section) => section.id === "player")?.category).toBe("player");
+    expect(sections.find((section) => section.id === "updates")?.group).toBe("profile");
     expect(sections.find((section) => section.id === "audio")?.category).toBe("audio");
     expect(sections.find((section) => section.id === "subtitles")?.category).toBe("subtitles");
     expect(sections.find((section) => section.id === "catalog")?.label).toBe("Content");
@@ -295,5 +297,15 @@ it.each(["Dock", "progress bar", "Show progress in the Dock"])(
       local: { dockProgress: true, remote: false },
     });
     expect(searchSettings(null, "Silo Remote")[0]?.local?.dockProgress).toBe(false);
+  },
+);
+
+it.each(["Automatically check for updates on launch", "stable Astrid releases"])(
+  "finds the automatic update check for %s without server settings",
+  (query) => {
+    expect(searchSettings(null, query)[0]).toMatchObject({
+      id: "updates",
+      local: { updateChecks: true },
+    });
   },
 );

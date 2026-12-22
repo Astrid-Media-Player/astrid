@@ -479,6 +479,7 @@ nonisolated enum WebBridgeCommands {
         settingsAccount, settingsChangePassword, settingsAddPassword, settingsRevokeSession,
         settingsUnlinkIdentity, settingsRenameDevice, settingsForgetDevice, settingsClearDeviceSettings,
         settingsRevokeAppKey,
+        updatesGetAutomaticChecks, updatesSetAutomaticChecks,
         downloadsCapability,
         metadataCapabilities, metadataLoad, metadataEdit, metadataRevert, metadataRefresh, metadataItemRefresh,
         metadataMatchHints, metadataMatchSearch, metadataMatchApply,

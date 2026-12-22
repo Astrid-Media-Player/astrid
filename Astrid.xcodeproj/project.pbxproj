@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		AE7000010000000000000003 /* AetherEngine in Frameworks */ = {isa = PBXBuildFile; productRef = AE7000010000000000000002 /* AetherEngine */; };
 		AE7000020000000000000003 /* SwiftLibass in Frameworks */ = {isa = PBXBuildFile; productRef = AE7000020000000000000002 /* SwiftLibass */; };
+		AE7000030000000000000003 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = AE7000030000000000000002 /* Sparkle */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -31,6 +32,7 @@
 		CEEE2DD330CF313300628D5E /* Exceptions for "Astrid" folder in "Astrid" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				Astrid.entitlements,
 				CFBundleURLTypes.plist,
 				Info.plist,
 			);
@@ -61,6 +63,7 @@
 			files = (
 				AE7000010000000000000003 /* AetherEngine in Frameworks */,
 				AE7000020000000000000003 /* SwiftLibass in Frameworks */,
+				AE7000030000000000000003 /* Sparkle in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -116,6 +119,7 @@
 			packageProductDependencies = (
 				AE7000010000000000000002 /* AetherEngine */,
 				AE7000020000000000000002 /* SwiftLibass */,
+				AE7000030000000000000002 /* Sparkle */,
 			);
 			productName = Astrid;
 			productReference = CEEE2DAA30CF313200628D5E /* Astrid.app */;
@@ -175,6 +179,7 @@
 			packageReferences = (
 				AE7000010000000000000001 /* XCRemoteSwiftPackageReference "AetherEngine" */,
 				AE7000020000000000000001 /* XCRemoteSwiftPackageReference "SwiftLibass" */,
+				AE7000030000000000000001 /* XCRemoteSwiftPackageReference "Sparkle" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = CEEE2DAB30CF313200628D5E /* Products */;
@@ -375,6 +380,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Astrid/Astrid.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 6;
@@ -413,6 +419,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Astrid/Astrid.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 6;
@@ -537,6 +544,14 @@
 				revision = 59ebafb826f1909c018bc1df10e16af3dc3ea1b7;
 			};
 		};
+		AE7000030000000000000001 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sparkle-project/Sparkle";
+			requirement = {
+				kind = exactVersion;
+				version = 2.11.0;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -549,6 +564,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = AE7000020000000000000001 /* XCRemoteSwiftPackageReference "SwiftLibass" */;
 			productName = SwiftLibass;
+		};
+		AE7000030000000000000002 /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = AE7000030000000000000001 /* XCRemoteSwiftPackageReference "Sparkle" */;
+			productName = Sparkle;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

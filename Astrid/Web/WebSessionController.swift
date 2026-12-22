@@ -22,6 +22,8 @@ final class WebSessionController {
 
     let modelContext: ModelContext
     let openExternal: (URL) -> Void
+    /// The app's Sparkle updater setting, absent in standalone tests.
+    let updates: (any AutomaticUpdatePreference)?
 
     // MARK: - Session models
 
@@ -225,10 +227,12 @@ final class WebSessionController {
 
     init(
         modelContext: ModelContext,
-        openExternal: @escaping (URL) -> Void
+        openExternal: @escaping (URL) -> Void,
+        updates: (any AutomaticUpdatePreference)? = nil
     ) {
         self.modelContext = modelContext
         self.openExternal = openExternal
+        self.updates = updates
         AstridDiagnosticHub.shared.controller = self
         playback.playbackContainer = modelContext.container
         observeLanguageEnvironment()
