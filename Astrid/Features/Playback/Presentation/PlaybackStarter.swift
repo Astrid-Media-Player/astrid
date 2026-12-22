@@ -51,8 +51,7 @@ nonisolated struct PlaybackStarter: Sendable {
         if let capabilitiesProbe {
             probe = capabilitiesProbe
         } else {
-            let screen = await MainActor.run { NSScreen.main }
-            probe = await PlaybackCapabilityProbe.forThisMac(screen: screen)
+            probe = await MainActor.run { PlaybackCapabilityProbe.forThisMac(screen: NSScreen.main) }
         }
         PlaybackLog.prepareStarted(itemID: itemID, server: scope.baseURL)
         let watch: WatchState
@@ -113,7 +112,8 @@ nonisolated struct PlaybackStarter: Sendable {
                 startRequest: startRequest, transport: transport, server: server,
                 scope: scope, watch: watch, itemID: itemID, queue: queue,
                 artwork: artwork,
-                effective: effective, mixesOriginalToStereo: scopedProbe.mixesOriginalToStereo))
+                effective: effective, mixesOriginalToStereo: scopedProbe.mixesOriginalToStereo,
+                capabilityProbe: scopedProbe))
         request.titleTracks = choice
         return request
     }
@@ -142,6 +142,7 @@ nonisolated struct PlaybackStarter: Sendable {
         let artwork: PlaybackArtwork?
         let effective: EffectiveSettings
         let mixesOriginalToStereo: Bool
+        let capabilityProbe: PlaybackCapabilityProbe
     }
 
     private static func startRequest(start facts: StartFacts) -> StartRequest {
@@ -202,6 +203,7 @@ nonisolated struct PlaybackStarter: Sendable {
             transport: facts.transport,
             installationID: facts.server.installationID,
             serverFeatures: facts.server.features,
+            capabilityProbe: facts.capabilityProbe,
             mixesOriginalToStereo: facts.mixesOriginalToStereo)
     }
 }

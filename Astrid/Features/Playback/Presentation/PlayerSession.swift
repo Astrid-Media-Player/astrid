@@ -53,7 +53,7 @@ final class PlayerSession {
     /// The adoption whose `plan_summary` was already posted.
     var lastSummarizedAdoption: UInt64 = 0
     /// The server's advertised features, gating optional diagnostics.
-    let serverFeatures: Set<String>
+    var serverFeatures: Set<String>
 
     /// Minted once, so a retried stop replays the same receipt (§2.6). The
     /// server requires a canonical (lowercase) UUID (`stop_id`), so the
@@ -154,6 +154,10 @@ final class PlayerSession {
     /// The start request the session was opened with, kept so a fresh attempt
     /// reuses the same file, profile and negotiation.
     var originalRequest: StartRequest?
+    /// The measured probe behind the start request, refreshed on display
+    /// changes, so a fresh attempt can rebuild the negotiation for the server
+    /// it reaches now.
+    var capabilityProbe: PlaybackCapabilityProbe?
     /// The artifact most recently fetched (or being fetched), so adopting a
     /// replan that names the same sidecar does not re-download it.
     var loadedSubtitleKey: String?
@@ -227,7 +231,8 @@ final class PlayerSession {
         capabilities: ClientCapabilities,
         playbackContext: ClientPlaybackContext,
         clientFeatures: [String] = [],
-        serverFeatures: Set<String> = []
+        serverFeatures: Set<String> = [],
+        capabilityProbe: PlaybackCapabilityProbe? = nil
     ) {
         self.model = model
         self.engine = engine
@@ -239,7 +244,15 @@ final class PlayerSession {
         self.playbackContext = playbackContext
         self.clientFeatures = clientFeatures
         self.serverFeatures = serverFeatures
+        self.capabilityProbe = capabilityProbe
         self.progress = PlaybackProgressReporter(installationID: installationID)
+    }
+
+    /// The advertised feature set in the shape the capability probe consumes.
+    var serverCapabilityView: PlaybackCapabilities {
+        PlaybackCapabilities(
+            installationID: installationID, revision: nil, state: nil, isAllowed: true,
+            protocolVersions: [3], features: serverFeatures, deliveries: [])
     }
 
     /// Translates engine facts into what the window shows.

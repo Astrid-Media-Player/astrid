@@ -186,6 +186,60 @@ struct PlaybackStartingTests {
         }
     }
 
+    @Test func preparedStartCarriesNegotiatedCodecListsAndCodecScopedHDRClaim() async throws {
+        let watch = try WatchState(data: Data("""
+        {"content_id":"movie-1","type":"movie","title":"A Title","versions":[
+          {"file_id":"42","container":"mkv","codec_video":"hevc","codec_audio":"aac"}]}
+        """.utf8))
+        let decoder = DecodeCapabilities(
+            videoCodecs: ["hevc", "av1"], audioCodecs: ["aac"], containers: ["mkv", "mp4"])
+        let display = PlaybackOutputProbe(
+            maximumEDR: 1, maximumPotentialEDR: 1, referenceEDR: 0, displayID: "1",
+            isEligibleForHDRPlayback: false)
+        let probe = PlaybackCapabilityProbe(
+            decoder: decoder, output: display.output(decoder: decoder),
+            appVersion: "1", appBuild: "1", hlsEnabled: true, aetherAvailable: true)
+        let newer = PlaybackCapabilities(
+            installationID: "install-1", revision: nil, state: nil, isAllowed: true,
+            protocolVersions: [3],
+            features: ["playback_plan_v3", "explicit_codec_lists_v1",
+                       "codec_managed_dynamic_range_v1"],
+            deliveries: ["original_http"])
+        let request = try await PlaybackStarter(
+            client: FakePlaybackClient(watch: watch, capabilities: newer)
+        ).prepare(
+            itemID: "movie-1", scope: Self.scope, attemptID: "attempt-abcdefgh",
+            capabilitiesProbe: probe)
+        let deliveries = request.startRequest.playbackContext.deliveries
+        let direct = try #require(deliveries["original_http"])
+        #expect(direct.validatedClaims.contains("client_managed_dynamic_range_hevc_v1"))
+        #expect(!direct.validatedClaims.contains("client_managed_dynamic_range_v1"))
+        #expect(direct.videoCodecs == ["hevc", "av1"])
+        #expect(direct.audioDecodeCodecs == ["aac"])
+        let progressive = try #require(deliveries["progressive"])
+        #expect(progressive.videoCodecs == ["hevc", "av1"])
+        #expect(progressive.audioDecodeCodecs == ["aac"])
+        for route in deliveries.values {
+            #expect(route.features.contains("explicit_codec_lists_v1"))
+        }
+
+        let older = PlaybackCapabilities(
+            installationID: "install-1", revision: nil, state: nil, isAllowed: true,
+            protocolVersions: [3], features: ["playback_plan_v3"], deliveries: ["original_http"])
+        let legacy = try await PlaybackStarter(
+            client: FakePlaybackClient(watch: watch, capabilities: older)
+        ).prepare(
+            itemID: "movie-1", scope: Self.scope, attemptID: "attempt-abcdefgh",
+            capabilitiesProbe: probe)
+        let legacyDirect = try #require(
+            legacy.startRequest.playbackContext.deliveries["original_http"])
+        #expect(legacyDirect.validatedClaims.contains("client_managed_dynamic_range_v1"))
+        #expect(!legacyDirect.validatedClaims.contains("client_managed_dynamic_range_hevc_v1"))
+        #expect(legacy.startRequest.playbackContext.deliveries.values.allSatisfy {
+            !$0.features.contains("explicit_codec_lists_v1")
+        })
+    }
+
     // MARK: - Preferred quality and auto-play-next
 
     /// `playback.preferred_quality` is read at start and sent as the start's

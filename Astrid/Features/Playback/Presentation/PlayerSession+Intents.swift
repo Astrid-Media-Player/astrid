@@ -240,16 +240,16 @@ extension PlayerSession {
         guard coordinator.currentPlan != nil,
               serverFeatures.contains(PlaybackCapabilities.Feature.outputChange.rawValue) else { return }
         let probe = PlaybackCapabilityProbe.forThisMac(screen: screen).forVersions(originalWatch?.versions ?? [])
-        let context = probe.context(server: nil)
+        let server = serverCapabilityView
+        let context = probe.context(server: server)
         guard context.output != playbackContext.output else { return }
         // A burst of screen notifications measures the same output more than
         // once: only the first sends the replan.
         guard context.output != lastOutputChangeContext else { return }
         lastOutputChangeContext = context.output
-        playbackContext = ClientPlaybackContext(formFactor: context.formFactor, appVersion: context.appVersion,
-            appBuild: context.appBuild, devicePlatform: context.devicePlatform, deviceOSVersion: context.deviceOSVersion,
-            output: context.output, deliveries: playbackContext.deliveries)
-        capabilities = probe.capabilities(server: nil)
+        playbackContext = context
+        capabilityProbe = probe
+        capabilities = probe.capabilities(server: server)
         PlaybackLog.outputChanged(screen: screen)
         requestReplan(operation: .outputChange)
     }

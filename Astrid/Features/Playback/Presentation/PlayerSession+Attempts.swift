@@ -80,26 +80,11 @@ extension PlayerSession {
         // attempt from what it holds.
         if let plan = coordinator.currentPlan { reportPlanSummary(for: plan) }
         await awaitPendingSummaries()
+        await refreshNegotiationForFreshAttempt()
         guard !finished, !Task.isCancelled else { return }
         let attemptID = UUID().uuidString
-        let request = StartRequest(
-            installationID: installationID,
-            fileID: original.fileID,
-            profileID: original.profileID,
-            playbackAttemptID: attemptID,
-            clientFeatures: clientFeatures,
-            qualityPreference: original.qualityPreference,
-            subtitleFidelityPreference: original.subtitleFidelityPreference,
-            startPositionSeconds: sourcePosition == nil && !started
-                ? original.startPositionSeconds : startPosition(at: sourcePosition ?? model.positionSeconds),
-            progressPersistence: original.progressPersistence,
-            audioTrack: original.audioTrack,
-            subtitleTrack: original.subtitleTrack,
-            metered: original.metered,
-            bandwidthEstimateKbps: original.bandwidthEstimateKbps,
-            bandwidthEstimateSource: original.bandwidthEstimateSource,
-            capabilities: capabilities,
-            playbackContext: playbackContext)
+        let request = makeFreshAttemptRequest(
+            original: original, sourcePosition: sourcePosition, attemptID: attemptID)
         coordinator.beginNewAttempt(attemptID: attemptID)
         stopReconnectCycle()
         accounting.newAttempt(at: nowSeconds())
@@ -140,6 +125,49 @@ extension PlayerSession {
                 return
             }
             fail(.connectionLost)
+        }
+    }
+
+    private func makeFreshAttemptRequest(
+        original: StartRequest,
+        sourcePosition: Double?,
+        attemptID: String
+    ) -> StartRequest {
+        StartRequest(
+            installationID: installationID,
+            fileID: original.fileID,
+            profileID: original.profileID,
+            playbackAttemptID: attemptID,
+            clientFeatures: clientFeatures,
+            qualityPreference: original.qualityPreference,
+            subtitleFidelityPreference: original.subtitleFidelityPreference,
+            startPositionSeconds: sourcePosition == nil && !started
+                ? original.startPositionSeconds : startPosition(at: sourcePosition ?? model.positionSeconds),
+            progressPersistence: original.progressPersistence,
+            audioTrack: original.audioTrack,
+            subtitleTrack: original.subtitleTrack,
+            metered: original.metered,
+            bandwidthEstimateKbps: original.bandwidthEstimateKbps,
+            bandwidthEstimateSource: original.bandwidthEstimateSource,
+            capabilities: capabilities,
+            playbackContext: playbackContext)
+    }
+
+    /// Re-reads the server advertisement before a fresh attempt. A restart or
+    /// rollback may have removed the flags behind the start negotiation; the
+    /// rebuilt request then restores the legacy delivery features and claims
+    /// instead of replaying opt-ins the receiving server does not advertise.
+    private func refreshNegotiationForFreshAttempt() async {
+        guard !finished, !Task.isCancelled,
+              let refreshed = try? await transport.capabilities(),
+              !finished, !Task.isCancelled else { return }
+        serverFeatures = refreshed.features
+        if let probe = capabilityProbe {
+            clientFeatures = probe.clientFeatures(server: refreshed)
+            capabilities = probe.capabilities(server: refreshed)
+            playbackContext = probe.context(server: refreshed)
+        } else {
+            clientFeatures = clientFeatures.filter(refreshed.features.contains)
         }
     }
 
