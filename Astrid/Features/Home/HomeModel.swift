@@ -61,6 +61,9 @@ final class HomeModel {
     /// A dismissal in flight per card, so a repeated click joins the first
     /// request instead of starting a second one.
     @ObservationIgnored var activeDismissals: [String: Task<HomeDismissResult, Never>] = [:]
+    /// How many calls joined an in-flight dismissal instead of starting a
+    /// request, so tests can wait for a repeated click to coalesce.
+    @ObservationIgnored var dismissalJoinCount = 0
 
     /// How many rows the contract lets the layout include cards for.
     static let maximumIncludedRows = 4

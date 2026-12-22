@@ -282,12 +282,20 @@ struct ContinueWatchingDismissalModelTests {
         await model.load()
 
         stub.holdDismissals()
-        async let first = model.dismiss(surface: "continue_watching", cardID: "movie:heat-1995")
-        await stub.waitForDismissalRequest()
-        async let second = model.dismiss(surface: "continue_watching", cardID: "movie:heat-1995")
-        await Task.yield()
+        defer { stub.releaseDismissals() }
+        let first = Task { await model.dismiss(surface: "continue_watching", cardID: "movie:heat-1995") }
+        await waitUntil { !stub.dismissed.isEmpty }
+        guard !stub.dismissed.isEmpty else {
+            Issue.record("The first dismissal never reached the client")
+            first.cancel()
+            return
+        }
+        let joinCount = model.dismissalJoinCount
+        let second = Task { await model.dismiss(surface: "continue_watching", cardID: "movie:heat-1995") }
+        await waitUntil { model.dismissalJoinCount > joinCount }
+        #expect(model.dismissalJoinCount > joinCount, "the second call must join the in-flight dismissal")
         stub.releaseDismissals()
-        let results = await [first, second]
+        let results = await [first.value, second.value]
 
         #expect(results == [.dismissed, .dismissed])
         #expect(stub.dismissed.count <= 1, "a repeated click must not send a second PUT")

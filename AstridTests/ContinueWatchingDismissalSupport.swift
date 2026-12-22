@@ -35,8 +35,6 @@ final class DismissHomeStub: HomeReading, @unchecked Sendable {
     private var sectionError: Error?
     private var dismissalGateClosed = false
     private var dismissalGateWaiters: [CheckedContinuation<Void, Never>] = []
-    private var dismissalRequestStarted = false
-    private var dismissalStartWaiters: [CheckedContinuation<Void, Never>] = []
 
     init(layout: HomeLayout?) { layoutValue = layout }
 
@@ -81,22 +79,7 @@ final class DismissHomeStub: HomeReading, @unchecked Sendable {
     func holdDismissals() {
         lock.lock()
         dismissalGateClosed = true
-        dismissalRequestStarted = false
         lock.unlock()
-    }
-
-    /// Waits until a dismissal request has reached the client.
-    func waitForDismissalRequest() async {
-        await withCheckedContinuation { continuation in
-            lock.lock()
-            if dismissalRequestStarted {
-                lock.unlock()
-                continuation.resume()
-            } else {
-                dismissalStartWaiters.append(continuation)
-                lock.unlock()
-            }
-        }
     }
 
     /// Releases every dismissal request held by `holdDismissals()`.
@@ -143,11 +126,7 @@ final class DismissHomeStub: HomeReading, @unchecked Sendable {
         }
         let shouldWait = dismissalGateClosed
         if shouldWait {
-            dismissalRequestStarted = true
-            let started = dismissalStartWaiters
-            dismissalStartWaiters.removeAll()
             lock.unlock()
-            started.forEach { $0.resume() }
             await withCheckedContinuation { continuation in
                 lock.lock()
                 if dismissalGateClosed {
