@@ -222,6 +222,9 @@ final class WebSessionController {
     // MARK: - Playback
 
     var resumePrompt: ResumePrompt?
+    /// The measured capability probe new starts negotiate with. Injectable for
+    /// tests; production measures the current Mac.
+    @ObservationIgnored var playbackCapabilityProbe: PlaybackCapabilityProbe?
 
     // MARK: - Init
 

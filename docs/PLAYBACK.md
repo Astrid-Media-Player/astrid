@@ -221,6 +221,14 @@ using the last activity and progress it received.
 | A route that played and then lost the network | not a failure | Reconnect with backoff; **not** `failure_recovery` |
 | Media `404`/`410` from a proxy or `st`-only request | always `410` | Confirm with a replan or progress post before leaving |
 
+When Silo ends a paused session with `410 playback_session_paused_timeout`,
+Astrid closes the player and shows the restrained "Playback paused" dialog
+("Ready to continue watching?" with Resume). Resume starts a new attempt with a
+fresh `playback_attempt_id` and an explicit `start_position` at the paused
+source position, using the current profile scope: access tokens may have
+refreshed during the pause. A failed resume dismisses the prompt and reports
+the failure once; the timeout prompt is not shown again.
+
 HLS transports are bound to a generation marker (`silo_transport`). A request
 against a superseded transport answers `404 playback_transport_superseded`
 before the replan's response reaches the client — that is terminal for *that
