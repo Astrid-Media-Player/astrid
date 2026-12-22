@@ -28,6 +28,7 @@ extension HomeModel {
     @discardableResult
     func dismiss(surface: String, cardID: String) async -> HomeDismissResult {
         if let existing = activeDismissals[cardID] {
+            dismissalJoinCount += 1
             return await existing.value
         }
         let task = Task { [weak self] in
