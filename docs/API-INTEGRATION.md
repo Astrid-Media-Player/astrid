@@ -1908,6 +1908,37 @@ Implementation: `Astrid/Artwork/` (`ArtworkURLResolver.swift`,
 `AstridTests/Web/WebArtworkPayloadTests.swift`,
 `Frontend/tests/artworkSource.test.ts`.
 
+## 11v. Catalog item batches
+
+`getCatalogItemsBatch` (`POST /api/v2/catalog/items/batch`) returns up to 100
+unique catalog cards per request, in request order, with each card's viewer
+`user_state` (`played`, `is_favorite`, `in_watchlist`, `not_interested` and
+series/season counts), ratings and `play_content_id` for series and seasons.
+Accessible items come back in `items`; absent or inaccessible ids come back in
+`missing_ids` without failing the request.
+
+Source: `docs/catalog-api.md` ("Batch catalog card fetch"),
+`contracts/api/v2/openapi.json` (`getCatalogItemsBatch`,
+`CatalogItemsBatchBody`, `CatalogItemsBatchResult`) and `CatalogItem` in
+https://github.com/Silo-Server/silo-server (inspected 2026-12-21).
+`getCatalogSearchCapabilities` advertises `items_batch` when the operation is
+served. Astrid gates batching on that flag and keeps the single-item reads for
+older servers whose capabilities document omits it.
+
+The client (`Astrid/Features/Home/CatalogItemsBatch.swift`) uses the ordinary
+`catalog:read` profile request headers (bearer plus profile headers, never an
+administrator credential), removes duplicate ids in first-occurrence order,
+splits larger loads into bodies of at most 100 ids and concatenates the chunks
+in request order. A chunk's `missing_ids` leaves accessible cards in place.
+`CatalogCard` decodes `play_content_id` and `not_interested` alongside the
+existing viewer flags and rating overlay members.
+
+The title page uses the batch read to load every episode's favourite and
+watchlist flags in one request per 100 episodes instead of two single-item
+`getFavoriteMembership` / `getWatchlistMembership` requests per episode. A
+capability read failure or older server keeps the existing per-episode path.
+Tests: `AstridTests/CatalogItemsBatchTests.swift`.
+
 ## 12. Source inspection
 
 Use public server source only to clarify the published contract. Never depend

@@ -53,12 +53,68 @@ extension TitleDetailModel {
         episodes = ordered
         detail?.episodes = ordered
     }
-    /// Reads favourite and watchlist membership for the loaded episodes, a few
-    /// at a time. A failure leaves that flag unknown (false) rather than
-    /// failing the page.
+    /// Reads favourite and watchlist membership for the loaded episodes.
+    ///
+    /// When the server advertises `items_batch`, one batch request per 100
+    /// episodes carries each item's viewer state (`user_state`), replacing
+    /// two membership requests per episode. Older servers keep the
+    /// single-item membership reads. A failure leaves that flag unknown
+    /// (false) rather than failing the page.
     func loadEpisodePersonalLists(_ episodes: [EpisodeSummary], scope: ProfileScope) async {
-        guard let reader = client as? any EpisodePersonalListActing, !episodes.isEmpty else { return }
+        guard !episodes.isEmpty else { return }
         let ids = episodes.map(\.id)
+        if let reader = client as? any CatalogBatchReading,
+           await supportsCatalogItemsBatch(reader, scope: scope),
+           let result = try? await reader.catalogItemsBatch(ids, libraryID: nil, scope) {
+            applyEpisodePersonalLists(from: result, requestedIDs: ids)
+            return
+        }
+        guard let reader = client as? any EpisodePersonalListActing else { return }
+        await loadEpisodePersonalListsIndividually(ids, reader: reader, scope: scope)
+    }
+
+    /// Reads `getCatalogSearchCapabilities` once for this page and returns
+    /// whether the server serves `getCatalogItemsBatch`.
+    private func supportsCatalogItemsBatch(
+        _ reader: any CatalogBatchReading, scope: ProfileScope
+    ) async -> Bool {
+        if let catalogItemsBatchSupported { return catalogItemsBatchSupported }
+        let supported: Bool
+        do {
+            supported = try await reader.catalogSearchCapabilities(scope).itemsBatch
+        } catch {
+            supported = false
+        }
+        catalogItemsBatchSupported = supported
+        return supported
+    }
+
+    /// Applies the cards' viewer state to every requested episode. Ids the
+    /// server put in `missing_ids` (absent, inaccessible or failed) keep the
+    /// unknown/false default; accessible cards are never dropped because a
+    /// sibling id was missing.
+    private func applyEpisodePersonalLists(
+        from result: CatalogItemsBatchResult, requestedIDs: [String]
+    ) {
+        let requested = Set(requestedIDs)
+        var favorites: [String: Bool] = [:]
+        var watchlist: [String: Bool] = [:]
+        for id in requestedIDs {
+            favorites[id] = false
+            watchlist[id] = false
+        }
+        for card in result.items where requested.contains(card.id) {
+            favorites[card.id] = card.userState?.isFavorite ?? false
+            watchlist[card.id] = card.userState?.inWatchlist ?? false
+        }
+        episodeFavorites = favorites
+        episodeWatchlist = watchlist
+    }
+
+    /// The single-item membership path for servers without `items_batch`.
+    private func loadEpisodePersonalListsIndividually(
+        _ ids: [String], reader: any EpisodePersonalListActing, scope: ProfileScope
+    ) async {
         var favorites: [String: Bool] = [:]
         var watchlist: [String: Bool] = [:]
         let perBatch = 6
