@@ -244,6 +244,9 @@ squash merge uses it as the commit message.
   dump full logs.
 - Address review feedback with new commits on the same branch; the squash
   merge collapses them.
+- Do not reply to pull request review comments or post PR comments for routine
+  updates unless the developer explicitly asks. Fix feedback in code, commit
+  and push; no acknowledgement or summary comment is needed.
 - If the branch falls behind, run `git fetch origin && git rebase origin/main`
   and push with `git push --force-with-lease`. Never force-push `main`.
 - On a conflict in `Frontend/dist/`, resolve the source files first and rebuild
