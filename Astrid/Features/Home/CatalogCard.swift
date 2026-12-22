@@ -53,6 +53,9 @@ nonisolated struct CatalogCard: Identifiable, Equatable, Sendable {
     /// it, and the status changes once that work reaches its outcome. Absent
     /// only when a payload did not carry it.
     var status: String?
+    /// On a series or season card, the episode the server says to play next
+    /// (`play_content_id`). Absent when the item plays itself.
+    var playContentID: String?
 
     /// Whether Silo reports the item's metadata as still being processed (its
     /// match state is `pending`). This is per-item Silo data, never inferred
@@ -174,7 +177,8 @@ nonisolated struct CatalogCard: Identifiable, Equatable, Sendable {
             watchedCount: userState?.watchedCount, unplayedCount: userState?.unplayedCount,
             played: userState?.played ?? false,
             isFavorite: isFavorite,
-            inWatchlist: inWatchlist
+            inWatchlist: inWatchlist,
+            notInterested: userState?.notInterested ?? false
         )
         var copy = self
         copy.userState = state
@@ -189,6 +193,7 @@ nonisolated struct CardUserState: Equatable, Sendable {
     let played: Bool
     let isFavorite: Bool
     let inWatchlist: Bool
+    var notInterested: Bool = false
 }
 
 extension CatalogCard: Decodable {
@@ -217,6 +222,7 @@ extension CatalogCard: Decodable {
         case seasonNumber = "season_number"
         case userState = "user_state"
         case status
+        case playContentID = "play_content_id"
     }
 
     init(from decoder: any Decoder) throws {
@@ -246,6 +252,8 @@ extension CatalogCard: Decodable {
         }
         overlaySummary = badges.isEmpty ? nil : badges
         status = try container.decodeIfPresent(String.self, forKey: .status)
+        playContentID = (try container.decodeIfPresent(String.self, forKey: .playContentID))
+            .flatMap { $0.isEmpty ? nil : $0 }
     }
 }
 
@@ -256,6 +264,7 @@ extension CardUserState: Decodable {
         case played
         case isFavorite = "is_favorite"
         case inWatchlist = "in_watchlist"
+        case notInterested = "not_interested"
     }
 
     init(from decoder: any Decoder) throws {
@@ -265,6 +274,7 @@ extension CardUserState: Decodable {
         played = try container.decodeIfPresent(Bool.self, forKey: .played) ?? false
         isFavorite = try container.decodeIfPresent(Bool.self, forKey: .isFavorite) ?? false
         inWatchlist = try container.decodeIfPresent(Bool.self, forKey: .inWatchlist) ?? false
+        notInterested = try container.decodeIfPresent(Bool.self, forKey: .notInterested) ?? false
     }
 }
 

@@ -170,6 +170,9 @@ nonisolated enum SiloAPIEntryPoint: Equatable {
     // documented patterns: getCatalogItem, listSeriesSeasons.
     /// `getCatalogItem`: one film or series as its own page shows it.
     case catalogItem
+    /// `getCatalogItemsBatch`: up to 100 catalog cards in one request, in
+    /// request order, with their viewer state and playable episode target.
+    case catalogItemsBatch
     /// `listSeriesSeasons`: a series' seasons, for its detail page.
     case seriesSeasons
     /// `listSeasonEpisodes`: one season's episodes.
@@ -304,6 +307,7 @@ nonisolated enum SiloAPIEntryPoint: Equatable {
         case .catalogFilters: "/api/v2/catalog/filters"
         case .catalogLetters: "/api/v2/catalog/letters"
         case .catalogItem: "/api/v2/catalog/items/{id}"
+        case .catalogItemsBatch: "/api/v2/catalog/items/batch"
         case .seriesSeasons: "/api/v2/catalog/series/{id}/seasons"
         case .seasonEpisodes: "/api/v2/catalog/series/{id}/seasons/{num}/episodes"
         case .themeSongsCapability: "/api/v2/catalog/themes/capabilities"

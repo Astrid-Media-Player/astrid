@@ -86,6 +86,9 @@ nonisolated struct SearchCapabilities: Decodable, Equatable, Sendable {
     let itemCollections: Bool
     /// Whether person reads accept `prefetch=true`.
     let personPrefetch: Bool
+    /// Whether `getCatalogItemsBatch` (`POST /api/v2/catalog/items/batch`) is
+    /// served for loading up to 100 catalog cards in one request.
+    let itemsBatch: Bool
 
     private enum CodingKeys: String, CodingKey {
         case allowed
@@ -104,6 +107,7 @@ nonisolated struct SearchCapabilities: Decodable, Equatable, Sendable {
         case boxSets = "box_sets"
         case itemCollections = "item_collections"
         case personPrefetch = "person_prefetch"
+        case itemsBatch = "items_batch"
     }
 
     init(from decoder: any Decoder) throws {
@@ -124,6 +128,7 @@ nonisolated struct SearchCapabilities: Decodable, Equatable, Sendable {
         boxSets = try container.decodeIfPresent(Bool.self, forKey: .boxSets) ?? false
         itemCollections = try container.decodeIfPresent(Bool.self, forKey: .itemCollections) ?? false
         personPrefetch = try container.decodeIfPresent(Bool.self, forKey: .personPrefetch) ?? false
+        itemsBatch = try container.decodeIfPresent(Bool.self, forKey: .itemsBatch) ?? false
     }
 
     init(
@@ -142,7 +147,8 @@ nonisolated struct SearchCapabilities: Decodable, Equatable, Sendable {
         letterIndex: Bool = false,
         boxSets: Bool = false,
         itemCollections: Bool = false,
-        personPrefetch: Bool = false
+        personPrefetch: Bool = false,
+        itemsBatch: Bool = false
     ) {
         self.allowed = allowed
         self.state = state
@@ -160,6 +166,7 @@ nonisolated struct SearchCapabilities: Decodable, Equatable, Sendable {
         self.boxSets = boxSets
         self.itemCollections = itemCollections
         self.personPrefetch = personPrefetch
+        self.itemsBatch = itemsBatch
     }
 
     var isAvailable: Bool { allowed && state == "available" }

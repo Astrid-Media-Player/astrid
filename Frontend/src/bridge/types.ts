@@ -827,6 +827,9 @@ export interface CatalogCardPayload {
    * state drives the poster's loading treatment. Absent when the payload did
    * not carry one. */
   status?: string;
+  /** On a series or season card, the episode the server says to play next
+   * (`play_content_id`). Absent when the item plays itself. */
+  playContentID?: string;
 }
 
 export interface CollectionCardPayload {
