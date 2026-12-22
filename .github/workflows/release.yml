@@ -1,0 +1,329 @@
+name: Release
+
+on:
+  release:
+    types:
+      - published
+      - edited
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing stable release tag to rebuild (for example v0.4.0)
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  PROJECT: Astrid.xcodeproj
+  SCHEME: Astrid
+  CONFIGURATION: Release
+  DERIVED_DATA: build/DerivedData-Release
+  FEED_BRANCH: updates
+  XCODE_APP: /Applications/Xcode.app
+  XDG_CACHE_HOME: ${{ github.workspace }}/build/tool-cache
+
+jobs:
+  release:
+    name: Stable release
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.release.prerelease == false && github.event.release.draft == false) }}
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+          persist-credentials: false
+
+      - name: Select Xcode
+        run: |
+          set -euo pipefail
+          if [[ ! -d "$XCODE_APP" ]]; then
+            echo "::error::Xcode was not found at $XCODE_APP."
+            exit 1
+          fi
+          sudo xcode-select --switch "$XCODE_APP/Contents/Developer"
+          xcodebuild -version
+          swift --version
+
+      - name: Validate release, signing key and build number
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          EVENT_ACTION: ${{ github.event.action }}
+          GH_TOKEN: ${{ github.token }}
+          SPARKLE_EDDSA_PRIVATE_KEY: ${{ secrets.SPARKLE_EDDSA_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Only stable vX.Y.Z release tags publish update artefacts."
+            exit 1
+          fi
+          VERSION="${TAG#v}"
+          if ! gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" > build/release.json; then
+            echo "::error::No GitHub Release exists for $TAG."
+            exit 1
+          fi
+          python3 - <<'PY'
+          import json
+
+          release = json.load(open("build/release.json", encoding="utf-8"))
+          if release.get("draft") or release.get("prerelease"):
+              raise SystemExit("Only published stable releases publish update artefacts.")
+          PY
+          BUILD_SETTINGS="$(
+            xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration "$CONFIGURATION" \
+              -showBuildSettings 2>/dev/null
+          )"
+          MARKETING_VERSION="$(
+            awk '/^[[:space:]]*MARKETING_VERSION = / { print $3; exit }' <<< "$BUILD_SETTINGS"
+          )"
+          CURRENT_BUILD="$(
+            awk '/^[[:space:]]*CURRENT_PROJECT_VERSION = / { print $3; exit }' <<< "$BUILD_SETTINGS"
+          )"
+          if [[ "$MARKETING_VERSION" != "$VERSION" ]]; then
+            echo "::error::Release tag $TAG does not match MARKETING_VERSION $MARKETING_VERSION."
+            exit 1
+          fi
+          if [[ ! "$CURRENT_BUILD" =~ ^[0-9]+$ ]] || (( 10#$CURRENT_BUILD < 1 )); then
+            echo "::error::CURRENT_PROJECT_VERSION must be a positive integer."
+            exit 1
+          fi
+          if [[ -z "${SPARKLE_EDDSA_PRIVATE_KEY:-}" ]]; then
+            echo "::error::Missing GitHub Actions secret SPARKLE_EDDSA_PRIVATE_KEY. See CONTRIBUTING.md."
+            exit 1
+          fi
+          SPARKLE_EDDSA_PRIVATE_KEY="$SPARKLE_EDDSA_PRIVATE_KEY" python3 - <<'PY'
+          import base64
+          import os
+          from pathlib import Path
+
+          seed = base64.b64decode(os.environ["SPARKLE_EDDSA_PRIVATE_KEY"].strip(), validate=True)
+          if len(seed) != 32:
+              raise SystemExit(
+                  "SPARKLE_EDDSA_PRIVATE_KEY must be a base64-encoded 32-byte seed "
+                  "exported by Sparkle 2.11 generate_keys -x."
+              )
+          prefix = bytes.fromhex("302e020100300506032b657004220420")
+          Path("build/sparkle-ed25519.der").write_bytes(prefix + seed)
+          PY
+          DERIVED_PUBLIC_KEY="$(
+            openssl pkey -inform DER -in build/sparkle-ed25519.der -pubout -outform DER \
+              | tail -c 32 | base64
+          )"
+          INFO_PUBLIC_KEY="$(/usr/libexec/PlistBuddy -c 'Print :SUPublicEDKey' Astrid/Info.plist)"
+          if [[ "$DERIVED_PUBLIC_KEY" != "$INFO_PUBLIC_KEY" ]]; then
+            echo "::error::SUPublicEDKey in Astrid/Info.plist does not match SPARKLE_EDDSA_PRIVATE_KEY."
+            exit 1
+          fi
+          rm -f build/sparkle-ed25519.der
+          if gh api "repos/${GITHUB_REPOSITORY}/contents/appcast.xml?ref=${FEED_BRANCH}" \
+              > build/previous-appcast.json 2>/dev/null; then
+            PREVIOUS_INFO="$(
+              python3 - <<'PY'
+          import base64
+          import json
+          import xml.etree.ElementTree as ET
+
+          document = json.load(open("build/previous-appcast.json", encoding="utf-8"))
+          content = document.get("content")
+          if not isinstance(content, str):
+              raise SystemExit("Previous appcast response has no content.")
+          namespaces = {"sparkle": "http://www.andymatuschak.org/xml-namespaces/sparkle"}
+          item = ET.fromstring(base64.b64decode(content)).find("./channel/item")
+          if item is None:
+              raise SystemExit("Previous appcast has no update item.")
+          build = item.findtext("sparkle:version", namespaces=namespaces)
+          short = item.findtext("sparkle:shortVersionString", namespaces=namespaces)
+          if not build or not short:
+              raise SystemExit("Previous appcast item is missing its version.")
+          print(f"{build}\t{short}")
+          PY
+            )"
+            IFS=$'\t' read -r PREVIOUS_BUILD PREVIOUS_VERSION <<< "$PREVIOUS_INFO"
+            if [[ ! "$PREVIOUS_BUILD" =~ ^[0-9]+$ ]]; then
+              echo "::error::Previous appcast has an invalid build number."
+              exit 1
+            fi
+            if (( 10#$CURRENT_BUILD < 10#$PREVIOUS_BUILD )); then
+              echo "::error::CURRENT_PROJECT_VERSION $CURRENT_BUILD is older than the published build $PREVIOUS_BUILD."
+              exit 1
+            fi
+            if (( 10#$CURRENT_BUILD == 10#$PREVIOUS_BUILD )); then
+              if [[ "$EVENT_ACTION" == "published" ]] || [[ "$MARKETING_VERSION" != "$PREVIOUS_VERSION" ]]; then
+                echo "::error::CURRENT_PROJECT_VERSION must increase for a new release; $MARKETING_VERSION still uses build $CURRENT_BUILD."
+                exit 1
+              fi
+            fi
+          fi
+
+      - name: Cache Swift packages
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/org.swift.swiftpm/repositories
+          key: swiftpm-repos-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Astrid.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
+          restore-keys: |
+            swiftpm-repos-${{ runner.os }}-${{ runner.arch }}-
+
+      # No paid Apple Developer account is required: releases are ad-hoc signed
+      # and Sparkle updates are authenticated by the EdDSA key. Hardened
+      # runtime is disabled for the ad-hoc build so Library Validation can load
+      # Sparkle.framework without a Developer ID team.
+      - name: Build ad-hoc signed app
+        run: |
+          set -euo pipefail
+          xcodebuild build \
+            -project "$PROJECT" \
+            -scheme "$SCHEME" \
+            -configuration "$CONFIGURATION" \
+            -destination "generic/platform=macOS" \
+            -derivedDataPath "$DERIVED_DATA" \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY=- \
+            CODE_SIGNING_REQUIRED=YES \
+            CODE_SIGNING_ALLOWED=YES \
+            CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO \
+            DEVELOPMENT_TEAM= \
+            PROVISIONING_PROFILE_SPECIFIER= \
+            ENABLE_HARDENED_RUNTIME=NO \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            2>&1 | tee build/release.log
+
+      - name: Verify ad-hoc signed app
+        run: |
+          set -euo pipefail
+          APP_PATH="$DERIVED_DATA/Build/Products/Release/Astrid.app"
+          test -d "$APP_PATH"
+          test -d "$APP_PATH/Contents/Frameworks/Sparkle.framework"
+          codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+          SIGNATURE_INFO="$(codesign -dv --verbose=4 "$APP_PATH" 2>&1)"
+          [[ "$SIGNATURE_INFO" == *"Signature=adhoc"* ]]
+          ENTITLEMENTS="$(codesign -d --entitlements :- "$APP_PATH" 2>&1)"
+          [[ "$ENTITLEMENTS" == *"com.apple.security.app-sandbox"* ]]
+          [[ "$ENTITLEMENTS" == *"lewislarsen.Astrid-spks"* ]]
+
+      - name: Create DMG
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          set -euo pipefail
+          VERSION="${TAG#v}"
+          APP_PATH="$DERIVED_DATA/Build/Products/Release/Astrid.app"
+          STAGING="$RUNNER_TEMP/astrid-dmg"
+          rm -rf "$STAGING"
+          mkdir -p "$STAGING"
+          ditto "$APP_PATH" "$STAGING/Astrid.app"
+          ln -s /Applications "$STAGING/Applications"
+          DMG="build/Astrid-${VERSION}.dmg"
+          hdiutil create \
+            -volname "Astrid" \
+            -srcfolder "$STAGING" \
+            -fs APFS \
+            -format ULFO \
+            -ov \
+            "$DMG"
+
+      - name: Generate signed appcast
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          SPARKLE_EDDSA_PRIVATE_KEY: ${{ secrets.SPARKLE_EDDSA_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          VERSION="${TAG#v}"
+          UPDATES_DIR="build/updates"
+          rm -rf "$UPDATES_DIR"
+          mkdir -p "$UPDATES_DIR"
+          cp "build/Astrid-${VERSION}.dmg" "$UPDATES_DIR/Astrid-${VERSION}.dmg"
+          python3 - "$UPDATES_DIR/Astrid-${VERSION}.md" "$VERSION" <<'PY'
+          import json
+          import pathlib
+          import sys
+
+          release = json.load(open("build/release.json", encoding="utf-8"))
+          body = (release.get("body") or "").strip()
+          if not body:
+              body = f"Astrid {sys.argv[2]}"
+          pathlib.Path(sys.argv[1]).write_text(body + "\n", encoding="utf-8")
+          PY
+          SPARKLE_BIN="$(
+            find "$DERIVED_DATA/SourcePackages/artifacts" -type d -path '*/Sparkle/bin' -print -quit
+          )"
+          if [[ -z "$SPARKLE_BIN" || ! -x "$SPARKLE_BIN/generate_appcast" ]]; then
+            echo "::error::Sparkle's generate_appcast tool was not found in SwiftPM artifacts."
+            exit 1
+          fi
+          printf '%s' "$SPARKLE_EDDSA_PRIVATE_KEY" | "$SPARKLE_BIN/generate_appcast" \
+            --ed-key-file - \
+            --download-url-prefix "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/" \
+            --link "https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}" \
+            --embed-release-notes \
+            --maximum-versions 1 \
+            "$UPDATES_DIR"
+          APPCAST="$UPDATES_DIR/appcast.xml"
+          test -f "$APPCAST"
+          grep -q '<sparkle:bundleIdentifier>lewislarsen.Astrid</sparkle:bundleIdentifier>' "$APPCAST"
+          grep -q '<sparkle:shortVersionString>' "$APPCAST"
+          grep -q 'sparkle:format="markdown"' "$APPCAST"
+          grep -q 'sparkle:edSignature="' "$APPCAST"
+          grep -q 'sparkle-signatures:' "$APPCAST"
+          if grep -q '<sparkle:channel>' "$APPCAST"; then
+            echo "::error::The stable appcast must not advertise a beta channel."
+            exit 1
+          fi
+
+      - name: Publish release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          set -euo pipefail
+          VERSION="${TAG#v}"
+          gh release upload "$TAG" "build/Astrid-${VERSION}.dmg" \
+            --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload "$TAG" build/updates/appcast.xml \
+            --repo "$GITHUB_REPOSITORY" --clobber
+
+      - name: Publish stable appcast feed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          set -euo pipefail
+          APPCAST="build/updates/appcast.xml"
+          test -f "$APPCAST"
+          if ! gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/${FEED_BRANCH}" >/dev/null 2>&1; then
+            gh api --method POST "repos/${GITHUB_REPOSITORY}/git/refs" \
+              -f ref="refs/heads/${FEED_BRANCH}" \
+              -f sha="$(git rev-parse HEAD)" >/dev/null
+          fi
+          CONTENT="$(
+            python3 - "$APPCAST" <<'PY'
+          import base64
+          import pathlib
+          import sys
+
+          print(base64.b64encode(pathlib.Path(sys.argv[1]).read_bytes()).decode("ascii"))
+          PY
+          )"
+          SHA="$(
+            gh api "repos/${GITHUB_REPOSITORY}/contents/appcast.xml?ref=${FEED_BRANCH}" \
+              --jq '.sha' 2>/dev/null || true
+          )"
+          if [[ -n "$SHA" ]]; then
+            gh api --method PUT "repos/${GITHUB_REPOSITORY}/contents/appcast.xml" \
+              -f message="chore(updates): publish appcast for ${TAG}" \
+              -f content="$CONTENT" \
+              -f branch="$FEED_BRANCH" \
+              -f sha="$SHA" >/dev/null
+          else
+            gh api --method PUT "repos/${GITHUB_REPOSITORY}/contents/appcast.xml" \
+              -f message="chore(updates): publish appcast for ${TAG}" \
+              -f content="$CONTENT" \
+              -f branch="$FEED_BRANCH" >/dev/null
+          fi

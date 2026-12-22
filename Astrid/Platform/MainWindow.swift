@@ -20,6 +20,7 @@ import SwiftUI
 final class MainWindowDelegate: NSObject, NSApplicationDelegate {
     weak var dockController: WebSessionController?
     weak var dockWindow: NSWindow?
+    let updates = AppUpdates()
 
     /// The redirect a native sign-in comes back on, from the system browser.
     func application(_ application: NSApplication, open urls: [URL]) {
@@ -44,6 +45,7 @@ final class MainWindowDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        updates.start()
         // The window exists a moment after the app finishes launching. Poll
         // briefly rather than racing SwiftUI's own window setup.
         DispatchQueue.main.async { [weak self] in

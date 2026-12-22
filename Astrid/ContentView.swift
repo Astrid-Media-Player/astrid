@@ -51,7 +51,8 @@ struct ContentView: View {
                         controller.stop()
                         webController = WebSessionController(
                             modelContext: modelContext,
-                            openExternal: { url in _ = NSWorkspace.shared.open(url) }
+                            openExternal: { url in _ = NSWorkspace.shared.open(url) },
+                            updates: windowDelegate?.updates
                         )
                     }
                     .onAppear { windowDelegate?.dockController = controller }
@@ -68,7 +69,8 @@ struct ContentView: View {
                         if webController == nil {
                             webController = WebSessionController(
                                 modelContext: modelContext,
-                                openExternal: { url in _ = NSWorkspace.shared.open(url) }
+                                openExternal: { url in _ = NSWorkspace.shared.open(url) },
+                                updates: windowDelegate?.updates
                             )
                         }
                     }

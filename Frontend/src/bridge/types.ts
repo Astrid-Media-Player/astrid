@@ -248,6 +248,10 @@ export const Commands = {
   settingsClearDeviceSettings: "settings.clearDeviceSettings",
   /** Revokes one enrolled app or device key. */
   settingsRevokeAppKey: "settings.revokeAppKey",
+  /** Whether Astrid checks for stable updates when it opens. */
+  updatesGetAutomaticChecks: "updates.getAutomaticChecks",
+  /** Turns automatic update checks on or off. */
+  updatesSetAutomaticChecks: "updates.setAutomaticChecks",
 
   // Downloads (whether Silo offers downloads to the acting profile)
   downloadsCapability: "downloads.capability",

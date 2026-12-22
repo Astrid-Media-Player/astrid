@@ -196,6 +196,39 @@ the track's libass instance. Native code fetches the issued script and font
 URLs through the authenticated subtitle transport. The bundled notices cover
 SwiftLibass, libass and its font and shaping libraries.
 
+### 10.3 Sparkle (application updates)
+
+Astrid pins [Sparkle 2.11.0](https://github.com/sparkle-project/Sparkle) for
+automatic updates from GitHub Releases. `Astrid/Platform/AppUpdates.swift` owns
+one `SPUStandardUpdaterController`; Sparkle's standard user driver presents the
+available version, release notes and Update Now/Later choice, download
+progress, signature verification, installation and relaunch. Astrid adds no
+custom update interface or download mechanism.
+
+- **Stable feed only**: `SUFeedURL` is the signed appcast on the
+  workflow-managed `updates` branch, updated only from published non-prerelease
+  GitHub Releases. The previous feed remains in place while a release builds or
+  if its workflow fails. No beta feed or channels are configured.
+- **Approval required**: `SUAllowsAutomaticUpdates` and
+  `SUAutomaticallyUpdate` are `NO`, so updates are never downloaded or
+  installed without the viewer choosing to do so.
+- **Signed updates**: `SUVerifyUpdateBeforeExtraction`, `SURequireSignedFeed`
+  and `SURequireFeedBundleIdentifier` validate the EdDSA-signed appcast and
+  update archive. Release tags and EdDSA signing are performed by
+  `.github/workflows/release.yml` (see [CONTRIBUTING](../CONTRIBUTING.md#manual-build-and-release)).
+  Release builds are ad-hoc signed rather than Developer ID signed or
+  notarised, so they do not require a paid Apple Developer account; the
+  existing Gatekeeper open-anyway instructions still apply.
+- **Settings**: the Settings Updates toggle writes Sparkle's own
+  `automaticallyChecksForUpdates` preference, which also controls the launch
+  check; Sparkle persists it, so no second preference store is kept.
+- **Sandbox**: the app embeds Sparkle's framework and enables its Installer
+  XPC service in `Astrid/Info.plist` with the mach-lookup entitlements in
+  `Astrid/Astrid.entitlements`. Its outgoing network entitlement covers the
+  update feed and archive downloads. Ad-hoc release builds disable the
+  hardened runtime so Library Validation can load Sparkle without a Developer
+  ID team.
+
 ## 11. Configuration
 
 Keep environment-specific configuration outside production source code.

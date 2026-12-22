@@ -82,10 +82,10 @@ Click any screenshot to open it full size.
 
 ## Download
 
-You can either [build Astrid yourself](#building) or download an unsigned build from [Releases](https://github.com/Astrid-Media-Player/astrid/releases), whichever you prefer!
+You can either [build Astrid yourself](#building) or download a build from [Releases](https://github.com/Astrid-Media-Player/astrid/releases), whichever you prefer!
 
 > [!NOTE]
-> The builds in Releases aren't signed yet, so macOS will warn you the first time you open one. I'm looking to sort this out soon! If you'd like to help pay for the Apple Developer Program, here's [my Ko-fi](https://ko-fi.com/lewislarsen). Absolutely no pressure to donate and thanks for giving Astrid a try! :)
+> The builds in Releases are ad-hoc signed rather than Developer ID signed or notarised, so macOS will warn you the first time you open one. I'm looking to sort this out soon! If you'd like to help pay for the Apple Developer Program, here's [my Ko-fi](https://ko-fi.com/lewislarsen). Absolutely no pressure to donate and thanks for giving Astrid a try! :)
 
 <details>
 <summary>How to open Astrid despite the warning</summary>

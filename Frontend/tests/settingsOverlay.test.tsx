@@ -346,7 +346,7 @@ describe("SettingsOverlay", () => {
     // The sidebar entries, the first (Profile) selected. Profile comes first;
     // the account sections follow it.
     const items = Array.from(document.querySelectorAll(".astrid-settings__nav-item"));
-    expect(items).toHaveLength(13);
+    expect(items).toHaveLength(14);
     expect(items.map((item) => item.textContent)).not.toContain("Sidebar");
     expect(items[0]?.getAttribute("data-selected")).toBe("true");
     expect(items[0]?.getAttribute("aria-current")).toBe("page");
