@@ -281,8 +281,12 @@ struct ContinueWatchingDismissalModelTests {
         let model = makeModel(stub)
         await model.load()
 
+        stub.holdDismissals()
         async let first = model.dismiss(surface: "continue_watching", cardID: "movie:heat-1995")
+        await stub.waitForDismissalRequest()
         async let second = model.dismiss(surface: "continue_watching", cardID: "movie:heat-1995")
+        await Task.yield()
+        stub.releaseDismissals()
         let results = await [first, second]
 
         #expect(results == [.dismissed, .dismissed])

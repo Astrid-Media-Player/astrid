@@ -33,6 +33,10 @@ final class DismissHomeStub: HomeReading, @unchecked Sendable {
     private var dismissalError: Error?
     private var sections: [String: HomeSection] = [:]
     private var sectionError: Error?
+    private var dismissalGateClosed = false
+    private var dismissalGateWaiters: [CheckedContinuation<Void, Never>] = []
+    private var dismissalRequestStarted = false
+    private var dismissalStartWaiters: [CheckedContinuation<Void, Never>] = []
 
     init(layout: HomeLayout?) { layoutValue = layout }
 
@@ -72,6 +76,39 @@ final class DismissHomeStub: HomeReading, @unchecked Sendable {
         sectionError = error
     }
 
+    /// Holds every dismissal request until `releaseDismissals()` is called, so
+    /// a test can overlap a second click while the first PUT is in flight.
+    func holdDismissals() {
+        lock.lock()
+        dismissalGateClosed = true
+        dismissalRequestStarted = false
+        lock.unlock()
+    }
+
+    /// Waits until a dismissal request has reached the client.
+    func waitForDismissalRequest() async {
+        await withCheckedContinuation { continuation in
+            lock.lock()
+            if dismissalRequestStarted {
+                lock.unlock()
+                continuation.resume()
+            } else {
+                dismissalStartWaiters.append(continuation)
+                lock.unlock()
+            }
+        }
+    }
+
+    /// Releases every dismissal request held by `holdDismissals()`.
+    func releaseDismissals() {
+        lock.lock()
+        dismissalGateClosed = false
+        let pending = dismissalGateWaiters
+        dismissalGateWaiters.removeAll()
+        lock.unlock()
+        pending.forEach { $0.resume() }
+    }
+
     func layout(_ scope: ProfileScope, includeCards: Int, itemLimit: Int, posterWidth: Int?) async throws -> HomeLayout {
         lock.lock()
         _lastScope = scope
@@ -104,7 +141,26 @@ final class DismissHomeStub: HomeReading, @unchecked Sendable {
         if error == nil {
             _dismissed.append(DismissCall(surface: surface, itemID: itemID, body: body))
         }
-        lock.unlock()
+        let shouldWait = dismissalGateClosed
+        if shouldWait {
+            dismissalRequestStarted = true
+            let started = dismissalStartWaiters
+            dismissalStartWaiters.removeAll()
+            lock.unlock()
+            started.forEach { $0.resume() }
+            await withCheckedContinuation { continuation in
+                lock.lock()
+                if dismissalGateClosed {
+                    dismissalGateWaiters.append(continuation)
+                    lock.unlock()
+                } else {
+                    lock.unlock()
+                    continuation.resume()
+                }
+            }
+        } else {
+            lock.unlock()
+        }
         if let error { throw error }
     }
 
