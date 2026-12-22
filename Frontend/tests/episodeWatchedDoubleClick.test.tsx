@@ -100,6 +100,7 @@ function state(overrides: Partial<TitleDetailState> = {}): TitleDetailState {
     isLoadingCast: false,
     similar: [],
     isApplyingAction: false,
+    watchedRevision: 0,
     ...overrides,
   };
 }
@@ -167,6 +168,7 @@ describe("Episode double-click watched status", () => {
         ok: true,
         result: state({
           episodesBySeason: { "1": [episode({ isPlayed: true })] },
+          watchedRevision: 1,
           toast: { kind: "watched", message: "Marked as watched" },
         }),
       });
@@ -193,6 +195,7 @@ describe("Episode double-click watched status", () => {
         ok: true,
         result: state({
           episodesBySeason: { "1": [episode({ isPlayed: false })] },
+          watchedRevision: 2,
           toast: { kind: "unwatched", message: "Marked as unwatched" },
         }),
       });
@@ -293,6 +296,7 @@ describe("Episode double-click watched status", () => {
         ok: true,
         result: state({
           episodesBySeason: { "1": [episode({ isPlayed: true })] },
+          watchedRevision: 1,
           toast: { kind: "watched", message: "Marked as watched" },
         }),
       });
@@ -355,10 +359,83 @@ describe("Episode double-click watched status", () => {
     const after = container.querySelector<HTMLElement>(".astrid-episode__check")!;
     expect(after.getAttribute("data-watched")).toBe("false");
     expect(after.getAttribute("data-pending")).toBeNull();
+    expect(document.querySelector(".astrid-toast__message")?.textContent).toBe("boom");
+    expect(document.querySelector(".astrid-toast")?.getAttribute("role")).toBe("alert");
     await act(async () => {
       doubleClick(after);
     });
     expect(actionPosts(posts)).toHaveLength(2);
     act(() => root.unmount());
+  });
+
+  it("ignores an older full-state reply that would revert a newer episode", async () => {
+    const first = episode();
+    const second = episode({
+      id: "episode:severance-s01e02",
+      episodeNumber: 2,
+      title: "Half Loop",
+      numbering: "S1 E2",
+    });
+    const harness = mount();
+    await act(async () => {
+      harness.root.render(
+        <BridgeProvider bridge={new BridgeClient(harness.bridge)}>
+          <TitleDetailScreen itemID="series:severance" openPerson={() => {}} openTitle={() => {}} />
+        </BridgeProvider>,
+      );
+    });
+    const initial = harness.posts.find((post) => post.command === Commands.titleDetail)!;
+    await act(async () => {
+      harness.receive({
+        id: initial.id,
+        ok: true,
+        result: state({
+          seasons: [season({ episodeCount: 2 })],
+          episodesBySeason: { "1": [first, second] },
+        }),
+      });
+    });
+    await act(async () => {
+      harness.container.querySelector<HTMLButtonElement>(".astrid-season-card__open")!.click();
+    });
+    const checks = harness.container.querySelectorAll<HTMLElement>(".astrid-episode__check");
+    expect(checks).toHaveLength(2);
+    await act(async () => {
+      doubleClick(checks[0]!);
+      doubleClick(checks[1]!);
+    });
+    const actions = actionPosts(harness.posts);
+    expect(actions).toHaveLength(2);
+    const [actionA, actionB] = actions;
+    await act(async () => {
+      harness.receive({
+        id: actionB!.id,
+        ok: true,
+        result: state({
+          seasons: [season({ episodeCount: 2, isPlayed: true })],
+          episodesBySeason: {
+            "1": [episode({ isPlayed: true }), { ...second, isPlayed: true }],
+          },
+          watchedRevision: 2,
+          toast: { kind: "watched", message: "Marked as watched" },
+        }),
+      });
+    });
+    await act(async () => {
+      harness.receive({
+        id: actionA!.id,
+        ok: true,
+        result: state({
+          seasons: [season({ episodeCount: 2, isPlayed: true })],
+          episodesBySeason: { "1": [episode({ isPlayed: true }), second] },
+          watchedRevision: 1,
+          toast: { kind: "watched", message: "Marked as watched" },
+        }),
+      });
+    });
+    const settled = harness.container.querySelectorAll<HTMLElement>(".astrid-episode__check");
+    expect(settled[0]!.getAttribute("data-watched")).toBe("true");
+    expect(settled[1]!.getAttribute("data-watched")).toBe("true");
+    act(() => harness.root.unmount());
   });
 });

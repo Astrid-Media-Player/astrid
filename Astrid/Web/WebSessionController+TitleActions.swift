@@ -17,6 +17,8 @@ extension WebSessionController {
     struct TitleActionChanges {
         var watchlist: (itemID: String, value: Bool)?
         var favorite: (itemID: String, value: Bool)?
+        var toast: TitleDetailModel.Toast?
+        var includesToast = false
     }
 
     /// Runs one title action against the page's model and reports the
@@ -28,34 +30,42 @@ extension WebSessionController {
         to model: TitleDetailModel
     ) async throws -> TitleActionChanges {
         var changes = TitleActionChanges()
+        let watchedItemID = try await applyTitleActionBody(
+            type, fields: fields, itemID: itemID, to: model, changes: &changes)
+        if let watchedItemID, titleModels[itemID] === model {
+            watchedDidChange(itemID: watchedItemID, excluding: model)
+        }
+        return changes
+    }
+
+    private func applyTitleActionBody(
+        _ type: String,
+        fields: [String: WebJSON],
+        itemID: String,
+        to model: TitleDetailModel,
+        changes: inout TitleActionChanges
+    ) async throws -> String? {
         var watchedItemID: String?
         switch type {
         case "watched":
-            let value = try Self.boolField(fields, "value")
-            if await model.setWatched(value) { watchedItemID = itemID }
+            watchedItemID = try await applyTitleWatched(fields, itemID: itemID, to: model)
         case "favorite":
             try await applyTitleFavorite(fields, itemID: itemID, to: model, changes: &changes)
         case "watchlist":
             try await applyTitleWatchlist(fields, itemID: itemID, to: model, changes: &changes)
         case "episodeWatched":
-            let episodeID = try Self.stringField(fields, "episodeID")
-            let value = try Self.boolField(fields, "value")
-            if await model.setEpisodeWatched(episodeID, watched: value) { watchedItemID = episodeID }
+            watchedItemID = try await applyEpisodeWatched(
+                fields, to: model, changes: &changes)
         case "episodeFavorite":
             try await applyEpisodeFavorite(fields, changes: &changes, to: model)
         case "episodeWatchlist":
             try await applyEpisodeWatchlist(fields, changes: &changes, to: model)
         case "seasonWatched":
-            let seasonID = try Self.stringField(fields, "seasonID")
-            let value = try Self.boolField(fields, "value")
-            if await model.setSeasonWatched(seasonID, watched: value) { watchedItemID = seasonID }
+            watchedItemID = try await applySeasonWatched(fields, to: model)
         default:
             throw WebBridgeError.invalidPayload("unknown title action \"\(type)\"")
         }
-        if let watchedItemID, titleModels[itemID] === model {
-            watchedDidChange(itemID: watchedItemID, excluding: model)
-        }
-        return changes
+        return watchedItemID
     }
 
     /// The action already updated its own page. Ask Home for Silo's new
@@ -63,6 +73,37 @@ extension WebSessionController {
     func watchedDidChange(itemID: String, excluding updatedTitle: TitleDetailModel? = nil) {
         invalidatePlaybackSurface(excluding: updatedTitle)
         emitEvent(WebBridgeEvents.titleChanged, WebTitleChangedPayload(itemID: itemID, contentID: itemID))
+    }
+
+    private func applyTitleWatched(
+        _ fields: [String: WebJSON],
+        itemID: String,
+        to model: TitleDetailModel
+    ) async throws -> String? {
+        let value = try Self.boolField(fields, "value")
+        return await model.setWatched(value) ? itemID : nil
+    }
+
+    private func applyEpisodeWatched(
+        _ fields: [String: WebJSON],
+        to model: TitleDetailModel,
+        changes: inout TitleActionChanges
+    ) async throws -> String? {
+        let episodeID = try Self.stringField(fields, "episodeID")
+        let value = try Self.boolField(fields, "value")
+        let result = await model.performEpisodeWatched(episodeID, watched: value)
+        changes.toast = result.toast
+        changes.includesToast = true
+        return result.changed ? episodeID : nil
+    }
+
+    private func applySeasonWatched(
+        _ fields: [String: WebJSON],
+        to model: TitleDetailModel
+    ) async throws -> String? {
+        let seasonID = try Self.stringField(fields, "seasonID")
+        let value = try Self.boolField(fields, "value")
+        return await model.setSeasonWatched(seasonID, watched: value) ? seasonID : nil
     }
 
     private func applyTitleFavorite(

@@ -11,6 +11,14 @@ import Foundation
 
 @MainActor
 extension TitleDetailModel {
+    /// The confirmed outcome of one action and the feedback it produced,
+    /// returned per call so overlapping episode writes cannot consume each
+    /// other's toast.
+    struct ActionResult {
+        var changed: Bool
+        var toast: Toast?
+    }
+
     /// A write is in flight, so its button cannot be pressed twice.
     var isApplyingAction: Bool {
         isApplyingTitleAction || !pendingWatchedEpisodeIDs.isEmpty

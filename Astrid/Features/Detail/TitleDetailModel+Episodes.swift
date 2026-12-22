@@ -36,6 +36,7 @@ extension TitleDetailModel {
               let seasonNumber = current.seasonNumber else { return }
         isLoadingEpisodes = true
         defer { isLoadingEpisodes = false }
+        let previous = episodesBySeason[seasonNumber] ?? []
         guard let list = try? await client.episodes(
             seriesID: seriesID, season: seasonNumber, scope
         ) else { return }
@@ -44,7 +45,9 @@ extension TitleDetailModel {
         for index in stamped.indices {
             stamped[index].seriesTitle = seriesTitle
         }
-        episodesBySeason[seasonNumber] = stamped
+        let currentList = episodesBySeason[seasonNumber] ?? []
+        episodesBySeason[seasonNumber] = reconcileEpisodeWatchedProgress(
+            fresh: stamped, previous: previous, current: currentList).episodes
     }
 
     /// Rebuilds the displayed episode list from the cached season reads.
@@ -277,24 +280,32 @@ extension TitleDetailModel {
     /// a refused write leaves the episode as it was and reports why.
     @discardableResult
     func setEpisodeWatched(_ episodeID: String, watched: Bool) async -> Bool {
+        let result = await performEpisodeWatched(episodeID, watched: watched)
+        if let toast = result.toast { self.toast = toast }
+        return result.changed
+    }
+
+    /// Runs the episode watched write and returns its own confirmed outcome
+    /// and feedback without touching the shared `toast`, so overlapping
+    /// episode actions keep independent replies.
+    func performEpisodeWatched(_ episodeID: String, watched: Bool) async -> ActionResult {
         if let current = episodesBySeason.values.flatMap({ $0 }).first(where: { $0.id == episodeID }),
            current.isPlayed == watched {
-            return false
+            return ActionResult(changed: false, toast: nil)
         }
-        guard beginEpisodeWatched(episodeID) else { return false }
+        guard beginEpisodeWatched(episodeID) else {
+            return ActionResult(changed: false, toast: nil)
+        }
         defer { endEpisodeWatched(episodeID) }
         guard let scope = await scope() else {
-            toast = .failed(LoadFailure(kind: .signedOut))
-            return false
+            return ActionResult(changed: false, toast: .failed(LoadFailure(kind: .signedOut)))
         }
         do {
             try await client.setWatched(watched, itemID: episodeID, scope)
             episodeWatchedChanged(episodeID, watched: watched)
-            toast = watched ? .watched : .unwatched
-            return true
+            return ActionResult(changed: true, toast: watched ? .watched : .unwatched)
         } catch {
-            toast = .failed(Self.failure(for: error))
-            return false
+            return ActionResult(changed: false, toast: .failed(Self.failure(for: error)))
         }
     }
 

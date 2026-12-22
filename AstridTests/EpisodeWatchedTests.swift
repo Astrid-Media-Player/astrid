@@ -213,7 +213,7 @@ struct EpisodeWatchedSpamTests {
 
         #expect(page.pendingWatchedEpisodeIDs == ["episode:1e1"])
         #expect(page.isApplyingAction)
-        #expect(await page.setEpisodeWatched("episode:1e1", watched: false) == false)
+        #expect(await page.setEpisodeWatched("episode:1e1", watched: true) == false)
         #expect(await client.writes == ["watched:true:episode:1e1"])
 
         await client.releaseWrites()
@@ -243,6 +243,45 @@ struct EpisodeWatchedSpamTests {
         await client.releaseWrites()
         _ = await first.value
         #expect(page.pendingWatchedEpisodeIDs.isEmpty)
+    }
+
+    @Test
+    func overlappingWritesKeepTheirOwnFeedback() async {
+        let client = RapidWatchedClient()
+        let page = model(client)
+        await page.load()
+        await client.holdWrites(for: "episode:1e1")
+
+        let first = Task { await page.performEpisodeWatched("episode:1e1", watched: true) }
+        await client.waitForWrite()
+        let second = await page.performEpisodeWatched("episode:1e2", watched: true)
+        #expect(second.changed)
+        #expect(second.toast == .watched)
+
+        await client.releaseWrites()
+        let firstResult = await first.value
+        #expect(firstResult.changed)
+        #expect(firstResult.toast == .watched)
+        #expect(page.toast == nil)
+    }
+
+    @Test
+    func aStaleEpisodeReadKeepsConfirmedWatchedProgress() async {
+        let client = RapidWatchedClient()
+        let page = model(client)
+        await page.load()
+        let fresh = page.episodesBySeason[1] ?? []
+        let previous = fresh
+        var current = fresh
+        let progress = EpisodeProgress(
+            played: true, isInProgress: false, positionSeconds: nil, durationSeconds: nil)
+        current[0] = current[0].replacingProgress(progress)
+
+        let reconciled = page.reconcileEpisodeWatchedProgress(
+            fresh: fresh, previous: previous, current: current)
+
+        #expect(reconciled.preserved)
+        #expect(reconciled.episodes.first?.isPlayed == true)
     }
 
     @Test

@@ -367,7 +367,8 @@ extension WebSessionController {
             isLoadingCast: model.isCastPending,
             similar: model.similar.map { WebFeatureMapper.card($0, baseURL: artworkServerBaseURL) },
             isApplyingAction: model.isApplyingAction,
-            toast: toast
+            toast: toast,
+            watchedRevision: model.watchedRevision
         )
     }
 

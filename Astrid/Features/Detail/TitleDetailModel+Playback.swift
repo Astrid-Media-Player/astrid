@@ -129,6 +129,7 @@ extension TitleDetailModel {
                 }
                 markEpisodes(played: watched)
             }
+            watchedRevision += 1
             toast = watched ? .watched : .unwatched
             // Re-read in the background so the page keeps the server's exact
             // counts and any cleared resume positions.

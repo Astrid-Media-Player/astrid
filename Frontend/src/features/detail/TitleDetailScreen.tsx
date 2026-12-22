@@ -17,6 +17,7 @@ import type {
   TitleThemeMusicPayload,
 } from "../../bridge/types";
 import { useBridge } from "../../app/BridgeContext";
+import { isBridgeError } from "../../bridge/client";
 import { useBridgeEvent } from "../../hooks/useBridgeEvent";
 import { useCommandState } from "../../hooks/useCommandState";
 import { useTitleChangeRefresh } from "../../hooks/useTitleChangeRefresh";
@@ -110,6 +111,11 @@ export function TitleDetailScreen({
 }) {
   const bridge = useBridge();
   const title = useCommandState<TitleDetailState>(Commands.titleDetail, { itemID }, itemID);
+  const activeItemIDRef = useRef(itemID);
+  activeItemIDRef.current = itemID;
+  const titleDataRef = useRef<TitleDetailState | undefined>(title.data);
+  titleDataRef.current = title.data;
+  const latestWatchedRevisionRef = useRef<number | undefined>(undefined);
   const [toast, setToast] = useState<{ kind: string; message: string } | null>(null);
   const [pendingWatched, setPendingWatched] = useState<boolean>();
   useEffect(() => setPendingWatched(undefined), [itemID]);
@@ -118,7 +124,19 @@ export function TitleDetailScreen({
   useEffect(() => {
     episodeWatchedInFlight.current.clear();
     setPendingWatchedEpisodes(new Set());
+    latestWatchedRevisionRef.current = undefined;
   }, [itemID]);
+  useEffect(() => {
+    if (title.data?.itemID !== itemID) return;
+    const revision = title.data.watchedRevision;
+    if (revision === undefined) return;
+    if (
+      latestWatchedRevisionRef.current === undefined ||
+      revision > latestWatchedRevisionRef.current
+    ) {
+      latestWatchedRevisionRef.current = revision;
+    }
+  }, [itemID, title.data?.itemID, title.data?.watchedRevision]);
   const [openSeason, setOpenSeason] = useState<number | null>(null);
   const [genresExpanded, setGenresExpanded] = useState(false);
   const [revealedOverviewID, setRevealedOverviewID] = useState<string | null>(null);
@@ -281,15 +299,65 @@ export function TitleDetailScreen({
   // reload flicker. The server's answer is final: a refused write leaves the
   // state as it was, so the callback below only fires when the page actually
   // reports the flag that was asked for.
-  const runAction = (payload: Record<string, unknown>) =>
-    bridge
+  const applyTitleActionState = (next: TitleDetailState, episodeID?: string) => {
+    if (next.itemID !== itemID) return;
+    if (episodeID === undefined) {
+      title.replace(next);
+      titleDataRef.current = next;
+      return;
+    }
+    const revision = next.watchedRevision;
+    const latest = latestWatchedRevisionRef.current;
+    if (revision !== undefined && latest !== undefined && revision < latest) return;
+    if (revision !== undefined) latestWatchedRevisionRef.current = revision;
+    let incoming = next;
+    // Older hosts (and test fixtures) omit watchedRevision. Merge the targeted
+    // episode and preserve the other rows rather than letting an older
+    // full-state reply overwrite a newer episode change.
+    if (revision === undefined) {
+      const current = titleDataRef.current;
+      if (current && current.itemID === next.itemID) {
+        const episodesBySeason: TitleDetailState["episodesBySeason"] = {};
+        const keys = new Set([
+          ...Object.keys(next.episodesBySeason),
+          ...Object.keys(current.episodesBySeason),
+        ]);
+        for (const key of keys) {
+          const nextList = next.episodesBySeason[key] ?? [];
+          const currentList = current.episodesBySeason[key] ?? [];
+          const currentByID = new Map(currentList.map((entry) => [entry.id, entry]));
+          const nextIDs = new Set(nextList.map((entry) => entry.id));
+          episodesBySeason[key] = [
+            ...nextList.map((entry) =>
+              entry.id === episodeID ? entry : (currentByID.get(entry.id) ?? entry),
+            ),
+            ...currentList.filter((entry) => !nextIDs.has(entry.id)),
+          ];
+        }
+        incoming = { ...next, episodesBySeason };
+      }
+    }
+    title.replace(incoming);
+    titleDataRef.current = incoming;
+  };
+  const runAction = (
+    payload: Record<string, unknown>,
+    options?: { episodeID?: string; onError?: (error: unknown) => void },
+  ) => {
+    const actionItemID = itemID;
+    return bridge
       .send<TitleDetailState>(Commands.titleActions, { itemID, ...payload })
       .then((next) => {
+        if (activeItemIDRef.current !== actionItemID) return undefined;
+        applyTitleActionState(next, options?.episodeID);
         if (next.toast) setToast(next.toast);
-        title.replace(next);
         return next;
       })
-      .catch(() => undefined);
+      .catch((error) => {
+        if (activeItemIDRef.current === actionItemID) options?.onError?.(error);
+        return undefined;
+      });
+  };
   const setWatched = (value: boolean) => void runAction({ type: "watched", value });
   const setFavorite = (value: boolean) => {
     void runAction({ type: "favorite", value }).then((next) => {
@@ -314,11 +382,20 @@ export function TitleDetailScreen({
     const token = Symbol(episodeID);
     episodeWatchedInFlight.current.set(episodeID, token);
     setPendingWatchedEpisodes((current) => new Set(current).add(episodeID));
-    return runAction({ type: "episodeWatched", episodeID, value })
-      .then(
-        () => undefined,
-        () => undefined,
-      )
+    return runAction(
+      { type: "episodeWatched", episodeID, value },
+      {
+        episodeID,
+        onError: (error) => {
+          const message =
+            isBridgeError(error) && error.message.trim().length > 0
+              ? error.message
+              : t("Could not sync from server");
+          setToast({ kind: "failed", message });
+        },
+      },
+    )
+      .then(() => undefined)
       .finally(() => {
         if (episodeWatchedInFlight.current.get(episodeID) !== token) return;
         episodeWatchedInFlight.current.delete(episodeID);

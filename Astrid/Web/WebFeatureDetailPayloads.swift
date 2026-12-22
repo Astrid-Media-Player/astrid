@@ -159,6 +159,7 @@ nonisolated struct WebTitleDetailState: Codable, Equatable, Sendable {
     let similar: [WebCatalogCard]
     let isApplyingAction: Bool
     let toast: WebToast?
+    let watchedRevision: Int
 
     init(
         loading: WebLoadingState,
@@ -172,7 +173,8 @@ nonisolated struct WebTitleDetailState: Codable, Equatable, Sendable {
         isLoadingCast: Bool,
         similar: [WebCatalogCard],
         isApplyingAction: Bool,
-        toast: WebToast?
+        toast: WebToast?,
+        watchedRevision: Int = 0
     ) {
         schema = Self.schemaVersion
         self.loading = loading
@@ -187,6 +189,7 @@ nonisolated struct WebTitleDetailState: Codable, Equatable, Sendable {
         self.similar = similar
         self.isApplyingAction = isApplyingAction
         self.toast = toast
+        self.watchedRevision = watchedRevision
     }
 }
 
