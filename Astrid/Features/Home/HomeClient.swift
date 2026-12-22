@@ -18,6 +18,15 @@ nonisolated struct ProfileScope: Sendable, Equatable {
     let profileToken: String?
 }
 
+extension ProfileScope {
+    /// Whether two scopes address the same server profile. Access and profile
+    /// tokens rotate during a session, so credentials are not part of the
+    /// profile's identity.
+    func addressesSameProfile(as other: ProfileScope) -> Bool {
+        baseURL == other.baseURL && profileID == other.profileID
+    }
+}
+
 /// A decoded response body with the headers a write's caller reads beside it:
 /// the strong validator (`ETag`), an accepted job's `Location` and its
 /// `Retry-After`.

@@ -125,18 +125,19 @@ private struct WebRootView: View {
             controller.playback.updatePhoneRemote()
         }
         .modifier(PhoneRemotePrompt(remote: controller.playback.phoneRemote))
-        .alert(L10n.string("Playback ended because it was paused for too long."), isPresented: Binding(
-            get: { controller.playback.pausedTimeoutPrompt != nil },
-            set: { if !$0 { controller.playback.pausedTimeoutPrompt = nil } }
-        ), presenting: controller.playback.pausedTimeoutPrompt) { prompt in
-            Button(L10n.string("Resume")) {
-                Task { await controller.resumeAfterTimeout(prompt) }
-            }
-            .keyboardShortcut(.defaultAction)
-            Button(L10n.string("Close"), role: .cancel) {}
-        } message: { _ in
-            Text(L10n.string("In Silo’s admin panel, go to Settings → Playback to change “End paused playback after”."))
-        }
+        .astridDialog(
+            isPresented: Binding(
+                get: { controller.playback.pausedTimeoutPrompt != nil },
+                set: { if !$0 { controller.playback.pausedTimeoutPrompt = nil } }
+            ),
+            onDismiss: { controller.playback.pausedTimeoutPrompt = nil },
+            content: {
+                if let prompt = controller.playback.pausedTimeoutPrompt {
+                    PausedTimeoutDialog {
+                        Task { await controller.resumeAfterTimeout(prompt) }
+                    }
+                }
+            })
     }
 
     @ViewBuilder
