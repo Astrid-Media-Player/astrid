@@ -31,10 +31,6 @@ Astrid is an independent media player for [Silo Server](https://github.com/Silo-
 
 Inspired by Plex's media player but with a modern aesthetic, Astrid brings your Silo movie and television libraries to the Mac while keeping the familiar experience you're used to.
 
-> [!NOTE]
-> Astrid is in active development and doesn't have a downloadable release yet.
-> For now, you'll need to build it yourself with Xcode.
-
 ## Screenshots
 
 Click any screenshot to open it full size.
@@ -69,24 +65,59 @@ Click any screenshot to open it full size.
 
 ## Features
 
-- Browse and search your movie and TV libraries.
-- Pick up where you left off with Continue Watching.
-- Follow upcoming releases in a calendar.
-- Easily switch profiles and servers.
-- Browse and grab subtitles in the player.
-- Has support for Silo's 'Remote Control' feature.
+- **Multiple sign-in methods supported** - sign in with the typical username/password, device code or SSO (needs to be configured on Silo first).
+- **Direct play, remux and transcode** - Astrid follows Silo's chosen playback and is optimised to take advantage of your Mac's native hardware.
+- **Subtitles** - browse, download and upload subtitles via Silo's connected subtitle provider, all in the player.
+- **Browse and search** - explore your movie and TV libraries by genre or alphabet, open title, season and episode pages, and search across your library quickly.
+- **Collections** - create manual and smart collections, share them with other profiles, sync lists from MDBList and TMDB, and browse collections on your server.
+- **Favourites, watchlist and history** - keep track of what you love and plan what to watch next, and easily see what you've watched.
+- **Release calendar** - follow upcoming movie releases and new episodes.
+- **Profiles and multiple servers** - save several servers, switch between profiles, create new ones and set up profile PINs.
+- **Personalise your setup** - reorder your navigation, crop and upload a profile photo, and more.
+- **Silo Remote** - control the title playing on your Mac from Silo's mobile app.
+- **Admin tools** - admins can check server activity, scan libraries and refresh metadata, all within Astrid.
+
+> [!WARNING]
+> To use SSO, remove the official Silo app first. Both apps use the same redirect, so your Mac may send you to the wrong one after you sign in.
+
+## Download
+
+You can either [build Astrid yourself](#building) or download an unsigned build from [Releases](https://github.com/Astrid-Media-Player/astrid/releases), whichever you prefer!
+
+> [!NOTE]
+> The builds in Releases aren't signed yet, so macOS will warn you the first time you open one. I'm looking to sort this out soon! If you'd like to help pay for the Apple Developer Program, here's [my Ko-fi](https://ko-fi.com/lewislarsen). Absolutely no pressure to donate and thanks for giving Astrid a try! :)
+
+<details>
+<summary>How to open Astrid despite the warning</summary>
+
+Only do this for builds downloaded from this repo's [Releases](https://github.com/Astrid-Media-Player/astrid/releases) page.
+
+1. Move Astrid into your Applications folder, then double-click it. macOS will show a warning and won't open it yet.
+2. Open System Settings.
+3. Click **Privacy & Security** in the sidebar, then scroll down until you see **Security**.
+4. Click **Open Anyway** next to the message about Astrid.
+5. If the warning appears again, click **Open**. If prompted, enter your Mac login password and click **OK** (or use Touch ID if you prefer).
+6. Astrid should now open. Your Mac will remember your exception, so you'll only need to do this once.
+
+For more information and screenshots, see Apple's guides to [opening apps safely](https://support.apple.com/en-gb/102445) and [opening a Mac app from an unknown developer](https://support.apple.com/en-gb/guide/mac-help/mh40616/mac).
+
+</details>
+
+## Help
+
+If you need help, create an issue in our repository and I'll get back to you as soon as I can.
 
 ## Building
 
-You'll need an Apple Silicon Mac running macOS 15.8 or later, Xcode 27 or later
-and access to a Silo Server. From the repository root, run:
+You'll need an Apple Silicon Mac running macOS 15.8 or later and Xcode 27 or
+later. From the repository root, run:
 
 ```sh
 Scripts/run.sh
 ```
 
-This builds and launches the Debug app. If signing fails, select a development
-team under **Signing & Capabilities** for the Astrid target in Xcode.
+This builds and launches the Debug app. If signing fails, select a development team under
+**Signing & Capabilities** for the Astrid target in Xcode.
 
 ## Technology
 
@@ -96,14 +127,21 @@ interface built in React and media playback powered by
 
 ## Contributing
 
-See [Contributing](CONTRIBUTING.md) for development setup and how changes are
+See [Contributing](CONTRIBUTING.md) for development setup and how pull requests are
 submitted.
+
+## AI disclosure
+
+AI tools are used in developing this project. Each pull request has an AI involvement section listing the models used and how.
+
+## Project ambitions
+
+Astrid aims to keep feature parity with the official Silo offerings as much as possible. There may be exceptions where I think a feature doesn't suit Astrid and I'll make those calls individually. The goal is a great Mac experience that keeps up with the fast-paced development of Silo server.
 
 ## Relationship to Silo
 
 Astrid uses [Silo Server's documented APIs](https://github.com/Silo-Server/silo-server)
-and maintains its own branding and release cycle. Silo Media does not develop,
-maintain, endorse or distribute Astrid.
+and maintains its own [branding](https://github.com/astrid-Media-Player/art) and release cycle. Silo Media does not develop or maintain this project.
 
 ## Licence
 
