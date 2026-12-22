@@ -18,11 +18,7 @@ isolation, and official fixture use with provenance recording.
 
 **Path patterns**
 
-- `Astrid/Diagnostics/**/*.swift`
-- `Astrid/Networking/**/*.swift`
-- `Astrid/Features/**/*.swift`
-- `Astrid/Artwork/**/*.swift`
-- `Astrid/Persistence/**/*.swift`
+- `Astrid/**/*.swift`
 
 **Rule**
 
@@ -32,7 +28,7 @@ covered by a privacy test. Do not interpolate free-form server text, URLs or
 query values, headers, tokens, account/profile/media/file/server IDs, titles,
 paths or raw error descriptions into logs or diagnostics. Log fixed messages or
 allowlisted codes, counts, statuses and booleans. Reuse
-`SiloDiagnosticsRedactor`/`SiloDiagnosticContext` and
+`SiloRedactor`/`SiloDiagnosticContext` and
 `AstridDiagnosticsSanitizer` rather than redacting by hand. When adding a field
 or log value that can contain dynamic data, add a sensitive value to
 `AstridDiagnosticsPrivacyTests` and the relevant formatter test, and omit
@@ -127,7 +123,7 @@ cancelled load that caches "unsupported" or continues with per-item requests.
 **Evidence**
 
 - PR [#22](https://github.com/Astrid-Media-Player/astrid/pull/22) found cancellation cached as an unsupported capability and a cancelled batch falling back to more requests.
-- Cancellation classification is in [CatalogItemsBatch.swift:107](../Astrid/Features/Home/CatalogItemsBatch.swift#L107); shared-task wrappers and load propagation are in [TitleDetailModel+Episodes.swift:143](../Astrid/Features/Detail/TitleDetailModel+Episodes.swift#L143), [TitleDetailModel+Episodes.swift:182](../Astrid/Features/Detail/TitleDetailModel+Episodes.swift#L182) and [TitleDetailModel+Episodes.swift:72](../Astrid/Features/Detail/TitleDetailModel+Episodes.swift#L72).
+- Cancellation classification is in [CatalogItemsBatch.swift:107](../Astrid/Features/Home/CatalogItemsBatch.swift#L107). The wrappers in [TitleDetailModel+Episodes.swift:143](../Astrid/Features/Detail/TitleDetailModel+Episodes.swift#L143) and [TitleDetailModel+Episodes.swift:182](../Astrid/Features/Detail/TitleDetailModel+Episodes.swift#L182) show `withTaskCancellationHandler` but currently cancel unconditionally; new shared work must add the waiter check this rule requires. Load propagation is in [TitleDetailModel+Episodes.swift:72](../Astrid/Features/Detail/TitleDetailModel+Episodes.swift#L72).
 - The cancellation regression is in [TitleDetailBatchEpisodeTests.swift:178](../AstridTests/TitleDetailBatchEpisodeTests.swift#L178).
 
 ## 5. Rebuild fresh-attempt and display negotiation state from current facts
@@ -141,18 +137,20 @@ cancelled load that caches "unsupported" or continues with per-item requests.
 
 **Rule**
 
-On a new attempt with a fresh `playback_attempt_id`, and on every
-reconnect/re-acquisition or display change, rebuild server-dependent negotiation
-fields from current server capabilities and measured display before building the
-request. A transport retry that reuses the same `playback_attempt_id` must
-replay the exact original start body unchanged; flag a retry that recomputes
-fields or changes the attempt ID. On a new attempt, flag fields that replay old
+On a new attempt with a fresh `playback_attempt_id`, including a fresh attempt
+started after reconnect or re-acquisition, and on a display-change replan,
+rebuild server-dependent negotiation and output fields from current server
+capabilities and the latest measured display facts. Flag fields that replay old
 opt-in feature flags, per-delivery codec lists, HDR claims or an old output
-context. Preserve the difference between an omitted quality preference and
-explicit Auto; normalize the legacy `original` value through
-`PlaybackQualityPreference` instead of treating it as pinned. If the viewer
-chooses quality or another intent while a fresh start has no plan yet, retain
-the latest choice and apply it once the plan is adopted instead of dropping it.
+context. Normal reconnect and other replans repeat attempt-sticky fields
+unchanged; do not flag that reuse. A transport retry that reuses the same
+`playback_attempt_id` must replay the exact original start body unchanged; flag
+a retry that recomputes fields or changes the attempt ID. Preserve the
+difference between an omitted quality preference and explicit Auto; normalize
+the legacy `original` value through `PlaybackQualityPreference` instead of
+treating it as pinned. If the viewer chooses quality while a fresh start has no
+plan yet, retain the latest choice and apply it once the plan is adopted instead
+of dropping it.
 
 **Evidence**
 
@@ -188,7 +186,7 @@ the other, and flag a mapper that drops a field the web UI needs.
 
 - PR [#22](https://github.com/Astrid-Media-Player/astrid/pull/22) found `play_content_id` decoded into `CatalogCard` but dropped by `WebCatalogCard` and `WebFeatureMapper.card`.
 - The shared contract is in [WebFeaturePayloads.swift:273](../Astrid/Web/WebFeaturePayloads.swift#L273), [WebFeatureMapper.swift:27](../Astrid/Web/WebFeatureMapper.swift#L27) and [types.ts:790](../Frontend/src/bridge/types.ts#L790).
-- Contract coverage is in [WebFeaturePayloadTests.swift:102](../AstridTests/Web/WebFeaturePayloadTests.swift#L102), [TitleDetailBatchEpisodeTests.swift:290](../AstridTests/TitleDetailBatchEpisodeTests.swift#L290) and the shape-lock tests in [bridge.types.test.ts:18](../Frontend/tests/bridge.types.test.ts#L18).
+- Contract coverage is in [WebFeaturePayloadTests.swift:102](../AstridTests/Web/WebFeaturePayloadTests.swift#L102) and [TitleDetailBatchEpisodeTests.swift:290](../AstridTests/TitleDetailBatchEpisodeTests.swift#L290). The shape-lock tests in [bridge.types.test.ts:18](../Frontend/tests/bridge.types.test.ts#L18) do not yet cover `CatalogCardPayload` or `playContentID`; frontend coverage for new fields still needs adding.
 
 ## 7. Keep async tests synchronised by explicit signals, not scheduling luck
 
