@@ -245,8 +245,23 @@ extension PlayerSession {
             if coordinator.currentPlan != nil, replanTask != nil || reconnecting {
                 return
             }
-            fail(PlaybackNotice(kind: .failure, message: L10n.string("Playback could not start.")))
+            fail(startFailureNotice(for: error))
         }
+    }
+
+    /// The notice for a start that failed before a plan arrived. A media file
+    /// that cannot be reached says so on the first attempt as well as on retry;
+    /// other preparation failures keep the generic message.
+    private func startFailureNotice(for error: Error) -> PlaybackNotice {
+        if let transportError = error as? PlaybackTransportError {
+            switch transportError {
+            case .mediaUnavailable, .refused:
+                return PlaybackNotice.from(transportError: transportError)
+            default:
+                break
+            }
+        }
+        return PlaybackNotice(kind: .failure, message: L10n.string("Playback could not start."))
     }
 
     func applyStartQualityPreference(_ request: StartRequest) {
