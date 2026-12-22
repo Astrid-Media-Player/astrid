@@ -41,14 +41,13 @@ const ambiguousPG: ContentRatingGuidancePayload = {
     {
       ...mpaPG13,
       classification: "PG",
-      summary: "Parental guidance suggested. Some material may not be suitable for young children.",
+      summary: "Parental guidance suggested. Some material may not suit young children.",
       guidance: "Parental guidance recommended.",
     },
     {
       ...bbfc15,
       classification: "PG",
-      summary:
-        "Parental Guidance. General viewing, but some scenes may be unsuitable for young children.",
+      summary: "Parental guidance. Mild content, not recommended for people under 15.",
       guidance: "Parental guidance recommended.",
       minimumAge: undefined,
     },
@@ -67,20 +66,20 @@ describe("content rating accessible guidance", () => {
     expect(label).toContain("British Board of Film Classification (BBFC) · Film");
     expect(label).toContain("Suitable only for audiences aged 15 and over.");
     expect(label).toContain("No one under 15 may see a 15-rated film");
-    expect(label).toContain("Legal classification — enforced by law");
+    expect(label).toContain("Legal restriction");
   });
 
   it("includes every possibility's full guidance for ambiguous labels", () => {
     const label = contentRatingAccessibleLabel("PG", ambiguousPG);
-    expect(label).toContain("PG. Rating system not specified.");
+    expect(label).toContain("PG. System not specified.");
     expect(label).toContain("British Board of Film Classification (BBFC) · United Kingdom · Film");
     expect(label).toContain("Motion Picture Association (MPA) · United States · Film");
-    expect(label).toContain("Parental guidance suggested. Some material may not be suitable");
-    expect(label).toContain("Parental Guidance. General viewing");
+    expect(label).toContain("Parental guidance suggested. Some material may not suit");
+    expect(label).toContain("Parental guidance. Mild content");
     expect(label).toContain("Parental guidance recommended.");
     expect(label).toContain("No one under 15 may see a 15-rated film");
-    expect(label).toContain("Advisory guidance — not legally enforced");
-    expect(label).toContain("Legal classification — enforced by law");
+    expect(label).toContain("Advisory only");
+    expect(label).toContain("Legal restriction");
   });
 
   it("explains unrecognised and missing guidance without inventing a country", () => {
@@ -95,7 +94,7 @@ describe("content rating accessible guidance", () => {
 
     const missing = contentRatingAccessibleLabel("TV-99");
     expect(missing).toContain("TV-99");
-    expect(missing).toContain("No classification guidance is available for this rating.");
+    expect(missing).toContain("No guidance available for this rating.");
     expect(missing).not.toContain("United States");
   });
 
@@ -115,7 +114,7 @@ describe("content rating accessible guidance", () => {
     const description = posterContentRatingDescription(card, shown);
     expect(description).toContain("PG-13 · United States");
     expect(description).toContain("Parents strongly cautioned");
-    expect(description).toContain("Advisory guidance — not legally enforced");
+    expect(description).toContain("Advisory only");
 
     expect(
       posterContentRatingDescription(card, {

@@ -13,11 +13,11 @@ function mediumLabel(medium: ContentRatingDetailPayload["medium"]): string {
 function enforcementLabel(enforcement: ContentRatingDetailPayload["enforcement"]): string {
   switch (enforcement) {
     case "legal":
-      return t("Legal classification — enforced by law");
+      return t("Legal restriction");
     case "voluntaryCinema":
-      return t("Voluntary cinema policy — not a legal restriction");
+      return t("Cinema policy, not law");
     case "advisory":
-      return t("Advisory guidance — not legally enforced");
+      return t("Advisory only");
   }
 }
 
@@ -68,9 +68,7 @@ function ContentRatingTooltip({
     return (
       <div className="astrid-rating-tip">
         <div className="astrid-rating-tip__heading">{original}</div>
-        <p className="astrid-rating-tip__summary">
-          {t("No classification guidance is available for this rating.")}
-        </p>
+        <p className="astrid-rating-tip__summary">{t("No guidance available for this rating.")}</p>
       </div>
     );
   }
@@ -78,15 +76,13 @@ function ContentRatingTooltip({
     return (
       <div className="astrid-rating-tip">
         <div className="astrid-rating-tip__heading">{original}</div>
-        <div className="astrid-rating-tip__meta">{t("Rating system not specified")}</div>
+        <div className="astrid-rating-tip__meta">{t("System not specified")}</div>
         <p className="astrid-rating-tip__summary">
-          {t(
-            "This rating is used by more than one classification system. Its country and rules depend on the issuing body.",
-          )}
+          {t("More than one system uses this rating. The rules depend on where it was issued.")}
         </p>
         {guidance.possibilities.length > 0 ? (
           <div className="astrid-rating-tip__possibilities">
-            <div className="astrid-rating-tip__label">{t("Could be issued by")}</div>
+            <div className="astrid-rating-tip__label">{t("Possible systems")}</div>
             {guidance.possibilities.map((detail) => (
               <div
                 key={`${detail.system}-${detail.classification}`}
@@ -107,9 +103,7 @@ function ContentRatingTooltip({
         <div className="astrid-rating-tip__heading">{original}</div>
         <div className="astrid-rating-tip__meta">{t("Unrecognised rating")}</div>
         <p className="astrid-rating-tip__summary">
-          {t(
-            "Astrid doesn't have guidance for this rating. It may come from a classification system Astrid doesn't cover, or the title may not be rated.",
-          )}
+          {t("It may use another rating system, or the title may be unrated.")}
         </p>
       </div>
     );
@@ -134,25 +128,25 @@ export function contentRatingAccessibleLabel(
 ): string {
   const original = guidance?.original || rating;
   if (!guidance) {
-    return t("{rating}. No classification guidance is available for this rating.", {
+    return t("{rating}. No guidance available for this rating.", {
       rating: original,
     });
   }
   if (guidance.status === "ambiguous") {
-    const intro = t(
-      "{rating}. Rating system not specified. This rating is used by more than one classification system.",
-      { rating: original },
-    );
+    const intro = t("{rating}. System not specified. More than one system uses this rating.", {
+      rating: original,
+    });
     if (guidance.possibilities.length === 0) return intro;
     const possibilities = guidance.possibilities
       .map((detail) => detailAccessibleText(detail))
       .join(" ");
-    return `${intro} ${t("Could be issued by")}: ${possibilities}`;
+    return `${intro} ${t("Possible systems")}: ${possibilities}`;
   }
   if (guidance.status === "unrecognised" || !guidance.rating) {
-    return t("{rating}. Unrecognised rating. Astrid doesn't have guidance for this rating.", {
-      rating: original,
-    });
+    return t(
+      "{rating}. Unrecognised rating. It may use another rating system, or the title may be unrated.",
+      { rating: original },
+    );
   }
   const detail = guidance.rating;
   return [

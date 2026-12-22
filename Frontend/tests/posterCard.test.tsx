@@ -211,7 +211,7 @@ describe("PosterCard", () => {
     expect(html).toContain("aria-describedby=");
     expect(html).toContain("astrid-visually-hidden");
     expect(html).toContain("PG-13 · United States");
-    expect(html).toContain("Advisory guidance — not legally enforced");
+    expect(html).toContain("Advisory only");
   });
 });
 

@@ -68,45 +68,43 @@ nonisolated enum ContentRatingCatalog {
     private static let bbfc: [ContentRatingCatalogEntry] = [
         .init(
             system: .bbfc, classification: "U",
-            summary: "Universal. Suitable for audiences of all ages, though not all U-rated content is aimed at children.",
+            summary: "Suitable for all ages, though not all U-rated titles are aimed at children.",
             guidance: "Suitable for all ages.",
             enforcement: .advisory),
         .init(
             system: .bbfc, classification: "PG",
-            summary: "Parental Guidance. General viewing, but some scenes may be unsuitable for young children.",
+            summary: "General viewing, but some scenes may not suit young children.",
             guidance: "Parental guidance recommended.",
             enforcement: .advisory),
         .init(
             system: .bbfc, classification: "12A",
-            summary: "Cinema classification. Material is not generally suitable for children under 12.",
+            summary: "Cinema rating. Not generally suitable for children under 12.",
             minimumAge: 12,
             restriction: "Cinema admission: no one under 12 may attend unless accompanied by an adult.",
             enforcement: .legal),
         .init(
             system: .bbfc, classification: "12",
-            summary: "Suitable for audiences aged 12 and over. Material is not generally suitable for children under 12.",
+            summary: "For audiences 12 and over. Not generally suitable for children under 12.",
             minimumAge: 12,
             restriction: "No one under 12 may rent or buy a 12-rated video.",
             enforcement: .legal),
         .init(
             system: .bbfc, classification: "15",
-            summary: "Suitable only for audiences aged 15 and over.",
+            summary: "For audiences 15 and over.",
             minimumAge: 15,
             restriction: "No one under 15 may see a 15-rated film in a cinema or rent or buy a 15-rated video.",
             enforcement: .legal),
         .init(
             system: .bbfc, classification: "18",
-            summary: "Suitable only for adults aged 18 and over.",
+            summary: "For adults 18 and over.",
             minimumAge: 18,
             restriction: "No one under 18 may see an 18-rated film in a cinema or rent or buy an 18-rated video.",
             enforcement: .legal),
         .init(
             system: .bbfc, classification: "R18",
-            summary: "Special and legally restricted classification primarily for "
-                + "explicit works of consenting sex or strong fetish material involving adults.",
+            summary: "Legally restricted. Mainly for explicit sex or strong fetish material involving adults.",
             minimumAge: 18,
-            restriction: "Adults only. May be shown only in specially licensed cinemas and "
-                + "supplied only in licensed sex shops; not by mail order.",
+            restriction: "Adults only. Shown only in specially licensed cinemas and sold only in licensed sex shops. Not by mail order.",
             enforcement: .legal)
     ]
 
@@ -115,12 +113,12 @@ nonisolated enum ContentRatingCatalog {
     private static let mpa: [ContentRatingCatalogEntry] = [
         .init(
             system: .mpa, classification: "G",
-            summary: "General audiences. Nothing that would offend parents for viewing by children.",
+            summary: "Suitable for all ages. Nothing that would offend parents for viewing by children.",
             guidance: "Suitable for all ages.",
             enforcement: .advisory),
         .init(
             system: .mpa, classification: "PG",
-            summary: "Parental guidance suggested. Some material may not be suitable for young children.",
+            summary: "Parental guidance suggested. Some material may not suit young children.",
             guidance: "Parental guidance recommended.",
             enforcement: .advisory),
         .init(
@@ -129,14 +127,14 @@ nonisolated enum ContentRatingCatalog {
             enforcement: .advisory),
         .init(
             system: .mpa, classification: "R",
-            summary: "Restricted. Contains some adult material; parents are urged to learn more before taking younger children.",
+            summary: "Restricted. Contains some adult material.",
             restriction: "Under 17 requires accompanying parent or adult guardian in cinemas.",
             enforcement: .voluntaryCinema),
         .init(
             system: .mpa, classification: "NC-17",
-            summary: "Clearly adult. No one 17 and under is admitted, even when accompanied by an adult.",
+            summary: "Clearly adult. No one 17 and under is admitted.",
             minimumAge: 18,
-            restriction: "No one 17 and under admitted.",
+            restriction: "No one 17 and under admitted, even with an adult.",
             enforcement: .voluntaryCinema)
     ]
 
@@ -145,7 +143,7 @@ nonisolated enum ContentRatingCatalog {
     private static let fsk: [ContentRatingCatalogEntry] = [
         .init(
             system: .fsk, classification: "FSK 0", aliases: ["0", "FSK ab 0", "ab 0"],
-            summary: "Suitable for all ages; released without an age restriction.",
+            summary: "Suitable for all ages. No age restriction.",
             enforcement: .legal),
         .init(
             system: .fsk, classification: "FSK 6", aliases: ["6", "FSK ab 6", "ab 6"],
@@ -168,7 +166,7 @@ nonisolated enum ContentRatingCatalog {
             enforcement: .legal),
         .init(
             system: .fsk, classification: "FSK 18", aliases: ["18", "FSK ab 18", "ab 18"],
-            summary: "Permitted for adults aged 18 and over only.",
+            summary: "For adults 18 and over only.",
             minimumAge: 18,
             restriction: "Legally restricted to ages 18 and over.",
             enforcement: .legal)
@@ -179,43 +177,43 @@ nonisolated enum ContentRatingCatalog {
     private static let acb: [ContentRatingCatalogEntry] = [
         .init(
             system: .acb, classification: "G",
-            summary: "General. The content is very mild in impact and suitable for everyone.",
+            summary: "General. Very mild content, suitable for everyone.",
             enforcement: .advisory),
         .init(
             system: .acb, classification: "PG",
-            summary: "Parental Guidance. The content is mild in impact and not recommended for "
-                + "people under 15 without guidance from a parent or guardian.",
+            summary: "Parental guidance. Mild content, not recommended for people under 15 "
+                + "without a parent or guardian.",
             guidance: "Parental guidance recommended.",
             enforcement: .advisory),
         .init(
             system: .acb, classification: "M",
-            summary: "Mature. The content is moderate in impact and recommended for teenagers aged 15 and over.",
+            summary: "Mature. Moderate content, recommended for ages 15 and over.",
             guidance: "Recommended for ages 15 and over.",
             minimumAge: 15,
             enforcement: .advisory),
         .init(
             system: .acb, classification: "MA 15+",
-            summary: "Mature Accompanied. The content is strong in impact and considered unsuitable for people under 15.",
+            summary: "Mature Accompanied. Strong content, not suitable for people under 15.",
             minimumAge: 15,
-            restriction: "Legally restricted to people aged 15 and over. People under 15 may be "
-                + "admitted to a cinema only when accompanied by a parent or adult guardian.",
+            restriction: "Legally restricted to people 15 and over. Under-15s may enter a cinema "
+                + "only with a parent or adult guardian.",
             enforcement: .legal),
         .init(
             system: .acb, classification: "R 18+",
-            summary: "Restricted. The content is high in impact and suitable only for adults.",
+            summary: "Restricted. High-impact content, for adults only.",
             minimumAge: 18,
-            restriction: "Legally restricted to people aged 18 and over. Proof of age may be required.",
+            restriction: "Legally restricted to people 18 and over. ID may be required.",
             enforcement: .legal),
         .init(
             system: .acb, classification: "X 18+",
-            summary: "Restricted. Contains consensual sexually explicit activity between adults.",
+            summary: "Restricted. Explicit sex between adults.",
             minimumAge: 18,
-            restriction: "Legally restricted to adults aged 18 and over; available only for sale "
-                + "or hire in the ACT and Northern Territory.",
+            restriction: "Legally restricted to adults 18 and over. Sold or hired only in the "
+                + "ACT and Northern Territory.",
             enforcement: .legal),
         .init(
             system: .acb, classification: "RC",
-            summary: "Refused Classification. The material cannot legally be shown, sold or hired in Australia.",
+            summary: "Refused Classification. Not allowed in Australia.",
             restriction: "Cannot legally be shown, sold or hired in Australia.",
             enforcement: .legal)
     ]
@@ -225,40 +223,37 @@ nonisolated enum ContentRatingCatalog {
     private static let usTV: [ContentRatingCatalogEntry] = [
         .init(
             system: .usTv, classification: "TV-Y",
-            summary: "All Children. This program is designed to be appropriate for all children.",
+            summary: "All Children. Designed for all children.",
             enforcement: .advisory),
         .init(
             system: .usTv, classification: "TV-Y7",
-            summary: "Directed to Older Children. This program is designed for children aged 7 and older.",
+            summary: "Directed to Older Children. Designed for children 7 and over.",
             guidance: "Designed for ages 7 and over.",
             minimumAge: 7,
             enforcement: .advisory),
         .init(
             system: .usTv, classification: "TV-Y7-FV",
-            summary: "Directed to Older Children – Fantasy Violence. This program is designed "
-                + "for children aged 7 and older and may contain fantasy violence that is more "
-                + "intense or combative than other TV-Y7 programs.",
+            summary: "Directed to Older Children: Fantasy Violence. Designed for children 7 and "
+                + "over; may include fantasy violence that is more intense than other TV-Y7 programs.",
             guidance: "Designed for ages 7 and over.",
             minimumAge: 7,
             enforcement: .advisory),
         .init(
             system: .usTv, classification: "TV-G",
-            summary: "General Audience. Most parents would find this program suitable for all ages.",
+            summary: "General Audience. Most parents would find this suitable for all ages.",
             enforcement: .advisory),
         .init(
             system: .usTv, classification: "TV-PG",
-            summary: "Parental Guidance Suggested. This program contains material that parents may find unsuitable for younger children.",
+            summary: "Parental Guidance Suggested. Some material may not suit younger children.",
             guidance: "Parental guidance recommended.",
             enforcement: .advisory),
         .init(
             system: .usTv, classification: "TV-14",
-            summary: "Parents Strongly Cautioned. This program contains some material that "
-                + "many parents would find unsuitable for children under 14.",
+            summary: "Parents Strongly Cautioned. Some material may not suit children under 14.",
             enforcement: .advisory),
         .init(
             system: .usTv, classification: "TV-MA",
-            summary: "Mature Audience Only. This program is specifically designed to be viewed "
-                + "by adults and may be unsuitable for children under 17.",
+            summary: "Mature Audience Only. Designed for adults and may not suit children under 17.",
             enforcement: .advisory)
     ]
 }
