@@ -111,15 +111,17 @@ cached capability value or fallback request. Also flag cancelled work that can
 still mutate model or UI state, write a cache or start another request after
 cancellation; return early instead. Check `Task.isCancelled` at the points where
 the work would commit state, update a cache or start a follow-up request. When
-sharing an in-flight child task, use `withTaskCancellationHandler` and cancel
-the child from the handler, as `isCatalogBatchCancellation` and
-`loadEpisodePersonalLists` do. Flag a cancelled load that caches "unsupported"
-or continues with per-item requests.
+sharing an in-flight child task, wrap the shared `Task` in
+`withTaskCancellationHandler`, await it in the operation body and cancel the
+child from the handler, as `supportsCatalogItemsBatch` and `catalogItemsBatch`
+do. Use `isCatalogBatchCancellation` only to classify an error as cancellation.
+Flag a cancelled load that caches "unsupported" or continues with per-item
+requests.
 
 **Evidence**
 
 - PR [#22](https://github.com/Astrid-Media-Player/astrid/pull/22) found cancellation cached as an unsupported capability and a cancelled batch falling back to more requests.
-- Cancellation classification and propagation are in [CatalogItemsBatch.swift:107](../Astrid/Features/Home/CatalogItemsBatch.swift#L107) and [TitleDetailModel+Episodes.swift:72](../Astrid/Features/Detail/TitleDetailModel+Episodes.swift#L72).
+- Cancellation classification is in [CatalogItemsBatch.swift:107](../Astrid/Features/Home/CatalogItemsBatch.swift#L107); the shared-task cancellation pattern and load propagation are in [TitleDetailModel+Episodes.swift:138](../Astrid/Features/Detail/TitleDetailModel+Episodes.swift#L138), [TitleDetailModel+Episodes.swift:177](../Astrid/Features/Detail/TitleDetailModel+Episodes.swift#L177) and [TitleDetailModel+Episodes.swift:72](../Astrid/Features/Detail/TitleDetailModel+Episodes.swift#L72).
 - The cancellation regression is in [TitleDetailBatchEpisodeTests.swift:178](../AstridTests/TitleDetailBatchEpisodeTests.swift#L178).
 
 ## 5. Rebuild fresh-attempt and display negotiation state from current facts
