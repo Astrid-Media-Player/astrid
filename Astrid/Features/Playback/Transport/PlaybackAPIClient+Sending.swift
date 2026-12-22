@@ -67,7 +67,8 @@ extension PlaybackAPIClient {
         path: String,
         body: [String: Any]? = nil,
         operationName: String,
-        expectsBody: Bool = true
+        expectsBody: Bool = true,
+        isStart: Bool = false
     ) async throws -> SentResponse {
         let request = try request(method: method, path: path, body: body, operationName: operationName)
         let diagnostic: SiloDiagnosticHTTPResponse
@@ -97,7 +98,7 @@ extension PlaybackAPIClient {
             PlaybackLog.refusal(
                 method, path: path, status: diagnostic.status,
                 problemType: problem?.type, detail: problem?.explanation)
-            throw Self.mapFailure(status: diagnostic.status, body: diagnostic.data)
+            throw Self.mapFailure(status: diagnostic.status, body: diagnostic.data, isStart: isStart)
         }
         if !expectsBody {
             diagnostic.exchange.complete(

@@ -164,15 +164,16 @@ nonisolated enum PlaybackRecoveryPolicy {
             // the current plan is intact unless the player says otherwise.
             return .ignore
 
-        case .unauthorised, .profileVerificationRequired:
-            // The viewer changed under the player. Leave; re-authenticating is
-            // outside playback.
+        case .unauthorised, .profileVerificationRequired, .validation:
+            // The viewer changed under the player or the body was refused.
+            // Re-authenticating or fixing the request is outside playback;
+            // leave rather than loop.
             return .leave(reason: .administrator)
 
-        case .validation:
-            // A refused body is a client bug, not a media fault. Leave rather
-            // than loop.
-            return .leave(reason: .administrator)
+        case .mediaUnavailable:
+            // There is no session or route to recover. Tell the viewer and
+            // offer a manual retry for when the media is reachable again.
+            return .gaveUp
 
         case .refused:
             // A terminal decision is not reported here; it arrives as a decision.

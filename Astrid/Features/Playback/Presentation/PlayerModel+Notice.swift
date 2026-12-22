@@ -202,6 +202,10 @@ nonisolated struct PlaybackNotice: Equatable, Sendable {
         switch transportError {
         case .unauthorised, .profileVerificationRequired:
             .authorisationEnded
+        case .mediaUnavailable:
+            PlaybackNotice(
+                kind: .failure,
+                message: L10n.string("This title's media file is unavailable right now. Its storage may be offline."))
         case .refused(_, _, let retryable):
             PlaybackNotice(
                 kind: .failure,

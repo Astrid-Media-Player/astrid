@@ -214,6 +214,7 @@ using the last activity and progress it received.
 | Situation | Server answer | Astrid behaviour |
 |---|---|---|
 | Idle / expired / server restart | `404` | Start a new attempt at the saved position if still watching |
+| Start source file missing or storage offline | `404` from `startPlayback` | Show that the title's media file is unavailable right now and offer Retry; do not treat the session as gone or the file as deleted |
 | Administrator ended it | `410 playback_session_ended` | Leave playback; **never** restart at the same position |
 | Paused too long (attempt listed `paused_timeout_v1`) | `410 playback_session_paused_timeout` | Close the player and offer Resume or Close. Resume starts a new attempt at the paused source position. |
 | Server withdrew the plan | `plan_invalidated` control command | Ack, recover, complete before `deadline_ms`; no answer = session stopped |
@@ -403,6 +404,7 @@ a *route* problem, a *connection* problem, or the *end of the session*.
 fault observed
 ├─ HTTP 410 (progress/replan/media)     → session ended  → leave, notice from status
 ├─ HTTP 404 (progress/replan)           → session gone   → new attempt at position (if watching)
+├─ HTTP 404 (start)                      → media unavailable → notice and Retry (storage may be offline)
 ├─ network error / 5xx / 408 / 429      → connection     → reconnect cycle, back off 1s→15s, ~2 min
 ├─ 404 playback_transport_superseded    → stale URL      → wait for the in-flight replan's answer
 ├─ engine failed before first frame     → route failure  → failure_recovery
