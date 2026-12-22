@@ -214,6 +214,7 @@ using the last activity and progress it received.
 | Situation | Server answer | Astrid behaviour |
 |---|---|---|
 | Idle / expired / server restart | `404` | Start a new attempt at the saved position if still watching |
+| Start source file missing or storage offline | `404` from `startPlayback` | Show that the title's media file is unavailable right now and offer Retry; do not treat the session as gone or the file as deleted |
 | Administrator ended it | `410 playback_session_ended` | Leave playback; **never** restart at the same position |
 | Paused too long (attempt listed `paused_timeout_v1`) | `410 playback_session_paused_timeout` | Close the player and offer Resume or Close. Resume starts a new attempt at the paused source position. |
 | Server withdrew the plan | `plan_invalidated` control command | Ack, recover, complete before `deadline_ms`; no answer = session stopped |
@@ -345,12 +346,13 @@ idle
     ├─ probe connection/bandwidth     → optional; server-side reading preferred
     ├─ POST /playback/start           → 201 decision
     │    ├─ playable   → load plan into engine
-    │    └─ terminal   → present reason; offer retry only if terminal.retryable
+    │    ├─ terminal   → present reason; offer retry only if terminal.retryable
+    │    └─ 404 not_found → media file unavailable; show notice and offer Retry
     ├─ engine ready                   → seek to player_start, play
     ├─ first frame                    → route event first_frame (with first_frame_ms)
     ├─ every 10 s (playing or paused)  → progress {sequence, position, is_paused}
     │    ├─ applied / replayed / stale_sample → continue
-    │    ├─ 404 → new attempt at saved position (if viewer still watching)
+    │    ├─ progress 404 → session gone; new attempt at saved position (if viewer still watching)
     │    ├─ 410 ended / paused_timeout → leave playback
     │    └─ 5xx / network → keep playing, back off, retry
     ├─ user action
@@ -403,6 +405,7 @@ a *route* problem, a *connection* problem, or the *end of the session*.
 fault observed
 ├─ HTTP 410 (progress/replan/media)     → session ended  → leave, notice from status
 ├─ HTTP 404 (progress/replan)           → session gone   → new attempt at position (if watching)
+├─ HTTP 404 (start)                      → media unavailable → notice and Retry (storage may be offline)
 ├─ network error / 5xx / 408 / 429      → connection     → reconnect cycle, back off 1s→15s, ~2 min
 ├─ 404 playback_transport_superseded    → stale URL      → wait for the in-flight replan's answer
 ├─ engine failed before first frame     → route failure  → failure_recovery
@@ -411,6 +414,10 @@ fault observed
 ├─ seek outside the window              → not a failure  → seek_reanchor
 └─ two stalls ≥1 s in 2 min, or one ≥6s → bandwidth      → quality_change with auto + lower estimate
 ```
+
+Only `startPlayback` reads its `404` as unavailable media; a `404` from progress,
+replan or stop is a gone session and restarts at the saved position when the
+viewer is still watching.
 
 Notes:
 

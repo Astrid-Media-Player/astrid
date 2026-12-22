@@ -99,6 +99,9 @@ nonisolated enum PlaybackTransportError: Error, Equatable {
     case conflict
     /// The body was refused. A client bug, not a media problem.
     case validation(message: String)
+    /// The requested media file cannot be found or reached at start, for
+    /// example because its storage is offline. Retrying can succeed later.
+    case mediaUnavailable
     /// The route or its file cannot play. `retryable` says whether retrying helps.
     case refused(reason: String, message: String?, retryable: Bool)
     /// Temporary: a store or dependency outage, rate limiting.
@@ -190,7 +193,8 @@ nonisolated final class PlaybackAPIClient: PlaybackTransport, @unchecked Sendabl
     func start(_ request: StartRequest) async throws -> PlaybackDecision {
         let body = request.encoded()
         let response = try await send(
-            method: "POST", path: "/api/v2/playback/start", body: body, operationName: "startPlayback"
+            method: "POST", path: "/api/v2/playback/start", body: body, operationName: "startPlayback",
+            isStart: true
         )
         let decision = try decode(response, operationName: "startPlayback") {
             try PlaybackContractDecoder.decodeDecision($0)
@@ -380,16 +384,26 @@ nonisolated final class PlaybackAPIClient: PlaybackTransport, @unchecked Sendabl
     }
 
     /// Status and problem type only; the text goes to the log (§2, §11).
-    static func mapFailure(status: Int, body: Data) -> PlaybackTransportError {
+    static func mapFailure(status: Int, body: Data, isStart: Bool = false) -> PlaybackTransportError {
         let problem = try? JSONDecoder().decode(SiloProblem.self, from: body)
         let code = problem?.code ?? ""
         switch status {
         case 401, 403:
             return credentialFailure(code: code)
         case 404:
-            // `404` is the restart/expiry case in every operation. A replay of
-            // a stored decision served by a proxy answers a terminal instead,
+            // A start's documented `404 not_found` reports the requested
+            // media file missing, hidden or out of reach, not a vanished
+            // session. A 404 without that Silo problem (for example an
+            // unavailable route) is not treated as missing media. In other
+            // operations `404` is the restart/expiry case; a replay of a
+            // stored decision served by a proxy answers a terminal instead,
             // which the decoder turns into `.replacementRequired`.
+            if isStart {
+                if let problem, problem.isSiloContractProblem, code == "not_found" {
+                    return .mediaUnavailable
+                }
+                return .refused(reason: "http_404", message: nil, retryable: false)
+            }
             return .sessionGone
         case 409:
             return conflictFailure(code: code)

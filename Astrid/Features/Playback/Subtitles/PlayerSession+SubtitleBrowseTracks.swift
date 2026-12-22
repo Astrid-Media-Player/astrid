@@ -77,7 +77,7 @@ extension PlayerSession {
             message.isEmpty ? L10n.string("The player could not turn on that subtitle.") : message
         case .unavailable, .network:
             L10n.string("The server could not be reached. The subtitle was not turned on.")
-        case .conflict, .idempotencyConflict, .installationChanged, .replacementRequired:
+        case .mediaUnavailable, .conflict, .idempotencyConflict, .installationChanged, .replacementRequired:
             L10n.string("The player could not turn on that subtitle.")
         }
     }
