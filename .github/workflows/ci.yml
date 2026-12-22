@@ -171,6 +171,7 @@ jobs:
             DEVELOPMENT_TEAM= \
             PROVISIONING_PROFILE_SPECIFIER= \
             COMPILATION_CACHE_ENABLE_CACHING=YES \
+            COMPILATION_CACHE_CAS_PATH="$PWD/$DERIVED_DATA/CompilationCache.noindex" \
             COMPILER_INDEX_STORE_ENABLE=NO \
             2>&1 | tee build/test.log
 
