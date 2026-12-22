@@ -16,6 +16,7 @@ import SwiftData
 /// A Play press that found a saved position: what the prompt offers and what
 /// the start request is built from once the viewer chooses.
 struct ResumePrompt {
+    let id = UUID()
     let itemID: String
     let scope: ProfileScope
     let watch: WatchState
@@ -128,8 +129,23 @@ extension WebSessionController {
     }
 
     func resumeAfterTimeout(_ prompt: ResumePrompt) async {
-        guard await scope() == prompt.scope, playback.mode == .hidden else { return }
-        await startPlayback(prompt, startPosition: prompt.position)
+        // Consume the presented prompt before any suspension: a repeated press
+        // or a failure must not present it again or start twice.
+        guard playback.consumePausedTimeoutPrompt(prompt) else { return }
+        guard let currentScope = await scope() else {
+            emitPlaybackFailure(L10n.string("Playback could not start."))
+            return
+        }
+        // The access token can refresh while the title is paused. The prompt
+        // belongs to the profile, not to the credentials it was captured with,
+        // so resume with the current scope instead of comparing tokens and
+        // silently dropping the resume.
+        guard currentScope.addressesSameProfile(as: prompt.scope) else { return }
+        guard playback.mode == .hidden else { return }
+        let resumed = ResumePrompt(
+            itemID: prompt.itemID, scope: currentScope, watch: prompt.watch,
+            position: prompt.position, queue: prompt.queue, tracks: prompt.tracks)
+        await startPlayback(resumed, startPosition: prompt.position)
     }
 
     func startPlayback(_ prompt: ResumePrompt, startPosition: Double?, queue: [String]? = nil,
@@ -138,12 +154,8 @@ extension WebSessionController {
             watch: prompt.watch, itemID: prompt.itemID, scope: prompt.scope)
         let spoilerRevision = playback.episodeSpoilersRevision
         do {
-            var request = try await PlaybackStarter(client: HomeClient())
-                .prepare(
-                    itemID: prompt.itemID, scope: prompt.scope,
-                    attemptID: UUID().uuidString, watch: prompt.watch,
-                    startPosition: startPosition, queue: queue ?? prompt.queue, tracks: prompt.tracks,
-                    container: modelContext.container)
+            var request = try await makePlaybackRequest(
+                prompt, startPosition: startPosition, queue: queue)
             playback.reconcileEpisodeSpoilers(of: &request, preparedAt: spoilerRevision)
             guard playback.model === loading else { return }
             await playback.start(request, relativeTo: NSApp.keyWindow, automaticStarts: automaticStarts)
@@ -153,6 +165,19 @@ extension WebSessionController {
             noteUnreachableFailure(error)
             emitPlaybackFailure(Self.startFailureMessage(for: error))
         }
+    }
+
+    func makePlaybackRequest(
+        _ prompt: ResumePrompt, startPosition: Double?, queue: [String]?
+    ) async throws -> PlaybackRequest {
+        try await PlaybackStarter(client: playback.playbackStartClient)
+            .prepare(
+                itemID: prompt.itemID, scope: prompt.scope,
+                attemptID: UUID().uuidString,
+                capabilitiesProbe: playbackCapabilityProbe,
+                watch: prompt.watch,
+                startPosition: startPosition, queue: queue ?? prompt.queue, tracks: prompt.tracks,
+                container: modelContext.container)
     }
 
     func handleEndOfMedia(_ action: EndOfMediaAction) {

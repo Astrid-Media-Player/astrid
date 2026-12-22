@@ -7,6 +7,15 @@ import Foundation
 
 @MainActor
 extension PlaybackStage {
+    /// Takes the presented pause-timeout prompt if it is still the one the
+    /// viewer answered. Clears it immediately so a repeated answer or a failed
+    /// resume never leaves or repeats the prompt.
+    func consumePausedTimeoutPrompt(_ prompt: ResumePrompt) -> Bool {
+        guard pausedTimeoutPrompt?.id == prompt.id else { return false }
+        pausedTimeoutPrompt = nil
+        return true
+    }
+
     /// Builds the session for a playback against the engine router and carries
     /// over the request's watch context (audio tracks, scope, subtitles and
     /// the playing-next lookup).
