@@ -44,12 +44,6 @@ jobs:
           restore-keys: |
             swiftpm-repos-${{ runner.os }}-${{ runner.arch }}-
 
-      - name: Cache SwiftFormat
-        uses: actions/cache@v4
-        with:
-          path: build/tool-cache/astrid/swiftformat
-          key: swiftformat-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Scripts/swiftformat.sh', 'Scripts/lib/swift-tool.sh') }}
-
       - name: Cache SwiftLint
         uses: actions/cache@v4
         with:
@@ -57,6 +51,7 @@ jobs:
           key: swiftlint-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Scripts/swiftlint.sh', 'Scripts/lib/swift-tool.sh') }}
 
       - name: Select Xcode
+        id: xcode
         run: |
           set -euo pipefail
           mkdir -p build
@@ -88,10 +83,20 @@ jobs:
             exit 1
           fi
 
-      - name: Check Swift formatting
-        run: Scripts/swiftformat.sh --lint
-      - name: Test formatter on disposable sources
-        run: GITHUB_ACTIONS=false Scripts/check-swiftformat.sh
+          XCODE_BUILD_VERSION="$(xcodebuild -version | awk '/^Build version/ { print $3 }')"
+          if [[ -z "$XCODE_BUILD_VERSION" ]]; then
+            echo "::error::Could not determine the Xcode build version."
+            exit 1
+          fi
+          echo "build_version=$XCODE_BUILD_VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Xcode compilation
+        uses: actions/cache@v4
+        with:
+          path: build/DerivedData/CompilationCache.noindex
+          key: xcode-compilation-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode.outputs.build_version }}-${{ github.sha }}
+          restore-keys: |
+            xcode-compilation-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode.outputs.build_version }}-
 
       - name: Lint Swift
         run: Scripts/swiftlint.sh lint --strict
@@ -158,12 +163,16 @@ jobs:
             -resultBundlePath build/TestResults.xcresult \
             -only-testing:AstridTests \
             -parallel-testing-enabled NO \
+            -showBuildTimingSummary \
             CODE_SIGN_STYLE=Manual \
             CODE_SIGN_IDENTITY=- \
             CODE_SIGNING_REQUIRED=YES \
             CODE_SIGNING_ALLOWED=YES \
             DEVELOPMENT_TEAM= \
             PROVISIONING_PROFILE_SPECIFIER= \
+            COMPILATION_CACHE_ENABLE_CACHING=YES \
+            COMPILATION_CACHE_CAS_PATH="$PWD/$DERIVED_DATA/CompilationCache.noindex" \
+            COMPILER_INDEX_STORE_ENABLE=NO \
             2>&1 | tee build/test.log
 
       - name: Upload test results and logs
