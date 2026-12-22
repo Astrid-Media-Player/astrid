@@ -20,9 +20,9 @@ isolation, and official fixture use with provenance recording.
 
 - `Astrid/Diagnostics/**/*.swift`
 - `Astrid/Networking/**/*.swift`
-- `Astrid/Features/**/*Log*.swift`
-- `Astrid/Artwork/**/*Diagnostics*.swift`
-- `Astrid/Artwork/ArtworkImageView.swift`
+- `Astrid/Features/**/*.swift`
+- `Astrid/Artwork/**/*.swift`
+- `Astrid/Persistence/**/*.swift`
 
 **Rule**
 
@@ -43,6 +43,7 @@ unknown or malformed values rather than repairing them.
 - [AstridDiagnosticsPrivacyTests.swift:18](../AstridTests/AstridDiagnosticsPrivacyTests.swift#L18) injects tokens, URLs, identifiers, paths and raw errors into every snapshot source and asserts none reach the report.
 - [AstridDiagnosticsSanitizer.swift:24](../Astrid/Diagnostics/AstridDiagnosticsSanitizer.swift#L24) treats completeness as secondary to privacy and drops values outside allowlists; [SiloDiagnosticsRedactor.swift:22](../Astrid/Networking/SiloDiagnosticsRedactor.swift#L22) defines the sensitive header, body and query names.
 - [PlaybackLog.swift:10](../Astrid/Features/Playback/PlaybackLog.swift#L10) and [AstridDiagnosticsPrivacyTests.swift:108](../AstridTests/AstridDiagnosticsPrivacyTests.swift#L108) show logs and exported diagnostics must omit addresses, session IDs and free-form failure details.
+- Direct loggers also exist outside `*Log.swift`, for example in [ServerConnector.swift:41](../Astrid/Features/Connection/ServerConnector.swift#L41) and [PlaybackMediaLoader.swift:45](../Astrid/Features/Playback/Engine/PlaybackMediaLoader.swift#L45).
 
 ## 2. Tear down playback resources and reject stale callbacks
 
@@ -59,10 +60,11 @@ sleep assertion, Picture in Picture controller, Now Playing update, subtitle or
 PGS fetch, engine load or temporary file that is not cleaned up in
 `PlayerSession.finish` and `PlaybackStage.stop` as appropriate. Also flag async
 callbacks and resumed continuations that can mutate state after the session
-finished or after a newer plan/session replaced the old one. Guard them with
-`finished`, `Task.isCancelled`, the session or plan ID, or a generation counter.
-Add a teardown or stale-callback regression test whenever a new task or resource
-is introduced.
+finished or after a newer plan/session replaced the old one. Use `finished` for
+session teardown, and when a newer plan or session can replace the old one
+without finishing the session, also compare the captured plan/session ID or a
+generation counter; `Task.isCancelled` alone is not enough. Add a teardown or
+stale-callback regression test whenever a new task or resource is introduced.
 
 **Evidence**
 
@@ -82,16 +84,19 @@ When an async read can overlap a confirmed local action, the read's answer must
 not replace values that action changed while the read was suspended. Flag any
 dictionary, array or row state assigned directly from an awaited read when a
 favourite, watchlist, watched, dismissed, metadata or edit action could have
-changed it in the meantime. Merge around locally changed values or guard the
-commit with a layout/read generation or epoch. Flag refreshes that rely only on
-server state to restore a card, row or flag removed by a confirmed action. Add a
-regression test that holds the read open, performs the action, then releases the
-read.
+changed it in the meantime. Track local mutations per field with a revision or
+dirty marker, or reject the read with a layout/read generation; do not trust a
+current-vs-read-start value comparison alone because two confirmed edits can
+return a flag to its original value (ABA) and still be overwritten by the read.
+Preserve any field changed since the read began even if it returned to its
+original value. Flag refreshes that rely only on server state to restore a card,
+row or flag removed by a confirmed action. Add held-read regression tests for a
+single action and for an ABA sequence.
 
 **Evidence**
 
 - PR [#22](https://github.com/Astrid-Media-Player/astrid/pull/22) found batch reads reverting newly confirmed episode favourite and watchlist actions.
-- The reconciliation pattern is in [TitleDetailModel+Episodes.swift:225](../Astrid/Features/Detail/TitleDetailModel+Episodes.swift#L225); the dismissal epoch and stale filter are in [HomeModel+Dismissal.swift:81](../Astrid/Features/Home/HomeModel+Dismissal.swift#L81).
+- The current snapshot comparison in [TitleDetailModel+Episodes.swift:235](../Astrid/Features/Detail/TitleDetailModel+Episodes.swift#L235) does not catch ABA edits; the dismissal epoch and stale filter are in [HomeModel+Dismissal.swift:81](../Astrid/Features/Home/HomeModel+Dismissal.swift#L81).
 - Held-read regression coverage is in [TitleDetailBatchEpisodeTests.swift:240](../AstridTests/TitleDetailBatchEpisodeTests.swift#L240).
 
 ## 4. Treat cancellation as cancellation, not failure or fallback
@@ -111,17 +116,18 @@ cached capability value or fallback request. Also flag cancelled work that can
 still mutate model or UI state, write a cache or start another request after
 cancellation; return early instead. Check `Task.isCancelled` at the points where
 the work would commit state, update a cache or start a follow-up request. When
-sharing an in-flight child task, wrap the shared `Task` in
-`withTaskCancellationHandler`, await it in the operation body and cancel the
-child from the handler, as `supportsCatalogItemsBatch` and `catalogItemsBatch`
-do. Use `isCatalogBatchCancellation` only to classify an error as cancellation.
-Flag a cancelled load that caches "unsupported" or continues with per-item
-requests.
+sharing an in-flight child task, track waiters and cancel the shared task only
+when the last waiter cancels; one caller's cancellation must not abort work
+another caller still awaits. Use `withTaskCancellationHandler` to detach a waiter
+and cancel the child only when no waiters remain. Use
+`isCatalogBatchCancellation` only to classify an error as cancellation. Flag a
+handler that cancels a shared task while other waiters remain, and flag a
+cancelled load that caches "unsupported" or continues with per-item requests.
 
 **Evidence**
 
 - PR [#22](https://github.com/Astrid-Media-Player/astrid/pull/22) found cancellation cached as an unsupported capability and a cancelled batch falling back to more requests.
-- Cancellation classification is in [CatalogItemsBatch.swift:107](../Astrid/Features/Home/CatalogItemsBatch.swift#L107); the shared-task cancellation pattern and load propagation are in [TitleDetailModel+Episodes.swift:138](../Astrid/Features/Detail/TitleDetailModel+Episodes.swift#L138), [TitleDetailModel+Episodes.swift:177](../Astrid/Features/Detail/TitleDetailModel+Episodes.swift#L177) and [TitleDetailModel+Episodes.swift:72](../Astrid/Features/Detail/TitleDetailModel+Episodes.swift#L72).
+- Cancellation classification is in [CatalogItemsBatch.swift:107](../Astrid/Features/Home/CatalogItemsBatch.swift#L107); shared-task wrappers and load propagation are in [TitleDetailModel+Episodes.swift:143](../Astrid/Features/Detail/TitleDetailModel+Episodes.swift#L143), [TitleDetailModel+Episodes.swift:182](../Astrid/Features/Detail/TitleDetailModel+Episodes.swift#L182) and [TitleDetailModel+Episodes.swift:72](../Astrid/Features/Detail/TitleDetailModel+Episodes.swift#L72).
 - The cancellation regression is in [TitleDetailBatchEpisodeTests.swift:178](../AstridTests/TitleDetailBatchEpisodeTests.swift#L178).
 
 ## 5. Rebuild fresh-attempt and display negotiation state from current facts
@@ -135,12 +141,15 @@ requests.
 
 **Rule**
 
-On every fresh attempt, retry, reconnect or re-acquisition, and on every display
-change, rebuild server-dependent negotiation fields from the current server
-capabilities and measured display before building the request. Flag a request
-that replays old opt-in feature flags, per-delivery codec lists, HDR claims or
-an old output context. Preserve the difference between an omitted quality
-preference and explicit Auto; normalize the legacy `original` value through
+On a new attempt with a fresh `playback_attempt_id`, and on every
+reconnect/re-acquisition or display change, rebuild server-dependent negotiation
+fields from current server capabilities and measured display before building the
+request. A transport retry that reuses the same `playback_attempt_id` must
+replay the exact original start body unchanged; flag a retry that recomputes
+fields or changes the attempt ID. On a new attempt, flag fields that replay old
+opt-in feature flags, per-delivery codec lists, HDR claims or an old output
+context. Preserve the difference between an omitted quality preference and
+explicit Auto; normalize the legacy `original` value through
 `PlaybackQualityPreference` instead of treating it as pinned. If the viewer
 chooses quality or another intent while a fresh start has no plan yet, retain
 the latest choice and apply it once the plan is adopted instead of dropping it.
@@ -150,6 +159,7 @@ the latest choice and apply it once the plan is adopted instead of dropping it.
 - PR [#20](https://github.com/Astrid-Media-Player/astrid/pull/20) found stale HDR claims after a display change and server-only flags echoed as client features.
 - PR [#21](https://github.com/Astrid-Media-Player/astrid/pull/21) found a fresh attempt overriding the profile's quality, a lost quality choice made while starting, and the legacy `original` alias treated as pinned.
 - The fixes and patterns are in [PlayerSession+Attempts.swift:132](../Astrid/Features/Playback/Presentation/PlayerSession+Attempts.swift#L132), [PlayerSession+Recovery.swift:48](../Astrid/Features/Playback/Presentation/PlayerSession+Recovery.swift#L48), [PlayerSession+Intents.swift:241](../Astrid/Features/Playback/Presentation/PlayerSession+Intents.swift#L241), [PlaybackCapabilityProbe.swift:99](../Astrid/Features/Playback/Domain/PlaybackCapabilityProbe.swift#L99) and [PlaybackPlan.swift:325](../Astrid/Features/Playback/Domain/PlaybackPlan.swift#L325).
+- Same-ID start retries must reuse the identical body and attempt ID, as documented in [PLAYBACK.md:884](PLAYBACK.md#L884).
 - Coverage is in [PlaybackRouteCapabilityTests.swift:152](../AstridTests/PlaybackRouteCapabilityTests.swift#L152) and [PlaybackQualitySessionTests.swift:57](../AstridTests/PlaybackQualitySessionTests.swift#L57).
 
 ## 6. Carry new fields through every layer of the Swift and web bridge
@@ -193,16 +203,18 @@ order to prove that two async operations joined or ran in a particular sequence.
 Gate stubs with explicit continuations or signals, wait for a concrete state
 change with a bounded timeout, and record a test failure if the timeout expires.
 Never leave an unbounded continuation wait that can hang when the expected call
-arrives early or never arrives. Assert concurrent results as unordered sets, or
-sort deterministic identifiers before comparing. When fixing a flaky test, add
-an assertion on the explicit join signal or released gate so the ordering is
-checked.
+arrives early or never arrives. Compare concurrent results order-independently
+while preserving multiplicity, for example sort deterministic identifiers before
+comparing. Use a set only when uniqueness is guaranteed or duplicate entries are
+irrelevant; otherwise assert call counts or duplicate requests explicitly so
+repeated work cannot pass. When fixing a flaky test, add an assertion on the
+explicit join signal or released gate so the ordering is checked.
 
 **Evidence**
 
 - PR [#27](https://github.com/Astrid-Media-Player/astrid/pull/27) found an unbounded dismissal wait that could hang and a `Task.yield()` ordering assumption that made a repeated-dismissal test flaky.
 - PR [#22](https://github.com/Astrid-Media-Player/astrid/pull/22) found a fallback test asserting an alternating order for child-task calls.
-- Gate and join patterns are in [ContinueWatchingDismissalSupport.swift:77](../AstridTests/ContinueWatchingDismissalSupport.swift#L77) and [ContinueWatchingDismissalModelTests.swift:274](../AstridTests/ContinueWatchingDismissalModelTests.swift#L274); the unordered comparison is in [TitleDetailBatchEpisodeTests.swift:113](../AstridTests/TitleDetailBatchEpisodeTests.swift#L113).
+- Gate and join patterns are in [ContinueWatchingDismissalSupport.swift:77](../AstridTests/ContinueWatchingDismissalSupport.swift#L77) and [ContinueWatchingDismissalModelTests.swift:274](../AstridTests/ContinueWatchingDismissalModelTests.swift#L274).
 
 ## 8. Pin locale and timezone, then assert literal test results
 
