@@ -137,13 +137,6 @@ export function settingsSections(state?: PreferencesState | null): SectionSpec[]
       category: "player",
     },
     {
-      id: "updates",
-      label: "Updates",
-      description: "Keep Astrid up to date on this Mac.",
-      icon: "download",
-      group: "profile",
-    },
-    {
       id: "navigation",
       label: "Navigation",
       description: "Change how Home and rows appear for your profile.",
@@ -172,6 +165,13 @@ export function settingsSections(state?: PreferencesState | null): SectionSpec[]
       label: "Devices",
       description: "Devices that have saved settings for this profile.",
       icon: "tv",
+      group: "profile",
+    },
+    {
+      id: "updates",
+      label: "Updates",
+      description: "Keep Astrid up to date on this Mac.",
+      icon: "download",
       group: "profile",
     },
     // Account: shared by every household profile on the login account.

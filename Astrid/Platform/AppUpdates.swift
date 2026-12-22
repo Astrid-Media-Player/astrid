@@ -89,9 +89,10 @@ struct CheckForUpdatesMenuItem: View {
 
 @MainActor
 private final class CheckForUpdatesModel: ObservableObject {
-    @Published var canCheckForUpdates = false
+    @Published var canCheckForUpdates: Bool
 
     init(updater: SPUUpdater) {
+        canCheckForUpdates = updater.canCheckForUpdates
         updater.publisher(for: \.canCheckForUpdates)
             .assign(to: &$canCheckForUpdates)
     }

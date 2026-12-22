@@ -98,7 +98,7 @@ struct AppUpdatesTests {
         let info = try #require(Bundle.main.infoDictionary)
         #expect(
             info["SUFeedURL"] as? String
-                == "https://github.com/Astrid-Media-Player/astrid/releases/latest/download/appcast.xml")
+                == "https://raw.githubusercontent.com/Astrid-Media-Player/astrid/updates/appcast.xml")
         #expect(info["SUBetaFeedURL"] == nil)
         #expect(info["SUEnableAutomaticChecks"] as? Bool == true)
         #expect(info["SUAutomaticallyUpdate"] as? Bool == false)

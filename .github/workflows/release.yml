@@ -4,12 +4,19 @@ on:
   release:
     types:
       - published
+      - edited
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing stable release tag to rebuild (for example v0.4.0)
+        required: true
+        type: string
 
 permissions:
   contents: write
 
 concurrency:
-  group: release-${{ github.event.release.tag_name }}
+  group: release
   cancel-in-progress: false
 
 env:
@@ -17,20 +24,21 @@ env:
   SCHEME: Astrid
   CONFIGURATION: Release
   DERIVED_DATA: build/DerivedData-Release
+  FEED_BRANCH: updates
   XCODE_APP: /Applications/Xcode.app
   XDG_CACHE_HOME: ${{ github.workspace }}/build/tool-cache
 
 jobs:
   release:
     name: Stable release
-    if: ${{ !github.event.release.prerelease && !github.event.release.draft }}
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.release.prerelease == false && github.event.release.draft == false) }}
     runs-on: xcode-27
     timeout-minutes: 60
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.release.tag_name }}
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
           persist-credentials: false
 
       - name: Select Xcode
@@ -44,9 +52,11 @@ jobs:
           xcodebuild -version
           swift --version
 
-      - name: Validate release tag and signing key
+      - name: Validate release, signing key and build number
         env:
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          EVENT_ACTION: ${{ github.event.action }}
+          GH_TOKEN: ${{ github.token }}
           SPARKLE_EDDSA_PRIVATE_KEY: ${{ secrets.SPARKLE_EDDSA_PRIVATE_KEY }}
         run: |
           set -euo pipefail
@@ -56,24 +66,45 @@ jobs:
             exit 1
           fi
           VERSION="${TAG#v}"
-          MARKETING_VERSION="$(
+          if ! gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" > build/release.json; then
+            echo "::error::No GitHub Release exists for $TAG."
+            exit 1
+          fi
+          python3 - <<'PY'
+          import json
+
+          release = json.load(open("build/release.json", encoding="utf-8"))
+          if release.get("draft") or release.get("prerelease"):
+              raise SystemExit("Only published stable releases publish update artefacts.")
+          PY
+          BUILD_SETTINGS="$(
             xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration "$CONFIGURATION" \
-              -showBuildSettings 2>/dev/null \
-              | awk '/^[[:space:]]*MARKETING_VERSION = / { print $3; exit }'
+              -showBuildSettings 2>/dev/null
+          )"
+          MARKETING_VERSION="$(
+            awk '/^[[:space:]]*MARKETING_VERSION = / { print $3; exit }' <<< "$BUILD_SETTINGS"
+          )"
+          CURRENT_BUILD="$(
+            awk '/^[[:space:]]*CURRENT_PROJECT_VERSION = / { print $3; exit }' <<< "$BUILD_SETTINGS"
           )"
           if [[ "$MARKETING_VERSION" != "$VERSION" ]]; then
             echo "::error::Release tag $TAG does not match MARKETING_VERSION $MARKETING_VERSION."
+            exit 1
+          fi
+          if [[ ! "$CURRENT_BUILD" =~ ^[0-9]+$ ]] || (( 10#$CURRENT_BUILD < 1 )); then
+            echo "::error::CURRENT_PROJECT_VERSION must be a positive integer."
             exit 1
           fi
           if [[ -z "${SPARKLE_EDDSA_PRIVATE_KEY:-}" ]]; then
             echo "::error::Missing GitHub Actions secret SPARKLE_EDDSA_PRIVATE_KEY. See CONTRIBUTING.md."
             exit 1
           fi
-          printf '%s' "$SPARKLE_EDDSA_PRIVATE_KEY" | base64 --decode > build/sparkle-ed25519.seed
-          python3 - <<'PY'
+          SPARKLE_EDDSA_PRIVATE_KEY="$SPARKLE_EDDSA_PRIVATE_KEY" python3 - <<'PY'
+          import base64
+          import os
           from pathlib import Path
 
-          seed = Path("build/sparkle-ed25519.seed").read_bytes()
+          seed = base64.b64decode(os.environ["SPARKLE_EDDSA_PRIVATE_KEY"].strip(), validate=True)
           if len(seed) != 32:
               raise SystemExit(
                   "SPARKLE_EDDSA_PRIVATE_KEY must be a base64-encoded 32-byte seed "
@@ -91,7 +122,46 @@ jobs:
             echo "::error::SUPublicEDKey in Astrid/Info.plist does not match SPARKLE_EDDSA_PRIVATE_KEY."
             exit 1
           fi
-          rm -f build/sparkle-ed25519.seed build/sparkle-ed25519.der
+          rm -f build/sparkle-ed25519.der
+          if gh api "repos/${GITHUB_REPOSITORY}/contents/appcast.xml?ref=${FEED_BRANCH}" \
+              > build/previous-appcast.json 2>/dev/null; then
+            PREVIOUS_INFO="$(
+              python3 - <<'PY'
+          import base64
+          import json
+          import xml.etree.ElementTree as ET
+
+          document = json.load(open("build/previous-appcast.json", encoding="utf-8"))
+          content = document.get("content")
+          if not isinstance(content, str):
+              raise SystemExit("Previous appcast response has no content.")
+          namespaces = {"sparkle": "http://www.andymatuschak.org/xml-namespaces/sparkle"}
+          item = ET.fromstring(base64.b64decode(content)).find("./channel/item")
+          if item is None:
+              raise SystemExit("Previous appcast has no update item.")
+          build = item.findtext("sparkle:version", namespaces=namespaces)
+          short = item.findtext("sparkle:shortVersionString", namespaces=namespaces)
+          if not build or not short:
+              raise SystemExit("Previous appcast item is missing its version.")
+          print(f"{build}\t{short}")
+          PY
+            )"
+            IFS=$'\t' read -r PREVIOUS_BUILD PREVIOUS_VERSION <<< "$PREVIOUS_INFO"
+            if [[ ! "$PREVIOUS_BUILD" =~ ^[0-9]+$ ]]; then
+              echo "::error::Previous appcast has an invalid build number."
+              exit 1
+            fi
+            if (( 10#$CURRENT_BUILD < 10#$PREVIOUS_BUILD )); then
+              echo "::error::CURRENT_PROJECT_VERSION $CURRENT_BUILD is older than the published build $PREVIOUS_BUILD."
+              exit 1
+            fi
+            if (( 10#$CURRENT_BUILD == 10#$PREVIOUS_BUILD )); then
+              if [[ "$EVENT_ACTION" == "published" ]] || [[ "$MARKETING_VERSION" != "$PREVIOUS_VERSION" ]]; then
+                echo "::error::CURRENT_PROJECT_VERSION must increase for a new release; $MARKETING_VERSION still uses build $CURRENT_BUILD."
+                exit 1
+              fi
+            fi
+          fi
 
       - name: Cache Swift packages
         uses: actions/cache@v4
@@ -140,7 +210,7 @@ jobs:
 
       - name: Create DMG
         env:
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: |
           set -euo pipefail
           VERSION="${TAG#v}"
@@ -161,8 +231,7 @@ jobs:
 
       - name: Generate signed appcast
         env:
-          TAG: ${{ github.event.release.tag_name }}
-          RELEASE_BODY: ${{ github.event.release.body }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
           SPARKLE_EDDSA_PRIVATE_KEY: ${{ secrets.SPARKLE_EDDSA_PRIVATE_KEY }}
         run: |
           set -euo pipefail
@@ -171,11 +240,17 @@ jobs:
           rm -rf "$UPDATES_DIR"
           mkdir -p "$UPDATES_DIR"
           cp "build/Astrid-${VERSION}.dmg" "$UPDATES_DIR/Astrid-${VERSION}.dmg"
-          if [[ -n "${RELEASE_BODY//[[:space:]]/}" ]]; then
-            printf '%s\n' "$RELEASE_BODY" > "$UPDATES_DIR/Astrid-${VERSION}.md"
-          else
-            printf 'Astrid %s\n' "$VERSION" > "$UPDATES_DIR/Astrid-${VERSION}.md"
-          fi
+          python3 - "$UPDATES_DIR/Astrid-${VERSION}.md" "$VERSION" <<'PY'
+          import json
+          import pathlib
+          import sys
+
+          release = json.load(open("build/release.json", encoding="utf-8"))
+          body = (release.get("body") or "").strip()
+          if not body:
+              body = f"Astrid {sys.argv[2]}"
+          pathlib.Path(sys.argv[1]).write_text(body + "\n", encoding="utf-8")
+          PY
           SPARKLE_BIN="$(
             find "$DERIVED_DATA/SourcePackages/artifacts" -type d -path '*/Sparkle/bin' -print -quit
           )"
@@ -205,7 +280,7 @@ jobs:
       - name: Publish release assets
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: |
           set -euo pipefail
           VERSION="${TAG#v}"
@@ -213,3 +288,42 @@ jobs:
             --repo "$GITHUB_REPOSITORY" --clobber
           gh release upload "$TAG" build/updates/appcast.xml \
             --repo "$GITHUB_REPOSITORY" --clobber
+
+      - name: Publish stable appcast feed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          set -euo pipefail
+          APPCAST="build/updates/appcast.xml"
+          test -f "$APPCAST"
+          if ! gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/${FEED_BRANCH}" >/dev/null 2>&1; then
+            gh api --method POST "repos/${GITHUB_REPOSITORY}/git/refs" \
+              -f ref="refs/heads/${FEED_BRANCH}" \
+              -f sha="$(git rev-parse HEAD)" >/dev/null
+          fi
+          CONTENT="$(
+            python3 - "$APPCAST" <<'PY'
+          import base64
+          import pathlib
+          import sys
+
+          print(base64.b64encode(pathlib.Path(sys.argv[1]).read_bytes()).decode("ascii"))
+          PY
+          )"
+          SHA="$(
+            gh api "repos/${GITHUB_REPOSITORY}/contents/appcast.xml?ref=${FEED_BRANCH}" \
+              --jq '.sha' 2>/dev/null || true
+          )"
+          if [[ -n "$SHA" ]]; then
+            gh api --method PUT "repos/${GITHUB_REPOSITORY}/contents/appcast.xml" \
+              -f message="chore(updates): publish appcast for ${TAG}" \
+              -f content="$CONTENT" \
+              -f branch="$FEED_BRANCH" \
+              -f sha="$SHA" >/dev/null
+          else
+            gh api --method PUT "repos/${GITHUB_REPOSITORY}/contents/appcast.xml" \
+              -f message="chore(updates): publish appcast for ${TAG}" \
+              -f content="$CONTENT" \
+              -f branch="$FEED_BRANCH" >/dev/null
+          fi

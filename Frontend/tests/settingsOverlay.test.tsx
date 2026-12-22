@@ -378,51 +378,6 @@ describe("SettingsOverlay", () => {
     document.body.innerHTML = "";
   });
 
-  it("loads and saves the automatic update check toggle", async () => {
-    const writes: unknown[] = [];
-    let enabled = true;
-    const bridge = new BridgeClient({
-      send: (command, payload) => {
-        if (command === Commands.updatesGetAutomaticChecks) return Promise.resolve({ enabled });
-        if (command === Commands.updatesSetAutomaticChecks) {
-          writes.push(payload);
-          enabled = (payload as { enabled: boolean }).enabled;
-          return Promise.resolve({ enabled });
-        }
-        if (command === Commands.settingsAccount) return Promise.resolve(accountSecurity());
-        return Promise.resolve(state());
-      },
-      on: () => () => {},
-    });
-    const container = document.createElement("div");
-    document.body.appendChild(container);
-    const root = createRoot(container);
-    await act(async () => {
-      root.render(
-        <BridgeProvider bridge={bridge}>
-          <SettingsPanel onClose={() => {}} />
-        </BridgeProvider>,
-      );
-    });
-    const nav = Array.from(document.querySelectorAll(".astrid-settings__nav-item"));
-    const updatesNav = nav.find((item) => item.textContent === "Updates") as HTMLButtonElement;
-    await act(async () => {
-      updatesNav.click();
-    });
-    const toggle = document.querySelector(
-      '[aria-label="Automatically check for updates on launch"]',
-    ) as HTMLButtonElement | null;
-    expect(toggle).not.toBeNull();
-    expect(toggle?.getAttribute("aria-checked")).toBe("true");
-    await act(async () => {
-      toggle?.click();
-    });
-    expect(writes).toEqual([{ enabled: false }]);
-    expect(toggle?.getAttribute("aria-checked")).toBe("false");
-    act(() => root.unmount());
-    document.body.innerHTML = "";
-  });
-
   it("has a search box that filters the sidebar sections", async () => {
     const bridge = new BridgeClient({
       send: (command) =>

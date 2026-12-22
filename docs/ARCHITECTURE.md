@@ -205,8 +205,10 @@ available version, release notes and Update Now/Later choice, download
 progress, signature verification, installation and relaunch. Astrid adds no
 custom update interface or download mechanism.
 
-- **Stable feed only**: `SUFeedURL` is the latest published non-prerelease
-  GitHub Release's `appcast.xml`. No beta feed or channels are configured.
+- **Stable feed only**: `SUFeedURL` is the signed appcast on the
+  workflow-managed `updates` branch, updated only from published non-prerelease
+  GitHub Releases. The previous feed remains in place while a release builds or
+  if its workflow fails. No beta feed or channels are configured.
 - **Approval required**: `SUAllowsAutomaticUpdates` and
   `SUAutomaticallyUpdate` are `NO`, so updates are never downloaded or
   installed without the viewer choosing to do so.

@@ -116,6 +116,8 @@ describe("settings screen", () => {
     expect(Commands.preferencesSync).toBe("preferences.sync");
     expect(Commands.preferencesSet).toBe("preferences.set");
     expect(Commands.preferencesReset).toBe("preferences.reset");
+    expect(Commands.updatesGetAutomaticChecks).toBe("updates.getAutomaticChecks");
+    expect(Commands.updatesSetAutomaticChecks).toBe("updates.setAutomaticChecks");
   });
 
   it.each(["admin", "user"])(
@@ -155,11 +157,11 @@ describe("settings screen", () => {
       "audio",
       "subtitles",
       "player",
-      "updates",
       "navigation",
       "catalog",
       "search",
       "devices",
+      "updates",
       "account",
       "sessions",
       "server",

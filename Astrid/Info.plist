@@ -44,7 +44,7 @@
 	     SUPublicEDKey must match the SPARKLE_EDDSA_PRIVATE_KEY release secret;
 	     see CONTRIBUTING.md. -->
 	<key>SUFeedURL</key>
-	<string>https://github.com/Astrid-Media-Player/astrid/releases/latest/download/appcast.xml</string>
+	<string>https://raw.githubusercontent.com/Astrid-Media-Player/astrid/updates/appcast.xml</string>
 	<key>SUPublicEDKey</key>
 	<string>xO1QHlskp3J8lgIQRIY8dKK/2kjeTcJI07q7UVTVnns=</string>
 	<key>SUEnableAutomaticChecks</key>

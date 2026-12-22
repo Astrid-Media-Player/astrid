@@ -202,8 +202,9 @@ packages it and publishes the Sparkle update feed.
 ### Required GitHub secrets for releases
 
 The release workflow runs when a stable (non-prerelease, non-draft) GitHub
-Release is published. It validates the `vX.Y.Z` tag against
-`MARKETING_VERSION` and requires this repository secret:
+Release is published or edited, and can be rerun manually with an existing
+stable tag. It validates the `vX.Y.Z` tag against `MARKETING_VERSION`, requires
+an advancing `CURRENT_PROJECT_VERSION`, and requires this repository secret:
 
 | Secret | Contents |
 | --- | --- |
@@ -237,14 +238,16 @@ Developer ID. If a Developer ID becomes available later, signing and
 notarisation can be added to the workflow independently of the update feed.
 
 When a stable release is published, the workflow uploads `Astrid-<version>.dmg`
-and a signed `appcast.xml` containing the release body as embedded markdown
-release notes. The app's `SUFeedURL` points at
-`https://github.com/Astrid-Media-Player/astrid/releases/latest/download/appcast.xml`,
-which GitHub serves only for the latest stable release; prereleases never
-replace it. Re-run the release workflow after changing a release's notes so the
-signed appcast is regenerated. `SUAllowsAutomaticUpdates` and
-`SUAutomaticallyUpdate` are `NO`: Sparkle asks before downloading or installing
-an update, and never installs one silently.
+and a signed `appcast.xml` containing the release's current body as embedded
+markdown release notes. After both assets are uploaded, it updates
+`appcast.xml` on the workflow-managed `updates` branch. The app's `SUFeedURL`
+points at `https://raw.githubusercontent.com/Astrid-Media-Player/astrid/updates/appcast.xml`;
+the previous feed stays valid while a release builds or if the workflow fails,
+and prereleases never replace it. Editing release notes triggers the workflow
+again (or use **Run workflow** with the release tag) to regenerate the signed
+appcast. `SUAllowsAutomaticUpdates` and `SUAutomaticallyUpdate` are `NO`:
+Sparkle asks before downloading or installing an update, and never installs one
+silently.
 
 Astrid does not publish releases during development. Do not bump the app
 target’s version automatically on every code change. Check the current version
