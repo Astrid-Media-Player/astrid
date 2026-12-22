@@ -20,4 +20,6 @@ lint plus a rebuild when frontend source changed. Do not run `Scripts/test.sh`
 alongside `Scripts/check.sh`. Run commands in the foreground.
 
 Do not fix unrelated failures, commit, push or open a pull request. Report each
-command, its result and any check skipped or unavailable.
+command, its result and any check skipped or unavailable. Checks run
+repository-controlled scripts, so Claude Code asks for approval before running
+them.
