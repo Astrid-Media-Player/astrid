@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(git status *)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(git show *)",
+      "Bash(git fetch *)",
+      "Bash(git rev-parse *)",
+      "Bash(git branch --show-current)",
+      "Bash(git branch -vv)",
+      "Bash(git branch --list *)",
+      "Bash(gh pr view *)",
+      "Bash(gh pr checks *)",
+      "Bash(gh pr diff *)",
+      "Bash(gh pr list *)",
+      "Bash(gh run view *)",
+      "Bash(gh issue view *)",
+      "Bash(gh issue list *)",
+      "Bash(Scripts/check.sh *)",
+      "Bash(Scripts/check-frontend.sh *)",
+      "Bash(Scripts/check-ci.sh *)",
+      "Bash(Scripts/check-staged.sh *)",
+      "Bash(Scripts/check-swiftformat.sh *)",
+      "Bash(Scripts/check-dev-scripts.sh *)",
+      "Bash(Scripts/test-checks.sh *)",
+      "Bash(Scripts/test.sh *)",
+      "Bash(Scripts/swiftformat.sh *)",
+      "Bash(Scripts/swiftlint.sh *)",
+      "Bash(Scripts/doctor.sh *)",
+      "Bash(node Scripts/lib/audit-raw-strings.mjs)",
+      "Bash(npm ci)",
+      "Bash(npm test *)",
+      "Bash(npm run lint *)",
+      "Bash(npm run typecheck *)",
+      "Bash(npm run build *)",
+      "Bash(npm run format *)",
+      "Bash(npm run format:check *)"
+    ],
+    "ask": [
+      "Bash(git commit *)",
+      "Bash(git push *)",
+      "Bash(gh pr create *)",
+      "Bash(gh pr merge *)",
+      "Bash(gh pr edit *)",
+      "Bash(gh pr comment *)",
+      "Bash(gh pr review *)",
+      "Bash(gh issue create *)",
+      "Bash(gh issue edit *)",
+      "Bash(gh issue comment *)",
+      "Bash(gh release *)"
+    ],
+    "deny": [
+      "Read(./sparkle_private.key)",
+      "Read(./.env*)",
+      "Read(./**/Secrets.swift)",
+      "Read(./**/Local.xcconfig)"
+    ]
+  }
+}
