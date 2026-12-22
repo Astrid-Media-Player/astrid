@@ -26,7 +26,8 @@ extension PlayerSession {
         // catalogue is slow or the next episode belongs to another season.
         let queued = request.nextInQueue()
         if let queued {
-            model.update(playingNext: PlayingNextPlanner.resolveItem(episodeID: queued, episodes: []))
+            model.update(playingNext: PlayingNextPlanner.resolveItem(
+                episodeID: queued, episodes: [], isEpisode: true))
         }
         playingNextTask?.cancel()
         playingNextTask = Task { [weak self] in

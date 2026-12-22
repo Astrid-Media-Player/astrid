@@ -9,6 +9,14 @@ import type { CommandState } from "../../hooks/useCommandState";
 import { PosterRow } from "../../components/media/PosterCard";
 import { ArtworkImage } from "../../components/media/ArtworkImage";
 import { useArtworkImage } from "../../components/media/ArtworkUpdates";
+import { useAppearance } from "../../appearance";
+import {
+  SPOILER_IMAGE_CLASS,
+  cardEpisodeWatchState,
+  episodeSpoilerPrefs,
+  hidesEpisodeImage,
+  hidesEpisodeOverview,
+} from "../../episodeSpoilers";
 import { Icon, type IconName } from "../../components/common/Icon";
 import { Skeleton } from "../../components/common/Skeleton";
 import { t } from "../../i18n";
@@ -201,10 +209,14 @@ function HeroSection({
   onOpen: (itemID: string) => void;
   onPlay?: (card: CatalogCardPayload) => void;
 }) {
+  const appearance = useAppearance();
   const first = section.items[0];
   if (!first) return null;
   const meta = [first.year, ...(first.genres ?? []).slice(0, 2)].filter(Boolean).join(" · ");
   const canPlay = first.isDirectlyPlayable && onPlay;
+  const hideOverview =
+    first.kind === "episode" &&
+    hidesEpisodeOverview(episodeSpoilerPrefs(appearance), cardEpisodeWatchState(first));
   return (
     <section className="astrid-hero" aria-label={rowTitle(section)}>
       <HeroArtwork card={first} />
@@ -215,7 +227,9 @@ function HeroSection({
           {first.headline}
         </button>
         {meta ? <div className="astrid-hero__meta">{meta}</div> : null}
-        {first.overview ? <p className="astrid-hero__overview">{first.overview}</p> : null}
+        {first.overview && !hideOverview ? (
+          <p className="astrid-hero__overview">{first.overview}</p>
+        ) : null}
         {canPlay ? (
           <div className="astrid-hero__actions">
             <button
@@ -237,13 +251,21 @@ function HeroSection({
 /** The hero banner's artwork: the item's backdrop, falling back to its poster.
  * A confirmed artwork change for that item swaps it here in place. */
 function HeroArtwork({ card }: { card: CatalogCardPayload }) {
+  const appearance = useAppearance();
   const backdrop = useArtworkImage(card.id, "backdrop", card.backdropURL);
   const poster = useArtworkImage(card.id, "poster", card.posterURL);
   const image = backdrop.src !== undefined ? backdrop : poster;
   if (!image.src) return null;
+  const hideStill =
+    card.kind === "episode" &&
+    hidesEpisodeImage(
+      episodeSpoilerPrefs(appearance),
+      cardEpisodeWatchState(card),
+      backdrop.src !== undefined ? card.backdropIsEpisodeStill : card.posterIsEpisodeStill,
+    );
   return (
     <ArtworkImage
-      className="astrid-hero__art"
+      className={hideStill ? `astrid-hero__art ${SPOILER_IMAGE_CLASS}` : "astrid-hero__art"}
       src={image.src}
       imageKey={image.key}
       kind={backdrop.src !== undefined ? "backdrop" : "poster"}

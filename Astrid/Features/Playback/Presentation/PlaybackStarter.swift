@@ -196,6 +196,7 @@ nonisolated struct PlaybackStarter: Sendable {
             initialSubtitlePreference: InitialSubtitlePreference(watch: facts.watch, settings: facts.effective),
             subtitleAppearance: facts.effective.subtitleAppearance,
             subtitleSyncSeconds: facts.effective.subtitleSyncSeconds,
+            episodeSpoilers: facts.effective.episodeSpoilers,
             autoPlayNext: facts.effective.autoPlayNext,
             prompts: facts.effective.playbackPrompts,
             skipIntervals: facts.effective.videoSkipIntervals,

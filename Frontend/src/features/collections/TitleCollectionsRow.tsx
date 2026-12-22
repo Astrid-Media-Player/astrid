@@ -11,6 +11,13 @@ import { useArtworkImage } from "../../components/media/ArtworkUpdates";
 import { t } from "../../i18n";
 import { countLabel, type CollectionOpenTarget } from "./CollectionsScreen";
 import { CollectionPlaceholder } from "./CollectionPlaceholder";
+import { useAppearance } from "../../appearance";
+import {
+  SPOILER_IMAGE_CLASS,
+  cardEpisodeWatchState,
+  episodeSpoilerPrefs,
+  hidesEpisodeImage,
+} from "../../episodeSpoilers";
 
 /**
  * The title page's "Also in" row (`listCatalogItemCollections`): the manual
@@ -78,7 +85,15 @@ export function TitleCollectionsRow({
 /** A title in a collection's preview: a confirmed artwork change for that
  * item swaps its poster in place. */
 function PreviewTitleCard({ card, onOpen }: { card: CatalogCardPayload; onOpen: () => void }) {
+  const appearance = useAppearance();
   const poster = useArtworkImage(card.id, "poster", card.posterURL);
+  const hideStill =
+    card.kind === "episode" &&
+    hidesEpisodeImage(
+      episodeSpoilerPrefs(appearance),
+      cardEpisodeWatchState(card),
+      card.posterIsEpisodeStill,
+    );
   return (
     <button type="button" className="astrid-collection-card" onClick={onOpen}>
       <span className="astrid-collection-card__poster">
@@ -86,6 +101,7 @@ function PreviewTitleCard({ card, onOpen }: { card: CatalogCardPayload; onOpen: 
           <ArtworkImage
             src={poster.src}
             imageKey={poster.key}
+            className={hideStill ? SPOILER_IMAGE_CLASS : undefined}
             alt=""
             loading="lazy"
             draggable={false}

@@ -57,6 +57,8 @@ nonisolated struct PlaybackRequest: Sendable {
     let initialSubtitlePreference: InitialSubtitlePreference?
     let subtitleAppearance: WebSubtitleAppearance
     let subtitleSyncSeconds: Double
+    /// The acting profile's episode-spoiler settings, read once at start.
+    var episodeSpoilers: EpisodeSpoilerSettings
     /// Whether the player should automatically advance to the next episode in
     /// the queue after this one finishes (`playback.auto_play_next`).
     let autoPlayNext: Bool

@@ -112,7 +112,8 @@ struct PlayingNextPlannerTests {
             try Self.episode("ep:2", season: 1, number: 2, played: false)
         ]
         let next = PlayingNextPlanner.nextEpisode(after: "ep:1", episodes: episodes)
-        let item = PlayingNextPlanner.resolveItem(episodeID: next?.id ?? "", episodes: episodes)
+        let item = PlayingNextPlanner.resolveItem(
+            episodeID: next?.id ?? "", episodes: episodes, isEpisode: true)
         #expect(item.id == "ep:2")
         #expect(item.seasonNumber == 1)
         #expect(item.episodeNumber == 2)
@@ -127,7 +128,8 @@ struct PlayingNextPlannerTests {
          "still_url":"https://example.invalid/still.jpg"}
         """
         let summary = try JSONDecoder().decode(EpisodeSummary.self, from: Data(json.utf8))
-        let item = PlayingNextPlanner.resolveItem(episodeID: summary.id, episodes: [summary])
+        let item = PlayingNextPlanner.resolveItem(
+            episodeID: summary.id, episodes: [summary], isEpisode: true)
         #expect(item.title == "Trojan's Horse")
         #expect(item.stillURL?.absoluteString == "https://example.invalid/still.jpg")
         #expect(item.overview == "A new department.")
@@ -137,7 +139,8 @@ struct PlayingNextPlannerTests {
 
     @Test
     func anEpisodeMissingFromTheListingFallsBackToItsId() {
-        let item = PlayingNextPlanner.resolveItem(episodeID: "ep:unknown", episodes: [])
+        let item = PlayingNextPlanner.resolveItem(
+            episodeID: "ep:unknown", episodes: [], isEpisode: true)
         #expect(item.id == "ep:unknown")
         #expect(item.title.isEmpty)
         #expect(item.stillURL == nil)
@@ -211,7 +214,8 @@ struct PlayingNextProgressTests {
 struct PlayerPlayingNextModelTests {
     private static let next = PlayingNextItem(
         id: "ep:2", title: "Next", seasonNumber: 1, episodeNumber: 2,
-        episodeNumberEnd: nil, stillURL: nil, overview: "", runtimeSeconds: 2400)
+        episodeNumberEnd: nil, stillURL: nil, overview: "", runtimeSeconds: 2400,
+        isEpisode: true)
 
     @Test
     func theCardNeedsAResolvedNextItem() {
@@ -248,7 +252,8 @@ struct PlayerPlayingNextModelTests {
         #expect(!model.showsPlayingNext)
         let second = PlayingNextItem(
             id: "ep:3", title: "After", seasonNumber: 1, episodeNumber: 3,
-            episodeNumberEnd: nil, stillURL: nil, overview: "", runtimeSeconds: 2400)
+            episodeNumberEnd: nil, stillURL: nil, overview: "", runtimeSeconds: 2400,
+            isEpisode: true)
         model.update(playingNext: second)
         #expect(!model.isPlayingNextDismissed)
         model.showPlayingNext()

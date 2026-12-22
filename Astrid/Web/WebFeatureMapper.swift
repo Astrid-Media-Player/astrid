@@ -56,7 +56,10 @@ enum WebFeatureMapper {
             isWatched: card.isWatched,
             isInWatchlist: card.isInWatchlist,
             status: card.status,
-            playContentID: card.playContentID
+            playContentID: card.playContentID,
+            posterIsEpisodeStill: card.posterIsEpisodeStill,
+            backdropIsEpisodeStill: card.backdropIsEpisodeStill,
+            isInProgress: card.isInProgress
         )
     }
 
@@ -182,6 +185,7 @@ enum WebFeatureMapper {
             runtimeMinutes: episode.runtimeMinutes,
             airDate: episode.airDate,
             stillURL: ArtworkURLResolver.displayString(episode.stillURL, against: baseURL),
+            stillIsEpisodeStill: episode.stillIsEpisodeStill,
             seriesTitle: episode.seriesTitle,
             numbering: episode.numbering,
             runtimeLabel: episode.runtimeLabel,

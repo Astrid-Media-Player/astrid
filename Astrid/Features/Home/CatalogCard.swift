@@ -56,6 +56,18 @@ nonisolated struct CatalogCard: Identifiable, Equatable, Sendable {
     /// On a series or season card, the episode the server says to play next
     /// (`play_content_id`). Absent when the item plays itself.
     var playContentID: String?
+    /// Whether the card's poster/backdrop is the episode's own still. Absent
+    /// when the server does not report provenance (older servers).
+    var posterIsEpisodeStill: Bool?
+    var backdropIsEpisodeStill: Bool?
+
+    /// Whether the profile has started this item and not finished it. Silo
+    /// includes `position_seconds` on a started, unfinished card, and a
+    /// Continue Watching card names `in_progress` in `item_source` even if its
+    /// position is zero or absent.
+    var isInProgress: Bool {
+        userState?.played != true && (itemSource == "in_progress" || positionSeconds != nil)
+    }
 
     /// Whether Silo reports the item's metadata as still being processed (its
     /// match state is `pending`). This is per-item Silo data, never inferred
@@ -223,6 +235,8 @@ extension CatalogCard: Decodable {
         case userState = "user_state"
         case status
         case playContentID = "play_content_id"
+        case posterIsEpisodeStill = "poster_is_episode_still"
+        case backdropIsEpisodeStill = "backdrop_is_episode_still"
     }
 
     init(from decoder: any Decoder) throws {
@@ -254,6 +268,8 @@ extension CatalogCard: Decodable {
         status = try container.decodeIfPresent(String.self, forKey: .status)
         playContentID = (try container.decodeIfPresent(String.self, forKey: .playContentID))
             .flatMap { $0.isEmpty ? nil : $0 }
+        posterIsEpisodeStill = try container.decodeIfPresent(Bool.self, forKey: .posterIsEpisodeStill)
+        backdropIsEpisodeStill = try container.decodeIfPresent(Bool.self, forKey: .backdropIsEpisodeStill)
     }
 }
 

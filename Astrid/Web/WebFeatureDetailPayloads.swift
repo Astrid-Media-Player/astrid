@@ -61,9 +61,16 @@ nonisolated struct WebTitleDetailPayload: Codable, Equatable, Sendable {
     var logoURL: String?
     let backdropURL: String?
     let posterURL: String?
+    /// Whether `posterURL`/`backdropURL` is an episode's own still; nil when
+    /// the server did not report provenance.
+    var posterIsEpisodeStill: Bool?
+    var backdropIsEpisodeStill: Bool?
     let runtimeMinutes: Int?
     let year: Int?
     let contentRating: String
+    /// Recommended minimum viewer age from an advisory service, when present.
+    var advisoryAge: Int?
+    var advisorySource: String?
     let seasonCount: Int?
     let episodeCount: Int?
     /// The air/release date as the server sent it (`YYYY-MM-DD`), empty when none.
@@ -122,6 +129,9 @@ nonisolated struct WebEpisodeSummary: Codable, Equatable, Sendable {
     let runtimeMinutes: Int
     let airDate: String
     let stillURL: String?
+    /// Whether `stillURL` is the episode's own still; nil when provenance is
+    /// unavailable.
+    var stillIsEpisodeStill: Bool?
     let seriesTitle: String
     let numbering: String
     let runtimeLabel: String

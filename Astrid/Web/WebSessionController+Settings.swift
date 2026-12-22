@@ -36,7 +36,8 @@ extension WebSessionController {
         }
         let keys: Set<String> = ["ui.text_scale", "ui.text_weight", "ui.high_contrast", "ui.date_format",
             "ui.time_format", "ui.title_art", "ui.card_unstarted_episode_counts", "ui.card_presentation",
-            "ui.card_overlays", "ui.card_overlays_enabled", "ui.card_quick_actions", "ui.card_quick_actions_enabled"]
+            "ui.card_overlays", "ui.card_overlays_enabled", "ui.card_quick_actions", "ui.card_quick_actions_enabled",
+            "catalog.show_advisory_age", "catalog.hide_unwatched_episode_images", "catalog.hide_unwatched_episode_overviews"]
         for item in effective.items where keys.contains(item.key) {
             values[item.key] = item.value
         }
@@ -63,11 +64,13 @@ extension WebSessionController {
             self?.themeMusic?.capabilityOverride = capability
         }
         model.onEffectiveSettings = { [weak self, weak model] effective in
-            guard let self, let model, self.preferencesModel === model,
-                  let session = self.playback.session else { return }
+            guard let self, let model, self.preferencesModel === model else { return }
+            self.playback.updateEpisodeSpoilers(effective.episodeSpoilers)
+            guard let session = self.playback.session else { return }
             session.model.timeFormat = effective.playerTimeFormat
             session.applySubtitleSync(effective.subtitleSyncSeconds)
             session.model.update(skipIntervals: effective.videoSkipIntervals)
+            session.model.episodeSpoilers = effective.episodeSpoilers
             SubtitleAppearance.shared.apply(effective.subtitleAppearance)
         }
         return model
@@ -178,8 +181,7 @@ extension WebSessionController {
             throw WebBridgeError.invalidPayload("Invalid title art scope")
         }
         if await model.setValue(value, for: item, allDevices: allDevices) {
-            if item.category == "appearance" || key == "search.media_scope" { emitEvent(WebBridgeEvents.appearanceChanged, key) }
-            await homePreferenceDidChange(key, from: model)
+            await preferenceDidChange(key: key, category: item.category, from: model)
         }
         await applyPreferenceEffects(key: key, item: item, model: model)
         return preferencesState(model)
@@ -200,13 +202,14 @@ extension WebSessionController {
         if key == AppLanguageModel.key {
             adoptAppLanguage(from: model)
         }
+        if EpisodeSpoilerSettings.keys.contains(key) { adoptEpisodeSpoilers(from: model) }
         if [ThemeMusicPreferences.enabledKey, ThemeMusicPreferences.loopKey].contains(key) {
             await themeMusicPreferencesDidChange()
         }
     }
 
     /// Silo assembles and orders the rows for the acting profile.
-    private func homePreferenceDidChange(_ key: String, from model: AccountPreferencesModel) async {
+    func homePreferenceDidChange(_ key: String, from model: AccountPreferencesModel) async {
         guard ["home.hide_watched_items", "ui.next_up_mode", "ui.next_up_new_releases_first"].contains(key),
               preferencesModel === model, let home = homeModel else { return }
         await home.invalidateAfterCurrentLoad()
@@ -357,9 +360,8 @@ extension WebSessionController {
         if await model.clearValue(for: item) {
             if item.category == "appearance" || key == "search.media_scope" {
                 await model.syncFromServer()
-                emitEvent(WebBridgeEvents.appearanceChanged, key)
             }
-            await homePreferenceDidChange(key, from: model)
+            await preferenceDidChange(key: key, category: item.category, from: model)
         }
         await applyPreferenceEffects(key: key, item: item, model: model)
         return preferencesState(model)

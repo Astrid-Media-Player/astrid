@@ -102,6 +102,8 @@ final class PlayerModel {
     /// the session applies it to whichever engine is playing.
     var speed: Double = PlayerSpeedStore.defaultSpeed
     var timeFormat: PlayerTimeFormat = .auto
+    /// The acting profile's episode-spoiler settings for the playing-next card.
+    var episodeSpoilers = EpisodeSpoilerSettings.off
     /// Configured skip intervals from the acting profile's effective settings.
     /// The backward interval is the Skip Back control; both also drive the
     /// arrow-key shortcuts.

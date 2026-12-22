@@ -128,7 +128,10 @@ struct WebFeaturePayloadTests {
             isWatched: false,
             isInWatchlist: true,
             status: "pending",
-            playContentID: "episode:show-s01e02"
+            playContentID: "episode:show-s01e02",
+            posterIsEpisodeStill: true,
+            backdropIsEpisodeStill: false,
+            isInProgress: true
         )
         let object = try Self.asObject(Self.encode(card))
         #expect(object["itemID"] == nil) // id stays `id`
@@ -139,8 +142,12 @@ struct WebFeaturePayloadTests {
         // on the card so the poster can show its per-item loading treatment.
         #expect(object["status"] as? String == "pending")
         #expect(object["playContentID"] as? String == "episode:show-s01e02")
+        #expect(object["posterIsEpisodeStill"] as? Bool == true)
+        #expect(object["backdropIsEpisodeStill"] as? Bool == false)
+        #expect(object["isInProgress"] as? Bool == true)
         let userState = object["userState"] as? [String: Any]
         #expect(userState.map { Set($0.keys) } == Set(["played", "isFavorite", "inWatchlist"]))
+        #expect(try Self.roundTrip(card) == card)
     }
 
     @Test

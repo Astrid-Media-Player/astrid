@@ -97,6 +97,9 @@ enum WebCollectionMapper {
             kind: card.kind,
             year: card.year,
             posterURL: ArtworkURLResolver.displayString(card.posterURL, against: baseURL),
+            posterIsEpisodeStill: card.posterIsEpisodeStill,
+            positionSeconds: card.positionSeconds,
+            isInProgress: card.isInProgress,
             overview: card.overview,
             isSeries: card.isSeries,
             isDirectlyPlayable: card.isDirectlyPlayable,
@@ -129,6 +132,11 @@ enum WebCollectionMapper {
             kind: card.kind,
             subtitle: card.subtitle,
             posterURL: ArtworkURLResolver.displayString(card.posterURL, against: baseURL),
+            posterIsEpisodeStill: card.posterIsEpisodeStill,
+            positionSeconds: card.positionSeconds,
+            isInProgress: card.isInProgress,
+            userState: card.userState.map { WebCardUserState(
+                played: $0.played, isFavorite: $0.isFavorite, inWatchlist: $0.inWatchlist) },
             isSeries: card.isSeries
         )
     }

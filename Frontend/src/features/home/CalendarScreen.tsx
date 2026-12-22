@@ -12,6 +12,7 @@ import { Tooltip } from "../../components/common/Tooltip";
 import { useBridge } from "../../app/BridgeContext";
 import { useCommandState } from "../../hooks/useCommandState";
 import { usePlaybackChangeRefresh } from "../../hooks/usePlaybackSurfaceRefresh";
+import { useTitleChangeRefresh } from "../../hooks/useTitleChangeRefresh";
 import { getLocale, t } from "../../i18n";
 import type { ToastTone } from "../../components/common/Toast";
 import { localDay, monthCells, monthOffset, monthStart, filterEvents } from "./calendar";
@@ -86,6 +87,7 @@ export function CalendarScreen({
     JSON.stringify([query, today]),
   );
   usePlaybackChangeRefresh(result.refresh);
+  useTitleChangeRefresh(result.refresh);
   const bridge = useBridge();
   const events = result.data?.events ?? [];
   const days = new Map(events.map((day) => [day.date, filterEvents(day.items, search)]));

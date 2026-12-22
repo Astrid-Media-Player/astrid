@@ -27,10 +27,13 @@ import { Toast, ToastRegion } from "../../components/common/Toast";
 import { Input, Select, TextArea } from "../../components/forms/Input";
 import { SwitchRow } from "../../components/common/SwitchRow";
 import { useCommandState } from "../../hooks/useCommandState";
+import { useTitleChangeRefresh } from "../../hooks/useTitleChangeRefresh";
 import { StateView } from "../home/HomeScreen";
 import { formatInstant, t } from "../../i18n";
 import { DisplayFilterEditor, SmartRulesEditor } from "./SmartRulesEditor";
 import { CollectionPlaceholder } from "./CollectionPlaceholder";
+import { useAppearance } from "../../appearance";
+import { SPOILER_IMAGE_CLASS, episodeSpoilerPrefs, hidesEpisodeImage } from "../../episodeSpoilers";
 import {
   CollectionField,
   CollectionFieldGroup,
@@ -77,6 +80,7 @@ export function CollectionDetailScreen({
     { collectionID, source },
     `${source}/${collectionID}`,
   );
+  useTitleChangeRefresh(() => detail.refresh());
   const state = detail.data;
   const collection = state?.collection;
   const canEdit = state?.canEdit === true;
@@ -952,6 +956,18 @@ function CollectionTitleCard({
   onMove: (delta: -1 | 1) => void;
 }) {
   const poster = useArtworkImage(item.itemID, "poster", item.posterURL);
+  const appearance = useAppearance();
+  const hideStill =
+    item.kind === "episode" &&
+    hidesEpisodeImage(
+      episodeSpoilerPrefs(appearance),
+      {
+        played: item.userState?.played,
+        isInProgress: item.isInProgress,
+        positionSeconds: item.positionSeconds,
+      },
+      item.posterIsEpisodeStill,
+    );
   // The cards are not links while editing: opening a title would leave the
   // sheet and drop unsaved changes.
   return (
@@ -962,6 +978,7 @@ function CollectionTitleCard({
             <ArtworkImage
               src={poster.src}
               imageKey={poster.key}
+              className={hideStill ? SPOILER_IMAGE_CLASS : undefined}
               alt=""
               loading="lazy"
               draggable={false}
@@ -1027,11 +1044,29 @@ function SearchResultRow({
   busy: boolean;
   onAdd: () => void;
 }) {
+  const appearance = useAppearance();
+  const hideStill =
+    result.kind === "episode" &&
+    hidesEpisodeImage(
+      episodeSpoilerPrefs(appearance),
+      {
+        played: result.userState?.played,
+        isInProgress: result.isInProgress,
+        positionSeconds: result.positionSeconds,
+      },
+      result.posterIsEpisodeStill,
+    );
   return (
     <li className="astrid-collection-detail__search-row">
       <span className="astrid-collection-detail__search-poster">
         {result.posterURL ? (
-          <ArtworkImage src={result.posterURL} alt="" loading="lazy" draggable={false} />
+          <ArtworkImage
+            src={result.posterURL}
+            className={hideStill ? SPOILER_IMAGE_CLASS : undefined}
+            alt=""
+            loading="lazy"
+            draggable={false}
+          />
         ) : null}
       </span>
       <span className="astrid-collection-detail__search-copy">

@@ -119,6 +119,52 @@ struct ArtworkPayloadResolutionTests {
     }
 
     @Test
+    @MainActor
+    func contentPreferenceFieldsCrossTheMappers() throws {
+        var detail = TitleDetail(
+            id: "movie:heat", kind: "movie", title: "Heat", overview: "", tagline: "",
+            genres: [], backdropURL: nil, posterURL: nil, runtimeMinutes: 170, year: 1995,
+            contentRating: "R", seasonCount: nil, episodeCount: nil, airDate: "",
+            showStatus: "", seasonNumber: nil, episodeNumber: nil, seriesID: nil,
+            seriesTitle: "", cast: [])
+        detail.advisoryAge = 13
+        detail.advisorySource = "commonsense"
+        detail.posterIsEpisodeStill = false
+        detail.backdropIsEpisodeStill = true
+        let titlePayload = WebSessionController.titleDetail(detail, model: model(), baseURL: base)
+        #expect(titlePayload.advisoryAge == 13)
+        #expect(titlePayload.advisorySource == "commonsense")
+        #expect(titlePayload.posterIsEpisodeStill == false)
+        #expect(titlePayload.backdropIsEpisodeStill == true)
+
+        var episode = EpisodeSummary(
+            id: "episode:show-s01e01", seasonNumber: 1, episodeNumber: 1, episodeNumberEnd: nil,
+            title: "Pilot", overview: "", runtimeMinutes: 50, airDate: "", stillURL: nil,
+            hasReadableFile: true, progress: nil)
+        episode.stillIsEpisodeStill = true
+        #expect(WebFeatureMapper.episode(episode, baseURL: base).stillIsEpisodeStill == true)
+
+        let card = CatalogCard(
+            id: "episode:show-s01e01", kind: "episode", title: "Pilot", seriesTitle: "Show",
+            seriesID: "series:show", year: nil, overview: "", genres: [], posterURL: nil,
+            backdropURL: nil, positionSeconds: 0, durationSeconds: 2700, progressUpdatedAt: nil,
+            itemSource: "in_progress", episodeNumber: 1, seasonNumber: 1, userState: nil,
+            posterIsEpisodeStill: true, backdropIsEpisodeStill: false)
+        let cardPayload = WebFeatureMapper.card(card, baseURL: base)
+        #expect(cardPayload.posterIsEpisodeStill == true)
+        #expect(cardPayload.backdropIsEpisodeStill == false)
+        #expect(cardPayload.isInProgress == true)
+        let item = WebCollectionMapper.item(card, canRemove: true, baseURL: base)
+        #expect(item.posterIsEpisodeStill == true)
+        #expect(item.positionSeconds == 0)
+        #expect(item.isInProgress == true)
+        let result = WebCollectionMapper.searchResult(card, baseURL: base)
+        #expect(result.posterIsEpisodeStill == true)
+        #expect(result.positionSeconds == 0)
+        #expect(result.isInProgress == true)
+    }
+
+    @Test
     func collectionsAndLibraryCardsResolvePosters() throws {
         let collection = PersonalCollection(
             id: "c1", profileID: "p1", creatorProfileID: "p1", name: "Favourites",

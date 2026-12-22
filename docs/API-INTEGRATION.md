@@ -1941,6 +1941,66 @@ watchlist flags in one request per 100 episodes instead of two single-item
 capability read failure or older server keeps the existing per-episode path.
 Tests: `AstridTests/CatalogItemsBatchTests.swift`.
 
+## 11w. Content tab settings
+
+The Settings Content tab's four profile-scope preferences are applied by
+Astrid rather than left as server-only writes:
+
+- **Metadata language** (`catalog.metadata_language`) — Silo resolves localized
+  titles, descriptions and artwork on every profile read from this setting, so
+  Astrid needs no parallel language store. Writing or resetting it drops the
+  cached localized pages (`invalidateLocalizedContent`) and emits
+  `catalog.localizationChanged`, which re-reads the visible screen (Home,
+  library, search, title, person, collection view and editor, section and
+  calendar). The
+  picker also offers `x-silo-original` ("Original language") from manifest
+  revision 3, which Silo resolves per item's original language.
+- **Show advisory age** (`catalog.show_advisory_age`) — movie and series detail
+  pages carry the server's `advisory_age` and `advisory_source`; the optional
+  badge (with the source attribution and tooltip) is drawn only while the
+  profile enables the setting. It never affects playback or profile limits.
+- **Blur unwatched episode images** (`catalog.hide_unwatched_episode_images`)
+  and **Hide unwatched episode descriptions**
+  (`catalog.hide_unwatched_episode_overviews`) — Silo leaves episode payloads
+  untouched for shared caching, so the client applies both rules. An episode is
+  unwatched while it is neither played nor in progress (missing watch state
+  counts as unwatched; a card or collection item whose server progress says
+  `in_progress` counts as started even with a zero or absent position). Episode
+  stills are blurred on poster/landscape cards
+  (including Continue Watching and Next Up), season rows, episode detail
+  artwork and the player's Next Up card; descriptions are hidden on season
+  rows, episode detail (behind the same reveal affordance as Silo Web), search
+  matching and the playing-next card. Series and season artwork and overviews
+  are untouched.
+
+Image provenance (`poster_is_episode_still`, `backdrop_is_episode_still` and
+`still_is_episode_still`) is decoded end to end and selects the provenance of
+the URL actually displayed (for example a backdrop falling back to a poster).
+Absent provenance is protected conservatively; only `false` stays visible.
+`preferences.appearance` carries the three boolean presentation settings to the
+hosted frontend and changes refresh it live; the active native player adopts
+the spoiler switches too.
+
+Sources: `contracts/settings/v1/manifest.json` (revision 38),
+`docs/settings-api.md`, `docs/catalog-api.md` ("Episode spoiler protection",
+"Advisory age", "Description translation") and `docs/architecture/i18n.md` in
+https://github.com/Silo-Server/silo-server (inspected 2026-12-22).
+Implementation: `Astrid/Features/Shared/EpisodeSpoilers.swift`,
+`Astrid/Web/WebSessionController+ContentSettings.swift`,
+`Astrid/Web/WebSessionController+Settings.swift`,
+`Astrid/Features/Playback/Presentation/PlayingNext.swift`,
+`Astrid/Features/Playback/Presentation/PlayerPlayingNextCard.swift`,
+`Frontend/src/episodeSpoilers.ts`,
+`Frontend/src/advisoryAge.ts`,
+`Frontend/src/components/media/PosterCard.tsx`,
+`Frontend/src/features/detail/TitleDetailScreen.tsx`,
+`Frontend/src/features/home/HomeScreen.tsx`. Tests:
+`AstridTests/EpisodeSpoilerTests.swift`,
+`AstridTests/ContentTabSettingsTests.swift`,
+`AstridTests/Web/WebSessionControllerContentSettingsTests.swift`,
+`Frontend/tests/episodeSpoilers.test.ts`,
+`Frontend/tests/posterCard.test.tsx`, `Frontend/tests/episodeRow.test.tsx`.
+
 ## 12. Source inspection
 
 Use public server source only to clarify the published contract. Never depend

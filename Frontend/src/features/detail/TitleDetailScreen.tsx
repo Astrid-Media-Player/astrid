@@ -36,6 +36,16 @@ import { formatCount, formatDate, t } from "../../i18n";
 import { TitleCollectionsRow } from "../collections";
 import type { CollectionOpenTarget } from "../collections";
 import { artworkSource } from "../../utils/artworkSource";
+import {
+  SPOILER_IMAGE_CLASS,
+  episodeSpoilerPrefs,
+  episodeSummaryWatchState,
+  hidesEpisodeImage,
+  hidesEpisodeOverview,
+  isEpisodeUnwatched,
+  titleDetailWatchState,
+} from "../../episodeSpoilers";
+import { advisoryAgePresentation, showsAdvisoryAge } from "../../advisoryAge";
 
 export function TitleDetailScreen({
   itemID,
@@ -105,7 +115,9 @@ export function TitleDetailScreen({
   useEffect(() => setPendingWatched(undefined), [itemID]);
   const [openSeason, setOpenSeason] = useState<number | null>(null);
   const [genresExpanded, setGenresExpanded] = useState(false);
+  const [revealedOverviewID, setRevealedOverviewID] = useState<string | null>(null);
   useEffect(() => setGenresExpanded(false), [itemID]);
+  useEffect(() => setRevealedOverviewID(null), [itemID]);
 
   const detail = title.data?.detail;
   const [tracks, setTracks] = useState<TitleTrackChoice>();
@@ -120,6 +132,16 @@ export function TitleDetailScreen({
   // header wash), season cards and episode stills in place, without re-reading
   // the page. Hooks are called before any early return below.
   const appearance = useAppearance();
+  const spoilerPrefs = episodeSpoilerPrefs(appearance);
+  const detailWatchState = detail ? titleDetailWatchState(detail) : undefined;
+  const hideEpisodePoster =
+    detail?.isEpisode === true &&
+    detailWatchState !== undefined &&
+    hidesEpisodeImage(spoilerPrefs, detailWatchState, detail.posterIsEpisodeStill);
+  const hideEpisodeBackdrop =
+    detail?.isEpisode === true &&
+    detailWatchState !== undefined &&
+    hidesEpisodeImage(spoilerPrefs, detailWatchState, detail.backdropIsEpisodeStill);
   const [failedLogo, setFailedLogo] = useState<string>();
   const detailPosterImage = useArtworkImage(itemID, "poster", detail?.posterURL);
   const detailBackdropImage = useArtworkImage(itemID, "backdrop", detail?.backdropURL);
@@ -166,11 +188,21 @@ export function TitleDetailScreen({
     if (!detail && !title.error) return;
     onBackdrop?.(
       itemID,
-      detail ? backdropURL : undefined,
+      detail && !hideEpisodeBackdrop ? backdropURL : undefined,
       detail ? headerHeight : undefined,
-      detail ? posterURL : undefined,
+      detail && !hideEpisodePoster ? posterURL : undefined,
     );
-  }, [detail, title.error, itemID, backdropURL, headerHeight, posterURL, onBackdrop]);
+  }, [
+    detail,
+    title.error,
+    itemID,
+    backdropURL,
+    headerHeight,
+    posterURL,
+    hideEpisodeBackdrop,
+    hideEpisodePoster,
+    onBackdrop,
+  ]);
   useEffect(() => {
     const header = headerRef.current;
     if (!header) return;
@@ -303,6 +335,13 @@ export function TitleDetailScreen({
 
   const seasons = title.data?.seasons ?? [];
   const episodesBySeason = title.data?.episodesBySeason ?? {};
+  const advisoryAge = detail.isEpisode ? undefined : detail.advisoryAge;
+  const showAdvisoryAge = showsAdvisoryAge(appearance, advisoryAge, detail.isEpisode);
+  const hideEpisodeOverview =
+    detail.isEpisode &&
+    detailWatchState !== undefined &&
+    hidesEpisodeOverview(spoilerPrefs, detailWatchState) &&
+    revealedOverviewID !== detail.id;
   const seasonEpisodes =
     detail.seasonNumber !== undefined ? (episodesBySeason[String(detail.seasonNumber)] ?? []) : [];
 
@@ -325,6 +364,7 @@ export function TitleDetailScreen({
                 imageKey={detailPosterImage.key}
                 kind="poster"
                 mediaID={detail.id}
+                className={hideEpisodePoster ? SPOILER_IMAGE_CLASS : undefined}
                 alt=""
               />
               {(() => {
@@ -392,6 +432,9 @@ export function TitleDetailScreen({
             <div className="astrid-detail__facts">
               {detail.contentRating ? (
                 <span className="astrid-detail__rating">{detail.contentRating}</span>
+              ) : null}
+              {showAdvisoryAge && advisoryAge !== undefined ? (
+                <AdvisoryAgeBadge age={advisoryAge} source={detail.advisorySource} />
               ) : null}
               {detail.isEpisode ? (
                 <>
@@ -571,9 +614,19 @@ export function TitleDetailScreen({
             {detail.isSeries && title.data?.itemID === itemID && (
               <UpcomingEpisodes key={detail.id} seriesID={detail.id} />
             )}
-            {overview && (
-              <ExpandableText key={itemID} className="astrid-detail__overview" text={overview} />
-            )}
+            {overview &&
+              (hideEpisodeOverview ? (
+                <button
+                  type="button"
+                  className="astrid-detail__overview-reveal"
+                  onClick={() => setRevealedOverviewID(detail.id)}
+                >
+                  <Icon name="eyeSlash" size={14} />
+                  {t("Description hidden until you watch. Show it")}
+                </button>
+              ) : (
+                <ExpandableText key={itemID} className="astrid-detail__overview" text={overview} />
+              ))}
             {detail.playItemID && title.data?.itemID === itemID ? (
               <TitleTrackRows
                 key={JSON.stringify([itemID, detail.playItemID])}
@@ -746,6 +799,22 @@ export function TitleDetailSkeleton() {
         <CastSkeleton />
       </div>
     </div>
+  );
+}
+
+/** The optional suggested-viewer-age badge on a movie or series page. */
+function AdvisoryAgeBadge({ age, source }: { age: number; source?: string }) {
+  const { label, title } = advisoryAgePresentation(age, source);
+  return (
+    <Tooltip label={title}>
+      <span
+        className="astrid-detail__rating astrid-detail__advisory"
+        tabIndex={0}
+        aria-label={title}
+      >
+        {label}
+      </span>
+    </Tooltip>
   );
 }
 
@@ -996,11 +1065,13 @@ export function SeasonCard({
 
 /** Whether an episode matches a season search. Every whitespace-separated
  * term must appear somewhere in the episode's numbering (`S1 E2`), its title
- * or its description, so "2", "e2" and "s1e2" all find the second episode and
- * a few words of a title find the rest. */
+ * or (unless the description is hidden) its description, so "2", "e2" and
+ * "s1e2" all find the second episode and a few words of a title find the
+ * rest. */
 export function episodeMatchesQuery(
   episode: TitleDetailState["episodesBySeason"][string][number],
   query: string,
+  hideOverview = false,
 ): boolean {
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (terms.length === 0) return true;
@@ -1010,7 +1081,7 @@ export function episodeMatchesQuery(
     `s${episode.seasonNumber}e${number}`,
     `e${number}`,
     episode.title,
-    episode.overview,
+    hideOverview ? "" : episode.overview,
   ]
     .join(" ")
     .toLowerCase();
@@ -1052,12 +1123,22 @@ export function EpisodesPanel({
 }) {
   const [query, setQuery] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
+  const appearance = useAppearance();
+  const hideOverviews = appearance["catalog.hide_unwatched_episode_overviews"] === true;
   const trimmed = query.trim();
   const filtering = trimmed.length > 0;
   const visible = useMemo(
     () =>
-      filtering ? episodes.filter((episode) => episodeMatchesQuery(episode, trimmed)) : episodes,
-    [episodes, trimmed, filtering],
+      filtering
+        ? episodes.filter((episode) =>
+            episodeMatchesQuery(
+              episode,
+              trimmed,
+              hideOverviews && isEpisodeUnwatched(episodeSummaryWatchState(episode)),
+            ),
+          )
+        : episodes,
+    [episodes, trimmed, filtering, hideOverviews],
   );
 
   return (
@@ -1204,6 +1285,11 @@ export function EpisodeRow({
   const watchedLabel = episode.isPlayed ? t("Mark episode unwatched") : t("Mark episode watched");
   const progress = episode.progress?.fraction;
   const stillImage = useArtworkImage(episode.id, "still", episode.stillURL);
+  const appearance = useAppearance();
+  const spoilerPrefs = episodeSpoilerPrefs(appearance);
+  const watchState = episodeSummaryWatchState(episode);
+  const hideStill = hidesEpisodeImage(spoilerPrefs, watchState, episode.stillIsEpisodeStill);
+  const hideOverview = hidesEpisodeOverview(spoilerPrefs, watchState);
   const refreshing = useItemRefreshBusy(episode.id);
   return (
     <div className="astrid-episode" data-watched={episode.isPlayed || undefined}>
@@ -1220,6 +1306,7 @@ export function EpisodeRow({
               imageKey={stillImage.key}
               kind="still"
               mediaID={episode.id}
+              className={hideStill ? SPOILER_IMAGE_CLASS : undefined}
               alt=""
               loading="lazy"
               draggable={false}
@@ -1279,7 +1366,9 @@ export function EpisodeRow({
         <div className="astrid-episode__meta">
           {[airDateLabel(episode.airDate), episode.runtimeLabel].filter(Boolean).join(" · ")}
         </div>
-        {episode.overview ? <p className="astrid-episode__overview">{episode.overview}</p> : null}
+        {episode.overview && !hideOverview ? (
+          <p className="astrid-episode__overview">{episode.overview}</p>
+        ) : null}
       </div>
       <div className="astrid-episode__actions">
         <ContextMenu

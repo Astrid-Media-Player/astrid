@@ -7,7 +7,13 @@ export interface BadgeConfig {
   preset?: string;
   order?: string[];
   items?: Record<string, { enabled: boolean; position: string; accentColor?: string }>;
-  style?: { size?: number; shape?: string; background?: string; textColor?: string; uppercase?: boolean };
+  style?: {
+    size?: number;
+    shape?: string;
+    background?: string;
+    textColor?: string;
+    uppercase?: boolean;
+  };
 }
 
 export interface Appearance {
@@ -24,6 +30,9 @@ export interface Appearance {
   "ui.card_overlays_enabled"?: boolean;
   "ui.card_quick_actions"?: string;
   "ui.card_quick_actions_enabled"?: boolean;
+  "catalog.show_advisory_age"?: boolean;
+  "catalog.hide_unwatched_episode_images"?: boolean;
+  "catalog.hide_unwatched_episode_overviews"?: boolean;
   defaults?: BadgeConfig;
   enabled?: boolean;
   quick_actions_default?: string;
@@ -49,7 +58,15 @@ export function useProfileAppearance(profileID?: string) {
     root.timeFormat = settings["ui.time_format"] ?? "auto";
     setActive(settings);
     return () => {
-      for (const key of ["textScale", "textWeight", "contrast", "posterSize", "dateFormat", "timeFormat"]) delete root[key];
+      for (const key of [
+        "textScale",
+        "textWeight",
+        "contrast",
+        "posterSize",
+        "dateFormat",
+        "timeFormat",
+      ])
+        delete root[key];
     };
   }, [request.data, profileID]);
   return active;

@@ -34,9 +34,13 @@ extension WebSessionController {
             logoURL: ArtworkURLResolver.displayString(detail.logoURL, against: baseURL),
             backdropURL: ArtworkURLResolver.displayString(detail.backdropURL, against: baseURL),
             posterURL: ArtworkURLResolver.displayString(detail.posterURL, against: baseURL),
+            posterIsEpisodeStill: detail.posterIsEpisodeStill,
+            backdropIsEpisodeStill: detail.backdropIsEpisodeStill,
             runtimeMinutes: detail.runtimeMinutes,
             year: detail.year,
             contentRating: detail.contentRating,
+            advisoryAge: detail.advisoryAge,
+            advisorySource: detail.advisorySource,
             seasonCount: detail.seasonCount,
             episodeCount: detail.episodeCount,
             airDate: detail.airDate,
@@ -60,18 +64,22 @@ extension WebSessionController {
             playItemID: playItemID,
             playLabel: playLabel,
             playUnavailableReason: playUnavailableReason,
-            themes: detail.themeSongs.map { set in
-                WebThemeSongSet(
-                    ownerID: set.ownerID,
-                    items: set.items.map {
-                        WebThemeSong(
-                            id: $0.id, title: $0.title,
-                            durationSeconds: $0.durationSeconds, container: $0.container
-                        )
-                    }
-                )
-            }
+            themes: themeSongsPayload(detail.themeSongs)
         )
+    }
+
+    private static func themeSongsPayload(_ themeSongs: ThemeSongSet?) -> WebThemeSongSet? {
+        themeSongs.map { set in
+            WebThemeSongSet(
+                ownerID: set.ownerID,
+                items: set.items.map {
+                    WebThemeSong(
+                        id: $0.id, title: $0.title,
+                        durationSeconds: $0.durationSeconds, container: $0.container
+                    )
+                }
+            )
+        }
     }
 
     static func season(

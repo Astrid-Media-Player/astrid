@@ -363,6 +363,9 @@ export const Events = {
    * an item's identity, for example); screens showing it re-read it. */
   titleSubtitleAdded: "title.subtitleAdded",
   titleChanged: "catalog.titleChanged",
+  /** Localized media changed (the profile's `catalog.metadata_language` was
+   * written or reset): screens showing catalog text re-read it. */
+  localizationChanged: "catalog.localizationChanged",
   /** One item's artwork changed through the metadata editor's Images tab:
    * carries that item's fresh (cache-busted) poster/backdrop/still URLs so
    * every mounted representation of that item swaps to the new image; no
@@ -805,6 +808,13 @@ export interface CatalogCardPayload {
   genres: string[];
   posterURL?: string;
   backdropURL?: string;
+  /** Whether posterURL/backdropURL is an episode's own still; absent when the
+   * server did not report provenance. */
+  posterIsEpisodeStill?: boolean;
+  backdropIsEpisodeStill?: boolean;
+  /** Whether the profile has started this item and not finished it (Silo's
+   * position_seconds present, or a Continue Watching in_progress card). */
+  isInProgress?: boolean;
   positionSeconds?: number;
   durationSeconds?: number;
   /** The profile's last progress update; the token a Continue Watching
@@ -1097,9 +1107,14 @@ export interface TitleDetailPayload {
   genres: string[];
   backdropURL?: string;
   posterURL?: string;
+  posterIsEpisodeStill?: boolean;
+  backdropIsEpisodeStill?: boolean;
   runtimeMinutes?: number;
   year?: number;
   contentRating: string;
+  /** Recommended minimum viewer age from an advisory service, when present. */
+  advisoryAge?: number;
+  advisorySource?: string;
   seasonCount?: number;
   episodeCount?: number;
   /** The air or release date as the server sent it (`YYYY-MM-DD`). */
@@ -1183,6 +1198,9 @@ export interface EpisodeSummaryPayload {
   runtimeMinutes: number;
   airDate: string;
   stillURL?: string;
+  /** Whether stillURL is the episode's own still; absent when provenance is
+   * unavailable, false when series artwork is used as a fallback. */
+  stillIsEpisodeStill?: boolean;
   seriesTitle: string;
   numbering: string;
   runtimeLabel: string;
@@ -2072,6 +2090,9 @@ export interface CollectionItemPayload {
   kind: string;
   year?: number;
   posterURL?: string;
+  posterIsEpisodeStill?: boolean;
+  positionSeconds?: number;
+  isInProgress?: boolean;
   overview: string;
   isSeries: boolean;
   isDirectlyPlayable: boolean;
@@ -2098,6 +2119,10 @@ export interface CollectionSearchResultPayload {
   kind: string;
   subtitle?: string;
   posterURL?: string;
+  posterIsEpisodeStill?: boolean;
+  positionSeconds?: number;
+  isInProgress?: boolean;
+  userState?: CardUserStatePayload;
   isSeries: boolean;
 }
 

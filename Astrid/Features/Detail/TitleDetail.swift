@@ -61,6 +61,15 @@ nonisolated struct TitleDetail: Identifiable, Equatable, Sendable {
     /// The local theme songs the item inherits (`themes`), absent when the
     /// item has none or the server omitted the member.
     var themeSongs: ThemeSongSet?
+    /// Recommended minimum viewer age from an advisory service, and who
+    /// recommended it. Both are on movie/series details; the profile setting
+    /// `catalog.show_advisory_age` decides whether the badge is drawn.
+    var advisoryAge: Int?
+    var advisorySource: String?
+    /// Whether the detail's poster/backdrop is an episode still. Absent when
+    /// provenance is unavailable; `false` for series/season artwork.
+    var posterIsEpisodeStill: Bool?
+    var backdropIsEpisodeStill: Bool?
 
     /// Whether every episode of a series has been played.
     ///
@@ -243,6 +252,10 @@ extension TitleDetail: Decodable {
         case playSeasonNumber = "play_season_number"
         case rollup = "user_data"
         case themeSongs = "themes"
+        case advisoryAge = "advisory_age"
+        case advisorySource = "advisory_source"
+        case posterIsEpisodeStill = "poster_is_episode_still"
+        case backdropIsEpisodeStill = "backdrop_is_episode_still"
     }
 
     init(from decoder: any Decoder) throws {
@@ -275,6 +288,10 @@ extension TitleDetail: Decodable {
         playSeasonNumber = try container.decodeIfPresent(Int.self, forKey: .playSeasonNumber)
         rollup = try container.decodeIfPresent(WatchRollup.self, forKey: .rollup)
         themeSongs = try container.decodeIfPresent(ThemeSongSet.self, forKey: .themeSongs)
+        advisoryAge = try container.decodeIfPresent(Int.self, forKey: .advisoryAge)
+        advisorySource = try container.decodeIfPresent(String.self, forKey: .advisorySource)
+        posterIsEpisodeStill = try container.decodeIfPresent(Bool.self, forKey: .posterIsEpisodeStill)
+        backdropIsEpisodeStill = try container.decodeIfPresent(Bool.self, forKey: .backdropIsEpisodeStill)
     }
 }
 
