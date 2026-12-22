@@ -315,6 +315,8 @@ nonisolated struct WebCatalogCard: Codable, Equatable, Sendable {
     /// is unavailable (`episode_still_provenance` on older servers).
     var posterIsEpisodeStill: Bool?
     var backdropIsEpisodeStill: Bool?
+    /// Whether the profile has started this item and not finished it.
+    var isInProgress: Bool?
 }
 
 nonisolated struct WebCollectionCard: Codable, Equatable, Sendable {

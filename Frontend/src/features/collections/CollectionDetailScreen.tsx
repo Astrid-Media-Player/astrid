@@ -27,6 +27,7 @@ import { Toast, ToastRegion } from "../../components/common/Toast";
 import { Input, Select, TextArea } from "../../components/forms/Input";
 import { SwitchRow } from "../../components/common/SwitchRow";
 import { useCommandState } from "../../hooks/useCommandState";
+import { useTitleChangeRefresh } from "../../hooks/useTitleChangeRefresh";
 import { StateView } from "../home/HomeScreen";
 import { formatInstant, t } from "../../i18n";
 import { DisplayFilterEditor, SmartRulesEditor } from "./SmartRulesEditor";
@@ -79,6 +80,7 @@ export function CollectionDetailScreen({
     { collectionID, source },
     `${source}/${collectionID}`,
   );
+  useTitleChangeRefresh(() => detail.refresh());
   const state = detail.data;
   const collection = state?.collection;
   const canEdit = state?.canEdit === true;
@@ -959,7 +961,11 @@ function CollectionTitleCard({
     item.kind === "episode" &&
     hidesEpisodeImage(
       episodeSpoilerPrefs(appearance),
-      { played: item.userState?.played, positionSeconds: item.positionSeconds },
+      {
+        played: item.userState?.played,
+        isInProgress: item.isInProgress,
+        positionSeconds: item.positionSeconds,
+      },
       item.posterIsEpisodeStill,
     );
   // The cards are not links while editing: opening a title would leave the
@@ -1043,7 +1049,11 @@ function SearchResultRow({
     result.kind === "episode" &&
     hidesEpisodeImage(
       episodeSpoilerPrefs(appearance),
-      { played: result.userState?.played, positionSeconds: result.positionSeconds },
+      {
+        played: result.userState?.played,
+        isInProgress: result.isInProgress,
+        positionSeconds: result.positionSeconds,
+      },
       result.posterIsEpisodeStill,
     );
   return (

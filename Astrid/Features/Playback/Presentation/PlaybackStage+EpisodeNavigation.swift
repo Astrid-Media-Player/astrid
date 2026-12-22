@@ -84,13 +84,15 @@ extension PlaybackStage {
                     restoresPlayingNext: options.restoresPlayingNext, error: nil)
                 return
             }
+            let spoilerRevision = self.episodeSpoilersRevision
             do {
-                let request = try await PlaybackStarter(client: client)
+                var request = try await PlaybackStarter(client: client)
                     .prepare(
                         itemID: targetID, scope: scope,
                         attemptID: UUID().uuidString,
                         startPosition: options.startPosition, queue: options.queue,
                         container: container)
+                self.reconcileEpisodeSpoilers(of: &request, preparedAt: spoilerRevision)
                 guard generation == self.episodeTransitionGeneration,
                       !Task.isCancelled,
                       self.model === model,

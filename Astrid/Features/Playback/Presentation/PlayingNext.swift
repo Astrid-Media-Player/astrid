@@ -28,7 +28,7 @@ nonisolated struct PlayingNextItem: Equatable, Sendable {
     /// inheriting the finishing episode's series name.
     var seriesTitle: String?
     /// Whether the item is an episode (spoiler protection covers episodes only).
-    var isEpisode: Bool = true
+    let isEpisode: Bool
     /// Whether `stillURL` is the episode's own still; nil when unknown.
     var stillIsEpisodeStill: Bool?
     /// The next episode's watch state, for spoiler protection.
@@ -67,9 +67,9 @@ nonisolated struct PlayingNextItem: Equatable, Sendable {
             isEpisode: detail.isEpisode,
             stillIsEpisodeStill: usedDetailBackdrop
                 ? detail.backdropIsEpisodeStill : stillIsEpisodeStill,
-            isPlayed: detail.rollup?.played ?? detail.viewerState.played,
-            isInProgress: detail.rollup?.isInProgress ?? false,
-            positionSeconds: detail.rollup?.positionSeconds)
+            isPlayed: detail.rollup?.played ?? isPlayed,
+            isInProgress: detail.rollup?.isInProgress ?? isInProgress,
+            positionSeconds: detail.rollup?.positionSeconds ?? positionSeconds)
     }
 
     /// How the episode is numbered: `S1 E2`, or `S1 E2–E3` for a multi-episode
@@ -181,7 +181,7 @@ nonisolated enum PlayingNextPlanner {
     static func resolveItem(
         episodeID: String,
         episodes: [EpisodeSummary],
-        isEpisode: Bool = true
+        isEpisode: Bool
     ) -> PlayingNextItem {
         if let summary = episodes.first(where: { $0.id == episodeID }) {
             return PlayingNextItem(
@@ -264,11 +264,14 @@ nonisolated struct PlayingNextLoader: Sendable {
     ) async -> (item: PlayingNextItem, isEpisode: Bool)? {
         if let id = request.nextInQueue() {
             let episodes = await currentEpisodes(for: request, scope: scope)
-            return (await details(for: id, episodes: episodes, scope: scope), true)
+            return (await details(for: id, episodes: episodes, isEpisode: true, scope: scope), true)
         }
         if let seriesID = request.seriesID, let season = request.seasonNumber,
            let next = await successor(after: request.itemID, seriesID: seriesID, season: season, scope: scope) {
-            return (await details(for: next.id, episodes: [next], scope: scope), true)
+            return (
+                await details(for: next.id, episodes: [next], isEpisode: true, scope: scope),
+                true
+            )
         }
         guard !Task.isCancelled else { return nil }
         guard let progress = try? await reader.inProgress(scope: scope),
@@ -296,7 +299,7 @@ nonisolated struct PlayingNextLoader: Sendable {
     func details(
         for id: String,
         episodes: [EpisodeSummary],
-        isEpisode: Bool = true,
+        isEpisode: Bool,
         scope: ProfileScope
     ) async -> PlayingNextItem {
         let item = PlayingNextPlanner.resolveItem(

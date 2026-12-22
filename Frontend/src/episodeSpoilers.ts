@@ -41,10 +41,11 @@ export function episodeSpoilerPrefs(appearance: Appearance): EpisodeSpoilerPrefs
 }
 
 export function cardEpisodeWatchState(
-  card: Pick<CatalogCardPayload, "userState" | "isWatched" | "positionSeconds">,
+  card: Pick<CatalogCardPayload, "userState" | "isWatched" | "positionSeconds" | "isInProgress">,
 ): EpisodeWatchState {
   return {
     played: card.userState?.played ?? card.isWatched,
+    isInProgress: card.isInProgress,
     positionSeconds: card.positionSeconds,
   };
 }

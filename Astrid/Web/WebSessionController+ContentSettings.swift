@@ -41,13 +41,14 @@ extension WebSessionController {
 
     /// Applies the profile's episode-spoiler switches to an active player.
     func adoptEpisodeSpoilers(from model: AccountPreferencesModel) {
-        guard model === preferencesModel, let player = playback.model else { return }
+        guard model === preferencesModel else { return }
         let items = model.preferences?.groups.flatMap(\.items) ?? []
         func flag(_ key: String) -> Bool {
             items.first { $0.key == key }?.value.boolValue == true
         }
-        player.episodeSpoilers = EpisodeSpoilerSettings(
+        let settings = EpisodeSpoilerSettings(
             hideImages: flag(EpisodeSpoilerSettings.imagesKey),
             hideOverviews: flag(EpisodeSpoilerSettings.overviewsKey))
+        playback.updateEpisodeSpoilers(settings)
     }
 }

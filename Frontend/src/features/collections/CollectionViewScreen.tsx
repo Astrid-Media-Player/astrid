@@ -440,6 +440,7 @@ export function CollectionViewScreen({
                     episodeSpoilerPrefs(appearance),
                     {
                       played: result.userState?.played,
+                      isInProgress: result.isInProgress,
                       positionSeconds: result.positionSeconds,
                     },
                     result.posterIsEpisodeStill,
@@ -717,6 +718,7 @@ function itemToCard(item: CollectionItemPayload): CatalogCardPayload {
     posterURL: item.posterURL,
     posterIsEpisodeStill: item.posterIsEpisodeStill,
     positionSeconds: item.positionSeconds,
+    isInProgress: item.isInProgress,
     userState: item.userState,
     headline: item.title,
     subtitle: item.isSeries ? undefined : item.year !== undefined ? String(item.year) : undefined,

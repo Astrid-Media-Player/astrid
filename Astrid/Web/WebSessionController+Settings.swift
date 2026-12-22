@@ -64,8 +64,9 @@ extension WebSessionController {
             self?.themeMusic?.capabilityOverride = capability
         }
         model.onEffectiveSettings = { [weak self, weak model] effective in
-            guard let self, let model, self.preferencesModel === model,
-                  let session = self.playback.session else { return }
+            guard let self, let model, self.preferencesModel === model else { return }
+            self.playback.updateEpisodeSpoilers(effective.episodeSpoilers)
+            guard let session = self.playback.session else { return }
             session.model.timeFormat = effective.playerTimeFormat
             session.applySubtitleSync(effective.subtitleSyncSeconds)
             session.model.update(skipIntervals: effective.videoSkipIntervals)

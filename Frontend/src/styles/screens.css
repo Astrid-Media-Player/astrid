@@ -2778,6 +2778,11 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   filter: brightness(0.82);
 }
 
+.astrid-episode__still--play:hover > img.astrid-spoiler-image,
+.astrid-episode__still--play:focus-visible > img.astrid-spoiler-image {
+  filter: blur(18px) brightness(0.82);
+}
+
 .astrid-episode__still-veil {
   position: absolute;
   top: 50%;

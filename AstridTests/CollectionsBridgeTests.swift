@@ -101,7 +101,10 @@ struct WebCollectionPayloadTests {
             items: [
                 WebCollectionItem(
                     itemID: "movie:heat-1995", title: "Heat", kind: "movie", year: 1995,
-                    posterURL: nil, overview: "", isSeries: false, isDirectlyPlayable: true, canRemove: true)
+                    posterURL: nil, posterIsEpisodeStill: true, positionSeconds: 0,
+                    isInProgress: true, overview: "", isSeries: false, isDirectlyPlayable: true,
+                    userState: WebCardUserState(played: false, isFavorite: false, inWatchlist: true),
+                    canRemove: true)
             ],
             itemsLoading: false, itemsError: nil, total: 1, totalExact: true, hasMoreItems: false,
             isLoadingMoreItems: false, busyItemIDs: [], itemsOrder: ["movie:heat-1995"], isSaving: false,
@@ -114,7 +117,10 @@ struct WebCollectionPayloadTests {
             searchResults: [
                 WebCollectionSearchResult(
                     itemID: "movie:heat-1995", title: "Heat", kind: "movie",
-                    subtitle: "1995", posterURL: nil, isSeries: false)
+                    subtitle: "1995", posterURL: nil, posterIsEpisodeStill: false,
+                    positionSeconds: 12, isInProgress: true,
+                    userState: WebCardUserState(played: false, isFavorite: false, inWatchlist: false),
+                    isSeries: false)
             ],
             searchLoading: false)
         #expect(try roundTrip(detail) == detail)
@@ -122,6 +128,14 @@ struct WebCollectionPayloadTests {
         let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
         #expect(object["schema"] as? String == "collection.detail.v1")
         #expect(object["canEdit"] as? Bool == true)
+        let items = try #require(object["items"] as? [[String: Any]])
+        #expect(items.first?["posterIsEpisodeStill"] as? Bool == true)
+        #expect(items.first?["positionSeconds"] as? Double == 0)
+        #expect(items.first?["isInProgress"] as? Bool == true)
+        let results = try #require(object["searchResults"] as? [[String: Any]])
+        #expect(results.first?["posterIsEpisodeStill"] as? Bool == false)
+        #expect(results.first?["positionSeconds"] as? Double == 12)
+        #expect(results.first?["isInProgress"] as? Bool == true)
     }
 
     @Test

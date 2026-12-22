@@ -110,6 +110,8 @@ struct WebSessionControllerContentSettingsTests {
 
         #expect(events.map(\.0) == [WebBridgeEvents.appearanceChanged])
         #expect(events.first?.1 == .string("catalog.hide_unwatched_episode_images"))
+        #expect(controller.playback.episodeSpoilers.hideImages == true)
+        #expect(controller.playback.episodeSpoilers.hideOverviews == false)
     }
 
     @Test

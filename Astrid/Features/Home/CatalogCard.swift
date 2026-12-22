@@ -61,6 +61,14 @@ nonisolated struct CatalogCard: Identifiable, Equatable, Sendable {
     var posterIsEpisodeStill: Bool?
     var backdropIsEpisodeStill: Bool?
 
+    /// Whether the profile has started this item and not finished it. Silo
+    /// includes `position_seconds` on a started, unfinished card, and a
+    /// Continue Watching card names `in_progress` in `item_source` even if its
+    /// position is zero or absent.
+    var isInProgress: Bool {
+        userState?.played != true && (itemSource == "in_progress" || positionSeconds != nil)
+    }
+
     /// Whether Silo reports the item's metadata as still being processed (its
     /// match state is `pending`). This is per-item Silo data, never inferred
     /// from the poster, a library scan or any other surrounding state.

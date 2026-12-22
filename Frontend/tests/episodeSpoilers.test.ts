@@ -6,6 +6,7 @@ import {
   isEpisodeStill,
   isEpisodeUnwatched,
 } from "../src/episodeSpoilers";
+import { advisoryAgePresentation, showsAdvisoryAge } from "../src/advisoryAge";
 
 describe("episode spoilers", () => {
   it("treats an episode as unwatched until played or started", () => {
@@ -37,10 +38,33 @@ describe("episode spoilers", () => {
         true,
       ),
     ).toBe(false);
+    expect(
+      hidesEpisodeImage(
+        prefs,
+        cardEpisodeWatchState({ isWatched: false, isInProgress: true, positionSeconds: 0 }),
+        true,
+      ),
+    ).toBe(false);
     expect(hidesEpisodeOverview(prefs, cardEpisodeWatchState({ isWatched: false }))).toBe(true);
     expect(hidesEpisodeOverview(prefs, cardEpisodeWatchState({ isWatched: true }))).toBe(false);
     expect(
       hidesEpisodeOverview({ hideImages: true, hideOverviews: false }, { played: false }),
     ).toBe(false);
+  });
+
+  it("shows the advisory age badge only for movie/series pages that opt in", () => {
+    expect(showsAdvisoryAge({ "catalog.show_advisory_age": true }, 13, false)).toBe(true);
+    expect(showsAdvisoryAge({ "catalog.show_advisory_age": true }, 13, true)).toBe(false);
+    expect(showsAdvisoryAge({ "catalog.show_advisory_age": false }, 13, false)).toBe(false);
+    expect(showsAdvisoryAge({ "catalog.show_advisory_age": true }, undefined, false)).toBe(false);
+    expect(showsAdvisoryAge({ "catalog.show_advisory_age": true }, 0, false)).toBe(false);
+    expect(advisoryAgePresentation(13, "commonsense")).toEqual({
+      label: "Common Sense 13+",
+      title: "Common Sense suggests age 13 and up.",
+    });
+    expect(advisoryAgePresentation(15)).toEqual({
+      label: "15+",
+      title: "Suggested for ages 15 and up.",
+    });
   });
 });

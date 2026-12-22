@@ -9,7 +9,8 @@ import Testing
 
 @MainActor
 struct EpisodeCountdownTests {
-    private static let next = PlayingNextPlanner.resolveItem(episodeID: "ep:2", episodes: [])
+    private static let next = PlayingNextPlanner.resolveItem(
+        episodeID: "ep:2", episodes: [], isEpisode: true)
 
     @Test
     func unattendedDirectStartAdvancesToTheAnnouncedEpisode() async {

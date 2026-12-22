@@ -35,7 +35,7 @@ struct PlayingNextDetailsTests {
         let scope = ProfileScope(baseURL: try #require(URL(string: "https://example.invalid")),
                                  accessToken: "", profileID: "profile", profileToken: nil)
         let loader = PlayingNextLoader(reader: Reader(detail: detail))
-        let item = await loader.details(for: "ep:2", episodes: [], scope: scope)
+        let item = await loader.details(for: "ep:2", episodes: [], isEpisode: true, scope: scope)
         #expect(item.id == "ep:2")
         #expect(item.numbering == "S2 E1")
         #expect(item.seriesTitle == "Series")
@@ -43,7 +43,8 @@ struct PlayingNextDetailsTests {
         #expect(item.overview == "The team reunites.")
         #expect(item.stillURL?.absoluteString == "https://example.invalid/episode.jpg")
         #expect(item.runtimeSeconds == 2880)
-        let other = PlayingNextPlanner.resolveItem(episodeID: "other", episodes: [])
+        let other = PlayingNextPlanner.resolveItem(
+            episodeID: "other", episodes: [], isEpisode: true)
         #expect(other.enriched(with: detail) == other)
     }
 

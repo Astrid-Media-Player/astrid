@@ -81,6 +81,11 @@ final class PlaybackStage {
     /// Builds the next episode's playback request from Silo's data. Injectable
     /// alongside `episodeNavigationReader` for tests.
     @ObservationIgnored var playbackStartClient: any PlaybackStarting = HomeClient()
+    /// The latest profile episode-spoiler settings once the profile's
+    /// effective settings have been read, with a revision so a playback
+    /// request prepared before a preference change picks up the new value.
+    @ObservationIgnored private(set) var episodeSpoilers = EpisodeSpoilerSettings.off
+    @ObservationIgnored private(set) var episodeSpoilersRevision: UInt64 = 0
     @ObservationIgnored var episodeNavigationTask: Task<Void, Never>?
     @ObservationIgnored var episodeTransitionTask: Task<Void, Never>?
     @ObservationIgnored var episodeTransitionGeneration: UInt64 = 0
@@ -120,6 +125,7 @@ final class PlaybackStage {
         let loading = PlayerModel(title: watch.title, subtitle: watch.subtitleLine,
                                   itemID: itemID, backdropURL: watch.playerBackdropURL,
                                   artworkServer: scope.map(ArtworkServerContext.init(scope:)))
+        loading.episodeSpoilers = episodeSpoilers
         loading.onStop = { [weak self] in self?.stop() }
         model = loading
         mode = .full
@@ -231,6 +237,37 @@ final class PlaybackStage {
             }
         }
         return model
+    }
+
+    /// Adopts the profile's latest episode-spoiler switches for the player,
+    /// including a playback that is still being prepared.
+    func updateEpisodeSpoilers(_ settings: EpisodeSpoilerSettings) {
+        episodeSpoilers = settings
+        episodeSpoilersRevision &+= 1
+        model?.episodeSpoilers = settings
+    }
+
+    /// Clears the cached switches when the acting profile changes.
+    func resetEpisodeSpoilers() {
+        episodeSpoilers = .off
+        episodeSpoilersRevision &+= 1
+        model?.episodeSpoilers = .off
+    }
+
+    /// Uses the latest switch values learned while `request` was being
+    /// prepared, or adopts the request's fresh effective read when it is
+    /// newer than the cached snapshot.
+    func reconcileEpisodeSpoilers(
+        of request: inout PlaybackRequest,
+        preparedAt revision: UInt64
+    ) {
+        if episodeSpoilersRevision != revision {
+            request.episodeSpoilers = episodeSpoilers
+        } else if request.episodeSpoilers != episodeSpoilers {
+            episodeSpoilers = request.episodeSpoilers
+            episodeSpoilersRevision &+= 1
+        }
+        model?.episodeSpoilers = request.episodeSpoilers
     }
 
     /// The viewer asked to play the announced "playing next" item now: a fresh

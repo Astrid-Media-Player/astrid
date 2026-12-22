@@ -58,7 +58,8 @@ enum WebFeatureMapper {
             status: card.status,
             playContentID: card.playContentID,
             posterIsEpisodeStill: card.posterIsEpisodeStill,
-            backdropIsEpisodeStill: card.backdropIsEpisodeStill
+            backdropIsEpisodeStill: card.backdropIsEpisodeStill,
+            isInProgress: card.isInProgress
         )
     }
 

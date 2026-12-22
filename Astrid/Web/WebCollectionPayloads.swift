@@ -148,6 +148,7 @@ nonisolated struct WebCollectionItem: Codable, Equatable, Sendable {
     let posterURL: String?
     var posterIsEpisodeStill: Bool?
     var positionSeconds: Double?
+    var isInProgress: Bool?
     let overview: String
     let isSeries: Bool
     let isDirectlyPlayable: Bool
@@ -160,6 +161,7 @@ nonisolated struct WebCollectionItem: Codable, Equatable, Sendable {
     init(
         itemID: String, title: String, kind: String, year: Int?, posterURL: String?,
         posterIsEpisodeStill: Bool? = nil, positionSeconds: Double? = nil,
+        isInProgress: Bool? = nil,
         overview: String, isSeries: Bool, isDirectlyPlayable: Bool,
         userState: WebCardUserState? = nil, canRemove: Bool
     ) {
@@ -170,6 +172,7 @@ nonisolated struct WebCollectionItem: Codable, Equatable, Sendable {
         self.posterURL = posterURL
         self.posterIsEpisodeStill = posterIsEpisodeStill
         self.positionSeconds = positionSeconds
+        self.isInProgress = isInProgress
         self.overview = overview
         self.isSeries = isSeries
         self.isDirectlyPlayable = isDirectlyPlayable
@@ -301,6 +304,7 @@ nonisolated struct WebCollectionSearchResult: Codable, Equatable, Sendable {
     let posterURL: String?
     var posterIsEpisodeStill: Bool?
     var positionSeconds: Double?
+    var isInProgress: Bool?
     var userState: WebCardUserState?
     let isSeries: Bool
 }

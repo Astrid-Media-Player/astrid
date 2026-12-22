@@ -812,6 +812,9 @@ export interface CatalogCardPayload {
    * server did not report provenance. */
   posterIsEpisodeStill?: boolean;
   backdropIsEpisodeStill?: boolean;
+  /** Whether the profile has started this item and not finished it (Silo's
+   * position_seconds present, or a Continue Watching in_progress card). */
+  isInProgress?: boolean;
   positionSeconds?: number;
   durationSeconds?: number;
   /** The profile's last progress update; the token a Continue Watching
@@ -2089,6 +2092,7 @@ export interface CollectionItemPayload {
   posterURL?: string;
   posterIsEpisodeStill?: boolean;
   positionSeconds?: number;
+  isInProgress?: boolean;
   overview: string;
   isSeries: boolean;
   isDirectlyPlayable: boolean;
@@ -2117,6 +2121,7 @@ export interface CollectionSearchResultPayload {
   posterURL?: string;
   posterIsEpisodeStill?: boolean;
   positionSeconds?: number;
+  isInProgress?: boolean;
   userState?: CardUserStatePayload;
   isSeries: boolean;
 }

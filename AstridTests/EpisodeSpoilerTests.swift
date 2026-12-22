@@ -66,10 +66,12 @@ struct EpisodeSpoilerSettingsTests {
          "series_id":"series:show","series_title":"Show","season_number":1,"episode_number":2,
          "poster_url":"https://example.invalid/still.jpg","poster_is_episode_still":true,
          "backdrop_url":"https://example.invalid/backdrop.jpg","backdrop_is_episode_still":false,
+         "item_source":"in_progress","position_seconds":0,
          "user_state":{"played":false,"is_favorite":false,"in_watchlist":false,"not_interested":false}}
         """#.utf8))
         #expect(card.posterIsEpisodeStill == true)
         #expect(card.backdropIsEpisodeStill == false)
+        #expect(card.isInProgress)
 
         let detail = try JSONDecoder().decode(TitleDetail.self, from: Data(#"""
         {"content_id":"movie:heat","type":"movie","title":"Heat","genres":[],
@@ -100,7 +102,8 @@ struct PlayingNextSpoilerTests {
          "still_url":"https://example.invalid/still.jpg","still_is_episode_still":true,
          "user_data":{"played":false,"is_in_progress":false,"position_seconds":0}}
         """#.utf8))
-        let item = PlayingNextPlanner.resolveItem(episodeID: summary.id, episodes: [summary])
+        let item = PlayingNextPlanner.resolveItem(
+            episodeID: summary.id, episodes: [summary], isEpisode: true)
         #expect(item.stillIsEpisodeStill == true)
         #expect(item.isUnwatchedEpisode)
         let settings = EpisodeSpoilerSettings(hideImages: true, hideOverviews: true)
@@ -110,14 +113,16 @@ struct PlayingNextSpoilerTests {
         let progress = EpisodeProgress(
             played: false, isInProgress: true, positionSeconds: 120, durationSeconds: 2700)
         let started = summary.replacingProgress(progress)
-        let startedItem = PlayingNextPlanner.resolveItem(episodeID: started.id, episodes: [started])
+        let startedItem = PlayingNextPlanner.resolveItem(
+            episodeID: started.id, episodes: [started], isEpisode: true)
         #expect(!startedItem.isUnwatchedEpisode)
         #expect(!startedItem.hidesOverview(settings))
     }
 
     @Test
     func enrichmentUsesTheBackdropProvenanceAndWatchState() throws {
-        let bare = PlayingNextPlanner.resolveItem(episodeID: "episode:show-s01e02", episodes: [])
+        let bare = PlayingNextPlanner.resolveItem(
+            episodeID: "episode:show-s01e02", episodes: [], isEpisode: true)
         #expect(bare.isUnwatchedEpisode)
         let detail = try JSONDecoder().decode(TitleDetail.self, from: Data(#"""
         {"content_id":"episode:show-s01e02","type":"episode","title":"Pilot","overview":"",
@@ -133,5 +138,35 @@ struct PlayingNextSpoilerTests {
         #expect(enriched.stillIsEpisodeStill == false)
         let settings = EpisodeSpoilerSettings(hideImages: true)
         #expect(!enriched.hidesImage(settings))
+    }
+
+    @Test
+    func enrichmentPreservesKnownListingProgressWhenTheDetailOmitsIt() throws {
+        let summary = try JSONDecoder().decode(EpisodeSummary.self, from: Data(#"""
+        {"content_id":"episode:show-s01e02","season_number":1,"episode_number":2,
+         "title":"Pilot","overview":"The first one.","runtime":45,
+         "user_data":{"played":false,"is_in_progress":true,"position_seconds":0}}
+        """#.utf8))
+        let listing = PlayingNextPlanner.resolveItem(
+            episodeID: summary.id, episodes: [summary], isEpisode: true)
+        let detail = try JSONDecoder().decode(TitleDetail.self, from: Data(#"""
+        {"content_id":"episode:show-s01e02","type":"episode","title":"Pilot","overview":"",
+         "cast":[]}
+        """#.utf8))
+        let enriched = listing.enriched(with: detail)
+        #expect(enriched.isInProgress)
+        #expect(enriched.positionSeconds == 0)
+        #expect(!enriched.isUnwatchedEpisode)
+        #expect(!enriched.hidesImage(EpisodeSpoilerSettings(hideImages: true)))
+    }
+
+    @Test
+    func nonEpisodeSuggestionsAreNeverTreatedAsEpisodes() {
+        let movie = PlayingNextPlanner.resolveItem(
+            episodeID: "movie:heat", episodes: [], isEpisode: false)
+        let settings = EpisodeSpoilerSettings(hideImages: true, hideOverviews: true)
+        #expect(!movie.isUnwatchedEpisode)
+        #expect(!movie.hidesImage(settings))
+        #expect(!movie.hidesOverview(settings))
     }
 }

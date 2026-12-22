@@ -45,6 +45,7 @@ import {
   isEpisodeUnwatched,
   titleDetailWatchState,
 } from "../../episodeSpoilers";
+import { advisoryAgePresentation, showsAdvisoryAge } from "../../advisoryAge";
 
 export function TitleDetailScreen({
   itemID,
@@ -334,7 +335,8 @@ export function TitleDetailScreen({
 
   const seasons = title.data?.seasons ?? [];
   const episodesBySeason = title.data?.episodesBySeason ?? {};
-  const showAdvisoryAge = appearance["catalog.show_advisory_age"] === true;
+  const advisoryAge = detail.isEpisode ? undefined : detail.advisoryAge;
+  const showAdvisoryAge = showsAdvisoryAge(appearance, advisoryAge, detail.isEpisode);
   const hideEpisodeOverview =
     detail.isEpisode &&
     detailWatchState !== undefined &&
@@ -431,11 +433,8 @@ export function TitleDetailScreen({
               {detail.contentRating ? (
                 <span className="astrid-detail__rating">{detail.contentRating}</span>
               ) : null}
-              {showAdvisoryAge &&
-              !detail.isEpisode &&
-              detail.advisoryAge &&
-              detail.advisoryAge > 0 ? (
-                <AdvisoryAgeBadge age={detail.advisoryAge} source={detail.advisorySource} />
+              {showAdvisoryAge && advisoryAge !== undefined ? (
+                <AdvisoryAgeBadge age={advisoryAge} source={detail.advisorySource} />
               ) : null}
               {detail.isEpisode ? (
                 <>
@@ -803,20 +802,9 @@ export function TitleDetailSkeleton() {
   );
 }
 
-const ADVISORY_SOURCE_LABELS: Record<string, string> = {
-  commonsense: "Common Sense",
-  mdblist: "MDBList",
-};
-
 /** The optional suggested-viewer-age badge on a movie or series page. */
 function AdvisoryAgeBadge({ age, source }: { age: number; source?: string }) {
-  const sourceLabel = source ? (ADVISORY_SOURCE_LABELS[source] ?? source) : undefined;
-  const label = sourceLabel
-    ? t("{source} {age}+", { source: sourceLabel, age })
-    : t("{age}+", { age });
-  const title = sourceLabel
-    ? t("{source} suggests age {age} and up.", { source: sourceLabel, age })
-    : t("Suggested for ages {age} and up.", { age });
+  const { label, title } = advisoryAgePresentation(age, source);
   return (
     <Tooltip label={title}>
       <span

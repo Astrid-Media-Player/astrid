@@ -6,7 +6,12 @@ import type {
   BridgeRequest,
   BridgeResponseError,
   BridgeResponseOK,
+  CatalogCardPayload,
+  CollectionItemPayload,
+  CollectionSearchResultPayload,
+  EpisodeSummaryPayload,
   PlaybackStateSnapshot,
+  TitleDetailPayload,
 } from "../src/bridge/types";
 
 // The wire format is documented in src/bridge/types.ts and ARCHITECTURE.md §3.
@@ -48,7 +53,10 @@ describe("command and event names", () => {
       seriesID: "series:1",
       playbackStopped: true,
     };
-    expect(JSON.parse(JSON.stringify(stopped))).toEqual({ schema: "playback.stopped.v1", itemID: "movie:heat" });
+    expect(JSON.parse(JSON.stringify(stopped))).toEqual({
+      schema: "playback.stopped.v1",
+      itemID: "movie:heat",
+    });
     expect(changed.playbackStopped).toBe(true);
   });
 
@@ -123,7 +131,10 @@ describe("response envelope", () => {
 describe("event envelope", () => {
   it("serializes to exactly { event, payload }", () => {
     const event: BridgeEvent = { event: Events.snapshot, payload: { stage: "signIn" } };
-    expect(JSON.parse(JSON.stringify(event))).toEqual({ event: "app.snapshot", payload: { stage: "signIn" } });
+    expect(JSON.parse(JSON.stringify(event))).toEqual({
+      event: "app.snapshot",
+      payload: { stage: "signIn" },
+    });
   });
 });
 
@@ -146,16 +157,76 @@ describe("app state snapshot", () => {
     expect(keys).toEqual(["account", "profile", "schema", "server", "stage"]);
     expect(Object.keys(snapshot.server!).sort()).toEqual(["baseURL", "serverID"]);
     expect(Object.keys(snapshot.account!).sort()).toEqual(["id", "isAdministrator", "username"]);
-    expect(Object.keys(snapshot.profile!).sort()).toEqual(["hasPIN", "id", "isChild", "isPrimary", "name"]);
+    expect(Object.keys(snapshot.profile!).sort()).toEqual([
+      "hasPIN",
+      "id",
+      "isChild",
+      "isPrimary",
+      "name",
+    ]);
   });
 
   it("carries the profile's profile photo URL when present", () => {
     const withPhoto: AppStateSnapshot = {
       ...snapshot,
-      profile: { ...snapshot.profile!, profilePhotoURL: "http://192.168.1.9:8090/profile-avatars/sam.png" },
+      profile: {
+        ...snapshot.profile!,
+        profilePhotoURL: "http://192.168.1.9:8090/profile-avatars/sam.png",
+      },
     };
     const parsed = JSON.parse(JSON.stringify(withPhoto)) as AppStateSnapshot;
     expect(parsed.profile?.profilePhotoURL).toBe("http://192.168.1.9:8090/profile-avatars/sam.png");
+  });
+});
+
+describe("content preference payload fields", () => {
+  it("locks the camelCase advisory, provenance and progress fields", () => {
+    const card: Pick<
+      CatalogCardPayload,
+      "posterIsEpisodeStill" | "backdropIsEpisodeStill" | "isInProgress"
+    > = { posterIsEpisodeStill: true, backdropIsEpisodeStill: false, isInProgress: true };
+    const detail: Pick<
+      TitleDetailPayload,
+      "posterIsEpisodeStill" | "backdropIsEpisodeStill" | "advisoryAge" | "advisorySource"
+    > = {
+      posterIsEpisodeStill: true,
+      backdropIsEpisodeStill: false,
+      advisoryAge: 13,
+      advisorySource: "commonsense",
+    };
+    const episode: Pick<EpisodeSummaryPayload, "stillIsEpisodeStill"> = {
+      stillIsEpisodeStill: true,
+    };
+    const item: Pick<
+      CollectionItemPayload,
+      "posterIsEpisodeStill" | "positionSeconds" | "isInProgress"
+    > = { posterIsEpisodeStill: true, positionSeconds: 0, isInProgress: true };
+    const result: Pick<
+      CollectionSearchResultPayload,
+      "posterIsEpisodeStill" | "positionSeconds" | "isInProgress"
+    > = { posterIsEpisodeStill: false, positionSeconds: 12, isInProgress: true };
+    expect(Object.keys(card).sort()).toEqual([
+      "backdropIsEpisodeStill",
+      "isInProgress",
+      "posterIsEpisodeStill",
+    ]);
+    expect(Object.keys(detail).sort()).toEqual([
+      "advisoryAge",
+      "advisorySource",
+      "backdropIsEpisodeStill",
+      "posterIsEpisodeStill",
+    ]);
+    expect(Object.keys(episode)).toEqual(["stillIsEpisodeStill"]);
+    expect(Object.keys(item).sort()).toEqual([
+      "isInProgress",
+      "positionSeconds",
+      "posterIsEpisodeStill",
+    ]);
+    expect(Object.keys(result).sort()).toEqual([
+      "isInProgress",
+      "positionSeconds",
+      "posterIsEpisodeStill",
+    ]);
   });
 });
 
@@ -181,10 +252,20 @@ describe("playback state snapshot", () => {
     isPictureInPicturePossible: true,
     isPictureInPictureActive: false,
     notice: { kind: "information", message: "The audio is being converted." },
-    audioOptions: [{ index: 0, id: "audio-0", name: "English 5.1", language: "en", isSelected: true }],
+    audioOptions: [
+      { index: 0, id: "audio-0", name: "English 5.1", language: "en", isSelected: true },
+    ],
     selectedAudio: { id: "audio-0", index: 0 },
     subtitleChoices: [],
-    qualityChoices: [{ label: "1080p", displayName: "1080p", height: 1080, bitrateKbps: 8000, preservesSource: false }],
+    qualityChoices: [
+      {
+        label: "1080p",
+        displayName: "1080p",
+        height: 1080,
+        bitrateKbps: 8000,
+        preservesSource: false,
+      },
+    ],
     activeQuality: "1080p",
     finishTime: "2026-01-01T00:00:00Z",
   };

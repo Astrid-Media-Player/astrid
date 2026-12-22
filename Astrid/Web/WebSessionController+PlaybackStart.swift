@@ -136,13 +136,15 @@ extension WebSessionController {
                        automaticStarts: Int = 0) async {
         let loading = playback.prepare(
             watch: prompt.watch, itemID: prompt.itemID, scope: prompt.scope)
+        let spoilerRevision = playback.episodeSpoilersRevision
         do {
-            let request = try await PlaybackStarter(client: HomeClient())
+            var request = try await PlaybackStarter(client: HomeClient())
                 .prepare(
                     itemID: prompt.itemID, scope: prompt.scope,
                     attemptID: UUID().uuidString, watch: prompt.watch,
                     startPosition: startPosition, queue: queue ?? prompt.queue, tracks: prompt.tracks,
                     container: modelContext.container)
+            playback.reconcileEpisodeSpoilers(of: &request, preparedAt: spoilerRevision)
             guard playback.model === loading else { return }
             await playback.start(request, relativeTo: NSApp.keyWindow, automaticStarts: automaticStarts)
         } catch {

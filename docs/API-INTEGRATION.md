@@ -1951,7 +1951,8 @@ Astrid rather than left as server-only writes:
   Astrid needs no parallel language store. Writing or resetting it drops the
   cached localized pages (`invalidateLocalizedContent`) and emits
   `catalog.localizationChanged`, which re-reads the visible screen (Home,
-  library, search, title, person, collection, section and calendar). The
+  library, search, title, person, collection view and editor, section and
+  calendar). The
   picker also offers `x-silo-original` ("Original language") from manifest
   revision 3, which Silo resolves per item's original language.
 - **Show advisory age** (`catalog.show_advisory_age`) — movie and series detail
@@ -1963,7 +1964,9 @@ Astrid rather than left as server-only writes:
   (`catalog.hide_unwatched_episode_overviews`) — Silo leaves episode payloads
   untouched for shared caching, so the client applies both rules. An episode is
   unwatched while it is neither played nor in progress (missing watch state
-  counts as unwatched). Episode stills are blurred on poster/landscape cards
+  counts as unwatched; a card or collection item whose server progress says
+  `in_progress` counts as started even with a zero or absent position). Episode
+  stills are blurred on poster/landscape cards
   (including Continue Watching and Next Up), season rows, episode detail
   artwork and the player's Next Up card; descriptions are hidden on season
   rows, episode detail (behind the same reveal affordance as Silo Web), search
@@ -1988,6 +1991,7 @@ Implementation: `Astrid/Features/Shared/EpisodeSpoilers.swift`,
 `Astrid/Features/Playback/Presentation/PlayingNext.swift`,
 `Astrid/Features/Playback/Presentation/PlayerPlayingNextCard.swift`,
 `Frontend/src/episodeSpoilers.ts`,
+`Frontend/src/advisoryAge.ts`,
 `Frontend/src/components/media/PosterCard.tsx`,
 `Frontend/src/features/detail/TitleDetailScreen.tsx`,
 `Frontend/src/features/home/HomeScreen.tsx`. Tests:
@@ -1995,7 +1999,6 @@ Implementation: `Astrid/Features/Shared/EpisodeSpoilers.swift`,
 `AstridTests/ContentTabSettingsTests.swift`,
 `AstridTests/Web/WebSessionControllerContentSettingsTests.swift`,
 `Frontend/tests/episodeSpoilers.test.ts`,
-`Frontend/tests/contentTabSettings.test.tsx`,
 `Frontend/tests/posterCard.test.tsx`, `Frontend/tests/episodeRow.test.tsx`.
 
 ## 12. Source inspection
