@@ -136,10 +136,39 @@ struct WebSessionControllerLanguageTests {
 
         #expect(await stub.reads == 1)
         #expect(controller.currentSnapshot().language == "es")
-        let payload = try #require(events.last?.1).decode(WebAppLanguagePayload.self)
+        let languageEvent = try #require(events.last(where: { $0.0 == WebBridgeEvents.languageChanged }))
+        let payload = try #require(languageEvent.1).decode(WebAppLanguagePayload.self)
         #expect(payload.schema == WebAppLanguagePayload.schemaVersion)
         #expect(payload.language == "es")
-        #expect(events.last?.0 == WebBridgeEvents.languageChanged)
+        #expect(events.map(\.0).contains(WebBridgeEvents.localizationChanged))
+    }
+
+    /// A live interface language change drops native-localized page caches and
+    /// asks visible screens to reload so tooltip guidance follows the language.
+    @Test
+    func languageChangeDropsLocalizedPagesAndReloadsVisibleScreens() async throws {
+        let (controller, stub) = try makeLanguageController(language: "en")
+        controller.observeLanguageEnvironment()
+        var events: [String] = []
+        controller.emit = { event, _ in events.append(event) }
+        let base = try #require(URL(string: "http://10.0.0.2.test:8090"))
+        controller.titleModels["movie:heat"] = TitleDetailModel(
+            client: TitleStub(movie: nil),
+            itemID: "movie:heat",
+            scope: {
+                ProfileScope(
+                    baseURL: base, accessToken: "token", profileID: "p-owner",
+                    profileToken: nil)
+            },
+            artworkWidths: { TitleDetailModel.ArtworkWidths(poster: nil, backdrop: nil) }
+        )
+
+        await stub.setLanguage("es")
+        await controller.refreshAppLanguage()
+
+        #expect(controller.titleModels.isEmpty)
+        #expect(events.contains(WebBridgeEvents.languageChanged))
+        #expect(events.contains(WebBridgeEvents.localizationChanged))
     }
 
     /// "Match device" (null) resolves to the device language list; the

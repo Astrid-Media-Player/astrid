@@ -32,6 +32,13 @@ extension WebSessionController {
     /// refresh.
     func invalidateLocalizedContent() {
         guard preferencesModel != nil else { return }
+        clearLocalizedContent()
+    }
+
+    /// Drops cached catalog/title payloads whose native-localized strings (such
+    /// as content-rating guidance) are in the old interface language, and tells
+    /// visible screens to re-read so their tooltip text follows the new one.
+    func clearLocalizedContent() {
         invalidateCatalogPages()
         titleModels = [:]
         collectionsModel = nil

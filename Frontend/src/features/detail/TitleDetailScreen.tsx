@@ -24,6 +24,7 @@ import { useTitleChangeRefresh } from "../../hooks/useTitleChangeRefresh";
 import { usePlaybackChangeRefresh } from "../../hooks/usePlaybackSurfaceRefresh";
 import { useItemRefreshBusy } from "../metadata/useItemMetadataRefresh";
 import { PosterRow } from "../../components/media/PosterCard";
+import { ContentRatingBadge } from "../../components/media/ContentRatingBadge";
 import { ArtworkImage } from "../../components/media/ArtworkImage";
 import { useArtworkImage } from "../../components/media/ArtworkUpdates";
 import { HorizontalScroller } from "../../components/media/HorizontalScroller";
@@ -537,7 +538,11 @@ export function TitleDetailScreen({
             )}
             <div className="astrid-detail__facts">
               {detail.contentRating ? (
-                <span className="astrid-detail__rating">{detail.contentRating}</span>
+                <ContentRatingBadge
+                  rating={detail.contentRating}
+                  guidance={detail.contentRatingGuidance}
+                  className="astrid-detail__rating"
+                />
               ) : null}
               {showAdvisoryAge && advisoryAge !== undefined ? (
                 <AdvisoryAgeBadge age={advisoryAge} source={detail.advisorySource} />

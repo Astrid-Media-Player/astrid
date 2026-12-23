@@ -59,7 +59,10 @@ enum WebFeatureMapper {
             playContentID: card.playContentID,
             posterIsEpisodeStill: card.posterIsEpisodeStill,
             backdropIsEpisodeStill: card.backdropIsEpisodeStill,
-            isInProgress: card.isInProgress
+            isInProgress: card.isInProgress,
+            contentRatingGuidance: card.contentRating
+                .flatMap(ContentRatingInterpreter.guidance(for:))
+                .map(WebContentRatingGuidance.init)
         )
     }
 

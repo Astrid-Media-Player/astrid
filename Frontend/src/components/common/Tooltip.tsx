@@ -3,7 +3,7 @@
 // pseudo-element is cut off by an ancestor's `overflow`, so this draws the
 // same pill in a portal at the trigger's fixed viewport position.
 import { cloneElement, useCallback, useEffect, useRef, useState } from "react";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 const GAP_PX = 6;
@@ -46,6 +46,8 @@ export function canShowTooltip(trigger: HTMLElement | null): boolean {
 export interface TooltipProps {
   /** The tooltip label. Nothing is shown when empty. */
   label?: string;
+  /** Rich tooltip content. Takes precedence over `label` when present. */
+  content?: ReactNode;
   /** Which side the pill prefers; it flips when there is no room. */
   placement?: "top" | "bottom";
   /** The trigger. It keeps its own accessible name (`aria-label`). */
@@ -57,6 +59,7 @@ interface TooltipPosition {
   top: number;
   arrowX: number;
   side: "top" | "bottom";
+  maxHeight?: number;
 }
 
 /**
@@ -67,12 +70,13 @@ interface TooltipPosition {
  * trail of pills, and hides on pointer leave, blur, Escape or when the
  * control becomes disabled.
  */
-export function Tooltip({ label, placement = "top", children }: TooltipProps) {
+export function Tooltip({ label, content, placement = "top", children }: TooltipProps) {
   const trigger = useRef<HTMLElement | null>(null);
   const pillRef = useRef<HTMLDivElement>(null);
   const showTimer = useRef<number | undefined>(undefined);
   const [visible, setVisible] = useState(false);
   const [position, setPosition] = useState<TooltipPosition | null>(null);
+  const hasContent = content !== undefined && content !== null && content !== false;
 
   const clearTimer = useCallback(() => {
     if (showTimer.current !== undefined) {
@@ -82,13 +86,13 @@ export function Tooltip({ label, placement = "top", children }: TooltipProps) {
   }, []);
 
   const show = useCallback(() => {
-    if (!label) return;
+    if (!label && !hasContent) return;
     clearTimer();
     showTimer.current = window.setTimeout(() => {
       // Focus can return to a menu trigger just before a dialog mounts.
       if (canShowTooltip(trigger.current)) setVisible(true);
     }, SHOW_DELAY_MS);
-  }, [clearTimer, label]);
+  }, [clearTimer, hasContent, label]);
 
   const hide = useCallback(() => {
     clearTimer();
@@ -99,8 +103,8 @@ export function Tooltip({ label, placement = "top", children }: TooltipProps) {
 
   // Hide if the label goes away or the control becomes disabled while shown.
   useEffect(() => {
-    if (visible && (!label || !canShowTooltip(trigger.current))) setVisible(false);
-  }, [visible, label]);
+    if (visible && ((!label && !hasContent) || !canShowTooltip(trigger.current))) setVisible(false);
+  }, [visible, hasContent, label]);
 
   const measure = useCallback(() => {
     const element = trigger.current;
@@ -108,25 +112,32 @@ export function Tooltip({ label, placement = "top", children }: TooltipProps) {
     if (!element || !pill) return;
     const rect = element.getBoundingClientRect();
     const pillWidth = pill.offsetWidth;
-    const pillHeight = pill.offsetHeight;
+    const contentHeight = pill.scrollHeight;
     const centreX = rect.left + rect.width / 2;
     const left = Math.min(
       Math.max(MARGIN_PX, centreX - pillWidth / 2),
       Math.max(MARGIN_PX, window.innerWidth - pillWidth - MARGIN_PX),
     );
     const arrowX = Math.min(Math.max(12, centreX - left), Math.max(12, pillWidth - 12));
-    const above = rect.top - pillHeight - GAP_PX;
-    const below = rect.bottom + GAP_PX;
-    const side: "top" | "bottom" =
-      placement === "bottom"
-        ? below + pillHeight <= window.innerHeight - MARGIN_PX
-          ? "bottom"
-          : "top"
-        : above >= MARGIN_PX
-          ? "top"
-          : "bottom";
-    setPosition({ left, top: side === "top" ? above : below, arrowX, side });
-  }, [placement]);
+    const spaceAbove = Math.max(0, rect.top - GAP_PX - MARGIN_PX);
+    const spaceBelow = Math.max(0, window.innerHeight - rect.bottom - GAP_PX - MARGIN_PX);
+    const preferred: "top" | "bottom" = placement === "bottom" ? "bottom" : "top";
+    const preferredSpace = preferred === "top" ? spaceAbove : spaceBelow;
+    const other: "top" | "bottom" = preferred === "top" ? "bottom" : "top";
+    const otherSpace = other === "top" ? spaceAbove : spaceBelow;
+    const side =
+      contentHeight <= preferredSpace || preferredSpace >= otherSpace ? preferred : other;
+    const available = side === "top" ? spaceAbove : spaceBelow;
+    const maxHeight = hasContent ? available : undefined;
+    const renderedHeight =
+      maxHeight === undefined ? contentHeight : Math.min(contentHeight, maxHeight);
+    const rawTop = side === "top" ? rect.top - GAP_PX - renderedHeight : rect.bottom + GAP_PX;
+    const top = Math.min(
+      Math.max(MARGIN_PX, rawTop),
+      Math.max(MARGIN_PX, window.innerHeight - renderedHeight - MARGIN_PX),
+    );
+    setPosition({ left, top, arrowX, side, maxHeight });
+  }, [hasContent, placement]);
 
   useEffect(() => {
     if (!visible) {
@@ -137,7 +148,7 @@ export function Tooltip({ label, placement = "top", children }: TooltipProps) {
     // so place it on the next frame, hidden off-screen until positioned.
     const frame = window.requestAnimationFrame(measure);
     return () => window.cancelAnimationFrame(frame);
-  }, [visible, measure, label]);
+  }, [visible, measure, label, content]);
 
   useEffect(() => {
     if (!visible) return;
@@ -179,6 +190,8 @@ export function Tooltip({ label, placement = "top", children }: TooltipProps) {
     },
     onMouseLeave: (event: React.MouseEvent) => {
       child.props.onMouseLeave?.(event);
+      const next = event.relatedTarget;
+      if (next instanceof Node && pillRef.current?.contains(next)) return;
       hide();
     },
     onFocus: (event: React.FocusEvent) => {
@@ -194,26 +207,30 @@ export function Tooltip({ label, placement = "top", children }: TooltipProps) {
   return (
     <>
       {triggerElement}
-      {visible && label && typeof document !== "undefined" && document.body
+      {visible && (content ?? label) && typeof document !== "undefined" && document.body
         ? createPortal(
             <div
               ref={pillRef}
               className="astrid-tooltip-pill"
+              data-rich={hasContent || undefined}
               data-dark-container={nearSettingsSheet(trigger.current) || undefined}
               data-toolbar-section={inToolbarSection(trigger.current) || undefined}
               role="tooltip"
               data-side={position?.side ?? placement}
+              onMouseEnter={clearTimer}
+              onMouseLeave={hide}
               style={
                 position
                   ? {
                       left: position.left,
                       top: position.top,
+                      maxHeight: position.maxHeight,
                       ["--tooltip-arrow-x" as string]: `${position.arrowX}px`,
                     }
                   : { left: -9999, top: -9999 }
               }
             >
-              {label}
+              {content ?? label}
             </div>,
             document.body,
           )

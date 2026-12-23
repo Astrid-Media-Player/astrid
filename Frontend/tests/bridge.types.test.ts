@@ -9,6 +9,8 @@ import type {
   CatalogCardPayload,
   CollectionItemPayload,
   CollectionSearchResultPayload,
+  ContentRatingDetailPayload,
+  ContentRatingGuidancePayload,
   EpisodeSummaryPayload,
   PlaybackStateSnapshot,
   TitleDetailPayload,
@@ -227,6 +229,57 @@ describe("content preference payload fields", () => {
       "positionSeconds",
       "posterIsEpisodeStill",
     ]);
+  });
+});
+
+describe("content rating guidance payload fields", () => {
+  it("locks the camelCase recognised, ambiguous and unrecognised shapes", () => {
+    const detail: ContentRatingDetailPayload = {
+      system: "mpa",
+      authority: "Motion Picture Association (MPA)",
+      country: "United States",
+      medium: "film",
+      classification: "PG-13",
+      summary: "Parents strongly cautioned.",
+      enforcement: "advisory",
+    };
+    const guidance: ContentRatingGuidancePayload = {
+      original: "PG-13",
+      status: "recognised",
+      rating: detail,
+      possibilities: [],
+    };
+    const parsed = JSON.parse(JSON.stringify(guidance)) as Record<string, unknown>;
+    expect(Object.keys(parsed).sort()).toEqual(["original", "possibilities", "rating", "status"]);
+    expect(Object.keys(parsed.rating as object).sort()).toEqual([
+      "authority",
+      "classification",
+      "country",
+      "enforcement",
+      "medium",
+      "summary",
+      "system",
+    ]);
+    const ambiguous: ContentRatingGuidancePayload = {
+      original: "PG",
+      status: "ambiguous",
+      possibilities: [detail],
+    };
+    expect(JSON.parse(JSON.stringify(ambiguous))).toEqual({
+      original: "PG",
+      status: "ambiguous",
+      possibilities: [detail],
+    });
+    const unrecognised: ContentRatingGuidancePayload = {
+      original: "Unrated",
+      status: "unrecognised",
+      possibilities: [],
+    };
+    expect(JSON.parse(JSON.stringify(unrecognised))).toEqual({
+      original: "Unrated",
+      status: "unrecognised",
+      possibilities: [],
+    });
   });
 });
 

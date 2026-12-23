@@ -5,6 +5,7 @@ import { useBridge } from "../../app/BridgeContext";
 import { Commands, type CatalogCardPayload, type CardToggleResult } from "../../bridge/types";
 import { t } from "../../i18n";
 import { Icon } from "../common/Icon";
+import { ContentRatingBadge, contentRatingAccessibleLabel } from "./ContentRatingBadge";
 
 const positions = ["top-left", "left-edge", "right-edge", "bottom-left", "bottom-right"];
 const color = (value?: string) =>
@@ -74,6 +75,19 @@ export function posterBadges(
   });
 }
 
+/** The accessible description for a visible `content_rating` overlay badge.
+ * Poster cards use it on their open button because the badge sits inside that
+ * button and cannot take its own focus stop. */
+export function posterContentRatingDescription(
+  card: Pick<CatalogCardPayload, "overlaySummary" | "year" | "contentRatingGuidance">,
+  prefs: Appearance,
+): string | undefined {
+  const badge = posterBadges(card, prefs)
+    .flatMap(({ badges }) => badges)
+    .find((candidate) => candidate.id === "content_rating");
+  return badge ? contentRatingAccessibleLabel(badge.label, card.contentRatingGuidance) : undefined;
+}
+
 export function PosterIndicators({ card }: { card: CatalogCardPayload }) {
   const prefs = useAppearance();
   const config = prefs["ui.card_overlays"] ?? prefs.defaults;
@@ -98,19 +112,34 @@ export function PosterIndicators({ card }: { card: CatalogCardPayload }) {
             textTransform: style?.uppercase ? "uppercase" : undefined,
           }}
         >
-          {badges.map((badge) => (
-            <span
-              key={badge.id}
-              style={{
-                color: color(style?.textColor),
-                backgroundColor: badge.accent ?? color(style?.background),
-                borderRadius:
-                  style?.shape === "pill" ? 99 : style?.shape === "square" ? 2 : undefined,
-              }}
-            >
-              {badge.label}
-            </span>
-          ))}
+          {badges.map((badge) =>
+            badge.id === "content_rating" ? (
+              <ContentRatingBadge
+                key={badge.id}
+                rating={badge.label}
+                guidance={card.contentRatingGuidance}
+                focusable={false}
+                style={{
+                  color: color(style?.textColor),
+                  backgroundColor: badge.accent ?? color(style?.background),
+                  borderRadius:
+                    style?.shape === "pill" ? 99 : style?.shape === "square" ? 2 : undefined,
+                }}
+              />
+            ) : (
+              <span
+                key={badge.id}
+                style={{
+                  color: color(style?.textColor),
+                  backgroundColor: badge.accent ?? color(style?.background),
+                  borderRadius:
+                    style?.shape === "pill" ? 99 : style?.shape === "square" ? 2 : undefined,
+                }}
+              >
+                {badge.label}
+              </span>
+            ),
+          )}
         </span>
       ))}
     </>

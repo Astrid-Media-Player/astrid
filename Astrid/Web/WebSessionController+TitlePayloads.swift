@@ -64,7 +64,9 @@ extension WebSessionController {
             playItemID: playItemID,
             playLabel: playLabel,
             playUnavailableReason: playUnavailableReason,
-            themes: themeSongsPayload(detail.themeSongs)
+            themes: themeSongsPayload(detail.themeSongs),
+            contentRatingGuidance: ContentRatingInterpreter.guidance(for: detail.contentRating)
+                .map(WebContentRatingGuidance.init)
         )
     }
 
