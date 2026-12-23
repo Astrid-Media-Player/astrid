@@ -2,7 +2,7 @@
 //  DownloadFolderEntriesTests.swift
 //  AstridTests
 //
-//  Unknown files and folders placed inside ~/Downloads/Astrid are ignored by
+//  Unknown files and folders placed inside the managed download root are ignored by
 //  the library, excluded from storage usage, and never deleted by sync or
 //  download removal.
 //

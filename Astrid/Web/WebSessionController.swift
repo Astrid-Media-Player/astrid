@@ -70,6 +70,10 @@ final class WebSessionController {
     @ObservationIgnored var activeDownloadDirectoryScopeURL: URL?
     @ObservationIgnored var downloadDirectoryMigration: WebDownloadDirectoryMigration?
     @ObservationIgnored var lastMigrationProgressEmit = Date.distantPast
+    /// Test override for the built-in Application Support download root.
+    @ObservationIgnored var downloadsDefaultDirectoryOverride: URL?
+    /// Test hook for the macOS Finder reveal call.
+    @ObservationIgnored var downloadsRevealHandler: (@MainActor ([URL]) -> Void)?
     /// The collections client the bridge handlers read through. Injectable so
     /// tests can script a server; production uses the live `HomeClient`.
     @ObservationIgnored var collectionsClient: (any CollectionStore)?

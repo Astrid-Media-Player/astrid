@@ -63,6 +63,8 @@ final class DownloadManager {
     var subscriptions: [DownloadSubscriptionRecord] = []
     var isSyncing = false
     var lastError: String?
+    var isStorageAvailable = true
+    var storageIssue: String?
     var pendingProgressCount = 0
     var isRetired = false
 
@@ -127,7 +129,9 @@ final class DownloadManager {
             var priorityMap: [String: Int] = [:]
             for row in priorities { priorityMap[row.downloadID] = row.priority }
             queuePriorities = priorityMap
-            try repairLocalFiles()
+            if prepareStorageDirectory() {
+                try repairLocalFiles()
+            }
         } catch {
             lastError = L10n.string("Could not read the local download library.")
         }

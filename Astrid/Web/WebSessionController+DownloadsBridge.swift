@@ -174,11 +174,18 @@ extension WebSessionController {
     func handleDownloadsReveal(_ payload: [String: WebJSON]?) throws {
         let fields = try Self.requireObject(payload, allowed: ["downloadID"])
         let downloadID = try Self.stringField(fields, "downloadID")
-        guard let manager = makeDownloadsManagerIfNeeded(),
-              let url = manager.localMediaURL(downloadID: downloadID) else {
+        guard let manager = makeDownloadsManagerIfNeeded() else {
+            throw WebBridgeError(.internalError, "not on the home screen")
+        }
+        guard manager.isStorageAvailable else {
+            throw WebBridgeError(
+                .internalError,
+                manager.storageIssue ?? L10n.string("The download folder isn't available."))
+        }
+        guard let url = manager.localMediaURL(downloadID: downloadID) else {
             throw WebBridgeError(.internalError, L10n.string("The downloaded file is not on this Mac."))
         }
-        NSWorkspace.shared.activateFileViewerSelecting([url])
+        revealInFinder([url])
     }
 
     func handleDownloadsArtwork(_ payload: [String: WebJSON]?) throws -> WebDownloadArtwork {

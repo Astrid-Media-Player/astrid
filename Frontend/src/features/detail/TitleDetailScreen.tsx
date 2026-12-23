@@ -1186,7 +1186,7 @@ export function TitleDetailScreen({
                         {
                           id: "revealDownload",
                           label: t("Show in Finder"),
-                          icon: "folder" as const,
+                          icon: "finder" as const,
                         },
                       ]
                     : []),
@@ -2253,7 +2253,7 @@ export function EpisodeRow({
                   {
                     id: "revealDownload",
                     label: t("Show in Finder"),
-                    icon: "folder" as const,
+                    icon: "finder" as const,
                   },
                 ]
               : []),

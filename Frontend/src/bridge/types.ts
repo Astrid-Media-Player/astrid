@@ -289,6 +289,10 @@ export const Commands = {
   downloadsSetDirectory: "downloads.setDirectory",
   /** Discards a pending folder picker choice. */
   downloadsCancelDirectoryChoice: "downloads.cancelDirectoryChoice",
+  /** Selects the built-in Application Support download folder. */
+  downloadsResetDirectory: "downloads.resetDirectory",
+  /** Reveals the current download folder in Finder. */
+  downloadsRevealDirectory: "downloads.revealDirectory",
   /** Creates, edits or removes a series download monitor. */
   downloadsSubscriptionCreate: "downloads.subscriptionCreate",
   downloadsSubscriptionUpdate: "downloads.subscriptionUpdate",
@@ -2001,6 +2005,12 @@ export interface DownloadsLibraryState {
   availableDiskBytes?: number;
   /** Folder that currently holds the managed downloads. */
   downloadDirectory?: string;
+  /** Whether the chosen folder is the built-in Application Support default. */
+  downloadDirectoryIsDefault?: boolean;
+  /** Whether the chosen folder is currently reachable and writable. */
+  storageAvailable?: boolean;
+  /** Explanation when the chosen folder is unavailable. */
+  storageIssue?: string;
   /** Progress of an in-flight folder migration, when present. */
   migration?: DownloadDirectoryMigration;
   pendingProgressCount: number;
@@ -2049,6 +2059,7 @@ export interface DownloadDirectoryChoice {
   path?: string;
   existingDownloadCount: number;
   existingBytes: number;
+  isDefault?: boolean;
 }
 
 export interface DownloadSetDirectoryRequest {

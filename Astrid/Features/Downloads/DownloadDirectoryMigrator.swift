@@ -41,6 +41,7 @@ nonisolated struct DownloadDirectoryMigrator: Sendable {
         case destinationConflict(String)
         case copyFailed(String)
         case verificationFailed(String)
+        case insufficientSpace
 
         var errorDescription: String? {
             switch self {
@@ -54,6 +55,8 @@ nonisolated struct DownloadDirectoryMigrator: Sendable {
                 return "The downloads could not be moved. They are still in the current folder."
             case .verificationFailed:
                 return "The moved downloads could not be verified. They are still in the current folder."
+            case .insufficientSpace:
+                return "There isn't enough space in the new folder. Your downloads are still in the current folder."
             }
         }
     }
@@ -110,6 +113,9 @@ nonisolated struct DownloadDirectoryMigrator: Sendable {
     static func migrate(
         from sourceRoot: URL,
         to destinationRoot: URL,
+        availableCapacityProvider: @escaping @Sendable (URL) -> Int64? = {
+            DownloadDirectoryMigrator.availableCapacity(at: $0)
+        },
         progress: @escaping @Sendable (Progress) async -> Void
     ) async throws -> Plan {
         let roots = try validatedRoots(from: sourceRoot, to: destinationRoot)
@@ -120,6 +126,11 @@ nonisolated struct DownloadDirectoryMigrator: Sendable {
             partial + treeBytes(at: source.appendingPathComponent(relative, isDirectory: true))
         }
         try ensureDestination(destination)
+        cleanupStaleStaging(in: destination)
+        if totalBytes > 0, let available = availableCapacityProvider(destination) {
+            let margin = min(64 * 1024 * 1024, max(1024 * 1024, totalBytes / 20))
+            guard available >= totalBytes + margin else { throw MigrationError.insufficientSpace }
+        }
         guard !relativeDirectories.isEmpty else {
             return Plan(
                 sourceRoot: source, destinationRoot: destination, managedDirectories: [],
@@ -127,8 +138,13 @@ nonisolated struct DownloadDirectoryMigrator: Sendable {
         }
         let staging = destination.appendingPathComponent(
             "\(stagingPrefix)\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(
-            at: staging, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        do {
+            try FileManager.default.createDirectory(
+                at: staging, withIntermediateDirectories: true,
+                attributes: [.posixPermissions: 0o700])
+        } catch {
+            throw MigrationError.copyFailed("staging")
+        }
         do {
             await progress(Progress(copiedBytes: 0, totalBytes: totalBytes))
             var copiedBytes: Int64 = 0
@@ -250,6 +266,36 @@ nonisolated struct DownloadDirectoryMigrator: Sendable {
                 try? manager.removeItem(at: profile)
             }
         }
+    }
+
+    /// Removes staging directories left by an interrupted copy. Only Astrid's
+    /// own hidden migration prefix is touched; the old library remains intact.
+    static func cleanupStaleStaging(in destination: URL) {
+        let manager = FileManager.default
+        guard let entries = try? manager.contentsOfDirectory(
+            at: destination, includingPropertiesForKeys: [.isDirectoryKey], options: []
+        ) else { return }
+        for entry in entries where entry.lastPathComponent.hasPrefix(stagingPrefix) {
+            try? manager.removeItem(at: entry)
+        }
+    }
+
+    static func availableCapacity(at url: URL) -> Int64? {
+        let manager = FileManager.default
+        var probe = url
+        while !manager.fileExists(atPath: probe.path), probe.path != "/" {
+            probe = probe.deletingLastPathComponent()
+        }
+        guard let values = try? probe.resourceValues(forKeys: [
+            .volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey
+        ]) else { return nil }
+        if let important = values.volumeAvailableCapacityForImportantUsage, important >= 0 {
+            return Int64(important)
+        }
+        if let available = values.volumeAvailableCapacity, available >= 0 {
+            return Int64(available)
+        }
+        return nil
     }
 
     private static func ensureDestination(_ destination: URL) throws {

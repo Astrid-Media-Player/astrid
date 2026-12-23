@@ -259,7 +259,7 @@ describe("Downloads storage settings", () => {
       ],
       profileBytes: 6000,
       availableDiskBytes: 512 * 1024 * 1024,
-      downloadDirectory: "/Users/test/Downloads/Astrid",
+      downloadDirectory: "/Users/test/Library/Application Support/Astrid/Downloads",
     };
     const { container, commands, unmount } = await renderStorage(library);
     expect(container.textContent).toContain(t("Downloads storage"));
@@ -274,7 +274,9 @@ describe("Downloads storage settings", () => {
       t("Low disk space. Free up space before starting new downloads."),
     );
 
-    expect(container.textContent).toContain("/Users/test/Downloads/Astrid");
+    expect(container.textContent).toContain(
+      "/Users/test/Library/Application Support/Astrid/Downloads",
+    );
     const removeOne = container.querySelector<HTMLButtonElement>(
       `button[aria-label="${t("Remove {title} download", { title: "Heat" })}"]`,
     );
@@ -338,7 +340,7 @@ describe("Downloads storage settings", () => {
       entries: [record({ downloadID: "movie", title: "Heat", fileSize: 1000 })],
       profileBytes: 1000,
       availableDiskBytes: 10 * 1024 * 1024 * 1024,
-      downloadDirectory: "/Users/test/Downloads/Astrid",
+      downloadDirectory: "/Users/test/Library/Application Support/Astrid/Downloads",
     };
     const movedLibrary: DownloadsLibraryState = {
       ...library,
@@ -399,6 +401,146 @@ describe("Downloads storage settings", () => {
     expect(container.querySelector('[aria-label="Moving downloads"]')).not.toBeNull();
     await unmount();
   });
+  it("resets a custom folder to the default and reveals it with the Finder icon", async () => {
+    const customLibrary: DownloadsLibraryState = {
+      ...emptyLibrary,
+      downloadDirectory: "/Volumes/Media/Astrid",
+      downloadDirectoryIsDefault: false,
+      storageAvailable: true,
+    };
+    const defaultLibrary: DownloadsLibraryState = {
+      ...emptyLibrary,
+      downloadDirectory: "/Users/test/Library/Application Support/Astrid/Downloads",
+      downloadDirectoryIsDefault: true,
+      storageAvailable: true,
+    };
+    const { container, commands, unmount } = await renderStorage(customLibrary, undefined, {
+      [Commands.downloadsResetDirectory]: {
+        cancelled: false,
+        path: defaultLibrary.downloadDirectory,
+        existingDownloadCount: 0,
+        existingBytes: 0,
+        isDefault: true,
+      },
+      [Commands.downloadsSetDirectory]: defaultLibrary,
+      [Commands.downloadsRevealDirectory]: null,
+    });
+    const buttons = () => Array.from(container.querySelectorAll<HTMLButtonElement>("button"));
+    const showInFinder = buttons().find(
+      (button) => button.textContent?.trim() === t("Show in Finder"),
+    );
+    expect(showInFinder).not.toBeUndefined();
+    expect(showInFinder?.querySelector("svg path")?.getAttribute("d")).toContain("M11.995 1H5");
+    await act(async () => {
+      showInFinder?.click();
+    });
+    expect(commands.some((entry) => entry.command === Commands.downloadsRevealDirectory)).toBe(
+      true,
+    );
+
+    const reset = buttons().find((button) => button.textContent?.trim() === t("Reset to Default"));
+    expect(reset).not.toBeUndefined();
+    await act(async () => {
+      reset?.click();
+    });
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 0));
+    });
+    expect(commands.some((entry) => entry.command === Commands.downloadsResetDirectory)).toBe(true);
+    const setDirectory = commands.find((entry) => entry.command === Commands.downloadsSetDirectory);
+    expect(setDirectory?.payload).toEqual({ migrate: false });
+    expect(container.textContent).toContain(defaultLibrary.downloadDirectory);
+    expect(buttons().some((button) => button.textContent?.trim() === t("Reset to Default"))).toBe(
+      false,
+    );
+    await unmount();
+  });
+
+  it("confirms moving downloads when resetting a custom folder with existing downloads", async () => {
+    const customLibrary: DownloadsLibraryState = {
+      ...emptyLibrary,
+      entries: [record({ downloadID: "movie", title: "Heat", fileSize: 1000 })],
+      profileBytes: 1000,
+      downloadDirectory: "/Volumes/Media/Astrid",
+      downloadDirectoryIsDefault: false,
+    };
+    const defaultRoot = "/Users/test/Library/Application Support/Astrid/Downloads";
+    const { container, commands, unmount } = await renderStorage(customLibrary, undefined, {
+      [Commands.downloadsResetDirectory]: {
+        cancelled: false,
+        path: defaultRoot,
+        existingDownloadCount: 1,
+        existingBytes: 1000,
+        isDefault: true,
+      },
+      [Commands.downloadsSetDirectory]: {
+        ...customLibrary,
+        downloadDirectory: defaultRoot,
+        downloadDirectoryIsDefault: true,
+      },
+    });
+    const reset = Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find(
+      (button) => button.textContent?.trim() === t("Reset to Default"),
+    );
+    await act(async () => {
+      reset?.click();
+    });
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 0));
+    });
+    expect(document.querySelector(".astrid-confirm__title")?.textContent).toBe(
+      t("Move existing downloads to the default folder?"),
+    );
+    expect(document.querySelector(".astrid-confirm__message")?.textContent).toContain(defaultRoot);
+    const confirm = Array.from(
+      document.querySelectorAll<HTMLButtonElement>(".astrid-confirm__button"),
+    ).find((button) => button.textContent?.trim() === t("Move Downloads"));
+    await act(async () => {
+      confirm?.click();
+    });
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 220));
+    });
+    expect(
+      commands.find((entry) => entry.command === Commands.downloadsSetDirectory)?.payload,
+    ).toEqual({ migrate: true });
+    await unmount();
+  });
+
+  it("explains unavailable external storage and disables Show in Finder", async () => {
+    const library: DownloadsLibraryState = {
+      ...emptyLibrary,
+      downloadDirectory: "/Volumes/Media/Astrid",
+      downloadDirectoryIsDefault: false,
+      storageAvailable: false,
+      storageIssue:
+        "The download folder isn't available. Reconnect the drive or choose another folder in Settings.",
+    };
+    const { container, receive, unmount } = await renderStorage(library);
+    expect(container.textContent).toContain(library.storageIssue);
+    const showInFinder = Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find(
+      (button) => button.textContent?.trim() === t("Show in Finder"),
+    );
+    expect(showInFinder?.disabled).toBe(true);
+    const reset = Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find(
+      (button) => button.textContent?.trim() === t("Reset to Default"),
+    );
+    expect(reset?.disabled).toBe(false);
+
+    await act(async () => {
+      receive({
+        event: Events.downloadsLibraryChanged,
+        payload: {
+          ...library,
+          storageAvailable: true,
+          storageIssue: undefined,
+        },
+      });
+    });
+    expect(container.textContent).not.toContain(library.storageIssue);
+    await unmount();
+  });
+
   it("handles an empty library and reacts to library events", async () => {
     const { container, receive, unmount } = await (async () => {
       const commands: { command: string; payload: unknown }[] = [];

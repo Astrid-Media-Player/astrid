@@ -45,6 +45,10 @@ nonisolated extension WebBridgeCommands {
     static let downloadsSetDirectory = "downloads.setDirectory"
     /// Discards a pending folder picker choice without changing the location.
     static let downloadsCancelDirectoryChoice = "downloads.cancelDirectoryChoice"
+    /// Selects Astrid's built-in Application Support download folder.
+    static let downloadsResetDirectory = "downloads.resetDirectory"
+    /// Reveals the current download folder in Finder.
+    static let downloadsRevealDirectory = "downloads.revealDirectory"
     /// Creates, edits or removes a series download monitor.
     static let downloadsSubscriptionCreate = "downloads.subscriptionCreate"
     static let downloadsSubscriptionUpdate = "downloads.subscriptionUpdate"

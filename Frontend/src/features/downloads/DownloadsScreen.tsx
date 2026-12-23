@@ -264,11 +264,20 @@ export function DownloadsScreen({
     );
   }
 
-  const notice = offline
-    ? undefined
-    : (actionError ??
-      library.data?.error ??
-      (!serverAvailable && state ? unavailableDetail(state.reason) : undefined));
+  const storageIssue =
+    library.data?.storageAvailable === false
+      ? (library.data?.storageIssue ??
+        t(
+          "The download folder isn't available. Reconnect the drive or choose another folder in Settings.",
+        ))
+      : undefined;
+  const notice =
+    storageIssue ??
+    (offline
+      ? undefined
+      : (actionError ??
+        library.data?.error ??
+        (!serverAvailable && state ? unavailableDetail(state.reason) : undefined)));
   const removal = removalCopy(pendingRemoval, terminology);
   const detailOpenTitle = offline ? undefined : openTitle;
 
@@ -800,7 +809,7 @@ function DownloadGroupCard({
 
   const menuItems = [
     ...(section === "completed" && firstPlayable
-      ? [{ id: "reveal", label: t("Show in Finder"), icon: "folder" as const }]
+      ? [{ id: "reveal", label: t("Show in Finder"), icon: "finder" as const }]
       : []),
     ...(section === "active" && downloadingIds.length > 0
       ? [
@@ -1664,7 +1673,7 @@ function DownloadEpisodeRow({
   };
   const menuItems = [
     ...(record.isPlayable
-      ? [{ id: "reveal", label: t("Show in Finder"), icon: "folder" as const }]
+      ? [{ id: "reveal", label: t("Show in Finder"), icon: "finder" as const }]
       : []),
     ...(record.phase === "downloading"
       ? [{ id: "pause", label: t("Pause"), icon: "pause" as const }]

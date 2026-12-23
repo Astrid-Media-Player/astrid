@@ -360,10 +360,13 @@ struct DownloadFileTransferTests {
 @Suite("Offline download store")
 struct OfflineDownloadStoreTests {
     @Test
-    func defaultRootLivesInDownloadsAstrid() {
+    func defaultRootLivesInApplicationSupportDownloads() {
         let root = OfflineDownloadStore.defaultRoot
-        #expect(root.lastPathComponent == "Astrid")
-        #expect(root.deletingLastPathComponent().lastPathComponent == "Downloads")
+        #expect(root.lastPathComponent == "Downloads")
+        #expect(root.deletingLastPathComponent().lastPathComponent == "Astrid")
+        #expect(root.path.contains("Application Support"))
+        #expect(OfflineDownloadStore.legacyRoots.contains(OfflineDownloadStore.previousDefaultRoot))
+        #expect(OfflineDownloadStore.legacyRoots.contains(OfflineDownloadStore.legacyRoot))
     }
 
     @Test

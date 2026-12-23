@@ -31,7 +31,21 @@ extension WebSessionController {
                 self?.handleDownloadDidWake()
             }
         }
-        downloadLifecycleObservers = [sleepObserver, wakeObserver]
+        let mountObserver = center.addObserver(
+            forName: NSWorkspace.didMountNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.handleDownloadVolumeChange()
+            }
+        }
+        let unmountObserver = center.addObserver(
+            forName: NSWorkspace.didUnmountNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.handleDownloadVolumeChange()
+            }
+        }
+        downloadLifecycleObservers = [sleepObserver, wakeObserver, mountObserver, unmountObserver]
         let monitor = NWPathMonitor()
         monitor.pathUpdateHandler = { [weak self] path in
             let satisfied = path.status == .satisfied
@@ -59,6 +73,7 @@ extension WebSessionController {
 
     func handleDownloadDidWake() {
         guard downloadsManager != nil else { return }
+        handleDownloadVolumeChange()
         downloadsManager?.handleWake()
         interruption.monitor?.setAppActive(true)
         if downloadsModel != nil {

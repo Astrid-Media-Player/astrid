@@ -10,8 +10,10 @@
 	     security bookmark so it survives relaunches and folder moves. -->
 	<key>com.apple.security.files.bookmarks.app-scope</key>
 	<true/>
-	<!-- The managed download library's default folder is ~/Downloads/Astrid,
-	     so downloads are visible in Finder and can be revealed there. -->
+	<!-- Kept only so the one-time migration from the former
+	     ~/Downloads/Astrid default can read existing managed downloads. New
+	     downloads live in Application Support by default or a user-selected
+	     security-scoped folder. -->
 	<key>com.apple.security.files.downloads.read-write</key>
 	<true/>
 	<key>com.apple.security.network.client</key>

@@ -278,6 +278,12 @@ nonisolated struct WebDownloadsLibraryState: Codable, Equatable, Sendable {
     let availableDiskBytes: Int64?
     /// Folder that currently holds the managed downloads.
     let downloadDirectory: String?
+    /// Whether the chosen folder is the built-in Application Support default.
+    let downloadDirectoryIsDefault: Bool
+    /// Whether the chosen download folder is currently reachable and writable.
+    let storageAvailable: Bool
+    /// User-facing explanation when the chosen folder is unavailable.
+    let storageIssue: String?
     /// Progress of an in-flight folder migration, when one is running or just ended.
     let migration: WebDownloadDirectoryMigration?
     let pendingProgressCount: Int
@@ -287,6 +293,7 @@ nonisolated struct WebDownloadsLibraryState: Codable, Equatable, Sendable {
     @MainActor
     init(
         _ manager: DownloadManager, downloadDirectory: String? = nil,
+        downloadDirectoryIsDefault: Bool? = nil,
         migration: WebDownloadDirectoryMigration? = nil
     ) {
         schema = Self.schemaVersion
@@ -302,6 +309,11 @@ nonisolated struct WebDownloadsLibraryState: Codable, Equatable, Sendable {
         profileBytes = manager.profileBytes()
         availableDiskBytes = manager.availableDiskBytes()
         self.downloadDirectory = downloadDirectory
+        self.downloadDirectoryIsDefault = downloadDirectoryIsDefault
+            ?? (manager.store.root.standardizedFileURL.path
+                == OfflineDownloadStore.defaultRoot.standardizedFileURL.path)
+        storageAvailable = manager.isStorageAvailable
+        storageIssue = manager.storageIssue
         self.migration = migration
         pendingProgressCount = manager.pendingProgressCount
         isSyncing = manager.isSyncing
@@ -331,6 +343,8 @@ nonisolated struct WebDownloadDirectoryChoice: Codable, Equatable, Sendable {
     let path: String?
     let existingDownloadCount: Int
     let existingBytes: Int64
+    /// True when the choice is Astrid's built-in Application Support folder.
+    let isDefault: Bool
 }
 
 /// `downloads.artwork`: a cached local image as a data URL, so the hosted

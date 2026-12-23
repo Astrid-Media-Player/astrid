@@ -10803,3 +10803,11 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
     transition: none;
   }
 }
+
+.astrid-storage-location__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

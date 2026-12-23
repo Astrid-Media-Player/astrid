@@ -103,7 +103,11 @@ export function DownloadsStorageSettings() {
   const lowSpace = availableBytes !== undefined && availableBytes < 1024 * 1024 * 1024;
   const migration = library.data?.migration;
   const migrationRunning = migration?.state === "running" || movingDirectory;
-  const downloadDirectory = library.data?.downloadDirectory ?? t("Downloads/Astrid");
+  const downloadDirectory =
+    library.data?.downloadDirectory ?? t("Application Support/Astrid/Downloads");
+  const isDefaultDirectory = library.data?.downloadDirectoryIsDefault !== false;
+  const storageUnavailable = library.data?.storageAvailable === false;
+  const storageIssue = library.data?.storageIssue;
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
     if (library.data) setLoaded(true);
@@ -146,6 +150,44 @@ export function DownloadsStorageSettings() {
       .send<DownloadsLibraryState>(Commands.downloadsCancelDirectoryChoice, {})
       .then((state) => library.replace(state))
       .catch(() => {});
+  };
+
+  const revealDirectory = () => {
+    setError(null);
+    void bridge.send(Commands.downloadsRevealDirectory, {}).catch((failure: unknown) => {
+      setError(
+        failure instanceof Error ? failure.message : t("The download folder could not be shown."),
+      );
+    });
+  };
+
+  const resetDirectory = () => {
+    if (changingDirectory || migrationRunning) return;
+    setChangingDirectory(true);
+    setError(null);
+    void (async () => {
+      try {
+        const choice = await bridge.send<DownloadDirectoryChoice>(
+          Commands.downloadsResetDirectory,
+          {},
+        );
+        if (choice.cancelled || !choice.path) return;
+        if (choice.existingDownloadCount > 0) {
+          setPendingDirectory(choice);
+          return;
+        }
+        const state = await bridge.send<DownloadsLibraryState>(Commands.downloadsSetDirectory, {
+          migrate: false,
+        });
+        library.replace(state);
+      } catch (failure: unknown) {
+        setError(
+          failure instanceof Error ? failure.message : t("The download folder could not be reset."),
+        );
+      } finally {
+        setChangingDirectory(false);
+      }
+    })();
   };
 
   const confirmDirectoryMove = () => {
@@ -237,16 +279,40 @@ export function DownloadsStorageSettings() {
               {downloadDirectory}
             </span>
           </div>
-          <button
-            type="button"
-            className="astrid-button"
-            data-size="sm"
-            disabled={changingDirectory || migrationRunning}
-            onClick={chooseDirectory}
-          >
-            <Icon name="folder" size={14} />
-            {t("Change Folder…")}
-          </button>
+          <div className="astrid-storage-location__actions">
+            <button
+              type="button"
+              className="astrid-button"
+              data-size="sm"
+              disabled={migrationRunning || storageUnavailable}
+              title={storageUnavailable ? storageIssue : t("Show in Finder")}
+              onClick={revealDirectory}
+            >
+              <Icon name="finder" size={14} />
+              {t("Show in Finder")}
+            </button>
+            <button
+              type="button"
+              className="astrid-button"
+              data-size="sm"
+              disabled={changingDirectory || migrationRunning}
+              onClick={chooseDirectory}
+            >
+              <Icon name="folder" size={14} />
+              {t("Change Folder…")}
+            </button>
+            {!isDefaultDirectory ? (
+              <button
+                type="button"
+                className="astrid-button"
+                data-size="sm"
+                disabled={changingDirectory || migrationRunning}
+                onClick={resetDirectory}
+              >
+                {t("Reset to Default")}
+              </button>
+            ) : null}
+          </div>
         </div>
         <div className="astrid-storage-summary__actions">
           <button
@@ -263,6 +329,17 @@ export function DownloadsStorageSettings() {
         </div>
       </div>
 
+      {storageUnavailable ? (
+        <div className="astrid-settings__banner" data-tone="error" role="alert">
+          <Icon name="warningCircle" size={15} />
+          <span>
+            {storageIssue ??
+              t(
+                "The download folder isn't available. Reconnect the drive or choose another folder.",
+              )}
+          </span>
+        </div>
+      ) : null}
       {migration?.state === "running" ? (
         <div className="astrid-storage-migration" role="status">
           <span>
@@ -376,7 +453,11 @@ export function DownloadsStorageSettings() {
 
       {pendingDirectory ? (
         <ConfirmDialog
-          title={t("Move existing downloads to the new folder?")}
+          title={
+            pendingDirectory.isDefault
+              ? t("Move existing downloads to the default folder?")
+              : t("Move existing downloads to the new folder?")
+          }
           message={t(
             "Move {count} existing downloads to {path}? If moving fails, they stay in the current folder.",
             {

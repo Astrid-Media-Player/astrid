@@ -479,7 +479,7 @@ nonisolated enum WebBridgeCommands {
         downloadsCapability, downloadsEligibility, downloadsLibrary, downloadsCreate,
         downloadsDelete, downloadsRetry, downloadsPause, downloadsResume, downloadsPauseAll, downloadsResumeAll,
         downloadsPrioritize, downloadsDeleteAll, downloadsPlay, downloadsReveal, downloadsArtwork,
-        downloadsChooseDirectory, downloadsSetDirectory, downloadsCancelDirectoryChoice,
+        downloadsChooseDirectory, downloadsSetDirectory, downloadsCancelDirectoryChoice, downloadsResetDirectory, downloadsRevealDirectory,
         downloadsSubscriptionCreate, downloadsSubscriptionUpdate, downloadsSubscriptionDelete,
         metadataCapabilities, metadataLoad, metadataEdit, metadataRevert, metadataRefresh, metadataItemRefresh,
         metadataMatchHints, metadataMatchSearch, metadataMatchApply,

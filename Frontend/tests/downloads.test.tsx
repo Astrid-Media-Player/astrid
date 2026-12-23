@@ -120,6 +120,8 @@ describe("downloads bridge contract", () => {
     expect(Commands.downloadsChooseDirectory).toBe("downloads.chooseDirectory");
     expect(Commands.downloadsSetDirectory).toBe("downloads.setDirectory");
     expect(Commands.downloadsCancelDirectoryChoice).toBe("downloads.cancelDirectoryChoice");
+    expect(Commands.downloadsResetDirectory).toBe("downloads.resetDirectory");
+    expect(Commands.downloadsRevealDirectory).toBe("downloads.revealDirectory");
     expect(Commands.downloadsSubscriptionCreate).toBe("downloads.subscriptionCreate");
     expect(Commands.downloadsSubscriptionUpdate).toBe("downloads.subscriptionUpdate");
     expect(Commands.downloadsSubscriptionDelete).toBe("downloads.subscriptionDelete");
@@ -185,7 +187,10 @@ describe("downloads bridge contract", () => {
       entries: [record()],
       subscriptions: [subscription()],
       availableDiskBytes: 500000,
-      downloadDirectory: "/Users/test/Downloads/Astrid",
+      downloadDirectory: "/Users/test/Library/Application Support/Astrid/Downloads",
+      downloadDirectoryIsDefault: false,
+      storageAvailable: true,
+      storageIssue: "Folder unavailable",
       migration: {
         state: "running",
         progress: 0.5,
@@ -197,6 +202,7 @@ describe("downloads bridge contract", () => {
     expect(Object.keys(state).sort()).toEqual([
       "availableDiskBytes",
       "downloadDirectory",
+      "downloadDirectoryIsDefault",
       "entries",
       "error",
       "isSyncing",
@@ -204,6 +210,8 @@ describe("downloads bridge contract", () => {
       "pendingProgressCount",
       "profileBytes",
       "schema",
+      "storageAvailable",
+      "storageIssue",
       "subscriptions",
       "totalBytes",
     ]);
@@ -645,6 +653,9 @@ describe("DownloadsScreen", () => {
     const reveal = Array.from(
       document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
     ).find((node) => node.textContent?.trim() === t("Show in Finder"));
+    expect(document.querySelector('[role="menu"] svg path')?.getAttribute("d")).toContain(
+      "M11.995 1H5",
+    );
     await act(async () => {
       reveal?.click();
     });

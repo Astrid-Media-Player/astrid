@@ -402,17 +402,21 @@ library names from the Home payload and falls back to generic wording.
 ### Local library and transfers
 
 `OfflineDownloadStore` keeps media, `manifest.json`, artwork and subtitle
-assets under `~/Downloads/Astrid/<profile-key>/<download-key>/`. The directory
+assets under `Application Support/Astrid/Downloads/<profile-key>/<download-key>/`.
+The root is resolved through `FileManager`'s application-support API (within
+the app's sandbox container), never a hard-coded absolute path and never a
+cache or user Downloads folder. The directory
 keys are stable hashes so server ids cannot escape the folder or collide, while
 the media file itself uses a Finder-friendly name derived from the manifest:
 `Heat (1995).mkv` for movies and `Severance - S01E02 - Half Loop.mkv` for
 episodes, with path separators and control characters removed. The app's
 sandbox includes `com.apple.security.files.downloads.read-write` so this folder
 is readable and writable. On first local load, directories from the earlier
-hidden `Application Support/Astrid/OfflineDownloads` layout are moved into the
+earlier `~/Downloads/Astrid` default and hidden
+`Application Support/Astrid/OfflineDownloads` layout are moved into the
 new folder when present; a supposedly ready row whose media file is missing is
 marked failed so sync can restore or discard it instead of offering a broken
-offline play. Files and folders placed under `~/Downloads/Astrid` that are not
+offline play. Files and folders placed under the managed root that are not
 recognised as a managed profile/download directory are ignored: they never
 appear in the library, are excluded from reported storage usage, and are never
 deleted by sync, reconciliation or download removal. SwiftData schema V7
@@ -569,6 +573,33 @@ row is `preparing`. For each row:
   progress while active transfers block a move. On relaunch the bookmark
   resolves the chosen folder and every record still derives its path from the
   same relative profile/download keys, so persisted references stay accurate.
+- The default folder is `Application Support/Astrid/Downloads`; Settings offers
+  **Reset to Default** for a custom folder. Resetting clears the persisted
+  custom path/bookmark and migrates existing downloads into the default folder
+  after confirmation, keeping metadata and file references intact. Existing
+  managed downloads from the former `~/Downloads/Astrid` and hidden
+  `Application Support/Astrid/OfflineDownloads` roots are moved into the
+  default root on load when the target does not already hold them; unknown
+  files are preserved and the legacy Downloads entitlement is retained only
+  for that one-time read.
+- A custom folder on an external volume is resolved through its security-scoped
+  bookmark on launch, mount/unmount notifications and wake. If the folder is
+  missing or unwritable, Astrid reports `storageAvailable: false` with
+  `storageIssue` in `downloads.library`, leaves existing records and playback
+  availability untouched instead of repairing them as damaged, skips new
+  transfers, and recovers automatically when the volume returns. Folder
+  changes are refused while the current folder is unavailable and has
+  downloads so the app never loses track of files on a detached drive.
+  Migration preflights destination capacity, cleans stale hidden staging
+  folders from interrupted attempts, skips already-verified copies, verifies
+  every file before switching the preference and only deletes the old copies
+  after the new preference saves; failures (conflicting content, insufficient
+  space, permissions) leave the old folder authoritative.
+- Download settings provides **Show in Finder** for the current download
+  folder (`downloads.revealDirectory`) using the supplied macOS Finder
+  iconography, and all existing download/title reveal actions use the same
+  Finder glyph. Unavailable storage disables reveal and shows the native
+  storage issue.
 - Playback prefers a valid local download on movie and episode pages (and on a
   series page when its next playable episode is downloaded, plus episode-list
   rows and the Downloads page). The primary action reads “Play Download” when

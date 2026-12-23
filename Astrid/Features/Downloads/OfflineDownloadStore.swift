@@ -2,10 +2,12 @@
 //  OfflineDownloadStore.swift
 //  Astrid
 //
-//  The on-disk layout for offline downloads, visible in Finder under the
-//  user's Downloads folder:
+//  The on-disk layout for offline downloads. The default root lives in the
+//  app's Application Support directory (resolved through FileManager so the
+//  sandbox container is respected); users may choose another folder in
+//  Settings, including an external volume:
 //
-//    ~/Downloads/Astrid/<profile-key>/<download-key>/
+//    Application Support/Astrid/Downloads/<profile-key>/<download-key>/
 //      manifest.json
 //      <Title (Year)>.<ext> or <Series - S01E02 - Episode>.<ext>
 //      artwork/{poster,backdrop,logo,series_poster}
@@ -28,44 +30,46 @@ nonisolated struct OfflineDownloadStore: Sendable {
         self.root = root
     }
 
+    static var applicationSupportRoot: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSSearchPathForDirectoriesInDomains(
+                .applicationSupportDirectory, .userDomainMask, true
+            ).first ?? NSHomeDirectory(), isDirectory: true)
+        return base.appendingPathComponent("Astrid", isDirectory: true)
+    }
+
+    /// The default managed library root inside Application Support.
     static var defaultRoot: URL {
+        applicationSupportRoot.appendingPathComponent("Downloads", isDirectory: true)
+    }
+
+    /// Earlier locations whose managed downloads are migrated into the current
+    /// default root. `previousDefaultRoot` is the former Downloads/Astrid
+    /// location; `legacyRoot` was the even earlier hidden Application Support
+    /// layout. Unknown files in those folders are never moved or deleted.
+    static var previousDefaultRoot: URL {
         let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
-            ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
+            ?? URL(fileURLWithPath: NSSearchPathForDirectoriesInDomains(
+                .downloadsDirectory, .userDomainMask, true
+            ).first ?? NSHomeDirectory(), isDirectory: true)
         return downloads.appendingPathComponent("Astrid", isDirectory: true)
     }
 
-    /// The hidden root used before the download library moved into the user's
-    /// Downloads folder. Only the default location migrates it, so tests with
-    /// temporary roots never touch a developer's real library.
     static var legacyRoot: URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
-        return base.appendingPathComponent("Astrid/OfflineDownloads", isDirectory: true)
+        applicationSupportRoot.appendingPathComponent("OfflineDownloads", isDirectory: true)
+    }
+
+    static var legacyRoots: [URL] {
+        [previousDefaultRoot, legacyRoot]
     }
 
     var isDefaultLocation: Bool {
         root.standardizedFileURL.path == Self.defaultRoot.standardizedFileURL.path
     }
 
-    /// Moves one download directory out of the old Application Support layout
-    /// when the new location does not already hold it.
-    func migrateLegacyDownloadIfNeeded(serverURL: String, profileID: String, downloadID: String) {
-        guard isDefaultLocation else { return }
-        let destination = directory(serverURL: serverURL, profileID: profileID, downloadID: downloadID)
-        guard !FileManager.default.fileExists(atPath: destination.path) else { return }
-        let source = Self.legacyRoot
-            .appendingPathComponent(
-                Self.key("profile", serverURL + "\u{0}" + profileID), isDirectory: true)
-            .appendingPathComponent(Self.key("dl", downloadID), isDirectory: true)
-        guard FileManager.default.fileExists(atPath: source.path) else { return }
-        let parent = destination.deletingLastPathComponent()
-        try? FileManager.default.createDirectory(
-            at: parent, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        try? FileManager.default.moveItem(at: source, to: destination)
-        try? FileManager.default.removeItem(at: source.deletingLastPathComponent())
-    }
-
+    /// Moves one download directory from an earlier root into the current
+    /// default root when no copy exists there yet. Only managed hash
+    /// directories are touched; unknown files in the old folders remain.
     func profileDirectory(serverURL: String, profileID: String) -> URL {
         root.appendingPathComponent(Self.key("profile", serverURL + "\u{0}" + profileID), isDirectory: true)
     }
@@ -334,7 +338,7 @@ nonisolated struct OfflineDownloadStore: Sendable {
 
     /// Bytes of one recognised download directory. Files or folders the app
     /// does not recognise elsewhere under the root are ignored, so dropping
-    /// something into ~/Downloads/Astrid never changes the library or its
+    /// something into the managed root never changes the library or its
     /// reported storage, and it is never deleted by sync or cancellation.
     func downloadByteCount(serverURL: String, profileID: String, downloadID: String) -> Int64 {
         let directory = directory(serverURL: serverURL, profileID: profileID, downloadID: downloadID)
@@ -350,11 +354,11 @@ nonisolated struct OfflineDownloadStore: Sendable {
         return total
     }
 
-    private static func key(_ prefix: String, _ value: String) -> String {
+    static func key(_ prefix: String, _ value: String) -> String {
         "\(prefix)-\(hash(value))"
     }
 
-    private static func hash(_ value: String) -> String {
+    static func hash(_ value: String) -> String {
         SHA256.hash(data: Data(value.utf8)).map { String(format: "%02x", $0) }.joined().prefix(24).description
     }
 }

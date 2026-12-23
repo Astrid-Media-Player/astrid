@@ -57,3 +57,11 @@ files in `src/assets/fonts/` (`nunito-latin.woff2`, `nunito-latin-ext.woff2`).
   `src/assets/fonts/OFL.txt`
 
 Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito)
+
+---
+
+## macOS Finder icon
+
+The Finder glyph used by download "Show in Finder" actions is the supplied
+Mac Finder Logo Streamline Icon (https://streamlinehq.com), embedded as an
+inline SVG path in `src/components/common/Icon.tsx`.

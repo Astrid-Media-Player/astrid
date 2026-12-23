@@ -14,14 +14,15 @@ import SwiftData
 
 nonisolated struct PendingDownloadDirectory: Sendable {
     let url: URL
-    let bookmark: Data
+    let bookmark: Data?
     let scoped: Bool
+    let isDefault: Bool
 }
 
 extension WebSessionController {
     /// The store currently used for the acting library. Tests inject
     /// `downloadsStore`; production resolves the persisted bookmark or the
-    /// default `~/Downloads/Astrid`.
+    /// default Application Support/Astrid/Downloads folder.
     func activeDownloadStore() -> OfflineDownloadStore {
         if let downloadsStore { return downloadsStore }
         if let productionDownloadStore { return productionDownloadStore }
@@ -30,22 +31,35 @@ extension WebSessionController {
         return resolved
     }
 
+    var defaultDownloadDirectoryURL: URL {
+        (downloadsDefaultDirectoryOverride ?? OfflineDownloadStore.defaultRoot).standardizedFileURL
+    }
+
     func downloadsLibraryState(_ manager: DownloadManager) -> WebDownloadsLibraryState {
-        WebDownloadsLibraryState(
+        let root = activeDownloadStore().root.standardizedFileURL
+        return WebDownloadsLibraryState(
             manager,
-            downloadDirectory: activeDownloadStore().root.path,
+            downloadDirectory: root.path,
+            downloadDirectoryIsDefault: root.path == defaultDownloadDirectoryURL.path,
             migration: downloadDirectoryMigration)
     }
 
     private func resolveDownloadStorageRoot() -> URL {
+        resolveStoredDownloadRoot() ?? defaultDownloadDirectoryURL
+    }
+
+    /// The custom folder saved in preferences, or nil when the default is in
+    /// use. A resolved bookmark is preferred so a remounted external drive gets
+    /// its new mount path instead of a stale path string.
+    func resolveStoredDownloadRoot() -> URL? {
         let preference = try? modelContext.fetch(FetchDescriptor<DownloadStoragePreference>()).first
         if let bookmark = preference?.bookmark, let resolved = resolveBookmark(bookmark) {
-            return resolved
+            return resolved.standardizedFileURL
         }
         if let path = preference?.directoryPath, !path.isEmpty {
-            return URL(fileURLWithPath: path, isDirectory: true)
+            return URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL
         }
-        return OfflineDownloadStore.defaultRoot
+        return nil
     }
 
     private func resolveBookmark(_ data: Data) -> URL? {
@@ -73,10 +87,24 @@ extension WebSessionController {
         }
     }
 
+    /// A folder move cannot preserve files while the current folder is
+    /// unreachable; wait for the drive to reconnect rather than losing track of
+    /// existing downloads.
+    private func ensureCurrentStorageCanChange() throws {
+        if let manager = makeDownloadsManagerIfNeeded(),
+           !manager.isStorageAvailable, !manager.records.isEmpty {
+            throw WebBridgeError(
+                .internalError,
+                L10n.string(
+                    "The current download folder is unavailable. Reconnect the drive before changing the folder."))
+        }
+    }
+
     func handleDownloadsChooseDirectory(
         _ payload: [String: WebJSON]?
     ) async throws -> WebDownloadDirectoryChoice {
         _ = try Self.validateObject(payload ?? [:], allowed: [])
+        try ensureCurrentStorageCanChange()
         clearPendingDownloadDirectory()
         if downloadDirectoryMigration != nil {
             downloadDirectoryMigration = nil
@@ -90,7 +118,8 @@ extension WebSessionController {
         }
         guard let picked else {
             return WebDownloadDirectoryChoice(
-                cancelled: true, path: nil, existingDownloadCount: 0, existingBytes: 0)
+                cancelled: true, path: nil, existingDownloadCount: 0, existingBytes: 0,
+                isDefault: false)
         }
         let destination = picked.standardizedFileURL
         let current = activeDownloadStore().root.standardizedFileURL
@@ -119,11 +148,47 @@ extension WebSessionController {
         }
         let scoped = destination.startAccessingSecurityScopedResource()
         pendingDownloadDirectory = PendingDownloadDirectory(
-            url: destination, bookmark: bookmark, scoped: scoped)
+            url: destination, bookmark: bookmark, scoped: scoped, isDefault: false)
         let snapshot = DownloadDirectoryMigrator.snapshot(in: current)
         return WebDownloadDirectoryChoice(
             cancelled: false, path: destination.path,
-            existingDownloadCount: snapshot.count, existingBytes: snapshot.bytes)
+            existingDownloadCount: snapshot.count, existingBytes: snapshot.bytes,
+            isDefault: false)
+    }
+
+    func handleDownloadsResetDirectory(
+        _ payload: [String: WebJSON]?
+    ) async throws -> WebDownloadDirectoryChoice {
+        _ = try Self.validateObject(payload ?? [:], allowed: [])
+        try ensureCurrentStorageCanChange()
+        clearPendingDownloadDirectory()
+        if downloadDirectoryMigration != nil {
+            downloadDirectoryMigration = nil
+            notifyDownloadDirectoryChanged()
+        }
+        let destination = defaultDownloadDirectoryURL
+        let current = activeDownloadStore().root.standardizedFileURL
+        guard destination.path != current.path else {
+            throw WebBridgeError(
+                .internalError, L10n.string("Downloads are already saved in the default folder."))
+        }
+        do {
+            try FileManager.default.createDirectory(
+                at: destination, withIntermediateDirectories: true,
+                attributes: [.posixPermissions: 0o700])
+        } catch {
+            throw WebBridgeError(
+                .internalError,
+                L10n.string(
+                    "Astrid couldn't create the default download folder. Check that Application Support is available and try again."))
+        }
+        pendingDownloadDirectory = PendingDownloadDirectory(
+            url: destination, bookmark: nil, scoped: false, isDefault: true)
+        let snapshot = DownloadDirectoryMigrator.snapshot(in: current)
+        return WebDownloadDirectoryChoice(
+            cancelled: false, path: destination.path,
+            existingDownloadCount: snapshot.count, existingBytes: snapshot.bytes,
+            isDefault: true)
     }
 
     func handleDownloadsSetDirectory(
@@ -137,6 +202,7 @@ extension WebSessionController {
         guard let manager = makeDownloadsManagerIfNeeded() else {
             throw WebBridgeError(.internalError, "not on the home screen")
         }
+        try ensureCurrentStorageCanChange()
         guard !manager.hasActiveDownloadWork else {
             throw WebBridgeError(
                 .internalError,
@@ -172,6 +238,46 @@ extension WebSessionController {
             throw WebBridgeError(.internalError, "not on the home screen")
         }
         return downloadsLibraryState(manager)
+    }
+
+    func handleDownloadsRevealDirectory(_ payload: [String: WebJSON]?) throws {
+        _ = try Self.validateObject(payload ?? [:], allowed: [])
+        guard let manager = makeDownloadsManagerIfNeeded() else {
+            throw WebBridgeError(.internalError, "not on the home screen")
+        }
+        let root = activeDownloadStore().root
+        guard manager.isStorageAvailable,
+              FileManager.default.fileExists(atPath: root.path) else {
+            throw WebBridgeError(
+                .internalError,
+                manager.storageIssue ?? L10n.string("The download folder isn't available."))
+        }
+        revealInFinder([root])
+    }
+
+    /// Internal mount/unmount and wake refresh: a custom folder may have been
+    /// remounted at a new path (resolved through its bookmark), or become
+    /// unavailable without changing the saved preference.
+    func handleDownloadVolumeChange() {
+        guard let manager = downloadsManager else { return }
+        if let resolved = resolveStoredDownloadRoot() {
+            if resolved.path != manager.store.root.standardizedFileURL.path {
+                updateActiveDownloadStore(root: resolved)
+                manager.updateStoreRoot(resolved)
+                notifyDownloadDirectoryChanged()
+                return
+            }
+        }
+        manager.reloadLocal()
+        manager.notify()
+    }
+
+    func revealInFinder(_ urls: [URL]) {
+        if let downloadsRevealHandler {
+            downloadsRevealHandler(urls)
+        } else {
+            NSWorkspace.shared.activateFileViewerSelecting(urls)
+        }
     }
 
     func stopDownloadStorageAccess() {
@@ -249,8 +355,13 @@ extension WebSessionController {
             preference = DownloadStoragePreference()
             modelContext.insert(preference)
         }
-        preference.directoryPath = destination.path
-        preference.bookmark = pending.bookmark
+        if pending.isDefault {
+            preference.directoryPath = nil
+            preference.bookmark = nil
+        } else {
+            preference.directoryPath = destination.path
+            preference.bookmark = pending.bookmark
+        }
         do {
             try modelContext.save()
         } catch {
@@ -258,7 +369,7 @@ extension WebSessionController {
         }
         let previousScoped = activeDownloadDirectoryScopeURL
         previousScoped?.stopAccessingSecurityScopedResource()
-        activeDownloadDirectoryScopeURL = pending.scoped ? destination : nil
+        activeDownloadDirectoryScopeURL = !pending.isDefault && pending.scoped ? destination : nil
         pendingDownloadDirectory = nil
     }
 

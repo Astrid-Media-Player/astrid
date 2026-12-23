@@ -11,9 +11,11 @@ import SwiftData
 
 @MainActor
 extension DownloadManager {
-    /// Moves old Application Support downloads into Downloads/Astrid and marks
+    /// Moves legacy managed downloads into the current default root and marks
     /// a supposedly-ready row whose media file vanished as failed so sync can
     /// restore it or discard it instead of offering a broken offline play.
+    /// Only called when the configured storage directory is available, so a
+    /// detached drive never turns playable records into failures.
     func repairLocalFiles() throws {
         var changed = false
         for record in records {

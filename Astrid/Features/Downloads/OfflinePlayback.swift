@@ -32,7 +32,7 @@ extension DownloadManager {
     /// The local media, manifest and cached subtitle files for one playable
     /// download, or nil if the local copy is incomplete.
     func offlinePlaybackData(downloadID: String) -> OfflinePlaybackData? {
-        guard let record = storedRecord(downloadID), record.isPlayable,
+        guard isStorageAvailable, let record = storedRecord(downloadID), record.isPlayable,
               let fileName = record.mediaFileName,
               let raw = store.readManifest(serverURL: serverURL, profileID: profileID, downloadID: downloadID),
               let manifest = try? JSONDecoder().decode(DownloadManifest.self, from: raw) else {
