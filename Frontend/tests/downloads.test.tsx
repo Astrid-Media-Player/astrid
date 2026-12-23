@@ -1041,6 +1041,29 @@ describe("DownloadsScreen", () => {
     await unmount();
   });
 
+  it("does not repeat progress text in an active preparing row", async () => {
+    const entries = [
+      record({
+        downloadID: "dl-prep",
+        title: "Preparing film",
+        phase: "preparing",
+        serverStatus: "preparing",
+        isPlayable: false,
+        preparationState: "running",
+        preparationProgress: 0.4,
+        bytesDownloaded: 0,
+      }),
+    ];
+    const { container, unmount } = await renderWith(availableState, {
+      ...emptyLibrary,
+      entries,
+    });
+    const activeCard = container.querySelector(".astrid-download-card[data-section='active']");
+    expect(activeCard?.textContent?.match(/Preparing… 40%/g)).toHaveLength(1);
+    expect(activeCard?.querySelector(".astrid-download-card__detail")).toBeNull();
+    await unmount();
+  });
+
   it("offers pause, resume and cancel controls for active downloads", async () => {
     const downloading = record({
       downloadID: "dl-active",

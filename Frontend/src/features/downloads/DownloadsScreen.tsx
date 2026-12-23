@@ -2033,6 +2033,13 @@ function DownloadStatusSummary({
       summary.speed > 0 ? formatSpeed(summary.speed) : undefined,
       summary.eta !== undefined ? formatRemainingTime(summary.eta) : undefined,
     ].filter(Boolean);
+    // The single-record status label already carries the preparation
+    // percentage; repeating it as the supporting detail would show the same
+    // progress twice in one row.
+    const detailText =
+      preparingRecord && summary.phase === "preparing"
+        ? preparationDetail(preparingRecord, !single)
+        : detailParts.join(" · ");
     return (
       <div className="astrid-download-card__status">
         <span className="astrid-download-card__status-line">
@@ -2058,11 +2065,7 @@ function DownloadStatusSummary({
             />
           </div>
         )}
-        <span className="astrid-download-card__detail">
-          {preparingRecord && summary.phase === "preparing"
-            ? preparationDetail(preparingRecord)
-            : detailParts.join(" · ")}
-        </span>
+        {detailText ? <span className="astrid-download-card__detail">{detailText}</span> : null}
       </div>
     );
   }
@@ -2095,20 +2098,21 @@ function recordStatusLabel(record: DownloadRecord, percent: number): string {
   }
 }
 
-function preparationDetail(record: DownloadRecord): string {
+function preparationDetail(record: DownloadRecord, includeProgress = true): string {
   if (record.preparationState === "queued" && record.preparationQueuePosition) {
     return t("Waiting in the preparation queue (position {position})", {
       position: String(record.preparationQueuePosition),
     });
   }
   if (record.preparationState === "running" && typeof record.preparationProgress === "number") {
+    if (!includeProgress) return "";
     return t("Preparing… {percent}%", {
       percent: String(Math.round(record.preparationProgress * 100)),
     });
   }
   if (record.preparationState === "paused") return t("Preparation paused on the server");
   if (record.preparationState === "retrying") return t("Retrying preparation…");
-  return t("Preparing…");
+  return includeProgress ? t("Preparing…") : "";
 }
 
 function queuedStatusLabel(record: DownloadRecord): string {
