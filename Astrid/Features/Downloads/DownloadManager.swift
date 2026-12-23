@@ -65,6 +65,7 @@ final class DownloadManager {
     var lastError: String?
     var isStorageAvailable = true
     var storageIssue: String?
+    var mediaVerificationStamps: [String: MediaFileStamp] = [:]
     var pendingProgressCount = 0
     var isRetired = false
 
@@ -168,6 +169,7 @@ final class DownloadManager {
     /// persisted record: every reference is derived from the store root.
     func updateStoreRoot(_ root: URL) {
         store = OfflineDownloadStore(root: root)
+        mediaVerificationStamps.removeAll()
         reloadLocal()
         notify()
     }
@@ -243,7 +245,7 @@ final class DownloadManager {
     @discardableResult
     func upsert(entry: DownloadEntry, facts: DownloadItemFacts?) -> OfflineDownloadRecord {
         if let existing = storedRecord(entry.id) {
-            if entry.revision > existing.revision {
+            if entry.revision > existing.revision, existing.phase != .missing {
                 cancelTransfer(existing.downloadID)
                 store.removeDownload(serverURL: serverURL, profileID: profileID, downloadID: entry.id)
                 existing.bytesDownloaded = 0
@@ -255,6 +257,13 @@ final class DownloadManager {
                 existing.phase = .waiting
             }
             existing.apply(entry)
+            if existing.phase == .missing {
+                existing.phase = .missing
+                if existing.errorMessage == nil || existing.errorMessage?.isEmpty == true {
+                    existing.errorMessage = L10n.string(
+                        "The downloaded file was removed from this Mac. Download it again to watch offline.")
+                }
+            }
             if let facts {
                 if !facts.title.isEmpty { existing.title = facts.title }
                 existing.subtitle = facts.subtitle ?? existing.subtitle

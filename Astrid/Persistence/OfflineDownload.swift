@@ -29,6 +29,10 @@ nonisolated enum OfflineDownloadPhase: String, Codable, Sendable {
     case revoked
     /// The last attempt failed; the error is in `errorMessage`.
     case failed
+    /// The completed local file disappeared from available storage. Metadata
+    /// is kept for an explicit re-download or removal, but sync must never
+    /// revive it into a transfer on its own.
+    case missing
     /// The server row is no longer listed; the local files remain playable.
     case orphaned
 }

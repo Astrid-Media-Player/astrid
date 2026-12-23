@@ -51,6 +51,7 @@ export interface DownloadActivitySummary {
   queuedCount: number;
   pausedCount: number;
   failedCount: number;
+  missingCount: number;
   retryingCount: number;
   completedCount: number;
   totalBytes: number;
@@ -92,12 +93,16 @@ export function summarizeDownloadActivity(
   const failedCount = entries.filter(
     (record) => record.phase === "failed" && !record.retrying && !record.pendingDelete,
   ).length;
+  const missingCount = entries.filter(
+    (record) => record.phase === "missing" && !record.pendingDelete,
+  ).length;
   return {
     activeCount: active.length,
     downloadingCount: downloadedRecords,
     queuedCount,
     pausedCount,
     failedCount,
+    missingCount,
     retryingCount,
     completedCount: completed.length,
     totalBytes,

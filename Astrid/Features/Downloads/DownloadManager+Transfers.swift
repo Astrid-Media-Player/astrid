@@ -69,7 +69,7 @@ extension DownloadManager {
         let manifest = try await ensureManifest(record, scope: scope)
         guard !Task.isCancelled, let live = storedRecord(downloadID),
               live.phase != .paused, live.phase != .revoked,
-              live.phase != .orphaned else { return }
+              live.phase != .orphaned, live.phase != .missing else { return }
         let partial = store.partialURL(
             serverURL: serverURL, profileID: profileID, downloadID: downloadID)
         try requireDiskSpace(for: live, manifest: manifest)
@@ -131,7 +131,7 @@ extension DownloadManager {
     ) throws -> OfflineDownloadRecord? {
         guard let finished = storedRecord(downloadID),
               finished.phase != .paused, finished.phase != .revoked,
-              finished.phase != .orphaned else { return nil }
+              finished.phase != .orphaned, finished.phase != .missing else { return nil }
         let fileName = store.friendlyMediaFileName(
             manifest: manifest, fileExtension: result.suggestedExtension,
             fallback: finished.title.isEmpty ? finished.downloadID : finished.title)
@@ -145,6 +145,7 @@ extension DownloadManager {
         finished.phase = .ready
         finished.errorMessage = nil
         finished.hasReportedCompletion = false
+        mediaVerificationStamps.removeValue(forKey: downloadID)
         if finished.completedAt == nil || finished.completedAt?.isEmpty == true {
             finished.completedAt = Self.timestamp(Date())
         }
@@ -395,6 +396,8 @@ extension DownloadManager {
 
     /// Retries a failed local download from its partial state when the server
     /// still has the row ready, or re-reads the registry for a server failure.
+    /// A `.missing` completed row is only re-fetched through this explicit
+    /// user action (or an explicit create), never through sync.
     func retryTransfer(_ downloadID: String) async {
         guard let record = storedRecord(downloadID), !isRetired else { return }
         if record.isPlayable {
@@ -402,6 +405,16 @@ extension DownloadManager {
                 await reportStatus(record, status: "completed", scope: await scope())
             }
             notify()
+            return
+        }
+        guard isStorageAvailable else {
+            lastError = storageIssue
+                ?? L10n.string("The download folder isn't available. Reconnect the drive or choose another folder in Settings.")
+            notify()
+            return
+        }
+        if record.phase == .missing {
+            prepareRecordForRedownload(record)
             return
         }
         if record.serverStatus == "preparing" {
@@ -417,5 +430,33 @@ extension DownloadManager {
         saveContext()
         notify()
         startTransfer(downloadID)
+    }
+
+    /// Clears stale local artifacts and queues an explicit re-download of a
+    /// missing completed file using the existing server row.
+    func prepareRecordForRedownload(_ record: OfflineDownloadRecord) {
+        let downloadID = record.downloadID
+        cancelTransfer(downloadID)
+        retryTasks.removeValue(forKey: downloadID)?.cancel()
+        retryAttempts.removeValue(forKey: downloadID)
+        store.removeDownload(serverURL: serverURL, profileID: profileID, downloadID: downloadID)
+        mediaVerificationStamps.removeValue(forKey: downloadID)
+        record.bytesDownloaded = 0
+        record.mediaFileName = nil
+        record.hasManifest = false
+        record.manifestVersion = 0
+        record.hasReportedCompletion = false
+        record.completedAt = nil
+        record.phase = record.serverStatus == "preparing" ? .preparing : .waiting
+        record.errorMessage = nil
+        record.updatedAt = Date()
+        setQueuePriority(nil, downloadID: downloadID)
+        saveContext()
+        notify()
+        if record.phase == .preparing {
+            startPreparingPollIfNeeded()
+        } else {
+            startTransfer(downloadID)
+        }
     }
 }

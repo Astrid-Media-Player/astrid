@@ -2,20 +2,35 @@
 //  DownloadManager+Repair.swift
 //  Astrid
 //
-//  Local library repair: legacy folder migration, partial-byte validation,
-//  finalized-file recovery after termination and corrupted-file detection.
+//  Local library reconciliation: legacy folder migration, partial-byte
+//  validation, finalized-file recovery after termination, missing-file
+//  detection and corrupted-file detection. Only cheap filesystem checks run on
+//  each reconciliation; content hashes are cached against file metadata so an
+//  unchanged file does not get re-read on every refresh.
 //
 
 import Foundation
 import SwiftData
 
+/// Identifies an already-verified media file without reading its contents
+/// again. A manual edit changes size or modification date and re-verifies.
+nonisolated struct MediaFileStamp: Equatable, Sendable {
+    let fileName: String
+    let size: Int64
+    let modifiedAt: Date?
+}
+
 @MainActor
 extension DownloadManager {
-    /// Moves legacy managed downloads into the current default root and marks
-    /// a supposedly-ready row whose media file vanished as failed so sync can
-    /// restore it or discard it instead of offering a broken offline play.
+    /// Moves legacy managed downloads into the current default root and
+    /// reconciles persisted rows with the filesystem:
+    /// - ready/orphaned rows whose media vanished become `.missing` and are
+    ///   never auto-revived by sync;
+    /// - existing missing rows return to ready if the valid file reappears;
+    /// - interrupted downloads keep their resumable waiting state;
+    /// - size/hash mismatches become `.failed` (damaged).
     /// Only called when the configured storage directory is available, so a
-    /// detached drive never turns playable records into failures.
+    /// detached drive never turns playable records into missing/failed ones.
     func repairLocalFiles() throws {
         var changed = false
         for record in records {
@@ -23,6 +38,15 @@ extension DownloadManager {
                 serverURL: serverURL, profileID: profileID, downloadID: record.downloadID)
             if record.isPlayable {
                 changed = repairPlayableRecord(record) || changed
+            } else if record.phase == .missing {
+                changed = repairMissingRecord(record) || changed
+            } else if record.phase == .failed,
+                      record.hasManifest, record.mediaFileName != nil,
+                      !hasLocalMediaFile(record) {
+                // Migrate a missing-file row written by older builds, which
+                // saved it as `.failed` and then let sync re-download it.
+                markMissing(record)
+                changed = true
             } else {
                 changed = repairIncompleteRecord(record) || changed
             }
@@ -36,9 +60,7 @@ extension DownloadManager {
         store.removePartialIfPresent(
             serverURL: serverURL, profileID: profileID, downloadID: record.downloadID)
         guard hasLocalMediaFile(record) else {
-            record.phase = .failed
-            record.errorMessage = L10n.string("The downloaded file is missing from this Mac.")
-            record.updatedAt = Date()
+            markMissing(record)
             return true
         }
         let expected = manifestExpectedBytes(record)
@@ -51,19 +73,69 @@ extension DownloadManager {
             let url = store.mediaURL(
                 serverURL: serverURL, profileID: profileID, downloadID: record.downloadID,
                 fileName: fileName)
-            if store.sha256Hex(of: url) != expectedHash {
-                markDamaged(record, bytes: actual)
-                return true
+            let stamp = MediaFileStamp(
+                fileName: fileName, size: actual, modifiedAt: modificationDate(of: url))
+            if mediaVerificationStamps[record.downloadID] != stamp {
+                guard store.sha256Hex(of: url) == expectedHash else {
+                    markDamaged(record, bytes: actual)
+                    return true
+                }
+                mediaVerificationStamps[record.downloadID] = stamp
             }
         }
         return false
     }
 
+    /// Restores a missing row when its original file reappears (for example
+    /// after a volume reconnect or manual restore); otherwise leaves it
+    /// missing without scheduling any transfer.
+    private func repairMissingRecord(_ record: OfflineDownloadRecord) -> Bool {
+        guard hasLocalMediaFile(record) else { return false }
+        let expected = manifestExpectedBytes(record)
+        let actual = mediaFileSize(record) ?? 0
+        if let expected, expected > 0, actual != expected {
+            markDamaged(record, bytes: actual)
+            return true
+        }
+        if let expectedHash = manifestSHA256(record), let fileName = record.mediaFileName {
+            let url = store.mediaURL(
+                serverURL: serverURL, profileID: profileID, downloadID: record.downloadID,
+                fileName: fileName)
+            guard store.sha256Hex(of: url) == expectedHash else {
+                markDamaged(record, bytes: actual)
+                return true
+            }
+            mediaVerificationStamps[record.downloadID] = MediaFileStamp(
+                fileName: fileName, size: actual, modifiedAt: modificationDate(of: url))
+        }
+        record.phase = .ready
+        record.errorMessage = nil
+        record.bytesDownloaded = actual
+        if actual > 0 { record.fileSize = actual }
+        record.updatedAt = Date()
+        return true
+    }
+
+    private func markMissing(_ record: OfflineDownloadRecord) {
+        cancelTransfer(record.downloadID)
+        mediaVerificationStamps.removeValue(forKey: record.downloadID)
+        record.phase = .missing
+        record.bytesDownloaded = 0
+        record.errorMessage = L10n.string(
+            "The downloaded file was removed from this Mac. Download it again to watch offline.")
+        record.updatedAt = Date()
+    }
+
     private func markDamaged(_ record: OfflineDownloadRecord, bytes: Int64) {
+        mediaVerificationStamps.removeValue(forKey: record.downloadID)
         record.phase = .failed
         record.errorMessage = L10n.string("The downloaded file is damaged. Download it again.")
         record.bytesDownloaded = bytes
         record.updatedAt = Date()
+    }
+
+    private func modificationDate(of url: URL) -> Date? {
+        try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
     }
 
     private func repairIncompleteRecord(_ record: OfflineDownloadRecord) -> Bool {
@@ -136,5 +208,4 @@ extension DownloadManager {
         let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize
         return size.map { Int64(max(0, $0)) }
     }
-
 }

@@ -85,6 +85,12 @@ extension DownloadManager {
             await handleRevoked(record, entry: entry, policy: policy, scope: scope)
             return
         }
+        // A completed local file that disappeared stays missing until the
+        // viewer explicitly downloads it again or removes the record. A sync
+        // or server "ready" status must never revive it into a transfer.
+        if record.phase == .missing {
+            return
+        }
         // A local ready copy stays playable unless a new revision replaced it;
         // upsert already reset the phase when that happened.
         if record.isPlayable {
@@ -104,6 +110,7 @@ extension DownloadManager {
     }
 
     private func applyRemoteStatus(_ status: String, to record: OfflineDownloadRecord) {
+        guard record.phase != .missing else { return }
         switch status {
         case "preparing":
             record.phase = .preparing

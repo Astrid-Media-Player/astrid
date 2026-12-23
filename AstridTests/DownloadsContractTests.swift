@@ -399,7 +399,7 @@ struct OfflineDownloadStoreTests {
 @MainActor
 struct OfflineDownloadRepairTests {
     @Test
-    func aMissingLocalFileIsMarkedFailedSoItCanBeDownloadedAgain() async throws {
+    func aMissingLocalFileIsMarkedMissingUntilExplicitlyDownloadedAgain() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let service = ScriptedDownloadService()
@@ -418,10 +418,11 @@ struct OfflineDownloadRepairTests {
         try FileManager.default.removeItem(at: media)
         manager.reloadLocal()
         let record = try #require(manager.records.first)
-        #expect(record.phase == .failed)
+        #expect(record.phase == .missing)
         #expect(!record.isPlayable)
-        #expect(record.errorMessage?.isEmpty == false)
+        #expect(record.errorMessage?.contains("removed") == true)
         #expect(manager.localMediaURL(downloadID: "dl-1") == nil)
+        #expect(manager.offlinePlaybackData(downloadID: "dl-1") == nil)
     }
 }
 

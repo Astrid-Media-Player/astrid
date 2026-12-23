@@ -62,6 +62,15 @@ export function downloadControlForRecord(record: DownloadRecord): DownloadContro
       tooltip: t("Removing download…"),
     };
   }
+  if (record.phase === "missing") {
+    return {
+      state: "available",
+      progress: 0,
+      indeterminate: false,
+      label: t("Download again"),
+      tooltip: t("Download again"),
+    };
+  }
   if (record.retrying) {
     return {
       state: "retrying",
@@ -259,7 +268,7 @@ export function DownloadActionButton({
     (record ? downloadControlForRecord(record) : canDownload ? availableDownloadControl() : null);
   if (!resolved) return null;
   const iconSize = size === "sm" ? 16 : size === "lg" ? 20 : 18;
-  const available = resolved.state === "available";
+  const available = resolved.state === "available" && canDownload;
   const percent = Math.round(resolved.progress * 100);
   return (
     <Tooltip label={resolved.tooltip}>

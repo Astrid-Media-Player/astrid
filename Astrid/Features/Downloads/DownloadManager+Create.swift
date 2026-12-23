@@ -24,9 +24,6 @@ extension DownloadManager {
     /// the bounded batch response. Creation is never replayed automatically:
     /// after an uncertain answer the registry is re-read instead.
     func createDownload(_ command: DownloadCreateCommand) async throws -> DownloadCreateOutcome {
-        if !command.series, let existing = matchingLocalRecord(command) {
-            throw DownloadActionFailure(message: Self.duplicateMessage(for: existing))
-        }
         let createKey = command.contentID + "|" + (command.episodeID ?? "") + "|"
             + (command.seasonNumber.map(String.init) ?? "") + "|"
             + (command.series ? "batch" : "single") + "|" + command.quality
@@ -34,16 +31,26 @@ extension DownloadManager {
             throw DownloadActionFailure(message: L10n.string("This download is already being added."))
         }
         defer { pendingCreateKeys.remove(createKey) }
+        switch try await prepareExplicitCreate(command) {
+        case .reusing(let items):
+            return DownloadCreateOutcome(items: items, skipped: [])
+        case .proceed(let reDownloaded):
+            return try await createOnServer(command, reDownloaded: reDownloaded)
+        }
+    }
+
+    private func createOnServer(
+        _ command: DownloadCreateCommand, reDownloaded: [DownloadEntry]
+    ) async throws -> DownloadCreateOutcome {
         let policy = try await validatedCreatePolicy(command)
         guard let scope = await scope() else {
             throw DownloadActionFailure(message: L10n.string("Sign in again to download."))
         }
-        let batchID: String? = command.series ? UUID().uuidString.lowercased() : nil
         let body = DownloadCreateRequest(
             contentID: command.contentID, episodeID: command.episodeID,
             mediaFileID: command.mediaFileID, quality: command.quality,
             series: command.series ? true : nil, seasonNumber: command.seasonNumber,
-            batchID: batchID,
+            batchID: command.series ? UUID().uuidString.lowercased() : nil,
             expectedRevision: command.series ? nil : 0,
             expectedDownloadID: nil, caps: deviceCaps())
         var items: [DownloadEntry] = []
@@ -68,7 +75,10 @@ extension DownloadManager {
             saveContext()
             reloadLocal()
             notify()
-            return DownloadCreateOutcome(items: items, skipped: skipped)
+            let combined = reDownloaded + items.filter { item in
+                !reDownloaded.contains(where: { $0.id == item.id })
+            }
+            return DownloadCreateOutcome(items: combined, skipped: skipped)
         } catch {
             // The request is non-retryable: reconcile the registry to pick up
             // any page that did land, and report the failure.
@@ -85,6 +95,52 @@ extension DownloadManager {
         }
     }
 
+    private enum ExplicitCreatePreparation {
+        case reusing([DownloadEntry])
+        case proceed([DownloadEntry])
+    }
+
+    /// Handles rows that already exist locally when the viewer explicitly
+    /// starts a download again. A missing completed row is re-fetched from its
+    /// existing server download; a different quality replaces it first.
+    private func prepareExplicitCreate(
+        _ command: DownloadCreateCommand
+    ) async throws -> ExplicitCreatePreparation {
+        guard isStorageAvailable else {
+            throw DownloadActionFailure(
+                message: storageIssue
+                    ?? L10n.string("The download folder isn't available. Reconnect the drive or choose another folder in Settings."))
+        }
+        var prepared: [DownloadEntry] = []
+        if !command.series, let existing = matchingLocalRecord(command) {
+            if existing.phase == .missing {
+                if command.quality == existing.quality {
+                    prepared.append(syntheticEntry(for: existing))
+                    prepareRecordForRedownload(existing)
+                    return .reusing(prepared)
+                }
+                await deleteDownload(existing.downloadID)
+                guard storedRecord(existing.downloadID) == nil else {
+                    throw DownloadActionFailure(
+                        message: L10n.string(
+                            "The missing download is still being removed. Try again shortly."))
+                }
+                return .proceed(prepared)
+            }
+            throw DownloadActionFailure(message: Self.duplicateMessage(for: existing))
+        }
+        if command.series {
+            for record in records where record.phase == .missing
+                && (record.seriesID == command.contentID || record.contentID == command.contentID)
+                && (command.seasonNumber == nil || record.seasonNumber == command.seasonNumber)
+                && record.quality == command.quality {
+                prepared.append(syntheticEntry(for: record))
+                prepareRecordForRedownload(record)
+            }
+        }
+        return .proceed(prepared)
+    }
+
     /// An existing local row for the same single title: an episode is matched
     /// by its episode id, a movie by content id with no episode. A batch
     /// request is left to Silo, which keeps existing rows in place.
@@ -97,6 +153,16 @@ extension DownloadManager {
         }
     }
 
+    private func syntheticEntry(for record: OfflineDownloadRecord) -> DownloadEntry {
+        DownloadEntry(
+            id: record.downloadID, contentID: record.contentID, episodeID: record.episodeID,
+            batchID: record.batchID, fileSize: record.fileSize, status: record.serverStatus,
+            quality: record.quality, effectiveQuality: record.effectiveQuality,
+            deliveryFormat: record.deliveryFormat, targetBitrateKbps: record.targetBitrateKbps,
+            revision: record.revision, createdAt: record.createdAt,
+            completedAt: record.completedAt)
+    }
+
     private static func duplicateMessage(for record: OfflineDownloadRecord) -> String {
         switch record.phase {
         case .ready, .orphaned:
@@ -107,6 +173,8 @@ extension DownloadManager {
             return L10n.string("This download is paused. Resume or remove it in Downloads.")
         case .failed:
             return L10n.string("A previous download failed. Retry or remove it in Downloads.")
+        case .missing:
+            return L10n.string("The downloaded file was removed from this Mac. Download it again.")
         case .revoked:
             return L10n.string("The previous download is still being removed. Try again once it is gone.")
         }

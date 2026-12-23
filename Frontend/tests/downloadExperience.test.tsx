@@ -127,6 +127,37 @@ describe("Download state controls", () => {
       await unmount();
     }
 
+    const missing = record({
+      downloadID: "missing",
+      title: "Missing",
+      phase: "missing",
+      isPlayable: false,
+      bytesDownloaded: 0,
+      errorMessage: "The downloaded file was removed from this Mac.",
+    });
+    const missingOffered = await renderElement(
+      <DownloadActionButton record={missing} canDownload onDownload={() => (downloads += 1)} />,
+    );
+    const missingButton =
+      missingOffered.container.querySelector<HTMLButtonElement>(".astrid-download-action");
+    expect(missingButton?.disabled).toBe(false);
+    expect(missingButton?.getAttribute("data-download-state")).toBe("available");
+    expect(missingButton?.getAttribute("aria-label")).toBe(t("Download again"));
+    await act(async () => {
+      missingButton?.click();
+    });
+    expect(downloads).toBe(1);
+    await missingOffered.unmount();
+    const missingUnavailable = await renderElement(
+      <DownloadActionButton record={missing} onDownload={() => {}} />,
+    );
+    expect(
+      missingUnavailable.container.querySelector<HTMLButtonElement>(".astrid-download-action")
+        ?.disabled,
+    ).toBe(true);
+    await missingUnavailable.unmount();
+
+    downloads = 0;
     const { container, unmount } = await renderElement(
       <DownloadActionButton canDownload onDownload={() => (downloads += 1)} size="lg" />,
     );
@@ -604,6 +635,29 @@ describe("Downloads storage settings", () => {
     expect(
       container.querySelector(".astrid-storage-group .astrid-storage-row")?.textContent,
     ).toContain(formatBytes(2000));
+    await unmount();
+  });
+
+  it("labels a missing completed file in settings without counting it as active", async () => {
+    const library: DownloadsLibraryState = {
+      ...emptyLibrary,
+      entries: [
+        record({
+          downloadID: "missing",
+          title: "Removed Film",
+          phase: "missing",
+          isPlayable: false,
+          bytesDownloaded: 0,
+          errorMessage: "The downloaded file was removed from this Mac.",
+        }),
+      ],
+      profileBytes: 0,
+    };
+    const { container, unmount } = await renderStorage(library);
+    expect(container.textContent).toContain("Removed Film");
+    expect(container.textContent).toContain(t("File missing"));
+    expect(container.textContent).toContain(t("1 file missing"));
+    expect(container.textContent).not.toContain(t("1 active"));
     await unmount();
   });
 

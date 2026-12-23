@@ -10330,7 +10330,8 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   font-weight: var(--weight-medium);
 }
 
-.astrid-download-card__status[data-tone="paused"] {
+.astrid-download-card__status[data-tone="paused"],
+.astrid-download-card__status[data-tone="missing"] {
   color: var(--text-secondary);
 }
 
@@ -10368,6 +10369,10 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 
 .astrid-download-episode__status[data-tone="error"] {
   color: var(--danger);
+}
+
+.astrid-download-episode__status[data-tone="missing"] {
+  color: var(--text-secondary);
 }
 
 /* --- Settings: downloads storage --- */

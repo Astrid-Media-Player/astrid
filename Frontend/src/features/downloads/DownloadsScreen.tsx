@@ -307,7 +307,9 @@ export function DownloadsScreen({
             <h3 className="astrid-downloads__heading" id="astrid-downloads-active">
               {t("Active downloads")}
             </h3>
-            <span className="astrid-downloads__section-meta">{activeSectionSummary(activity)}</span>
+            <span className="astrid-downloads__section-meta">
+              {activeSectionSummary(activity, activeEntries)}
+            </span>
             {pausableActive.length > 0 || resumableActive.length > 0 ? (
               <div className="astrid-downloads__queue-actions">
                 {pausableActive.length > 0 ? (
@@ -523,6 +525,7 @@ interface RemovalRequest {
   ids: string[];
   active: boolean;
   failed?: boolean;
+  missing?: boolean;
   subscriptionID?: string;
 }
 
@@ -542,6 +545,19 @@ function removalCopy(
     };
   }
   const count = request.ids.length;
+  if (request.missing || request.failed) {
+    return count > 1
+      ? {
+          title: t("Remove selected downloads?"),
+          message: t("Remove these downloads from your Mac? You can download them again later."),
+          confirm: t("Remove Downloads"),
+        }
+      : {
+          title: t("Remove download?"),
+          message: t("Remove this download from your Mac? You can download it again later."),
+          confirm: t("Remove Download"),
+        };
+  }
   if (request.active) {
     return count > 1
       ? {
@@ -640,12 +656,26 @@ function seriesTitleFromRecord(record: DownloadRecord): string | undefined {
   return undefined;
 }
 
-function activeSectionSummary(activity: DownloadActivitySummary): string {
+function activeSectionSummary(
+  activity: DownloadActivitySummary,
+  entries: DownloadRecord[],
+): string {
   const count = activity.activeCount;
+  const missingCount = entries.filter((entry) => entry.phase === "missing").length;
+  if (count === 0 && missingCount > 0) {
+    return missingCount === 1
+      ? t("1 file missing")
+      : t("{count} files missing", { count: String(missingCount) });
+  }
   const countLabel =
     count === 1 ? t("1 active download") : t("{count} active downloads", { count: String(count) });
-  if (count <= 1 || activity.indeterminate) return countLabel;
-  return `${countLabel} · ${Math.round(activity.aggregateProgress * 100)}%`;
+  const progress =
+    count > 1 && !activity.indeterminate
+      ? ` · ${Math.round(activity.aggregateProgress * 100)}%`
+      : "";
+  const missing =
+    missingCount > 0 ? ` · ${t("{count} missing", { count: String(missingCount) })}` : "";
+  return `${countLabel}${progress}${missing}`;
 }
 
 function DownloadsHeader({
@@ -765,6 +795,9 @@ function DownloadGroupCard({
   const failedIds = activeEntries
     .filter((entry) => entry.phase === "failed" || entry.retrying)
     .map((entry) => entry.downloadID);
+  const missingIds = activeEntries
+    .filter((entry) => entry.phase === "missing")
+    .map((entry) => entry.downloadID);
   const prioritizableEntries = activeEntries.filter(
     (entry) =>
       entry.phase === "waiting" &&
@@ -777,6 +810,9 @@ function DownloadGroupCard({
     activeEntries.every(
       (entry) => entry.phase === "failed" || entry.retrying || entry.pendingDelete,
     );
+  const allMissing =
+    activeEntries.length > 0 &&
+    activeEntries.every((entry) => entry.phase === "missing" || entry.pendingDelete);
 
   const toggleSelected = (downloadID: string) => {
     setSelected((current) => {
@@ -836,6 +872,15 @@ function DownloadGroupCard({
           },
         ]
       : []),
+    ...(section === "active" && missingIds.length > 0 && !offline
+      ? [
+          {
+            id: "downloadAgain",
+            label: t("Download again"),
+            icon: "download" as const,
+          },
+        ]
+      : []),
     ...(section === "active" && prioritizableIds.length > 0
       ? [
           {
@@ -863,13 +908,17 @@ function DownloadGroupCard({
           ? entries.length > 1
             ? t("Remove downloads")
             : t("Remove download")
-          : allFailed
+          : allMissing
             ? entries.length > 1
-              ? t("Remove failed downloads")
-              : t("Remove failed download")
-            : entries.length > 1
-              ? t("Cancel all downloads")
-              : t("Cancel download"),
+              ? t("Remove downloads")
+              : t("Remove download")
+            : allFailed
+              ? entries.length > 1
+                ? t("Remove failed downloads")
+                : t("Remove failed download")
+              : entries.length > 1
+                ? t("Cancel all downloads")
+                : t("Cancel download"),
       icon: "trash" as const,
       destructive: true,
       separatorBefore: true,
@@ -888,6 +937,11 @@ function DownloadGroupCard({
             !entry.isPlayable &&
             (entry.phase === "failed" || entry.retrying || entry.pendingDelete),
         ),
+      missing:
+        targets.length > 0 &&
+        targets.every(
+          (entry) => !entry.isPlayable && (entry.phase === "missing" || entry.pendingDelete),
+        ),
     });
   };
 
@@ -896,6 +950,7 @@ function DownloadGroupCard({
     if (id === "pause") onPauseMany(downloadingIds);
     if (id === "resume") onResumeMany(pausedIds);
     if (id === "retry") onRetryMany(failedIds);
+    if (id === "downloadAgain") onRetryMany(missingIds);
     if (id === "prioritize") onPrioritizeMany([...prioritizableIds].reverse());
     if (id === "open" && openTitle) openTitle(group.contentID);
     if (id === "remove") requestRemoveEntries(entries);
@@ -1057,6 +1112,18 @@ function DownloadGroupCard({
                     {t("Retry failed")}
                   </button>
                 ) : null}
+                {missingIds.length > 0 ? (
+                  <button
+                    type="button"
+                    className="astrid-button"
+                    data-size="sm"
+                    disabled={offline}
+                    onClick={() => onRetryMany(missingIds)}
+                  >
+                    <Icon name="download" size={14} />
+                    {t("Download again")}
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   className="astrid-button"
@@ -1065,7 +1132,7 @@ function DownloadGroupCard({
                   onClick={() => requestRemoveEntries(activeEntries)}
                 >
                   <Icon name="trash" size={14} />
-                  {allFailed ? t("Remove all") : t("Cancel all")}
+                  {allFailed || allMissing ? t("Remove all") : t("Cancel all")}
                 </button>
               </>
             ) : null}
@@ -1246,6 +1313,32 @@ function ActiveSingleActions({
       </>
     );
   }
+  if (record.phase === "missing") {
+    return (
+      <>
+        <button
+          type="button"
+          className="astrid-button"
+          data-size="sm"
+          disabled={offline}
+          onClick={onRetry}
+        >
+          <Icon name="download" size={14} />
+          {t("Download again")}
+        </button>
+        <button
+          type="button"
+          className="astrid-button"
+          data-size="sm"
+          data-variant="destructive"
+          onClick={onCancel}
+        >
+          <Icon name="trash" size={14} />
+          {t("Remove")}
+        </button>
+      </>
+    );
+  }
   if (record.phase === "failed" || record.retrying) {
     return (
       <>
@@ -1301,6 +1394,7 @@ interface GroupSummary {
   retrying: boolean;
   paused: boolean;
   failed: boolean;
+  missing: boolean;
   percent: number;
   totalBytes: number;
   totalSize: number;
@@ -1309,6 +1403,7 @@ interface GroupSummary {
   readyCount: number;
   activeCount: number;
   failedCount: number;
+  missingCount: number;
   downloadingCount: number;
   locationLabel: string;
   error?: string;
@@ -1339,6 +1434,9 @@ function summariseGroup(entries: DownloadRecord[]): GroupSummary {
   const failedEntries = entries.filter(
     (entry) => entry.phase === "failed" && !entry.retrying && !entry.pendingDelete,
   );
+  const missingEntries = entries.filter(
+    (entry) => entry.phase === "missing" && !entry.pendingDelete,
+  );
   const removing = entries.some((entry) => entry.pendingDelete || entry.phase === "revoked");
   const active =
     downloading.length > 0 ||
@@ -1352,6 +1450,7 @@ function summariseGroup(entries: DownloadRecord[]): GroupSummary {
   else if (paused) phase = "paused";
   else if (entries.some((entry) => entry.phase === "waiting")) phase = "waiting";
   else if (failedEntries.length > 0) phase = "failed";
+  else if (missingEntries.length > 0) phase = "missing";
   else if (removing) phase = "revoked";
   else phase = "waiting";
   const allReady = readyCount === entries.length;
@@ -1372,15 +1471,18 @@ function summariseGroup(entries: DownloadRecord[]): GroupSummary {
       ? t("Saving to this Mac")
       : phase === "paused"
         ? t("Paused")
-        : phase === "revoked"
-          ? t("Removing…")
-          : "";
+        : phase === "missing"
+          ? t("File missing")
+          : phase === "revoked"
+            ? t("Removing…")
+            : "";
   return {
     phase,
     active: active || retrying,
     retrying,
     paused,
     failed: failedEntries.length > 0,
+    missing: missingEntries.length > 0,
     percent,
     totalBytes,
     totalSize,
@@ -1389,6 +1491,7 @@ function summariseGroup(entries: DownloadRecord[]): GroupSummary {
     readyCount,
     activeCount: activeEntries.length,
     failedCount: failedEntries.length,
+    missingCount: missingEntries.length,
     downloadingCount: downloading.length,
     locationLabel,
     error: failedEntries[0]?.errorMessage,
@@ -1411,6 +1514,28 @@ function DownloadStatusSummary({
         </span>
         {summary.error ? (
           <span className="astrid-download-card__detail">{summary.error}</span>
+        ) : null}
+      </div>
+    );
+  }
+  if (summary.phase === "missing") {
+    return (
+      <div className="astrid-download-card__status" data-tone="missing">
+        <span className="astrid-download-card__status-line">
+          <Icon name="download" size={15} />
+          <span>
+            {single?.errorMessage ??
+              (entries.length > 1
+                ? t("{count} downloaded files were removed from this Mac.", {
+                    count: String(summary.missingCount),
+                  })
+                : t("The downloaded file was removed from this Mac."))}
+          </span>
+        </span>
+        {entries.length > 1 ? (
+          <span className="astrid-download-card__detail">
+            {t("Download them again to watch offline.")}
+          </span>
         ) : null}
       </div>
     );
@@ -1586,6 +1711,9 @@ function episodeStatusText(record: DownloadRecord): string {
       : `${formatBytes(record.fileSize)}${downloaded}`;
   }
   if (record.pendingDelete || record.phase === "revoked") return t("Removing…");
+  if (record.phase === "missing") {
+    return record.errorMessage ?? t("The downloaded file was removed from this Mac.");
+  }
   if (record.retrying) return t("Interrupted — retrying automatically…");
   if (record.phase === "failed") return record.errorMessage ?? t("Download failed.");
   if (record.phase === "paused") {
@@ -1610,7 +1738,7 @@ function episodeStatusText(record: DownloadRecord): string {
 }
 
 function episodeStatusDetail(record: DownloadRecord): string {
-  if (record.isPlayable) return "";
+  if (record.isPlayable || record.phase === "missing") return "";
   const parts: string[] = [];
   if (record.fileSize > 0) {
     parts.push(`${formatBytes(record.bytesDownloaded)} / ${formatBytes(record.fileSize)}`);
@@ -1675,6 +1803,9 @@ function DownloadEpisodeRow({
     ...((record.phase === "failed" || record.retrying) && !offline
       ? [{ id: "retry", label: t("Retry"), icon: "refresh" as const }]
       : []),
+    ...(record.phase === "missing" && !offline
+      ? [{ id: "downloadAgain", label: t("Download again"), icon: "download" as const }]
+      : []),
     ...(record.phase === "waiting" &&
     !record.pendingDelete &&
     (record.queuePosition === undefined || record.queuePosition > 1)
@@ -1691,11 +1822,12 @@ function DownloadEpisodeRow({
       : []),
     {
       id: "remove",
-      label: record.isPlayable
-        ? t("Remove download")
-        : record.phase === "failed" || record.retrying
-          ? t("Remove failed download")
-          : t("Cancel download"),
+      label:
+        record.isPlayable || record.phase === "missing"
+          ? t("Remove download")
+          : record.phase === "failed" || record.retrying
+            ? t("Remove failed download")
+            : t("Cancel download"),
       icon: "trash" as const,
       destructive: true,
       separatorBefore: true,
@@ -1706,6 +1838,7 @@ function DownloadEpisodeRow({
     if (id === "pause") onPause();
     if (id === "resume") onResume();
     if (id === "retry") onRetry();
+    if (id === "downloadAgain") onRetry();
     if (id === "prioritize") onPrioritize();
     if (id === "open" && record.episodeID) openTitle?.(record.episodeID);
     if (id === "remove") onRemove();
@@ -1751,7 +1884,9 @@ function DownloadEpisodeRow({
         </button>
         <span
           className="astrid-download-episode__status"
-          data-tone={record.phase === "failed" ? "error" : undefined}
+          data-tone={
+            record.phase === "failed" ? "error" : record.phase === "missing" ? "missing" : undefined
+          }
         >
           {status}
         </span>
@@ -1760,7 +1895,10 @@ function DownloadEpisodeRow({
             {detail}
           </span>
         ) : null}
-        {!record.isPlayable && !record.pendingDelete && record.phase !== "revoked" ? (
+        {!record.isPlayable &&
+        !record.pendingDelete &&
+        record.phase !== "revoked" &&
+        record.phase !== "missing" ? (
           <div className="astrid-download-episode__progress-row">
             <div
               className="astrid-download-card__progress astrid-download-card__progress--small"
@@ -1850,6 +1988,20 @@ function DownloadEpisodeRow({
               onClick={onRetry}
             >
               <Icon name="refresh" size={14} />
+            </button>
+          </Tooltip>
+        ) : null}
+        {record.phase === "missing" && !offline ? (
+          <Tooltip label={t("Download again")}>
+            <button
+              type="button"
+              className="astrid-button"
+              data-size="sm"
+              data-icon-only="true"
+              aria-label={t("Download again")}
+              onClick={onRetry}
+            >
+              <Icon name="download" size={14} />
             </button>
           </Tooltip>
         ) : null}

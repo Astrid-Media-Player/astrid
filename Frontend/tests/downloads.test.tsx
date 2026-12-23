@@ -409,6 +409,49 @@ describe("DownloadsScreen", () => {
     await unmount();
   });
 
+  it("shows a missing completed file as missing and offers an explicit download again", async () => {
+    const entry = record({
+      downloadID: "dl-missing",
+      title: "Removed film",
+      phase: "missing",
+      isPlayable: false,
+      bytesDownloaded: 0,
+      errorMessage:
+        "The downloaded file was removed from this Mac. Download it again to watch offline.",
+    });
+    const { container, commands, unmount } = await renderWith(availableState, {
+      ...emptyLibrary,
+      entries: [entry],
+    });
+    expect(container.textContent).toContain("Removed film");
+    expect(container.textContent).toContain(entry.errorMessage!);
+    expect(container.textContent).toContain(t("1 file missing"));
+    expect(container.querySelector(".astrid-download-card__progress")).toBeNull();
+    expect(container.textContent).not.toContain(t("Play Download"));
+    const downloadAgain = Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find(
+      (node) => node.textContent?.trim() === t("Download again"),
+    );
+    expect(downloadAgain).not.toBeUndefined();
+    await act(async () => {
+      downloadAgain?.click();
+    });
+    expect(commands.some((command) => command.command === Commands.downloadsRetry)).toBe(true);
+
+    const remove = Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find(
+      (node) => node.textContent?.trim() === t("Remove"),
+    );
+    await act(async () => {
+      remove?.click();
+    });
+    expect(document.querySelector(".astrid-confirm__title")?.textContent).toBe(
+      t("Remove download?"),
+    );
+    expect(document.querySelector(".astrid-confirm__message")?.textContent).toBe(
+      t("Remove this download from your Mac? You can download it again later."),
+    );
+    await unmount();
+  });
+
   it("shows transfer progress and distinct retrying and failed states", async () => {
     const entries = [
       record({

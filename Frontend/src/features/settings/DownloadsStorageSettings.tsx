@@ -91,6 +91,7 @@ function entryLabel(entry: DownloadRecord): string {
 
 function downloadStatusLabel(entry: DownloadRecord): string | undefined {
   if (entry.isPlayable) return undefined;
+  if (entry.phase === "missing") return t("File missing");
   return entry.phase === "paused" ? t("Paused") : t("Active");
 }
 
@@ -154,7 +155,10 @@ export function DownloadsStorageSettings() {
   const entries = library.data?.entries ?? [];
   const items = useMemo(() => groupStorageEntries(entries), [entries]);
   const completedCount = entries.filter((entry) => entry.isPlayable).length;
-  const activeCount = entries.length - completedCount;
+  const missingCount = entries.filter((entry) => entry.phase === "missing").length;
+  const activeCount = entries.filter(
+    (entry) => !entry.isPlayable && entry.phase !== "missing",
+  ).length;
   const totalBytes = library.data?.profileBytes ?? 0;
   const availableBytes = library.data?.availableDiskBytes;
   const lowSpace = availableBytes !== undefined && availableBytes < 1024 * 1024 * 1024;
@@ -318,6 +322,11 @@ export function DownloadsStorageSettings() {
                 ? t("1 downloaded item")
                 : t("{count} downloaded items", { count: String(completedCount) }),
               activeCount > 0 ? t("{count} active", { count: String(activeCount) }) : undefined,
+              missingCount > 0
+                ? missingCount === 1
+                  ? t("1 file missing")
+                  : t("{count} files missing", { count: String(missingCount) })
+                : undefined,
             ]
               .filter(Boolean)
               .join(" · ")}

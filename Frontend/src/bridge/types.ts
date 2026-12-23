@@ -1956,7 +1956,8 @@ export interface DownloadRecord {
     | "ready"
     | "revoked"
     | "failed"
-    | "orphaned";
+    | "orphaned"
+    | "missing";
   fileSize: number;
   bytesDownloaded: number;
   durationSeconds?: number;

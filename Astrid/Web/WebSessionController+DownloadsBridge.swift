@@ -104,6 +104,11 @@ extension WebSessionController {
         guard let manager = makeDownloadsManagerIfNeeded() else {
             throw WebBridgeError(.internalError, "not on the home screen")
         }
+        guard manager.isStorageAvailable else {
+            throw WebBridgeError(
+                .internalError,
+                manager.storageIssue ?? L10n.string("The download folder isn't available."))
+        }
         await manager.retryTransfer(downloadID)
         return downloadsLibraryState(manager)
     }
@@ -278,9 +283,20 @@ extension WebSessionController {
     // MARK: - Offline playback
 
     func playOfflineDownload(_ downloadID: String) async {
-        guard let manager = makeDownloadsManagerIfNeeded(),
-              let data = manager.offlinePlaybackData(downloadID: downloadID) else {
+        guard let manager = makeDownloadsManagerIfNeeded() else {
             emitPlaybackFailure(L10n.string("The downloaded file is missing. Download it again."))
+            return
+        }
+        guard manager.isStorageAvailable else {
+            emitPlaybackFailure(
+                manager.storageIssue ?? L10n.string("The download folder isn't available."))
+            return
+        }
+        guard let data = manager.offlinePlaybackData(downloadID: downloadID) else {
+            let message = manager.storedRecord(downloadID)?.phase == .missing
+                ? L10n.string("The downloaded file was removed from this Mac. Download it again to watch offline.")
+                : L10n.string("The downloaded file is missing. Download it again.")
+            emitPlaybackFailure(message)
             return
         }
         let base = URL(string: manager.serverURL) ?? URL(fileURLWithPath: "/")

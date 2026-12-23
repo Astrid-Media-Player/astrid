@@ -285,6 +285,39 @@ describe("Title page download actions", () => {
     await act(async () => root.unmount());
   });
 
+  it("restores the normal download action when a completed file is missing", async () => {
+    const detail = episodeDetail();
+    const missingRecord: DownloadRecord = {
+      ...localEpisodeRecord(),
+      phase: "missing",
+      isPlayable: false,
+      bytesDownloaded: 0,
+      errorMessage:
+        "The downloaded file was removed from this Mac. Download it again to watch offline.",
+    };
+    const { container, root, requests } = await mount(detail, {
+      ...emptyLibrary,
+      entries: [missingRecord],
+      profileBytes: 0,
+    });
+    expect(container.querySelector(".astrid-detail__downloaded")).toBeNull();
+    const playButton = container.querySelector<HTMLButtonElement>(
+      `.astrid-detail__actions button[data-variant="primary"]`,
+    );
+    expect(playButton?.textContent).not.toContain(t("Play Download"));
+    const downloadButton = container.querySelector<HTMLButtonElement>(
+      `.astrid-detail__actions button[aria-label="${t("Download again")}"]`,
+    );
+    expect(downloadButton).not.toBeNull();
+    expect(downloadButton?.disabled).toBe(false);
+    await act(async () => {
+      downloadButton?.click();
+    });
+    expect(document.body.textContent).toContain(t("Download options"));
+    await act(async () => root.unmount());
+    expect(requests.length).toBeGreaterThan(0);
+  });
+
   it("does not duplicate the download action in the title options menu", async () => {
     const detail = episodeDetail();
     const { container, root } = await mount(detail, emptyLibrary);

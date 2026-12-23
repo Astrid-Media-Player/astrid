@@ -2266,6 +2266,15 @@ export function EpisodeRow({
                   },
                 ]
               : []),
+            ...(offlineRecord?.phase === "missing"
+              ? [
+                  {
+                    id: "downloadAgain",
+                    label: t("Download again"),
+                    icon: "download" as const,
+                  },
+                ]
+              : []),
             ...(!offlineRecord && onDownload
               ? [
                   {
@@ -2320,6 +2329,7 @@ export function EpisodeRow({
             if (id === "play") onPlay();
             if (id === "revealDownload") onRevealDownload?.();
             if (id === "retryDownload") onRetryDownload?.();
+            if (id === "downloadAgain") onRetryDownload?.();
             if (id === "download") onDownload?.();
             if (id === "watched" && !watchedPending) void onToggleWatched();
             if (id === "watchlist") onToggleWatchlist?.();

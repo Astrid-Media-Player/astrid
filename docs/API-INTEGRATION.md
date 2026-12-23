@@ -415,8 +415,8 @@ is readable and writable. On first local load, directories from the earlier
 earlier `~/Downloads/Astrid` default and hidden
 `Application Support/Astrid/OfflineDownloads` layout are moved into the
 new folder when present; a supposedly ready row whose media file is missing is
-marked failed so sync can restore or discard it instead of offering a broken
-offline play. Files and folders placed under the managed root that are not
+marked `.missing` so sync never automatically transfers it again. Files and
+folders placed under the managed root that are not
 recognised as a managed profile/download directory are ignored: they never
 appear in the library, are excluded from reported storage usage, and are never
 deleted by sync, reconciliation or download removal. SwiftData schema V7
@@ -441,9 +441,23 @@ row is `preparing`. For each row:
   continues with `Range` from the partial file. On reload, unfinished
   `.downloading` rows return to `.waiting`, partial byte counts are restored
   from disk, a finalized media file left by an interrupted run is recovered
-  when its size matches the manifest, and missing or size-mismatched playable
-  files become failed with a clear message. Abandoned partial files are
-  removed once a local copy is ready.
+  when its size matches the manifest. A playable file that disappeared becomes
+  `.missing` (not `.failed`) and sync/reload/wake/restart preserve that state
+  without scheduling a transfer or reporting interrupted progress; size or
+  content mismatches become `.failed` as damaged. A missing file that reappears
+  intact is restored to `.ready`, and rows persisted by older builds as failed
+  missing files are reclassified as `.missing` on reconciliation. Integrity
+  hashes are cached against file size/modification date so repeated reloads do
+  not re-read unchanged media; reconciliation uses cheap existence/size checks
+  and only runs on lifecycle events rather than a polling timer. Abandoned
+  partial files are removed once a local copy is ready.
+- `.missing` is distinct from an unavailable storage location: while a custom
+  volume is detached, repair is skipped and playable records keep `.ready` /
+  `isPlayable: true`; once the volume returns they reconcile normally. An
+  explicit user action re-downloads missing media from the existing server
+  download row (`downloads.retry` for the Downloads page, or the normal
+  `downloads.create` action, which reuses the row when quality matches and
+  replaces it otherwise). Normal sync never revives `.missing` records.
 - Transfer speed is sampled at most every 0.2s and smoothed in native state;
   each downloading record exposes `bytesPerSecond` and
   `estimatedSecondsRemaining`. The library also exposes `availableDiskBytes`.
@@ -462,7 +476,11 @@ row is `preparing`. For each row:
 - A single movie or episode that already has a local row (ready, active,
   failed or awaiting removal) is refused by the native manager before creating
   another server row; the title UI replaces the action with its offline or
-  progress state. Batch season/series requests still let Silo keep existing rows.
+  progress state. A `.missing` row is the explicit exception: the normal
+  download action is offered again, retries the existing server row when the
+  chosen quality matches, and otherwise replaces the stale row before creating
+  the new download. Batch season/series requests still let Silo keep existing
+  rows and retry matching missing rows explicitly.
 - `revoked` rows remove local files and confirm with `DELETE` when
   `revoked_removes_local` is true; otherwise the local copy stays playable.
   Unreachable deletes stay as local tombstones until the next sync. Rows that
@@ -494,9 +512,11 @@ row is `preparing`. For each row:
 - Media integrity is verified against the manifest's expected byte count and,
   when the manifest carries a recognizable SHA-256 value (64 hex characters,
   optional `sha256:`/`sha-256:`/`sha256=` prefix), a streaming SHA-256 hash
-  before finalization and on reload. Opaque scanner hash formats are not
-  mistaken for SHA-256. Missing or same-size-corrupt files are marked failed
-  rather than played. Offline playback exposes the manifest's audio track list
+  before finalization and on reload (cached against file size/modification
+  date so unchanged media is not re-read on every refresh). Opaque scanner
+  hash formats are not mistaken for SHA-256. Missing files are marked
+  `.missing` and never auto-replayed; same-size-corrupt files are marked
+  failed rather than played. Offline playback exposes the manifest's audio track list
   and preserves `selected_audio_track_index`; cached subtitles are only offered
   when their file exists and matches a supplied `file_size`, and a cached
   playable media file whose size changed after load is rejected.
