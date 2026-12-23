@@ -39,6 +39,27 @@ export function qualityLabel({ preset, maxHeight, bitrateKbps }: DownloadQuality
   return preset;
 }
 
+/**
+ * An estimated download size when the server gave a bitrate and the runtime is
+ * known. Original files are not estimated: their byte count is only known once
+ * Silo prepares the artifact.
+ */
+export function estimatedDownloadSize(
+  quality: DownloadQuality,
+  runtimeSeconds?: number,
+): number | undefined {
+  if (
+    quality.preset === "original" ||
+    quality.bitrateKbps == null ||
+    quality.bitrateKbps <= 0 ||
+    !runtimeSeconds ||
+    runtimeSeconds <= 0
+  ) {
+    return undefined;
+  }
+  return ((quality.bitrateKbps * 1000) / 8) * runtimeSeconds;
+}
+
 /** The supporting line under a quality choice in the download dialog. */
 export function qualityDetail(
   quality: DownloadQuality,
@@ -50,14 +71,9 @@ export function qualityDetail(
   if (quality.maxHeight != null && quality.maxHeight > 0) {
     parts.push(`${quality.maxHeight}p`);
   }
-  if (
-    quality.bitrateKbps != null &&
-    quality.bitrateKbps > 0 &&
-    runtimeSeconds &&
-    runtimeSeconds > 0
-  ) {
-    const bytes = ((quality.bitrateKbps * 1000) / 8) * runtimeSeconds;
-    parts.push(t("About {size}", { size: formatBytes(bytes) }));
+  const estimated = estimatedDownloadSize(quality, runtimeSeconds);
+  if (estimated !== undefined) {
+    parts.push(t("About {size}", { size: formatBytes(estimated) }));
   }
   const sameHeight = all.filter(
     (other) =>

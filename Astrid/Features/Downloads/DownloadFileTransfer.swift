@@ -26,6 +26,8 @@ nonisolated enum DownloadFileTransferError: Error, Equatable, Sendable {
     case localFile
     /// The disk filled up while writing the partial file.
     case insufficientSpace
+    /// The downloaded bytes did not match the manifest's recognised content hash.
+    case corrupted
 }
 
 /// Transfers one download row's media bytes.

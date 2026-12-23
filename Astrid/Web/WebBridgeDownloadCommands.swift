@@ -25,6 +25,12 @@ nonisolated extension WebBridgeCommands {
     static let downloadsPause = "downloads.pause"
     /// Resumes a paused transfer from its partial bytes.
     static let downloadsResume = "downloads.resume"
+    /// Pauses every active or queued transfer, keeping partial bytes.
+    static let downloadsPauseAll = "downloads.pauseAll"
+    /// Resumes every paused transfer within the concurrency limit.
+    static let downloadsResumeAll = "downloads.resumeAll"
+    /// Moves one waiting transfer to the front of the queue.
+    static let downloadsPrioritize = "downloads.prioritize"
     /// Removes every local download and its server entry.
     static let downloadsDeleteAll = "downloads.deleteAll"
     /// Plays a completed local download with the native player.

@@ -119,6 +119,24 @@ export function DownloadsScreen({
     })();
   };
 
+  const prioritize = (downloadID: string) => {
+    runLibraryCommand(Commands.downloadsPrioritize, { downloadID });
+  };
+
+  const pausableActive = activeEntries.filter(
+    (entry) =>
+      !entry.isPlayable &&
+      !entry.pendingDelete &&
+      entry.phase !== "revoked" &&
+      (entry.retrying ||
+        entry.phase === "waiting" ||
+        entry.phase === "preparing" ||
+        entry.phase === "downloading"),
+  );
+  const resumableActive = activeEntries.filter(
+    (entry) => entry.phase === "paused" && !entry.pendingDelete,
+  );
+
   const reveal = (downloadID: string) => {
     setActionError(null);
     void bridge.send(Commands.downloadsReveal, { downloadID }).catch((error: unknown) => {
@@ -249,8 +267,41 @@ export function DownloadsScreen({
               {t("Active downloads")}
             </h3>
             <span className="astrid-downloads__section-meta">{activeSectionSummary(activity)}</span>
+            {pausableActive.length > 0 || resumableActive.length > 0 ? (
+              <div className="astrid-downloads__queue-actions">
+                {pausableActive.length > 0 ? (
+                  <Tooltip label={t("Pause all downloads")}>
+                    <button
+                      type="button"
+                      className="astrid-button"
+                      data-size="sm"
+                      aria-label={t("Pause all downloads")}
+                      onClick={() => runLibraryCommand(Commands.downloadsPauseAll, {})}
+                    >
+                      <Icon name="pause" size={14} />
+                      {t("Pause all")}
+                    </button>
+                  </Tooltip>
+                ) : null}
+                {resumableActive.length > 0 ? (
+                  <Tooltip label={t("Resume all downloads")}>
+                    <button
+                      type="button"
+                      className="astrid-button"
+                      data-size="sm"
+                      disabled={offline}
+                      aria-label={t("Resume all downloads")}
+                      onClick={() => runLibraryCommand(Commands.downloadsResumeAll, {})}
+                    >
+                      <Icon name="play" size={14} />
+                      {t("Resume all")}
+                    </button>
+                  </Tooltip>
+                ) : null}
+              </div>
+            ) : null}
           </div>
-          {activity.totalBytes > 0 || activity.indeterminate ? (
+          {activeGroups.length > 0 ? (
             <div className="astrid-downloads__aggregate">
               <CircularProgress
                 value={activity.aggregateProgress}
@@ -296,6 +347,8 @@ export function DownloadsScreen({
                 onPauseMany={(ids) => runForEach(Commands.downloadsPause, ids)}
                 onResumeMany={(ids) => runForEach(Commands.downloadsResume, ids)}
                 onRetryMany={(ids) => runForEach(Commands.downloadsRetry, ids)}
+                onPrioritize={prioritize}
+                onPrioritizeMany={(ids) => runForEach(Commands.downloadsPrioritize, ids)}
                 onReveal={reveal}
                 onRequestRemoval={setPendingRemoval}
               />
@@ -329,6 +382,8 @@ export function DownloadsScreen({
                 onPauseMany={(ids) => runForEach(Commands.downloadsPause, ids)}
                 onResumeMany={(ids) => runForEach(Commands.downloadsResume, ids)}
                 onRetryMany={(ids) => runForEach(Commands.downloadsRetry, ids)}
+                onPrioritize={prioritize}
+                onPrioritizeMany={(ids) => runForEach(Commands.downloadsPrioritize, ids)}
                 onReveal={reveal}
                 onRequestRemoval={setPendingRemoval}
               />
@@ -627,6 +682,8 @@ function DownloadGroupCard({
   onPauseMany,
   onResumeMany,
   onRetryMany,
+  onPrioritize,
+  onPrioritizeMany,
   onReveal,
   onRequestRemoval,
 }: {
@@ -643,6 +700,8 @@ function DownloadGroupCard({
   onPauseMany: (ids: string[]) => void;
   onResumeMany: (ids: string[]) => void;
   onRetryMany: (ids: string[]) => void;
+  onPrioritize: (downloadID: string) => void;
+  onPrioritizeMany: (ids: string[]) => void;
   onReveal: (downloadID: string) => void;
   onRequestRemoval: (request: RemovalRequest) => void;
 }) {
@@ -680,6 +739,13 @@ function DownloadGroupCard({
   const failedIds = activeEntries
     .filter((entry) => entry.phase === "failed" || entry.retrying)
     .map((entry) => entry.downloadID);
+  const prioritizableEntries = activeEntries.filter(
+    (entry) =>
+      entry.phase === "waiting" &&
+      !entry.pendingDelete &&
+      (entry.queuePosition === undefined || entry.queuePosition > 1),
+  );
+  const prioritizableIds = prioritizableEntries.map((entry) => entry.downloadID);
   const allFailed =
     activeEntries.length > 0 &&
     activeEntries.every(
@@ -747,6 +813,15 @@ function DownloadGroupCard({
           },
         ]
       : []),
+    ...(section === "active" && prioritizableIds.length > 0
+      ? [
+          {
+            id: "prioritize",
+            label: t("Download next"),
+            icon: "arrowUp" as const,
+          },
+        ]
+      : []),
     ...(openTitle
       ? [
           {
@@ -799,6 +874,7 @@ function DownloadGroupCard({
     if (id === "pause") onPauseMany(downloadingIds);
     if (id === "resume") onResumeMany(pausedIds);
     if (id === "retry") onRetryMany(failedIds);
+    if (id === "prioritize") onPrioritizeMany([...prioritizableIds].reverse());
     if (id === "open" && openTitle) openTitle(group.contentID);
     if (id === "remove") requestRemoveEntries(entries);
   };
@@ -918,6 +994,7 @@ function DownloadGroupCard({
                 onPause={() => onPause(single.downloadID)}
                 onResume={() => onResume(single.downloadID)}
                 onRetry={() => onRetry(single.downloadID)}
+                onPrioritize={() => onPrioritize(single.downloadID)}
                 onCancel={() => requestRemoveEntries(entries)}
               />
             ) : null}
@@ -1047,6 +1124,7 @@ function DownloadGroupCard({
                       onPause={() => onPause(entry.downloadID)}
                       onResume={() => onResume(entry.downloadID)}
                       onRetry={() => onRetry(entry.downloadID)}
+                      onPrioritize={() => onPrioritize(entry.downloadID)}
                       onReveal={() => onReveal(entry.downloadID)}
                       onRemove={() => requestRemoveEntries([entry])}
                       openTitle={openTitle}
@@ -1068,6 +1146,7 @@ function DownloadGroupCard({
                   onPause={() => onPause(entry.downloadID)}
                   onResume={() => onResume(entry.downloadID)}
                   onRetry={() => onRetry(entry.downloadID)}
+                  onPrioritize={() => onPrioritize(entry.downloadID)}
                   onReveal={() => onReveal(entry.downloadID)}
                   onRemove={() => requestRemoveEntries([entry])}
                   openTitle={openTitle}
@@ -1087,6 +1166,7 @@ function ActiveSingleActions({
   onPause,
   onResume,
   onRetry,
+  onPrioritize,
   onCancel,
 }: {
   record: DownloadRecord;
@@ -1094,6 +1174,7 @@ function ActiveSingleActions({
   onPause: () => void;
   onResume: () => void;
   onRetry: () => void;
+  onPrioritize: () => void;
   onCancel: () => void;
 }) {
   if (record.pendingDelete || record.phase === "revoked") return null;
@@ -1170,16 +1251,25 @@ function ActiveSingleActions({
     );
   }
   return (
-    <button
-      type="button"
-      className="astrid-button"
-      data-size="sm"
-      data-variant="destructive"
-      onClick={onCancel}
-    >
-      <Icon name="close" size={14} />
-      {t("Cancel")}
-    </button>
+    <>
+      {record.phase === "waiting" &&
+      (record.queuePosition === undefined || record.queuePosition > 1) ? (
+        <button type="button" className="astrid-button" data-size="sm" onClick={onPrioritize}>
+          <Icon name="arrowUp" size={14} />
+          {t("Download next")}
+        </button>
+      ) : null}
+      <button
+        type="button"
+        className="astrid-button"
+        data-size="sm"
+        data-variant="destructive"
+        onClick={onCancel}
+      >
+        <Icon name="close" size={14} />
+        {t("Cancel")}
+      </button>
+    </>
   );
 }
 
@@ -1441,7 +1531,7 @@ function recordStatusLabel(record: DownloadRecord, percent: number): string {
         ? t("Downloading… {percent}%", { percent: String(percent) })
         : t("Downloading…");
     case "waiting":
-      return t("Queued — waiting to download…");
+      return queuedStatusLabel(record);
     case "paused":
       return t("Paused");
     case "failed":
@@ -1467,6 +1557,16 @@ function preparationDetail(record: DownloadRecord): string {
   return t("Preparing on Silo…");
 }
 
+function queuedStatusLabel(record: DownloadRecord): string {
+  if (record.queuePosition === 1) return t("Queued · Next");
+  if (record.queuePosition !== undefined && record.queuePosition > 1) {
+    return t("Queued · position {position}", {
+      position: String(record.queuePosition),
+    });
+  }
+  return t("Queued — waiting to download…");
+}
+
 function episodeStatusText(record: DownloadRecord): string {
   const progress = downloadProgress(record);
   const percent = Math.round(progress * 100);
@@ -1490,7 +1590,7 @@ function episodeStatusText(record: DownloadRecord): string {
         })
       : preparationDetail(record);
   }
-  if (record.phase === "waiting") return t("Queued");
+  if (record.phase === "waiting") return queuedStatusLabel(record);
   if (record.phase === "downloading") {
     return record.fileSize > 0
       ? t("Downloading… {percent}%", { percent: String(percent) })
@@ -1524,6 +1624,7 @@ function DownloadEpisodeRow({
   onPause,
   onResume,
   onRetry,
+  onPrioritize,
   onReveal,
   onRemove,
   openTitle,
@@ -1536,6 +1637,7 @@ function DownloadEpisodeRow({
   onPause: () => void;
   onResume: () => void;
   onRetry: () => void;
+  onPrioritize: () => void;
   onReveal: () => void;
   onRemove: () => void;
   openTitle?: (itemID: string) => void;
@@ -1566,6 +1668,11 @@ function DownloadEpisodeRow({
     ...((record.phase === "failed" || record.retrying) && !offline
       ? [{ id: "retry", label: t("Retry"), icon: "refresh" as const }]
       : []),
+    ...(record.phase === "waiting" &&
+    !record.pendingDelete &&
+    (record.queuePosition === undefined || record.queuePosition > 1)
+      ? [{ id: "prioritize", label: t("Download next"), icon: "arrowUp" as const }]
+      : []),
     ...(openTitle
       ? [
           {
@@ -1593,6 +1700,7 @@ function DownloadEpisodeRow({
     if (id === "pause") onPause();
     if (id === "resume") onResume();
     if (id === "retry") onRetry();
+    if (id === "prioritize") onPrioritize();
     if (id === "open" && record.episodeID) openTitle?.(record.episodeID);
     if (id === "remove") onRemove();
   };
@@ -1658,15 +1766,15 @@ function DownloadEpisodeRow({
             <div
               className="astrid-download-card__progress astrid-download-card__progress--small"
               role="progressbar"
+              aria-label={t("Download progress")}
+              aria-valuetext={status}
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={indeterminate ? undefined : percent}
             >
               <span
                 style={{
-                  width: indeterminate
-                    ? "30%"
-                    : `${Math.max(percent, record.phase === "failed" ? 100 : 0)}%`,
+                  width: indeterminate ? "30%" : `${percent}%`,
                 }}
               />
             </div>
@@ -1713,6 +1821,22 @@ function DownloadEpisodeRow({
               onClick={onResume}
             >
               <Icon name="play" size={14} />
+            </button>
+          </Tooltip>
+        ) : null}
+        {record.phase === "waiting" &&
+        !record.pendingDelete &&
+        (record.queuePosition === undefined || record.queuePosition > 1) ? (
+          <Tooltip label={t("Download next")}>
+            <button
+              type="button"
+              className="astrid-button"
+              data-size="sm"
+              data-icon-only="true"
+              aria-label={t("Download next")}
+              onClick={onPrioritize}
+            >
+              <Icon name="arrowUp" size={14} />
             </button>
           </Tooltip>
         ) : null}

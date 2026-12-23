@@ -22,6 +22,7 @@ export {
   monitorModeDetail,
   monitorModeLabel,
   qualityDetail,
+  estimatedDownloadSize,
   qualityLabel,
   qualityUnavailableDetail,
 } from "./downloadFormatting";

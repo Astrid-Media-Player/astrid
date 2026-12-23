@@ -415,9 +415,9 @@ marked failed so sync can restore or discard it instead of offering a broken
 offline play. Files and folders placed under `~/Downloads/Astrid` that are not
 recognised as a managed profile/download directory are ignored: they never
 appear in the library, are excluded from reported storage usage, and are never
-deleted by sync, reconciliation or download removal. SwiftData schema V5
-records the download row, queued offline progress and mirrored series
-monitors.
+deleted by sync, reconciliation or download removal. SwiftData schema V6
+records the download row, queued offline progress, mirrored series monitors
+and the persisted queue priority table.
 
 `DownloadManager` reconciles the full registry (every page) on Home open,
 foreground, reconnect, realtime reconnect and Downloads page open, and while a
@@ -467,10 +467,54 @@ row is `preparing`. For each row:
   reconciled with `syncProgress` when the server is reachable; the latest local
   position is also the offline resume point.
 - `downloads.pause` and `downloads.resume` drive the paused state;
-  `downloads.deleteAll` removes every local directory and queues or confirms
-  the server deletions through the same tombstone path as a single delete.
-  Deleting distinguishes removing the local file/download entry from the
-  Silo library title itself in its confirmation copy.
+  `downloads.pauseAll` / `downloads.resumeAll` pause or resume the whole
+  queue while preserving the two-transfer concurrency cap, and
+  `downloads.prioritize` moves a waiting row to the front. Queue priority is
+  persisted in the V6 `DownloadQueuePriorityRecord` table so it survives
+  relaunch; `downloads.library` entries carry a one-based `queuePosition` for
+  waiting rows. `downloads.deleteAll` removes every local directory and
+  queues or confirms the server deletions through the same tombstone path as
+  a single delete. Deleting distinguishes removing the local file/download
+  entry from the Silo library title itself in its confirmation copy, and the
+  native manager only calls `DELETE /downloads/{id}` — never a library or
+  media-item delete. The local store also enforces path containment before
+  removing a download directory.
+- Ordinary download progress notifications are throttled to at most twice a
+  second and only notify on state/size changes; offline playback progress
+  updates the managed SwiftData row in memory, persists/flushes at most twice
+  a second, sends a final sample immediately on stop, and never clears a
+  pending newer position when an older flush acknowledges. Connectivity
+  return, foreground, wake and sync drain the queue. Playback progress is
+  isolated by server URL and profile ID.
+- Media integrity is verified against the manifest's expected byte count and,
+  when the manifest carries a recognizable SHA-256 value (64 hex characters,
+  optional `sha256:`/`sha-256:`/`sha256=` prefix), a streaming SHA-256 hash
+  before finalization and on reload. Opaque scanner hash formats are not
+  mistaken for SHA-256. Missing or same-size-corrupt files are marked failed
+  rather than played. Offline playback exposes the manifest's audio track list
+  and preserves `selected_audio_track_index`; cached subtitles are only offered
+  when their file exists and matches a supplied `file_size`, and a cached
+  playable media file whose size changed after load is rejected.
+- Sleep/wake and network changes are handled by a profile-scoped lifecycle
+  observer: sleep persists and queues progress; wake brings pending automatic
+  retries forward, repairs local rows, restarts queued transfers and refreshes
+  both capability and registry; `NWPathMonitor` triggers a refresh only when
+  the path transitions from unsatisfied to satisfied. App termination saves
+  state before exit, leaving partial files for the next launch's recovery.
+- Download controls keep fixed icon/action footprints with reduced-motion CSS
+  fallbacks, focus-visible outlines, aria-busy/progress labels, keyboard-
+  reachable priority and global queue controls, and per-state accessibility
+  text including queue positions. Partial seasons show `downloaded of total`
+  in the season card and title badge; the download dialog shows an estimated
+  storage line only when runtime and bitrate make it reliable.
+- Optional Silo capabilities evaluated: configurable download quality already
+  follows the server's profile-scoped presets (and `monitor_quality` when
+  creating/updating a monitor); automatic removal of watched episodes
+  (`delete_watched`) and storage caps are real Silo subscription fields carried
+  by the native bridge/model but stay at the safe default `false`/unlimited in
+  the current monitor creation flow rather than adding a new settings surface.
+  Smart Downloads has no dedicated Silo capability beyond series monitors, so
+  no client-invented smart-download predicate was added.
 - The Downloads page splits active transfers from completed local copies,
   groups episodes by series and season, shows per-record speed/size/ETA and
   state-specific controls, keeps bulk selection inside the expanded group, and
@@ -514,8 +558,11 @@ this Mac.
   transfers can still race for the same free space. Transfers are foreground
   URLSession tasks and do not continue while Astrid is not running. ETA values
   are smoothed estimates from observed bytes and may fluctuate on variable
-  networks. Integrity verification uses the manifest's expected byte count;
-  Silo's offline manifest carries no content hash for local re-verification.
+  networks. Integrity verification checks the manifest's expected byte count
+  and only verifies content hashes when the manifest supplies a recognizable
+  SHA-256; opaque scanner hash values cannot be verified locally, and a file
+  changed on disk with the same size is caught on reload only when a SHA-256
+  hash is available.
 - Silo sends ordinary clients no event when an administrator changes
   server-wide download settings or capability. Astrid re-reads the capability
   on open, foreground, reconnect, socket reconnect, Downloads page open and

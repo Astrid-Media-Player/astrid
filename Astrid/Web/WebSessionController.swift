@@ -12,6 +12,7 @@
 
 import AppKit
 import Foundation
+import Network
 import Observation
 import SwiftData
 
@@ -56,6 +57,11 @@ final class WebSessionController {
     /// Aggregate active-download percent shown in the Dock, or nil when no
     /// download is active. Updated with every library event.
     var downloadDockPercent: Int?
+    /// Sleep/wake observers and the network path monitor for the download
+    /// lifecycle. Installed when the profile's manager exists.
+    @ObservationIgnored var downloadLifecycleObservers: [NSObjectProtocol] = []
+    @ObservationIgnored var downloadsPathMonitor: NWPathMonitor?
+    @ObservationIgnored var downloadsPathSatisfied = true
     /// The collections client the bridge handlers read through. Injectable so
     /// tests can script a server; production uses the live `HomeClient`.
     @ObservationIgnored var collectionsClient: (any CollectionStore)?

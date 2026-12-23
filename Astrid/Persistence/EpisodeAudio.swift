@@ -31,16 +31,27 @@ enum AstridSchemaV5: VersionedSchema {
     }
 }
 
+enum AstridSchemaV6: VersionedSchema {
+    static let versionIdentifier = Schema.Version(6, 0, 0)
+    static var models: [any PersistentModel.Type] {
+        AstridSchemaV5.models + [DownloadQueuePriorityRecord.self]
+    }
+}
+
 enum AstridMigration: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
-        [AstridSchemaV1.self, AstridSchemaV2.self, AstridSchemaV3.self, AstridSchemaV4.self, AstridSchemaV5.self]
+        [
+            AstridSchemaV1.self, AstridSchemaV2.self, AstridSchemaV3.self, AstridSchemaV4.self,
+            AstridSchemaV5.self, AstridSchemaV6.self
+        ]
     }
     static var stages: [MigrationStage] {
         [
             .lightweight(fromVersion: AstridSchemaV1.self, toVersion: AstridSchemaV2.self),
             .lightweight(fromVersion: AstridSchemaV2.self, toVersion: AstridSchemaV3.self),
             .lightweight(fromVersion: AstridSchemaV3.self, toVersion: AstridSchemaV4.self),
-            .lightweight(fromVersion: AstridSchemaV4.self, toVersion: AstridSchemaV5.self)
+            .lightweight(fromVersion: AstridSchemaV4.self, toVersion: AstridSchemaV5.self),
+            .lightweight(fromVersion: AstridSchemaV5.self, toVersion: AstridSchemaV6.self)
         ]
     }
 }

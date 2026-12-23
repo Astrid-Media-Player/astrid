@@ -5,7 +5,13 @@ import { isBridgeError } from "../../bridge/client";
 import { Icon } from "../../components/common/Icon";
 import { useFocusTrap } from "../../hooks/useFocusTrap";
 import { t } from "../../i18n";
-import { qualityDetail, qualityLabel, qualityUnavailableDetail } from "./downloadFormatting";
+import {
+  estimatedDownloadSize,
+  formatBytes,
+  qualityDetail,
+  qualityLabel,
+  qualityUnavailableDetail,
+} from "./downloadFormatting";
 import { downloadTerminology, type DownloadTerminology } from "./libraryTerminology";
 
 export interface DownloadDialogSeasonOption {
@@ -106,6 +112,22 @@ export function DownloadDialog({
   );
   const selectedChoice = qualityChoices.find((choice) => choice.preset === quality);
   const hasAvailableChoice = qualityChoices.some((choice) => choice.available);
+  const selectedEstimate =
+    selectedChoice?.available === true
+      ? estimatedDownloadSize(selectedChoice, target.runtimeSeconds)
+      : undefined;
+  const isBatchTarget =
+    target.kind === "series" || target.kind === "season" || target.seasons !== undefined;
+  const storageSummary = (() => {
+    if (isBatchTarget) return t("Storage depends on the selected episodes and quality.");
+    if (selectedChoice?.preset === "original") {
+      return t("Original file size is confirmed when Silo prepares the download.");
+    }
+    if (selectedEstimate !== undefined) {
+      return t("Estimated storage: about {size}", { size: formatBytes(selectedEstimate) });
+    }
+    return t("Storage depends on the selected quality and runtime.");
+  })();
 
   const confirmLabel = (() => {
     if (target.kind === "episode" || target.episodeID) return t("Download episode");
@@ -308,6 +330,10 @@ export function DownloadDialog({
           </div>
         </fieldset>
 
+        <p className="astrid-download-dialog__estimate" role="status">
+          <Icon name="folder" size={15} />
+          <span>{storageSummary}</span>
+        </p>
         {error || !hasAvailableChoice ? (
           <p className="astrid-download-dialog__error" role="alert">
             {error ??

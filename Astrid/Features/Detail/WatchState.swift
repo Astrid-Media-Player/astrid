@@ -138,6 +138,18 @@ nonisolated struct WatchAudioTrack: Codable, Equatable, Sendable {
     /// The channel count, when the scanner recorded it.
     let channels: Int?
 
+    init(
+        codec: String?, language: String?, title: String?, embeddedTitle: String?,
+        isDefault: Bool, channels: Int?
+    ) {
+        self.codec = codec
+        self.language = language
+        self.title = title
+        self.embeddedTitle = embeddedTitle
+        self.isDefault = isDefault
+        self.channels = channels
+    }
+
     init(dictionary root: [String: Any]) {
         codec = (root["codec"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         language = (root["language"] as? String).flatMap { $0.isEmpty ? nil : $0 }

@@ -281,6 +281,12 @@ extension WebSessionController {
             return try await WebJSON.encode(handleDownloadsPause(payload))
         case WebBridgeCommands.downloadsResume:
             return try await WebJSON.encode(handleDownloadsResume(payload))
+        case WebBridgeCommands.downloadsPauseAll:
+            return try await WebJSON.encode(handleDownloadsPauseAll(payload))
+        case WebBridgeCommands.downloadsResumeAll:
+            return try await WebJSON.encode(handleDownloadsResumeAll(payload))
+        case WebBridgeCommands.downloadsPrioritize:
+            return try await WebJSON.encode(handleDownloadsPrioritize(payload))
         case WebBridgeCommands.downloadsDeleteAll:
             return try await WebJSON.encode(handleDownloadsDeleteAll(payload))
         case WebBridgeCommands.downloadsPlay:

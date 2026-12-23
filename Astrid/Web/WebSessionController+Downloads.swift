@@ -52,6 +52,7 @@ extension WebSessionController {
             availableDiskBytesProvider: downloadsAvailableDiskBytes)
         manager.onChange = { [weak self] in self?.emitDownloadsLibraryChanged() }
         downloadsManager = manager
+        startObservingDownloadLifecycle()
         return manager
     }
 
@@ -78,6 +79,7 @@ extension WebSessionController {
     /// The server, account or profile is changing: nothing it was told about
     /// downloads applies to the next one.
     func retireDownloadsModel() {
+        stopObservingDownloadLifecycle()
         downloadsManager?.retire()
         downloadsManager = nil
         downloadsModel?.retire()

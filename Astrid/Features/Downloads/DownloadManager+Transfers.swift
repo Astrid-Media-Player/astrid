@@ -90,6 +90,13 @@ extension DownloadManager {
             throw DownloadFileTransferError.incomplete(
                 expected: expected, written: result.totalBytes)
         }
+        if let expectedHash = store.normalizedSHA256(manifest.integrity.mediaFileHash) {
+            guard store.sha256Hex(of: partial) == expectedHash else {
+                store.removePartialIfPresent(
+                    serverURL: serverURL, profileID: profileID, downloadID: downloadID)
+                throw DownloadFileTransferError.corrupted
+            }
+        }
         guard let finished = try completeLocalTransfer(downloadID, manifest: manifest, result: result)
         else { return }
         await reportStatus(finished, status: "completed", scope: scope)
@@ -142,6 +149,7 @@ extension DownloadManager {
         retryAttempts.removeValue(forKey: downloadID)
         retryTasks.removeValue(forKey: downloadID)?.cancel()
         transferMetrics.removeValue(forKey: downloadID)
+        setQueuePriority(nil, downloadID: downloadID)
         saveContext()
         notify()
         return finished
@@ -247,7 +255,7 @@ extension DownloadManager {
             downloadID: downloadID, written: written, total: total ?? (record.fileSize > 0 ? record.fileSize : nil))
         let now = Date()
         let last = lastProgressNotify[downloadID] ?? .distantPast
-        if now.timeIntervalSince(last) >= 0.25 || written == total {
+        if now.timeIntervalSince(last) >= 0.5 || written == total {
             lastProgressNotify[downloadID] = now
             notify()
         }

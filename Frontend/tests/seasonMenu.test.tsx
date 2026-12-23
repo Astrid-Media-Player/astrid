@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { t } from "../src/i18n";
 import { createRoot } from "react-dom/client";
 import { act } from "react";
 import type { SeasonSummaryPayload } from "../src/bridge/types";
@@ -113,6 +114,21 @@ describe("SeasonCard context menu", () => {
       button?.click();
     });
     expect(downloads).toBe(1);
+    act(() => root.unmount());
+    document.body.innerHTML = "";
+  });
+  it("shows partial season download completion instead of only the episode count", () => {
+    const { container, root } = mount(
+      <SeasonCard
+        season={season()}
+        selected={false}
+        onSelect={() => {}}
+        offlineState="some"
+        offlineDownloaded={2}
+        offlineTotal={3}
+      />,
+    );
+    expect(container.textContent).toContain(t("2 of 3 downloaded"));
     act(() => root.unmount());
     document.body.innerHTML = "";
   });

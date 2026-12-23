@@ -182,10 +182,12 @@ nonisolated struct WebDownloadRecord: Codable, Equatable, Sendable {
     let preparationQueuePosition: Int?
     let preparationProgress: Double?
     let preparationRemainingSeconds: Int?
+    /// One-based position among waiting rows, when this row is queued.
+    let queuePosition: Int?
 
     init(
         _ record: OfflineDownloadRecord, retrying: Bool = false,
-        metrics: DownloadTransferMetrics? = nil
+        metrics: DownloadTransferMetrics? = nil, queuePosition: Int? = nil
     ) {
         downloadID = record.downloadID
         contentID = record.contentID
@@ -231,6 +233,7 @@ nonisolated struct WebDownloadRecord: Codable, Equatable, Sendable {
         preparationQueuePosition = record.preparationQueuePosition
         preparationProgress = record.preparationProgress
         preparationRemainingSeconds = record.preparationRemainingSeconds
+        self.queuePosition = queuePosition
     }
 }
 
@@ -280,10 +283,12 @@ nonisolated struct WebDownloadsLibraryState: Codable, Equatable, Sendable {
     @MainActor
     init(_ manager: DownloadManager) {
         schema = Self.schemaVersion
+        let positions = manager.queuePositions()
         entries = manager.records.map { record in
             WebDownloadRecord(
                 record, retrying: manager.isRetrying(record.downloadID),
-                metrics: manager.transferMetrics(for: record.downloadID))
+                metrics: manager.transferMetrics(for: record.downloadID),
+                queuePosition: positions[record.downloadID])
         }
         subscriptions = manager.subscriptions.map(WebDownloadSubscription.init)
         totalBytes = manager.totalLocalBytes()

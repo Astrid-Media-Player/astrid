@@ -295,8 +295,41 @@ nonisolated struct OfflineDownloadStore: Sendable {
     /// Removes a download's directory and every asset in it. Missing files are
     /// not an error: deletion is idempotent.
     func removeDownload(serverURL: String, profileID: String, downloadID: String) {
+        let profile = profileDirectory(serverURL: serverURL, profileID: profileID).standardizedFileURL
         let url = directory(serverURL: serverURL, profileID: profileID, downloadID: downloadID)
+            .standardizedFileURL
+        // The directory keys are hashes, but keep a path-containment guard so
+        // cleanup can only ever remove one managed download directory.
+        guard url.path.hasPrefix(profile.path + "/") else { return }
         try? FileManager.default.removeItem(at: url)
+    }
+
+    /// A manifest hash is verified when it is a recognizable SHA-256 value
+    /// (64 hex characters, optionally prefixed with `sha256:`). Other scanner
+    /// hash formats stay opaque instead of producing false corruption errors.
+    func normalizedSHA256(_ hash: String?) -> String? {
+        guard var value = hash?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+              !value.isEmpty else { return nil }
+        for prefix in ["sha256:", "sha-256:", "sha256="] where value.hasPrefix(prefix) {
+            value.removeFirst(prefix.count)
+        }
+        guard value.count == 64, value.allSatisfy(\.isHexDigit) else { return nil }
+        return value
+    }
+
+    /// Streams a file through SHA-256 so large media never loads into memory.
+    func sha256Hex(of url: URL) -> String? {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        do {
+            while let chunk = try handle.read(upToCount: 1024 * 1024), !chunk.isEmpty {
+                hasher.update(data: chunk)
+            }
+        } catch {
+            return nil
+        }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
     /// Bytes of one recognised download directory. Files or folders the app

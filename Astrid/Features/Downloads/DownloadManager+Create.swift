@@ -143,6 +143,9 @@ extension DownloadManager {
 
     /// Deletes a download locally and on the server. When the server cannot be
     /// reached, the tombstone keeps the confirmation queued for the next sync.
+    /// Removes one local download directory and queues deletion of its Silo
+    /// download entry. This never deletes the library title or media item:
+    /// the only server operation is `DELETE /downloads/{id}`.
     func deleteDownload(_ downloadID: String) async {
         guard let record = storedRecord(downloadID), !isRetired else { return }
         cancelTransfer(downloadID)
@@ -152,6 +155,7 @@ extension DownloadManager {
         record.hasManifest = false
         record.manifestVersion = 0
         record.hasReportedCompletion = false
+        setQueuePriority(nil, downloadID: downloadID)
         record.phase = .revoked
         record.pendingDelete = true
         saveContext()

@@ -84,14 +84,15 @@ export function downloadControlForRecord(record: DownloadRecord): DownloadContro
       const label = t("Preparing on Silo…");
       return { state: "preparing", progress, indeterminate, label, tooltip: label };
     }
-    case "waiting":
-      return {
-        state: "queued",
-        progress: 0,
-        indeterminate: true,
-        label: t("Waiting to download…"),
-        tooltip: t("Waiting to download…"),
-      };
+    case "waiting": {
+      const label =
+        record.queuePosition === 1
+          ? t("Queued · Next")
+          : record.queuePosition !== undefined && record.queuePosition > 1
+            ? t("Queued · position {position}", { position: String(record.queuePosition) })
+            : t("Waiting to download…");
+      return { state: "queued", progress: 0, indeterminate: true, label, tooltip: label };
+    }
     case "paused":
       return {
         state: "paused",

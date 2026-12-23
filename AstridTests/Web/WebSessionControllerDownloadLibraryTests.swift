@@ -70,7 +70,7 @@ struct WebSessionControllerDownloadLibraryTests {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let container = try ModelContainer(
             for: SavedServer.self, OfflineDownloadRecord.self, OfflineProgressRecord.self,
-            DownloadSubscriptionRecord.self,
+            DownloadSubscriptionRecord.self, DownloadQueuePriorityRecord.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let controller = WebSessionController(modelContext: ModelContext(container), openExternal: { _ in })
         controller.downloadsCapabilityReader = FixedDownloadCapabilityReader(capability: capability)
@@ -315,6 +315,13 @@ struct WebSessionControllerDownloadLibraryTests {
         #expect(paused.entries.count == 1)
         let resumed = try await controller.handleDownloadsResume(["downloadID": .string("dl-1")])
         #expect(resumed.entries.count == 1)
+        let pausedAll = try await controller.handleDownloadsPauseAll(nil)
+        #expect(pausedAll.entries.count == 1)
+        let resumedAll = try await controller.handleDownloadsResumeAll(nil)
+        #expect(resumedAll.entries.count == 1)
+        let prioritized = try await controller.handleDownloadsPrioritize(
+            ["downloadID": .string("dl-1")])
+        #expect(prioritized.entries.count == 1)
         let cleared = try await controller.handleDownloadsDeleteAll(nil)
         #expect(cleared.entries.isEmpty)
         #expect(service.deleted.contains("dl-1"))
@@ -333,6 +340,38 @@ struct WebSessionControllerDownloadLibraryTests {
         #expect(controller.downloadDockPercent == 0)
         controller.retireDownloadsModel()
         #expect(controller.downloadDockPercent == nil)
+    }
+
+    @Test
+    func lifecycleHooksRefreshDownloadsAndRetireObserversCleanly() async throws {
+        let service = ScriptedDownloadService()
+        service.setListSnapshot([DownloadEntry(
+            id: "dl-prep", contentID: "movie:heat", status: "preparing")])
+        let controller = try makeController(service: service)
+        _ = try await controller.handleDownloadsLibrary(["refresh": .bool(false)])
+        #expect(controller.downloadsManager != nil)
+        #expect(!controller.downloadLifecycleObservers.isEmpty)
+        #expect(controller.downloadsPathMonitor != nil)
+
+        controller.handleDownloadWillSleep()
+        controller.handleDownloadDidWake()
+        controller.handleDownloadNetworkChange(satisfied: false)
+        service.setListSnapshot([DownloadEntry(
+            id: "dl-prep-2", contentID: "movie:heat", status: "preparing")])
+        controller.handleDownloadNetworkChange(satisfied: true)
+        await waitForDownload {
+            controller.downloadsManager?.records.first?.downloadID == "dl-prep-2"
+        }
+        // Repeated satisfied updates do not start extra work, and termination
+        // saves without removing the local library.
+        controller.handleDownloadNetworkChange(satisfied: true)
+        controller.prepareForTermination()
+        #expect(controller.downloadsManager?.records.first?.downloadID == "dl-prep-2")
+
+        controller.retireDownloadsModel()
+        #expect(controller.downloadsManager == nil)
+        #expect(controller.downloadLifecycleObservers.isEmpty)
+        #expect(controller.downloadsPathMonitor == nil)
     }
 
 }

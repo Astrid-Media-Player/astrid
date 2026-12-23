@@ -269,6 +269,12 @@ export const Commands = {
   downloadsPause: "downloads.pause",
   /** Resumes a paused transfer from its partial bytes. */
   downloadsResume: "downloads.resume",
+  /** Pauses every active or queued transfer, keeping partial bytes. */
+  downloadsPauseAll: "downloads.pauseAll",
+  /** Resumes every paused transfer within the concurrency limit. */
+  downloadsResumeAll: "downloads.resumeAll",
+  /** Moves one waiting transfer to the front of the queue. */
+  downloadsPrioritize: "downloads.prioritize",
   /** Removes every local download and its server entry. */
   downloadsDeleteAll: "downloads.deleteAll",
   /** Plays a completed local download with the native player. */
@@ -1960,6 +1966,8 @@ export interface DownloadRecord {
   preparationQueuePosition?: number;
   preparationProgress?: number;
   preparationRemainingSeconds?: number;
+  /** One-based position among waiting rows, when this row is queued. */
+  queuePosition?: number;
 }
 
 /** One mirrored series monitor. */

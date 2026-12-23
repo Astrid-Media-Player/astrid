@@ -426,7 +426,7 @@ struct OfflineDownloadRepairTests {
 @MainActor
 struct OfflineDownloadMigrationTests {
     @Test
-    func v4StoreMigratesToV5AndReopensTheOfflineSchema() throws {
+    func v4StoreMigratesToCurrentSchemaAndReopensTheOfflineSchema() throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -438,7 +438,7 @@ struct OfflineDownloadMigrationTests {
         }
         func open() throws -> ModelContainer {
             try ModelContainer(
-                for: Schema(versionedSchema: AstridSchemaV5.self),
+                for: Schema(versionedSchema: AstridSchemaV6.self),
                 migrationPlan: AstridMigration.self, configurations: [config])
         }
         let entry = DownloadEntry(id: "dl-1", contentID: "movie:heat", status: "ready")
@@ -449,6 +449,9 @@ struct OfflineDownloadMigrationTests {
                 serverURL: "http://a.test:8090", profileID: "p1", entry: entry,
                 title: "Heat", subtitle: nil, kind: "movie",
                 seriesID: nil, seasonNumber: nil, episodeNumber: nil))
+            context.insert(DownloadQueuePriorityRecord(
+                serverURL: "http://a.test:8090", profileID: "p1", downloadID: "dl-1",
+                priority: -1))
             try context.save()
         }
         let reopened = try open()
@@ -456,5 +459,8 @@ struct OfflineDownloadMigrationTests {
         #expect(rows.count == 1)
         #expect(rows.first?.title == "Heat")
         #expect(rows.first?.phase == .waiting)
+        let priorities = try ModelContext(reopened).fetch(
+            FetchDescriptor<DownloadQueuePriorityRecord>())
+        #expect(priorities.first?.priority == -1)
     }
 }

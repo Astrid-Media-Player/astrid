@@ -100,11 +100,16 @@ extension DownloadManager {
             }
             return
         }
-        switch entry.status {
+        applyRemoteStatus(entry.status, to: record)
+    }
+
+    private func applyRemoteStatus(_ status: String, to record: OfflineDownloadRecord) {
+        switch status {
         case "preparing":
             record.phase = .preparing
             record.errorMessage = nil
         case "ready", "downloading", "completed", "queued":
+            if transferTasks[record.downloadID] != nil, record.phase == .downloading { return }
             record.phase = .waiting
             record.errorMessage = nil
         case "failed":
@@ -169,6 +174,7 @@ extension DownloadManager {
     }
 
     func deleteRecord(_ record: OfflineDownloadRecord) {
+        setQueuePriority(nil, downloadID: record.downloadID)
         records.removeAll { $0.downloadID == record.downloadID }
         modelContext.delete(record)
     }
@@ -198,8 +204,15 @@ extension DownloadManager {
 
     // MARK: - Offline progress
 
-    /// Queues a progress write from local playback. Coalesced by item.
-    func queueProgress(mediaItemID: String, positionSeconds: Double, durationSeconds: Double) {
+    /// Queues a progress write from local playback. Coalesced by item and
+    /// throttled: ordinary samples update the managed row and persist/flush at
+    /// most twice a second, while a stop/final sample or a reconnect saves and
+    /// flushes immediately. `pendingProgressCount` only notifies the bridge
+    /// when it changes, so playback does not stream library events.
+    func queueProgress(
+        mediaItemID: String, positionSeconds: Double, durationSeconds: Double,
+        immediate: Bool = false
+    ) {
         guard !isRetired else { return }
         let positionMs = max(0, Int((positionSeconds * 1000).rounded()))
         let durationMs = max(0, Int((durationSeconds * 1000).rounded()))
@@ -221,16 +234,50 @@ extension DownloadManager {
                 positionMs: positionMs, durationMs: durationMs,
                 updatedAt: Self.timestamp(Date())))
         }
+        let now = Date()
+        let lastSaved = progressSavedAt[mediaItemID]
+        if immediate {
+            progressSaveTask?.cancel()
+            progressSaveTask = nil
+            persistQueuedProgress(mediaItemID: mediaItemID)
+            flushOfflineProgress()
+        } else if lastSaved == nil || now.timeIntervalSince(lastSaved ?? .distantPast) >= 0.5 {
+            persistQueuedProgress(mediaItemID: mediaItemID)
+            if now.timeIntervalSince(lastProgressFlushAt) >= 0.5 {
+                flushOfflineProgress()
+            }
+        } else if progressSaveTask == nil {
+            progressSaveTask = Task { [weak self] in
+                do {
+                    try await Task.sleep(for: .milliseconds(500))
+                } catch {
+                    return
+                }
+                guard let self, !self.isRetired else { return }
+                self.progressSaveTask = nil
+                self.persistQueuedProgress(mediaItemID: mediaItemID)
+                self.flushOfflineProgress()
+            }
+        }
+    }
+
+    private func persistQueuedProgress(mediaItemID: String) {
+        progressSavedAt[mediaItemID] = Date()
         saveContext()
+        let serverURL = serverURL
+        let profileID = profileID
         let stored = (try? modelContext.fetch(FetchDescriptor<OfflineProgressRecord>(
             predicate: #Predicate { $0.serverURL == serverURL && $0.profileID == profileID }))) ?? []
-        pendingProgressCount = stored.filter(\.pending).count
-        notify()
-        flushOfflineProgress()
+        let newCount = stored.filter(\.pending).count
+        if newCount != pendingProgressCount {
+            pendingProgressCount = newCount
+            notify()
+        }
     }
 
     func flushOfflineProgress() {
         guard !isRetired else { return }
+        saveContext()
         let serverURL = serverURL
         let profileID = profileID
         let queued = (try? modelContext.fetch(FetchDescriptor<OfflineProgressRecord>(
@@ -238,19 +285,27 @@ extension DownloadManager {
             sortBy: [SortDescriptor(\.queuedAt, order: .forward)])))?.filter(\.pending) ?? []
         pendingProgressCount = queued.count
         guard !queued.isEmpty, progressTask == nil else { return }
+        lastProgressFlushAt = Date()
         progressTask = Task { [weak self] in
-            await self?.runProgressFlush(queued)
+            let again = await self?.runProgressFlush(queued) ?? false
             self?.progressTask = nil
+            if again { self?.flushOfflineProgress() }
         }
     }
 
-    private func runProgressFlush(_ queued: [OfflineProgressRecord]) async {
-        guard let scope = await scope() else { return }
+    /// Sends the snapshot captured when the flush began. A record that was
+    /// updated while the request was in flight stays pending and is sent in
+    /// the follow-up pass, so a newer position can never be discarded by an
+    /// older acknowledgement.
+    private func runProgressFlush(_ queued: [OfflineProgressRecord]) async -> Bool {
+        guard let scope = await scope() else { return false }
         let items = queued.map {
             DownloadProgressSyncItem(
                 mediaItemID: $0.mediaItemID, positionMs: $0.positionMs,
                 durationMs: $0.durationMs, updatedAt: $0.updatedAt)
         }
+        let sentAt = Dictionary(
+            queued.map { ($0.mediaItemID, $0.updatedAt) }, uniquingKeysWith: { _, latest in latest })
         do {
             let response = try await service.syncDownloadProgress(items, scope: scope)
             let succeeded = Set(response.items.filter { $0.status == "success" }.map(\.mediaItemID))
@@ -258,14 +313,20 @@ extension DownloadManager {
             let profileID = profileID
             let stored = (try? modelContext.fetch(FetchDescriptor<OfflineProgressRecord>(
                 predicate: #Predicate { $0.serverURL == serverURL && $0.profileID == profileID }))) ?? []
-            for record in stored where succeeded.contains(record.mediaItemID) {
+            for record in stored where succeeded.contains(record.mediaItemID)
+                && sentAt[record.mediaItemID] == record.updatedAt {
                 record.pending = false
             }
             saveContext()
-            pendingProgressCount = stored.filter { $0.pending && !succeeded.contains($0.mediaItemID) }.count
-            if !succeeded.isEmpty { notify() }
+            let newCount = stored.filter(\.pending).count
+            if newCount != pendingProgressCount {
+                pendingProgressCount = newCount
+                notify()
+            }
+            return stored.contains(where: \.pending)
         } catch {
             // The queue stays for the next reconnect, foreground or sync.
+            return false
         }
     }
 
@@ -280,9 +341,8 @@ extension DownloadManager {
             return L10n.string(
                 "Not enough disk space to download this item. Free up some space and try again.")
         }
-        if case DownloadFileTransferError.insufficientSpace = error {
-            return L10n.string(
-                "Not enough disk space to download this item. Free up some space and try again.")
+        if case DownloadFileTransferError.corrupted = error {
+            return L10n.string("The downloaded file was damaged. Download it again.")
         }
         switch error {
         case SiloAPIError.problem(let problem):

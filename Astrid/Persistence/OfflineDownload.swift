@@ -150,6 +150,25 @@ final class OfflineDownloadRecord {
     }
 }
 
+/// Persisted queue ordering for one download. Kept as its own model so the
+/// V5 download schema remains unchanged and the V6 migration adds only this
+/// table. Lower `priority` starts first; absent rows preserve creation order.
+@Model
+final class DownloadQueuePriorityRecord {
+    #Unique<DownloadQueuePriorityRecord>([\.serverURL, \.profileID, \.downloadID])
+    var serverURL: String
+    var profileID: String
+    var downloadID: String
+    var priority: Int
+
+    init(serverURL: String, profileID: String, downloadID: String, priority: Int) {
+        self.serverURL = serverURL
+        self.profileID = profileID
+        self.downloadID = downloadID
+        self.priority = priority
+    }
+}
+
 /// One queued offline progress write (`OfflineProgressEvent` in the Silo
 /// client guide). Coalesced per item: the newest profile event wins.
 @Model

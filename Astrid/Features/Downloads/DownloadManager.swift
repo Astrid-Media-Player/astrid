@@ -49,6 +49,10 @@ final class DownloadManager {
     let maxConcurrentTransfers: Int
     let availableDiskBytesProvider: (@MainActor () -> Int64?)?
     var transferMetrics: [String: DownloadTransferMetrics] = [:]
+    var progressSavedAt: [String: Date] = [:]
+    var lastProgressFlushAt: Date = .distantPast
+    var progressSaveTask: Task<Void, Never>?
+    var queuePriorities: [String: Int] = [:]
 
     /// Called after local state changes (records, progress, subscriptions,
     /// sync status). The session controller forwards it to the frontend.
@@ -117,6 +121,11 @@ final class DownloadManager {
             let progress = try modelContext.fetch(FetchDescriptor<OfflineProgressRecord>(
                 predicate: #Predicate { $0.serverURL == serverURL && $0.profileID == profileID }))
             pendingProgressCount = progress.filter(\.pending).count
+            let priorities = try modelContext.fetch(FetchDescriptor<DownloadQueuePriorityRecord>(
+                predicate: #Predicate { $0.serverURL == serverURL && $0.profileID == profileID }))
+            var priorityMap: [String: Int] = [:]
+            for row in priorities { priorityMap[row.downloadID] = row.priority }
+            queuePriorities = priorityMap
             try repairLocalFiles()
         } catch {
             lastError = L10n.string("Could not read the local download library.")
@@ -274,6 +283,7 @@ final class DownloadManager {
 
     func retire() {
         guard !isRetired else { return }
+        saveContext()
         isRetired = true
         syncTask?.cancel()
         syncTask = nil
@@ -283,6 +293,8 @@ final class DownloadManager {
         subscriptionSyncTask = nil
         progressTask?.cancel()
         progressTask = nil
+        progressSaveTask?.cancel()
+        progressSaveTask = nil
         for task in transferTasks.values { task.cancel() }
         transferTasks.removeAll()
         for task in retryTasks.values { task.cancel() }

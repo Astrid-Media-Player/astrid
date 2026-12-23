@@ -40,11 +40,22 @@ extension DownloadManager {
         }
         let mediaURL = store.mediaURL(
             serverURL: serverURL, profileID: profileID, downloadID: downloadID, fileName: fileName)
-        guard FileManager.default.fileExists(atPath: mediaURL.path) else { return nil }
+        guard let mediaValues = try? mediaURL.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]),
+              mediaValues.isRegularFile == true else { return nil }
+        if let expected = manifest.integrity.expectedBytes, expected > 0,
+           Int64(mediaValues.fileSize ?? 0) != expected {
+            return nil
+        }
         let subtitles = manifest.subtitles.compactMap { subtitle -> (DownloadManifestSubtitle, URL)? in
             let url = store.subtitleFileURL(
                 for: subtitle, serverURL: serverURL, profileID: profileID, downloadID: downloadID)
-            return FileManager.default.fileExists(atPath: url.path) ? (subtitle, url) : nil
+            guard let values = try? url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]),
+                  values.isRegularFile == true else { return nil }
+            if let expected = subtitle.fileSize, expected > 0,
+               Int64(values.fileSize ?? 0) != expected {
+                return nil
+            }
+            return (subtitle, url)
         }
         let mediaItemID = record.episodeID ?? manifest.episodeID ?? record.contentID
         return OfflinePlaybackData(
@@ -84,9 +95,9 @@ extension PlayerSession {
 /// samples are written to the offline queue instead of the playback API.
 nonisolated final class OfflinePlaybackTransport: PlaybackTransport, @unchecked Sendable {
     let plan: PlaybackPlan
-    private let onProgress: @Sendable (Double) -> Void
+    private let onProgress: @Sendable (Double, Bool) -> Void
 
-    init(plan: PlaybackPlan, onProgress: @escaping @Sendable (Double) -> Void) {
+    init(plan: PlaybackPlan, onProgress: @escaping @Sendable (Double, Bool) -> Void) {
         self.plan = plan
         self.onProgress = onProgress
     }
@@ -104,12 +115,12 @@ nonisolated final class OfflinePlaybackTransport: PlaybackTransport, @unchecked 
     }
 
     func reportProgress(_ sample: ProgressSample, sessionID: String) async throws -> ProgressReceipt {
-        onProgress(sample.positionSeconds)
+        onProgress(sample.positionSeconds, false)
         return .applied
     }
 
     func stop(_ request: StopRequest, sessionID: String) async throws -> StopReceipt {
-        if let final = request.finalSample { onProgress(final.positionSeconds) }
+        if let final = request.finalSample { onProgress(final.positionSeconds, true) }
         return StopReceipt(outcome: "stopped", stopID: request.stopID)
     }
 
@@ -136,10 +147,11 @@ nonisolated enum OfflinePlaybackBuilder {
         let plan = makePlan(data)
         let duration = manifest.durationSeconds
         let mediaItemID = data.mediaItemID
-        let transport = OfflinePlaybackTransport(plan: plan) { [weak manager] position in
+        let transport = OfflinePlaybackTransport(plan: plan) { [weak manager] position, immediate in
             Task { @MainActor in
                 manager?.queueProgress(
-                    mediaItemID: mediaItemID, positionSeconds: position, durationSeconds: duration)
+                    mediaItemID: mediaItemID, positionSeconds: position, durationSeconds: duration,
+                    immediate: immediate)
             }
         }
         let probe = PlaybackCapabilityProbe.forThisMac(screen: NSScreen.main)
@@ -160,7 +172,11 @@ nonisolated enum OfflinePlaybackBuilder {
             queue: [data.mediaItemID],
             backdropURL: nil,
             artwork: nil,
-            audioTracks: [],
+            audioTracks: manifest.audioTracks.map { track in
+                WatchAudioTrack(
+                    codec: track.codec, language: track.language, title: track.title,
+                    embeddedTitle: nil, isDefault: track.isDefault, channels: track.channels)
+            },
             effectiveAudioTrackIndex: manifest.selectedAudioTrackIndex,
             preferredSubtitleLanguage: nil,
             initialSubtitlePreference: nil,

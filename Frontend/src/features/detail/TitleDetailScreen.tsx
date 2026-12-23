@@ -383,6 +383,9 @@ export function TitleDetailScreen({
   const seriesPlayableCount = seriesRecords.filter(
     (record) => record.episodeID && record.isPlayable,
   ).length;
+  const seasons = title.data?.seasons ?? [];
+  const expectedSeriesEpisodes =
+    detail.episodeCount ?? seasons.reduce((sum, season) => sum + season.episodeCount, 0);
   const canDownloadEpisodes =
     downloadEligibility?.canDownload === true &&
     (downloadEligibility.availableQualities?.length ?? 0) > 0;
@@ -394,12 +397,17 @@ export function TitleDetailScreen({
   const offlineBadgeText = primaryOffline
     ? t("Available offline")
     : seriesPlayableCount > 0
-      ? t(
-          seriesPlayableCount === 1
-            ? "{count} episode available offline"
-            : "{count} episodes available offline",
-          { count: String(seriesPlayableCount) },
-        )
+      ? expectedSeriesEpisodes > 0 && seriesPlayableCount < expectedSeriesEpisodes
+        ? t("{downloaded} of {total} episodes available offline", {
+            downloaded: String(seriesPlayableCount),
+            total: String(expectedSeriesEpisodes),
+          })
+        : t(
+            seriesPlayableCount === 1
+              ? "{count} episode available offline"
+              : "{count} episodes available offline",
+            { count: String(seriesPlayableCount) },
+          )
       : undefined;
   const playableSeriesPlayEpisode =
     detail.isSeries && detail.playItemID
@@ -411,14 +419,11 @@ export function TitleDetailScreen({
       : detail.isSeries
         ? playableSeriesPlayEpisode?.downloadID
         : undefined;
-  const seasons = title.data?.seasons ?? [];
   const seasonsForDialog = seasons.map((season) => ({
     seasonNumber: season.seasonNumber,
     label: season.label || t("Season {number}", { number: String(season.seasonNumber) }),
     episodeCount: season.episodeCount,
   }));
-  const expectedSeriesEpisodes =
-    detail.episodeCount ?? seasons.reduce((sum, season) => sum + season.episodeCount, 0);
   const seriesEpisodeRecords = seriesRecords.filter((record) => record.episodeID !== undefined);
   const seriesDownloadedCount = seriesEpisodeRecords.filter((record) => record.isPlayable).length;
   const seriesAllDownloaded =
@@ -864,7 +869,14 @@ export function TitleDetailScreen({
   const episodesBySeason = title.data?.episodesBySeason ?? {};
   const seasonDownloads = new Map<
     number,
-    { all: boolean; some: boolean; active: boolean; playable: number; records: DownloadRecord[] }
+    {
+      all: boolean;
+      some: boolean;
+      active: boolean;
+      playable: number;
+      expected: number;
+      records: DownloadRecord[];
+    }
   >();
   for (const season of seasons) {
     const list = episodesBySeason[String(season.seasonNumber)] ?? [];
@@ -883,6 +895,7 @@ export function TitleDetailScreen({
       some: playable > 0,
       active: records.some(isActiveDownloadRecord),
       playable,
+      expected,
       records,
     });
   }
@@ -1313,6 +1326,8 @@ export function TitleDetailScreen({
                         : "none"
                   }
                   offlineActive={seasonDownloads.get(season.seasonNumber)?.active === true}
+                  offlineDownloaded={seasonDownloads.get(season.seasonNumber)?.playable}
+                  offlineTotal={seasonDownloads.get(season.seasonNumber)?.expected}
                   downloadControl={seasonDownloadControl(season)}
                   onDownload={
                     canDownloadSeasons && !seasonDownloads.get(season.seasonNumber)?.all
@@ -1637,6 +1652,8 @@ export function SeasonCard({
   downloadControl,
   offlineState = "none",
   offlineActive = false,
+  offlineDownloaded,
+  offlineTotal,
   onEditMetadata,
   onMatch,
   onRefreshMetadata,
@@ -1654,6 +1671,10 @@ export function SeasonCard({
   offlineState?: "none" | "some" | "all";
   /** Whether an episode of this season is currently downloading. */
   offlineActive?: boolean;
+  /** How many episodes of this season are ready offline. */
+  offlineDownloaded?: number;
+  /** How many episodes this season is expected to contain. */
+  offlineTotal?: number;
   /** Right-click "Refresh Metadata" for the season (curators). */
   onRefreshMetadata?: () => void;
   /** Right-click "Edit Metadata…" for the season (curators). */
@@ -1664,6 +1685,17 @@ export function SeasonCard({
   const watchedLabel = season.isPlayed ? t("Mark season unwatched") : t("Mark season watched");
   const posterImage = useArtworkImage(season.id, "poster", season.posterURL);
   const refreshing = useItemRefreshBusy(season.id);
+  const partialLabel =
+    offlineState === "some" &&
+    offlineDownloaded !== undefined &&
+    offlineTotal !== undefined &&
+    offlineTotal > 0 &&
+    offlineDownloaded < offlineTotal
+      ? t("{downloaded} of {total} downloaded", {
+          downloaded: String(offlineDownloaded),
+          total: String(offlineTotal),
+        })
+      : undefined;
   return (
     <div
       className="astrid-season-card"
@@ -1743,7 +1775,7 @@ export function SeasonCard({
           className="astrid-season-card__open"
           onClick={onSelect}
           aria-pressed={selected}
-          aria-label={`${season.label}, ${t(season.episodeCount === 1 ? "{count} episode" : "{count} episodes", { count: season.episodeCount })}`}
+          aria-label={`${season.label}, ${t(season.episodeCount === 1 ? "{count} episode" : "{count} episodes", { count: season.episodeCount })}${partialLabel ? `, ${partialLabel}` : ""}${offlineState === "all" ? `, ${t("Available offline")}` : ""}`}
         >
           <div className="astrid-season-card__poster">
             {posterImage.src ? (
@@ -1774,9 +1806,18 @@ export function SeasonCard({
           </div>
           <span className="astrid-season-card__label">{season.label}</span>
           <span className="astrid-season-card__count">
-            {t(season.episodeCount === 1 ? "{count} episode" : "{count} episodes", {
-              count: season.episodeCount,
-            })}
+            {offlineState === "some" &&
+            offlineDownloaded !== undefined &&
+            offlineTotal !== undefined &&
+            offlineTotal > 0 &&
+            offlineDownloaded < offlineTotal
+              ? t("{downloaded} of {total} downloaded", {
+                  downloaded: String(offlineDownloaded),
+                  total: String(offlineTotal),
+                })
+              : t(season.episodeCount === 1 ? "{count} episode" : "{count} episodes", {
+                  count: season.episodeCount,
+                })}
           </span>
         </button>
       </ContextMenu>

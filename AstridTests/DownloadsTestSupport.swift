@@ -36,6 +36,7 @@ func makeTestDownloadManager(
 ) throws -> DownloadManager {
     let container = try ModelContainer(
         for: OfflineDownloadRecord.self, OfflineProgressRecord.self, DownloadSubscriptionRecord.self,
+            DownloadQueuePriorityRecord.self,
         configurations: ModelConfiguration(isStoredInMemoryOnly: true))
     let scope = ProfileScope(
         baseURL: URL(string: "http://a.test:8090")!, accessToken: "token",
@@ -94,6 +95,9 @@ final class ScriptedDownloadService: DownloadService, @unchecked Sendable {
     var assetError: SiloAPIError?
     var reportError: SiloAPIError?
     var progressResults: [String] = []
+    var progressSync: (@Sendable ([DownloadProgressSyncItem], ProfileScope) async throws
+        -> DownloadProgressSyncResponse)?
+    var progressError: SiloAPIError?
     var subscriptionPages: [[DownloadSubscription]] = []
     var subscriptionSyncResponses: [DownloadSubscriptionSyncResponse] = []
     var createdSubscription: DownloadSubscription?
@@ -249,6 +253,10 @@ final class ScriptedDownloadService: DownloadService, @unchecked Sendable {
         _ items: [DownloadProgressSyncItem], scope: ProfileScope
     ) async throws -> DownloadProgressSyncResponse {
         progressBatches.append(items)
+        if let progressError { throw progressError }
+        if let progressSync {
+            return try await progressSync(items, scope)
+        }
         let statuses = progressResults.isEmpty ? Array(repeating: "success", count: items.count) : progressResults
         return DownloadProgressSyncResponse(items: items.enumerated().map { index, item in
             DownloadProgressSyncResult(

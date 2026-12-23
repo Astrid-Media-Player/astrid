@@ -42,13 +42,26 @@ extension DownloadManager {
         let expected = manifestExpectedBytes(record)
         let actual = mediaFileSize(record) ?? 0
         if let expected, expected > 0, actual != expected {
-            record.phase = .failed
-            record.errorMessage = L10n.string("The downloaded file is damaged. Download it again.")
-            record.bytesDownloaded = actual
-            record.updatedAt = Date()
+            markDamaged(record, bytes: actual)
             return true
         }
+        if let expectedHash = manifestSHA256(record), let fileName = record.mediaFileName {
+            let url = store.mediaURL(
+                serverURL: serverURL, profileID: profileID, downloadID: record.downloadID,
+                fileName: fileName)
+            if store.sha256Hex(of: url) != expectedHash {
+                markDamaged(record, bytes: actual)
+                return true
+            }
+        }
         return false
+    }
+
+    private func markDamaged(_ record: OfflineDownloadRecord, bytes: Int64) {
+        record.phase = .failed
+        record.errorMessage = L10n.string("The downloaded file is damaged. Download it again.")
+        record.bytesDownloaded = bytes
+        record.updatedAt = Date()
     }
 
     private func repairIncompleteRecord(_ record: OfflineDownloadRecord) -> Bool {
@@ -68,7 +81,7 @@ extension DownloadManager {
         if record.hasManifest,
            let finalized = store.finalizedMediaFile(
                serverURL: serverURL, profileID: profileID, downloadID: record.downloadID),
-           manifestAllowsSize(record, size: finalized.size) {
+           manifestAllowsFile(record, name: finalized.name, size: finalized.size) {
             record.mediaFileName = finalized.name
             record.bytesDownloaded = finalized.size
             if finalized.size > 0 { record.fileSize = finalized.size }
@@ -84,18 +97,33 @@ extension DownloadManager {
         return changed
     }
 
-    private func manifestExpectedBytes(_ record: OfflineDownloadRecord) -> Int64? {
+    private func storedManifest(_ record: OfflineDownloadRecord) -> DownloadManifest? {
         guard let raw = store.readManifest(
-            serverURL: serverURL, profileID: profileID, downloadID: record.downloadID),
-            let manifest = try? JSONDecoder().decode(DownloadManifest.self, from: raw) else {
+            serverURL: serverURL, profileID: profileID, downloadID: record.downloadID) else {
             return nil
         }
-        return manifest.integrity.expectedBytes
+        return try? JSONDecoder().decode(DownloadManifest.self, from: raw)
     }
 
-    private func manifestAllowsSize(_ record: OfflineDownloadRecord, size: Int64) -> Bool {
-        guard let expected = manifestExpectedBytes(record), expected > 0 else { return true }
-        return size == expected
+    private func manifestExpectedBytes(_ record: OfflineDownloadRecord) -> Int64? {
+        storedManifest(record)?.integrity.expectedBytes
+    }
+
+    private func manifestSHA256(_ record: OfflineDownloadRecord) -> String? {
+        store.normalizedSHA256(storedManifest(record)?.integrity.mediaFileHash)
+    }
+
+    private func manifestAllowsFile(
+        _ record: OfflineDownloadRecord, name: String, size: Int64
+    ) -> Bool {
+        if let expected = manifestExpectedBytes(record), expected > 0, size != expected {
+            return false
+        }
+        guard let expectedHash = manifestSHA256(record) else { return true }
+        let url = store.mediaURL(
+            serverURL: serverURL, profileID: profileID, downloadID: record.downloadID,
+            fileName: name)
+        return store.sha256Hex(of: url) == expectedHash
     }
 
     private func mediaFileSize(_ record: OfflineDownloadRecord) -> Int64? {

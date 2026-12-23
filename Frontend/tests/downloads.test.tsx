@@ -110,6 +110,9 @@ describe("downloads bridge contract", () => {
     expect(Commands.downloadsRetry).toBe("downloads.retry");
     expect(Commands.downloadsPause).toBe("downloads.pause");
     expect(Commands.downloadsResume).toBe("downloads.resume");
+    expect(Commands.downloadsPauseAll).toBe("downloads.pauseAll");
+    expect(Commands.downloadsResumeAll).toBe("downloads.resumeAll");
+    expect(Commands.downloadsPrioritize).toBe("downloads.prioritize");
     expect(Commands.downloadsDeleteAll).toBe("downloads.deleteAll");
     expect(Commands.downloadsPlay).toBe("downloads.play");
     expect(Commands.downloadsReveal).toBe("downloads.reveal");
@@ -759,6 +762,81 @@ describe("DownloadsScreen", () => {
     expect(document.querySelector(".astrid-confirm__title")?.textContent).toBe(
       "Delete TV Show monitor?",
     );
+    await unmount();
+  });
+  it("offers global pause/resume and per-item queue priority", async () => {
+    const entries = [
+      record({
+        downloadID: "dl-downloading",
+        contentID: "movie:downloading",
+        title: "Downloading film",
+        phase: "downloading",
+        isPlayable: false,
+        fileSize: 1000,
+        bytesDownloaded: 200,
+      }),
+      record({
+        downloadID: "dl-queued",
+        contentID: "movie:queued",
+        title: "Queued film",
+        phase: "waiting",
+        serverStatus: "ready",
+        isPlayable: false,
+        fileSize: 0,
+        bytesDownloaded: 0,
+        queuePosition: 2,
+      }),
+      record({
+        downloadID: "dl-paused",
+        contentID: "movie:paused",
+        title: "Paused film",
+        phase: "paused",
+        isPlayable: false,
+        fileSize: 1000,
+        bytesDownloaded: 400,
+      }),
+    ];
+    const { container, commands, unmount } = await renderWith(availableState, {
+      ...emptyLibrary,
+      entries,
+    });
+    expect(container.textContent).toContain(t("Queued · position 2"));
+    const pauseAll = container.querySelector<HTMLButtonElement>(
+      `button[aria-label="${t("Pause all downloads")}"]`,
+    );
+    expect(pauseAll).not.toBeNull();
+    await act(async () => {
+      pauseAll?.click();
+    });
+    expect(
+      commands.some(
+        (entry) =>
+          entry.command === Commands.downloadsPauseAll && JSON.stringify(entry.payload) === "{}",
+      ),
+    ).toBe(true);
+    const resumeAll = container.querySelector<HTMLButtonElement>(
+      `button[aria-label="${t("Resume all downloads")}"]`,
+    );
+    expect(resumeAll).not.toBeNull();
+    await act(async () => {
+      resumeAll?.click();
+    });
+    expect(commands.some((entry) => entry.command === Commands.downloadsResumeAll)).toBe(true);
+
+    const prioritize = Array.from(container.querySelectorAll("button")).find(
+      (node) => node.textContent?.trim() === t("Download next"),
+    );
+    expect(prioritize).not.toBeUndefined();
+    await act(async () => {
+      prioritize?.click();
+    });
+    expect(
+      commands.some(
+        (entry) =>
+          entry.command === Commands.downloadsPrioritize &&
+          (entry.payload as { downloadID: string }).downloadID === "dl-queued",
+      ),
+    ).toBe(true);
     await unmount();
   });
 });

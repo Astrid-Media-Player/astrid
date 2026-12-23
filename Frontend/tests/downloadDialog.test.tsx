@@ -7,7 +7,7 @@ import type {
   DownloadDialogChoice,
   DownloadDialogTarget,
 } from "../src/features/downloads/DownloadDialog";
-import { downloadTerminology } from "../src/features/downloads";
+import { downloadTerminology, formatBytes } from "../src/features/downloads";
 import type { DownloadQualityChoice } from "../src/bridge/types";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -259,6 +259,45 @@ describe("DownloadDialog", () => {
     });
     expect(document.body.textContent).toContain("Whole TV Show");
     expect(document.body.textContent).toContain(t("Download {library}", { library: "TV Show" }));
+    await act(async () => root.unmount());
+    document.body.innerHTML = "";
+  });
+  it("shows an estimated storage summary only when runtime and bitrate are reliable", async () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const target: DownloadDialogTarget = {
+      itemID: "movie:heat",
+      kind: "movie",
+      title: "Heat",
+      runtimeSeconds: 7200,
+    };
+    await act(async () => {
+      root.render(<Harness target={target} onConfirm={async () => {}} />);
+    });
+    expect(document.body.textContent).toContain(
+      t("Original file size is confirmed when Silo prepares the download."),
+    );
+    const fullHD = Array.from(
+      document.querySelectorAll<HTMLInputElement>('input[name="download-quality"]'),
+    ).find((input) => input.value === "10mbps") as HTMLInputElement;
+    await act(async () => {
+      fullHD.click();
+    });
+    expect(document.body.textContent).toContain(
+      t("Estimated storage: about {size}", {
+        size: formatBytes(((10000 * 1000) / 8) * 7200),
+      }),
+    );
+    const original = Array.from(
+      document.querySelectorAll<HTMLInputElement>('input[name="download-quality"]'),
+    ).find((input) => input.value === "original") as HTMLInputElement;
+    await act(async () => {
+      original.click();
+    });
+    expect(document.body.textContent).toContain(
+      t("Original file size is confirmed when Silo prepares the download."),
+    );
     await act(async () => root.unmount());
     document.body.innerHTML = "";
   });

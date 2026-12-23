@@ -1352,10 +1352,11 @@ html {
 
 @media (prefers-reduced-motion: reduce) {
   .astrid-circular-progress[data-indeterminate] {
-    animation-duration: 2.6s;
+    animation: none;
   }
 
   .astrid-circular-progress__value {
+    animation: none;
     transition: none;
   }
 }
