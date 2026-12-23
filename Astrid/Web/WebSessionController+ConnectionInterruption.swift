@@ -192,6 +192,7 @@ extension WebSessionController: ConnectionAvailabilityDelegate {
         // The language preference may have changed on the server while the
         // connection was out: re-read it now that Silo answers again.
         Task { [weak self] in await self?.refreshAppLanguage() }
+        refreshDownloadCapability()
     }
 
     /// A page load failed in the way "the server did not answer" does: the

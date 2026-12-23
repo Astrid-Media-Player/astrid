@@ -316,35 +316,88 @@ replaced. See §11u.
 
 ## 11d. Downloads capability
 
-The Downloads destination always appears in Astrid's sidebar. Whether downloads
-are offered is decided by Silo's documented capability, never sniffed from a
-server version:
+Checked 2026-12-23 against Silo Server
+[bbc1ae08](https://github.com/Silo-Server/silo-server/tree/bbc1ae08053350f079b43d5e93e07bb5e6b0069f):
+`docs/downloads-api.md`, `docs/realtime-api.md` ("Access changes"), the
+`DownloadCapability` and `DownloadCreateBody` schemas in
+`contracts/api/v2/openapi.json` and the `download_capability.json` fixture,
+which is mirrored in `AstridTests/DownloadsTests.swift`. Source was read only to
+confirm how the capability is computed (`internal/apiv2/download_registry.go`,
+`internal/downloads/policy.go`).
 
-- `getDownloadCapability`: `GET /api/v2/capabilities/downloads`, requiring
-  `X-Profile-Id` (and `X-Profile-Token` for a PIN-locked profile). It is
-  additive; Astrid reads only `state`, `enabled`, `download_allowed`,
-  `allowed`, `quality_presets`, `season_download`, `series_monitoring`,
-  `file_delivery`, `bounded_creation`, `bounded_manifests` and `revision`,
-  and ignores unknown future members.
-- `enabled && allowed` with a non-empty `quality_presets` means downloads are
-  available for the acting profile; the page lists the presets in the server's
-  order. `enabled` false (or `state` `disabled`/`not_configured`) reads as
-  "downloads are off on this server"; `allowed` false (or
-  `download_allowed` false, or no presets) reads as "this profile may not
-  download". Those states, a `404`/`501` from the capability document (an older
-  server), and a read failure all show a friendly unavailable message rather
-  than an error; a failed read offers a retry.
+`getDownloadCapability` (`GET /api/v2/capabilities/downloads`) is the only
+downloads operation Astrid calls. It takes the bearer token, `X-Profile-Id` and,
+for a locked profile, `X-Profile-Token`.
 
-The capability is the only downloads operation Astrid calls today. Download
-creation, file transfer, manifests and offline playback are the documented
-operations in `docs/downloads-api.md` (§4 onwards) and are separate work.
+### Who decides what
 
-Source: `docs/downloads-api.md` §3 (`getDownloadCapability`) and the
-`DownloadCapability` schema in `contracts/api/v2/openapi.json` of
-https://github.com/Silo-Server/silo-server (inspected 2026-12-15, main at
-`b7ecd1dc43a84bf26204f539079a5cdfa07b678f`); contract fixture
-`contracts/api/v2/fixtures/download_capability.json` is mirrored in
-`AstridTests/DownloadsTests.swift`.
+`DownloadPolicy` (`Astrid/Features/Downloads/`) is the only code that interprets
+the document. `DownloadCapabilityModel` holds the answer for one server, account
+and profile. Download features ask these two and never read a wire flag. The
+result decides what Astrid offers. Silo authorises every create, file and
+manifest request again, and its refusal is final.
+
+A missing member, an undocumented `state`, a failed read and an unread
+capability all refuse. A failed re-read also withdraws an earlier yes.
+
+| Silo says | Astrid's reason |
+| --- | --- |
+| `state` `disabled` or `not_configured`, or `enabled` not true | `serverDisabled` |
+| `allowed` not true (includes demo mode), `download_allowed` false, or no `quality_presets` | `accountNotAllowed` |
+| `state` `unsupported`, or `404`/`501` for the document | `unsupported` |
+| Any other failure, or an undocumented `state` | `error` |
+| Not read yet, or the item's facts are missing | `unknown` |
+| No `bounded_creation` or `file_delivery`; for batches, no `season_download` | `operationUnavailable` |
+| Not a movie, episode, season or series | `mediaNotSupported` |
+| No file this profile can open | `noFile` |
+
+### What can be requested
+
+| Download | `createDownloads` names | Needs |
+| --- | --- | --- |
+| Movie | `content_id` | creation and delivery |
+| Episode | series `content_id`, `episode_id` | creation and delivery |
+| Season | series `content_id`, `series: true`, `season_number` (0 is Specials) | also `season_download` |
+| Series | `content_id`, `series: true` | also `season_download` |
+
+Offer only `quality_presets`, in order. `quality_options` supplies label limits,
+which vary with the server's 4K setting and the account's quality ceiling.
+Batches are original only without `bulk_quality`, and accept a version only with
+`batch_version`. There is no operation for an arbitrary selection of titles.
+Series monitors need `series_monitoring`, both subscription flags and a mode.
+
+### When it is read
+
+When a profile's Home opens, on returning to the foreground, when the connection
+is restored, when the events socket connects or reconnects, and when the
+Downloads page opens. Silo closes that socket when an account's access changes.
+A refresh during a read runs the read once more. Changing server, account or
+profile retires the model and drops any late answer.
+
+`downloads.capability` answers the page, `downloads.eligibility` answers for a
+loaded title or one of its episodes or seasons, and
+`downloads.capabilityChanged` reports changes. React sends identifiers only.
+
+### Rules for the transfer work
+
+- Every native request already sends `X-Silo-Device-Id`, so Astrid creates
+  managed entries. These need `expected_revision` (`0` for a new one).
+- Never retry `createDownloads` automatically. After an uncertain answer, list
+  the registry and ask again only for what is missing.
+- `GET /downloads/{id}/file` supports ranges and conditional requests, so a
+  transfer can resume. `409 prepared_file_expired` means prepare again.
+- `403` is a policy refusal, `404` also covers content outside the profile's
+  access, `429` is the concurrent cap or quota, `501` means the quality cannot
+  be prepared and `503` may be retried. After a `403`, read the capability again.
+
+### Known gaps
+
+- The capability is per profile, not per title. An original above the account's
+  quality ceiling is refused only when it is created.
+- Silo sends ordinary clients no event when an administrator turns downloads off
+  for the whole server. Astrid notices at the next read.
+- Whole-series downloads have no flag of their own, so they follow
+  `season_download`.
 
 ## 11e. Collections
 

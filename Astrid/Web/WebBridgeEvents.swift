@@ -77,4 +77,7 @@ nonisolated enum WebBridgeEvents {
     /// `ui.app_language` changed, or the profile/session changed): the hosted
     /// frontend switches its catalog and re-renders at once.
     static let languageChanged = "app.languageChanged"
+    /// The acting profile's download capability changed, or stopped being
+    /// known: anything drawn from the previous answer is out of date.
+    static let downloadsCapabilityChanged = "downloads.capabilityChanged"
 }

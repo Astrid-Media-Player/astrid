@@ -70,6 +70,9 @@ nonisolated struct TitleDetail: Identifiable, Equatable, Sendable {
     /// provenance is unavailable; `false` for series/season artwork.
     var posterIsEpisodeStill: Bool?
     var backdropIsEpisodeStill: Bool?
+    /// Whether the item itself has a media file this viewer may open
+    /// (`versions`). Nil when the server did not say.
+    var hasMediaFile: Bool?
 
     /// Whether every episode of a series has been played.
     ///
@@ -225,6 +228,15 @@ nonisolated struct SeasonSummary: Identifiable, Equatable, Sendable {
 
 // MARK: - Decoding
 
+/// The one member of `FileVersion` a title page needs: that the file exists.
+private nonisolated struct MediaVersion: Decodable {
+    let fileID: String
+
+    private enum CodingKeys: String, CodingKey {
+        case fileID = "file_id"
+    }
+}
+
 extension TitleDetail: Decodable {
     private enum CodingKeys: String, CodingKey {
         case id = "content_id"
@@ -256,6 +268,7 @@ extension TitleDetail: Decodable {
         case advisorySource = "advisory_source"
         case posterIsEpisodeStill = "poster_is_episode_still"
         case backdropIsEpisodeStill = "backdrop_is_episode_still"
+        case versions
     }
 
     init(from decoder: any Decoder) throws {
@@ -292,6 +305,10 @@ extension TitleDetail: Decodable {
         advisorySource = try container.decodeIfPresent(String.self, forKey: .advisorySource)
         posterIsEpisodeStill = try container.decodeIfPresent(Bool.self, forKey: .posterIsEpisodeStill)
         backdropIsEpisodeStill = try container.decodeIfPresent(Bool.self, forKey: .backdropIsEpisodeStill)
+        // Only download eligibility reads this, so an unreadable list is
+        // unknown rather than a page that fails to open.
+        hasMediaFile = (try? container.decodeIfPresent([MediaVersion].self, forKey: .versions))?
+            .contains { !$0.fileID.isEmpty }
     }
 }
 

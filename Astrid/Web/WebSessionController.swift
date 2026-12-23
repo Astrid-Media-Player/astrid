@@ -42,6 +42,7 @@ final class WebSessionController {
     /// The downloads capability reader. Injectable so tests can answer without
     /// a server; production uses the live client over the profile scope.
     @ObservationIgnored var downloadsCapabilityReader: (any DownloadCapabilityReading)?
+    @ObservationIgnored var downloadsModel: DownloadCapabilityModel?
     /// The collections client the bridge handlers read through. Injectable so
     /// tests can script a server; production uses the live `HomeClient`.
     @ObservationIgnored var collectionsClient: (any CollectionStore)?
@@ -366,6 +367,7 @@ final class WebSessionController {
         // not with any scan/refresh action: new media discovered by Silo from
         // any origin reaches the app as it happens.
         startRealtimeEventsIfNeeded()
+        refreshDownloadCapability()
         // The profile's interface language (`ui.app_language`) is read with
         // the profile's effective settings and applied before its first
         // screen settles.
@@ -401,6 +403,7 @@ final class WebSessionController {
         // profile starts its own against the same server.
         stopWatchingAvailability()
         stopRealtimeEvents()
+        retireDownloadsModel()
         libraryAdminModel?.reset()
         itemRefreshModel?.reset()
         libraryModels = [:]

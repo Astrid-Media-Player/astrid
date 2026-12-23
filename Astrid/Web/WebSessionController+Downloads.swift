@@ -2,39 +2,89 @@
 //  WebSessionController+Downloads.swift
 //  Astrid
 //
-//  `downloads.capability`: reads `getDownloadCapability` for the acting
-//  profile and answers the Downloads page's state. Downloads are a server
-//  feature that may be off, disallowed for the account, or absent on an older
-//  server; each of those reads as a friendly "unavailable" state rather than
-//  an error, because the sidebar always offers the page.
+//  The session's download capability on the bridge. The controller owns the
+//  model's lifetime and decides when it is read again; `DownloadPolicy` decides
+//  what the answer means.
+//
+//  Re-read when a profile's Home opens, Astrid returns to the foreground, the
+//  connection is restored, the realtime events socket (re)connects (Silo closes
+//  it when the account's access changes) and the Downloads page opens.
 //
 
 import Foundation
 
 extension WebSessionController {
 
-    /// `downloads.capability`: whether the acting profile may download, and
-    /// what the server offers for it.
-    func handleDownloadsCapability(_ payload: [String: WebJSON]?) async throws -> WebDownloadsCapabilityState {
-        _ = try Self.requireObject(payload, allowed: [])
-        guard let home = homeModel, let scope = await home.scope() else {
-            throw WebBridgeError(.internalError, "not on the home screen")
+    /// The capability model for the acting profile, made on first use and
+    /// retired with the page caches.
+    func makeDownloadsModelIfNeeded() -> DownloadCapabilityModel? {
+        if let downloadsModel { return downloadsModel }
+        guard let home = homeModel else { return nil }
+        let model = DownloadCapabilityModel(
+            reader: downloadsCapabilityReader ?? HomeClient(),
+            scope: { [home] in await home.scope() }
+        )
+        model.onChange = { [weak self] state in
+            self?.emitEvent(WebBridgeEvents.downloadsCapabilityChanged, WebDownloadsCapabilityState(state))
         }
-        let reader = downloadsCapabilityReader ?? HomeClient()
-        do {
-            let capability = try await reader.downloadCapability(scope)
-            return WebDownloadsCapabilityState(capability: capability)
-        } catch let error as SiloAPIError where Self.isUnsupportedCapability(error) {
-            // An older server does not serve the downloads capability: the
-            // feature is unavailable, not broken.
-            return .unavailable(failure: nil, reason: "unsupported")
-        } catch {
-            return .unavailable(failure: WebLoadFailure(LoadFailure.describe(error)), reason: "error")
-        }
+        downloadsModel = model
+        return model
     }
 
-    /// `404 not_found` or `501 capability_unsupported` on the capability
-    /// document itself: this server does not know the downloads API.
+    /// Reads the capability again in the background; a change reaches the
+    /// frontend as an event.
+    func refreshDownloadCapability() {
+        guard let model = makeDownloadsModelIfNeeded() else { return }
+        Task { await model.refresh() }
+    }
+
+    /// The server, account or profile is changing: nothing it was told about
+    /// downloads applies to the next one.
+    func retireDownloadsModel() {
+        downloadsModel?.retire()
+        downloadsModel = nil
+    }
+
+    /// `downloads.capability`: a fresh answer for the Downloads page.
+    func handleDownloadsCapability(_ payload: [String: WebJSON]?) async throws -> WebDownloadsCapabilityState {
+        _ = try Self.requireObject(payload, allowed: [])
+        guard let model = makeDownloadsModelIfNeeded() else {
+            throw WebBridgeError(.internalError, "not on the home screen")
+        }
+        return WebDownloadsCapabilityState(await model.refresh())
+    }
+
+    /// `downloads.eligibility`: whether a loaded title, or one of its episodes
+    /// or seasons, can be offered for download. The frontend names the item;
+    /// every fact about it comes from the native page model.
+    func handleDownloadsEligibility(_ payload: [String: WebJSON]?) async throws -> WebDownloadEligibility {
+        let fields = try Self.requireObject(payload, allowed: ["itemID", "episodeID", "seasonNumber"])
+        let itemID = try Self.stringField(fields, "itemID")
+        let episodeID = fields["episodeID"] == nil ? nil : try Self.stringField(fields, "episodeID")
+        let seasonNumber = fields["seasonNumber"] == nil ? nil : try Self.intField(fields, "seasonNumber")
+        guard episodeID == nil || seasonNumber == nil else {
+            throw WebBridgeError.invalidPayload("Name an episode or a season, not both")
+        }
+        guard let title = titleModels[itemID] else {
+            throw WebBridgeError.invalidPayload("title not loaded")
+        }
+        guard let model = makeDownloadsModelIfNeeded() else {
+            throw WebBridgeError(.internalError, "not on the home screen")
+        }
+        let eligibility: DownloadEligibility
+        switch title.downloadSubject(episodeID: episodeID, seasonNumber: seasonNumber) {
+        case .success(let subject): eligibility = await model.eligibility(for: subject)
+        case .failure(let error): eligibility = .refused(error.refusal)
+        }
+        return WebDownloadEligibility(
+            itemID: itemID, episodeID: episodeID, seasonNumber: seasonNumber,
+            // The session can end while the capability is read.
+            eligibility: downloadsModel === model ? eligibility : .refused(.unknown)
+        )
+    }
+
+    /// `404 not_found` or `501 capability_unsupported` on a capability
+    /// document itself: this server does not know the feature.
     static func isUnsupportedCapability(_ error: SiloAPIError) -> Bool {
         guard case .problem(let problem) = error else { return false }
         return problem.status == 404 || problem.status == 501

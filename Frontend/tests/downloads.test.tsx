@@ -5,8 +5,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { BridgeProvider } from "../src/app/BridgeContext";
 import { BridgeClient } from "../src/bridge/client";
 import { createShim } from "../src/bridge/shim";
-import { Commands } from "../src/bridge/types";
-import type { DownloadsCapabilityState } from "../src/bridge/types";
+import { Commands, Events } from "../src/bridge/types";
+import type { DownloadEligibility, DownloadsCapabilityState } from "../src/bridge/types";
 import { DownloadsScreen, qualityLabel, unavailableDetail } from "../src/features/downloads";
 import { t } from "../src/i18n";
 import { Icon } from "../src/components/common/Icon";
@@ -18,61 +18,50 @@ import { Icon } from "../src/components/common/Icon";
 // bridge command name, the payload shape, and the friendly reason strings.
 
 describe("downloads bridge contract", () => {
-  it("names the capability command", () => {
+  it("names the commands and the change event", () => {
     expect(Commands.downloadsCapability).toBe("downloads.capability");
+    expect(Commands.downloadsEligibility).toBe("downloads.eligibility");
+    expect(Events.downloadsCapabilityChanged).toBe("downloads.capabilityChanged");
   });
 
-  it("locks the payload shape the native side sends", () => {
+  it("locks the capability shape the native side sends", () => {
     const state: DownloadsCapabilityState = {
-      schema: "downloads.capability.v1",
+      schema: "downloads.capability.v2",
       availability: "available",
-      serverState: "available",
-      qualityPresets: ["original", "10mbps", "2mbps"],
-      seasonDownload: false,
-      seriesMonitoring: false,
-      fileDelivery: false,
-      boundedCreation: true,
-      boundedManifests: true,
-      revision: "rev-1",
+      qualities: [{ preset: "original" }, { preset: "2mbps", bitrateKbps: 2000, maxHeight: 720 }],
+      canDownload: true,
+      canDownloadSeasons: true,
+      canMonitorSeries: false,
     };
-    expect(JSON.parse(JSON.stringify(state))).toEqual(state);
     expect(Object.keys(state).sort()).toEqual([
       "availability",
-      "boundedCreation",
-      "boundedManifests",
-      "fileDelivery",
-      "qualityPresets",
-      "revision",
+      "canDownload",
+      "canDownloadSeasons",
+      "canMonitorSeries",
+      "qualities",
       "schema",
-      "seasonDownload",
-      "seriesMonitoring",
-      "serverState",
     ]);
   });
 
-  it("carries a friendly reason when downloads are not available", () => {
-    const disabled: DownloadsCapabilityState = {
-      schema: "downloads.capability.v1",
-      availability: "disabled",
-      reason: "serverDisabled",
-      serverState: "disabled",
-      qualityPresets: [],
-      seasonDownload: false,
-      seriesMonitoring: false,
-      fileDelivery: false,
-      boundedCreation: false,
-      boundedManifests: false,
+  it("locks the eligibility shape the native side sends", () => {
+    const refused: DownloadEligibility = {
+      schema: "downloads.eligibility.v1",
+      itemID: "series:1",
+      episodeID: "episode:1",
+      eligible: false,
+      reason: "noFile",
+      qualities: [],
+      acceptsVersion: false,
     };
-    expect(disabled.availability).toBe("disabled");
-    expect(disabled.reason).toBe("serverDisabled");
-    const unavailable: DownloadsCapabilityState = {
-      ...disabled,
-      availability: "unavailable",
-      reason: "unsupported",
-      serverState: undefined,
-    };
-    expect(unavailable.availability).toBe("unavailable");
-    expect(unavailable.reason).toBe("unsupported");
+    expect(Object.keys(refused).sort()).toEqual([
+      "acceptsVersion",
+      "eligible",
+      "episodeID",
+      "itemID",
+      "qualities",
+      "reason",
+      "schema",
+    ]);
   });
 });
 
@@ -109,14 +98,13 @@ describe("downloads page strings", () => {
     );
   });
 
-  it("labels the documented quality presets and never exposes remux", () => {
-    expect(qualityLabel("original")).toBe("Original");
-    expect(qualityLabel("20mbps")).toBe("20 Mbps · up to 2160p");
-    expect(qualityLabel("10mbps")).toBe("10 Mbps · up to 1080p");
-    expect(qualityLabel("5mbps")).toBe("5 Mbps · up to 1080p");
-    expect(qualityLabel("2mbps")).toBe("2 Mbps · up to 720p");
-    expect(qualityLabel("1mbps")).toBe("1 Mbps · up to 480p");
-    expect(qualityLabel("remux")).toBe("remux");
+  it("labels presets with the limits the server reports, not assumed ones", () => {
+    expect(qualityLabel({ preset: "original" })).toBe("Original");
+    expect(qualityLabel({ preset: "20mbps", bitrateKbps: 20000, maxHeight: 1080 })).toBe(
+      "20 Mbps · up to 1080p",
+    );
+    expect(qualityLabel({ preset: "2mbps", bitrateKbps: 2000 })).toBe("2 Mbps");
+    expect(qualityLabel({ preset: "2mbps" })).toBe("2mbps");
   });
 
   it("draws the downloads icon from the shared Phosphor map", () => {
@@ -129,16 +117,25 @@ describe("downloads page strings", () => {
 // heading and the friendly reason (and a retry for a failed read).
 describe("DownloadsScreen", () => {
   const disabledState: DownloadsCapabilityState = {
-    schema: "downloads.capability.v1",
+    schema: "downloads.capability.v2",
     availability: "disabled",
     reason: "serverDisabled",
-    serverState: "disabled",
-    qualityPresets: [],
-    seasonDownload: false,
-    seriesMonitoring: false,
-    fileDelivery: false,
-    boundedCreation: false,
-    boundedManifests: false,
+    qualities: [],
+    canDownload: false,
+    canDownloadSeasons: false,
+    canMonitorSeries: false,
+  };
+  const availableState: DownloadsCapabilityState = {
+    ...disabledState,
+    availability: "available",
+    reason: undefined,
+    qualities: [
+      { preset: "original" },
+      { preset: "10mbps", bitrateKbps: 10000, maxHeight: 1080 },
+      { preset: "2mbps", bitrateKbps: 2000, maxHeight: 720 },
+    ],
+    canDownload: true,
+    canDownloadSeasons: true,
   };
 
   async function renderWith(result: DownloadsCapabilityState) {
@@ -158,6 +155,9 @@ describe("DownloadsScreen", () => {
     });
     return {
       container,
+      announce: async (payload: DownloadsCapabilityState) => {
+        await act(async () => receive({ event: Events.downloadsCapabilityChanged, payload }));
+      },
       unmount: async () => {
         await act(async () => root.unmount());
       },
@@ -178,16 +178,7 @@ describe("DownloadsScreen", () => {
   });
 
   it("shows the available quality presets in server order when downloads are on", async () => {
-    const { container, unmount } = await renderWith({
-      ...disabledState,
-      availability: "available",
-      reason: undefined,
-      serverState: "available",
-      qualityPresets: ["original", "10mbps", "2mbps"],
-      seasonDownload: true,
-      boundedCreation: true,
-      boundedManifests: true,
-    });
+    const { container, unmount } = await renderWith(availableState);
     const items = Array.from(container.querySelectorAll(".astrid-downloads__item")).map((node) =>
       node.textContent?.trim(),
     );
@@ -201,7 +192,6 @@ describe("DownloadsScreen", () => {
       ...disabledState,
       availability: "unavailable",
       reason: "error",
-      serverState: undefined,
       failure: {
         kind: "unreachable",
         title: "Unable to connect",
@@ -215,6 +205,17 @@ describe("DownloadsScreen", () => {
       ),
     );
     expect(container.textContent).toContain("Try again");
+    await unmount();
+  });
+
+  it("withdraws the offer when the native capability changes", async () => {
+    const { container, announce, unmount } = await renderWith(availableState);
+    expect(container.textContent).toContain("10 Mbps · up to 1080p");
+    await announce({ ...disabledState, availability: "unavailable", reason: "unknown" });
+    expect(container.querySelector('[aria-busy="true"]')).not.toBeNull();
+    expect(container.textContent).not.toContain("10 Mbps");
+    await announce({ ...disabledState, reason: "accountNotAllowed" });
+    expect(container.textContent).toContain(unavailableDetail("accountNotAllowed"));
     await unmount();
   });
 });

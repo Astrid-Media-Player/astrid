@@ -267,6 +267,8 @@ extension WebSessionController {
 
         case WebBridgeCommands.downloadsCapability:
             return try await WebJSON.encode(handleDownloadsCapability(payload))
+        case WebBridgeCommands.downloadsEligibility:
+            return try await WebJSON.encode(handleDownloadsEligibility(payload))
 
         case WebBridgeCommands.metadataCapabilities:
             return try await WebJSON.encode(handleMetadataCapabilities(payload))

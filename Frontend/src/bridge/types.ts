@@ -255,6 +255,8 @@ export const Commands = {
 
   // Downloads (whether Silo offers downloads to the acting profile)
   downloadsCapability: "downloads.capability",
+  /** Whether a loaded title, episode or season can be offered for download. */
+  downloadsEligibility: "downloads.eligibility",
 
   // Metadata curation (administrator or metadata_curation permission)
   metadataCapabilities: "metadata.capabilities",
@@ -395,6 +397,9 @@ export const Events = {
    * `ui.app_language`, or the profile/session changed): switch the catalog
    * and re-render at once. */
   languageChanged: "app.languageChanged",
+  /** The acting profile's download capability changed, or stopped being known:
+   * anything drawn from the previous answer is out of date. */
+  downloadsCapabilityChanged: "downloads.capabilityChanged",
 } as const;
 
 export type EventName = (typeof Events)[keyof typeof Events];
@@ -1766,36 +1771,72 @@ export interface ItemMetadataRefreshPayload {
 // --- Downloads -------------------------------------------------------------
 
 /**
- * Why the Downloads page cannot offer downloads right now:
- * - `serverDisabled`: downloads are switched off on the Silo server.
- * - `accountNotAllowed`: the server allows downloads, but not for this profile.
- * - `unsupported`: this server does not serve the downloads API.
+ * Why a download cannot be offered, decided natively by `DownloadPolicy`:
+ * - `unknown`: the capability or the item's facts are not established yet.
  * - `error`: the capability could not be read (see `failure`).
+ * - `unsupported`: this server does not serve the downloads API.
+ * - `serverDisabled`: downloads are switched off on the Silo server.
+ * - `accountNotAllowed`: the server refuses this account or profile.
+ * - `operationUnavailable`: the server lacks an operation the download needs.
+ * - `mediaNotSupported`: this kind of item cannot be downloaded.
+ * - `noFile`: the item has no media file this profile can open.
  */
-export type DownloadsUnavailableReason =
-  "serverDisabled" | "accountNotAllowed" | "unsupported" | "error";
+export type DownloadRefusal =
+  | "unknown"
+  | "error"
+  | "unsupported"
+  | "serverDisabled"
+  | "accountNotAllowed"
+  | "operationUnavailable"
+  | "mediaNotSupported"
+  | "noFile";
+
+/** A quality preset with the server's label facts; `original` has no numbers. */
+export interface DownloadQuality {
+  preset: string;
+  bitrateKbps?: number;
+  maxHeight?: number;
+}
 
 /**
- * The answer to `downloads.capability`, mirroring `WebDownloadsCapabilityState`
- * in Astrid/Web/WebDownloadsPayloads.swift. `availability` is the page's
- * branch: `available` when the server enables downloads and allows them for
- * this profile; otherwise `disabled` or `unavailable` with a `reason`.
+ * The answer to `downloads.capability` and the `downloads.capabilityChanged`
+ * payload, mirroring `WebDownloadsCapabilityState` in
+ * Astrid/Web/WebDownloadsPayloads.swift. `disabled` is the server's refusal;
+ * `unavailable` means there is no usable answer.
  */
 export interface DownloadsCapabilityState {
-  schema: "downloads.capability.v1";
+  schema: "downloads.capability.v2";
   availability: "available" | "disabled" | "unavailable";
-  reason?: DownloadsUnavailableReason;
-  /** The server's coarse state (`available`, `disabled`, `not_configured`, `unsupported`). */
-  serverState?: string;
-  /** Ordered quality presets the profile may request; empty unless available. */
-  qualityPresets: string[];
-  seasonDownload: boolean;
-  seriesMonitoring: boolean;
-  fileDelivery: boolean;
-  boundedCreation: boolean;
-  boundedManifests: boolean;
+  reason?: DownloadRefusal;
+  /** The presets the profile may request, in server order; empty unless available. */
+  qualities: DownloadQuality[];
+  /** A single title can be created and its bytes fetched. */
+  canDownload: boolean;
+  /** Seasons and whole series can be downloaded. */
+  canDownloadSeasons: boolean;
+  canMonitorSeries: boolean;
   failure?: LoadFailurePayload;
-  revision?: string;
+}
+
+/** `downloads.eligibility`: names a loaded title, or one episode or season of it. */
+export interface DownloadEligibilityRequest {
+  itemID: string;
+  episodeID?: string;
+  seasonNumber?: number;
+}
+
+/**
+ * Whether the named item can be offered for download, mirroring
+ * `WebDownloadEligibility`. An offer, not a permission: Silo authorises the
+ * request itself. Ask again after `downloads.capabilityChanged`.
+ */
+export interface DownloadEligibility extends DownloadEligibilityRequest {
+  schema: "downloads.eligibility.v1";
+  eligible: boolean;
+  reason?: DownloadRefusal;
+  qualities: DownloadQuality[];
+  /** The request may name a specific version of the item. */
+  acceptsVersion: boolean;
 }
 
 export interface MetadataDraftPayload {

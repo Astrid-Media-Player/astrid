@@ -1,6 +1,11 @@
 import { Skeleton } from "../../components/common/Skeleton";
-import { Commands } from "../../bridge/types";
-import type { DownloadsCapabilityState, DownloadsUnavailableReason } from "../../bridge/types";
+import { Commands, Events } from "../../bridge/types";
+import type {
+  DownloadQuality,
+  DownloadRefusal,
+  DownloadsCapabilityState,
+} from "../../bridge/types";
+import { useBridgeEvent } from "../../hooks/useBridgeEvent";
 import { useCommandState } from "../../hooks/useCommandState";
 import { Icon } from "../../components/common/Icon";
 import { StateView } from "../home/HomeScreen";
@@ -20,6 +25,7 @@ import { t } from "../../i18n";
 export function DownloadsScreen() {
   const capability = useCommandState<DownloadsCapabilityState>(Commands.downloadsCapability);
   const state = capability.data;
+  useBridgeEvent<DownloadsCapabilityState>(Events.downloadsCapabilityChanged, capability.replace);
 
   if (capability.error) {
     // The bridge itself failed (not a Silo refusal, which the native side
@@ -38,7 +44,8 @@ export function DownloadsScreen() {
       </div>
     );
   }
-  if (capability.loading && !state) {
+  // A profile or server change forgets the old answer before the new one lands.
+  if ((capability.loading && !state) || state?.reason === "unknown") {
     return (
       <div className="astrid-page--scroll astrid-downloads">
         <DownloadsHeader />
@@ -81,7 +88,7 @@ function DownloadsHeader() {
 }
 
 /** The friendly explanation for a reason the server gave. */
-export function unavailableDetail(reason: DownloadsUnavailableReason | undefined): string {
+export function unavailableDetail(reason: DownloadRefusal | undefined): string {
   switch (reason) {
     case "serverDisabled":
       return t(
@@ -102,58 +109,38 @@ export function unavailableDetail(reason: DownloadsUnavailableReason | undefined
   }
 }
 
-/** The human label for a documented quality preset, in the server's order. */
-export function qualityLabel(preset: string): string {
-  switch (preset) {
-    case "original":
-      return t("Original");
-    case "20mbps":
-      return t("20 Mbps · up to 2160p");
-    case "10mbps":
-      return t("10 Mbps · up to 1080p");
-    case "5mbps":
-      return t("5 Mbps · up to 1080p");
-    case "2mbps":
-      return t("2 Mbps · up to 720p");
-    case "1mbps":
-      return t("1 Mbps · up to 480p");
-    default:
-      return preset;
-  }
+/** The label for a quality preset, from the limits the server reports. */
+export function qualityLabel({ preset, bitrateKbps, maxHeight }: DownloadQuality): string {
+  if (preset === "original") return t("Original");
+  if (!bitrateKbps) return preset;
+  const bitrate = bitrateKbps / 1000;
+  return maxHeight
+    ? t("{bitrate} Mbps · up to {height}p", { bitrate, height: maxHeight })
+    : t("{bitrate} Mbps", { bitrate });
 }
 
 function DownloadsAvailable({ state }: { state: DownloadsCapabilityState }) {
   const features: { key: string; enabled: boolean }[] = [
-    { key: "Download whole seasons", enabled: state.seasonDownload },
-    { key: "Keep series downloaded automatically", enabled: state.seriesMonitoring },
-    { key: "Direct file delivery", enabled: state.fileDelivery },
+    { key: "Download whole seasons", enabled: state.canDownloadSeasons },
+    { key: "Keep series downloaded automatically", enabled: state.canMonitorSeries },
+    { key: "Download movies and episodes", enabled: state.canDownload },
   ];
   const offered = features.filter((feature) => feature.enabled);
   return (
     <>
-      {state.qualityPresets.length === 0 ? (
-        <StateView
-          icon="download"
-          title={t("No download quality options are available for your profile.")}
-          detail={t(
-            "The server has enabled downloads, but it didn't list any quality presets this profile can use. Ask your server admin to fix this.",
-          )}
-        />
-      ) : (
-        <section className="astrid-downloads__section" aria-labelledby="astrid-downloads-quality">
-          <h3 className="astrid-downloads__heading" id="astrid-downloads-quality">
-            {t("Available quality")}
-          </h3>
-          <ul className="astrid-downloads__list">
-            {state.qualityPresets.map((preset) => (
-              <li key={preset} className="astrid-downloads__item">
-                <Icon name="download" size={15} />
-                <span>{qualityLabel(preset)}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <section className="astrid-downloads__section" aria-labelledby="astrid-downloads-quality">
+        <h3 className="astrid-downloads__heading" id="astrid-downloads-quality">
+          {t("Available quality")}
+        </h3>
+        <ul className="astrid-downloads__list">
+          {state.qualities.map((quality) => (
+            <li key={quality.preset} className="astrid-downloads__item">
+              <Icon name="download" size={15} />
+              <span>{qualityLabel(quality)}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
       {offered.length > 0 ? (
         <section className="astrid-downloads__section" aria-labelledby="astrid-downloads-features">
           <h3 className="astrid-downloads__heading" id="astrid-downloads-features">

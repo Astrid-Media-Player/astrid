@@ -80,6 +80,8 @@ extension WebSessionController {
                 MainActor.assumeIsolated {
                     guard let self, self.homeModel != nil else { return }
                     Task { [weak self] in await self?.refreshAppLanguage() }
+                    // Silo's client guide re-reads downloads here too.
+                    self.refreshDownloadCapability()
                 }
             }
         }

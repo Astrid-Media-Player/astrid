@@ -2,142 +2,102 @@
 //  WebDownloadsPayloads.swift
 //  Astrid
 //
-//  The downloads page's wire shapes, in lockstep with the matching payload
-//  types in Frontend/src/bridge/types.ts.
+//  The downloads wire shapes, in lockstep with the matching payload types in
+//  Frontend/src/bridge/types.ts. They carry decisions already made by
+//  `DownloadPolicy`; the frontend only draws them.
 //
 
 import Foundation
 
-/// `downloads.capability`: what the Downloads page may offer the acting
-/// profile. `availability` folds the server's `getDownloadCapability` answer
-/// into the three states the page draws:
-///
-/// - `available`: downloads are enabled on the server and allowed for this
-///   profile (`enabled && allowed`).
-/// - `disabled`: the server answered and downloads are off, or this profile
-///   may not download. `reason` names which.
-/// - `unavailable`: the server did not answer the capability at all (for
-///   example a server that predates the downloads API), or the request failed.
-///   `reason` is `unsupported` or `error`.
-nonisolated struct WebDownloadsCapabilityState: Codable, Equatable, Sendable {
-    static let schemaVersion = "downloads.capability.v1"
+/// A quality preset with its label facts, camelCase on the bridge.
+nonisolated struct WebDownloadQuality: Codable, Equatable, Sendable {
+    let preset: String
+    let bitrateKbps: Int?
+    let maxHeight: Int?
 
-    let schema: String
-    /// `available`, `disabled` or `unavailable`.
-    let availability: String
-    /// Why downloads are not available, when they are not:
-    /// `serverDisabled`, `accountNotAllowed`, `unsupported` or `error`.
-    let reason: String?
-    /// The server's coarse `state` (`available`, `disabled`,
-    /// `not_configured`, `unsupported`) when it answered.
-    let serverState: String?
-    /// The outgoing `quality_presets`, in the server's order. Empty unless
-    /// downloads are available.
-    let qualityPresets: [String]
-    let seasonDownload: Bool
-    let seriesMonitoring: Bool
-    let fileDelivery: Bool
-    let boundedCreation: Bool
-    let boundedManifests: Bool
-    /// Why the capability request failed, when it did.
-    let failure: WebLoadFailure?
-    /// The opaque capability revision the answer came from, when the server
-    /// sent one.
-    let revision: String?
-
-    init(
-        availability: String,
-        reason: String?,
-        serverState: String?,
-        qualityPresets: [String],
-        seasonDownload: Bool,
-        seriesMonitoring: Bool,
-        fileDelivery: Bool,
-        boundedCreation: Bool,
-        boundedManifests: Bool,
-        failure: WebLoadFailure?,
-        revision: String?
-    ) {
-        schema = Self.schemaVersion
-        self.availability = availability
-        self.reason = reason
-        self.serverState = serverState
-        self.qualityPresets = qualityPresets
-        self.seasonDownload = seasonDownload
-        self.seriesMonitoring = seriesMonitoring
-        self.fileDelivery = fileDelivery
-        self.boundedCreation = boundedCreation
-        self.boundedManifests = boundedManifests
-        self.failure = failure
-        self.revision = revision
+    init(_ option: DownloadQualityOption) {
+        preset = option.preset
+        bitrateKbps = option.bitrateKbps
+        maxHeight = option.maxHeight
     }
 }
 
-extension WebDownloadsCapabilityState {
-    /// Folds the documented capability into the page's state.
-    ///
-    /// Per `docs/downloads-api.md` §3, `enabled` says the feature is on for
-    /// the server, `allowed` is the effective answer for the calling profile,
-    /// and an empty `quality_presets` means downloads are unavailable for the
-    /// account. Any one of those being off reads as `disabled`, with the most
-    /// specific reason first: the server switch, then the account, then the
-    /// empty preset list.
-    init(capability: DownloadCapability) {
-        let enabled = capability.enabled == true
-        let allowed = capability.allowed == true
-        let presets = capability.qualityPresets ?? []
-        let serverState = capability.state
-        if enabled, allowed, !presets.isEmpty {
-            self.init(
-                availability: "available",
-                reason: nil,
-                serverState: serverState,
-                qualityPresets: presets,
-                seasonDownload: capability.seasonDownload == true,
-                seriesMonitoring: capability.seriesMonitoring == true,
-                fileDelivery: capability.fileDelivery == true,
-                boundedCreation: capability.boundedCreation == true,
-                boundedManifests: capability.boundedManifests == true,
-                failure: nil,
-                revision: capability.revision
-            )
-            return
-        }
-        // Enabled and allowed, yet no preset is offered: the account is not
-        // granted downloads, so the account reason covers both.
-        let reason = !enabled || serverState == "disabled" || serverState == "not_configured"
-            ? "serverDisabled"
-            : "accountNotAllowed"
-        self.init(
-            availability: "disabled",
-            reason: reason,
-            serverState: serverState,
-            qualityPresets: [],
-            seasonDownload: false,
-            seriesMonitoring: false,
-            fileDelivery: false,
-            boundedCreation: false,
-            boundedManifests: false,
-            failure: nil,
-            revision: capability.revision
-        )
-    }
+/// `downloads.capability` and the `downloads.capabilityChanged` event: whether
+/// the acting profile may download, and what the server offers it.
+///
+/// - `available`: downloads are enabled on the server and allowed for this
+///   profile.
+/// - `disabled`: the server answered no. `reason` says whose decision it was.
+/// - `unavailable`: there is no usable answer. `reason` is `unsupported`,
+///   `error` or `unknown` (not read yet).
+nonisolated struct WebDownloadsCapabilityState: Codable, Equatable, Sendable {
+    static let schemaVersion = "downloads.capability.v2"
 
-    /// A server that did not answer (or refused) the capability: downloads
-    /// cannot be offered, and the page says so in a friendly way.
-    static func unavailable(failure: WebLoadFailure?, reason: String) -> WebDownloadsCapabilityState {
-        WebDownloadsCapabilityState(
-            availability: "unavailable",
-            reason: reason,
-            serverState: nil,
-            qualityPresets: [],
-            seasonDownload: false,
-            seriesMonitoring: false,
-            fileDelivery: false,
-            boundedCreation: false,
-            boundedManifests: false,
-            failure: failure,
-            revision: nil
-        )
+    let schema: String
+    let availability: String
+    let reason: DownloadRefusal?
+    /// The presets the profile may request, in the server's order. Empty
+    /// unless downloads are available.
+    var qualities: [WebDownloadQuality] = []
+    /// A single title can be created and its bytes fetched.
+    var canDownload = false
+    /// Seasons and whole series can be downloaded.
+    var canDownloadSeasons = false
+    var canMonitorSeries = false
+    /// Why the capability request failed, when it did.
+    var failure: WebLoadFailure?
+
+    init(_ state: DownloadCapabilityModel.State) {
+        schema = Self.schemaVersion
+        switch state {
+        case .known(let policy):
+            reason = policy.refusal
+            switch policy.refusal {
+            case nil: availability = "available"
+            case .serverDisabled, .accountNotAllowed: availability = "disabled"
+            default: availability = "unavailable"
+            }
+            qualities = policy.qualities.map(WebDownloadQuality.init)
+            canDownload = policy.canTransfer
+            canDownloadSeasons = policy.canBatch
+            canMonitorSeries = policy.canMonitorSeries
+        case .unknown:
+            availability = "unavailable"
+            reason = .unknown
+        case .unsupported:
+            availability = "unavailable"
+            reason = .unsupported
+        case .failed(let loadFailure):
+            availability = "unavailable"
+            reason = .error
+            failure = WebLoadFailure(loadFailure)
+        }
+    }
+}
+
+/// `downloads.eligibility`: whether one title, episode or season can be offered
+/// for download. An offer, not a permission: Silo authorises the request.
+nonisolated struct WebDownloadEligibility: Codable, Equatable, Sendable {
+    static let schemaVersion = "downloads.eligibility.v1"
+
+    let schema: String
+    let itemID: String
+    let episodeID: String?
+    let seasonNumber: Int?
+    let eligible: Bool
+    let reason: DownloadRefusal?
+    let qualities: [WebDownloadQuality]
+    /// The request may name a specific version (`media_file_id`).
+    let acceptsVersion: Bool
+
+    init(itemID: String, episodeID: String?, seasonNumber: Int?, eligibility: DownloadEligibility) {
+        schema = Self.schemaVersion
+        self.itemID = itemID
+        self.episodeID = episodeID
+        self.seasonNumber = seasonNumber
+        eligible = eligibility.isEligible
+        reason = eligibility.refusal
+        qualities = eligibility.qualities.map(WebDownloadQuality.init)
+        acceptsVersion = eligibility.acceptsVersion
     }
 }

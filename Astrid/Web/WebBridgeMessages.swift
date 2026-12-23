@@ -388,9 +388,9 @@ nonisolated enum WebBridgeCommands {
     /// `settings.revokeAppKey`: revokes one enrolled app or device key.
     static let settingsRevokeAppKey = "settings.revokeAppKey"
 
-    /// `downloads.capability`: whether the server offers downloads to the
-    /// acting profile (Downloads page).
+    /// What the acting profile, and one loaded title, may be offered for download.
     static let downloadsCapability = "downloads.capability"
+    static let downloadsEligibility = "downloads.eligibility"
 
     static let metadataCapabilities = "metadata.capabilities"
     static let metadataLoad = "metadata.load"
@@ -480,7 +480,7 @@ nonisolated enum WebBridgeCommands {
         settingsUnlinkIdentity, settingsRenameDevice, settingsForgetDevice, settingsClearDeviceSettings,
         settingsRevokeAppKey,
         updatesGetAutomaticChecks, updatesSetAutomaticChecks,
-        downloadsCapability,
+        downloadsCapability, downloadsEligibility,
         metadataCapabilities, metadataLoad, metadataEdit, metadataRevert, metadataRefresh, metadataItemRefresh,
         metadataMatchHints, metadataMatchSearch, metadataMatchApply,
         metadataImages, metadataImagesApply, metadataImagesUpload, metadataImagesFilter, metadataImageSlot,
