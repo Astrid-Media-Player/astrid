@@ -65,6 +65,11 @@ export function ConnectionInterruptionScreen({
   // mechanism; a manual attempt is a single command that resolves when the
   // probe finishes. On success the `connection.restored` event dismisses the
   // screen; on failure the screen says so and stays.
+  const openDownloads = () => {
+    setInterrupted(null);
+    window.dispatchEvent(new Event("astrid:openDownloads"));
+  };
+
   const retry = () => {
     if (retryInFlight.current) return;
     retryInFlight.current = true;
@@ -157,6 +162,15 @@ export function ConnectionInterruptionScreen({
             )}
           </div>
 
+          {interrupted.hasLocalDownloads ? (
+            <button
+              type="button"
+              className="astrid-button astrid-connection-interruption__downloads"
+              onClick={openDownloads}
+            >
+              {t("Open Downloads")}
+            </button>
+          ) : null}
           <button
             type="button"
             className="astrid-button astrid-connection-interruption__retry"

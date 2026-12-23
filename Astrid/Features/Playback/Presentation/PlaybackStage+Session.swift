@@ -57,7 +57,9 @@ extension PlaybackStage {
             session.subtitleDelaySeconds = store.load()
             model.update(subtitleDelaySeconds: session.subtitleDelaySeconds, supportsDelay: false)
         }
-        session.playingNext = (loader: PlayingNextLoader(reader: HomeClient()), request: playback)
+        if !session.isOffline {
+            session.playingNext = (loader: PlayingNextLoader(reader: HomeClient()), request: playback)
+        }
         return session
     }
 }

@@ -418,6 +418,13 @@ export function HomeShell({
   // Give every scrolling surface the native macOS scrollbar behaviour: it
   // appears while scrolling and fades out once the gesture settles.
   useEffect(() => installScrollbarAutoHide(), []);
+  // The connection-interruption screen can hand the viewer to the offline
+  // Downloads library when they have playable local copies.
+  useEffect(() => {
+    const openDownloads = () => navigate({ kind: "section", sidebar: "downloads" });
+    window.addEventListener("astrid:openDownloads", openDownloads);
+    return () => window.removeEventListener("astrid:openDownloads", openDownloads);
+  }, [navigate]);
 
   // A title changed on the server (a match applied, metadata saved): re-read
   // the Home page so its cards show the new facts, and let the screen under

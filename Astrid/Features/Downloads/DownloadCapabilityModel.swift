@@ -27,13 +27,20 @@ final class DownloadCapabilityModel {
 
     private let reader: any DownloadCapabilityReading
     private let scope: @MainActor () async -> ProfileScope?
+    private let originalResolutionCeiling: @MainActor () -> Int?
     private var readTask: Task<Void, Never>?
     private var needsAnotherRead = false
     private var isRetired = false
+    private var lastReadAt: Date?
 
-    init(reader: any DownloadCapabilityReading, scope: @escaping @MainActor () async -> ProfileScope?) {
+    init(
+        reader: any DownloadCapabilityReading,
+        scope: @escaping @MainActor () async -> ProfileScope?,
+        originalResolutionCeiling: @escaping @MainActor () -> Int? = { nil }
+    ) {
         self.reader = reader
         self.scope = scope
+        self.originalResolutionCeiling = originalResolutionCeiling
     }
 
     /// Reads the capability again. A call during a read makes that read run
@@ -78,6 +85,29 @@ final class DownloadCapabilityModel {
         }
     }
 
+    /// The settled policy for the acting profile, or nil when the capability
+    /// is unavailable, unread or failed. Never returns an earlier yes after a
+    /// failed read: `current()` withdraws it.
+    func currentPolicy() async -> DownloadPolicy? {
+        switch await current() {
+        case .known(let policy): policy
+        default: nil
+        }
+    }
+
+    /// Returns the current policy, reading the capability again when the last
+    /// answer is older than `maxAge`. Used by the download manager so a
+    /// server-wide change (for which ordinary clients receive no event) is
+    /// noticed on the next sync while a transfer or the library is active.
+    func policyRefreshing(maxAge: TimeInterval = 15) async -> DownloadPolicy? {
+        if case .known(let policy) = state, let lastReadAt,
+           Date().timeIntervalSince(lastReadAt) < maxAge {
+            return policy
+        }
+        _ = await refresh()
+        return await currentPolicy()
+    }
+
     /// Ends the session: the answer is forgotten and a late one is dropped.
     func retire() {
         isRetired = true
@@ -100,10 +130,16 @@ final class DownloadCapabilityModel {
     private func read() async -> State {
         guard let scope = await scope() else { return .failed(LoadFailure(kind: .signedOut)) }
         do {
-            return .known(DownloadPolicy(capability: try await reader.downloadCapability(scope)))
+            let capability = try await reader.downloadCapability(scope)
+            lastReadAt = Date()
+            return .known(DownloadPolicy(
+                capability: capability,
+                maxOriginalHeight: originalResolutionCeiling()))
         } catch SiloAPIError.problem(let problem) where problem.status == 404 || problem.status == 501 {
+            lastReadAt = Date()
             return .unsupported
         } catch {
+            lastReadAt = Date()
             return .failed(LoadFailure.describe(error))
         }
     }

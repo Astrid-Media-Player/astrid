@@ -182,11 +182,15 @@ nonisolated struct WebConnectionInterruptedPayload: Codable, Equatable, Sendable
     let serverAddress: String?
     /// Whether an active playback session was preserved through the outage.
     let playbackPreserved: Bool
+    /// Whether the acting profile has a playable local download, so the
+    /// interruption screen can offer the offline Downloads page.
+    let hasLocalDownloads: Bool
 
-    init(serverAddress: String?, playbackPreserved: Bool) {
+    init(serverAddress: String?, playbackPreserved: Bool, hasLocalDownloads: Bool = false) {
         schema = Self.schemaVersion
         self.serverAddress = serverAddress
         self.playbackPreserved = playbackPreserved
+        self.hasLocalDownloads = hasLocalDownloads
     }
 }
 

@@ -89,8 +89,22 @@ nonisolated struct WebDownloadEligibility: Codable, Equatable, Sendable {
     let qualities: [WebDownloadQuality]
     /// The request may name a specific version (`media_file_id`).
     let acceptsVersion: Bool
+    /// The profile may create single-title downloads.
+    let canDownload: Bool
+    /// The profile may create season and series batches.
+    let canDownloadSeasons: Bool
+    /// The profile may keep series episodes downloaded with a monitor.
+    let canMonitorSeries: Bool
+    /// Subscription modes this server accepts, in the capability's order.
+    let monitoringModes: [String]
+    /// The quality presets the profile may request, in server order.
+    let availableQualities: [WebDownloadQuality]
 
-    init(itemID: String, episodeID: String?, seasonNumber: Int?, eligibility: DownloadEligibility) {
+    init(
+        itemID: String, episodeID: String?, seasonNumber: Int?, eligibility: DownloadEligibility,
+        canDownload: Bool, canDownloadSeasons: Bool, canMonitorSeries: Bool,
+        monitoringModes: [String], availableQualities: [DownloadQualityOption]
+    ) {
         schema = Self.schemaVersion
         self.itemID = itemID
         self.episodeID = episodeID
@@ -99,5 +113,133 @@ nonisolated struct WebDownloadEligibility: Codable, Equatable, Sendable {
         reason = eligibility.refusal
         qualities = eligibility.qualities.map(WebDownloadQuality.init)
         acceptsVersion = eligibility.acceptsVersion
+        self.canDownload = canDownload
+        self.canDownloadSeasons = canDownloadSeasons
+        self.canMonitorSeries = canMonitorSeries
+        self.monitoringModes = monitoringModes
+        self.availableQualities = availableQualities.map(WebDownloadQuality.init)
     }
+}
+
+/// One local download row on the library page.
+nonisolated struct WebDownloadRecord: Codable, Equatable, Sendable {
+    let downloadID: String
+    let contentID: String
+    let episodeID: String?
+    let batchID: String?
+    let title: String
+    let subtitle: String?
+    let kind: String
+    let seriesID: String?
+    let seasonNumber: Int?
+    let episodeNumber: Int?
+    let quality: String
+    let effectiveQuality: String
+    let deliveryFormat: String
+    let serverStatus: String
+    let phase: String
+    let fileSize: Int64
+    let bytesDownloaded: Int64
+    let durationSeconds: Double?
+    let createdAt: String
+    let updatedAt: String
+    let completedAt: String?
+    let errorMessage: String?
+    let isPlayable: Bool
+    let pendingDelete: Bool
+    let preparationState: String?
+    let preparationQueuePosition: Int?
+    let preparationProgress: Double?
+    let preparationRemainingSeconds: Int?
+
+    init(_ record: OfflineDownloadRecord) {
+        downloadID = record.downloadID
+        contentID = record.contentID
+        episodeID = record.episodeID
+        batchID = record.batchID
+        title = record.title
+        subtitle = record.subtitle
+        kind = record.kind
+        seriesID = record.seriesID
+        seasonNumber = record.seasonNumber
+        episodeNumber = record.episodeNumber
+        quality = record.quality
+        effectiveQuality = record.effectiveQuality
+        deliveryFormat = record.deliveryFormat
+        serverStatus = record.serverStatus
+        phase = record.phase.rawValue
+        fileSize = record.fileSize
+        bytesDownloaded = record.bytesDownloaded
+        durationSeconds = record.durationSeconds > 0 ? record.durationSeconds : nil
+        createdAt = record.createdAt
+        updatedAt = DownloadManager.timestamp(record.updatedAt)
+        completedAt = record.completedAt
+        errorMessage = record.errorMessage
+        isPlayable = record.isPlayable
+        pendingDelete = record.pendingDelete
+        preparationState = record.preparationState
+        preparationQueuePosition = record.preparationQueuePosition
+        preparationProgress = record.preparationProgress
+        preparationRemainingSeconds = record.preparationRemainingSeconds
+    }
+}
+
+/// One mirrored series monitor.
+nonisolated struct WebDownloadSubscription: Codable, Equatable, Sendable {
+    let subscriptionID: String
+    let seriesID: String
+    let seriesTitle: String?
+    let mode: String
+    let seasonNumbers: [Int]
+    let targetSeason: Int?
+    let deleteWatched: Bool
+    let maxStorageBytes: Int64
+    let quality: String
+    let active: Bool
+
+    init(_ record: DownloadSubscriptionRecord) {
+        subscriptionID = record.subscriptionID
+        seriesID = record.seriesID
+        seriesTitle = record.seriesTitle
+        mode = record.mode
+        seasonNumbers = record.seasonNumbers
+        targetSeason = record.targetSeason
+        deleteWatched = record.deleteWatched
+        maxStorageBytes = record.maxStorageBytes
+        quality = record.quality
+        active = record.active
+    }
+}
+
+/// `downloads.library` and `downloads.libraryChanged`: the acting profile's
+/// local download library, monitors and storage totals.
+nonisolated struct WebDownloadsLibraryState: Codable, Equatable, Sendable {
+    static let schemaVersion = "downloads.library.v1"
+
+    let schema: String
+    let entries: [WebDownloadRecord]
+    let subscriptions: [WebDownloadSubscription]
+    let totalBytes: Int64
+    let profileBytes: Int64
+    let pendingProgressCount: Int
+    let isSyncing: Bool
+    let error: String?
+
+    @MainActor
+    init(_ manager: DownloadManager) {
+        schema = Self.schemaVersion
+        entries = manager.records.map(WebDownloadRecord.init)
+        subscriptions = manager.subscriptions.map(WebDownloadSubscription.init)
+        totalBytes = manager.totalLocalBytes()
+        profileBytes = manager.profileBytes()
+        pendingProgressCount = manager.pendingProgressCount
+        isSyncing = manager.isSyncing
+        error = manager.lastError
+    }
+}
+
+/// The answer to `downloads.create`.
+nonisolated struct WebDownloadCreateResult: Codable, Equatable, Sendable {
+    let created: Int
+    let skipped: Int
 }

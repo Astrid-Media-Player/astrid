@@ -193,8 +193,9 @@ extension WebSessionController {
         case .returnToTitle(let itemID):
             // A detached player must not take over the page being browsed.
             let detached = playback.mode == .mini || playback.model?.isPictureInPictureActive == true
+            let wasOffline = playback.currentRequest?.transport is OfflinePlaybackTransport
             playback.stop()
-            if !detached { emitNavigation(itemID) }
+            if !detached, !wasOffline { emitNavigation(itemID) }
         }
     }
 

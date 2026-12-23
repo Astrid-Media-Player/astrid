@@ -80,4 +80,7 @@ nonisolated enum WebBridgeEvents {
     /// The acting profile's download capability changed, or stopped being
     /// known: anything drawn from the previous answer is out of date.
     static let downloadsCapabilityChanged = "downloads.capabilityChanged"
+    /// The local download library, a transfer's progress, a monitor or the
+    /// queued offline progress changed.
+    static let downloadsLibraryChanged = "downloads.libraryChanged"
 }

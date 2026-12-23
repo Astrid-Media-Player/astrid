@@ -31,6 +31,8 @@ nonisolated enum DownloadRefusal: String, Codable, Equatable, Sendable {
     case mediaNotSupported
     /// The item has no media file this profile can open.
     case noFile
+    /// Every offered preset is above the profile's playback quality ceiling.
+    case qualityUnavailable
 }
 
 /// What one download request would name, in `createDownloads` terms.
@@ -56,6 +58,8 @@ nonisolated struct DownloadSubject: Equatable, Sendable {
     let target: DownloadTarget
     /// Nil when the catalog did not say.
     let hasMediaFile: Bool?
+    /// The lowest readable version height, when the catalog reported one.
+    var minReadableVersionHeight: Int?
 }
 
 /// Whether one item can be offered for download, and with which choices.
@@ -79,6 +83,22 @@ nonisolated struct DownloadPolicy: Equatable, Sendable {
     static let originalPreset = "original"
 
     let capability: DownloadCapability
+    /// The acting profile's playback quality ceiling, in pixels, when known.
+    let maxOriginalHeight: Int?
+
+    init(capability: DownloadCapability, maxOriginalHeight: Int? = nil) {
+        self.capability = capability
+        self.maxOriginalHeight = maxOriginalHeight
+    }
+
+    /// Parses a profile quality ceiling such as `1080p` or `2160p`. An empty
+    /// or unrecognized value means no known ceiling.
+    static func resolutionHeight(_ value: String?) -> Int? {
+        guard let value else { return nil }
+        let digits = value.trimmingCharacters(in: .whitespaces).lowercased().prefix { $0.isNumber }
+        guard !digits.isEmpty, let height = Int(digits), height > 0 else { return nil }
+        return height
+    }
 
     /// Why the profile may not download at all, the server's switch first.
     var refusal: DownloadRefusal? {
@@ -136,11 +156,25 @@ nonisolated struct DownloadPolicy: Equatable, Sendable {
         let offered = target.isBatch && capability.bulkQuality != true
             ? qualities.filter { $0.preset == Self.originalPreset }
             : qualities
-        guard !offered.isEmpty else { return .refused(.operationUnavailable, target: target) }
+        // The capability is per profile, not per title. When both the profile's
+        // ceiling and a single item's readable version heights are known, an
+        // original whose every readable version is above the ceiling is not
+        // offered. Silo still authorizes the create request.
+        let filtered: [DownloadQualityOption]
+        if !target.isBatch, let ceiling = maxOriginalHeight,
+           let lowest = subject.minReadableVersionHeight, lowest > ceiling {
+            filtered = offered.filter { $0.preset != Self.originalPreset }
+        } else {
+            filtered = offered
+        }
+        guard !filtered.isEmpty else {
+            return .refused(
+                offered.isEmpty ? .operationUnavailable : .qualityUnavailable, target: target)
+        }
         return DownloadEligibility(
             target: target,
             refusal: nil,
-            qualities: offered,
+            qualities: filtered,
             acceptsVersion: !target.isBatch || capability.batchVersion == true
         )
     }
@@ -172,11 +206,16 @@ extension TitleDetailModel {
     private func titleSubject(_ detail: TitleDetail) -> Result<DownloadSubject, DownloadRefusalError> {
         switch detail.kind {
         case "movie":
-            return .success(DownloadSubject(target: .movie(contentID: detail.id), hasMediaFile: detail.hasMediaFile))
+            return .success(DownloadSubject(
+                target: .movie(contentID: detail.id), hasMediaFile: detail.hasMediaFile,
+                minReadableVersionHeight: detail.minReadableVersionHeight
+            ))
         case "episode":
             guard let seriesID = detail.seriesID, !seriesID.isEmpty else { return .failure(.init(refusal: .unknown)) }
             return .success(DownloadSubject(
-                target: .episode(seriesID: seriesID, episodeID: detail.id), hasMediaFile: detail.hasMediaFile
+                target: .episode(seriesID: seriesID, episodeID: detail.id),
+                hasMediaFile: detail.hasMediaFile,
+                minReadableVersionHeight: detail.minReadableVersionHeight
             ))
         case "season":
             guard let seriesID = detail.seriesID, !seriesID.isEmpty, let number = detail.seasonNumber else {

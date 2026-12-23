@@ -142,7 +142,8 @@ extension WebSessionController: ConnectionAvailabilityDelegate {
         guard interruption.isInterrupted else { return nil }
         return WebConnectionInterruptedPayload(
             serverAddress: savedServer?.baseURL.absoluteString ?? homeModel?.baseURL.absoluteString,
-            playbackPreserved: interruption.preservedPlayback
+            playbackPreserved: interruption.preservedPlayback,
+            hasLocalDownloads: downloadsManager?.records.contains(where: \.isPlayable) == true
         )
     }
 

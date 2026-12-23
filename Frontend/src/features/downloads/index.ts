@@ -1,1 +1,6 @@
-export { DownloadsScreen, qualityLabel, unavailableDetail } from "./DownloadsScreen";
+export {
+  DownloadsScreen,
+  monitorModeLabel,
+  qualityLabel,
+  unavailableDetail,
+} from "./DownloadsScreen";

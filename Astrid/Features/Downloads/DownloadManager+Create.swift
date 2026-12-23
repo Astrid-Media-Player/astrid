@@ -1,0 +1,136 @@
+//
+//  DownloadManager+Create.swift
+//  Astrid
+//
+//  Download creation (single, season, series with bounded page following),
+//  local deletion and subscription mutations.
+//
+
+import Foundation
+import SwiftData
+
+nonisolated struct DownloadActionFailure: Error, Equatable, Sendable {
+    let message: String
+}
+
+nonisolated struct DownloadCreateOutcome: Equatable, Sendable {
+    let items: [DownloadEntry]
+    let skipped: [DownloadSkipped]
+}
+
+@MainActor
+extension DownloadManager {
+    /// Creates one download or a series/season batch, following every page of
+    /// the bounded batch response. Creation is never replayed automatically:
+    /// after an uncertain answer the registry is re-read instead.
+    func createDownload(_ command: DownloadCreateCommand) async throws -> DownloadCreateOutcome {
+        let policy = try await validatedCreatePolicy(command)
+        guard let scope = await scope() else {
+            throw DownloadActionFailure(message: L10n.string("Sign in again to download."))
+        }
+        let batchID: String? = command.series ? UUID().uuidString.lowercased() : nil
+        let body = DownloadCreateRequest(
+            contentID: command.contentID, episodeID: command.episodeID,
+            mediaFileID: command.mediaFileID, quality: command.quality,
+            series: command.series ? true : nil, seasonNumber: command.seasonNumber,
+            batchID: batchID,
+            expectedRevision: command.series ? nil : 0,
+            expectedDownloadID: nil, caps: deviceCaps())
+        var items: [DownloadEntry] = []
+        var skipped: [DownloadSkipped] = []
+        var cursor: String?
+        var seenCursors = Set<String>()
+        do {
+            repeat {
+                let response = try await service.createDownloads(body, cursor: cursor, scope: scope)
+                items.append(contentsOf: response.items)
+                skipped.append(contentsOf: response.skipped)
+                await persistCreated(response.items, command: command, policy: policy, scope: scope)
+                saveContext()
+                reloadLocal()
+                notify()
+                guard response.page.hasMore, let next = response.page.nextCursor, !next.isEmpty,
+                      seenCursors.insert(next).inserted else { break }
+                cursor = next
+            } while cursor != nil
+            startPendingTransfers()
+            startPreparingPollIfNeeded()
+            saveContext()
+            reloadLocal()
+            notify()
+            return DownloadCreateOutcome(items: items, skipped: skipped)
+        } catch {
+            // The request is non-retryable: reconcile the registry to pick up
+            // any page that did land, and report the failure.
+            saveContext()
+            sync()
+            throw DownloadActionFailure(message: Self.message(for: error))
+        }
+    }
+
+    private func validatedCreatePolicy(_ command: DownloadCreateCommand) async throws -> DownloadPolicy {
+        guard !isRetired else { throw DownloadActionFailure(message: L10n.string("Downloads are no longer active.")) }
+        guard let policy = await capability(), policy.refusal == nil else {
+            throw DownloadActionFailure(message: L10n.string("This profile cannot download right now."))
+        }
+        if command.series {
+            guard policy.canBatch else {
+                throw DownloadActionFailure(message: L10n.string("This server cannot download whole seasons or series."))
+            }
+            if command.quality != DownloadPolicy.originalPreset, policy.capability.bulkQuality != true {
+                throw DownloadActionFailure(message: L10n.string("This server can only batch-download the original quality."))
+            }
+        } else if !policy.canTransfer {
+            throw DownloadActionFailure(message: L10n.string("This server cannot create this download right now."))
+        }
+        guard policy.qualities.contains(where: { $0.preset == command.quality }) else {
+            throw DownloadActionFailure(message: L10n.string("That quality is not offered for this profile."))
+        }
+        return policy
+    }
+
+    private func persistCreated(
+        _ entries: [DownloadEntry], command: DownloadCreateCommand,
+        policy: DownloadPolicy, scope: ProfileScope
+    ) async {
+        for entry in entries {
+            let facts: DownloadItemFacts
+            if command.series {
+                facts = DownloadItemFacts(
+                    title: command.facts.title,
+                    subtitle: command.facts.subtitle,
+                    kind: "episode",
+                    seriesID: command.contentID,
+                    seasonNumber: command.seasonNumber,
+                    episodeNumber: nil)
+            } else {
+                facts = command.facts
+            }
+            let record = upsert(entry: entry, facts: facts)
+            await reconcile(record: record, entry: entry, policy: policy, scope: scope)
+        }
+    }
+
+    /// Deletes a download locally and on the server. When the server cannot be
+    /// reached, the tombstone keeps the confirmation queued for the next sync.
+    func deleteDownload(_ downloadID: String) async {
+        guard let record = storedRecord(downloadID), !isRetired else { return }
+        cancelTransfer(downloadID)
+        store.removeDownload(serverURL: serverURL, profileID: profileID, downloadID: downloadID)
+        record.bytesDownloaded = 0
+        record.mediaFileName = nil
+        record.hasManifest = false
+        record.manifestVersion = 0
+        record.hasReportedCompletion = false
+        record.phase = .revoked
+        record.pendingDelete = true
+        saveContext()
+        notify()
+        if let scope = await scope() {
+            await finishQueuedDeletion(record, scope: scope)
+            saveContext()
+            reloadLocal()
+            notify()
+        }
+    }
+}

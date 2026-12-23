@@ -73,6 +73,10 @@ nonisolated struct TitleDetail: Identifiable, Equatable, Sendable {
     /// Whether the item itself has a media file this viewer may open
     /// (`versions`). Nil when the server did not say.
     var hasMediaFile: Bool?
+    /// The lowest resolution height among the readable versions, when at least
+    /// one version's resolution was known. Used to narrow an original-quality
+    /// download offer against the profile's quality ceiling.
+    var minReadableVersionHeight: Int?
 
     /// Whether every episode of a series has been played.
     ///
@@ -231,9 +235,11 @@ nonisolated struct SeasonSummary: Identifiable, Equatable, Sendable {
 /// The one member of `FileVersion` a title page needs: that the file exists.
 private nonisolated struct MediaVersion: Decodable {
     let fileID: String
+    let resolution: String?
 
     private enum CodingKeys: String, CodingKey {
         case fileID = "file_id"
+        case resolution
     }
 }
 
@@ -307,8 +313,12 @@ extension TitleDetail: Decodable {
         backdropIsEpisodeStill = try container.decodeIfPresent(Bool.self, forKey: .backdropIsEpisodeStill)
         // Only download eligibility reads this, so an unreadable list is
         // unknown rather than a page that fails to open.
-        hasMediaFile = (try? container.decodeIfPresent([MediaVersion].self, forKey: .versions))?
-            .contains { !$0.fileID.isEmpty }
+        let versions = try? container.decodeIfPresent([MediaVersion].self, forKey: .versions)
+        hasMediaFile = versions?.contains { !$0.fileID.isEmpty }
+        minReadableVersionHeight = versions?
+            .filter { !$0.fileID.isEmpty }
+            .compactMap { DownloadPolicy.resolutionHeight($0.resolution) }
+            .min()
     }
 }
 

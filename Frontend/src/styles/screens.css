@@ -6276,6 +6276,109 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   background: var(--surface);
 }
 
+.astrid-downloads__hint {
+  margin: 0;
+  font-size: var(--text-caption);
+  color: var(--text-secondary);
+}
+
+.astrid-downloads__notice {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: var(--text-subheadline);
+}
+
+.astrid-downloads__row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--border);
+}
+
+.astrid-downloads__row:first-child {
+  border-top: none;
+  padding-top: 0;
+}
+
+.astrid-downloads__row-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-md);
+  background: var(--surface-inset);
+  color: var(--text-secondary);
+}
+
+.astrid-downloads__row-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.astrid-downloads__row-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  font-size: var(--text-subheadline);
+  font-weight: var(--weight-medium);
+  color: var(--text-primary);
+}
+
+.astrid-downloads__chip {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface-inset);
+  color: var(--text-secondary);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-regular);
+}
+
+.astrid-downloads__status {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--text-caption);
+  color: var(--text-secondary);
+}
+
+.astrid-downloads__progress {
+  overflow: hidden;
+  height: 5px;
+  max-width: 360px;
+  border-radius: 999px;
+  background: var(--surface-inset);
+}
+
+.astrid-downloads__progress > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width var(--motion-fast);
+}
+
+.astrid-downloads__row-error {
+  margin: 0;
+  font-size: var(--text-caption);
+  color: var(--danger);
+}
+
+.astrid-downloads__row-actions {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: var(--space-2);
+}
+
 .astrid-collection-card {
   display: flex;
   flex-direction: column;

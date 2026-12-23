@@ -314,28 +314,48 @@ completion flags, HTTP status, redirect targets, MIME type, byte count and a
 safe error code; signatures, credentials, tokens and URL user info are always
 replaced. See §11u.
 
-## 11d. Downloads capability
+## 11d. Downloads
 
 Checked 2026-12-23 against Silo Server
-[bbc1ae08](https://github.com/Silo-Server/silo-server/tree/bbc1ae08053350f079b43d5e93e07bb5e6b0069f):
-`docs/downloads-api.md`, `docs/realtime-api.md` ("Access changes"), the
-`DownloadCapability` and `DownloadCreateBody` schemas in
-`contracts/api/v2/openapi.json` and the `download_capability.json` fixture,
-which is mirrored in `AstridTests/DownloadsTests.swift`. Source was read only to
-confirm how the capability is computed (`internal/apiv2/download_registry.go`,
-`internal/downloads/policy.go`).
+[fd27a07](https://github.com/Silo-Server/silo-server/tree/fd27a07ba4c7dc27ff3f1f51f5950100934cb435):
+`docs/downloads-api.md`, `docs/realtime-api.md` ("Access changes" and
+`download` on `user_state`), the download operations and schemas in
+`contracts/api/v2/openapi.json`, and the `download_capability`,
+`download_create_single`, `download_manifest`, `download_subscription` and
+`download_status_event` fixtures, which are mirrored in `AstridTests/DownloadsTests.swift`
+and `AstridTests/DownloadsContractTests.swift`. Source was consulted only to
+clarify capability computation (`internal/downloads/policy.go`).
 
-`getDownloadCapability` (`GET /api/v2/capabilities/downloads`) is the only
-downloads operation Astrid calls. It takes the bearer token, `X-Profile-Id` and,
-for a locked profile, `X-Profile-Token`.
+Every download request sends the stable per-installation
+`X-Silo-Device-Id` (`PlaybackDeviceIdentity`), `X-Profile-Id` and the profile
+token when required, so all rows are managed device entries. React sends
+identifiers and menu choices over the typed bridge; it never calls Silo.
+
+### Operations
+
+| Purpose | Operation |
+| --- | --- |
+| Capability | `getDownloadCapability` `GET /api/v2/capabilities/downloads` |
+| Registry | `listDownloads` `GET /api/v2/downloads`; `createDownloads` `POST /api/v2/downloads` |
+| Lifecycle | `reportDownloadStatus` `PATCH /api/v2/downloads/{id}`; `deleteDownload` `DELETE /api/v2/downloads/{id}`; `prepareDownloadAgain` `POST /api/v2/downloads/{id}/prepare` |
+| Offline bundle | `getDownloadManifest` `GET /api/v2/downloads/{id}/manifest`; `getDownloadArtwork` and `getDownloadSubtitle` assets |
+| Bytes | `downloadFile` `GET /api/v2/downloads/{id}/file` with HTTP Range resume |
+| Series monitors | `listDownloadSubscriptions`, `createDownloadSubscription`, `updateDownloadSubscription`, `deleteDownloadSubscription`, `syncDownloadSubscription` |
+| Offline progress | `syncProgress` `POST /api/v2/sync/progress` |
+
+Creation is non-retryable. A single managed request sends `expected_revision: 0`
+and device `caps`; series/season requests send `series: true`, a stable
+`batch_id`, optional `season_number` (0 is Specials) and follow every bounded
+page with `cursor`. An uncertain create is reconciled from the registry, never
+replayed.
 
 ### Who decides what
 
 `DownloadPolicy` (`Astrid/Features/Downloads/`) is the only code that interprets
-the document. `DownloadCapabilityModel` holds the answer for one server, account
-and profile. Download features ask these two and never read a wire flag. The
-result decides what Astrid offers. Silo authorises every create, file and
-manifest request again, and its refusal is final.
+the capability for a profile and an item. `DownloadCapabilityModel` holds the
+answer for one server, account and profile. `DownloadManager` holds the local
+library and acts on those decisions. Silo authorises every create, file,
+manifest and asset request again, and its refusal is final.
 
 A missing member, an undocumented `state`, a failed read and an unread
 capability all refuse. A failed re-read also withdraws an earlier yes.
@@ -350,6 +370,7 @@ capability all refuse. A failed re-read also withdraws an earlier yes.
 | No `bounded_creation` or `file_delivery`; for batches, no `season_download` | `operationUnavailable` |
 | Not a movie, episode, season or series | `mediaNotSupported` |
 | No file this profile can open | `noFile` |
+| Every offered quality is above the profile's playback ceiling | `qualityUnavailable` |
 
 ### What can be requested
 
@@ -364,40 +385,68 @@ Offer only `quality_presets`, in order. `quality_options` supplies label limits,
 which vary with the server's 4K setting and the account's quality ceiling.
 Batches are original only without `bulk_quality`, and accept a version only with
 `batch_version`. There is no operation for an arbitrary selection of titles.
-Series monitors need `series_monitoring`, both subscription flags and a mode.
+Series monitors need `series_monitoring`, both subscription flags, a mode from
+`monitoring_modes`, and a quality only when `monitor_quality` allows it.
 
-### When it is read
+### Local library and transfers
 
-When a profile's Home opens, on returning to the foreground, when the connection
-is restored, when the events socket connects or reconnects, and when the
-Downloads page opens. Silo closes that socket when an account's access changes.
-A refresh during a read runs the read once more. Changing server, account or
-profile retires the model and drops any late answer.
+`OfflineDownloadStore` keeps media, `manifest.json`, artwork and subtitle
+assets under `Application Support/Astrid/OfflineDownloads/<profile-key>/<download-key>/`,
+keyed by stable hashes. SwiftData schema V5 records the download row, queued
+offline progress and mirrored series monitors.
 
-`downloads.capability` answers the page, `downloads.eligibility` answers for a
-loaded title or one of its episodes or seasons, and
-`downloads.capabilityChanged` reports changes. React sends identifiers only.
+`DownloadManager` reconciles the full registry (every page) on Home open,
+foreground, reconnect, realtime reconnect and Downloads page open, and while a
+row is `preparing`. For each row:
 
-### Rules for the transfer work
+- A new `revision` removes the stale local copy and re-fetches it.
+- `ready` rows fetch the manifest, cache artwork and subtitles, then stream
+  `GET /downloads/{id}/file` into a partial file, resuming with `Range` from the
+  bytes already held. `200` restarts, `206` verifies the range start.
+- The expected byte count from the manifest is verified before the file is moved
+  into place and reported `downloading` then `completed` with the row revision.
+- `409 prepared_file_expired` calls `POST /downloads/{id}/prepare` and waits for
+  `ready`; other `409`s re-read the registry. `503`/network errors retry briefly
+  and remain resumable.
+- `revoked` rows remove local files and confirm with `DELETE` when
+  `revoked_removes_local` is true; otherwise the local copy stays playable.
+  Unreachable deletes stay as local tombstones until the next sync. Rows that
+  disappear from the registry keep playable files marked `orphaned`.
+- A realtime `download` event on `user_state` triggers a registry re-read.
+- Progress from local playback is queued per item in `OfflineProgressRecord` and
+  reconciled with `syncProgress` when the server is reachable; the latest local
+  position is also the offline resume point.
 
-- Every native request already sends `X-Silo-Device-Id`, so Astrid creates
-  managed entries. These need `expected_revision` (`0` for a new one).
-- Never retry `createDownloads` automatically. After an uncertain answer, list
-  the registry and ask again only for what is missing.
-- `GET /downloads/{id}/file` supports ranges and conditional requests, so a
-  transfer can resume. `409 prepared_file_expired` means prepare again.
-- `403` is a policy refusal, `404` also covers content outside the profile's
-  access, `429` is the concurrent cap or quota, `501` means the quality cannot
-  be prepared and `503` may be retried. After a `403`, read the capability again.
+### Offline playback
 
-### Known gaps
+A completed download plays natively from its local file. `OfflinePlaybackBuilder`
+constructs a playback plan from the stored manifest (local media URL, template
+duration, cached subtitle sidecars); `OfflinePlaybackTransport` supplies no
+server playback session, reads subtitle files from disk and queues progress
+samples instead of calling the playback API. Selection of cached subtitles is
+applied locally without a replan. The connection-interruption screen offers
+**Open Downloads** when the profile has a playable local download, so the
+library remains reachable while the server is down.
 
-- The capability is per profile, not per title. An original above the account's
-  quality ceiling is refused only when it is created.
-- Silo sends ordinary clients no event when an administrator turns downloads off
-  for the whole server. Astrid notices at the next read.
-- Whole-series downloads have no flag of their own, so they follow
-  `season_download`.
+### Limitations and contract gaps
+
+- The capability is per profile, not per title. When the profile's
+  `max_playback_quality` and a single item's readable version resolutions are
+  known, an original whose every readable version exceeds the ceiling is
+  withheld (`qualityUnavailable`). Batch selection is resolved per episode by
+  Silo, and versions with unknown resolution rely on Silo's create-time check.
+- Silo sends ordinary clients no event when an administrator changes
+  server-wide download settings or capability. Astrid re-reads the capability
+  on open, foreground, reconnect, socket reconnect, Downloads page open and
+  events, and at most every 15 seconds while library sync is active; a change
+  made elsewhere can still take up to that bounded interval to appear.
+- Whole-series downloads have no capability flag of their own in the contract,
+  so they follow `season_download` rather than inventing one.
+- Background transfer is a foreground app `URLSession`; partial files survive
+  quitting and resume on the next launch, but transfers do not continue while
+  Astrid is not running.
+- The contract exposes no server-side cross-device download visibility for
+  users. Administrator download management is not part of this client.
 
 ## 11e. Collections
 

@@ -22,15 +22,25 @@ enum AstridSchemaV4: VersionedSchema {
     static var models: [any PersistentModel.Type] { AstridSchemaV3.models + [DockProgressPreference.self] }
 }
 
+enum AstridSchemaV5: VersionedSchema {
+    static let versionIdentifier = Schema.Version(5, 0, 0)
+    static var models: [any PersistentModel.Type] {
+        AstridSchemaV4.models + [
+            OfflineDownloadRecord.self, OfflineProgressRecord.self, DownloadSubscriptionRecord.self
+        ]
+    }
+}
+
 enum AstridMigration: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
-        [AstridSchemaV1.self, AstridSchemaV2.self, AstridSchemaV3.self, AstridSchemaV4.self]
+        [AstridSchemaV1.self, AstridSchemaV2.self, AstridSchemaV3.self, AstridSchemaV4.self, AstridSchemaV5.self]
     }
     static var stages: [MigrationStage] {
         [
             .lightweight(fromVersion: AstridSchemaV1.self, toVersion: AstridSchemaV2.self),
             .lightweight(fromVersion: AstridSchemaV2.self, toVersion: AstridSchemaV3.self),
-            .lightweight(fromVersion: AstridSchemaV3.self, toVersion: AstridSchemaV4.self)
+            .lightweight(fromVersion: AstridSchemaV3.self, toVersion: AstridSchemaV4.self),
+            .lightweight(fromVersion: AstridSchemaV4.self, toVersion: AstridSchemaV5.self)
         ]
     }
 }

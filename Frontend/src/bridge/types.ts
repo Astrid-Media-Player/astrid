@@ -257,6 +257,20 @@ export const Commands = {
   downloadsCapability: "downloads.capability",
   /** Whether a loaded title, episode or season can be offered for download. */
   downloadsEligibility: "downloads.eligibility",
+  /** The local download library, monitors, storage totals and sync state. */
+  downloadsLibrary: "downloads.library",
+  /** Creates a movie, episode, season or whole-series download. */
+  downloadsCreate: "downloads.create",
+  /** Deletes a local download and its server entry. */
+  downloadsDelete: "downloads.delete",
+  /** Retries a failed or paused local transfer. */
+  downloadsRetry: "downloads.retry",
+  /** Plays a completed local download with the native player. */
+  downloadsPlay: "downloads.play",
+  /** Creates, edits or removes a series download monitor. */
+  downloadsSubscriptionCreate: "downloads.subscriptionCreate",
+  downloadsSubscriptionUpdate: "downloads.subscriptionUpdate",
+  downloadsSubscriptionDelete: "downloads.subscriptionDelete",
 
   // Metadata curation (administrator or metadata_curation permission)
   metadataCapabilities: "metadata.capabilities",
@@ -400,6 +414,9 @@ export const Events = {
   /** The acting profile's download capability changed, or stopped being known:
    * anything drawn from the previous answer is out of date. */
   downloadsCapabilityChanged: "downloads.capabilityChanged",
+  /** The local download library, a transfer's progress, a monitor or the
+   * queued offline progress changed. */
+  downloadsLibraryChanged: "downloads.libraryChanged",
 } as const;
 
 export type EventName = (typeof Events)[keyof typeof Events];
@@ -688,6 +705,8 @@ export interface ConnectionInterruptedPayload {
   serverAddress?: string;
   /** Whether an active playback session was preserved through the outage. */
   playbackPreserved: boolean;
+  /** Whether the acting profile has a playable local download. */
+  hasLocalDownloads?: boolean;
 }
 
 /** The connection was re-established (`connection.restored`). */
@@ -1789,7 +1808,8 @@ export type DownloadRefusal =
   | "accountNotAllowed"
   | "operationUnavailable"
   | "mediaNotSupported"
-  | "noFile";
+  | "noFile"
+  | "qualityUnavailable";
 
 /** A quality preset with the server's label facts; `original` has no numbers. */
 export interface DownloadQuality {
@@ -1837,6 +1857,118 @@ export interface DownloadEligibility extends DownloadEligibilityRequest {
   qualities: DownloadQuality[];
   /** The request may name a specific version of the item. */
   acceptsVersion: boolean;
+  /** The profile may create single-title downloads. */
+  canDownload: boolean;
+  /** The profile may create season and series batches. */
+  canDownloadSeasons: boolean;
+  /** The profile may keep series episodes downloaded with a monitor. */
+  canMonitorSeries: boolean;
+  /** Subscription modes the server accepts. */
+  monitoringModes: string[];
+  /** Quality presets the profile may request, in server order. */
+  availableQualities: DownloadQuality[];
+}
+
+/** `downloads.create`: the loaded title model supplies the item's facts. */
+export interface DownloadCreateRequest {
+  itemID: string;
+  quality: string;
+  episodeID?: string;
+  seasonNumber?: number;
+}
+
+export interface DownloadCreateResult {
+  created: number;
+  skipped: number;
+}
+
+export interface DownloadDeleteRequest {
+  downloadID: string;
+}
+
+export interface DownloadPlayRequest {
+  downloadID: string;
+}
+
+/** One local download row on the library page. */
+export interface DownloadRecord {
+  downloadID: string;
+  contentID: string;
+  episodeID?: string;
+  batchID?: string;
+  title: string;
+  subtitle?: string;
+  kind: string;
+  seriesID?: string;
+  seasonNumber?: number;
+  episodeNumber?: number;
+  quality: string;
+  effectiveQuality: string;
+  deliveryFormat: string;
+  serverStatus: string;
+  phase: "waiting" | "preparing" | "downloading" | "ready" | "revoked" | "failed" | "orphaned";
+  fileSize: number;
+  bytesDownloaded: number;
+  durationSeconds?: number;
+  createdAt: string;
+  updatedAt: string;
+  completedAt?: string;
+  errorMessage?: string;
+  isPlayable: boolean;
+  pendingDelete: boolean;
+  preparationState?: "queued" | "running" | "retrying" | "paused" | string;
+  preparationQueuePosition?: number;
+  preparationProgress?: number;
+  preparationRemainingSeconds?: number;
+}
+
+/** One mirrored series monitor. */
+export interface DownloadSubscriptionPayload {
+  subscriptionID: string;
+  seriesID: string;
+  seriesTitle?: string;
+  mode: string;
+  seasonNumbers: number[];
+  targetSeason?: number;
+  deleteWatched: boolean;
+  maxStorageBytes: number;
+  quality: string;
+  active: boolean;
+}
+
+/** `downloads.library` and `downloads.libraryChanged`. */
+export interface DownloadsLibraryState {
+  schema: "downloads.library.v1";
+  entries: DownloadRecord[];
+  subscriptions: DownloadSubscriptionPayload[];
+  totalBytes: number;
+  profileBytes: number;
+  pendingProgressCount: number;
+  isSyncing: boolean;
+  error?: string;
+}
+
+export interface DownloadSubscriptionCreateRequest {
+  seriesID: string;
+  mode: string;
+  seasonNumbers?: number[];
+  deleteWatched: boolean;
+  maxStorageBytes: number;
+  quality?: string;
+}
+
+export interface DownloadSubscriptionUpdateRequest {
+  subscriptionID: string;
+  mode?: string;
+  seasonNumbers?: number[];
+  deleteWatched?: boolean;
+  maxStorageBytes?: number;
+  quality?: string;
+  active?: boolean;
+}
+
+export interface DownloadSubscriptionDeleteRequest {
+  subscriptionID: string;
 }
 
 export interface MetadataDraftPayload {

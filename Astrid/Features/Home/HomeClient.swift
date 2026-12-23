@@ -202,11 +202,11 @@ final class HomeClient: HomeReading, @unchecked Sendable {
     /// `get` decodes a `Decodable`, which suits the typed reads. A read that
     /// keeps only a few members of a large, additive document reads the raw body
     /// instead, so a field it does not know cannot fail its decoding.
-    func rawGet(_ url: URL, scope: ProfileScope) async throws -> Data {
+    func rawGet(_ url: URL, scope: ProfileScope, operationName: String? = nil) async throws -> Data {
         var request = profileRequest(url, scope: scope)
         request.httpMethod = "GET"
         let response = try await perform(
-            request, scope: scope, operationName: nil, decodesBody: false
+            request, scope: scope, operationName: operationName, decodesBody: false
         )
         return response.data
     }

@@ -49,6 +49,8 @@ final class RealtimeEventsModel {
     /// `user_state.changed`: the acting profile's watch state changed
     /// (`playback_stopped` marks a playback stop's finalized writes).
     @ObservationIgnored var onUserStateChanged: (@MainActor (UserStateChangedEvent) -> Void)?
+    /// `download` on `user_state`: a managed download became ready or failed.
+    @ObservationIgnored var onDownloadEvent: (@MainActor (DownloadRealtimeEvent) -> Void)?
     /// The socket connected (first open or a reconnect). The catalog channel
     /// has no snapshot, so the listener should re-read current item state.
     @ObservationIgnored var onConnected: (@MainActor () -> Void)?
@@ -167,6 +169,8 @@ final class RealtimeEventsModel {
                 onCatalogItemChanged?(change)
             case .userStateChanged(let change):
                 onUserStateChanged?(change)
+            case .downloadEvent(let event):
+                onDownloadEvent?(event)
             case .ended(let reason):
                 end = reason
             }

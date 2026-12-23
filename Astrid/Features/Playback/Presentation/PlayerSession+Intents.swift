@@ -94,6 +94,12 @@ extension PlayerSession {
     func select(subtitle: SubtitleTrack?, remember: Bool = true) {
         guard let plan = coordinator.currentPlan else { return }
         accounting.allowMediaToSettle(at: nowSeconds())
+        if isOffline {
+            if subtitle == nil || subtitle?.delivery == .sidecar || subtitle?.delivery == .other {
+                applySubtitleLocally(subtitle, plan: plan)
+            }
+            return
+        }
         // Applying in place is possible when the current plan is HLS and the
         // chosen track has an HLS rendition, or when the track is a native
         // embedded track on a direct plan (AVPlayer's legible group).
@@ -223,6 +229,10 @@ extension PlayerSession {
     func select(audio: TrackIdentity) {
         guard let plan = coordinator.currentPlan, audio.index >= 0 else { return }
         let selection = TrackIdentity(id: "file:\(plan.effectiveMediaFileID):audio:\(audio.index)", index: audio.index)
+        if isOffline {
+            Task { await engine.selectAudio(selection) }
+            return
+        }
         requestReplan(operation: .trackChange, audio: selection)
     }
 

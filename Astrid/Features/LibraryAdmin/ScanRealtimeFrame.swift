@@ -35,6 +35,8 @@ nonisolated enum ScanRealtimeFrame: Equatable, Sendable {
     /// playback progress write; `playback_stopped` marks a stop's finalized
     /// watch-state writes).
     case userStateChanged(UserStateChangedEvent)
+    /// `download` on `user_state`: a prepared artifact became ready or failed.
+    case downloadEvent(DownloadRealtimeEvent)
     /// `access_changed`: the connection's authority changed; reconnect.
     case accessChanged
     /// `error`: the protocol reported a fault; reconnect.
@@ -90,6 +92,10 @@ nonisolated enum ScanRealtimeFrame: Equatable, Sendable {
         if channel == "user_state", object["event"] as? String == "user_state.changed",
            let change = decode(UserStateChangedEvent.self, from: object["data"]) {
             return .userStateChanged(change)
+        }
+        if channel == "user_state", object["event"] as? String == "download",
+           let event = decode(DownloadRealtimeEvent.self, from: object["data"]) {
+            return .downloadEvent(event)
         }
         return .ignore
     }
@@ -202,6 +208,8 @@ final class FrameLoopState: @unchecked Sendable {
             continuation.yield(.catalogItemChanged(change))
         case .userStateChanged(let change):
             continuation.yield(.userStateChanged(change))
+        case .downloadEvent(let event):
+            continuation.yield(.downloadEvent(event))
         case .accessChanged, .error:
             // The server changes the connection authority or reports a
             // fault: reconnect (the next ticket decides if allowed).

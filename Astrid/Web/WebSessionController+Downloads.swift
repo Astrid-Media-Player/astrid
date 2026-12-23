@@ -22,7 +22,10 @@ extension WebSessionController {
         guard let home = homeModel else { return nil }
         let model = DownloadCapabilityModel(
             reader: downloadsCapabilityReader ?? HomeClient(),
-            scope: { [home] in await home.scope() }
+            scope: { [home] in await home.scope() },
+            originalResolutionCeiling: {
+                DownloadPolicy.resolutionHeight(home.profile.maxPlaybackQuality)
+            }
         )
         model.onChange = { [weak self] state in
             self?.emitEvent(WebBridgeEvents.downloadsCapabilityChanged, WebDownloadsCapabilityState(state))
@@ -31,16 +34,50 @@ extension WebSessionController {
         return model
     }
 
+    /// The local download library for the acting profile, made on first use
+    /// and retired with the page caches.
+    func makeDownloadsManagerIfNeeded() -> DownloadManager? {
+        if let downloadsManager { return downloadsManager }
+        guard let home = homeModel else { return nil }
+        let capabilityModel = makeDownloadsModelIfNeeded()
+        let manager = DownloadManager(
+            serverURL: home.baseURL.absoluteString,
+            profileID: home.profile.id,
+            modelContext: modelContext,
+            scope: { [home] in await home.scope() },
+            capability: { [weak capabilityModel] in await capabilityModel?.policyRefreshing() ?? nil },
+            service: downloadsService ?? HomeClient(),
+            fileTransfer: downloadsFileTransfer ?? DownloadFileClient(),
+            store: downloadsStore ?? OfflineDownloadStore())
+        manager.onChange = { [weak self] in self?.emitDownloadsLibraryChanged() }
+        downloadsManager = manager
+        return manager
+    }
+
     /// Reads the capability again in the background; a change reaches the
     /// frontend as an event.
     func refreshDownloadCapability() {
         guard let model = makeDownloadsModelIfNeeded() else { return }
-        Task { await model.refresh() }
+        _ = makeDownloadsManagerIfNeeded()
+        Task { [weak self] in
+            await model.refresh()
+            self?.downloadsManager?.refreshAll()
+        }
+    }
+
+    /// Forwards the manager's latest library state to the frontend.
+    func emitDownloadsLibraryChanged() {
+        guard let downloadsManager else { return }
+        emitEvent(
+            WebBridgeEvents.downloadsLibraryChanged,
+            WebDownloadsLibraryState(downloadsManager))
     }
 
     /// The server, account or profile is changing: nothing it was told about
     /// downloads applies to the next one.
     func retireDownloadsModel() {
+        downloadsManager?.retire()
+        downloadsManager = nil
         downloadsModel?.retire()
         downloadsModel = nil
     }
@@ -76,10 +113,16 @@ extension WebSessionController {
         case .success(let subject): eligibility = await model.eligibility(for: subject)
         case .failure(let error): eligibility = .refused(error.refusal)
         }
+        let policy = await model.currentPolicy()
         return WebDownloadEligibility(
             itemID: itemID, episodeID: episodeID, seasonNumber: seasonNumber,
             // The session can end while the capability is read.
-            eligibility: downloadsModel === model ? eligibility : .refused(.unknown)
+            eligibility: downloadsModel === model ? eligibility : .refused(.unknown),
+            canDownload: downloadsModel === model && policy?.canTransfer == true,
+            canDownloadSeasons: downloadsModel === model && policy?.canBatch == true,
+            canMonitorSeries: downloadsModel === model && policy?.canMonitorSeries == true,
+            monitoringModes: downloadsModel === model ? policy?.capability.monitoringModes ?? [] : [],
+            availableQualities: downloadsModel === model ? policy?.qualities ?? [] : []
         )
     }
 

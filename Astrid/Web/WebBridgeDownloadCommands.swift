@@ -1,0 +1,30 @@
+//
+//  WebBridgeDownloadCommands.swift
+//  Astrid
+//
+//  The downloads bridge command names, kept beside the other bridge
+//  definitions but split out to keep `WebBridgeMessages.swift` within the
+//  file-length limit.
+//
+
+import Foundation
+
+nonisolated extension WebBridgeCommands {
+    /// What the acting profile, and one loaded title, may be offered for download.
+    static let downloadsCapability = "downloads.capability"
+    static let downloadsEligibility = "downloads.eligibility"
+    /// The local download library, monitors, storage totals and sync state.
+    static let downloadsLibrary = "downloads.library"
+    /// Creates a movie, episode, season or whole-series download.
+    static let downloadsCreate = "downloads.create"
+    /// Deletes a local download and its server entry.
+    static let downloadsDelete = "downloads.delete"
+    /// Retries a failed or paused local transfer.
+    static let downloadsRetry = "downloads.retry"
+    /// Plays a completed local download with the native player.
+    static let downloadsPlay = "downloads.play"
+    /// Creates, edits or removes a series download monitor.
+    static let downloadsSubscriptionCreate = "downloads.subscriptionCreate"
+    static let downloadsSubscriptionUpdate = "downloads.subscriptionUpdate"
+    static let downloadsSubscriptionDelete = "downloads.subscriptionDelete"
+}

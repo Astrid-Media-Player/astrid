@@ -1,0 +1,327 @@
+//
+//  DownloadManager+Transfers.swift
+//  Astrid
+//
+//  Manifest + asset retrieval, resumable media transfer and status reporting
+//  for one managed download row.
+//
+
+import Foundation
+
+@MainActor
+extension DownloadManager {
+    func startPendingTransfers() {
+        for record in records where record.phase == .waiting && record.serverStatus != "preparing" {
+            startTransfer(record.downloadID)
+        }
+    }
+
+    func cancelTransfer(_ downloadID: String) {
+        transferTasks[downloadID]?.cancel()
+    }
+
+    func startTransfer(_ downloadID: String) {
+        guard !isRetired, transferTasks[downloadID] == nil else { return }
+        transferTasks[downloadID] = Task { [weak self] in
+            await self?.runTransfer(downloadID)
+            self?.transferTasks[downloadID] = nil
+        }
+    }
+
+    private func runTransfer(_ downloadID: String) async {
+        if let record = storedRecord(downloadID), !record.isPlayable,
+           record.phase != .revoked, record.phase != .orphaned, let scope = await scope() {
+            await reportStatus(record, status: "downloading", scope: scope)
+        }
+        var attempts = 0
+        while !Task.isCancelled && !isRetired {
+            do {
+                try await transferOnce(downloadID)
+                return
+            } catch is CancellationError {
+                return
+            } catch {
+                guard let record = storedRecord(downloadID) else { return }
+                if attempts < 2, Self.isTransient(error) {
+                    attempts += 1
+                    if case DownloadFileTransferError.invalidRange = error {
+                        let partial = store.partialURL(
+                            serverURL: serverURL, profileID: profileID, downloadID: downloadID)
+                        try? FileManager.default.removeItem(at: partial)
+                    }
+                    do {
+                        try await self.sleep(.seconds(attempts == 1 ? 2 : 5))
+                    } catch {
+                        return
+                    }
+                    continue
+                }
+                await applyTransferFailure(error, to: record)
+                return
+            }
+        }
+    }
+
+    private func transferOnce(_ downloadID: String) async throws {
+        guard let record = storedRecord(downloadID), !isRetired else { return }
+        if record.isPlayable {
+            if !record.hasReportedCompletion {
+                await reportStatus(record, status: "completed", scope: await scope())
+            }
+            return
+        }
+        guard let scope = await scope() else {
+            record.phase = .failed
+            record.errorMessage = L10n.string("Sign in again to download.")
+            notify()
+            return
+        }
+        let manifest = try await ensureManifest(record, scope: scope)
+        guard let live = storedRecord(downloadID), live.phase != .revoked,
+              live.phase != .orphaned else { return }
+        live.phase = .downloading
+        live.errorMessage = nil
+        notify()
+        try store.ensureDirectory(serverURL: serverURL, profileID: profileID, downloadID: downloadID)
+        let partial = store.partialURL(
+            serverURL: serverURL, profileID: profileID, downloadID: downloadID)
+        let result = try await fileTransfer.transfer(
+            downloadID: downloadID, scope: scope, partialURL: partial
+        ) { [weak self] written, total in
+            Task { @MainActor [weak self] in
+                self?.progressReported(downloadID: downloadID, written: written, total: total)
+            }
+        }
+        if let expected = manifest.integrity.expectedBytes, expected > 0, result.totalBytes != expected {
+            try? FileManager.default.removeItem(at: partial)
+            throw DownloadFileTransferError.incomplete(
+                expected: expected, written: result.totalBytes)
+        }
+        guard let finished = storedRecord(downloadID) else { return }
+        let extensionName = result.suggestedExtension ?? manifest.container
+        let fileName = store.mediaFileName(extension: extensionName)
+        try store.finalizeMedia(
+            serverURL: serverURL, profileID: profileID, downloadID: downloadID, fileName: fileName)
+        finished.mediaFileName = fileName
+        finished.bytesDownloaded = result.totalBytes
+        if result.totalBytes > 0 { finished.fileSize = result.totalBytes }
+        finished.manifestVersion = manifest.manifestVersion
+        finished.hasManifest = true
+        finished.phase = .ready
+        finished.errorMessage = nil
+        finished.hasReportedCompletion = false
+        finished.updatedAt = Date()
+        saveContext()
+        notify()
+        await reportStatus(finished, status: "completed", scope: scope)
+        saveContext()
+        notify()
+    }
+
+    private func ensureManifest(
+        _ record: OfflineDownloadRecord, scope: ProfileScope
+    ) async throws -> DownloadManifest {
+        if record.hasManifest, let raw = store.readManifest(
+            serverURL: serverURL, profileID: profileID, downloadID: record.downloadID),
+            let manifest = try? JSONDecoder().decode(DownloadManifest.self, from: raw) {
+            return manifest
+        }
+        let response = try await service.downloadManifest(id: record.downloadID, scope: scope)
+        try store.ensureDirectory(serverURL: serverURL, profileID: profileID, downloadID: record.downloadID)
+        try store.writeManifest(
+            response.raw, serverURL: serverURL, profileID: profileID, downloadID: record.downloadID)
+        let manifest = response.manifest
+        try await fetchAssets(manifest, record: record, scope: scope)
+        applyManifest(manifest, to: record)
+        record.hasManifest = true
+        record.manifestVersion = manifest.manifestVersion
+        saveContext()
+        notify()
+        return manifest
+    }
+
+    private func fetchAssets(
+        _ manifest: DownloadManifest, record: OfflineDownloadRecord, scope: ProfileScope
+    ) async throws {
+        let downloads = [
+            ("poster", manifest.artworkURLs.poster),
+            ("backdrop", manifest.artworkURLs.backdrop),
+            ("logo", manifest.artworkURLs.logo),
+            ("series_poster", manifest.artworkURLs.seriesPoster)
+        ]
+        for (kind, path) in downloads {
+            guard let path else { continue }
+            do {
+                let data = try await fetchAssetWithRetries(path, scope: scope)
+                try store.writeAsset(
+                    kind: kind, data: data, serverURL: serverURL,
+                    profileID: profileID, downloadID: record.downloadID)
+            } catch SiloAPIError.problem(let problem) where problem.status == 404 {
+                continue
+            }
+        }
+        for subtitle in manifest.subtitles {
+            do {
+                let data = try await fetchAssetWithRetries(subtitle.fetchURL, scope: scope)
+                try store.writeSubtitle(
+                    subtitle, data: data, serverURL: serverURL,
+                    profileID: profileID, downloadID: record.downloadID)
+            } catch SiloAPIError.problem(let problem) where problem.status == 404 {
+                continue
+            }
+        }
+    }
+
+    private func fetchAssetWithRetries(_ path: String, scope: ProfileScope) async throws -> Data {
+        var attempt = 0
+        while true {
+            do {
+                return try await service.fetchDownloadAsset(path: path, scope: scope)
+            } catch SiloAPIError.problem(let problem) where problem.status == 503 || problem.status == 429 {
+                guard attempt < 2 else { throw SiloAPIError.problem(problem) }
+                try await self.sleep(.seconds(attempt == 0 ? 2 : 5))
+                attempt += 1
+            }
+        }
+    }
+
+    private func applyManifest(_ manifest: DownloadManifest, to record: OfflineDownloadRecord) {
+        if !manifest.title.isEmpty { record.title = manifest.title }
+        if !manifest.type.isEmpty { record.kind = manifest.type }
+        if let seriesID = manifest.seriesID { record.seriesID = seriesID }
+        if let season = manifest.seasonNumber { record.seasonNumber = season }
+        if let episode = manifest.episodeNumber { record.episodeNumber = episode }
+        if let episodeID = manifest.episodeID { record.episodeID = episodeID }
+        if let line = Self.subtitleLine(for: manifest) { record.subtitle = line }
+        if manifest.fileSize > 0 { record.fileSize = manifest.fileSize }
+        if manifest.durationSeconds > 0 { record.durationSeconds = manifest.durationSeconds }
+        if manifest.revision > record.revision { record.revision = manifest.revision }
+        record.manifestVersion = manifest.manifestVersion
+        record.updatedAt = Date()
+    }
+
+    private static func subtitleLine(for manifest: DownloadManifest) -> String? {
+        guard manifest.type == "episode" || manifest.episodeID != nil else { return nil }
+        var parts: [String] = []
+        if let series = manifest.seriesTitle, !series.isEmpty { parts.append(series) }
+        if let season = manifest.seasonNumber, let episode = manifest.episodeNumber {
+            parts.append("S\(season) E\(episode)")
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    private func progressReported(downloadID: String, written: Int64, total: Int64?) {
+        guard let record = storedRecord(downloadID) else { return }
+        record.bytesDownloaded = written
+        if let total, total > 0, record.fileSize == 0 { record.fileSize = total }
+        let now = Date()
+        let last = lastProgressNotify[downloadID] ?? .distantPast
+        if now.timeIntervalSince(last) >= 0.25 || written == total {
+            lastProgressNotify[downloadID] = now
+            notify()
+        }
+    }
+
+    @discardableResult
+    func reportStatus(
+        _ record: OfflineDownloadRecord, status: String, scope: ProfileScope?
+    ) async -> Bool {
+        guard let scope else { return false }
+        let report = DownloadStatusReport(
+            status: status, updatedAt: Self.timestamp(Date()), revision: record.revision)
+        do {
+            let entry = try await service.reportDownloadStatus(
+                id: record.downloadID, report: report, scope: scope)
+            record.serverStatus = entry.status
+            if entry.status == "completed" || status == "completed" {
+                record.hasReportedCompletion = true
+            }
+            if let completedAt = entry.completedAt { record.completedAt = completedAt }
+            saveContext()
+            return true
+        } catch SiloAPIError.problem(let problem) where problem.status == 409 || problem.status == 404 {
+            // The registry moved underneath the report: reconcile it rather
+            // than retrying with a stale revision.
+            sync()
+            return false
+        } catch {
+            return false
+        }
+    }
+
+    private func applyTransferFailure(_ error: Error, to record: OfflineDownloadRecord) async {
+        if case SiloAPIError.problem(let problem) = error,
+           problem.status == 409, problem.code == "prepared_file_expired" {
+            guard let scope = await scope() else {
+                record.phase = .failed
+                record.errorMessage = L10n.string("Silo has to prepare this download again.")
+                notify()
+                return
+            }
+            do {
+                let entry = try await service.prepareDownload(id: record.downloadID, scope: scope)
+                record.apply(entry)
+                record.phase = entry.status == "preparing" ? .preparing : .waiting
+                record.errorMessage = nil
+                startPreparingPollIfNeeded()
+                saveContext()
+                notify()
+            } catch {
+                record.phase = .failed
+                record.errorMessage = Self.message(for: error)
+                notify()
+            }
+            return
+        }
+        if case SiloAPIError.problem(let problem) = error, problem.status == 409 {
+            record.phase = .waiting
+            record.errorMessage = nil
+            sync()
+            notify()
+            return
+        }
+        if !record.isPlayable {
+            record.phase = .failed
+            record.errorMessage = Self.message(for: error)
+            record.updatedAt = Date()
+            notify()
+        }
+    }
+
+    private static func isTransient(_ error: Error) -> Bool {
+        switch error {
+        case SiloAPIError.network:
+            return true
+        case SiloAPIError.problem(let problem):
+            return problem.status == 503
+        case DownloadFileTransferError.incomplete, DownloadFileTransferError.invalidRange:
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// Retries a failed local download from its partial state when the server
+    /// still has the row ready, or re-reads the registry for a server failure.
+    func retryTransfer(_ downloadID: String) async {
+        guard let record = storedRecord(downloadID), !isRetired else { return }
+        if record.isPlayable {
+            if !record.hasReportedCompletion {
+                await reportStatus(record, status: "completed", scope: await scope())
+            }
+            notify()
+            return
+        }
+        if record.serverStatus == "preparing" {
+            record.phase = .preparing
+            startPreparingPollIfNeeded()
+            notify()
+            return
+        }
+        record.phase = .waiting
+        record.errorMessage = nil
+        saveContext()
+        notify()
+        startTransfer(downloadID)
+    }
+}

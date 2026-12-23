@@ -23,6 +23,23 @@ nonisolated struct AccountProfile: Identifiable, Equatable, Sendable {
     let isChild: Bool
     /// `is_primary`: the household parent (not the server admin role).
     let isPrimary: Bool
+    /// `max_playback_quality`: the profile's playback quality ceiling
+    /// (`1080p`, `2160p`, or absent/empty for none). Used to narrow download
+    /// offers when the server did not fold it into the capability.
+    let maxPlaybackQuality: String?
+
+    init(
+        id: String, name: String, avatarURL: URL?, hasPIN: Bool, isChild: Bool, isPrimary: Bool,
+        maxPlaybackQuality: String? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.avatarURL = avatarURL
+        self.hasPIN = hasPIN
+        self.isChild = isChild
+        self.isPrimary = isPrimary
+        self.maxPlaybackQuality = maxPlaybackQuality
+    }
 
     /// Whether the profile still needs its PIN entered for this session.
     var requiresUnlock: Bool { hasPIN }
@@ -31,7 +48,8 @@ nonisolated struct AccountProfile: Identifiable, Equatable, Sendable {
     /// when the server confirms a change made on the Settings page.
     func replacing(name: String, profilePhotoURL: URL?, hasPIN: Bool, isChild: Bool) -> AccountProfile {
         AccountProfile(
-            id: id, name: name, avatarURL: profilePhotoURL, hasPIN: hasPIN, isChild: isChild, isPrimary: isPrimary
+            id: id, name: name, avatarURL: profilePhotoURL, hasPIN: hasPIN, isChild: isChild,
+            isPrimary: isPrimary, maxPlaybackQuality: maxPlaybackQuality
         )
     }
 }
@@ -59,6 +77,7 @@ extension AccountProfile: Decodable {
         case hasPIN = "has_pin"
         case isChild = "is_child"
         case isPrimary = "is_primary"
+        case maxPlaybackQuality = "max_playback_quality"
     }
 
     init(from decoder: any Decoder) throws {
@@ -71,6 +90,8 @@ extension AccountProfile: Decodable {
         hasPIN = try container.decodeIfPresent(Bool.self, forKey: .hasPIN) ?? false
         isChild = try container.decodeIfPresent(Bool.self, forKey: .isChild) ?? false
         isPrimary = try container.decodeIfPresent(Bool.self, forKey: .isPrimary) ?? false
+        let ceiling = try container.decodeIfPresent(String.self, forKey: .maxPlaybackQuality)
+        maxPlaybackQuality = ceiling?.isEmpty == true ? nil : ceiling
     }
 
     /// `avatar_url` is a URI reference, as the SSO icon was: a path below the

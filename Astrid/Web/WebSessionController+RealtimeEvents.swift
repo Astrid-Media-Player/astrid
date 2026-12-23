@@ -53,6 +53,9 @@ extension WebSessionController {
             model.onUserStateChanged = { [weak self] change in
                 self?.handleUserStateChanged(change)
             }
+            model.onDownloadEvent = { [weak self] _ in
+                self?.downloadsManager?.handleRealtimeDownloadEvent()
+            }
             model.onScanSnapshot = { [weak self] runs in
                 self?.libraryAdminModel?.applyRealtimeScanSnapshot(runs)
             }

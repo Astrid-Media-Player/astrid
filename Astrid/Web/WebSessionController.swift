@@ -43,6 +43,13 @@ final class WebSessionController {
     /// a server; production uses the live client over the profile scope.
     @ObservationIgnored var downloadsCapabilityReader: (any DownloadCapabilityReading)?
     @ObservationIgnored var downloadsModel: DownloadCapabilityModel?
+    /// The acting profile's managed download library and transfers.
+    @ObservationIgnored var downloadsManager: DownloadManager?
+    /// Injectable download operations/transport/store for tests; production
+    /// uses the live client, URLSession transfer and Application Support.
+    @ObservationIgnored var downloadsService: (any DownloadService)?
+    @ObservationIgnored var downloadsFileTransfer: (any DownloadFileTransferring)?
+    @ObservationIgnored var downloadsStore: OfflineDownloadStore?
     /// The collections client the bridge handlers read through. Injectable so
     /// tests can script a server; production uses the live `HomeClient`.
     @ObservationIgnored var collectionsClient: (any CollectionStore)?
@@ -439,40 +446,6 @@ final class WebSessionController {
         staleSeriesPages.removeAll()
         artworkRevisions.reset()
         pageProfileID = nil
-    }
-
-    /// Brings the coarse stage, the models that own it and the emitted snapshot
-    /// in line after any mutation or observed change.
-    func reconcile() {
-        if let signInModel, signInModel.signedInAccount != nil, profileModel == nil {
-            makePicker()
-        }
-        if let profileModel {
-            switch profileModel.stage {
-            case .selected(let profile):
-                if homeModel == nil || homeModel?.profile.id != profile.id {
-                    makeHome(profile)
-                }
-                if !didResumeProfile {
-                    // Nothing further to resume once a profile is chosen.
-                    didResumeProfile = true
-                }
-            case .loading, .choosing:
-                if homeModel != nil {
-                    homeModel = nil
-                    // The profile pages captured the departing profile's scope.
-                    clearPageCaches()
-                }
-                resumeRememberedIfPossible()
-            }
-        }
-        if let signInModel, signInModel.signedInAccount == nil, profileModel != nil {
-            profileModel = nil
-            homeModel = nil
-            didResumeProfile = false
-            clearPageCaches()
-        }
-        emitSnapshotIfChanged()
     }
 
     func resumeRememberedIfPossible() {

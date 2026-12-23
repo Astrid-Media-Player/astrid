@@ -142,6 +142,25 @@ describe("connection interruption screen", () => {
     h.cleanup();
   });
 
+  it("offers the offline Downloads page when local downloads exist", async () => {
+    const h = harness();
+    await h.mount();
+    await h.emit(Events.connectionInterrupted, {
+      ...interruptedPayload(),
+      hasLocalDownloads: true,
+    });
+    const button = Array.from(document.querySelectorAll("button")).find(
+      (node) => node.textContent?.trim() === t("Open Downloads"),
+    ) as HTMLButtonElement | undefined;
+    expect(button).not.toBeUndefined();
+    await act(async () => {
+      button?.click();
+    });
+    expect(document.querySelector('[data-testid="connection-interruption"]')).toBeNull();
+    expect(h.container.textContent).toContain(t("Downloads"));
+    h.cleanup();
+  });
+
   it("dismisses automatically on connection.restored", async () => {
     const h = harness();
     await h.mount();

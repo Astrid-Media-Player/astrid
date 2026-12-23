@@ -19,6 +19,7 @@ extension PlaybackStage {
     /// The lookup is off the playback path; the controls stay disabled until
     /// Silo's authoritative season listing answers.
     func beginEpisodeNavigation(for playback: PlaybackRequest, model: PlayerModel) {
+        guard !(playback.transport is OfflinePlaybackTransport) else { return }
         episodeNavigationTask?.cancel()
         seasonEpisodeOrder = []
         let reader = episodeNavigationReader
