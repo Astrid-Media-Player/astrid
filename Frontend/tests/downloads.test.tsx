@@ -1,5 +1,5 @@
 import { act } from "react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { BridgeProvider } from "../src/app/BridgeContext";
@@ -99,6 +99,10 @@ const flush = async () => {
     await new Promise((resolve) => window.setTimeout(resolve, 0));
   });
 };
+
+afterEach(() => {
+  window.localStorage.clear();
+});
 
 describe("downloads bridge contract", () => {
   it("names the commands and events", () => {
@@ -1181,6 +1185,223 @@ describe("DownloadsScreen", () => {
     });
     expect(container.textContent).toContain("Heat");
     expect(container.textContent).toContain("Severance");
+    await unmount();
+  });
+
+  it("positions the icon view toggle beside completed filters and persists the chosen layout", async () => {
+    const populatedLibrary: DownloadsLibraryState = {
+      ...emptyLibrary,
+      entries: [
+        record({ downloadID: "movie", title: "Heat" }),
+        episodeRecord(1, { downloadID: "ep-1", completedAt: "2026-04-20T03:04:05.000Z" }),
+      ],
+      profileBytes: 2000,
+    };
+    const first = await renderWith(availableState, populatedLibrary);
+    const header = first.container.querySelector(".astrid-downloads__header");
+    expect(header?.querySelector(".astrid-downloads__filters")).not.toBeNull();
+    const toggle = header?.querySelector<HTMLDivElement>(".astrid-downloads__view-toggle");
+    expect(toggle).not.toBeNull();
+    const listButton = toggle?.querySelector<HTMLButtonElement>('button[aria-label="List view"]');
+    const gridButton = toggle?.querySelector<HTMLButtonElement>('button[aria-label="Grid view"]');
+    expect(listButton?.getAttribute("aria-pressed")).toBe("true");
+    expect(gridButton?.getAttribute("aria-pressed")).toBe("false");
+    expect(listButton?.querySelector("svg")).not.toBeNull();
+    expect(gridButton?.querySelector("svg")).not.toBeNull();
+    expect(
+      first.container.querySelector(
+        ".astrid-downloads__section-heading .astrid-downloads__filters",
+      ),
+    ).toBeNull();
+
+    await act(async () => {
+      gridButton?.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    });
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 400));
+    });
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toBe("Grid view");
+
+    const commandsBeforeToggle = first.commands.length;
+    await act(async () => {
+      gridButton?.click();
+    });
+    await flush();
+    expect(window.localStorage.getItem("astrid.downloads.layout.v1")).toBe("grid");
+    expect(gridButton?.getAttribute("aria-pressed")).toBe("true");
+    expect(
+      first.container.querySelector(".astrid-download-cards[data-layout='grid']"),
+    ).not.toBeNull();
+    expect(first.container.querySelector(".astrid-grid")).not.toBeNull();
+    expect(first.commands.length).toBe(commandsBeforeToggle);
+    await first.unmount();
+
+    const second = await renderWith(availableState, populatedLibrary);
+    const persistedGrid = second.container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Grid view"]',
+    );
+    expect(persistedGrid?.getAttribute("aria-pressed")).toBe("true");
+    expect(
+      second.container.querySelector(".astrid-download-cards[data-layout='grid']"),
+    ).not.toBeNull();
+    await act(async () => {
+      second.container.querySelector<HTMLButtonElement>('button[aria-label="List view"]')?.click();
+    });
+    expect(window.localStorage.getItem("astrid.downloads.layout.v1")).toBe("list");
+    expect(
+      second.container.querySelector(".astrid-download-cards[data-layout='list']"),
+    ).not.toBeNull();
+    await second.unmount();
+
+    window.localStorage.setItem("astrid.downloads.layout.v1", "not-a-layout");
+    const corrupt = await renderWith(availableState, populatedLibrary);
+    expect(
+      corrupt.container
+        .querySelector<HTMLButtonElement>('button[aria-label="List view"]')
+        ?.getAttribute("aria-pressed"),
+    ).toBe("true");
+    await corrupt.unmount();
+  });
+
+  it("preserves show grouping, filtering, sorting, playback actions and menus in grid view", async () => {
+    const entries = [
+      record({
+        downloadID: "movie",
+        contentID: "movie:heat",
+        title: "Heat",
+        completedAt: "2026-04-20T03:04:05.000Z",
+        updatedAt: "2026-04-20T03:04:05.000Z",
+      }),
+      episodeRecord(1, {
+        downloadID: "ep-1",
+        completedAt: "2026-04-10T03:04:05.000Z",
+        updatedAt: "2026-04-10T03:04:05.000Z",
+      }),
+      episodeRecord(2, {
+        downloadID: "ep-2",
+        completedAt: "2026-04-10T03:04:05.000Z",
+        updatedAt: "2026-04-10T03:04:05.000Z",
+      }),
+    ];
+    const { container, commands, unmount } = await renderWith(availableState, {
+      ...emptyLibrary,
+      entries,
+      profileBytes: 3000,
+    });
+    const titles = () =>
+      Array.from(container.querySelectorAll(".astrid-download-card__title")).map(
+        (node) => node.textContent,
+      );
+    const listOrder = titles();
+    expect(listOrder).toEqual(["Heat", "Severance"]);
+
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('button[aria-label="Grid view"]')?.click();
+    });
+    const grid = container.querySelector(".astrid-download-cards[data-layout='grid']");
+    expect(grid).not.toBeNull();
+    expect(grid?.querySelectorAll(".astrid-download-card")).toHaveLength(2);
+    expect(titles()).toEqual(listOrder);
+    expect(
+      grid?.querySelector(
+        ".astrid-download-card[data-layout='grid'] .astrid-download-card__subtitle",
+      )?.textContent,
+    ).toBe("2 episodes");
+    expect(
+      grid
+        ?.querySelector(".astrid-download-card[data-layout='grid']")
+        ?.getAttribute("data-expanded"),
+    ).toBeNull();
+    const expand = Array.from(grid?.querySelectorAll<HTMLButtonElement>("button") ?? []).find(
+      (button) => button.textContent?.trim() === t("Show episodes"),
+    );
+    await act(async () => {
+      expand?.click();
+    });
+    expect(
+      container
+        .querySelector(".astrid-download-card[data-expanded]")
+        ?.getAttribute("data-expanded"),
+    ).toBe("true");
+    expect(container.querySelectorAll(".astrid-download-episodes__season")).toHaveLength(1);
+    expect(container.textContent).toContain("S1 E1 · Episode 1");
+    expect(container.textContent).toContain("S1 E2 · Episode 2");
+
+    const filterButton = (label: string) =>
+      Array.from(container.querySelectorAll<HTMLButtonElement>(".astrid-downloads__filter")).find(
+        (button) => button.textContent?.trim() === label,
+      );
+    await act(async () => {
+      filterButton("Movies")?.click();
+    });
+    expect(container.textContent).toContain("Heat");
+    expect(container.textContent).not.toContain("Severance");
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('button[aria-label="List view"]')?.click();
+    });
+    expect(filterButton("Movies")?.getAttribute("aria-pressed")).toBe("true");
+    expect(container.textContent).toContain("Heat");
+    expect(container.textContent).not.toContain("Severance");
+    await act(async () => {
+      filterButton("All")?.click();
+    });
+    expect(container.textContent).toContain("Severance");
+
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('button[aria-label="Grid view"]')?.click();
+    });
+    const play = Array.from(
+      container.querySelectorAll<HTMLButtonElement>(".astrid-download-card__actions button"),
+    ).find((button) => button.textContent?.trim() === t("Play Download"));
+    expect(play).not.toBeUndefined();
+    await act(async () => {
+      play?.click();
+    });
+    expect(
+      commands.some(
+        (command) =>
+          command.command === Commands.downloadsPlay &&
+          (command.payload as { downloadID: string }).downloadID === "movie",
+      ),
+    ).toBe(true);
+
+    const menuTrigger = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Download options"]',
+    );
+    await act(async () => {
+      menuTrigger?.click();
+    });
+    expect(
+      Array.from(document.querySelectorAll('[role="menuitem"]')).some(
+        (item) => item.textContent?.trim() === t("Show in Finder"),
+      ),
+    ).toBe(true);
+    await unmount();
+  });
+
+  it("keeps active statuses visible in grid view", async () => {
+    const { container, unmount } = await renderWith(availableState, {
+      ...emptyLibrary,
+      entries: [
+        record({
+          downloadID: "active",
+          contentID: "movie:active",
+          title: "Downloading Film",
+          phase: "downloading",
+          isPlayable: false,
+          bytesDownloaded: 400,
+          fileSize: 1000,
+        }),
+      ],
+      profileBytes: 1000,
+    });
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('button[aria-label="Grid view"]')?.click();
+    });
+    expect(container.querySelector(".astrid-download-card[data-layout='grid']")).not.toBeNull();
+    expect(container.textContent).toContain("Downloading Film");
+    expect(container.textContent).toContain("40%");
+    expect(container.querySelector(".astrid-download-card__actions")).not.toBeNull();
     await unmount();
   });
 

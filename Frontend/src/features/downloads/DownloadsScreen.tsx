@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Skeleton } from "../../components/common/Skeleton";
 import { ConfirmDialog } from "../../components/common/ConfirmDialog";
 import { Commands, Events } from "../../bridge/types";
@@ -20,6 +20,8 @@ import { useBridge } from "../../app/BridgeContext";
 import { ContextMenu } from "../../components/menus/ContextMenu";
 import { Tooltip } from "../../components/common/Tooltip";
 import { Icon } from "../../components/common/Icon";
+import { SegmentedControl } from "../../components/common/SegmentedControl";
+import { PosterFallback } from "../../components/media/PosterCard";
 import { StateView } from "../home/HomeScreen";
 import { formatDate, t } from "../../i18n";
 import {
@@ -35,6 +37,7 @@ import {
   type DownloadTerminology,
 } from "./libraryTerminology";
 import { useDownloadArtwork } from "./downloadArtwork";
+import { readDownloadsLayout, writeDownloadsLayout, type DownloadLayout } from "./downloadLayout";
 import { DownloadDialog } from "./DownloadDialog";
 import type { DownloadDialogChoice, DownloadDialogTarget } from "./DownloadDialog";
 import {
@@ -70,6 +73,7 @@ export function DownloadsScreen({
   const [pendingRemoval, setPendingRemoval] = useState<RemovalRequest | null>(null);
   const [removing, setRemoving] = useState(false);
   const [qualityDialog, setQualityDialog] = useState<QualityChangeDialogState | null>(null);
+  const [layout, setLayout] = useState<DownloadLayout>(() => readDownloadsLayout());
   const state = capability.data;
   const entries = library.data?.entries ?? [];
   const subscriptions = library.data?.subscriptions ?? [];
@@ -259,6 +263,12 @@ export function DownloadsScreen({
     })();
   };
 
+  const changeLayout = (next: DownloadLayout) => {
+    if (next === layout) return;
+    setLayout(next);
+    writeDownloadsLayout(next);
+  };
+
   const play = (downloadID: string) => {
     setActionError(null);
     void bridge.send(Commands.downloadsPlay, { downloadID }).catch((error: unknown) => {
@@ -304,6 +314,59 @@ export function DownloadsScreen({
     })();
   };
 
+  const viewToggle =
+    entries.length > 0 ? (
+      <SegmentedControl
+        value={layout}
+        onChange={(next) => changeLayout(next as DownloadLayout)}
+        ariaLabel={t("Download layout")}
+        className="astrid-downloads__view-toggle"
+        options={[
+          {
+            value: "list",
+            label: <Icon name="list" size={15} />,
+            ariaLabel: t("List view"),
+            tooltip: t("List view"),
+          },
+          {
+            value: "grid",
+            label: <Icon name="grid" size={15} />,
+            ariaLabel: t("Grid view"),
+            tooltip: t("Grid view"),
+          },
+        ]}
+      />
+    ) : null;
+  const completedFilters =
+    completedEntries.length > 0 ? (
+      <div className="astrid-downloads__filters" role="group" aria-label={t("Filter downloads")}>
+        {(
+          [
+            ["all", t("All")],
+            ["movie", capitalizeTerm(terminology.movies.plural)],
+            ["show", capitalizeTerm(terminology.shows.plural)],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            className="astrid-downloads__filter"
+            aria-pressed={completedFilter === value}
+            onClick={() => setCompletedFilter(value)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+    ) : null;
+  const headerControls =
+    viewToggle || completedFilters ? (
+      <>
+        {completedFilters}
+        {viewToggle}
+      </>
+    ) : null;
+
   if (capability.error && entries.length === 0 && subscriptions.length === 0) {
     return (
       <div className="astrid-page--scroll astrid-downloads">
@@ -312,6 +375,7 @@ export function DownloadsScreen({
           state={library.data}
           spinning={false}
           hasEntries={entries.length > 0 || subscriptions.length > 0}
+          controls={headerControls}
         />
         <StateView
           icon="download"
@@ -336,6 +400,7 @@ export function DownloadsScreen({
           state={library.data}
           spinning={false}
           hasEntries={entries.length > 0 || subscriptions.length > 0}
+          controls={headerControls}
         />
         <DownloadsSkeleton />
       </div>
@@ -351,6 +416,7 @@ export function DownloadsScreen({
           state={library.data}
           spinning={false}
           hasEntries={entries.length > 0 || subscriptions.length > 0}
+          controls={headerControls}
         />
         <StateView
           icon="download"
@@ -389,6 +455,7 @@ export function DownloadsScreen({
         state={library.data}
         spinning={spinning}
         hasEntries={entries.length > 0 || subscriptions.length > 0}
+        controls={headerControls}
       />
       {offline ? (
         <p className="astrid-downloads__offline-notice" role="status">
@@ -467,11 +534,19 @@ export function DownloadsScreen({
               </div>
             </div>
           ) : null}
-          <ul className="astrid-download-cards">
+          <ul
+            className={
+              layout === "grid"
+                ? "astrid-grid astrid-download-cards astrid-download-cards--grid"
+                : "astrid-download-cards astrid-download-cards--list"
+            }
+            data-layout={layout}
+          >
             {activeGroups.map((group) => (
               <DownloadGroupCard
                 key={group.key}
                 group={group}
+                layout={layout}
                 section="active"
                 qualityText={qualityText}
                 terminology={terminology}
@@ -503,40 +578,23 @@ export function DownloadsScreen({
             <h3 className="astrid-downloads__heading" id="astrid-downloads-completed">
               {t("Completed")}
             </h3>
-            {completedEntries.length > 0 ? (
-              <div
-                className="astrid-downloads__filters"
-                role="group"
-                aria-label={t("Filter downloads")}
-              >
-                {(
-                  [
-                    ["all", t("All")],
-                    ["movie", capitalizeTerm(terminology.movies.plural)],
-                    ["show", capitalizeTerm(terminology.shows.plural)],
-                  ] as const
-                ).map(([value, label]) => (
-                  <button
-                    key={value}
-                    type="button"
-                    className="astrid-downloads__filter"
-                    aria-pressed={completedFilter === value}
-                    onClick={() => setCompletedFilter(value)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            ) : null}
           </div>
           {completedGroups.length === 0 ? (
             <p className="astrid-downloads__filter-empty">{t("No downloads match this filter.")}</p>
           ) : null}
-          <ul className="astrid-download-cards">
+          <ul
+            className={
+              layout === "grid"
+                ? "astrid-grid astrid-download-cards astrid-download-cards--grid"
+                : "astrid-download-cards astrid-download-cards--list"
+            }
+            data-layout={layout}
+          >
             {completedGroups.map((group) => (
               <DownloadGroupCard
                 key={group.key}
                 group={group}
+                layout={layout}
                 section="completed"
                 qualityText={qualityText}
                 terminology={terminology}
@@ -804,11 +862,13 @@ function DownloadsHeader({
   state,
   spinning,
   hasEntries,
+  controls,
 }: {
   activity: DownloadActivitySummary;
   state?: DownloadsLibraryState;
   spinning: boolean;
   hasEntries: boolean;
+  controls?: ReactNode;
 }) {
   return (
     <header className="astrid-downloads__header">
@@ -821,6 +881,7 @@ function DownloadsHeader({
             aria-label={t("Updating…")}
           />
         ) : null}
+        {controls ? <div className="astrid-downloads__header-actions">{controls}</div> : null}
       </div>
       {state && hasEntries ? (
         <p className="astrid-downloads__hint">
@@ -932,6 +993,7 @@ function DownloadReplacementStatus({
 
 function DownloadGroupCard({
   group,
+  layout,
   section,
   qualityText,
   terminology,
@@ -953,6 +1015,7 @@ function DownloadGroupCard({
   onCancelQualityChange,
 }: {
   group: DownloadGroup;
+  layout: DownloadLayout;
   section: "active" | "completed";
   qualityText: (preset: string) => string;
   terminology: DownloadTerminology;
@@ -1251,7 +1314,13 @@ function DownloadGroupCard({
   })();
 
   return (
-    <li className="astrid-download-card" data-phase={summary.phase} data-section={section}>
+    <li
+      className="astrid-download-card"
+      data-layout={layout}
+      data-phase={summary.phase}
+      data-section={section}
+      data-expanded={(entries.length > 1 && expanded) || undefined}
+    >
       <div className="astrid-download-card__body">
         <button
           type="button"
@@ -1262,6 +1331,8 @@ function DownloadGroupCard({
         >
           {poster ? (
             <img src={poster} alt="" draggable={false} />
+          ) : layout === "grid" ? (
+            <PosterFallback title={group.title} />
           ) : (
             <span className="astrid-download-card__poster-fallback" aria-hidden="true">
               <Icon name={group.isShow ? "tv" : "movies"} size={26} />
