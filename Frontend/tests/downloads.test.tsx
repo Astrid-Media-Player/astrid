@@ -7,6 +7,7 @@ import { BridgeClient } from "../src/bridge/client";
 import { createShim } from "../src/bridge/shim";
 import { Commands, Events } from "../src/bridge/types";
 import type {
+  BridgeRequest,
   DownloadEligibility,
   DownloadQuality,
   DownloadRecord,
@@ -353,6 +354,63 @@ describe("DownloadsScreen", () => {
     };
   }
 
+  async function renderPending(layout?: "list" | "grid") {
+    if (layout) window.localStorage.setItem("astrid.downloads.layout.v1", layout);
+    else window.localStorage.removeItem("astrid.downloads.layout.v1");
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const requests: BridgeRequest[] = [];
+    const answered = new Set<string>();
+    const { receive, bridge } = createShim((request) => {
+      requests.push(request);
+    });
+    await act(async () => {
+      root.render(
+        <BridgeProvider bridge={new BridgeClient(bridge)}>
+          <DownloadsScreen />
+        </BridgeProvider>,
+      );
+      await Promise.resolve();
+    });
+    const findPending = (command: string) => {
+      const request = [...requests]
+        .reverse()
+        .find((candidate) => candidate.command === command && !answered.has(candidate.id));
+      expect(request).toBeDefined();
+      if (!request) throw new Error(`no pending ${command} request`);
+      return request;
+    };
+    return {
+      container,
+      requests,
+      respond: async (command: string, result: unknown) => {
+        const request = findPending(command);
+        answered.add(request.id);
+        await act(async () => {
+          receive({ id: request.id, ok: true, result });
+          await Promise.resolve();
+        });
+      },
+      fail: async (command: string, message: string) => {
+        const request = findPending(command);
+        answered.add(request.id);
+        await act(async () => {
+          receive({
+            id: request.id,
+            ok: false,
+            error: { code: "internal_error", message },
+          });
+          await Promise.resolve();
+        });
+      },
+      unmount: async () => {
+        await act(async () => root.unmount());
+        document.body.innerHTML = "";
+      },
+    };
+  }
+
   it("shows the friendly message when the server has downloads switched off", async () => {
     const { container, unmount } = await renderWith(disabledState);
     expect(container.textContent).toContain("Downloads");
@@ -376,6 +434,133 @@ describe("DownloadsScreen", () => {
     expect(container.querySelector(".astrid-downloads__item")).toBeNull();
     expect(container.textContent).not.toContain("Downloads/Astrid");
     expect(container.textContent).not.toContain(t("Available disk space"));
+    await unmount();
+  });
+
+  it("shows a list skeleton until initial reads complete without flashing the empty state", async () => {
+    const pending = await renderPending();
+    const skeleton = pending.container.querySelector(".astrid-downloads__skeleton");
+    expect(skeleton).not.toBeNull();
+    expect(skeleton?.getAttribute("role")).toBe("status");
+    expect(skeleton?.getAttribute("aria-busy")).toBe("true");
+    expect(skeleton?.getAttribute("aria-label")).toBe(t("Loading downloads…"));
+    expect(skeleton?.getAttribute("data-layout")).toBe("list");
+    expect(pending.container.querySelectorAll(".astrid-download-card--skeleton")).toHaveLength(3);
+    expect(pending.container.querySelectorAll(".astrid-skeleton").length).toBeGreaterThan(6);
+    expect(pending.container.querySelector(".astrid-downloads__empty")).toBeNull();
+    expect(pending.container.textContent).not.toContain(t("No downloads yet"));
+    expect(pending.container.textContent).not.toContain(t("Downloads aren't available right now"));
+
+    await pending.respond(Commands.downloadsLibrary, {
+      ...emptyLibrary,
+      entries: [],
+    });
+    expect(pending.container.querySelector(".astrid-downloads__skeleton")).not.toBeNull();
+    expect(pending.container.textContent).not.toContain(t("No downloads yet"));
+    await pending.respond(Commands.downloadsCapability, availableState);
+    expect(pending.container.querySelector(".astrid-downloads__skeleton")).toBeNull();
+    expect(pending.container.textContent).toContain(t("No downloads yet"));
+    expect(pending.container.querySelector(".astrid-downloads__empty")).not.toBeNull();
+    await pending.unmount();
+  });
+
+  it("matches the grid skeleton to the selected layout and transitions to loaded cards", async () => {
+    const pending = await renderPending("grid");
+    const skeleton = pending.container.querySelector(".astrid-downloads__skeleton");
+    expect(skeleton?.getAttribute("data-layout")).toBe("grid");
+    expect(
+      pending.container.querySelector(
+        ".astrid-downloads__skeleton .astrid-grid.astrid-download-cards[data-layout='grid']",
+      ),
+    ).not.toBeNull();
+    expect(pending.container.querySelectorAll(".astrid-download-card--skeleton")).toHaveLength(6);
+    expect(pending.container.textContent).not.toContain(t("No downloads yet"));
+
+    await pending.respond(Commands.downloadsLibrary, {
+      ...emptyLibrary,
+      entries: [record({ downloadID: "movie", title: "Heat" })],
+      profileBytes: 1000,
+    });
+    await pending.respond(Commands.downloadsCapability, availableState);
+    expect(pending.container.querySelector(".astrid-downloads__skeleton")).toBeNull();
+    const loaded = pending.container.querySelector(
+      ".astrid-download-cards[data-layout='grid'] .astrid-download-card:not(.astrid-download-card--skeleton)",
+    );
+    expect(loaded).not.toBeNull();
+    expect(loaded?.querySelector(".astrid-download-card__title")?.textContent).toBe("Heat");
+    expect(
+      pending.container
+        .querySelector<HTMLButtonElement>('button[aria-label="Grid view"]')
+        ?.getAttribute("aria-pressed"),
+    ).toBe("true");
+    await pending.unmount();
+  });
+
+  it("shows a retryable error when the download library read fails", async () => {
+    const pending = await renderPending();
+    await pending.fail(Commands.downloadsLibrary, "The local download library could not be read.");
+    expect(pending.container.querySelector(".astrid-downloads__skeleton")).toBeNull();
+    expect(pending.container.querySelector(".astrid-downloads__empty")).toBeNull();
+    expect(pending.container.textContent).toContain(t("Unable to load downloads"));
+    expect(pending.container.textContent).toContain(
+      "The local download library could not be read.",
+    );
+    const retry = Array.from(pending.container.querySelectorAll<HTMLButtonElement>("button")).find(
+      (button) => button.textContent?.trim() === t("Try again"),
+    );
+    expect(retry).not.toBeUndefined();
+    await act(async () => {
+      retry?.click();
+    });
+    expect(pending.container.querySelector(".astrid-downloads__skeleton")).not.toBeNull();
+    expect(pending.container.textContent).not.toContain(t("Unable to load downloads"));
+    await pending.respond(Commands.downloadsLibrary, {
+      ...emptyLibrary,
+      entries: [record({ downloadID: "movie", title: "Heat" })],
+      profileBytes: 1000,
+    });
+    await pending.respond(Commands.downloadsCapability, availableState);
+    expect(pending.container.querySelector(".astrid-downloads__skeleton")).toBeNull();
+    expect(pending.container.textContent).toContain("Heat");
+    await pending.unmount();
+  });
+
+  it("shows a retryable error when the capability read fails after loading", async () => {
+    const pending = await renderPending();
+    await pending.respond(Commands.downloadsLibrary, emptyLibrary);
+    expect(pending.container.querySelector(".astrid-downloads__skeleton")).not.toBeNull();
+    await pending.fail(Commands.downloadsCapability, "The capability request failed.");
+    expect(pending.container.querySelector(".astrid-downloads__skeleton")).toBeNull();
+    expect(pending.container.querySelector(".astrid-downloads__empty")).toBeNull();
+    expect(pending.container.textContent).toContain(t("Downloads aren't available right now"));
+    expect(pending.container.textContent).toContain(t("Try again"));
+    await pending.unmount();
+  });
+
+  it("does not show a skeleton during routine progress updates or background syncs", async () => {
+    const downloading = record({
+      downloadID: "dl-active",
+      title: "Downloading film",
+      phase: "downloading",
+      isPlayable: false,
+      bytesDownloaded: 200,
+      fileSize: 1000,
+    });
+    const { container, announce, unmount } = await renderWith(availableState, {
+      ...emptyLibrary,
+      entries: [downloading],
+      isSyncing: true,
+    });
+    expect(container.querySelector(".astrid-downloads__skeleton")).toBeNull();
+    expect(container.textContent).toContain("20%");
+    await announce(Events.downloadsLibraryChanged, {
+      ...emptyLibrary,
+      entries: [{ ...downloading, bytesDownloaded: 600 }],
+      isSyncing: true,
+    });
+    expect(container.querySelector(".astrid-downloads__skeleton")).toBeNull();
+    expect(container.textContent).toContain("60%");
+    expect(container.querySelector(".astrid-downloads__empty")).toBeNull();
     await unmount();
   });
 

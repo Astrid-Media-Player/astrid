@@ -6321,12 +6321,7 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
 }
 
 .astrid-downloads__skeleton {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-4);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
+  animation: astrid-downloads-enter 180ms var(--ease-settle) both;
 }
 
 .astrid-downloads__hint {
@@ -10981,8 +10976,33 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   color: var(--success);
 }
 
+.astrid-downloads__skeleton-section {
+  pointer-events: none;
+}
+
+.astrid-downloads__skeleton[data-layout] .astrid-download-cards .astrid-download-card--skeleton {
+  animation: none;
+}
+
+.astrid-download-card--skeleton .astrid-download-card__poster {
+  cursor: default;
+  box-shadow: none;
+  transition: none;
+}
+
+.astrid-download-card--skeleton .astrid-download-card__poster:hover {
+  transform: none;
+}
+
+.astrid-download-skeleton__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .astrid-downloads__empty,
+  .astrid-downloads__skeleton,
   .astrid-download-card,
   .astrid-download-cards[data-layout] .astrid-download-card {
     animation: none;

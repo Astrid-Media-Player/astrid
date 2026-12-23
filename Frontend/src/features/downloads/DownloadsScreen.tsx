@@ -367,14 +367,43 @@ export function DownloadsScreen({
       </>
     ) : null;
 
-  if (capability.error && entries.length === 0 && subscriptions.length === 0) {
+  const noDownloads = entries.length === 0 && subscriptions.length === 0;
+  // The initial skeleton is driven by whether the two authoritative reads
+  // have data yet, not by transient pending flags during later refreshes.
+  // A settled empty result is the only thing that may draw the empty state.
+  const initialLoading =
+    noDownloads &&
+    ((library.data === undefined && library.error === undefined) ||
+      (state === undefined && capability.error === undefined && !capability.settled) ||
+      (state?.reason === "unknown" && capability.error === undefined));
+
+  if (library.error && noDownloads) {
     return (
       <div className="astrid-page--scroll astrid-downloads">
         <DownloadsHeader
           activity={activity}
           state={library.data}
           spinning={false}
-          hasEntries={entries.length > 0 || subscriptions.length > 0}
+          hasEntries={false}
+          controls={headerControls}
+        />
+        <StateView
+          icon="warningCircle"
+          title={t("Unable to load downloads")}
+          detail={library.error.message}
+          retry={library.reload}
+        />
+      </div>
+    );
+  }
+  if (capability.error && noDownloads && !initialLoading) {
+    return (
+      <div className="astrid-page--scroll astrid-downloads">
+        <DownloadsHeader
+          activity={activity}
+          state={library.data}
+          spinning={false}
+          hasEntries={false}
           controls={headerControls}
         />
         <StateView
@@ -388,21 +417,17 @@ export function DownloadsScreen({
       </div>
     );
   }
-  if (
-    (capability.loading && !state && entries.length === 0) ||
-    (library.loading && !library.data && entries.length === 0) ||
-    state?.reason === "unknown"
-  ) {
+  if (initialLoading) {
     return (
       <div className="astrid-page--scroll astrid-downloads">
         <DownloadsHeader
           activity={activity}
           state={library.data}
           spinning={false}
-          hasEntries={entries.length > 0 || subscriptions.length > 0}
+          hasEntries={false}
           controls={headerControls}
         />
-        <DownloadsSkeleton />
+        <DownloadsSkeleton layout={layout} />
       </div>
     );
   }
@@ -2508,17 +2533,73 @@ export function unavailableDetail(reason: DownloadRefusal | undefined): string {
   }
 }
 
-function DownloadsSkeleton() {
+function DownloadSkeletonCard({ layout, index }: { layout: DownloadLayout; index: number }) {
+  const titleWidths = layout === "grid" ? ["78%", "58%", "88%"] : ["44%", "56%", "36%"];
+  const subtitleWidths = layout === "grid" ? ["48%", "64%", "40%"] : ["28%", "22%", "34%"];
+  return (
+    <div className="astrid-download-card astrid-download-card--skeleton">
+      <div className="astrid-download-card__body">
+        <div className="astrid-download-card__poster">
+          <Skeleton width="100%" height="100%" radius={0} />
+        </div>
+        <div className="astrid-download-card__main">
+          <div className="astrid-download-card__heading">
+            <div className="astrid-download-card__titles">
+              <Skeleton
+                width={titleWidths[index % titleWidths.length] ?? "60%"}
+                height={layout === "grid" ? 14 : 17}
+                radius={4}
+              />
+              <Skeleton
+                width={subtitleWidths[index % subtitleWidths.length] ?? "32%"}
+                height={11}
+                radius={4}
+              />
+            </div>
+          </div>
+          <div className="astrid-download-skeleton__meta">
+            <Skeleton width={layout === "grid" ? "34%" : "24%"} height={11} radius={4} />
+            <Skeleton width={layout === "grid" ? "58%" : "38%"} height={11} radius={4} />
+          </div>
+          <div className="astrid-download-card__actions">
+            <Skeleton width={92} height={28} radius={7} />
+            <Skeleton width={28} height={28} radius={7} />
+            <Skeleton width={28} height={28} radius={7} />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function DownloadsSkeleton({ layout }: { layout: DownloadLayout }) {
+  const count = layout === "grid" ? 6 : 3;
   return (
     <div
       className="astrid-downloads__skeleton"
+      data-layout={layout}
       role="status"
       aria-busy="true"
-      aria-label={t("Loading…")}
+      aria-label={t("Loading downloads…")}
     >
-      <Skeleton width="30%" height={18} />
-      <Skeleton width="55%" height={14} />
-      <Skeleton width="45%" height={14} />
+      <div
+        className="astrid-downloads__section astrid-downloads__skeleton-section"
+        aria-hidden="true"
+      >
+        <Skeleton width={104} height={14} radius={4} />
+        <div
+          className={
+            layout === "grid"
+              ? "astrid-grid astrid-download-cards astrid-download-cards--grid"
+              : "astrid-download-cards astrid-download-cards--list"
+          }
+          data-layout={layout}
+        >
+          {Array.from({ length: count }, (_, index) => (
+            <DownloadSkeletonCard key={index} layout={layout} index={index} />
+          ))}
+        </div>
+      </div>
     </div>
   );
 }
