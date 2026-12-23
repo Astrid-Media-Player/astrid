@@ -28,6 +28,7 @@ final class ServerConnectionModel {
 
     @ObservationIgnored private let retireAddress: (String) throws -> Void
     @ObservationIgnored private let connector: ServerConnector
+    @ObservationIgnored var saveHandler: (ModelContext) throws -> Void = { try $0.save() }
     @ObservationIgnored private var connectTask: Task<Void, Never>?
     /// Stops outstanding requests and closes the client's connections when the
     /// screen goes away, instead of leaving them to be torn down implicitly.
@@ -191,6 +192,7 @@ final class ServerConnectionModel {
             throw error
         }
         let current: SavedServer
+        var retiredAddressKey: String?
         let deployment = existing.first { $0.belongsToSameDeployment(as: verified) }
         let holder = existing.first { $0.addressKey == verified.address.identityKey }
         // Older address keys fold case. A proxy path may be case-sensitive.
@@ -206,7 +208,7 @@ final class ServerConnectionModel {
         if let server = deployment ?? holder {
             // A public identity alone cannot authorize moving tokens to a new origin.
             if server.addressKey != verified.address.identityKey {
-                try retireAddress(server.addressKey)
+                retiredAddressKey = server.addressKey
                 server.lastProfileID = nil
             }
             server.addressKey = verified.address.identityKey
@@ -225,13 +227,20 @@ final class ServerConnectionModel {
         }
         current.isLastUsed = true
         do {
-            try modelContext.save()
+            try saveHandler(modelContext)
         } catch {
             AstridPersistenceDiagnostics.recordSaveFailure(
                 error, operation: "connection.save",
                 storeURL: AstridPersistence.storeURL(for: modelContext.container))
             modelContext.rollback()
             throw error
+        }
+        if let retiredAddressKey {
+            do {
+                try retireAddress(retiredAddressKey)
+            } catch {
+                SignInLog.signOutStepFailed("keychain credential retirement", error: error)
+            }
         }
     }
 }

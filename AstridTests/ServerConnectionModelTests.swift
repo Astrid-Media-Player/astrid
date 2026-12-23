@@ -195,6 +195,35 @@ struct ServerConnectionModelTests {
     }
 
     @Test
+    func failedAddressSaveDoesNotRetireThePreviousCredentials() async throws {
+        let context = try makeContext()
+        let saved = SavedServer(verified: try verifiedServer(url: "https://old.test", serverID: "same-server"))
+        context.insert(saved)
+        try context.save()
+
+        var retired: [String] = []
+        let model = ServerConnectionModel(connector: ServerConnector(probe: StubSiloProbe(identity: "same-server"))) {
+            retired.append($0)
+        }
+        model.saveHandler = { _ in throw NSError(domain: "test", code: 1) }
+        model.input.address = "new.test"
+        model.input.transport = .https
+        model.connect(modelContext: context)
+        await model.waitForConnection()
+
+        #expect(model.connectedServer == nil)
+        #expect(retired.isEmpty)
+        let servers = try context.fetch(FetchDescriptor<SavedServer>())
+        #expect(servers.first?.baseURL == "https://old.test")
+
+        model.saveHandler = { try $0.save() }
+        model.connect(modelContext: context)
+        await model.waitForConnection()
+        #expect(retired == ["https://old.test"])
+        #expect(try context.fetch(FetchDescriptor<SavedServer>()).first?.baseURL == "https://new.test")
+    }
+
+    @Test
     func unreachableServerNamesNothingListening() throws {
         let message = ServerConnectionMessage.describe(
             .connectionFailed(url: URL(filePath: "/server"), failure: .network(URLError(.cannotConnectToHost)))

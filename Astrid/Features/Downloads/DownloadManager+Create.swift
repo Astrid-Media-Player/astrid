@@ -62,7 +62,8 @@ extension DownloadManager {
                 let response = try await service.createDownloads(body, cursor: cursor, scope: scope)
                 items.append(contentsOf: response.items)
                 skipped.append(contentsOf: response.skipped)
-                await persistCreated(response.items, command: command, policy: policy, scope: scope)
+                try await persistCreated(
+                    response.items, command: command, policy: policy, scope: scope)
                 guard saveContext() else {
                     throw DownloadActionFailure(
                         message: lastError ?? L10n.string("Could not save the local download library."))
@@ -214,7 +215,7 @@ extension DownloadManager {
     private func persistCreated(
         _ entries: [DownloadEntry], command: DownloadCreateCommand,
         policy: DownloadPolicy, scope: ProfileScope
-    ) async {
+    ) async throws {
         for entry in entries {
             let facts = if command.series {
                 await episodeFacts(for: entry, command: command)
@@ -222,7 +223,15 @@ extension DownloadManager {
                 command.facts
             }
             let record = upsert(entry: entry, facts: facts)
+            guard saveContext() else {
+                throw DownloadActionFailure(
+                    message: lastError ?? L10n.string("Could not save the local download library."))
+            }
             await reconcile(record: record, entry: entry, policy: policy, scope: scope)
+            guard saveContext() else {
+                throw DownloadActionFailure(
+                    message: lastError ?? L10n.string("Could not save the local download library."))
+            }
         }
     }
 
@@ -280,7 +289,7 @@ extension DownloadManager {
         store.removeDownload(serverURL: serverURL, profileID: profileID, downloadID: downloadID)
         notify()
         if let scope = await scope() {
-            await finishQueuedDeletion(record, scope: scope)
+            _ = await finishQueuedDeletion(record, scope: scope)
             _ = saveContext()
             reloadLocal()
             notify()

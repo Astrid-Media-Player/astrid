@@ -58,12 +58,32 @@ extension DownloadManager {
         if removedOrphan, !saveContext() {
             return
         }
+        guard recoverInterruptedReplacementsIfNeeded() else { return }
         do {
             try repairLocalFiles()
         } catch {
             return
         }
         startReplacementWorkIfNeeded()
+    }
+
+    private func recoverInterruptedReplacementsIfNeeded() -> Bool {
+        var recoveredReplacements: [String] = []
+        for row in Array(replacementRecords.values) where row.phase.isActive {
+            guard let record = storedRecord(row.downloadID) else { continue }
+            if recoverInterruptedReplacement(for: record, row: row) {
+                recoveredReplacements.append(row.downloadID)
+            }
+        }
+        guard !recoveredReplacements.isEmpty else { return true }
+        guard saveContext() else { return false }
+        for downloadID in recoveredReplacements {
+            emitQualityOutcome(
+                downloadID, outcome: "failed",
+                error: L10n.string(
+                    "The quality change was interrupted. Your original download is still available."))
+        }
+        return true
     }
 
     @discardableResult

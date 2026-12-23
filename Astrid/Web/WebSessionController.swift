@@ -262,6 +262,7 @@ final class WebSessionController {
         openExternal: @escaping (URL) -> Void,
         updates: (any AutomaticUpdatePreference)? = nil
     ) {
+        modelContext.autosaveEnabled = false
         self.modelContext = modelContext
         self.openExternal = openExternal
         self.updates = updates

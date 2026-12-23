@@ -56,6 +56,7 @@ nonisolated enum AstridPersistenceBackup {
         defer { try? FileManager.default.removeItem(at: temporaryURL) }
 
         try copyStore(from: storeURL, to: temporaryURL)
+        try validateBackup(at: temporaryURL)
         do {
             try FileManager.default.setAttributes(
                 [.posixPermissions: 0o600], ofItemAtPath: temporaryURL.path)
@@ -71,23 +72,88 @@ nonisolated enum AstridPersistenceBackup {
     /// Restores a backup only to a new destination. Existing stores are never
     /// overwritten; a person recovering data moves the original aside first.
     static func restore(_ backupURL: URL, to destinationURL: URL) throws {
-        guard FileManager.default.fileExists(atPath: backupURL.path) else {
-            throw AstridPersistenceBackupError(message: "The backup file does not exist.")
-        }
+        try validateBackup(at: backupURL)
         guard !FileManager.default.fileExists(atPath: destinationURL.path) else {
             throw AstridPersistenceBackupError(
                 message: "Restore refuses to overwrite an existing local database.")
         }
+        let directory = destinationURL.deletingLastPathComponent()
+        let temporaryURL = directory.appendingPathComponent(
+            ".\(destinationURL.lastPathComponent).astrid-restore-\(UUID().uuidString).tmp")
+        cleanupStaleRestoreFiles(for: destinationURL)
+        defer { try? FileManager.default.removeItem(at: temporaryURL) }
         do {
             try FileManager.default.createDirectory(
-                at: destinationURL.deletingLastPathComponent(),
-                withIntermediateDirectories: true)
-            try FileManager.default.copyItem(at: backupURL, to: destinationURL)
+                at: directory, withIntermediateDirectories: true)
+            try FileManager.default.copyItem(at: backupURL, to: temporaryURL)
             try FileManager.default.setAttributes(
-                [.posixPermissions: 0o600], ofItemAtPath: destinationURL.path)
+                [.posixPermissions: 0o600], ofItemAtPath: temporaryURL.path)
+            guard !FileManager.default.fileExists(atPath: destinationURL.path) else {
+                throw AstridPersistenceBackupError(
+                    message: "Restore refuses to overwrite an existing local database.")
+            }
+            try FileManager.default.moveItem(at: temporaryURL, to: destinationURL)
         } catch {
+            if let backupError = error as? AstridPersistenceBackupError {
+                throw backupError
+            }
             throw AstridPersistenceBackupError(
                 message: "Could not restore the backup: \(error.localizedDescription)")
+        }
+    }
+
+    /// Validates that a backup is a readable, internally consistent SQLite
+    /// database carrying SwiftData/CoreData store metadata.
+    static func validateBackup(at backupURL: URL) throws {
+        guard FileManager.default.fileExists(atPath: backupURL.path) else {
+            throw AstridPersistenceBackupError(message: "The backup file does not exist.")
+        }
+        let database = try openSQLite(
+            backupURL, flags: SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX,
+            description: "backup file for validation")
+        defer { sqlite3_close(database) }
+        sqlite3_busy_timeout(database, 250)
+        try requireSQLiteText(
+            database, sql: "PRAGMA integrity_check;", expected: "ok",
+            failure: "The backup failed SQLite integrity validation.")
+        var metadataStatement: OpaquePointer?
+        let prepare = sqlite3_prepare_v2(
+            database, "SELECT Z_PLIST FROM Z_METADATA LIMIT 1;", -1, &metadataStatement, nil)
+        guard prepare == SQLITE_OK, let metadataStatement else {
+            throw AstridPersistenceBackupError(
+                message: "The backup does not contain readable store metadata.")
+        }
+        defer { sqlite3_finalize(metadataStatement) }
+        guard sqlite3_step(metadataStatement) == SQLITE_ROW,
+              sqlite3_column_type(metadataStatement, 0) == SQLITE_BLOB,
+              sqlite3_column_blob(metadataStatement, 0) != nil,
+              sqlite3_column_bytes(metadataStatement, 0) > 0 else {
+            throw AstridPersistenceBackupError(
+                message: "The backup does not contain readable store metadata.")
+        }
+    }
+
+    /// Valid backup files, newest first. Corrupt files are skipped without
+    /// touching them.
+    static func validBackups(
+        for storeURL: URL, backupDirectory: URL? = nil
+    ) -> [URL] {
+        let directory = backupDirectory ?? defaultDirectory(for: storeURL)
+        let urls: [URL]
+        do {
+            urls = try FileManager.default.contentsOfDirectory(
+                at: directory, includingPropertiesForKeys: [.contentModificationDateKey],
+                options: [.skipsHiddenFiles])
+        } catch {
+            return []
+        }
+        return sortBackups(urls).filter { backup in
+            do {
+                try validateBackup(at: backup)
+                return true
+            } catch {
+                return false
+            }
         }
     }
 
@@ -148,6 +214,23 @@ nonisolated enum AstridPersistenceBackup {
         return database
     }
 
+    private static func requireSQLiteText(
+        _ database: OpaquePointer, sql: String, expected: String, failure: String
+    ) throws {
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(database, sql, -1, &statement, nil) == SQLITE_OK,
+              let statement else {
+            throw AstridPersistenceBackupError(
+                message: "\(failure) \(String(cString: sqlite3_errmsg(database)))")
+        }
+        defer { sqlite3_finalize(statement) }
+        guard sqlite3_step(statement) == SQLITE_ROW,
+              let value = sqlite3_column_text(statement, 0),
+              String(cString: value) == expected else {
+            throw AstridPersistenceBackupError(message: failure)
+        }
+    }
+
     private static func runBackup(_ backup: OpaquePointer) throws {
         var result = sqlite3_backup_step(backup, -1)
         var attempts = 0
@@ -181,7 +264,7 @@ nonisolated enum AstridPersistenceBackup {
         }
     }
 
-    private static func pruneBackups(in directory: URL, maximumBackups: Int) {
+    static func pruneBackups(in directory: URL, maximumBackups: Int) {
         guard maximumBackups > 0 else { return }
         let urls: [URL]
         do {
@@ -193,7 +276,28 @@ nonisolated enum AstridPersistenceBackup {
                 "could not list backups for retention", error: error)
             return
         }
-        let backups = urls
+        let backups = sortBackups(urls)
+        guard let newest = backups.first else { return }
+        do {
+            try validateBackup(at: newest)
+        } catch {
+            AstridPersistenceDiagnostics.recordBackupEvent(
+                "newest backup failed validation; preserving all backups", error: error)
+            return
+        }
+        for url in backups.dropFirst(maximumBackups) {
+            do {
+                try validateBackup(at: url)
+                try FileManager.default.removeItem(at: url)
+            } catch {
+                AstridPersistenceDiagnostics.recordBackupEvent(
+                    "could not prune old backup", error: error)
+            }
+        }
+    }
+
+    private static func sortBackups(_ urls: [URL]) -> [URL] {
+        urls
             .filter { $0.lastPathComponent.hasPrefix("Astrid-") && $0.pathExtension == "store" }
             .sorted { left, right in
                 let leftDate = (try? left.resourceValues(forKeys: [.contentModificationDateKey])
@@ -202,13 +306,16 @@ nonisolated enum AstridPersistenceBackup {
                     .contentModificationDate) ?? .distantPast
                 return leftDate > rightDate
             }
-        for url in backups.dropFirst(maximumBackups) {
-            do {
-                try FileManager.default.removeItem(at: url)
-            } catch {
-                AstridPersistenceDiagnostics.recordBackupEvent(
-                    "could not prune old backup", error: error)
-            }
+    }
+
+    private static func cleanupStaleRestoreFiles(for destinationURL: URL) {
+        let directory = destinationURL.deletingLastPathComponent()
+        let prefix = ".\(destinationURL.lastPathComponent).astrid-restore-"
+        guard let entries = try? FileManager.default.contentsOfDirectory(
+            at: directory, includingPropertiesForKeys: nil, options: [])
+        else { return }
+        for entry in entries where entry.lastPathComponent.hasPrefix(prefix) {
+            try? FileManager.default.removeItem(at: entry)
         }
     }
 }

@@ -39,7 +39,7 @@ struct SubtitleDelayStore {
 
     func load() -> Double {
         do {
-            return try record(in: ModelContext(container))?.seconds ?? 0
+            return try record(in: AstridPersistence.makeContext(for: container))?.seconds ?? 0
         } catch {
             AstridPersistenceDiagnostics.recordReadFailure(
                 error, operation: "subtitleDelay.load",
@@ -50,7 +50,7 @@ struct SubtitleDelayStore {
 
     @discardableResult
     func save(_ seconds: Double) -> Bool {
-        let context = ModelContext(container)
+        let context = AstridPersistence.makeContext(for: container)
         do {
             if let existing = try record(in: context) {
                 if seconds == 0 {

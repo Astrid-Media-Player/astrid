@@ -29,9 +29,19 @@ struct PersistenceRoot: View {
             ContentView(windowDelegate: windowDelegate)
                 .modelContainer(container)
         case .failed(let failure):
-            PersistenceFailureView(failure: failure) {
-                startup = AstridPersistence.open()
-            }
+            PersistenceFailureView(
+                failure: failure,
+                retry: {
+                    startup = AstridPersistence.open()
+                },
+                recover: {
+                    guard let storeURL = failure.storeURL else {
+                        throw AstridPersistenceRecoveryError(
+                            message: L10n.string("The local database location is unavailable."))
+                    }
+                    _ = try AstridPersistenceRecovery.restoreLatestValidBackup(for: storeURL)
+                    startup = AstridPersistence.open()
+                })
         }
     }
 }
@@ -39,8 +49,22 @@ struct PersistenceRoot: View {
 struct PersistenceFailureView: View {
     let failure: AstridPersistenceFailure
     let retry: () -> Void
+    let recover: () throws -> Void
+    private let recoveryAvailable: Bool
 
     @State private var copiedDetails = false
+    @State private var recoveryError: String?
+
+    init(
+        failure: AstridPersistenceFailure,
+        retry: @escaping () -> Void,
+        recover: @escaping () throws -> Void = {}
+    ) {
+        self.failure = failure
+        self.retry = retry
+        self.recover = recover
+        self.recoveryAvailable = Self.canRecover(failure)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -87,11 +111,24 @@ struct PersistenceFailureView: View {
                     variant: .standard,
                     action: copyDetails
                 )
+                if recoveryAvailable {
+                    AstridDialogButton(
+                        label: L10n.string("Restore Latest Backup"),
+                        variant: .standard,
+                        action: restoreBackup
+                    )
+                }
                 Spacer(minLength: 0)
                 AstridDialogButton(label: L10n.string("Quit Astrid"), variant: .subtle) {
                     NSApp.terminate(nil)
                 }
                 AstridDialogButton(label: L10n.string("Try Again"), variant: .primary, action: retry)
+            }
+            if let recoveryError {
+                Text(recoveryError)
+                    .font(AstridFont.primary(size: 12, weight: .regular))
+                    .foregroundStyle(AstridTokens.danger)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(32)
@@ -100,6 +137,7 @@ struct PersistenceFailureView: View {
         .background(AstridTokens.background)
         .onChange(of: failure) { _, _ in
             copiedDetails = false
+            recoveryError = nil
         }
     }
 
@@ -141,5 +179,24 @@ struct PersistenceFailureView: View {
         pasteboard.clearContents()
         pasteboard.setString(failure.diagnosticDetails, forType: .string)
         copiedDetails = true
+    }
+
+    private func restoreBackup() {
+        do {
+            try recover()
+            recoveryError = nil
+        } catch {
+            recoveryError = error.localizedDescription
+        }
+    }
+
+    private static func canRecover(_ failure: AstridPersistenceFailure) -> Bool {
+        guard let storeURL = failure.storeURL else { return false }
+        switch failure.kind {
+        case .storeUnavailable, .backupFailed, .unknown:
+            return !AstridPersistenceBackup.validBackups(for: storeURL).isEmpty
+        case .newerOrUnknownSchema, .storeLocked:
+            return false
+        }
     }
 }

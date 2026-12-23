@@ -257,6 +257,7 @@ extension DownloadManager {
         let last = lastProgressNotify[downloadID] ?? .distantPast
         if now.timeIntervalSince(last) >= 0.5 || written == total {
             lastProgressNotify[downloadID] = now
+            _ = saveContext()
             notify()
         }
     }

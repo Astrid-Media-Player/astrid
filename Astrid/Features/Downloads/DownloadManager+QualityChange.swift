@@ -405,6 +405,7 @@ extension DownloadManager {
         let held = stagingStore.partialByteCount(
             serverURL: serverURL, profileID: profileID, downloadID: downloadID)
         row.bytesDownloaded = held
+        guard saveContext() else { return nil }
         notify()
         let result = try await fileTransfer.transfer(
             downloadID: downloadID, scope: scope, partialURL: partial
@@ -430,6 +431,7 @@ extension DownloadManager {
         let last = lastProgressNotify[downloadID] ?? .distantPast
         if now.timeIntervalSince(last) >= 0.5 || written == total {
             lastProgressNotify[downloadID] = now
+            _ = saveContext()
             notify()
         }
     }

@@ -304,4 +304,51 @@ struct DownloadMissingReconciliationTests {
         #expect(transfer.calls.count == 1)
         controller.retireDownloadsModel()
     }
+
+    @Test
+    func interruptedDeletionTombstoneCleansArtifactsAfterRestartIdempotently() async throws {
+        let root = tempRoot("tombstone-restart")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let modelContainer = try container()
+        let service = try makeService()
+        let transfer = ScriptedFileTransfer()
+        let first = controller(
+            context: ModelContext(modelContainer), root: root, service: service, transfer: transfer)
+        let seeded = try await completeDownload(
+            controller: first, service: service, transfer: transfer)
+        let manager = try #require(first.downloadsManager)
+        let record = try #require(manager.storedRecord("dl-1"))
+        record.phase = .revoked
+        record.pendingDelete = true
+        record.bytesDownloaded = 0
+        record.mediaFileName = nil
+        record.hasManifest = false
+        record.hasReportedCompletion = false
+        #expect(manager.saveContext())
+        #expect(FileManager.default.fileExists(atPath: seeded.mediaURL.path))
+        first.retireDownloadsModel()
+
+        let restarted = controller(
+            context: ModelContext(modelContainer), root: root, service: service, transfer: transfer)
+        let restartedManager = try #require(restarted.makeDownloadsManagerIfNeeded())
+        let listCount = service.listCursors.count
+        restartedManager.sync()
+        await waitForSync(manager: restartedManager, service: service, from: listCount)
+        await waitForDownload {
+            service.deleted == ["dl-1"] && restartedManager.storedRecord("dl-1") == nil
+        }
+        #expect(!FileManager.default.fileExists(atPath: seeded.mediaURL.path))
+        #expect(!FileManager.default.fileExists(
+            atPath: restartedManager.store.directory(
+                serverURL: restartedManager.serverURL, profileID: restartedManager.profileID,
+                downloadID: "dl-1").path))
+
+        service.setListSnapshot([])
+        let secondListCount = service.listCursors.count
+        restartedManager.sync()
+        await waitForSync(manager: restartedManager, service: service, from: secondListCount)
+        #expect(service.deleted == ["dl-1"])
+        #expect(restartedManager.storedRecord("dl-1") == nil)
+        restarted.retireDownloadsModel()
+    }
 }

@@ -63,10 +63,18 @@ tree still needs its own lint pass.
   fixtures, and `PersistenceStartupTests` covers fresh, current, newer, corrupt,
   locked and unreadable stores plus failed-migration companion-file recovery.
   `PersistenceBackupTests` covers pre-migration online backups, WAL capture,
-  non-overwriting restore and backup-failure blocking; `PersistencePreflightTests`
+  backup validation, retention pruning, non-overwriting restore, interrupted
+  restore cleanup and backup-failure blocking; `PersistencePreflightTests`
   covers read-only connection false positives; `PersistenceRuntimeFailureTests`
   injects save failures to verify rollback, tombstone ordering, error reporting
-  and committed data visibility across a fresh container.
+  and committed data visibility across a fresh container;
+  `PersistenceIsolationTests` verifies separate context ownership and
+  cross-owner rollback isolation; `PersistenceRecoveryTests` covers validated
+  quarantine recovery and failure preservation; `PersistenceStorageExhaustionTests`
+  fills a small isolated disk image to exercise genuine SQLite ENOSPC rollback
+  and backup failure/retry; `PersistenceProcessTerminationTests` uses SIGKILL
+  on an isolated child transaction process to verify rollback before commit
+  and atomic durability after commit.
   Update the previous-schema fixtures whenever a new schema version is added.
   `Scripts/check-persistence.sh` is the mandatory gate: source audit, test
   suites and isolated packaged-app launch checks. CI and the release workflow

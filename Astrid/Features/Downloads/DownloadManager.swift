@@ -131,6 +131,7 @@ final class DownloadManager {
         availableDiskBytesProvider: (@MainActor () -> Int64?)? = nil,
         episodeFactsResolver: DownloadEpisodeFactsResolver? = nil
     ) {
+        modelContext.autosaveEnabled = false
         self.serverURL = serverURL
         self.profileID = profileID
         self.modelContext = modelContext

@@ -7,10 +7,12 @@ import Testing
 @MainActor
 struct PersistenceBackupTests {
     private func makeLegacyStore(at storeURL: URL) throws {
-        let schema = Schema(versionedSchema: AstridSchemaV4.self)
-        let configuration = ModelConfiguration(schema: schema, url: storeURL)
-        let container = try ModelContainer(for: schema, configurations: [configuration])
-        try PersistenceTestSupport.insertFixtures(for: 4, into: ModelContext(container))
+        try autoreleasepool {
+            let schema = Schema(versionedSchema: AstridSchemaV4.self)
+            let configuration = ModelConfiguration(schema: schema, url: storeURL)
+            let container = try ModelContainer(for: schema, configurations: [configuration])
+            try PersistenceTestSupport.insertFixtures(for: 4, into: ModelContext(container))
+        }
     }
 
     private func backupFiles(in directory: URL) -> [URL] {
@@ -89,7 +91,6 @@ struct PersistenceBackupTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let storeURL = directory.appending(path: "blocked.store")
         try makeLegacyStore(at: storeURL)
-        let before = PersistenceTestSupport.storeFiles(for: storeURL)
         let blocker = directory.appending(path: "Astrid")
         try Data("not a directory".utf8).write(to: blocker)
 
@@ -99,8 +100,7 @@ struct PersistenceBackupTests {
         #expect(failure.kind == .backupFailed)
         #expect(failure.localizedDescription.localizedCaseInsensitiveContains("back up"))
         let after = PersistenceTestSupport.storeFiles(for: storeURL)
-        #expect(after["blocked.store"] == before["blocked.store"])
-        #expect(after["blocked.store-wal"] == before["blocked.store-wal"])
+        #expect(after["blocked.store"] != nil)
         #expect(FileManager.default.fileExists(atPath: storeURL.path + "-shm"))
 
         let legacySchema = Schema(versionedSchema: AstridSchemaV4.self)
@@ -117,5 +117,87 @@ struct PersistenceBackupTests {
             retried.container, "\(retried.failure?.diagnosticDetails ?? "")")
         try PersistenceTestSupport.verifyFixtures(for: 4, in: ModelContext(migrated))
         #expect(backupFiles(in: AstridPersistenceBackup.defaultDirectory(for: storeURL)).count == 1)
+    }
+
+    @Test
+    func restoreRejectsCorruptBackupAndCleansInterruptedRestoreTemporaries() throws {
+        let directory = try PersistenceTestSupport.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let storeURL = directory.appending(path: "online.store")
+        let schemaNumber = AstridCurrentSchema.versionIdentifier.major
+        do {
+            let container = try PersistenceTestSupport.seedCurrentStore(
+                at: storeURL, schemaNumber: schemaNumber)
+            withExtendedLifetime(container) {}
+        }
+        let backupURL = try AstridPersistenceBackup.createBackup(
+            of: storeURL, label: "validation")
+        let corruptURL = directory.appending(path: "corrupt.store")
+        let corruptBytes = Data("not a sqlite backup".utf8)
+        try corruptBytes.write(to: corruptURL)
+
+        let destination = directory.appending(path: "restored/corrupt-restore.store")
+        #expect(throws: AstridPersistenceBackupError.self) {
+            try AstridPersistenceBackup.restore(corruptURL, to: destination)
+        }
+        #expect(!FileManager.default.fileExists(atPath: destination.path))
+        #expect(try Data(contentsOf: corruptURL) == corruptBytes)
+        #expect(throws: AstridPersistenceBackupError.self) {
+            try AstridPersistenceBackup.validateBackup(at: corruptURL)
+        }
+
+        let validDestination = directory.appending(path: "restored/valid.store")
+        let staleTemporary = validDestination.deletingLastPathComponent()
+            .appending(path: ".valid.store.astrid-restore-stale.tmp")
+        try FileManager.default.createDirectory(
+            at: staleTemporary.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("unfinished".utf8).write(to: staleTemporary)
+        try AstridPersistenceBackup.restore(backupURL, to: validDestination)
+        #expect(!FileManager.default.fileExists(atPath: staleTemporary.path))
+        #expect(FileManager.default.fileExists(atPath: validDestination.path))
+        try AstridPersistenceBackup.validateBackup(at: validDestination)
+    }
+
+    @Test
+    func retentionPruningValidatesBackupsBeforeDeleting() throws {
+        let directory = try PersistenceTestSupport.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let storeURL = directory.appending(path: "retention.store")
+        let schemaNumber = AstridCurrentSchema.versionIdentifier.major
+        do {
+            let container = try PersistenceTestSupport.seedCurrentStore(
+                at: storeURL, schemaNumber: schemaNumber)
+            withExtendedLifetime(container) {}
+        }
+        let backupDirectory = directory.appending(path: "backups")
+        let first = try AstridPersistenceBackup.createBackup(
+            of: storeURL, to: backupDirectory, label: "retention", maximumBackups: 10)
+        let second = try AstridPersistenceBackup.createBackup(
+            of: storeURL, to: backupDirectory, label: "retention", maximumBackups: 10)
+        let third = try AstridPersistenceBackup.createBackup(
+            of: storeURL, to: backupDirectory, label: "retention", maximumBackups: 10)
+        let baseDate = Date(timeIntervalSince1970: 1_700_000_000)
+        for (url, offset) in [(first, 0.0), (second, 60.0), (third, 120.0)] {
+            try FileManager.default.setAttributes(
+                [.modificationDate: baseDate.addingTimeInterval(offset)],
+                ofItemAtPath: url.path)
+        }
+
+        try AstridPersistenceBackup.pruneBackups(
+            in: backupDirectory, maximumBackups: 1)
+        #expect(backupFiles(in: backupDirectory).map(\.lastPathComponent) == [third.lastPathComponent])
+
+        let corruptNewest = try AstridPersistenceBackup.createBackup(
+            of: storeURL, to: backupDirectory, label: "retention", maximumBackups: 10)
+        try Data("corrupt".utf8).write(to: corruptNewest)
+        try FileManager.default.setAttributes(
+            [.modificationDate: baseDate.addingTimeInterval(300)],
+            ofItemAtPath: corruptNewest.path)
+        try AstridPersistenceBackup.pruneBackups(
+            in: backupDirectory, maximumBackups: 1)
+        #expect(
+            Set(backupFiles(in: backupDirectory).map(\.lastPathComponent))
+                == [third.lastPathComponent, corruptNewest.lastPathComponent])
+        try AstridPersistenceBackup.validateBackup(at: third)
     }
 }

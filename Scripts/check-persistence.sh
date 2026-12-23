@@ -10,8 +10,11 @@
 # --source audits production persistence code:
 #   - ModelContainer and ModelConfiguration creation stay centralised in
 #     AstridPersistence;
-#   - persistence/startup paths contain no fatalError, preconditionFailure,
-#     forced try, forced cast or forced unwrap.
+#   - persistence, startup, download-manager and session paths contain no
+#     fatalError, preconditionFailure, forced try/cast/unwrap, swallowed read/
+#     save errors or implicit autosave;
+#   - production ModelContainer, ModelConfiguration and ModelContext creation
+#     stays centralised in AstridPersistence.
 #
 # --tests runs the persistence startup and schema migration guard suites.
 #
@@ -74,7 +77,7 @@ production_files = sorted((root / "Astrid").rglob("*.swift"))
 for path in production_files:
     text = path.read_text(encoding="utf-8")
     relative = path.relative_to(root).as_posix()
-    for symbol in ("ModelContainer(", "ModelConfiguration("):
+    for symbol in ("ModelContainer(", "ModelConfiguration(", "ModelContext("):
         if symbol in text and relative != "Astrid/Persistence/AstridPersistence.swift":
             failures.append(f"{relative}: {symbol.rstrip('(')} creation must stay in AstridPersistence")
     if relative == "Astrid/Persistence/AstridPersistence.swift":
@@ -157,17 +160,26 @@ rules = [
         "swallowed persistence error",
         re.compile(r"\btry\?\s*[A-Za-z0-9_.]*(?:modelContext|context)\s*\.\s*(?:fetch|save)\b"),
     ),
+    ("implicit persistence autosave", re.compile(r"\bautosaveEnabled\s*=\s*true\b")),
 ]
 forced_unwrap = re.compile(r"(?<=[A-Za-z0-9_\)\]])!(?!=)")
 
-for path in audit_files:
+rule_files = list(audit_files)
+rule_files += sorted((root / "Astrid/Features/Downloads").glob("DownloadManager*.swift"))
+rule_files.append(root / "Astrid/Features/Downloads/OfflinePlayback.swift")
+rule_files += sorted((root / "Astrid/Web").glob("WebSessionController*.swift"))
+rule_files.append(root / "Astrid/Features/Connection/ServerConnectionModel.swift")
+rule_files.append(root / "Astrid/Web/ServerManager.swift")
+
+for path in sorted(set(rule_files)):
     if not path.exists():
         continue
     relative = path.relative_to(root).as_posix()
     original = path.read_text(encoding="utf-8")
     stripped = strip_swift(original)
     patterns = list(rules)
-    patterns.append(("forced unwrap", forced_unwrap))
+    if path in audit_files:
+        patterns.append(("forced unwrap", forced_unwrap))
     for name, pattern in patterns:
         for match in pattern.finditer(stripped):
             line = stripped.count("\n", 0, match.start()) + 1
@@ -179,8 +191,8 @@ if failures:
     print("  FAIL  production persistence code audit")
     sys.exit(1)
 
-print("  ok    production ModelContainer/ModelConfiguration creation is centralised")
-print("  ok    persistence startup and migration paths contain no termination or forced operations")
+print("  ok    production ModelContainer/ModelConfiguration/ModelContext creation is centralised")
+print("  ok    persistence, download and session paths contain no termination, forced operations or implicit autosave")
 PY
 }
 
@@ -202,6 +214,10 @@ run_tests() {
   Scripts/test.sh PersistenceBackupTests || status=$?
   Scripts/test.sh PersistencePreflightTests || status=$?
   Scripts/test.sh PersistenceRuntimeFailureTests || status=$?
+  Scripts/test.sh PersistenceRecoveryTests || status=$?
+  Scripts/test.sh PersistenceStorageExhaustionTests || status=$?
+  Scripts/test.sh PersistenceProcessTerminationTests || status=$?
+  Scripts/test.sh PersistenceIsolationTests || status=$?
   if [ "$status" -eq 0 ]; then
     pass "all persistence regression suites"
   else

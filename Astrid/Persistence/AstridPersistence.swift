@@ -157,6 +157,17 @@ enum AstridPersistence {
         return ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
     }
 
+    /// Creates a context with implicit autosave disabled. Every persistence
+    /// owner (the session, the download manager and short-lived preference
+    /// transactions) must save explicitly so a failed operation can roll back
+    /// only its own mutations.
+    @MainActor
+    static func makeContext(for container: ModelContainer) -> ModelContext {
+        let context = ModelContext(container)
+        context.autosaveEnabled = false
+        return context
+    }
+
     static func open(storeURL: URL? = nil) -> AstridPersistenceStartup {
         let configuration = configuration(storeURL: storeURL)
         return open(configurations: [configuration], storeURL: configuration.url)
@@ -189,6 +200,18 @@ enum AstridPersistence {
                     } catch {
                         throw AstridPersistencePreflightError.backupFailed(
                             message: error.localizedDescription)
+                    }
+                }
+                // Backup can take long enough for another process to acquire
+                // the store; probe again immediately before SwiftData opens
+                // so the common race is a bounded, controlled failure. A lock
+                // taken after this check is still serialized by SQLite.
+                if existingVersion != nil {
+                    let rechecked = try preflight(storeURL: storeURL)
+                    if let rechecked, rechecked > AstridCurrentSchema.versionIdentifier {
+                        throw AstridPersistencePreflightError.unsupportedStoreVersion(
+                            found: describe(rechecked),
+                            supported: schemaVersion)
                     }
                 }
             }

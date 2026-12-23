@@ -188,7 +188,7 @@ struct PersistenceStartupTests {
         #expect(startup.container == nil)
         let failure = try #require(startup.failure)
         #expect(failure.kind == .storeLocked)
-        #expect(elapsed < 5)
+        #expect(elapsed < 2)
         #expect(failure.diagnosticDetails.contains(storeURL.path))
         #expect(PersistenceTestSupport.storeFiles(for: storeURL) == before)
 

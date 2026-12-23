@@ -52,7 +52,8 @@ struct EpisodeAudioStore {
 
     func load(_ version: PlayableVersion) -> Int? {
         do {
-            guard let file = version.fileID, let row = try record(file, in: ModelContext(container)),
+            guard let file = version.fileID,
+                  let row = try record(file, in: AstridPersistence.makeContext(for: container)),
                   version.audioTracks.indices.contains(row.ordinal),
                   try JSONDecoder().decode(WatchAudioTrack.self, from: row.track) == version.audioTracks[row.ordinal]
             else { return nil }
@@ -68,7 +69,7 @@ struct EpisodeAudioStore {
     @discardableResult
     func save(_ index: Int, in version: PlayableVersion) -> Bool {
         guard let file = version.fileID, version.audioTracks.indices.contains(index) else { return true }
-        let context = ModelContext(container)
+        let context = AstridPersistence.makeContext(for: container)
         do {
             let track = try JSONEncoder().encode(version.audioTracks[index])
             if let row = try record(file, in: context) {

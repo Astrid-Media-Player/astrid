@@ -21,7 +21,7 @@ struct PhoneRemoteStore {
     let container: ModelContainer
 
     func load() throws -> Bool {
-        let context = ModelContext(container)
+        let context = AstridPersistence.makeContext(for: container)
         do {
             return try context.fetch(FetchDescriptor<PhoneRemotePreference>()).first?.enabled ?? false
         } catch {
@@ -33,7 +33,7 @@ struct PhoneRemoteStore {
     }
 
     func save(_ enabled: Bool) throws {
-        let context = ModelContext(container)
+        let context = AstridPersistence.makeContext(for: container)
         do {
             if let preference = try context.fetch(FetchDescriptor<PhoneRemotePreference>()).first {
                 preference.enabled = enabled
