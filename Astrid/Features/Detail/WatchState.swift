@@ -176,13 +176,7 @@ nonisolated extension WatchState {
         func string(_ key: String) -> String { root[key] as? String ?? "" }
         func integer(_ key: String) -> Int? { (root[key] as? NSNumber)?.intValue }
         func artwork(_ key: String) -> URL? {
-            guard let raw = (root[key] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
-                  !raw.isEmpty else { return nil }
-            if let components = URLComponents(string: raw), components.scheme != nil {
-                return components.url
-            }
-            guard let baseURL else { return URL(string: raw) }
-            return URL(string: SiloRequestURL.make(path: raw.hasPrefix("/") ? raw : "/" + raw, baseURL: baseURL).absoluteString)
+            watchStateArtworkURL(root[key] as? String, baseURL: baseURL)
         }
 
         contentID = string("content_id")
@@ -269,4 +263,13 @@ extension HomeClient: WatchReading {
             throw error
         }
     }
+}
+
+private nonisolated func watchStateArtworkURL(_ value: String?, baseURL: URL?) -> URL? {
+    guard let raw = value?.trimmingCharacters(in: .whitespacesAndNewlines),
+          !raw.isEmpty,
+          let url = ArtworkURLResolver.safeReferenceURL(raw) else { return nil }
+    guard url.scheme == nil, let baseURL else { return url }
+    return URL(string: SiloRequestURL.make(
+        path: raw.hasPrefix("/") ? raw : "/" + raw, baseURL: baseURL).absoluteString)
 }

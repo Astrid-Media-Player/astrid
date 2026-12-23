@@ -24,7 +24,7 @@ extension DownloadManager {
     /// first. A cancellation, failure or completion calls this again to fill
     /// the freed slot.
     func startPendingTransfers() {
-        guard !isRetired, isStorageAvailable else { return }
+        guard !isRetired, isStorageAvailable, serverAvailable() else { return }
         let waiting = orderedQueue()
         for record in waiting {
             guard transferTasks.count < maxConcurrentTransfers else { break }
@@ -50,7 +50,7 @@ extension DownloadManager {
     /// Starts one transfer directly. Callers only pass a waiting row; the
     /// concurrency limit is enforced by `startPendingTransfers`.
     func startTransferTask(_ downloadID: String) {
-        guard !isRetired, transferTasks[downloadID] == nil else { return }
+        guard !isRetired, serverAvailable(), transferTasks[downloadID] == nil else { return }
         guard let record = storedRecord(downloadID),
               record.phase == .waiting, record.serverStatus != "preparing" else { return }
         transferTasks[downloadID] = Task { [weak self] in

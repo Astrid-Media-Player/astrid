@@ -107,8 +107,18 @@ final class PlaybackSourceResolver {
         if let episode = manager.records.first(where: { $0.episodeID == itemID && $0.isPlayable }) {
             return episode
         }
-        return manager.records.first(where: {
+        if let movie = manager.records.first(where: {
             $0.episodeID == nil && $0.contentID == itemID && $0.isPlayable
+        }) {
+            return movie
+        }
+        // A local row created before its manifest arrived may only know the
+        // episode identity inside the manifest itself.
+        return manager.records.first(where: { record in
+            guard record.isPlayable, record.episodeID == nil,
+                  let data = manager.offlinePlaybackData(downloadID: record.downloadID)
+            else { return false }
+            return data.mediaItemID == itemID
         })
     }
 
@@ -155,18 +165,26 @@ final class PlaybackSourceResolver {
     func localEpisodes(seriesID: String, season: Int) -> [EpisodeSummary] {
         guard let manager = downloadManager() else { return [] }
         return manager.records.compactMap { record -> EpisodeSummary? in
-            guard record.isPlayable, record.seasonNumber == season,
-                  record.seriesID == seriesID || record.contentID == seriesID,
-                  let episodeID = record.episodeID,
-                  let episodeNumber = record.episodeNumber,
+            guard record.isPlayable,
                   let data = manager.offlinePlaybackData(downloadID: record.downloadID) else { return nil }
-            let runtimeMinutes = Int((data.manifest.durationSeconds / 60).rounded())
+            let manifest = data.manifest
+            let candidateSeries = record.seriesID ?? manifest.seriesID ?? data.contentID
+            let candidateSeason = record.seasonNumber ?? manifest.seasonNumber
+            guard candidateSeries == seriesID,
+                  candidateSeason == season,
+                  let episodeID = record.episodeID ?? data.episodeID,
+                  let episodeNumber = record.episodeNumber ?? manifest.episodeNumber else { return nil }
+            let runtimeMinutes = manifest.runtime
+                ?? Int((manifest.durationSeconds / 60).rounded())
             return EpisodeSummary(
                 id: episodeID, seasonNumber: season, episodeNumber: episodeNumber,
-                episodeNumberEnd: nil, title: record.title, overview: "",
-                runtimeMinutes: max(0, runtimeMinutes), airDate: "", stillURL: nil,
+                episodeNumberEnd: nil, title: record.title,
+                overview: manifest.overview ?? "",
+                runtimeMinutes: max(0, runtimeMinutes), airDate: "",
+                stillURL: data.backdropURL ?? data.posterURL,
                 hasReadableFile: true, progress: nil,
-                seriesTitle: data.manifest.seriesTitle ?? "")
+                seriesTitle: manifest.seriesTitle ?? "",
+                stillIsEpisodeStill: false)
         }.sorted { left, right in
             if left.episodeNumber != right.episodeNumber {
                 return left.episodeNumber < right.episodeNumber
@@ -180,35 +198,42 @@ final class PlaybackSourceResolver {
     /// episode, otherwise the first downloaded episode not yet completed.
     func localSeriesEpisodeID(seriesID: String) -> String? {
         guard let manager = downloadManager() else { return nil }
-        let records = manager.records.filter { record in
-            guard record.isPlayable, record.episodeID != nil,
-                  record.seriesID == seriesID || record.contentID == seriesID,
-                  record.seasonNumber != nil, record.episodeNumber != nil else { return false }
-            return manager.offlinePlaybackData(downloadID: record.downloadID) != nil
+        struct LocalEpisode {
+            let id: String
+            let season: Int
+            let number: Int
+            let downloadID: String
+        }
+        let episodes = manager.records.compactMap { record -> LocalEpisode? in
+            guard record.isPlayable,
+                  let data = manager.offlinePlaybackData(downloadID: record.downloadID) else { return nil }
+            let manifest = data.manifest
+            let candidateSeries = record.seriesID ?? manifest.seriesID ?? data.contentID
+            guard candidateSeries == seriesID,
+                  let episodeID = record.episodeID ?? data.episodeID,
+                  let season = record.seasonNumber ?? manifest.seasonNumber,
+                  let number = record.episodeNumber ?? manifest.episodeNumber else { return nil }
+            return LocalEpisode(
+                id: episodeID, season: season, number: number, downloadID: record.downloadID)
         }.sorted { left, right in
-            let leftSeason = left.seasonNumber ?? 0
-            let rightSeason = right.seasonNumber ?? 0
-            if leftSeason != rightSeason { return leftSeason < rightSeason }
-            let leftNumber = left.episodeNumber ?? 0
-            let rightNumber = right.episodeNumber ?? 0
-            if leftNumber != rightNumber { return leftNumber < rightNumber }
+            if left.season != right.season { return left.season < right.season }
+            if left.number != right.number { return left.number < right.number }
             return left.downloadID < right.downloadID
         }
-        let progress = records.compactMap { record -> (String, LocalPlaybackProgress)? in
-            guard let id = record.episodeID, let row = manager.localProgress(for: id) else { return nil }
-            return (id, row)
+        let progress = episodes.compactMap { episode -> (String, LocalPlaybackProgress)? in
+            guard let row = manager.localProgress(for: episode.id) else { return nil }
+            return (episode.id, row)
         }
         if let inProgress = progress
             .filter({ $0.1.savedResumePosition != nil })
             .max(by: { $0.1.updatedAt < $1.1.updatedAt }) {
             return inProgress.0
         }
-        let firstIncomplete = records.first { record in
-            guard let id = record.episodeID else { return false }
-            let row = progress.first(where: { $0.0 == id })?.1
+        let firstIncomplete = episodes.first { episode in
+            let row = progress.first(where: { $0.0 == episode.id })?.1
             return row.map { !$0.isComplete } ?? true
         }
-        return firstIncomplete?.episodeID ?? records.first?.episodeID
+        return firstIncomplete?.id ?? episodes.first?.id
     }
 
     // MARK: - Initial start origin

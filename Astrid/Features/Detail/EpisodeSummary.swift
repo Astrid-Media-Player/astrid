@@ -172,7 +172,8 @@ extension EpisodeSummary: Decodable {
         overview = try container.decodeIfPresent(String.self, forKey: .overview) ?? ""
         runtimeMinutes = try container.decodeIfPresent(Int.self, forKey: .runtimeMinutes) ?? 0
         airDate = try container.decodeIfPresent(String.self, forKey: .airDate) ?? ""
-        stillURL = (try container.decodeIfPresent(String.self, forKey: .stillURL)).flatMap(URL.init(string:))
+        stillURL = ArtworkURLResolver.safeReferenceURL(
+            try container.decodeIfPresent(String.self, forKey: .stillURL))
         stillIsEpisodeStill = try container.decodeIfPresent(Bool.self, forKey: .stillIsEpisodeStill)
         // Silo omits files when the viewer has no accessible version.
         let files = try container.decodeIfPresent([EpisodeFile].self, forKey: .files)

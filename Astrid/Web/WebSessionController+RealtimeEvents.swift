@@ -25,7 +25,7 @@ extension WebSessionController {
     /// not running yet. Called when a profile's Home is made active (in
     /// `makeHome`) and after the page caches are cleared (profile switch).
     func startRealtimeEventsIfNeeded() {
-        guard homeModel != nil else { return }
+        guard homeModel != nil, !isServerUnavailable else { return }
         if realtimeEvents == nil {
             let model = RealtimeEventsModel(scope: { [weak self] in
                 guard let home = self?.homeModel else { return nil }

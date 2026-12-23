@@ -47,6 +47,7 @@ nonisolated enum ArtworkImageError: Error, Equatable, Sendable {
     case tooLarge(Int)
     case emptyResponse
     case decodingFailed
+    case localFileUnavailable
 
     var diagnosticCode: String {
         switch self {
@@ -57,6 +58,7 @@ nonisolated enum ArtworkImageError: Error, Equatable, Sendable {
         case .tooLarge(let bytes): "too_large_\(bytes)"
         case .emptyResponse: "empty_response"
         case .decodingFailed: "decoding_failed"
+        case .localFileUnavailable: "local_file_unavailable"
         }
     }
 }

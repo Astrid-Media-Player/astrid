@@ -55,6 +55,7 @@ extension WebSessionController {
                 return await self.downloadEpisodeFacts(
                     episodeID: episodeID, seriesID: seriesID)
             })
+        manager.serverAvailable = { [weak self] in !(self?.isServerUnavailable ?? false) }
         manager.onChange = { [weak self] in self?.emitDownloadsLibraryChanged() }
         manager.onQualityOutcome = { [weak self] outcome in
             self?.emitEvent(WebBridgeEvents.downloadsQualityOutcome, outcome)
@@ -68,7 +69,14 @@ extension WebSessionController {
     /// frontend as an event.
     func refreshDownloadCapability() {
         guard let model = makeDownloadsModelIfNeeded() else { return }
-        _ = makeDownloadsManagerIfNeeded()
+        let manager = makeDownloadsManagerIfNeeded()
+        // An offline launch still needs the local library, but no capability
+        // read or registry sync may run while the server is known unreachable.
+        guard !isServerUnavailable else {
+            manager?.reloadLocal()
+            manager?.notify()
+            return
+        }
         Task { [weak self] in
             await model.refresh()
             self?.downloadsManager?.refreshAll()

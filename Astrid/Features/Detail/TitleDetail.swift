@@ -290,9 +290,12 @@ extension TitleDetail: Decodable {
         tagline = try container.decodeIfPresent(String.self, forKey: .tagline) ?? ""
         genres = try container.decodeIfPresent([String].self, forKey: .genres) ?? []
         // Artwork is presigned; a value that is not a URL is no artwork.
-        logoURL = (try? container.decode(String.self, forKey: .logoURL)).flatMap(URL.init(string:))
-        backdropURL = (try container.decodeIfPresent(String.self, forKey: .backdropURL)).flatMap(URL.init(string:))
-        posterURL = (try container.decodeIfPresent(String.self, forKey: .posterURL)).flatMap(URL.init(string:))
+        logoURL = ArtworkURLResolver.safeReferenceURL(
+            try? container.decode(String.self, forKey: .logoURL))
+        backdropURL = ArtworkURLResolver.safeReferenceURL(
+            try container.decodeIfPresent(String.self, forKey: .backdropURL))
+        posterURL = ArtworkURLResolver.safeReferenceURL(
+            try container.decodeIfPresent(String.self, forKey: .posterURL))
         runtimeMinutes = try container.decodeIfPresent(Int.self, forKey: .runtimeMinutes)
         year = try container.decodeIfPresent(Int.self, forKey: .year)
         contentRating = try container.decodeIfPresent(String.self, forKey: .contentRating) ?? ""
@@ -368,7 +371,8 @@ extension SeasonSummary: Decodable {
         episodeCount = try container.decodeIfPresent(Int.self, forKey: .episodeCount) ?? 0
         airDate = try container.decodeIfPresent(String.self, forKey: .airDate) ?? ""
         overview = try container.decodeIfPresent(String.self, forKey: .overview) ?? ""
-        posterURL = (try container.decodeIfPresent(String.self, forKey: .posterURL)).flatMap(URL.init(string:))
+        posterURL = ArtworkURLResolver.safeReferenceURL(
+            try container.decodeIfPresent(String.self, forKey: .posterURL))
         isSpecials = try container.decodeIfPresent(Bool.self, forKey: .isSpecials) ?? false
         rollup = try container.decodeIfPresent(WatchRollup.self, forKey: .watchState)
         isPlayed = rollup?.played ?? false

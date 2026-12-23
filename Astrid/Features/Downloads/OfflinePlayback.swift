@@ -23,6 +23,9 @@ nonisolated struct OfflinePlaybackData: Sendable {
     let mediaURL: URL
     let subtitles: [(subtitle: DownloadManifestSubtitle, url: URL)]
     let resumePosition: Double
+    /// Cached local artwork files, when downloaded with the manifest.
+    let posterURL: URL?
+    let backdropURL: URL?
 
     var isEpisode: Bool { kind == "episode" || episodeID != nil }
 
@@ -64,6 +67,9 @@ extension DownloadManager {
             return (subtitle, url)
         }
         let mediaItemID = record.episodeID ?? manifest.episodeID ?? record.contentID
+        let poster = cachedArtworkURL(downloadID: downloadID, kind: "poster")
+            ?? cachedArtworkURL(downloadID: downloadID, kind: "series_poster")
+        let backdrop = cachedArtworkURL(downloadID: downloadID, kind: "backdrop") ?? poster
         return OfflinePlaybackData(
             downloadID: downloadID,
             title: record.title,
@@ -75,7 +81,19 @@ extension DownloadManager {
             manifest: manifest,
             mediaURL: mediaURL,
             subtitles: subtitles,
-            resumePosition: localResumePosition(mediaItemID: mediaItemID, duration: manifest.durationSeconds))
+            resumePosition: localResumePosition(mediaItemID: mediaItemID, duration: manifest.durationSeconds),
+            posterURL: poster,
+            backdropURL: backdrop)
+    }
+
+    /// A cached artwork file bundled with a download, validated as a non-empty
+    /// regular file. The image pipeline validates the decoded bytes when shown.
+    func cachedArtworkURL(downloadID: String, kind: String) -> URL? {
+        let url = store.assetFileURL(
+            kind: kind, serverURL: serverURL, profileID: profileID, downloadID: downloadID)
+        guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+              values.isRegularFile == true, (values.fileSize ?? 0) > 0 else { return nil }
+        return url
     }
 
     private func localResumePosition(mediaItemID: String, duration: Double) -> Double {
@@ -193,8 +211,8 @@ nonisolated enum OfflinePlaybackBuilder {
             seasonNumber: manifest.seasonNumber,
             episodeNumber: manifest.episodeNumber,
             queue: queue ?? [data.mediaItemID],
-            backdropURL: nil,
-            artwork: nil,
+            backdropURL: data.playbackBackdropURL,
+            artwork: data.playbackArtwork,
             audioTracks: manifest.audioTracks.map { track in
                 WatchAudioTrack(
                     codec: track.codec, language: track.language, title: track.title,
@@ -224,9 +242,10 @@ nonisolated enum OfflinePlaybackBuilder {
         data: OfflinePlaybackData, scope: ProfileScope, probe: PlaybackCapabilityProbe,
         startPosition: Double
     ) -> StartRequest {
-        StartRequest(
+        let fileID = Int(data.manifest.mediaFileID) ?? 0
+        return StartRequest(
             installationID: "offline",
-            fileID: Int(data.manifest.mediaFileID) ?? 0,
+            fileID: fileID,
             profileID: scope.profileID,
             playbackAttemptID: UUID().uuidString.lowercased(),
             clientFeatures: [],
@@ -234,7 +253,8 @@ nonisolated enum OfflinePlaybackBuilder {
             subtitleFidelityPreference: .preserve,
             startPositionSeconds: startPosition,
             progressPersistence: .client,
-            audioTrack: nil,
+            audioTrack: selectedAudioTrack(fileID: fileID, manifest: data.manifest)
+                .map { TrackSelection(id: $0.id, index: $0.index) },
             subtitleTrack: nil,
             metered: nil,
             bandwidthEstimateKbps: nil,
@@ -281,8 +301,8 @@ nonisolated enum OfflinePlaybackBuilder {
             seasonNumber: manifest.seasonNumber,
             episodeNumber: manifest.episodeNumber,
             versions: [version],
-            backdropURL: nil,
-            posterURL: nil,
+            backdropURL: data.backdropURL ?? data.posterURL,
+            posterURL: data.posterURL ?? data.backdropURL,
             userData: nil,
             effectiveSubtitleLanguage: nil,
             hasSubtitleLanguagePreference: false,
@@ -320,7 +340,8 @@ nonisolated enum OfflinePlaybackBuilder {
                 seekRestoration: .playerPosition,
                 seekWindowStartSeconds: nil,
                 seekWindowEndSeconds: nil),
-            selectedTracks: SelectedTracks(audio: nil, subtitle: nil),
+            selectedTracks: SelectedTracks(
+                audio: selectedAudioTrack(fileID: fileID, manifest: manifest), subtitle: nil),
             effectiveRecipe: nil,
             claims: nil,
             subtitle: SubtitleDecision(
@@ -454,4 +475,24 @@ nonisolated enum OfflinePlaybackBuilder {
             durationSeconds: manifest.durationSeconds > 0 ? manifest.durationSeconds : nil)
     }
 
+}
+
+private nonisolated extension OfflinePlaybackData {
+    var playbackBackdropURL: URL? { backdropURL ?? posterURL }
+
+    var playbackArtwork: PlaybackArtwork? {
+        guard let url = posterURL ?? backdropURL else { return nil }
+        return PlaybackArtwork(url: url, kind: posterURL != nil ? .poster : .backdrop)
+    }
+}
+
+extension OfflinePlaybackBuilder {
+    static func selectedAudioTrack(
+        fileID: Int, manifest: DownloadManifest
+    ) -> TrackIdentity? {
+        guard let index = manifest.selectedAudioTrackIndex, index >= 0,
+              manifest.audioTracks.isEmpty || manifest.audioTracks.indices.contains(index)
+        else { return nil }
+        return TrackIdentity(id: "file:\(fileID):audio:\(index)", index: index)
+    }
 }

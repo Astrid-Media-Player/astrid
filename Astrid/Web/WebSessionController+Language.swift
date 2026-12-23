@@ -46,7 +46,7 @@ extension WebSessionController {
     /// Called when the profile's Home becomes active, when the Settings page
     /// loads or syncs, and when the connection is restored.
     func refreshAppLanguage() async {
-        guard let model = makeLanguageModelIfNeeded() else { return }
+        guard !isServerUnavailable, let model = makeLanguageModelIfNeeded() else { return }
         await model.refresh()
     }
 

@@ -160,7 +160,10 @@ extension WebSessionController: ConnectionAvailabilityDelegate {
     /// screen can still offer offline Downloads.
     func hasLocalPlayableDownload() -> Bool {
         if let downloadsManager {
-            return downloadsManager.records.contains(where: \.isPlayable)
+            guard downloadsManager.isStorageAvailable else { return false }
+            return downloadsManager.records.contains { record in
+                record.isPlayable && downloadsManager.hasLocalMediaFile(record)
+            }
         }
         guard let serverURL = savedServer?.baseURL.absoluteString ?? homeModel?.baseURL.absoluteString else {
             return false
@@ -173,7 +176,14 @@ extension WebSessionController: ConnectionAvailabilityDelegate {
                 $0.serverURL == serverURL && $0.profileID == profileID
             })
         let records = (try? modelContext.fetch(descriptor)) ?? []
-        return records.contains(where: \.isPlayable)
+        let store = activeDownloadStore()
+        return records.contains { record in
+            guard record.isPlayable, let fileName = record.mediaFileName else { return false }
+            let media = store.mediaURL(
+                serverURL: serverURL, profileID: profileID,
+                downloadID: record.downloadID, fileName: fileName)
+            return FileManager.default.fileExists(atPath: media.path)
+        }
     }
 
     /// Whether the server is currently known to be unreachable: server-only
@@ -218,6 +228,9 @@ extension WebSessionController: ConnectionAvailabilityDelegate {
         interruption.isInterrupted = true
         interruption.isBrowsingOffline = false
         interruption.preservedPlayback = playbackPreservedThroughOutage
+        // Pause the events socket's reconnect loop while the server is known
+        // unreachable; restoration starts it again with the rest of the session.
+        realtimeEvents?.reset()
         emitSnapshotIfChanged()
         emitEvent(WebBridgeEvents.connectionInterrupted, currentInterruption)
     }
@@ -259,6 +272,8 @@ extension WebSessionController: ConnectionAvailabilityDelegate {
         // The language preference may have changed on the server while the
         // connection was out: re-read it now that Silo answers again.
         Task { [weak self] in await self?.refreshAppLanguage() }
+        startRealtimeEventsIfNeeded()
+        downloadsManager?.flushOfflineProgress()
         refreshDownloadCapability()
     }
 

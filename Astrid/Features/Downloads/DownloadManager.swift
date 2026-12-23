@@ -67,6 +67,10 @@ final class DownloadManager {
     let modelContext: ModelContext
     let scope: @MainActor () async -> ProfileScope?
     let capability: @MainActor () async -> DownloadPolicy?
+    /// Whether the acting server is currently believed reachable. Downloads
+    /// keep their local library and queued progress intact without issuing
+    /// registry, transfer or sync requests while offline.
+    var serverAvailable: @MainActor () -> Bool = { true }
     let sleep: @Sendable (Duration) async throws -> Void
     let autoRetry: Bool
     let maxConcurrentTransfers: Int

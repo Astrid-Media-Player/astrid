@@ -679,6 +679,26 @@ row is `preparing`. For each row:
   and cached continuation/prompt/skip/time settings use downloaded episode
   metadata without requiring the server; a missing target reports a notice
   without interrupting valid local playback.
+- Offline readiness keeps downloaded media self-contained. Cached poster and
+  backdrop files are threaded into downloaded playback requests and the native
+  artwork pipeline reads trusted local file URLs without URLSession; raw
+  artwork references from Silo or the web UI still reject the file scheme, and
+  decoded server metadata refuses local-file artwork. Downloaded manifests keep
+  their `selected_audio_track_index` in the offline plan/start request, and
+  local episode listings expose cached overview, runtime and artwork for Next
+  Up and episode navigation.
+- Media identity lookup also consults the manifest's `episode_id` when an
+  older local row has no `episode_id` on the SwiftData record. The offline
+  interruption payload offers **Open Downloads** only when the media file
+  still exists on available storage, not merely when a playable row is
+  persisted.
+- While the server is known unavailable, downloads issue no registry,
+  subscription, transfer, capability or `syncProgress` requests: pending
+  progress stays locally persisted and flushes when connectivity returns;
+  foreground/wake hooks reload the local library only. The realtime events
+  reconnect loop is paused during an outage and restarted on restoration, and
+  offline launch skips server-only subtitle/language refresh work while still
+  creating the local download manager.
 
 ### Offline playback
 

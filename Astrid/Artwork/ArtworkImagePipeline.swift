@@ -23,16 +23,26 @@ nonisolated struct ArtworkImageRequest: Equatable, Sendable {
     let kind: ArtworkKind
     let mediaID: String?
     let server: ArtworkServerContext?
+    /// A trusted local cached artwork file (for downloaded playback). Only
+    /// the typed `URL?` initializer can opt into file URLs; raw string
+    /// requests, including every reference coming from Silo or the web UI,
+    /// keep rejecting the file scheme through `ArtworkURLResolver`.
+    let localFileURL: URL?
 
     init(rawURL: String?, kind: ArtworkKind = .unknown, mediaID: String? = nil, server: ArtworkServerContext? = nil) {
         self.rawURL = rawURL
         self.kind = kind
         self.mediaID = mediaID
         self.server = server
+        localFileURL = nil
     }
 
     init(url: URL?, kind: ArtworkKind = .unknown, mediaID: String? = nil, server: ArtworkServerContext? = nil) {
-        self.init(rawURL: url?.absoluteString, kind: kind, mediaID: mediaID, server: server)
+        rawURL = url?.absoluteString
+        self.kind = kind
+        self.mediaID = mediaID
+        self.server = server
+        localFileURL = url?.isFileURL == true ? url : nil
     }
 }
 
@@ -92,6 +102,10 @@ actor ArtworkImagePipeline {
         _ request: ArtworkImageRequest, cachePolicy: ArtworkCachePolicy = .normal
     ) async throws -> ArtworkImageData {
         let started = ContinuousClock.now
+        if let localFileURL = request.localFileURL {
+            return try await loadLocalFile(
+                localFileURL, request: request, started: started)
+        }
         let raw = request.rawURL ?? ""
         switch ArtworkURLResolver.resolve(request.rawURL, against: request.server?.baseURL) {
         case .failure(let error):

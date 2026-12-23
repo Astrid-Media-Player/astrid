@@ -9,30 +9,24 @@
 //  events to the frontend. React never reaches the network or the player
 //  directly: everything crosses this controller.
 //
-
 import AppKit
 import Foundation
 import Network
 import Observation
 import SwiftData
-
 @MainActor
 @Observable
 final class WebSessionController {
     // MARK: - Dependencies
-
     let modelContext: ModelContext
     let openExternal: (URL) -> Void
     /// The app's Sparkle updater setting, absent in standalone tests.
     let updates: (any AutomaticUpdatePreference)?
-
     // MARK: - Session models
-
     var connectionModel: ServerConnectionModel?
     var signInModel: SignInModel?
     var profileModel: ProfilePickerModel?
     var homeModel: HomeModel?
-
     /// The live player, one per window. The native video surface and SwiftUI
     /// player chrome render above the hosted frontend; this controller drives
     /// them and forwards their state.
@@ -389,10 +383,12 @@ final class WebSessionController {
             posterWidth: { Self.posterWidthInPixels }
         )
         homeModel = model
-        Task { [weak self] in
-            guard let self, self.homeModel === model else { return }
-            // Playback can start before Settings is ever opened.
-            _ = try? await self.syncSubtitleSettings()
+        if !isServerUnavailable {
+            Task { [weak self] in
+                guard let self, self.homeModel === model else { return }
+                // Playback can start before Settings is ever opened.
+                _ = try? await self.syncSubtitleSettings()
+            }
         }
         // The home screen is requested as soon as the session snapshot says a
         // profile is selected. Starting the read here as well would race the
@@ -401,13 +397,17 @@ final class WebSessionController {
         // The session's realtime events connection opens with the profile,
         // not with any scan/refresh action: new media discovered by Silo from
         // any origin reaches the app as it happens.
-        startRealtimeEventsIfNeeded()
+        if !isServerUnavailable { startRealtimeEventsIfNeeded() }
+        // Creates the local download manager even on an offline launch; the
+        // capability read and registry sync are skipped while unavailable.
         refreshDownloadCapability()
         // The profile's interface language (`ui.app_language`) is read with
         // the profile's effective settings and applied before its first
         // screen settles.
-        Task { [weak self] in
-            await self?.refreshAppLanguage()
+        if !isServerUnavailable {
+            Task { [weak self] in
+                await self?.refreshAppLanguage()
+            }
         }
         // Only a profile whose default tab is Collections needs the capability
         // before entering a library. Other profiles read it lazily when

@@ -35,7 +35,7 @@ extension DownloadManager {
     /// Called on app/profile open, foreground and reconnect — not on every
     /// registry poll.
     func syncSubscriptionsIfNeeded() {
-        guard !isRetired, subscriptionSyncTask == nil else { return }
+        guard !isRetired, serverAvailable(), subscriptionSyncTask == nil else { return }
         subscriptionSyncTask = Task { [weak self] in
             await self?.runSubscriptionSync()
             self?.subscriptionSyncTask = nil

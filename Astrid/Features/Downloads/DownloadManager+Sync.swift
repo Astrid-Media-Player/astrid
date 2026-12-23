@@ -14,7 +14,7 @@ extension DownloadManager {
     /// Starts a registry sync, coalescing a request that arrives while one is
     /// already running into one more pass.
     func sync() {
-        guard !isRetired else { return }
+        guard !isRetired, serverAvailable() else { return }
         if syncTask != nil {
             syncAgain = true
             return
@@ -216,7 +216,7 @@ extension DownloadManager {
     }
 
     func startPreparingPollIfNeeded() {
-        guard preparingTask == nil,
+        guard !isRetired, serverAvailable(), preparingTask == nil,
               records.contains(where: {
                   $0.phase == .preparing || replacementRecord(for: $0)?.phase == .preparing
               }) else { return }
@@ -227,7 +227,7 @@ extension DownloadManager {
                 } catch {
                     break
                 }
-                guard let self, !self.isRetired else { break }
+                guard let self, !self.isRetired, self.serverAvailable() else { break }
                 guard self.records.contains(where: {
                     $0.phase == .preparing || self.replacementRecord(for: $0)?.phase == .preparing
                 }) else { break }
@@ -325,7 +325,7 @@ extension DownloadManager {
             predicate: #Predicate { $0.serverURL == serverURL && $0.profileID == profileID },
             sortBy: [SortDescriptor(\.queuedAt, order: .forward)])))?.filter(\.pending) ?? []
         pendingProgressCount = queued.count
-        guard !queued.isEmpty, progressTask == nil else { return }
+        guard !queued.isEmpty, progressTask == nil, serverAvailable() else { return }
         lastProgressFlushAt = Date()
         progressTask = Task { [weak self] in
             let again = await self?.runProgressFlush(queued) ?? false
@@ -339,7 +339,7 @@ extension DownloadManager {
     /// the follow-up pass, so a newer position can never be discarded by an
     /// older acknowledgement.
     private func runProgressFlush(_ queued: [OfflineProgressRecord]) async -> Bool {
-        guard let scope = await scope() else { return false }
+        guard serverAvailable(), let scope = await scope() else { return false }
         let items = queued.map {
             DownloadProgressSyncItem(
                 mediaItemID: $0.mediaItemID, positionMs: $0.positionMs,
