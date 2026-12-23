@@ -257,10 +257,9 @@ final class WebSessionController {
     /// The measured capability probe new starts negotiate with. Injectable for
     /// tests; production measures the current Mac.
     @ObservationIgnored var playbackCapabilityProbe: PlaybackCapabilityProbe?
-    /// Whether the host can currently mount the native player surface.
-    /// Injectable so presentation failure teardown can be tested without a
-    /// window; production always has the hosting window.
+    // Test seams: host presentation availability and offline player launch.
     @ObservationIgnored var playerPresentationAvailable: @MainActor () -> Bool = { true }
+    @ObservationIgnored var offlinePlaybackStartHandler: (@MainActor (PlaybackRequest) async -> Void)?
 
     // MARK: - Init
 

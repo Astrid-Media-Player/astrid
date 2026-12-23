@@ -12,32 +12,82 @@ import Foundation
 extension WebSessionController {
     // MARK: - Offline playback
 
+    private struct OfflinePlaybackContext {
+        let manager: DownloadManager
+        let data: OfflinePlaybackData
+        let scope: ProfileScope
+        let preferences: OfflinePlaybackPreferences?
+    }
+
+    /// Starts local playback for a completed download. A meaningful locally
+    /// saved position raises the same Resume Watching prompt as streamed
+    /// playback; answering it starts this downloaded file at the chosen
+    /// position, without contacting Silo.
     func playOfflineDownload(_ downloadID: String) async {
+        resumePrompt = nil
+        guard let context = loadOfflinePlaybackContext(downloadID) else { return }
+        if let position = context.data.savedResumePosition {
+            let watch = OfflinePlaybackBuilder.offlineWatch(data: context.data)
+            presentResumePrompt(
+                itemID: context.data.mediaItemID, scope: context.scope, watch: watch,
+                position: position, queue: [context.data.mediaItemID],
+                offlineDownloadID: downloadID)
+            return
+        }
+        await startOfflinePlayback(context, startPosition: 0)
+    }
+
+    /// Answers a shared resume prompt for a downloaded file: Resume uses the
+    /// prompt's saved position, Start over uses zero, and both play locally.
+    func startOfflinePlayback(downloadID: String, startPosition: Double?) async {
+        resumePrompt = nil
+        guard let context = loadOfflinePlaybackContext(downloadID) else { return }
+        await startOfflinePlayback(context, startPosition: startPosition)
+    }
+
+    private func loadOfflinePlaybackContext(
+        _ downloadID: String
+    ) -> OfflinePlaybackContext? {
         guard let manager = makeDownloadsManagerIfNeeded() else {
             emitPlaybackFailure(L10n.string("The downloaded file is missing. Download it again."))
-            return
+            return nil
         }
         guard manager.isStorageAvailable else {
             emitPlaybackFailure(
                 manager.storageIssue ?? L10n.string("The download folder isn't available."))
-            return
+            return nil
         }
         guard let data = manager.offlinePlaybackData(downloadID: downloadID) else {
             let message = manager.storedRecord(downloadID)?.phase == .missing
                 ? L10n.string("The downloaded file was removed from this Mac. Download it again to watch offline.")
                 : L10n.string("The downloaded file is missing. Download it again.")
             emitPlaybackFailure(message)
-            return
+            return nil
         }
+        // Local playback needs no server credentials; build the scope from the
+        // manager itself so an unreachable server can never block the prompt or
+        // the start, even if the account token needs refreshing.
         let base = URL(string: manager.serverURL) ?? URL(fileURLWithPath: "/")
-        let scope = await self.scope()
-            ?? ProfileScope(baseURL: base, accessToken: "", profileID: manager.profileID, profileToken: nil)
+        let scope = ProfileScope(
+            baseURL: base, accessToken: "", profileID: manager.profileID, profileToken: nil)
         let preferences = OfflinePlaybackPreferencesStore().load(
             serverURL: manager.serverURL, profileID: manager.profileID)
+        return OfflinePlaybackContext(
+            manager: manager, data: data, scope: scope, preferences: preferences)
+    }
+
+    private func startOfflinePlayback(
+        _ context: OfflinePlaybackContext, startPosition: Double?
+    ) async {
         let request = OfflinePlaybackBuilder.makeRequest(
-            data: data, manager: manager, scope: scope, preferences: preferences)
+            data: context.data, manager: context.manager, scope: context.scope,
+            preferences: context.preferences, startPosition: startPosition)
+        if let offlinePlaybackStartHandler {
+            await offlinePlaybackStartHandler(request)
+            return
+        }
         _ = playback.prepare(
-            watch: request.watch, itemID: request.itemID, scope: scope, offline: true)
+            watch: request.watch, itemID: request.itemID, scope: context.scope, offline: true)
         let presented = await playback.start(request, relativeTo: offlineHostWindow())
         // Local playback must never continue behind an inaccessible player.
         // If startup was superseded by another request, leave the newer one

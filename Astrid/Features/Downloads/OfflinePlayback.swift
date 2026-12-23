@@ -25,6 +25,12 @@ nonisolated struct OfflinePlaybackData: Sendable {
     let resumePosition: Double
 
     var isEpisode: Bool { kind == "episode" || episodeID != nil }
+
+    /// The local saved position worth offering in the shared Resume Watching
+    /// prompt, or nil for unwatched, briefly started or completed media.
+    var savedResumePosition: Double? {
+        resumePosition > 0 ? resumePosition : nil
+    }
 }
 
 @MainActor
@@ -79,9 +85,10 @@ extension DownloadManager {
             predicate: #Predicate {
                 $0.serverURL == serverURL && $0.profileID == profileID && $0.mediaItemID == mediaItemID
             })
-        guard let row = (try? modelContext.fetch(descriptor))?.first, row.durationMs > 0 else { return 0 }
+        guard let row = (try? modelContext.fetch(descriptor))?.first else { return 0 }
+        let savedDuration = row.durationMs > 0 ? Double(row.durationMs) / 1000 : duration
         let position = Double(row.positionMs) / 1000
-        return PlaybackResumePoint.position(position, duration: duration) ?? 0
+        return PlaybackResumePoint.position(position, duration: savedDuration) ?? 0
     }
 }
 
@@ -148,12 +155,14 @@ nonisolated enum OfflinePlaybackBuilder {
     static func makeRequest(
         data: OfflinePlaybackData, manager: DownloadManager, scope: ProfileScope,
         preferences: OfflinePlaybackPreferences? = nil,
+        startPosition: Double? = nil,
         subtitleProbe: any OfflineSubtitleProbing = AetherOfflineSubtitleProbe()
     ) -> PlaybackRequest {
         let manifest = data.manifest
         let watch = offlineWatch(data: data)
         let embedded = subtitleProbe.embeddedSubtitles(in: data.mediaURL)
-        let plan = makePlan(data, embeddedSubtitles: embedded)
+        let initialPosition = startPosition ?? data.resumePosition
+        let plan = makePlan(data, embeddedSubtitles: embedded, startPosition: initialPosition)
         let duration = manifest.durationSeconds
         let mediaItemID = data.mediaItemID
         let transport = OfflinePlaybackTransport(plan: plan) { [weak manager] position, immediate in
@@ -164,7 +173,8 @@ nonisolated enum OfflinePlaybackBuilder {
             }
         }
         let probe = PlaybackCapabilityProbe.forThisMac(screen: NSScreen.main)
-        let start = makeStartRequest(data: data, scope: scope, probe: probe)
+        let start = makeStartRequest(
+            data: data, scope: scope, probe: probe, startPosition: initialPosition)
         let initialSubtitlePreference = preferences.flatMap {
             InitialSubtitlePreference(watch: watch, settings: $0.effectiveSettings)
         }
@@ -210,7 +220,8 @@ nonisolated enum OfflinePlaybackBuilder {
     }
 
     private static func makeStartRequest(
-        data: OfflinePlaybackData, scope: ProfileScope, probe: PlaybackCapabilityProbe
+        data: OfflinePlaybackData, scope: ProfileScope, probe: PlaybackCapabilityProbe,
+        startPosition: Double
     ) -> StartRequest {
         StartRequest(
             installationID: "offline",
@@ -220,7 +231,7 @@ nonisolated enum OfflinePlaybackBuilder {
             clientFeatures: [],
             qualityPreference: "auto",
             subtitleFidelityPreference: .preserve,
-            startPositionSeconds: data.resumePosition,
+            startPositionSeconds: startPosition,
             progressPersistence: .client,
             audioTrack: nil,
             subtitleTrack: nil,
@@ -231,7 +242,9 @@ nonisolated enum OfflinePlaybackBuilder {
             playbackContext: probe.context(server: nil))
     }
 
-    private static func offlineWatch(data: OfflinePlaybackData) -> WatchState {
+    /// The synthetic watch state the local manifest describes. Shared with the
+    /// session controller so downloaded playback raises the same resume prompt.
+    static func offlineWatch(data: OfflinePlaybackData) -> WatchState {
         let manifest = data.manifest
         let fileID = Int(manifest.mediaFileID)
         let audioTracks = manifest.audioTracks.map { track in
@@ -278,7 +291,8 @@ nonisolated enum OfflinePlaybackBuilder {
     }
 
     private static func makePlan(
-        _ data: OfflinePlaybackData, embeddedSubtitles: [OfflineEmbeddedSubtitle]
+        _ data: OfflinePlaybackData, embeddedSubtitles: [OfflineEmbeddedSubtitle],
+        startPosition: Double
     ) -> PlaybackPlan {
         let manifest = data.manifest
         let fileID = Int(manifest.mediaFileID) ?? 0
@@ -299,7 +313,7 @@ nonisolated enum OfflinePlaybackBuilder {
             timeline: PlaybackTimeline(
                 sourceStartSeconds: 0,
                 streamOriginSeconds: 0,
-                playerStartSeconds: data.resumePosition,
+                playerStartSeconds: startPosition,
                 timelineOffsetSeconds: 0,
                 canSeekAnywhere: true,
                 seekRestoration: .playerPosition,

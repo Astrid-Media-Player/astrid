@@ -26,6 +26,9 @@ struct ResumePrompt {
     /// The automatic-continuation queue for the start, with `itemID` first.
     var queue: [String]
     var tracks: TitleTrackChoice?
+    /// Set when this prompt came from a completed local download: answering it
+    /// starts that file again, never a Silo stream.
+    var offlineDownloadID: String?
 }
 
 extension WebSessionController {
@@ -53,7 +56,24 @@ extension WebSessionController {
         guard let prompt = resumePrompt, prompt.itemID == itemID else { return }
         resumePrompt = nil
         let startPosition: Double? = resume ? prompt.position : 0
+        if let downloadID = prompt.offlineDownloadID {
+            await startOfflinePlayback(downloadID: downloadID, startPosition: startPosition)
+            return
+        }
         await startPlayback(prompt, startPosition: startPosition)
+    }
+
+    /// Presents the one shared Resume Watching prompt for a saved position.
+    func presentResumePrompt(
+        itemID: String, scope: ProfileScope, watch: WatchState, position: Double,
+        queue: [String], tracks: TitleTrackChoice? = nil, offlineDownloadID: String? = nil
+    ) {
+        resumePrompt = ResumePrompt(
+            itemID: itemID, scope: scope, watch: watch, position: position,
+            queue: queue, tracks: tracks, offlineDownloadID: offlineDownloadID)
+        emitEvent(
+            WebBridgeEvents.resume,
+            WebResumePrompt(itemID: itemID, title: watch.title, positionSeconds: position))
     }
 
     /// Starts an item. With `fromBeginning` the item starts at 0, skipping the
@@ -64,10 +84,9 @@ extension WebSessionController {
             do {
                 let watch = try await HomeClient().watchState(itemID: itemID, scope: scope)
                 if let position = watch.savedResumePosition, !fromBeginning {
-                    resumePrompt = ResumePrompt(
-                        itemID: itemID, scope: scope, watch: watch, position: position, queue: [itemID], tracks: tracks)
-                    emitEvent(WebBridgeEvents.resume,
-                               WebResumePrompt(itemID: itemID, title: watch.title, positionSeconds: position))
+                    presentResumePrompt(
+                        itemID: itemID, scope: scope, watch: watch, position: position,
+                        queue: [itemID], tracks: tracks)
                 } else {
                     let prompt = ResumePrompt(
                         itemID: itemID, scope: scope, watch: watch, position: nil, queue: [itemID], tracks: tracks)
@@ -150,6 +169,7 @@ extension WebSessionController {
 
     func startPlayback(_ prompt: ResumePrompt, startPosition: Double?, queue: [String]? = nil,
                        automaticStarts: Int = 0) async {
+        resumePrompt = nil
         let loading = playback.prepare(
             watch: prompt.watch, itemID: prompt.itemID, scope: prompt.scope)
         let spoilerRevision = playback.episodeSpoilersRevision
