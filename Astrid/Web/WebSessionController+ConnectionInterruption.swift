@@ -176,6 +176,12 @@ extension WebSessionController: ConnectionAvailabilityDelegate {
         return records.contains(where: \.isPlayable)
     }
 
+    /// Whether the server is currently known to be unreachable: server-only
+    /// playback actions are disabled and native requests reject early.
+    var isServerUnavailable: Bool {
+        interruption.isInterrupted || interruption.monitor?.isUnavailable == true
+    }
+
     /// Whether the native player surface may be mounted over the hosted
     /// interface. The full-screen interruption takeover steps an online
     /// session aside (preserving it for reconnection); offline playback and

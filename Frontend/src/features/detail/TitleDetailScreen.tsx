@@ -70,6 +70,12 @@ import {
 import type { DownloadControlModel, DownloadTerminology } from "../downloads";
 import { DownloadDialog } from "../downloads/DownloadDialog";
 import { useDownloadArtwork } from "../downloads/downloadArtwork";
+import { useServerUnavailable } from "../../hooks/useServerUnavailable";
+import {
+  downloadPlayRequest,
+  PLAY_FROM_SERVER_MENU_ID,
+  playFromServerMenuItem,
+} from "../player/playbackSource";
 import type { DownloadDialogChoice, DownloadDialogTarget } from "../downloads/DownloadDialog";
 
 export function TitleDetailScreen({
@@ -93,6 +99,7 @@ export function TitleDetailScreen({
   openCollection,
   onSelectGenre,
   terminology: terminologyProp,
+  serverUnavailable,
 }: {
   itemID: string;
   openPerson: (personID: string, name: string) => void;
@@ -135,8 +142,11 @@ export function TitleDetailScreen({
   onRefreshItemMetadata?: (itemID: string, title: string) => void;
   /** The profile's library names for movies and shows (generic fallback). */
   terminology?: DownloadTerminology;
+  /** Native connection-interruption snapshot: server playback is disabled. */
+  serverUnavailable?: boolean;
 }) {
   const bridge = useBridge();
+  const isServerUnavailable = useServerUnavailable(serverUnavailable);
   const title = useCommandState<TitleDetailState>(Commands.titleDetail, { itemID }, itemID);
   const activeItemIDRef = useRef(itemID);
   activeItemIDRef.current = itemID;
@@ -749,16 +759,22 @@ export function TitleDetailScreen({
     setQualityDialog(null);
   };
 
-  const playOffline = (downloadID: string) => {
-    void bridge.send(Commands.downloadsPlay, { downloadID }).catch((error: unknown) => {
-      setToast({
-        kind: "failed",
-        message: isBridgeError(error)
-          ? error.message
-          : t("The downloaded file could not be played."),
+  const playDownload = (downloadID: string, source: "local" | "server" = "local") => {
+    void bridge
+      .send(Commands.downloadsPlay, downloadPlayRequest(downloadID, source))
+      .catch((error: unknown) => {
+        setToast({
+          kind: "failed",
+          message: isBridgeError(error)
+            ? error.message
+            : source === "server"
+              ? t("The episode could not be played from the server.")
+              : t("The downloaded file could not be played."),
+        });
       });
-    });
   };
+  const playOffline = (downloadID: string) => playDownload(downloadID, "local");
+  const playFromServer = (downloadID: string) => playDownload(downloadID, "server");
   const revealDownload = (downloadID: string) => {
     void bridge.send(Commands.downloadsReveal, { downloadID }).catch((error: unknown) => {
       setToast({
@@ -1167,9 +1183,7 @@ export function TitleDetailScreen({
                     primaryOfflineDownloadID
                       ? {
                           label: t("Play options"),
-                          items: [
-                            { id: "online", label: t("Play from server"), icon: "play" as const },
-                          ],
+                          items: [playFromServerMenuItem({ disabled: isServerUnavailable })],
                           onSelect: (id) => {
                             if (id === "online") play("primary");
                           },
@@ -1457,6 +1471,8 @@ export function TitleDetailScreen({
                   offlineRecords={offlineEpisodeRecords}
                   onDownloadEpisode={canDownloadEpisodes ? openEpisodeDownloadDialog : undefined}
                   onPlayOffline={playOffline}
+                  onPlayServer={playFromServer}
+                  serverUnavailable={isServerUnavailable}
                   onRevealDownload={revealDownload}
                   onRetryDownload={retryDownload}
                   canChangeQuality={canChangeQuality}
@@ -1976,6 +1992,8 @@ export function EpisodesPanel({
   offlineRecords,
   onDownloadEpisode,
   onPlayOffline,
+  onPlayServer,
+  serverUnavailable = false,
   onRevealDownload,
   onRetryDownload,
   canChangeQuality,
@@ -2006,6 +2024,10 @@ export function EpisodesPanel({
   /** The acting profile's local rows, keyed by episode id. */
   offlineRecords?: ReadonlyMap<string, DownloadRecord>;
   onPlayOffline?: (downloadID: string) => void;
+  /** Explicit server playback for a downloaded episode's ellipsis menu. */
+  onPlayServer?: (downloadID: string) => void;
+  /** Native connection state: disables server playback while unreachable. */
+  serverUnavailable?: boolean;
   onRevealDownload?: (downloadID: string) => void;
   onRetryDownload?: (downloadID: string) => void;
   onRemoveDownload?: (downloadID: string) => void;
@@ -2159,6 +2181,8 @@ export function EpisodesPanel({
               onPlayOffline={
                 downloadID && onPlayOffline ? () => onPlayOffline(downloadID) : undefined
               }
+              onPlayServer={downloadID && onPlayServer ? () => onPlayServer(downloadID) : undefined}
+              serverUnavailable={serverUnavailable}
               onRevealDownload={
                 downloadID && onRevealDownload ? () => onRevealDownload(downloadID) : undefined
               }
@@ -2226,6 +2250,8 @@ export function EpisodeRow({
   onPlayPreferred,
   offlineRecord,
   onDownload,
+  onPlayServer,
+  serverUnavailable = false,
   onRevealDownload,
   onRetryDownload,
   canChangeQuality,
@@ -2254,6 +2280,10 @@ export function EpisodeRow({
   /** The local row for this episode, when one exists. */
   offlineRecord?: DownloadRecord;
   onPlayOffline?: () => void;
+  /** Plays this episode from Silo, overriding the downloaded local copy. */
+  onPlayServer?: () => void;
+  /** Native connection state: disables server playback while unreachable. */
+  serverUnavailable?: boolean;
   onRevealDownload?: () => void;
   onRetryDownload?: () => void;
   canChangeQuality?: boolean;
@@ -2280,6 +2310,7 @@ export function EpisodeRow({
     title: episode.title,
   });
   const watchedLabel = episode.isPlayed ? t("Mark episode unwatched") : t("Mark episode watched");
+  const serverUnavailableNow = useServerUnavailable(serverUnavailable);
   const progress = episode.progress?.fraction;
   const localStill = useDownloadArtwork(
     offlineArtwork ? offlineRecord?.downloadID : undefined,
@@ -2457,6 +2488,9 @@ export function EpisodeRow({
           trigger="trigger"
           items={[
             ...(offlineRecord?.isPlayable
+              ? [playFromServerMenuItem({ disabled: serverUnavailableNow })]
+              : []),
+            ...(offlineRecord?.isPlayable
               ? [
                   {
                     id: "revealDownload",
@@ -2571,6 +2605,7 @@ export function EpisodeRow({
           ]}
           onSelect={(id) => {
             if (id === "play") onPlay();
+            if (id === PLAY_FROM_SERVER_MENU_ID && !serverUnavailableNow) onPlayServer?.();
             if (id === "revealDownload") onRevealDownload?.();
             if (id === "changeQuality") onChangeQuality?.();
             if (id === "cancelQualityChange") onCancelQualityChange?.();

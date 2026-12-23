@@ -1939,8 +1939,13 @@ export interface DownloadDeleteRequest {
   downloadID: string;
 }
 
+export type DownloadPlaybackSource = "local" | "server";
+
 export interface DownloadPlayRequest {
   downloadID: string;
+  /** Explicit playback source. Omitted keeps the local-first default; native
+   * Swift resolves which source actually plays. */
+  source?: DownloadPlaybackSource;
 }
 
 /** Progress of an explicit quality replacement on one local download. */

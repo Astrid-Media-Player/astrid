@@ -659,7 +659,10 @@ row is `preparing`. For each row:
   “Play offline” entry. Download completion is shown by the download control's
   accent check mark and concise “Downloaded” tooltip with hover/focus feedback
   rather than a separate detail-page badge or “Available offline” text above
-  Play. “Show in Finder” replaces “Open in Finder”, and contextual menus no
+  Play. Downloaded episodes also offer “Play from server” in their ellipsis
+  menu as the explicit source override, disabled while the server is
+  unreachable; the choice is carried through `downloads.play` and resolved
+  natively. “Show in Finder” replaces “Open in Finder”, and contextual menus no
   longer repeat playback actions already offered by the primary button.
 
 ### Offline playback
@@ -720,7 +723,10 @@ Offline subtitle behaviour follows the `OfflineManifest` v3 layout:
 The hosted UI reads the local library with `downloads.library` and listens to
 `downloads.libraryChanged` to mark movies, episodes and series as available
 offline and to offer a choice between streaming from the server and playing
-the downloaded copy. `downloads.play` only accepts a playable local row;
+the downloaded copy. `downloads.play` only accepts a playable local row, and plays its local copy by
+default; an explicit `source: "server"` asks native Swift to stream the same
+item through the ordinary server playback path (including the shared resume
+prompt) while the server is reachable;
 `downloads.reveal` reveals the verified local media file in Finder with
 `NSWorkspace.shared.activateFileViewerSelecting`; `downloads.artwork` returns
 cached local artwork as a base64 data URL. Only playable local files can be

@@ -171,9 +171,23 @@ extension WebSessionController {
     }
 
     func handleDownloadsPlay(_ payload: [String: WebJSON]?) async throws {
-        let fields = try Self.requireObject(payload, allowed: ["downloadID"])
+        let fields = try Self.requireObject(payload, allowed: ["downloadID", "source"])
         let downloadID = try Self.stringField(fields, "downloadID")
-        await playOfflineDownload(downloadID)
+        let source: DownloadPlaybackSource
+        if let raw = try optionalString(fields, "source") {
+            guard let parsed = DownloadPlaybackSource(rawValue: raw) else {
+                throw WebBridgeError.invalidPayload("\"source\" must be \"local\" or \"server\"")
+            }
+            source = parsed
+        } else {
+            source = .local
+        }
+        switch source {
+        case .local:
+            await playOfflineDownload(downloadID)
+        case .server:
+            await playDownloadFromServer(downloadID)
+        }
     }
 
     func handleDownloadsReveal(_ payload: [String: WebJSON]?) throws {

@@ -9,6 +9,13 @@
 import AppKit
 import Foundation
 
+/// Which source a downloaded playback request should play from. `local`
+/// keeps the downloaded copy as the default; `server` is an explicit override.
+nonisolated enum DownloadPlaybackSource: String, Sendable {
+    case local
+    case server
+}
+
 extension WebSessionController {
     // MARK: - Offline playback
 
@@ -35,6 +42,25 @@ extension WebSessionController {
             return
         }
         await startOfflinePlayback(context, startPosition: 0)
+    }
+
+    /// Explicitly plays the downloaded item from Silo instead of the local
+    /// copy. Reuses the ordinary streamed start, including the shared Resume
+    /// Watching prompt and server progress reporting.
+    func playDownloadFromServer(_ downloadID: String) async {
+        guard let manager = makeDownloadsManagerIfNeeded(),
+              let record = manager.storedRecord(downloadID),
+              record.isPlayable else {
+            emitPlaybackFailure(L10n.string("The downloaded file is missing. Download it again."))
+            return
+        }
+        guard !isServerUnavailable else {
+            emitPlaybackFailure(
+                L10n.string("The server isn't reachable right now. Play from the server needs a connection."))
+            return
+        }
+        resumePrompt = nil
+        play(record.episodeID ?? record.contentID)
     }
 
     /// Answers a shared resume prompt for a downloaded file: Resume uses the

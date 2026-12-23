@@ -470,6 +470,8 @@ export function DownloadedSeriesView({
   offline,
   onBack,
   onPlay,
+  onPlayServer,
+  serverUnavailable = false,
   onReveal,
   onRemove,
   hasQualityAlternatives,
@@ -481,6 +483,10 @@ export function DownloadedSeriesView({
   offline: boolean;
   onBack: () => void;
   onPlay: (downloadID: string) => void;
+  /** Explicit server playback from an episode's ellipsis menu. */
+  onPlayServer?: (downloadID: string) => void;
+  /** Native connection state: disables server playback while unreachable. */
+  serverUnavailable?: boolean;
   onReveal: (downloadID: string) => void;
   onRemove: (records: DownloadRecord[]) => void;
   hasQualityAlternatives: (record: DownloadRecord) => boolean;
@@ -600,6 +606,8 @@ export function DownloadedSeriesView({
           }}
           offlineRecords={offlineRecords}
           onPlayOffline={onPlay}
+          onPlayServer={onPlayServer}
+          serverUnavailable={serverUnavailable}
           onRevealDownload={onReveal}
           onRemoveDownload={(downloadID) => {
             const record = activeRecords.find((entry) => entry.downloadID === downloadID);

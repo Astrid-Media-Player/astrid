@@ -82,7 +82,8 @@ extension WebSessionController {
         Task {
             guard let scope = await scope() else { return }
             do {
-                let watch = try await HomeClient().watchState(itemID: itemID, scope: scope)
+                let watch = try await playback.playbackStartClient.watchState(
+                    itemID: itemID, scope: scope)
                 if let position = watch.savedResumePosition, !fromBeginning {
                     presentResumePrompt(
                         itemID: itemID, scope: scope, watch: watch, position: position,
@@ -131,7 +132,8 @@ extension WebSessionController {
                 return
             }
             do {
-                let watch = try await HomeClient().watchState(itemID: plan.targetEpisodeID, scope: scope)
+                let watch = try await playback.playbackStartClient.watchState(
+                    itemID: plan.targetEpisodeID, scope: scope)
                 guard source == nil || playback.model === source else { return }
                 let prompt = ResumePrompt(
                     itemID: plan.targetEpisodeID, scope: scope, watch: watch,

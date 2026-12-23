@@ -49,6 +49,8 @@ import {
   groupDownloads,
   type DownloadGroup,
 } from "./DownloadLibrary";
+import { useServerUnavailable } from "../../hooks/useServerUnavailable";
+import { downloadPlayRequest } from "../player/playbackSource";
 import {
   downloadIndeterminate,
   downloadProgress,
@@ -70,11 +72,15 @@ import type { DownloadActivitySummary } from "./downloadActivity";
 export function DownloadsScreen({
   openTitle,
   terminology: terminologyProp,
+  serverUnavailable: serverUnavailableProp = false,
 }: {
   openTitle?: (itemID: string) => void;
   terminology?: DownloadTerminology;
+  /** Native connection-interruption snapshot: server playback is disabled. */
+  serverUnavailable?: boolean;
 }) {
   const terminology = terminologyProp ?? downloadTerminology();
+  const serverUnavailable = useServerUnavailable(serverUnavailableProp);
   const bridge = useBridge();
   const capability = useCommandState<DownloadsCapabilityState>(Commands.downloadsCapability);
   const library = useCommandState<DownloadsLibraryState>(Commands.downloadsLibrary);
@@ -286,14 +292,22 @@ export function DownloadsScreen({
     writeDownloadsLayout(next);
   };
 
-  const play = (downloadID: string) => {
+  const playDownload = (downloadID: string, source: "local" | "server" = "local") => {
     setActionError(null);
-    void bridge.send(Commands.downloadsPlay, { downloadID }).catch((error: unknown) => {
-      setActionError(
-        error instanceof Error ? error.message : t("The download could not be played."),
-      );
-    });
+    void bridge
+      .send(Commands.downloadsPlay, downloadPlayRequest(downloadID, source))
+      .catch((error: unknown) => {
+        setActionError(
+          isBridgeError(error)
+            ? error.message
+            : source === "server"
+              ? t("The episode could not be played from the server.")
+              : t("The download could not be played."),
+        );
+      });
   };
+  const play = (downloadID: string) => playDownload(downloadID, "local");
+  const playFromServer = (downloadID: string) => playDownload(downloadID, "server");
 
   const confirmRemoval = () => {
     if (!pendingRemoval || removing) return;
@@ -538,6 +552,8 @@ export function DownloadsScreen({
           offline={offline}
           onBack={() => setSelectedSeriesKey(null)}
           onPlay={play}
+          onPlayServer={playFromServer}
+          serverUnavailable={serverUnavailable || offline}
           onReveal={reveal}
           onRemove={requestRemoveDownloads}
           hasQualityAlternatives={hasQualityAlternatives}

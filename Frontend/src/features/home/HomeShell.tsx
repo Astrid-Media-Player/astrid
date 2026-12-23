@@ -1464,6 +1464,7 @@ export function HomeShell({
                     removingIDs={removingIDs}
                     onTitleLoaded={setSidebarTitle}
                     onBackdrop={showBackdrop}
+                    serverUnavailable={snapshot.interruption != null}
                     search={{
                       query: searchLocation?.query ?? "",
                       scope: searchLocation?.scope ?? searchScope,
@@ -1715,6 +1716,7 @@ function RouteView({
   removingIDs,
   onTitleLoaded,
   onBackdrop,
+  serverUnavailable,
   search,
 }: {
   route: Route;
@@ -1759,6 +1761,8 @@ function RouteView({
     headerHeight: number | undefined,
     posterURL?: string,
   ) => void;
+  /** Native connection availability, used to disable server-only play choices. */
+  serverUnavailable: boolean;
   search: {
     query: string;
     scope?: SearchScope;
@@ -1842,6 +1846,7 @@ function RouteView({
           onRefreshMetadata={onRefreshMetadata}
           onRefreshItemMetadata={onRefreshItemMetadata}
           terminology={terminology}
+          serverUnavailable={serverUnavailable}
         />
       );
     case "person":
@@ -1990,7 +1995,13 @@ function RouteView({
             />
           );
         case "downloads":
-          return <DownloadsScreen openTitle={openTitle} terminology={terminology} />;
+          return (
+            <DownloadsScreen
+              openTitle={openTitle}
+              terminology={terminology}
+              serverUnavailable={serverUnavailable}
+            />
+          );
         default: {
           const libraryID = route.sidebar.replace("library:", "");
           return (

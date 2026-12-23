@@ -2091,6 +2091,61 @@ describe("DownloadsScreen", () => {
     await unmount();
   });
 
+  it("offers Play from server from a downloaded episode menu and disables it offline", async () => {
+    const entries = [episodeRecord(1, { downloadID: "dl-ep-1" })];
+    const online = await renderWith(availableState, {
+      ...emptyLibrary,
+      entries,
+      profileBytes: 1000,
+    });
+    await act(async () => {
+      posterCard(online.container, "Severance")
+        ?.querySelector<HTMLButtonElement>(".astrid-poster-card__open")
+        ?.click();
+    });
+    await act(async () => {
+      online.container.querySelector<HTMLButtonElement>(".astrid-episode__more")?.click();
+    });
+    const server = menuItem(t("Play from server"));
+    expect(server).not.toBeUndefined();
+    expect(server?.querySelector("svg")).not.toBeNull();
+    await act(async () => {
+      server?.click();
+    });
+    expect(
+      online.commands
+        .filter((command) => command.command === Commands.downloadsPlay)
+        .map((command) => command.payload),
+    ).toEqual([{ downloadID: "dl-ep-1", source: "server" }]);
+    await online.unmount();
+
+    const offlineRender = await renderWith(
+      { ...disabledState, availability: "unavailable", reason: "error" },
+      { ...emptyLibrary, entries, profileBytes: 1000 },
+    );
+    await act(async () => {
+      posterCard(offlineRender.container, "Severance")
+        ?.querySelector<HTMLButtonElement>(".astrid-poster-card__open")
+        ?.click();
+    });
+    await act(async () => {
+      offlineRender.container.querySelector<HTMLButtonElement>(".astrid-episode__more")?.click();
+    });
+    const disabledServer = menuItem(t("Play from server"));
+    expect(disabledServer?.disabled).toBe(true);
+    await act(async () => {
+      disabledServer?.click();
+    });
+    expect(
+      offlineRender.commands.some(
+        (command) =>
+          command.command === Commands.downloadsPlay &&
+          (command.payload as { source?: string }).source === "server",
+      ),
+    ).toBe(false);
+    await offlineRender.unmount();
+  });
+
   it("removes every episode of a downloaded series from its card menu", async () => {
     const entries = [episodeRecord(1), episodeRecord(2)];
     const { container, commands, unmount } = await renderWith(availableState, {
