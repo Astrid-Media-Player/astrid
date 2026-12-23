@@ -734,10 +734,10 @@ describe("Downloads storage settings", () => {
           seriesID: "series:severance",
           episodeID: "episode:1",
           kind: "episode",
-          title: "Severance",
-          subtitle: "Season 1",
+          title: "Good News About Hell",
+          subtitle: "Severance · S1 E1",
           seasonNumber: 1,
-          episodeNumber: undefined,
+          episodeNumber: 1,
           fileSize: 1000,
           isPlayable: false,
           phase: "downloading",
@@ -782,7 +782,7 @@ describe("Downloads storage settings", () => {
       Array.from(container.querySelectorAll(".astrid-storage-row__title")).map(
         (node) => node.textContent,
       ),
-    ).toEqual(["Season 1", "S1 E2 · Half Loop", "S2 E1 · Hello, Ms. Cobel"]);
+    ).toEqual(["S1 E1 · Good News About Hell", "S1 E2 · Half Loop", "S2 E1 · Hello, Ms. Cobel"]);
     expect(
       Array.from(container.querySelectorAll(".astrid-storage-row__size")).map(
         (node) => node.textContent,
@@ -799,6 +799,49 @@ describe("Downloads storage settings", () => {
         `button[aria-label="${t("Remove {title} download", { title: "S2 E1 · Hello, Ms. Cobel" })}"]`,
       ),
     ).not.toBeNull();
+    await unmount();
+  });
+
+  it("never uses a season label as an episode title in settings", async () => {
+    const library: DownloadsLibraryState = {
+      ...emptyLibrary,
+      entries: [
+        record({
+          downloadID: "legacy-1",
+          contentID: "series:severance",
+          seriesID: "series:severance",
+          episodeID: "episode:1",
+          kind: "episode",
+          title: "Severance",
+          subtitle: "Season 5",
+          fileSize: 1000,
+          bytesDownloaded: 500,
+          isPlayable: false,
+          phase: "downloading",
+        }),
+        record({
+          downloadID: "legacy-2",
+          contentID: "series:severance",
+          seriesID: "series:severance",
+          episodeID: "episode:2",
+          kind: "episode",
+          title: "Season 5",
+          subtitle: "Season 5",
+          fileSize: 2000,
+          bytesDownloaded: 0,
+          isPlayable: false,
+          phase: "paused",
+        }),
+      ],
+      profileBytes: 3000,
+    };
+    const { container, unmount } = await renderStorage(library);
+    const labels = Array.from(container.querySelectorAll(".astrid-storage-row__title")).map(
+      (node) => node.textContent,
+    );
+    expect(labels).toEqual([t("Episode"), t("Episode")]);
+    expect(container.querySelector(".astrid-storage-group__title")?.textContent).toBe("Severance");
+    expect(container.textContent).not.toContain("Season 5");
     await unmount();
   });
 

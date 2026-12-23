@@ -206,21 +206,38 @@ extension DownloadManager {
         policy: DownloadPolicy, scope: ProfileScope
     ) async {
         for entry in entries {
-            let facts: DownloadItemFacts
-            if command.series {
-                facts = DownloadItemFacts(
-                    title: command.facts.title,
-                    subtitle: command.facts.subtitle,
-                    kind: "episode",
-                    seriesID: command.contentID,
-                    seasonNumber: command.seasonNumber,
-                    episodeNumber: nil)
+            let facts = if command.series {
+                await episodeFacts(for: entry, command: command)
             } else {
-                facts = command.facts
+                command.facts
             }
             let record = upsert(entry: entry, facts: facts)
             await reconcile(record: record, entry: entry, policy: policy, scope: scope)
         }
+    }
+
+    /// A batch response names episode ids only. Every row gets its own title,
+    /// numbering and series metadata from the loaded title model, or from the
+    /// resolver when a row arrived outside a title-page create. The season /
+    /// series command facts are never copied onto an episode row.
+    private func episodeFacts(
+        for entry: DownloadEntry, command: DownloadCreateCommand
+    ) async -> DownloadItemFacts {
+        if let episodeID = entry.episodeID {
+            if let mapped = command.episodeFacts[episodeID] { return mapped }
+            if let resolved = await episodeFactsResolver?(episodeID, command.contentID) {
+                return resolved
+            }
+        }
+        return DownloadItemFacts(
+            title: DownloadManager.fallbackEpisodeTitle(),
+            subtitle: command.seasonNumber.map {
+                L10n.string("Season {number}", arguments: ["number": String($0)])
+            },
+            kind: "episode",
+            seriesID: command.contentID,
+            seasonNumber: command.seasonNumber,
+            episodeNumber: nil)
     }
 
     /// Deletes a download locally and on the server. When the server cannot be

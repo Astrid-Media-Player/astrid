@@ -12,6 +12,7 @@ import { ConfirmDialog } from "../../components/common/ConfirmDialog";
 import { Icon } from "../../components/common/Icon";
 import { t } from "../../i18n";
 import { formatBytes } from "../downloads";
+import { isSeasonLabel } from "../downloads/downloadMetadata";
 
 interface StorageShow {
   key: string;
@@ -58,12 +59,7 @@ function showTitleFromEntry(entry: DownloadRecord): string | undefined {
     const prefix = subtitle.split(" · ")[0]?.trim();
     if (prefix) return prefix;
   }
-  if (
-    entry.episodeID &&
-    subtitle &&
-    !/^S\d+\s*E\d+$/i.test(subtitle) &&
-    !/^(season|series)\s+\d+$/i.test(subtitle)
-  ) {
+  if (entry.episodeID && subtitle && !/^S\d+\s*E\d+$/i.test(subtitle) && !isSeasonLabel(subtitle)) {
     return subtitle;
   }
   return undefined;
@@ -138,14 +134,15 @@ function sameText(left: string | undefined, right: string | undefined): boolean 
 function episodeLabel(entry: DownloadRecord, showTitle?: string): string {
   const numbering = episodeNumbering(entry);
   const title = entry.title.trim();
-  const parts = [
-    numbering,
-    title && !sameText(title, showTitle) && !sameText(title, numbering) ? title : undefined,
-  ].filter((part): part is string => Boolean(part));
+  const usableTitle =
+    title && !sameText(title, showTitle) && !sameText(title, numbering) && !isSeasonLabel(title)
+      ? title
+      : undefined;
+  const parts = [numbering, usableTitle].filter((part): part is string => Boolean(part));
   if (parts.length > 0) return parts.join(" · ");
   const subtitle = entry.subtitle?.trim();
-  if (subtitle && !sameText(subtitle, showTitle)) return subtitle;
-  return numbering || (title && !sameText(title, showTitle) ? title : undefined) || t("Episode");
+  if (subtitle && !sameText(subtitle, showTitle) && !isSeasonLabel(subtitle)) return subtitle;
+  return numbering || usableTitle || t("Episode");
 }
 
 function singleEntryLabel(entry: DownloadRecord, showTitle?: string): string {
@@ -154,28 +151,25 @@ function singleEntryLabel(entry: DownloadRecord, showTitle?: string): string {
   const numbering = episodeNumbering(entry);
   const resolvedShowTitle = showTitle ?? showTitleFromEntry(entry);
   const subtitle = entry.subtitle?.trim();
-  const parts = [
-    resolvedShowTitle,
-    numbering,
-    title && !sameText(title, resolvedShowTitle) ? title : undefined,
-  ].filter((part): part is string => Boolean(part));
-  if (parts.length === 0 && title) parts.push(title);
+  const usableTitle =
+    title && !sameText(title, resolvedShowTitle) && !isSeasonLabel(title) ? title : undefined;
+  const parts = [resolvedShowTitle, numbering, usableTitle].filter((part): part is string =>
+    Boolean(part),
+  );
   const base = parts.join(" · ");
+  const usableSubtitle =
+    subtitle && !sameText(subtitle, resolvedShowTitle) && !isSeasonLabel(subtitle)
+      ? subtitle
+      : undefined;
   if (
     !numbering &&
-    subtitle &&
-    !sameText(subtitle, resolvedShowTitle) &&
-    !sameText(subtitle, title) &&
-    !base.includes(subtitle)
+    usableSubtitle &&
+    !sameText(usableSubtitle, title) &&
+    !base.includes(usableSubtitle)
   ) {
-    return base ? `${base} · ${subtitle}` : subtitle;
+    return base ? `${base} · ${usableSubtitle}` : usableSubtitle;
   }
-  return (
-    base ||
-    (subtitle && !sameText(subtitle, resolvedShowTitle) ? subtitle : undefined) ||
-    title ||
-    t("Episode")
-  );
+  return base || usableSubtitle || usableTitle || t("Episode");
 }
 
 function downloadStatusLabel(entry: DownloadRecord): string | undefined {

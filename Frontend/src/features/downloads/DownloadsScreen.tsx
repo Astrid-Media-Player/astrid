@@ -38,6 +38,7 @@ import {
 } from "./libraryTerminology";
 import { useDownloadArtwork } from "./downloadArtwork";
 import { readDownloadsLayout, writeDownloadsLayout, type DownloadLayout } from "./downloadLayout";
+import { isSeasonLabel } from "./downloadMetadata";
 import { DownloadDialog } from "./DownloadDialog";
 import type { DownloadDialogChoice, DownloadDialogTarget } from "./DownloadDialog";
 import {
@@ -1160,7 +1161,12 @@ function DownloadGroupCard({
   const subtitleLine = (() => {
     if (!group.isShow) return undefined;
     if (single) {
-      return [episodeNumbering(single), single.title].filter(Boolean).join(" · ");
+      const singleTitle = single.title.trim();
+      const usableTitle =
+        singleTitle && singleTitle !== group.title && !isSeasonLabel(singleTitle)
+          ? singleTitle
+          : undefined;
+      return [episodeNumbering(single), usableTitle].filter(Boolean).join(" · ") || undefined;
     }
     const seasons = new Set(entries.map((entry) => entry.seasonNumber ?? 0)).size;
     const countLabel = t(entries.length === 1 ? "{count} episode" : "{count} episodes", {
@@ -2169,6 +2175,11 @@ function DownloadEpisodeRow({
 }) {
   const still = useDownloadArtwork(record.downloadID, "poster");
   const numbering = episodeNumbering(record);
+  const rawTitle = record.title.trim();
+  const episodeTitle =
+    [numbering, rawTitle && !isSeasonLabel(rawTitle) ? rawTitle : undefined]
+      .filter(Boolean)
+      .join(" · ") || t("Episode");
   const progress = downloadProgress(record);
   const percent = Math.round(progress * 100);
   const indeterminate = downloadIndeterminate(record);
@@ -2259,8 +2270,7 @@ function DownloadEpisodeRow({
           onClick={open}
           disabled={!openTitle || !record.episodeID}
         >
-          {numbering ? `${numbering} · ` : ""}
-          {record.title}
+          {episodeTitle}
         </button>
         <span
           className="astrid-download-episode__status"

@@ -36,6 +36,13 @@ extension DownloadManager {
         for record in records {
             store.migrateLegacyDownloadIfNeeded(
                 serverURL: serverURL, profileID: profileID, downloadID: record.downloadID)
+            if record.episodeID != nil || record.kind == "episode",
+               let manifest = storedManifest(record) {
+                if applyManifestMetadata(manifest, to: record) {
+                    record.updatedAt = Date()
+                    changed = true
+                }
+            }
             if record.isPlayable {
                 changed = repairPlayableRecord(record) || changed
             } else if record.phase == .missing {

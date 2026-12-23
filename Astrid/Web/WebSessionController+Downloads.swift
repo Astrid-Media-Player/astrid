@@ -49,7 +49,12 @@ extension WebSessionController {
             service: downloadsService ?? HomeClient(),
             fileTransfer: downloadsFileTransfer ?? DownloadFileClient(),
             store: activeDownloadStore(),
-            availableDiskBytesProvider: downloadsAvailableDiskBytes)
+            availableDiskBytesProvider: downloadsAvailableDiskBytes,
+            episodeFactsResolver: { [weak self] episodeID, seriesID in
+                guard let self else { return nil }
+                return await self.downloadEpisodeFacts(
+                    episodeID: episodeID, seriesID: seriesID)
+            })
         manager.onChange = { [weak self] in self?.emitDownloadsLibraryChanged() }
         manager.onQualityOutcome = { [weak self] outcome in
             self?.emitEvent(WebBridgeEvents.downloadsQualityOutcome, outcome)

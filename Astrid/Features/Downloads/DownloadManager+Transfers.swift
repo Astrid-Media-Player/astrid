@@ -231,28 +231,12 @@ extension DownloadManager {
     }
 
     private func applyManifest(_ manifest: DownloadManifest, to record: OfflineDownloadRecord) {
-        if !manifest.title.isEmpty { record.title = manifest.title }
-        if !manifest.type.isEmpty { record.kind = manifest.type }
-        if let seriesID = manifest.seriesID { record.seriesID = seriesID }
-        if let season = manifest.seasonNumber { record.seasonNumber = season }
-        if let episode = manifest.episodeNumber { record.episodeNumber = episode }
-        if let episodeID = manifest.episodeID { record.episodeID = episodeID }
-        if let line = Self.subtitleLine(for: manifest) { record.subtitle = line }
+        applyManifestMetadata(manifest, to: record)
         if manifest.fileSize > 0 { record.fileSize = manifest.fileSize }
         if manifest.durationSeconds > 0 { record.durationSeconds = manifest.durationSeconds }
         if manifest.revision > record.revision { record.revision = manifest.revision }
         record.manifestVersion = manifest.manifestVersion
         record.updatedAt = Date()
-    }
-
-    private static func subtitleLine(for manifest: DownloadManifest) -> String? {
-        guard manifest.type == "episode" || manifest.episodeID != nil else { return nil }
-        var parts: [String] = []
-        if let series = manifest.seriesTitle, !series.isEmpty { parts.append(series) }
-        if let season = manifest.seasonNumber, let episode = manifest.episodeNumber {
-            parts.append("S\(season) E\(episode)")
-        }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     private func progressReported(downloadID: String, written: Int64, total: Int64?) {

@@ -285,48 +285,7 @@ extension WebSessionController {
     private static func createCommand(
         subject: DownloadSubject, quality: String, detail: TitleDetail, title: TitleDetailModel
     ) -> DownloadCreateCommand {
-        let episode = subject.target.episodeIDForLookup.flatMap { episodeID in
-            title.episodesBySeason.values.flatMap { $0 }.first { $0.id == episodeID }
-        }
-        let facts: DownloadItemFacts
-        switch subject.target {
-        case .movie:
-            facts = DownloadItemFacts(
-                title: detail.title, subtitle: nil, kind: "movie",
-                seriesID: nil, seasonNumber: nil, episodeNumber: nil)
-        case .episode(_, let episodeID):
-            let seriesTitle = !detail.seriesTitle.isEmpty
-                ? detail.seriesTitle
-                : (episode?.seriesTitle ?? title.detail?.title ?? "")
-            let season = episode?.seasonNumber ?? detail.seasonNumber
-            let number = episode?.episodeNumber ?? detail.episodeNumber
-            let line: String? = {
-                var parts: [String] = []
-                if !seriesTitle.isEmpty { parts.append(seriesTitle) }
-                if let season, let number { parts.append("S\(season) E\(number)") }
-                return parts.isEmpty ? nil : parts.joined(separator: " · ")
-            }()
-            facts = DownloadItemFacts(
-                title: episode?.title ?? detail.title,
-                subtitle: line,
-                kind: "episode",
-                seriesID: subject.target.seriesIDForCreate,
-                seasonNumber: season,
-                episodeNumber: number)
-        case .season(_, let seasonNumber):
-            facts = DownloadItemFacts(
-                title: detail.isSeries ? detail.title : (detail.seriesTitle.isEmpty ? detail.title : detail.seriesTitle),
-                subtitle: L10n.string("Season {number}", arguments: ["number": String(seasonNumber)]),
-                kind: "season",
-                seriesID: subject.target.seriesIDForCreate,
-                seasonNumber: seasonNumber,
-                episodeNumber: nil)
-        case .series:
-            facts = DownloadItemFacts(
-                title: detail.title, subtitle: nil, kind: "series",
-                seriesID: subject.target.seriesIDForCreate,
-                seasonNumber: nil, episodeNumber: nil)
-        }
+        let resolved = downloadCreateFacts(subject: subject, detail: detail, title: title)
         return DownloadCreateCommand(
             contentID: subject.target.contentIDForCreate,
             episodeID: subject.target.episodeIDForLookup,
@@ -334,7 +293,8 @@ extension WebSessionController {
             quality: quality,
             series: subject.target.isBatch,
             seasonNumber: subject.target.seasonNumberForCreate,
-            facts: facts)
+            facts: resolved.facts,
+            episodeFacts: resolved.episodeFacts)
     }
 
     static func downloadRefusalMessage(_ refusal: DownloadRefusal) -> String {
@@ -436,7 +396,7 @@ extension WebSessionController {
     }
 }
 
-private extension DownloadTarget {
+extension DownloadTarget {
     var contentIDForCreate: String {
         switch self {
         case .movie(let contentID): return contentID

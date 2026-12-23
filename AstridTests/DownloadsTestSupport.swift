@@ -59,18 +59,24 @@ func downloadTestManifest(
     downloadID: String, contentID: String = "movie:heat", title: String = "Heat",
     revision: Int = 1, expectedBytes: Int64 = 0, subtitleURL: String? = nil,
     posterURL: String? = nil,
-    type: String = "movie", episodeID: String? = nil
+    type: String = "movie", episodeID: String? = nil,
+    seriesTitle: String? = nil, seasonNumber: Int? = nil, episodeNumber: Int? = nil
 ) throws -> DownloadManifestResponse {
     let subtitle = subtitleURL.map {
         #"{"language":"en","format":"vtt","forced":false,"hearing_impaired":false,"external":true,"fetch_url":"\#($0)"}"#
     } ?? ""
     let episode = episodeID.map { #","episode_id":"\#($0)""# } ?? ""
+    var extra: [String] = []
+    if let seriesTitle { extra.append("\"series_title\":\"\(seriesTitle)\"") }
+    if let seasonNumber { extra.append("\"season_number\":\(seasonNumber)") }
+    if let episodeNumber { extra.append("\"episode_number\":\(episodeNumber)") }
+    let extraJSON = extra.isEmpty ? "" : extra.joined(separator: ",") + ","
     let posterPath = posterURL ?? "/api/v2/downloads/\(downloadID)/artwork/poster"
     let poster = #""poster":"\#(posterPath)""#
     let text = """
     {"download_id":"\(downloadID)","content_id":"\(contentID)"\(episode),"type":"\(type)","revision":\(revision),
      "quality":"original","effective_quality":"original","delivery_format":"original","target_bitrate_kbps":0,
-     "media_file_id":"42","file_size":12,"title":"\(title)","year":1995,
+     "media_file_id":"42","file_size":12,"title":"\(title)","year":1995,\(extraJSON)
      "artwork_urls":{\(poster)},"container":"mp4","codec_video":"h264","codec_audio":"aac",
      "resolution":"1080p","hdr":false,"duration_seconds":60,"marker_segments":[],
      "subtitles":[\(subtitle)],

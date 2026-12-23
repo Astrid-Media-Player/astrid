@@ -45,7 +45,8 @@ extension DownloadManager {
             let entries = try await allEntries(scope: scope)
             let listed = Set(entries.map(\.id))
             for entry in entries where !Task.isCancelled {
-                let record = upsert(entry: entry, facts: nil)
+                let facts = await syncedEpisodeFacts(for: entry)
+                let record = upsert(entry: entry, facts: facts)
                 await reconcile(record: record, entry: entry, policy: policy, scope: scope)
             }
             await reconcileAbsent(listed: listed, policy: policy, scope: scope)
@@ -58,6 +59,21 @@ extension DownloadManager {
             lastError = Self.message(for: error, context: .registry)
         }
         notify()
+    }
+
+    /// Registry rows may arrive from a monitor or another client without a
+    /// create command. Resolve episode metadata for rows that do not already
+    /// carry it, so the library never falls back to a season label.
+    private func syncedEpisodeFacts(for entry: DownloadEntry) async -> DownloadItemFacts? {
+        guard let episodeID = entry.episodeID else { return nil }
+        if let existing = storedRecord(entry.id),
+           existing.episodeNumber != nil,
+           !existing.title.isEmpty,
+           !DownloadManager.isSeasonLabel(existing.title),
+           existing.title != DownloadManager.seriesTitle(fromSubtitle: existing.subtitle) {
+            return nil
+        }
+        return await episodeFactsResolver?(episodeID, entry.contentID)
     }
 
     private func allEntries(scope: ProfileScope) async throws -> [DownloadEntry] {

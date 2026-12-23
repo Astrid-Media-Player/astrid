@@ -5,6 +5,7 @@ import { CircularProgress } from "../../components/common/CircularProgress";
 import { Icon } from "../../components/common/Icon";
 import { Tooltip } from "../../components/common/Tooltip";
 import { t } from "../../i18n";
+import { isSeasonLabel } from "./downloadMetadata";
 import {
   downloadIndeterminate,
   downloadProgress,
@@ -67,7 +68,7 @@ function statusLabel(record: DownloadRecord): string {
 
 function episodeDetail(record: DownloadRecord): string | undefined {
   const subtitle = record.subtitle?.trim();
-  if (subtitle) return subtitle;
+  if (subtitle && !isSeasonLabel(subtitle)) return subtitle;
   if (record.seasonNumber !== undefined && record.episodeNumber !== undefined) {
     return t("S{season} E{episode}", {
       season: String(record.seasonNumber),
@@ -92,7 +93,13 @@ function DownloadActivityRow({ record }: { record: DownloadRecord }) {
         : false;
   const animatedIndeterminate = indeterminate && record.phase !== "paused";
   const detail = episodeDetail(record);
-  const title = record.title.trim() || t("Download");
+  const rawTitle = record.title.trim();
+  const title =
+    rawTitle && !isSeasonLabel(rawTitle)
+      ? rawTitle
+      : record.episodeNumber !== undefined
+        ? t("Episode {number}", { number: String(record.episodeNumber) })
+        : t("Download");
   const status = statusLabel(record);
   const icon = record.retrying ? "refresh" : isPausedDownload(record) ? "pause" : "download";
   const barWidth = animatedIndeterminate ? 30 : knownPercent ? percent : 0;

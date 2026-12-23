@@ -23,7 +23,8 @@ nonisolated struct DownloadItemFacts: Equatable, Sendable {
 }
 
 /// One creation request from the bridge, already validated from the loaded
-/// title model.
+/// title model. Batch requests carry the loaded model's per-episode facts so
+/// every queued row has its own title and numbering before its manifest exists.
 nonisolated struct DownloadCreateCommand: Equatable, Sendable {
     let contentID: String
     let episodeID: String?
@@ -32,7 +33,29 @@ nonisolated struct DownloadCreateCommand: Equatable, Sendable {
     let series: Bool
     let seasonNumber: Int?
     let facts: DownloadItemFacts
+    let episodeFacts: [String: DownloadItemFacts]
+
+    init(
+        contentID: String, episodeID: String?, mediaFileID: String?, quality: String,
+        series: Bool, seasonNumber: Int?, facts: DownloadItemFacts,
+        episodeFacts: [String: DownloadItemFacts] = [:]
+    ) {
+        self.contentID = contentID
+        self.episodeID = episodeID
+        self.mediaFileID = mediaFileID
+        self.quality = quality
+        self.series = series
+        self.seasonNumber = seasonNumber
+        self.facts = facts
+        self.episodeFacts = episodeFacts
+    }
 }
+
+/// Resolves episode metadata outside a title-page creation (for example a
+/// monitor row discovered by registry sync). The loaded title model is
+/// consulted first; a catalog item read may fill a row whose title page is not
+/// open. Nil leaves the row untouched for its manifest to describe.
+typealias DownloadEpisodeFactsResolver = @MainActor (String, String) async -> DownloadItemFacts?
 
 @MainActor
 final class DownloadManager {
@@ -48,6 +71,7 @@ final class DownloadManager {
     let autoRetry: Bool
     let maxConcurrentTransfers: Int
     let availableDiskBytesProvider: (@MainActor () -> Int64?)?
+    let episodeFactsResolver: DownloadEpisodeFactsResolver?
     var transferMetrics: [String: DownloadTransferMetrics] = [:]
     var progressSavedAt: [String: Date] = [:]
     var lastProgressFlushAt: Date = .distantPast
@@ -97,7 +121,8 @@ final class DownloadManager {
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
         autoRetry: Bool = true,
         maxConcurrentTransfers: Int = 2,
-        availableDiskBytesProvider: (@MainActor () -> Int64?)? = nil
+        availableDiskBytesProvider: (@MainActor () -> Int64?)? = nil,
+        episodeFactsResolver: DownloadEpisodeFactsResolver? = nil
     ) {
         self.serverURL = serverURL
         self.profileID = profileID
@@ -111,7 +136,57 @@ final class DownloadManager {
         self.autoRetry = autoRetry
         self.maxConcurrentTransfers = max(1, maxConcurrentTransfers)
         self.availableDiskBytesProvider = availableDiskBytesProvider
+        self.episodeFactsResolver = episodeFactsResolver
         reloadLocal()
+    }
+
+    /// One consistent episode subtitle line across creation, queued rows and
+    /// manifests: series title followed by the S# E# numbering.
+    nonisolated static func episodeSubtitleLine(
+        seriesTitle: String?, seasonNumber: Int?, episodeNumber: Int?
+    ) -> String? {
+        var parts: [String] = []
+        if let seriesTitle {
+            let trimmed = seriesTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty { parts.append(trimmed) }
+        }
+        if let seasonNumber, let episodeNumber {
+            parts.append("S\(seasonNumber) E\(episodeNumber)")
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    /// A server-generated season label is never an episode title. It can be
+    /// useful as a season card heading, but not as the title of an episode row.
+    nonisolated static func isSeasonLabel(_ value: String) -> Bool {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        for prefix in ["season ", "series "] where trimmed.hasPrefix(prefix) {
+            let suffix = trimmed.dropFirst(prefix.count)
+            return !suffix.isEmpty && suffix.allSatisfy(\.isNumber)
+        }
+        return false
+    }
+
+    nonisolated static func fallbackEpisodeTitle() -> String {
+        L10n.string("Episode")
+    }
+
+    /// The series name carried by an older episode subtitle, when still present.
+    nonisolated static func seriesTitle(fromSubtitle subtitle: String?) -> String? {
+        guard let subtitle else { return nil }
+        let parts = subtitle.components(separatedBy: " · ")
+        guard parts.count >= 2 else { return nil }
+        let last = parts[parts.count - 1].trimmingCharacters(in: .whitespacesAndNewlines)
+        let numbering = last.split(separator: " ")
+        guard numbering.count == 2, numbering[0].hasPrefix("S"), numbering[1].hasPrefix("E") else {
+            return nil
+        }
+        guard Int(numbering[0].dropFirst()) != nil, Int(numbering[1].dropFirst()) != nil else {
+            return nil
+        }
+        let series = parts.dropLast().joined(separator: " · ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return series.isEmpty ? nil : series
     }
 
     // MARK: - Local queries
