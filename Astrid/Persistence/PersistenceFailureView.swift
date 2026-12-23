@@ -111,6 +111,11 @@ struct PersistenceFailureView: View {
                     + "Your data has not been changed. Install the Astrid version that created it, or restore this database "
                     + "from a backup before continuing."
             )
+        case .backupFailed:
+            L10n.string(
+                "Astrid couldn't back up its local database before migrating it. Free up disk space or check "
+                    + "Application Support permissions, then try again. Your existing data has not been changed."
+            )
         case .storeLocked:
             L10n.string(
                 "Another Astrid process has this database open. Quit the other Astrid window or process, then try again. "

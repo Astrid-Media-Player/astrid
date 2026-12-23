@@ -82,6 +82,9 @@ final class DownloadManager {
     var progressSaveTask: Task<Void, Never>?
     var queuePriorities: [String: Int] = [:]
     var pendingCreateKeys: Set<String> = []
+    /// Test seam for runtime write-failure coverage. Production saves through
+    /// the model context exactly as before.
+    var saveHandler: @MainActor (ModelContext) throws -> Void = { try $0.save() }
 
     /// Called after local state changes (records, progress, subscriptions,
     /// sync status). The session controller forwards it to the frontend.
@@ -195,42 +198,6 @@ final class DownloadManager {
 
     // MARK: - Local queries
 
-    func reloadLocal() {
-        let serverURL = serverURL
-        let profileID = profileID
-        do {
-            records = try modelContext.fetch(FetchDescriptor<OfflineDownloadRecord>(
-                predicate: #Predicate { $0.serverURL == serverURL && $0.profileID == profileID },
-                sortBy: [SortDescriptor(\.updatedAt, order: .reverse)]))
-            subscriptions = try modelContext.fetch(FetchDescriptor<DownloadSubscriptionRecord>(
-                predicate: #Predicate { $0.serverURL == serverURL && $0.profileID == profileID },
-                sortBy: [SortDescriptor(\.seriesID, order: .forward)]))
-            let progress = try modelContext.fetch(FetchDescriptor<OfflineProgressRecord>(
-                predicate: #Predicate { $0.serverURL == serverURL && $0.profileID == profileID }))
-            pendingProgressCount = progress.filter(\.pending).count
-            let replacements = try modelContext.fetch(FetchDescriptor<DownloadReplacementRecord>(
-                predicate: #Predicate { $0.serverURL == serverURL && $0.profileID == profileID }))
-            replacementRecords = Dictionary(
-                replacements.map { ($0.downloadID, $0) }, uniquingKeysWith: { _, newest in newest })
-            let liveIDs = Set(records.map(\.downloadID))
-            for (id, row) in replacementRecords where !liveIDs.contains(id) {
-                replacementRecords.removeValue(forKey: id)
-                modelContext.delete(row)
-            }
-            let priorities = try modelContext.fetch(FetchDescriptor<DownloadQueuePriorityRecord>(
-                predicate: #Predicate { $0.serverURL == serverURL && $0.profileID == profileID }))
-            var priorityMap: [String: Int] = [:]
-            for row in priorities { priorityMap[row.downloadID] = row.priority }
-            queuePriorities = priorityMap
-            if prepareStorageDirectory() {
-                try repairLocalFiles()
-                startReplacementWorkIfNeeded()
-            }
-        } catch {
-            lastError = L10n.string("Could not read the local download library.")
-        }
-    }
-
     func hasLocalMediaFile(_ record: OfflineDownloadRecord) -> Bool {
         guard let fileName = record.mediaFileName else { return false }
         let url = store.mediaURL(
@@ -323,14 +290,6 @@ final class DownloadManager {
             return "image/gif"
         }
         return "image/jpeg"
-    }
-
-    func saveContext() {
-        do {
-            try modelContext.save()
-        } catch {
-            lastError = L10n.string("Could not save the local download library.")
-        }
     }
 
     /// Queues a local record after a server row arrived. Returns true when the

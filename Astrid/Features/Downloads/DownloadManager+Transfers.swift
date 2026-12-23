@@ -63,6 +63,7 @@ extension DownloadManager {
         guard let scope = await scope() else {
             record.phase = .failed
             record.errorMessage = L10n.string("Sign in again to download.")
+            saveContext()
             notify()
             return
         }
@@ -75,6 +76,7 @@ extension DownloadManager {
         try requireDiskSpace(for: live, manifest: manifest)
         live.phase = .downloading
         live.errorMessage = nil
+        saveContext()
         notify()
         try store.ensureDirectory(serverURL: serverURL, profileID: profileID, downloadID: downloadID)
         let result = try await fileTransfer.transfer(
@@ -154,7 +156,10 @@ extension DownloadManager {
         retryTasks.removeValue(forKey: downloadID)?.cancel()
         transferMetrics.removeValue(forKey: downloadID)
         setQueuePriority(nil, downloadID: downloadID)
-        saveContext()
+        guard saveContext() else {
+            notify()
+            return nil
+        }
         notify()
         return finished
     }
@@ -176,7 +181,10 @@ extension DownloadManager {
         applyManifest(manifest, to: record)
         record.hasManifest = true
         record.manifestVersion = manifest.manifestVersion
-        saveContext()
+        if !saveContext() {
+            notify()
+            return manifest
+        }
         notify()
         return manifest
     }
@@ -268,8 +276,7 @@ extension DownloadManager {
                 record.hasReportedCompletion = true
             }
             if let completedAt = entry.completedAt { record.completedAt = completedAt }
-            saveContext()
-            return true
+            return saveContext()
         } catch SiloAPIError.problem(let problem) where problem.status == 409 || problem.status == 404 {
             // The registry moved underneath the report: reconcile it rather
             // than retrying with a stale revision.
@@ -286,6 +293,7 @@ extension DownloadManager {
             guard let scope = await scope() else {
                 record.phase = .failed
                 record.errorMessage = L10n.string("The server needs to prepare this download again.")
+                saveContext()
                 notify()
                 return
             }
@@ -295,11 +303,12 @@ extension DownloadManager {
                 record.phase = entry.status == "preparing" ? .preparing : .waiting
                 record.errorMessage = nil
                 startPreparingPollIfNeeded()
-                saveContext()
+                _ = saveContext()
                 notify()
             } catch {
                 record.phase = .failed
                 record.errorMessage = Self.message(for: error, context: .transfer)
+                saveContext()
                 notify()
                 if Self.isAutoRetryable(error) {
                     scheduleAutomaticRetry(record.downloadID)
@@ -310,6 +319,7 @@ extension DownloadManager {
         if case SiloAPIError.problem(let problem) = error, problem.status == 409 {
             record.phase = .waiting
             record.errorMessage = nil
+            saveContext()
             sync()
             notify()
             return
@@ -318,6 +328,7 @@ extension DownloadManager {
             record.phase = .failed
             record.errorMessage = Self.message(for: error, context: .transfer)
             record.updatedAt = Date()
+            saveContext()
             notify()
             if Self.isAutoRetryable(error) {
                 scheduleAutomaticRetry(record.downloadID)
@@ -345,6 +356,7 @@ extension DownloadManager {
             record.phase = .waiting
             record.errorMessage = nil
             record.updatedAt = Date()
+            self.saveContext()
             self.notify()
             self.startPendingTransfers()
         }
@@ -407,6 +419,10 @@ extension DownloadManager {
         }
         if record.serverStatus == "preparing" {
             record.phase = .preparing
+            guard saveContext() else {
+                notify()
+                return
+            }
             startPreparingPollIfNeeded()
             notify()
             return
@@ -415,7 +431,10 @@ extension DownloadManager {
         retryAttempts.removeValue(forKey: downloadID)
         record.phase = .waiting
         record.errorMessage = nil
-        saveContext()
+        guard saveContext() else {
+            notify()
+            return
+        }
         notify()
         startTransfer(downloadID)
     }
@@ -439,7 +458,10 @@ extension DownloadManager {
         record.errorMessage = nil
         record.updatedAt = Date()
         setQueuePriority(nil, downloadID: downloadID)
-        saveContext()
+        guard saveContext() else {
+            notify()
+            return
+        }
         notify()
         if record.phase == .preparing {
             startPreparingPollIfNeeded()

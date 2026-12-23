@@ -16,19 +16,21 @@ struct ServerRegistry {
 
     func forget(_ server: SavedServer) throws {
         let records = try context.fetch(FetchDescriptor<SavedServer>(sortBy: [SortDescriptor(\SavedServer.lastUsedAt, order: .reverse)]))
-        try credentials.remove(for: server.addressKey)
         if server.isLastUsed {
             records.first(where: { $0 !== server })?.isLastUsed = true
         }
         context.delete(server)
         try save()
+        try credentials.remove(for: server.addressKey)
     }
 
     private func save() throws {
         do {
             try context.save()
         } catch {
-            AstridDiagnosticIssueLog.shared.record(.persistenceSaveFailure)
+            AstridPersistenceDiagnostics.recordSaveFailure(
+                error, operation: "servers.save",
+                storeURL: AstridPersistence.storeURL(for: context.container))
             context.rollback()
             throw error
         }

@@ -87,7 +87,7 @@ struct PersistenceStartupTests {
         let storeURL = directory.appending(path: "future.store")
 
         do {
-            let schema = Schema([PersistenceFutureRecord.self])
+            let schema = Schema([PersistenceFutureRecord.self], version: Schema.Version(9, 0, 0))
             let configuration = ModelConfiguration(schema: schema, url: storeURL)
             let container = try ModelContainer(for: schema, configurations: [configuration])
             let context = ModelContext(container)

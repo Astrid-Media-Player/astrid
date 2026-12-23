@@ -52,7 +52,15 @@ extension WebSessionController {
     /// use. A resolved bookmark is preferred so a remounted external drive gets
     /// its new mount path instead of a stale path string.
     func resolveStoredDownloadRoot() -> URL? {
-        let preference = try? modelContext.fetch(FetchDescriptor<DownloadStoragePreference>()).first
+        let preference: DownloadStoragePreference?
+        do {
+            preference = try modelContext.fetch(FetchDescriptor<DownloadStoragePreference>()).first
+        } catch {
+            AstridPersistenceDiagnostics.recordReadFailure(
+                error, operation: "downloadStorage.fetch",
+                storeURL: AstridPersistence.storeURL(for: modelContext.container))
+            return nil
+        }
         if let bookmark = preference?.bookmark, let resolved = resolveBookmark(bookmark) {
             return resolved.standardizedFileURL
         }
@@ -362,10 +370,13 @@ extension WebSessionController {
             preference.directoryPath = destination.path
             preference.bookmark = pending.bookmark
         }
-        do {
-            try modelContext.save()
-        } catch {
-            throw error
+        guard modelContext.saveReportingFailure(
+            operation: "downloadStorage.save",
+            storeURL: AstridPersistence.storeURL(for: modelContext.container))
+        else {
+            throw WebBridgeError(
+                .internalError,
+                L10n.string("The download folder setting couldn't be saved."))
         }
         let previousScoped = activeDownloadDirectoryScopeURL
         previousScoped?.stopAccessingSecurityScopedResource()

@@ -63,7 +63,10 @@ extension DownloadManager {
                 items.append(contentsOf: response.items)
                 skipped.append(contentsOf: response.skipped)
                 await persistCreated(response.items, command: command, policy: policy, scope: scope)
-                saveContext()
+                guard saveContext() else {
+                    throw DownloadActionFailure(
+                        message: lastError ?? L10n.string("Could not save the local download library."))
+                }
                 reloadLocal()
                 notify()
                 guard response.page.hasMore, let next = response.page.nextCursor, !next.isEmpty,
@@ -72,13 +75,20 @@ extension DownloadManager {
             } while cursor != nil
             startPendingTransfers()
             startPreparingPollIfNeeded()
-            saveContext()
+            guard saveContext() else {
+                throw DownloadActionFailure(
+                    message: lastError ?? L10n.string("Could not save the local download library."))
+            }
             reloadLocal()
             notify()
             let combined = reDownloaded + items.filter { item in
                 !reDownloaded.contains(where: { $0.id == item.id })
             }
             return DownloadCreateOutcome(items: combined, skipped: skipped)
+        } catch let failure as DownloadActionFailure {
+            saveContext()
+            sync()
+            throw failure
         } catch {
             // The request is non-retryable: reconcile the registry to pick up
             // any page that did land, and report the failure.
@@ -248,8 +258,8 @@ extension DownloadManager {
     func deleteDownload(_ downloadID: String) async {
         guard let record = storedRecord(downloadID), !isRetired else { return }
         cancelTransfer(downloadID)
-        clearReplacementState(for: record, removeStaging: true)
-        store.removeDownload(serverURL: serverURL, profileID: profileID, downloadID: downloadID)
+        let replacement = replacementRecords[downloadID]
+        clearReplacementState(for: record, removeStaging: false)
         record.bytesDownloaded = 0
         record.mediaFileName = nil
         record.hasManifest = false
@@ -258,11 +268,20 @@ extension DownloadManager {
         setQueuePriority(nil, downloadID: downloadID)
         record.phase = .revoked
         record.pendingDelete = true
-        saveContext()
+        // Persist the tombstone before touching local files: if the save
+        // fails, the playable download and its media remain intact.
+        guard saveContext() else {
+            notify()
+            return
+        }
+        if let replacement {
+            removeReplacementStaging(replacement)
+        }
+        store.removeDownload(serverURL: serverURL, profileID: profileID, downloadID: downloadID)
         notify()
         if let scope = await scope() {
             await finishQueuedDeletion(record, scope: scope)
-            saveContext()
+            _ = saveContext()
             reloadLocal()
             notify()
         }

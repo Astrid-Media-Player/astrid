@@ -51,7 +51,10 @@ extension DownloadManager {
             }
             await reconcileAbsent(listed: listed, policy: policy, scope: scope)
             lastError = nil
-            saveContext()
+            guard saveContext() else {
+                notify()
+                return
+            }
             reloadLocal()
             startPendingTransfers()
             startPreparingPollIfNeeded()
@@ -263,7 +266,16 @@ extension DownloadManager {
             predicate: #Predicate {
                 $0.serverURL == serverURL && $0.profileID == profileID && $0.mediaItemID == mediaItemID
             })
-        if let record = (try? modelContext.fetch(descriptor))?.first {
+        let existing: OfflineProgressRecord?
+        do {
+            existing = try modelContext.fetch(descriptor).first
+        } catch {
+            AstridPersistenceDiagnostics.recordReadFailure(
+                error, operation: "downloads.queueProgress",
+                storeURL: AstridPersistence.storeURL(for: modelContext.container))
+            return
+        }
+        if let record = existing {
             record.positionMs = positionMs
             record.durationMs = durationMs
             record.updatedAt = Self.timestamp(Date())
@@ -303,12 +315,20 @@ extension DownloadManager {
     }
 
     private func persistQueuedProgress(mediaItemID: String) {
+        guard saveContext() else { return }
         progressSavedAt[mediaItemID] = Date()
-        saveContext()
         let serverURL = serverURL
         let profileID = profileID
-        let stored = (try? modelContext.fetch(FetchDescriptor<OfflineProgressRecord>(
-            predicate: #Predicate { $0.serverURL == serverURL && $0.profileID == profileID }))) ?? []
+        let stored: [OfflineProgressRecord]
+        do {
+            stored = try modelContext.fetch(FetchDescriptor<OfflineProgressRecord>(
+                predicate: #Predicate { $0.serverURL == serverURL && $0.profileID == profileID }))
+        } catch {
+            AstridPersistenceDiagnostics.recordReadFailure(
+                error, operation: "downloads.persistQueuedProgress",
+                storeURL: AstridPersistence.storeURL(for: modelContext.container))
+            return
+        }
         let newCount = stored.filter(\.pending).count
         if newCount != pendingProgressCount {
             pendingProgressCount = newCount
@@ -318,12 +338,20 @@ extension DownloadManager {
 
     func flushOfflineProgress() {
         guard !isRetired else { return }
-        saveContext()
+        guard saveContext() else { return }
         let serverURL = serverURL
         let profileID = profileID
-        let queued = (try? modelContext.fetch(FetchDescriptor<OfflineProgressRecord>(
-            predicate: #Predicate { $0.serverURL == serverURL && $0.profileID == profileID },
-            sortBy: [SortDescriptor(\.queuedAt, order: .forward)])))?.filter(\.pending) ?? []
+        let queued: [OfflineProgressRecord]
+        do {
+            queued = try modelContext.fetch(FetchDescriptor<OfflineProgressRecord>(
+                predicate: #Predicate { $0.serverURL == serverURL && $0.profileID == profileID },
+                sortBy: [SortDescriptor(\.queuedAt, order: .forward)])).filter(\.pending)
+        } catch {
+            AstridPersistenceDiagnostics.recordReadFailure(
+                error, operation: "downloads.flushOfflineProgress",
+                storeURL: AstridPersistence.storeURL(for: modelContext.container))
+            return
+        }
         pendingProgressCount = queued.count
         guard !queued.isEmpty, progressTask == nil, serverAvailable() else { return }
         lastProgressFlushAt = Date()
@@ -352,13 +380,21 @@ extension DownloadManager {
             let succeeded = Set(response.items.filter { $0.status == "success" }.map(\.mediaItemID))
             let serverURL = serverURL
             let profileID = profileID
-            let stored = (try? modelContext.fetch(FetchDescriptor<OfflineProgressRecord>(
-                predicate: #Predicate { $0.serverURL == serverURL && $0.profileID == profileID }))) ?? []
+            let stored: [OfflineProgressRecord]
+            do {
+                stored = try modelContext.fetch(FetchDescriptor<OfflineProgressRecord>(
+                    predicate: #Predicate { $0.serverURL == serverURL && $0.profileID == profileID }))
+            } catch {
+                AstridPersistenceDiagnostics.recordReadFailure(
+                    error, operation: "downloads.runProgressFlush",
+                    storeURL: AstridPersistence.storeURL(for: modelContext.container))
+                return false
+            }
             for record in stored where succeeded.contains(record.mediaItemID)
                 && sentAt[record.mediaItemID] == record.updatedAt {
                 record.pending = false
             }
-            saveContext()
+            guard saveContext() else { return false }
             let newCount = stored.filter(\.pending).count
             if newCount != pendingProgressCount {
                 pendingProgressCount = newCount

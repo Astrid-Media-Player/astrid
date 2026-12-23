@@ -153,6 +153,10 @@ rules = [
     ("preconditionFailure", re.compile(r"\bpreconditionFailure\b")),
     ("forced try", re.compile(r"\btry!")),
     ("forced cast", re.compile(r"\bas!")),
+    (
+        "swallowed persistence error",
+        re.compile(r"\btry\?\s*[A-Za-z0-9_.]*(?:modelContext|context)\s*\.\s*(?:fetch|save)\b"),
+    ),
 ]
 forced_unwrap = re.compile(r"(?<=[A-Za-z0-9_\)\]])!(?!=)")
 
@@ -195,8 +199,11 @@ run_tests() {
   Scripts/test.sh PersistenceStartupTests || status=$?
   Scripts/test.sh PersistenceMigrationTests || status=$?
   Scripts/test.sh SchemaMigrationGuardTests || status=$?
+  Scripts/test.sh PersistenceBackupTests || status=$?
+  Scripts/test.sh PersistencePreflightTests || status=$?
+  Scripts/test.sh PersistenceRuntimeFailureTests || status=$?
   if [ "$status" -eq 0 ]; then
-    pass "PersistenceStartupTests, PersistenceMigrationTests and SchemaMigrationGuardTests"
+    pass "all persistence regression suites"
   else
     fail "persistence regression test suites"
   fi
@@ -407,6 +414,25 @@ PY
   else
     fail "packaged app historical migration verification"
   fi
+  local backup_dir="$home/Library/Application Support/Astrid/Persistence Backups"
+  local backup_file=""
+  if [ -d "$backup_dir" ]; then
+    backup_file="$(find "$backup_dir" -maxdepth 1 -type f -name 'Astrid-*.store' -print -quit 2>/dev/null || true)"
+  fi
+  if [ -n "$backup_file" ] && python3 - "$backup_file" <<'PY'
+import sqlite3
+import sys
+
+connection = sqlite3.connect(sys.argv[1])
+server = connection.execute("SELECT ZSERVERID FROM ZSAVEDSERVER").fetchone()
+if not server or server[0] != "legacy-v1":
+    raise SystemExit(f"backup did not retain legacy SavedServer: {server}")
+PY
+  then
+    pass "packaged app created a readable pre-migration backup"
+  else
+    fail "packaged app pre-migration backup"
+  fi
   if [ "$before" = "$(snapshot_store "$store")" ]; then
     fail "historical migration did not update the store"
   fi
@@ -435,11 +461,14 @@ PY
     fail "checkpoint newer-schema store fixture"
     return
   fi
-  local main_before wal_before wal_existed=0
+  local main_before wal_before wal_existed=0 shm_existed=0
   main_before="$(file_digest "$store")"
   if [ -f "$store-wal" ]; then
     wal_existed=1
     wal_before="$(file_digest "$store-wal")"
+  fi
+  if [ -f "$store-shm" ]; then
+    shm_existed=1
   fi
   if ! launch_app "$home" newer; then
     fail "packaged app newer-schema store launch"
@@ -461,14 +490,19 @@ PY
   elif [ "$wal_existed" -eq 0 ] && { [ ! -f "$store-wal" ] || [ ! -s "$store-wal" ]; }; then
     wal_preserved=1
   fi
+  local shm_preserved=1
+  if [ "$shm_existed" -eq 1 ] && [ ! -f "$store-shm" ]; then
+    shm_preserved=0
+  fi
   if [ "$main_before" = "$main_after" ] \
       && [ "$wal_preserved" -eq 1 ] \
-      && [ -f "$store-shm" ]; then
+      && [ "$shm_preserved" -eq 1 ]; then
     pass "packaged app keeps a newer-schema store and recoverable companion data unchanged"
   else
-    printf '  store digest %s -> %s, wal existed=%s before=%s after=%s, shm=%s\n' \
+    printf '  store digest %s -> %s, wal existed=%s before=%s after=%s, shm existed=%s present=%s\n' \
       "$main_before" "$main_after" "$wal_existed" "${wal_before:-absent}" \
-      "${wal_after:-absent}" "$([ -f "$store-shm" ] && echo present || echo absent)" >&2
+      "${wal_after:-absent}" "$shm_existed" \
+      "$([ -f "$store-shm" ] && echo present || echo absent)" >&2
     fail "packaged app changed a newer-schema store during failed open"
   fi
 }

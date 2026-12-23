@@ -59,7 +59,16 @@ extension DownloadManager {
             }
         }
         if changed {
-            try modelContext.save()
+            do {
+                try modelContext.save()
+            } catch {
+                AstridPersistenceDiagnostics.recordSaveFailure(
+                    error, operation: "downloads.repair",
+                    storeURL: AstridPersistence.storeURL(for: modelContext.container))
+                modelContext.rollback()
+                lastError = L10n.string("Could not save the local download library.")
+                throw error
+            }
         }
     }
 

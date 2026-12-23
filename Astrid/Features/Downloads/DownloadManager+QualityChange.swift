@@ -46,8 +46,12 @@ extension DownloadManager {
                 throw DownloadActionFailure(
                     message: L10n.string("The server did not return the updated download."))
             }
-            beginReplacement(
+            guard beginReplacement(
                 record, entry: entry, targetQuality: quality, qualityOption: option)
+            else {
+                throw DownloadActionFailure(
+                    message: lastError ?? L10n.string("Could not save the local download library."))
+            }
         } catch let failure as DownloadActionFailure {
             throw failure
         } catch {
@@ -110,7 +114,10 @@ extension DownloadManager {
         live.stagingID = nil
         live.bytesDownloaded = 0
         live.updatedAt = Date()
-        saveContext()
+        guard saveContext() else {
+            notify()
+            return
+        }
         notify()
         emitQualityOutcome(downloadID, outcome: "cancelled", error: nil)
     }
@@ -178,7 +185,7 @@ extension DownloadManager {
         row.snapshot = snapshot
         if !snapshot.quality.isEmpty { row.quality = snapshot.quality }
         if row.phase.isTerminal || entry.status == "revoked" {
-            saveContext()
+            if !saveContext() { notify() }
             return
         }
         if entry.status == "failed" {
@@ -190,7 +197,10 @@ extension DownloadManager {
         }
         if entry.status == "preparing" {
             row.phase = .preparing
-            saveContext()
+            guard saveContext() else {
+                notify()
+                return
+            }
             notify()
             startPreparingPollIfNeeded()
             return
@@ -200,7 +210,10 @@ extension DownloadManager {
             row.errorMessage = nil
             if row.stagingID == nil { row.stagingID = UUID().uuidString.lowercased() }
         }
-        saveContext()
+        guard saveContext() else {
+            notify()
+            return
+        }
         notify()
         startReplacementTransfer(record)
     }
@@ -220,10 +233,11 @@ extension DownloadManager {
 
     // MARK: - Setup
 
+    @discardableResult
     private func beginReplacement(
         _ record: OfflineDownloadRecord, entry: DownloadEntry,
         targetQuality: String, qualityOption: DownloadQualityOption
-    ) {
+    ) -> Bool {
         if let old = replacementRecords[record.downloadID] {
             removeReplacementStaging(old)
             modelContext.delete(old)
@@ -250,7 +264,10 @@ extension DownloadManager {
         modelContext.insert(row)
         replacementRecords[record.downloadID] = row
         record.updatedAt = Date()
-        saveContext()
+        guard saveContext() else {
+            notify()
+            return false
+        }
         notify()
         switch phase {
         case .preparing:
@@ -262,6 +279,7 @@ extension DownloadManager {
         case .cancelled:
             break
         }
+        return true
     }
 
     private func startReplacementTransfer(_ record: OfflineDownloadRecord) {
@@ -271,7 +289,10 @@ extension DownloadManager {
               replacementTasks[downloadID] == nil else { return }
         if let row = replacementRecords[downloadID], row.stagingID == nil {
             row.stagingID = UUID().uuidString.lowercased()
-            saveContext()
+            guard saveContext() else {
+                notify()
+                return
+            }
         }
         replacementTasks[downloadID] = Task { [weak self] in
             await self?.runReplacementTransfer(downloadID)

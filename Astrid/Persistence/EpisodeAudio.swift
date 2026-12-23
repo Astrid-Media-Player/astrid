@@ -1,5 +1,4 @@
 import Foundation
-import OSLog
 import SwiftData
 
 enum AstridSchemaV8EpisodeAudio {
@@ -59,13 +58,16 @@ struct EpisodeAudioStore {
             else { return nil }
             return row.ordinal
         } catch {
-            Logger().error("Could not load episode audio")
+            AstridPersistenceDiagnostics.recordReadFailure(
+                error, operation: "episodeAudio.load",
+                storeURL: AstridPersistence.storeURL(for: container))
             return nil
         }
     }
 
-    func save(_ index: Int, in version: PlayableVersion) {
-        guard let file = version.fileID, version.audioTracks.indices.contains(index) else { return }
+    @discardableResult
+    func save(_ index: Int, in version: PlayableVersion) -> Bool {
+        guard let file = version.fileID, version.audioTracks.indices.contains(index) else { return true }
         let context = ModelContext(container)
         do {
             let track = try JSONEncoder().encode(version.audioTracks[index])
@@ -77,8 +79,12 @@ struct EpisodeAudioStore {
                                             file: file, ordinal: index, track: track))
             }
             try context.save()
+            return true
         } catch {
-            Logger().error("Could not save episode audio")
+            AstridPersistenceDiagnostics.recordSaveFailure(
+                error, operation: "episodeAudio.save",
+                storeURL: AstridPersistence.storeURL(for: container))
+            return false
         }
     }
 }

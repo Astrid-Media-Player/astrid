@@ -1,5 +1,4 @@
 import Foundation
-import OSLog
 import SwiftData
 
 enum AstridSchemaV8SubtitleDelay {
@@ -42,12 +41,15 @@ struct SubtitleDelayStore {
         do {
             return try record(in: ModelContext(container))?.seconds ?? 0
         } catch {
-            Logger().error("Could not load subtitle delay")
+            AstridPersistenceDiagnostics.recordReadFailure(
+                error, operation: "subtitleDelay.load",
+                storeURL: AstridPersistence.storeURL(for: container))
             return 0
         }
     }
 
-    func save(_ seconds: Double) {
+    @discardableResult
+    func save(_ seconds: Double) -> Bool {
         let context = ModelContext(container)
         do {
             if let existing = try record(in: context) {
@@ -60,8 +62,12 @@ struct SubtitleDelayStore {
                 context.insert(SubtitleDelay(server: server, profile: profile, item: item, seconds: seconds))
             }
             try context.save()
+            return true
         } catch {
-            Logger().error("Could not save subtitle delay")
+            AstridPersistenceDiagnostics.recordSaveFailure(
+                error, operation: "subtitleDelay.save",
+                storeURL: AstridPersistence.storeURL(for: container))
+            return false
         }
     }
 }

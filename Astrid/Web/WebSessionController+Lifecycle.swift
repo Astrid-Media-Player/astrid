@@ -51,16 +51,51 @@ extension WebSessionController {
     /// Remembers the acting profile for an offline launch and updates the
     /// saved server's last profile.
     func rememberProfile(_ profile: AccountProfile) {
+        let previousRemembered = savedServer?.rememberedProfileID
         savedServer?.rememberedProfileID = profile.id
-        let servers = (try? modelContext.fetch(FetchDescriptor<SavedServer>())) ?? []
         let key = rememberedProfileServerKey
-        for record in servers where record.addressKey == key || record.baseURL == savedServer?.baseURL.absoluteString {
-            record.lastProfileID = profile.id
+        do {
+            let servers = try modelContext.fetch(FetchDescriptor<SavedServer>())
+            for record in servers where record.addressKey == key || record.baseURL == savedServer?.baseURL.absoluteString {
+                record.lastProfileID = profile.id
+            }
+            if modelContext.hasChanges,
+               !modelContext.saveReportingFailure(
+                   operation: "rememberProfile",
+                   storeURL: AstridPersistence.storeURL(for: modelContext.container)) {
+                savedServer?.rememberedProfileID = previousRemembered
+            }
+        } catch {
+            AstridPersistenceDiagnostics.recordReadFailure(
+                error, operation: "rememberProfile.fetch",
+                storeURL: AstridPersistence.storeURL(for: modelContext.container))
         }
-        try? modelContext.save()
         // The profile's public description is kept for an offline launch: its
         // Home opens with the connection screen instead of an empty picker.
         rememberedProfiles.save(profile, forServerKey: rememberedProfileServerKey)
+    }
+
+    /// Drop the remembered profile when its session ends, so another account
+    /// signing in on this server cannot inherit it.
+    func forgetRememberedProfile() {
+        let key = rememberedProfileServerKey
+        rememberedProfiles.remove(forServerKey: key)
+        savedServer?.rememberedProfileID = nil
+        do {
+            let servers = try modelContext.fetch(FetchDescriptor<SavedServer>())
+            for record in servers where record.addressKey == key || record.baseURL == savedServer?.baseURL.absoluteString {
+                record.lastProfileID = nil
+            }
+            if modelContext.hasChanges {
+                _ = modelContext.saveReportingFailure(
+                    operation: "forgetRememberedProfile",
+                    storeURL: AstridPersistence.storeURL(for: modelContext.container))
+            }
+        } catch {
+            AstridPersistenceDiagnostics.recordReadFailure(
+                error, operation: "forgetRememberedProfile.fetch",
+                storeURL: AstridPersistence.storeURL(for: modelContext.container))
+        }
     }
 
     // MARK: - Boot
@@ -76,7 +111,15 @@ extension WebSessionController {
     }
 
     func readSavedServer() -> SavedServerRef? {
-        let servers = (try? modelContext.fetch(FetchDescriptor<SavedServer>())) ?? []
+        let servers: [SavedServer]
+        do {
+            servers = try modelContext.fetch(FetchDescriptor<SavedServer>())
+        } catch {
+            AstridPersistenceDiagnostics.recordReadFailure(
+                error, operation: "readSavedServer",
+                storeURL: AstridPersistence.storeURL(for: modelContext.container))
+            return nil
+        }
         guard let record = servers.first(where: \.isLastUsed) ?? servers.first,
               let baseURL = URL(string: record.baseURL), ServerAddress(baseURL)?.identityKey == record.addressKey else {
             return nil

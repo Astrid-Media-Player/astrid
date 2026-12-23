@@ -22,16 +22,30 @@ struct PhoneRemoteStore {
 
     func load() throws -> Bool {
         let context = ModelContext(container)
-        return try context.fetch(FetchDescriptor<PhoneRemotePreference>()).first?.enabled ?? false
+        do {
+            return try context.fetch(FetchDescriptor<PhoneRemotePreference>()).first?.enabled ?? false
+        } catch {
+            AstridPersistenceDiagnostics.recordReadFailure(
+                error, operation: "phoneRemote.load",
+                storeURL: AstridPersistence.storeURL(for: container))
+            throw error
+        }
     }
 
     func save(_ enabled: Bool) throws {
         let context = ModelContext(container)
-        if let preference = try context.fetch(FetchDescriptor<PhoneRemotePreference>()).first {
-            preference.enabled = enabled
-        } else {
-            context.insert(PhoneRemotePreference(enabled: enabled))
+        do {
+            if let preference = try context.fetch(FetchDescriptor<PhoneRemotePreference>()).first {
+                preference.enabled = enabled
+            } else {
+                context.insert(PhoneRemotePreference(enabled: enabled))
+            }
+            try context.save()
+        } catch {
+            AstridPersistenceDiagnostics.recordSaveFailure(
+                error, operation: "phoneRemote.save",
+                storeURL: AstridPersistence.storeURL(for: container))
+            throw error
         }
-        try context.save()
     }
 }

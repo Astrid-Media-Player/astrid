@@ -181,7 +181,15 @@ final class ServerConnectionModel {
     /// One address belongs to one deployment. Replacing the record would
     /// silently drop the other server's local state.
     private func save(_ verified: VerifiedServer, modelContext: ModelContext) throws {
-        let existing = try modelContext.fetch(FetchDescriptor<SavedServer>())
+        let existing: [SavedServer]
+        do {
+            existing = try modelContext.fetch(FetchDescriptor<SavedServer>())
+        } catch {
+            AstridPersistenceDiagnostics.recordReadFailure(
+                error, operation: "connection.save.fetch",
+                storeURL: AstridPersistence.storeURL(for: modelContext.container))
+            throw error
+        }
         let current: SavedServer
         let deployment = existing.first { $0.belongsToSameDeployment(as: verified) }
         let holder = existing.first { $0.addressKey == verified.address.identityKey }
@@ -219,6 +227,9 @@ final class ServerConnectionModel {
         do {
             try modelContext.save()
         } catch {
+            AstridPersistenceDiagnostics.recordSaveFailure(
+                error, operation: "connection.save",
+                storeURL: AstridPersistence.storeURL(for: modelContext.container))
             modelContext.rollback()
             throw error
         }

@@ -33,6 +33,28 @@ nonisolated struct LocalPlaybackProgress: Equatable, Sendable {
 
 @MainActor
 extension DownloadManager {
+    func localResumePosition(mediaItemID: String, duration: Double) -> Double {
+        let serverURL = serverURL
+        let profileID = profileID
+        let descriptor = FetchDescriptor<OfflineProgressRecord>(
+            predicate: #Predicate {
+                $0.serverURL == serverURL && $0.profileID == profileID && $0.mediaItemID == mediaItemID
+            })
+        let row: OfflineProgressRecord?
+        do {
+            row = try modelContext.fetch(descriptor).first
+        } catch {
+            AstridPersistenceDiagnostics.recordReadFailure(
+                error, operation: "downloads.localResumePosition",
+                storeURL: AstridPersistence.storeURL(for: modelContext.container))
+            return 0
+        }
+        guard let row else { return 0 }
+        let savedDuration = row.durationMs > 0 ? Double(row.durationMs) / 1000 : duration
+        let position = Double(row.positionMs) / 1000
+        return PlaybackResumePoint.position(position, duration: savedDuration) ?? 0
+    }
+
     func localProgress(for mediaItemID: String) -> LocalPlaybackProgress? {
         let serverURL = serverURL
         let profileID = profileID
@@ -40,7 +62,16 @@ extension DownloadManager {
             predicate: #Predicate {
                 $0.serverURL == serverURL && $0.profileID == profileID && $0.mediaItemID == mediaItemID
             })
-        guard let row = (try? modelContext.fetch(descriptor))?.first else { return nil }
+        let row: OfflineProgressRecord?
+        do {
+            row = try modelContext.fetch(descriptor).first
+        } catch {
+            AstridPersistenceDiagnostics.recordReadFailure(
+                error, operation: "downloads.localProgress",
+                storeURL: AstridPersistence.storeURL(for: modelContext.container))
+            return nil
+        }
+        guard let row else { return nil }
         return LocalPlaybackProgress(
             mediaItemID: row.mediaItemID,
             positionSeconds: Double(row.positionMs) / 1000,
@@ -81,7 +112,16 @@ extension DownloadManager {
             predicate: #Predicate {
                 $0.serverURL == serverURL && $0.profileID == profileID && $0.mediaItemID == mediaItemID
             })
-        if let record = (try? modelContext.fetch(descriptor))?.first {
+        let existing: OfflineProgressRecord?
+        do {
+            existing = try modelContext.fetch(descriptor).first
+        } catch {
+            AstridPersistenceDiagnostics.recordReadFailure(
+                error, operation: "downloads.mirrorPlaybackProgress",
+                storeURL: AstridPersistence.storeURL(for: modelContext.container))
+            return
+        }
+        if let record = existing {
             record.positionMs = positionMs
             record.durationMs = durationMs
             record.updatedAt = Self.timestamp(Date())
@@ -94,6 +134,8 @@ extension DownloadManager {
             record.pending = false
             modelContext.insert(record)
         }
-        saveContext()
+        if !saveContext() {
+            notify()
+        }
     }
 }

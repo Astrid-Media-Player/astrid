@@ -42,9 +42,18 @@ extension DownloadManager {
         applyReplacementSuccess(
             liveRecord, snapshot: job.snapshot, manifest: manifest,
             result: result, fileName: fileName)
+        liveRecord.updatedAt = Date()
+        let completedRow = replacementRecords[downloadID]
         do {
-            try modelContext.save()
+            if let completedRow {
+                modelContext.delete(completedRow)
+            }
+            try saveHandler(modelContext)
+            if completedRow != nil {
+                replacementRecords.removeValue(forKey: downloadID)
+            }
         } catch {
+            modelContext.rollback()
             restoreReplacementDirectories(liveRecord, stagingID: job.stagingID)
             old.restore(to: liveRecord)
             failReplacement(
@@ -53,17 +62,12 @@ extension DownloadManager {
                     "The quality change couldn't be saved. Your original download is still available."))
             return
         }
-        if let completedRow = replacementRecords.removeValue(forKey: downloadID) {
-            modelContext.delete(completedRow)
-        }
-        saveContext()
         cleanupReplacementBackup(job.stagingID)
         removeReplacementStagingRoot(job.stagingID)
         mediaVerificationStamps.removeValue(forKey: downloadID)
-        liveRecord.updatedAt = Date()
         notify()
         await reportStatus(liveRecord, status: "completed", scope: scope)
-        saveContext()
+        _ = saveContext()
         notify()
         emitQualityOutcome(
             downloadID, outcome: "completed", error: nil,

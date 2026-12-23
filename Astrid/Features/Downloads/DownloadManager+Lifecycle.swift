@@ -37,7 +37,10 @@ extension DownloadManager {
             record.errorMessage = nil
             record.updatedAt = Date()
         }
-        saveContext()
+        guard saveContext() else {
+            notify()
+            return
+        }
         reloadLocal()
         startPendingTransfers()
         sync()

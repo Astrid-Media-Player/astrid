@@ -420,19 +420,6 @@ final class WebSessionController {
         startWatchingAvailability()
     }
 
-    /// Drop the remembered profile when its session ends, so another account
-    /// signing in on this server cannot inherit it.
-    func forgetRememberedProfile() {
-        let key = rememberedProfileServerKey
-        rememberedProfiles.remove(forServerKey: key)
-        savedServer?.rememberedProfileID = nil
-        let servers = (try? modelContext.fetch(FetchDescriptor<SavedServer>())) ?? []
-        for record in servers where record.addressKey == key || record.baseURL == savedServer?.baseURL.absoluteString {
-            record.lastProfileID = nil
-        }
-        try? modelContext.save()
-    }
-
     func clearPageCaches() {
         // A departing profile takes the availability watch with it: the next
         // profile starts its own against the same server.

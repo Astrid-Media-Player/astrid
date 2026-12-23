@@ -11,6 +11,7 @@
 import Darwin
 import Foundation
 import OSLog
+import SQLite3
 import SwiftData
 
 /// The result of opening Astrid's local SwiftData store at launch.
@@ -33,6 +34,7 @@ enum AstridPersistenceStartup {
 nonisolated struct AstridPersistenceFailure: Equatable, Sendable {
     enum Kind: Equatable, Sendable {
         case newerOrUnknownSchema
+        case backupFailed
         case storeLocked
         case storeUnavailable
         case unknown
@@ -83,10 +85,10 @@ nonisolated struct AstridPersistenceFailure: Equatable, Sendable {
     private static func classify(_ error: Error, nsError: NSError) -> Kind {
         if let preflightError = error as? AstridPersistencePreflightError {
             switch preflightError {
-            case .storeLocked:
-                return .storeLocked
-            case .storeUnreadable:
-                return .storeUnavailable
+            case .storeLocked: return .storeLocked
+            case .backupFailed: return .backupFailed
+            case .unsupportedStoreVersion: return .newerOrUnknownSchema
+            case .storeUnreadable, .storeProbeFailed: return .storeUnavailable
             }
         }
         if let swiftDataError = error as? SwiftDataError {
@@ -107,19 +109,30 @@ nonisolated struct AstridPersistenceFailure: Equatable, Sendable {
     }
 }
 
-/// A non-destructive startup check performed before SwiftData touches the
-/// store. It uses only an existing file descriptor and `F_GETLK`, so it never
-/// creates, rewrites or deletes the database or its SQLite companion files.
+/// A non-destructive startup check performed before SwiftData opens the
+/// store. It uses SQLite's read-only API with a short busy timeout, so a
+/// locked, unreadable, corrupt or newer-schema store fails with an actionable
+/// error instead of reaching SwiftData's migration/open path.
 nonisolated enum AstridPersistencePreflightError: LocalizedError, Equatable {
-    case storeLocked(processID: Int32)
+    case storeLocked
     case storeUnreadable(errno: Int32)
+    case storeProbeFailed(message: String)
+    case unsupportedStoreVersion(found: String, supported: String)
+    case backupFailed(message: String)
 
     var errorDescription: String? {
         switch self {
-        case .storeLocked(let processID):
-            "The local database is locked by another process (pid \(processID)). Quit the other Astrid instance and try again."
+        case .storeLocked:
+            "The local database is locked by another process. Quit the other Astrid instance and try again."
         case .storeUnreadable(let code):
             "The local database could not be opened: \(String(cString: strerror(code)))."
+        case .storeProbeFailed(let message):
+            "The local database could not be read: \(message)"
+        case .unsupportedStoreVersion(let found, let supported):
+            "This local database uses schema \(found), but this Astrid build supports schema \(supported). "
+                + "Install the newer Astrid version or restore a compatible backup."
+        case .backupFailed(let message):
+            "Could not back up the local database before migration: \(message)"
         }
     }
 }
@@ -155,8 +168,29 @@ enum AstridPersistence {
     ) -> AstridPersistenceStartup {
         let storePath = storeURL?.path ?? "unknown"
         do {
+            var existingVersion: Schema.Version?
             if let storeURL, configurations.contains(where: { !$0.isStoredInMemoryOnly }) {
-                try preflight(storeURL: storeURL)
+                existingVersion = try preflight(storeURL: storeURL)
+                if let existingVersion,
+                   existingVersion > AstridCurrentSchema.versionIdentifier {
+                    throw AstridPersistencePreflightError.unsupportedStoreVersion(
+                        found: describe(existingVersion),
+                        supported: schemaVersion)
+                }
+                if let existingVersion,
+                   existingVersion < AstridCurrentSchema.versionIdentifier {
+                    do {
+                        let backup = try AstridPersistenceBackup.createBackup(
+                            of: storeURL,
+                            label: "v\(describe(existingVersion))-to-v\(schemaVersion)")
+                        logger.notice(
+                            "Created pre-migration backup at \(backup.path, privacy: .public)"
+                        )
+                    } catch {
+                        throw AstridPersistencePreflightError.backupFailed(
+                            message: error.localizedDescription)
+                    }
+                }
             }
             let container = try ModelContainer(
                 for: schema,
@@ -176,27 +210,81 @@ enum AstridPersistence {
         }
     }
 
-    private static func preflight(storeURL: URL) throws {
-        guard FileManager.default.fileExists(atPath: storeURL.path) else { return }
+    private static func preflight(storeURL: URL) throws -> Schema.Version? {
+        guard FileManager.default.fileExists(atPath: storeURL.path) else { return nil }
         let descriptor = Darwin.open(storeURL.path, O_RDONLY | O_CLOEXEC)
         guard descriptor >= 0 else {
             throw AstridPersistencePreflightError.storeUnreadable(errno: errno)
         }
-        defer { Darwin.close(descriptor) }
+        Darwin.close(descriptor)
 
-        // SQLite's Unix VFS takes byte-range locks on the main database file
-        // starting at PENDING_BYTE (0x40000000): pending/reserved bytes plus
-        // the 510-byte shared range. Check them without acquiring a lock.
-        var lock = flock()
-        lock.l_type = Int16(F_WRLCK)
-        lock.l_whence = Int16(SEEK_SET)
-        lock.l_start = off_t(0x4000_0000)
-        lock.l_len = 512
-        if Darwin.fcntl(descriptor, F_GETLK, &lock) == 0,
-           lock.l_type != Int16(F_UNLCK),
-           lock.l_pid != getpid() {
-            throw AstridPersistencePreflightError.storeLocked(processID: lock.l_pid)
+        // Use SQLite's documented read-only API for the advisory lock/format
+        // probe rather than relying on internal byte-range lock offsets. A
+        // short busy timeout turns a currently locked store into a fast,
+        // recoverable startup failure. A lock taken after this check is still
+        // handled by SwiftData/SQLite when the container opens.
+        var handle: OpaquePointer?
+        let openResult = sqlite3_open_v2(
+            storeURL.path, &handle, SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX, nil)
+        guard openResult == SQLITE_OK, let database = handle else {
+            let message = handle.map { String(cString: sqlite3_errmsg($0)) }
+                ?? "Could not open the local database."
+            if let handle { sqlite3_close(handle) }
+            throw mapProbeError(openResult, message: message)
         }
+        defer { sqlite3_close(database) }
+        sqlite3_busy_timeout(database, 250)
+
+        var statement: OpaquePointer?
+        let prepareResult = sqlite3_prepare_v2(
+            database, "SELECT Z_PLIST FROM Z_METADATA LIMIT 1;", -1, &statement, nil)
+        guard prepareResult == SQLITE_OK, let statement else {
+            throw mapProbeError(
+                sqlite3_extended_errcode(database),
+                message: String(cString: sqlite3_errmsg(database)))
+        }
+        defer { sqlite3_finalize(statement) }
+        let stepResult = sqlite3_step(statement)
+        guard stepResult == SQLITE_ROW || stepResult == SQLITE_DONE else {
+            throw mapProbeError(
+                sqlite3_extended_errcode(database),
+                message: String(cString: sqlite3_errmsg(database)))
+        }
+        guard stepResult == SQLITE_ROW,
+              sqlite3_column_type(statement, 0) == SQLITE_BLOB,
+              let bytes = sqlite3_column_blob(statement, 0),
+              sqlite3_column_bytes(statement, 0) > 0 else { return nil }
+        let metadata = Data(bytes: bytes, count: Int(sqlite3_column_bytes(statement, 0)))
+        return schemaVersion(from: metadata)
+    }
+
+    private static func mapProbeError(
+        _ code: Int32, message: String
+    ) -> AstridPersistencePreflightError {
+        switch code & 0xFF {
+        case SQLITE_BUSY, SQLITE_LOCKED:
+            return .storeLocked
+        default:
+            return .storeProbeFailed(message: message)
+        }
+    }
+
+    private static func schemaVersion(from metadata: Data) -> Schema.Version? {
+        guard let plist = try? PropertyListSerialization.propertyList(
+            from: metadata, options: [], format: nil) as? [String: Any],
+            let identifiers = plist["NSStoreModelVersionIdentifiers"] as? [String],
+            let raw = identifiers.first else { return nil }
+        let parts = raw.split(separator: ".").compactMap { Int($0) }
+        guard let major = parts.first, let minor = parts.dropFirst().first else { return nil }
+        return Schema.Version(major, minor, parts.dropFirst(2).first ?? 0)
+    }
+
+    private static func describe(_ version: Schema.Version) -> String {
+        "\(version.major).\(version.minor).\(version.patch)"
+    }
+
+    static func storeURL(for container: ModelContainer) -> URL? {
+        container.configurations.first?.url
     }
 
     private static func log(_ failure: AstridPersistenceFailure, storePath: String) {

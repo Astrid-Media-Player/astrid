@@ -40,6 +40,9 @@ extension WebSessionController {
                 try modelContext.save()
             } catch {
                 if existing == nil { modelContext.delete(preference) } else { preference.enabled = previous }
+                AstridPersistenceDiagnostics.recordSaveFailure(
+                    error, operation: "dockProgress.save",
+                    storeURL: AstridPersistence.storeURL(for: modelContext.container))
                 throw error
             }
         }

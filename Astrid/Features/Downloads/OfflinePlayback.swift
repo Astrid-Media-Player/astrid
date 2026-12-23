@@ -96,18 +96,6 @@ extension DownloadManager {
         return url
     }
 
-    private func localResumePosition(mediaItemID: String, duration: Double) -> Double {
-        let serverURL = serverURL
-        let profileID = profileID
-        let descriptor = FetchDescriptor<OfflineProgressRecord>(
-            predicate: #Predicate {
-                $0.serverURL == serverURL && $0.profileID == profileID && $0.mediaItemID == mediaItemID
-            })
-        guard let row = (try? modelContext.fetch(descriptor))?.first else { return 0 }
-        let savedDuration = row.durationMs > 0 ? Double(row.durationMs) / 1000 : duration
-        let position = Double(row.positionMs) / 1000
-        return PlaybackResumePoint.position(position, duration: savedDuration) ?? 0
-    }
 }
 
 extension PlayerSession {
