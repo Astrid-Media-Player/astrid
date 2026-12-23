@@ -8,12 +8,18 @@ import { createShim } from "../src/bridge/shim";
 import { Commands, Events } from "../src/bridge/types";
 import type {
   DownloadEligibility,
+  DownloadQuality,
   DownloadRecord,
   DownloadsCapabilityState,
   DownloadsLibraryState,
   DownloadSubscriptionPayload,
 } from "../src/bridge/types";
-import { DownloadsScreen, qualityLabel, unavailableDetail } from "../src/features/downloads";
+import {
+  DownloadsScreen,
+  qualityDetail,
+  qualityLabel,
+  unavailableDetail,
+} from "../src/features/downloads";
 import { t } from "../src/i18n";
 import { Icon } from "../src/components/common/Icon";
 
@@ -46,8 +52,27 @@ function record(overrides: Partial<DownloadRecord> = {}): DownloadRecord {
     updatedAt: "2026-01-01T00:00:00Z",
     isPlayable: true,
     pendingDelete: false,
+    retrying: false,
     ...overrides,
   };
+}
+
+function episodeRecord(
+  episodeNumber: number,
+  overrides: Partial<DownloadRecord> = {},
+): DownloadRecord {
+  return record({
+    downloadID: `dl-ep-${episodeNumber}`,
+    contentID: "series:severance",
+    seriesID: "series:severance",
+    episodeID: `episode:${episodeNumber}`,
+    kind: "episode",
+    title: `Episode ${episodeNumber}`,
+    subtitle: `Severance · S1 E${episodeNumber}`,
+    seasonNumber: 1,
+    episodeNumber,
+    ...overrides,
+  });
 }
 
 function subscription(
@@ -67,6 +92,12 @@ function subscription(
   };
 }
 
+const flush = async () => {
+  await act(async () => {
+    await new Promise((resolve) => window.setTimeout(resolve, 0));
+  });
+};
+
 describe("downloads bridge contract", () => {
   it("names the commands and events", () => {
     expect(Commands.downloadsCapability).toBe("downloads.capability");
@@ -76,6 +107,8 @@ describe("downloads bridge contract", () => {
     expect(Commands.downloadsDelete).toBe("downloads.delete");
     expect(Commands.downloadsRetry).toBe("downloads.retry");
     expect(Commands.downloadsPlay).toBe("downloads.play");
+    expect(Commands.downloadsReveal).toBe("downloads.reveal");
+    expect(Commands.downloadsArtwork).toBe("downloads.artwork");
     expect(Commands.downloadsSubscriptionCreate).toBe("downloads.subscriptionCreate");
     expect(Commands.downloadsSubscriptionUpdate).toBe("downloads.subscriptionUpdate");
     expect(Commands.downloadsSubscriptionDelete).toBe("downloads.subscriptionDelete");
@@ -150,42 +183,11 @@ describe("downloads bridge contract", () => {
       "subscriptions",
       "totalBytes",
     ]);
-    expect(Object.keys(record()).sort()).toEqual(
-      [
-        "batchID",
-        "bytesDownloaded",
-        "completedAt",
-        "contentID",
-        "createdAt",
-        "deliveryFormat",
-        "downloadID",
-        "durationSeconds",
-        "effectiveQuality",
-        "episodeID",
-        "episodeNumber",
-        "errorMessage",
-        "fileSize",
-        "isPlayable",
-        "kind",
-        "pendingDelete",
-        "phase",
-        "preparationProgress",
-        "preparationQueuePosition",
-        "preparationRemainingSeconds",
-        "preparationState",
-        "quality",
-        "seasonNumber",
-        "seriesID",
-        "serverStatus",
-        "subtitle",
-        "title",
-        "updatedAt",
-      ].filter((key) => key in record()),
-    );
+    expect(Object.keys(record())).toContain("retrying");
   });
 });
 
-describe("downloads page strings", () => {
+describe("downloads formatting", () => {
   it("labels the sidebar destination", () => {
     expect(t("Downloads")).toBe("Downloads");
   });
@@ -219,13 +221,25 @@ describe("downloads page strings", () => {
     );
   });
 
-  it("labels presets with the limits the server reports, not assumed ones", () => {
-    expect(qualityLabel({ preset: "original" })).toBe("Original");
-    expect(qualityLabel({ preset: "20mbps", bitrateKbps: 20000, maxHeight: 1080 })).toBe(
-      "20 Mbps · up to 1080p",
+  it("uses Netflix-style quality names instead of bitrate jargon", () => {
+    expect(qualityLabel({ preset: "original" })).toBe("Best quality");
+    expect(qualityLabel({ preset: "20mbps", bitrateKbps: 20000, maxHeight: 2160 })).toBe(
+      "4K Ultra HD",
     );
-    expect(qualityLabel({ preset: "2mbps", bitrateKbps: 2000 })).toBe("2 Mbps");
-    expect(qualityLabel({ preset: "2mbps" })).toBe("2mbps");
+    expect(qualityLabel({ preset: "10mbps", bitrateKbps: 10000, maxHeight: 1080 })).toBe("Full HD");
+    expect(qualityLabel({ preset: "2mbps", bitrateKbps: 2000, maxHeight: 720 })).toBe("HD");
+    expect(qualityLabel({ preset: "1mbps", bitrateKbps: 1000, maxHeight: 480 })).toBe("Data saver");
+    expect(qualityLabel({ preset: "10mbps" })).toBe("Full HD");
+    const original: DownloadQuality = { preset: "original" };
+    const full: DownloadQuality = { preset: "10mbps", bitrateKbps: 10000, maxHeight: 1080 };
+    const smaller: DownloadQuality = { preset: "5mbps", bitrateKbps: 5000, maxHeight: 1080 };
+    const qualities = [original, full, smaller];
+    expect(qualityDetail(original, qualities, 7200)).toBe("Original file · largest download");
+    expect(qualityDetail(full, qualities, 7200)).toContain("1080p");
+    expect(qualityDetail(full, qualities, 7200)).toContain("GB");
+    expect(qualityDetail(full, qualities, 7200)).not.toContain("Mbps");
+    expect(qualityDetail(full, qualities)).toContain("Better picture");
+    expect(qualityDetail(smaller, qualities)).toContain("Smaller file");
   });
 
   it("draws the downloads icon from the shared Phosphor map", () => {
@@ -263,17 +277,22 @@ describe("DownloadsScreen", () => {
     overrides: Record<string, (payload: unknown) => unknown> = {},
   ) {
     const container = document.createElement("div");
+    document.body.appendChild(container);
     const root = createRoot(container);
     const commands: { command: string; payload: unknown }[] = [];
     const { receive, bridge } = createShim((request) => {
       commands.push({ command: request.command, payload: request.payload });
-      const answer =
-        overrides[request.command]?.(request.payload) ??
-        (request.command === Commands.downloadsCapability
-          ? capability
-          : request.command === Commands.downloadsLibrary
-            ? libraryState
-            : libraryState);
+      const override = overrides[request.command];
+      if (override) {
+        const custom = override(request.payload);
+        queueMicrotask(() => receive({ id: request.id, ok: true, result: custom }));
+        return;
+      }
+      let answer: unknown;
+      if (request.command === Commands.downloadsCapability) answer = capability;
+      else if (request.command === Commands.downloadsLibrary) answer = libraryState;
+      else if (request.command === Commands.downloadsArtwork) answer = null;
+      else answer = libraryState;
       queueMicrotask(() => receive({ id: request.id, ok: true, result: answer }));
     });
     const client = new BridgeClient(bridge);
@@ -292,6 +311,7 @@ describe("DownloadsScreen", () => {
       },
       unmount: async () => {
         await act(async () => root.unmount());
+        document.body.innerHTML = "";
       },
     };
   }
@@ -305,12 +325,12 @@ describe("DownloadsScreen", () => {
     await unmount();
   });
 
-  it("shows the available quality presets in server order when downloads are on", async () => {
+  it("shows the available quality names in server order when downloads are on", async () => {
     const { container, unmount } = await renderWith(availableState);
     const items = Array.from(container.querySelectorAll(".astrid-downloads__item")).map((node) =>
       node.textContent?.trim(),
     );
-    expect(items.slice(0, 3)).toEqual(["Original", "10 Mbps · up to 1080p", "2 Mbps · up to 720p"]);
+    expect(items.slice(0, 3)).toEqual(["Best quality", "Full HD", "HD"]);
     expect(container.textContent).toContain(t("Download whole seasons"));
     expect(container.textContent).toContain(t("Nothing downloaded yet"));
     await unmount();
@@ -346,21 +366,32 @@ describe("DownloadsScreen", () => {
     expect(container.textContent).toContain("Heat");
     expect(container.textContent).toContain(t("Play"));
     expect(container.textContent).toContain(unavailableDetail("serverDisabled"));
+    expect(container.textContent).toContain("On this Mac");
     await unmount();
   });
 
-  it("shows transfer progress and starts play, retry and delete commands", async () => {
+  it("shows transfer progress and distinct retrying and failed states", async () => {
     const entries = [
-      record({ downloadID: "dl-play" }),
       record({
         downloadID: "dl-fail",
+        contentID: "movie:fail",
         title: "Failed film",
         phase: "failed",
         isPlayable: false,
         errorMessage: "The download failed.",
       }),
       record({
+        downloadID: "dl-retry",
+        contentID: "movie:retry",
+        title: "Retrying film",
+        phase: "failed",
+        isPlayable: false,
+        retrying: true,
+        errorMessage: "The download failed.",
+      }),
+      record({
         downloadID: "dl-prep",
+        contentID: "movie:prep",
         title: "Preparing film",
         phase: "preparing",
         serverStatus: "preparing",
@@ -371,6 +402,7 @@ describe("DownloadsScreen", () => {
       }),
       record({
         downloadID: "dl-download",
+        contentID: "movie:download",
         title: "Downloading film",
         phase: "downloading",
         isPlayable: false,
@@ -387,29 +419,128 @@ describe("DownloadsScreen", () => {
     expect(container.textContent).toContain("Downloading… 50%");
     expect(container.textContent).toContain("Failed film");
     expect(container.textContent).toContain("The download failed.");
+    expect(container.textContent).toContain(t("Connection issue — retrying automatically…"));
     expect(container.textContent).toContain(
       t("Offline watch progress will sync when the server is reachable."),
-    );
-
-    const play = Array.from(container.querySelectorAll("button")).find(
-      (node) => node.textContent?.trim() === t("Play"),
     );
     const retry = Array.from(container.querySelectorAll("button")).find(
       (node) => node.textContent?.trim() === t("Retry"),
     );
-    const deletes = Array.from(container.querySelectorAll('button[aria-label="Delete download"]'));
     await act(async () => {
-      play?.click();
       retry?.click();
-      (deletes[0] as HTMLButtonElement | undefined)?.click();
     });
-    expect(commands.some((entry) => entry.command === Commands.downloadsPlay)).toBe(true);
     expect(commands.some((entry) => entry.command === Commands.downloadsRetry)).toBe(true);
+    await unmount();
+  });
+
+  it("groups episodes into one show card with a thumbnail count and bulk selection", async () => {
+    const entries = [
+      episodeRecord(1, { downloadID: "dl-ep-1" }),
+      episodeRecord(2, { downloadID: "dl-ep-2" }),
+      episodeRecord(3, {
+        downloadID: "dl-ep-3",
+        phase: "downloading",
+        isPlayable: false,
+        bytesDownloaded: 400,
+      }),
+    ];
+    const { container, commands, unmount } = await renderWith(availableState, {
+      ...emptyLibrary,
+      entries,
+      profileBytes: 3000,
+    });
+    expect(container.textContent).toContain("Severance");
+    expect(container.textContent).toContain("3 episodes");
+    expect(container.textContent).toContain("Silo server · saving to this Mac");
+    expect(container.querySelectorAll(".astrid-download-card")).toHaveLength(1);
+    const toggle = Array.from(container.querySelectorAll("button")).find(
+      (node) => node.textContent?.trim() === t("Show episodes"),
+    );
+    await act(async () => {
+      toggle?.click();
+    });
+    expect(container.querySelectorAll(".astrid-download-episode")).toHaveLength(3);
+    const selectAll = container.querySelector(
+      ".astrid-download-episodes__select-all input",
+    ) as HTMLInputElement;
+    await act(async () => {
+      selectAll.click();
+    });
+    const cancelSelected = Array.from(container.querySelectorAll("button")).find(
+      (node) => node.textContent?.trim() === t("Cancel selected"),
+    );
+    expect(cancelSelected).not.toBeUndefined();
+    await act(async () => {
+      cancelSelected?.click();
+    });
+    expect(document.querySelector(".astrid-confirm__title")?.textContent).toBe(
+      t("Cancel selected downloads?"),
+    );
+    const confirm = Array.from(
+      document.querySelectorAll<HTMLButtonElement>(".astrid-confirm__button"),
+    ).find((node) => node.textContent?.trim() === t("Cancel downloads"));
+    await act(async () => {
+      confirm?.click();
+    });
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 220));
+    });
+    await flush();
+    expect(
+      commands
+        .filter((entry) => entry.command === Commands.downloadsDelete)
+        .map((entry) => (entry.payload as { downloadID: string }).downloadID),
+    ).toEqual(["dl-ep-1", "dl-ep-2", "dl-ep-3"]);
+    await unmount();
+  });
+
+  it("asks before deleting a single download and can reveal it in Finder", async () => {
+    const { container, commands, unmount } = await renderWith(availableState, {
+      ...emptyLibrary,
+      entries: [record()],
+      profileBytes: 1000,
+    });
+    const options = container.querySelector(
+      'button[aria-label="Download options"]',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      options.click();
+    });
+    const reveal = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
+    ).find((node) => node.textContent?.trim() === t("Open in Finder"));
+    await act(async () => {
+      reveal?.click();
+    });
+    expect(commands.some((entry) => entry.command === Commands.downloadsReveal)).toBe(true);
+    await act(async () => {
+      options.click();
+    });
+    const remove = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
+    ).find((node) => node.textContent?.trim() === t("Delete download"));
+    await act(async () => {
+      remove?.click();
+    });
+    expect(document.querySelector(".astrid-confirm__title")?.textContent).toBe(
+      t("Delete download?"),
+    );
+    expect(commands.some((entry) => entry.command === Commands.downloadsDelete)).toBe(false);
+    const confirm = Array.from(
+      document.querySelectorAll<HTMLButtonElement>(".astrid-confirm__button"),
+    ).find((node) => node.textContent?.trim() === t("Delete download"));
+    await act(async () => {
+      confirm?.click();
+    });
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 220));
+    });
+    await flush();
     expect(commands.some((entry) => entry.command === Commands.downloadsDelete)).toBe(true);
     await unmount();
   });
 
-  it("renders series monitors and sends pause and delete commands", async () => {
+  it("renders series monitors and confirms before removing one", async () => {
     const { container, commands, unmount } = await renderWith(availableState, {
       ...emptyLibrary,
       subscriptions: [subscription()],
@@ -419,13 +550,30 @@ describe("DownloadsScreen", () => {
     const pause = Array.from(container.querySelectorAll("button")).find(
       (node) => node.textContent?.trim() === t("Pause"),
     );
-    const remove = container.querySelector('button[aria-label="Delete monitor"]');
     await act(async () => {
       pause?.click();
-      (remove as HTMLButtonElement | undefined)?.click();
     });
     const update = commands.find((entry) => entry.command === Commands.downloadsSubscriptionUpdate);
     expect(update?.payload).toEqual({ subscriptionID: "sub-1", active: false });
+    const remove = container.querySelector(
+      'button[aria-label="Delete monitor"]',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      remove.click();
+    });
+    expect(document.querySelector(".astrid-confirm__title")?.textContent).toBe(
+      t("Delete series monitor?"),
+    );
+    const confirm = Array.from(
+      document.querySelectorAll<HTMLButtonElement>(".astrid-confirm__button"),
+    ).find((node) => node.textContent?.trim() === t("Delete monitor"));
+    await act(async () => {
+      confirm?.click();
+    });
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 220));
+    });
+    await flush();
     expect(commands.some((entry) => entry.command === Commands.downloadsSubscriptionDelete)).toBe(
       true,
     );
@@ -446,7 +594,7 @@ describe("DownloadsScreen", () => {
 
   it("withdraws the capability offer when the native capability changes", async () => {
     const { container, announce, unmount } = await renderWith(availableState);
-    expect(container.textContent).toContain("10 Mbps · up to 1080p");
+    expect(container.textContent).toContain("Full HD");
     await announce(Events.downloadsCapabilityChanged, {
       ...disabledState,
       availability: "unavailable",

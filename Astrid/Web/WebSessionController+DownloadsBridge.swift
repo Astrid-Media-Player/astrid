@@ -13,11 +13,15 @@ import Foundation
 
 extension WebSessionController {
     func handleDownloadsLibrary(_ payload: [String: WebJSON]?) throws -> WebDownloadsLibraryState {
-        _ = try Self.requireObject(payload, allowed: [])
+        let fields = try Self.validateObject(payload ?? [:], allowed: ["refresh"])
         guard let manager = makeDownloadsManagerIfNeeded() else {
             throw WebBridgeError(.internalError, "not on the home screen")
         }
-        manager.refreshAll()
+        if fields["refresh"]?.boolValue() ?? true {
+            manager.refreshAll()
+        } else {
+            manager.reloadLocal()
+        }
         return WebDownloadsLibraryState(manager)
     }
 
@@ -108,6 +112,27 @@ extension WebSessionController {
         let fields = try Self.requireObject(payload, allowed: ["downloadID"])
         let downloadID = try Self.stringField(fields, "downloadID")
         await playOfflineDownload(downloadID)
+    }
+
+    func handleDownloadsReveal(_ payload: [String: WebJSON]?) throws {
+        let fields = try Self.requireObject(payload, allowed: ["downloadID"])
+        let downloadID = try Self.stringField(fields, "downloadID")
+        guard let manager = makeDownloadsManagerIfNeeded(),
+              let url = manager.localMediaURL(downloadID: downloadID) else {
+            throw WebBridgeError(.internalError, L10n.string("The downloaded file is not on this Mac."))
+        }
+        NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
+
+    func handleDownloadsArtwork(_ payload: [String: WebJSON]?) throws -> WebDownloadArtwork {
+        let fields = try Self.requireObject(payload, allowed: ["downloadID", "kind"])
+        let downloadID = try Self.stringField(fields, "downloadID")
+        let kind = try Self.stringField(fields, "kind")
+        guard let manager = makeDownloadsManagerIfNeeded(),
+              let artwork = manager.artwork(downloadID: downloadID, kind: kind) else {
+            throw WebBridgeError(.internalError, L10n.string("Artwork is not available for this download."))
+        }
+        return WebDownloadArtwork(data: artwork.data, mimeType: artwork.mimeType)
     }
 
     func handleDownloadsSubscriptionCreate(

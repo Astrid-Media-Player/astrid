@@ -80,7 +80,7 @@ final class OfflineDownloadRecord {
     }
 
     var isPlayable: Bool {
-        phase == .ready && mediaFileName != nil && hasManifest
+        (phase == .ready || phase == .orphaned) && mediaFileName != nil && hasManifest
     }
 
     init(

@@ -253,6 +253,39 @@ struct WebSessionControllerDownloadLibraryTests {
     }
 
     @Test
+    func localArtworkAndRevealUseOnlyCompletedLocalFiles() async throws {
+        let service = ScriptedDownloadService()
+        let transfer = ScriptedFileTransfer()
+        let manifest = try downloadTestManifest(downloadID: "dl-art", title: "Heat", expectedBytes: 12)
+        service.setCreatePages([DownloadCreateResponse(items: [
+            DownloadEntry(id: "dl-art", contentID: "movie:heat", status: "ready", revision: 1)
+        ])])
+        service.setManifest(manifest, for: "dl-art")
+        transfer.setBody(Data("0123456789ab".utf8), for: "dl-art")
+        let controller = try makeController(service: service, transfer: transfer)
+        try await loadTitle(controller, movieJSON())
+        _ = try await controller.handleDownloadsCreate(
+            ["itemID": .string("movie:heat"), "quality": .string("original")])
+        await waitForDownload { controller.downloadsManager?.records.first?.isPlayable == true }
+
+        let artwork = try controller.handleDownloadsArtwork([
+            "downloadID": .string("dl-art"), "kind": .string("poster")
+        ])
+        #expect(artwork.schema == "downloads.artwork.v1")
+        #expect(artwork.dataURL.hasPrefix("data:"))
+        #expect(throws: WebBridgeError.self) {
+            _ = try controller.handleDownloadsArtwork([
+                "downloadID": .string("missing"), "kind": .string("poster")
+            ])
+        }
+        let manager = try #require(controller.downloadsManager)
+        let mediaURL = try #require(manager.localMediaURL(downloadID: "dl-art"))
+        #expect(FileManager.default.fileExists(atPath: mediaURL.path))
+        #expect(try controller.handleDownloadsLibrary(["refresh": .bool(false)]).entries.count == 1)
+        #expect(manager.artwork(downloadID: "dl-art", kind: "poster")?.mimeType == "image/jpeg")
+    }
+
+    @Test
     func offlinePlaybackOfAMissingFileReportsAFailure() async throws {
         let controller = try makeController()
         var events: [String] = []

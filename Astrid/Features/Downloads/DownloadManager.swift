@@ -45,6 +45,7 @@ final class DownloadManager {
     let scope: @MainActor () async -> ProfileScope?
     let capability: @MainActor () async -> DownloadPolicy?
     let sleep: @Sendable (Duration) async throws -> Void
+    let autoRetry: Bool
 
     /// Called after local state changes (records, progress, subscriptions,
     /// sync status). The session controller forwards it to the frontend.
@@ -66,6 +67,8 @@ final class DownloadManager {
     var subscriptionSyncTask: Task<Void, Never>?
     var lastProgressNotify: [String: Date] = [:]
     var lastRecordRevision: [String: Int] = [:]
+    var retryTasks: [String: Task<Void, Never>] = [:]
+    var retryAttempts: [String: Int] = [:]
 
     init(
         serverURL: String,
@@ -76,7 +79,8 @@ final class DownloadManager {
         service: any DownloadService,
         fileTransfer: any DownloadFileTransferring = DownloadFileClient(),
         store: OfflineDownloadStore = OfflineDownloadStore(),
-        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+        autoRetry: Bool = true
     ) {
         self.serverURL = serverURL
         self.profileID = profileID
@@ -87,6 +91,7 @@ final class DownloadManager {
         self.fileTransfer = fileTransfer
         self.store = store
         self.sleep = sleep
+        self.autoRetry = autoRetry
         reloadLocal()
     }
 
@@ -105,9 +110,38 @@ final class DownloadManager {
             let progress = try modelContext.fetch(FetchDescriptor<OfflineProgressRecord>(
                 predicate: #Predicate { $0.serverURL == serverURL && $0.profileID == profileID }))
             pendingProgressCount = progress.filter(\.pending).count
+            try repairLocalFiles()
         } catch {
             lastError = L10n.string("Could not read the local download library.")
         }
+    }
+
+    /// Moves old Application Support downloads into Downloads/Astrid and marks
+    /// a supposedly-ready row whose media file vanished as failed so sync can
+    /// restore it or discard it instead of offering a broken offline play.
+    private func repairLocalFiles() throws {
+        var changed = false
+        for record in records {
+            store.migrateLegacyDownloadIfNeeded(
+                serverURL: serverURL, profileID: profileID, downloadID: record.downloadID)
+            if record.isPlayable, !hasLocalMediaFile(record) {
+                record.phase = .failed
+                record.errorMessage = L10n.string("The downloaded file is missing from this Mac.")
+                record.updatedAt = Date()
+                changed = true
+            }
+        }
+        if changed {
+            try modelContext.save()
+        }
+    }
+
+    func hasLocalMediaFile(_ record: OfflineDownloadRecord) -> Bool {
+        guard let fileName = record.mediaFileName else { return false }
+        let url = store.mediaURL(
+            serverURL: serverURL, profileID: profileID, downloadID: record.downloadID,
+            fileName: fileName)
+        return FileManager.default.fileExists(atPath: url.path)
     }
 
     func storedRecord(_ downloadID: String) -> OfflineDownloadRecord? {
@@ -125,6 +159,46 @@ final class DownloadManager {
     func notify() {
         guard !isRetired else { return }
         onChange?()
+    }
+
+    func isRetrying(_ downloadID: String) -> Bool {
+        retryTasks[downloadID] != nil
+    }
+
+    /// The local media file for a ready download, when it exists on disk.
+    func localMediaURL(downloadID: String) -> URL? {
+        guard let record = storedRecord(downloadID), record.isPlayable,
+              hasLocalMediaFile(record), let fileName = record.mediaFileName else { return nil }
+        return store.mediaURL(
+            serverURL: serverURL, profileID: profileID, downloadID: downloadID, fileName: fileName)
+    }
+
+    /// Cached artwork bytes and their image MIME type for one download.
+    func artwork(downloadID: String, kind: String) -> (data: Data, mimeType: String)? {
+        guard ["poster", "backdrop", "logo", "series_poster"].contains(kind),
+              let data = store.readAsset(
+                kind: kind, serverURL: serverURL, profileID: profileID, downloadID: downloadID) else {
+            return nil
+        }
+        return (data, Self.imageMimeType(data))
+    }
+
+    nonisolated static func imageMimeType(_ data: Data) -> String {
+        let bytes = [UInt8](data.prefix(12))
+        if bytes.count >= 3, bytes[0] == 0xFF, bytes[1] == 0xD8, bytes[2] == 0xFF {
+            return "image/jpeg"
+        }
+        if bytes.count >= 8, Array(bytes.prefix(8)) == [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A] {
+            return "image/png"
+        }
+        if bytes.count >= 12, Array(bytes.prefix(4)) == Array("RIFF".utf8),
+           Array(bytes[8..<12]) == Array("WEBP".utf8) {
+            return "image/webp"
+        }
+        if bytes.count >= 6, String(bytes: bytes.prefix(4), encoding: .ascii) == "GIF8" {
+            return "image/gif"
+        }
+        return "image/jpeg"
     }
 
     func saveContext() {
@@ -216,6 +290,9 @@ final class DownloadManager {
         progressTask = nil
         for task in transferTasks.values { task.cancel() }
         transferTasks.removeAll()
+        for task in retryTasks.values { task.cancel() }
+        retryTasks.removeAll()
+        retryAttempts.removeAll()
         onChange = nil
     }
 }

@@ -391,9 +391,18 @@ Series monitors need `series_monitoring`, both subscription flags, a mode from
 ### Local library and transfers
 
 `OfflineDownloadStore` keeps media, `manifest.json`, artwork and subtitle
-assets under `Application Support/Astrid/OfflineDownloads/<profile-key>/<download-key>/`,
-keyed by stable hashes. SwiftData schema V5 records the download row, queued
-offline progress and mirrored series monitors.
+assets under `~/Downloads/Astrid/<profile-key>/<download-key>/`. The directory
+keys are stable hashes so server ids cannot escape the folder or collide, while
+the media file itself uses a Finder-friendly name derived from the manifest:
+`Heat (1995).mkv` for movies and `Severance - S01E02 - Half Loop.mkv` for
+episodes, with path separators and control characters removed. The app's
+sandbox includes `com.apple.security.files.downloads.read-write` so this folder
+is readable and writable. On first local load, directories from the earlier
+hidden `Application Support/Astrid/OfflineDownloads` layout are moved into the
+new folder when present; a supposedly ready row whose media file is missing is
+marked failed so sync can restore or discard it instead of offering a broken
+offline play. SwiftData schema V5 records the download row, queued offline
+progress and mirrored series monitors.
 
 `DownloadManager` reconciles the full registry (every page) on Home open,
 foreground, reconnect, realtime reconnect and Downloads page open, and while a
@@ -406,8 +415,16 @@ row is `preparing`. For each row:
 - The expected byte count from the manifest is verified before the file is moved
   into place and reported `downloading` then `completed` with the row revision.
 - `409 prepared_file_expired` calls `POST /downloads/{id}/prepare` and waits for
-  `ready`; other `409`s re-read the registry. `503`/network errors retry briefly
-  and remain resumable.
+  `ready`; other `409`s re-read the registry. Transient transfer failures
+  (network loss, `408`/`429`, `5xx` except `501`, incomplete or invalid ranges)
+  retry briefly in place, then schedule automatic retries with exponential
+  backoff from 5s to 60s; the pending retry is exposed as `retrying` and is
+  cancelled by delete, revocation, a new revision or a manual retry. Existing
+  partial files resume with `Range` on each attempt.
+- A single movie or episode that already has a local row (ready, active,
+  failed or awaiting removal) is refused by the native manager before creating
+  another server row; the title UI replaces the action with its offline or
+  progress state. Batch season/series requests still let Silo keep existing rows.
 - `revoked` rows remove local files and confirm with `DELETE` when
   `revoked_removes_local` is true; otherwise the local copy stays playable.
   Unreachable deletes stay as local tombstones until the next sync. Rows that
@@ -427,6 +444,16 @@ samples instead of calling the playback API. Selection of cached subtitles is
 applied locally without a replan. The connection-interruption screen offers
 **Open Downloads** when the profile has a playable local download, so the
 library remains reachable while the server is down.
+
+The hosted UI reads the local library with `downloads.library` and listens to
+`downloads.libraryChanged` to mark movies, episodes and series as available
+offline and to offer a choice between streaming from the server and playing
+the downloaded copy. `downloads.play` only accepts a playable local row;
+`downloads.reveal` reveals the verified local media file in Finder with
+`NSWorkspace.shared.activateFileViewerSelecting`; `downloads.artwork` returns
+cached local artwork as a base64 data URL. Only playable local files can be
+revealed; server-side preparing rows stay labeled as on Silo rather than on
+this Mac.
 
 ### Limitations and contract gaps
 

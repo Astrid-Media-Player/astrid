@@ -267,6 +267,10 @@ export const Commands = {
   downloadsRetry: "downloads.retry",
   /** Plays a completed local download with the native player. */
   downloadsPlay: "downloads.play",
+  /** Reveals a completed local download in Finder. */
+  downloadsReveal: "downloads.reveal",
+  /** Reads cached local artwork for a download card as a data URL. */
+  downloadsArtwork: "downloads.artwork",
   /** Creates, edits or removes a series download monitor. */
   downloadsSubscriptionCreate: "downloads.subscriptionCreate",
   downloadsSubscriptionUpdate: "downloads.subscriptionUpdate",
@@ -1916,6 +1920,8 @@ export interface DownloadRecord {
   errorMessage?: string;
   isPlayable: boolean;
   pendingDelete: boolean;
+  /** An automatic retry is waiting to run after a network or server issue. */
+  retrying: boolean;
   preparationState?: "queued" | "running" | "retrying" | "paused" | string;
   preparationQueuePosition?: number;
   preparationProgress?: number;
@@ -1969,6 +1975,18 @@ export interface DownloadSubscriptionUpdateRequest {
 
 export interface DownloadSubscriptionDeleteRequest {
   subscriptionID: string;
+}
+
+/** `downloads.library` can skip the network refresh for local-only reads. */
+export interface DownloadLibraryRequest {
+  refresh?: boolean;
+}
+
+/** `downloads.artwork`: cached local artwork as a data URL. */
+export interface DownloadArtworkPayload {
+  schema: "downloads.artwork.v1";
+  mimeType: string;
+  dataURL: string;
 }
 
 export interface MetadataDraftPayload {

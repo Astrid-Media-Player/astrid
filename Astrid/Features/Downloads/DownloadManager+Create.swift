@@ -24,6 +24,9 @@ extension DownloadManager {
     /// the bounded batch response. Creation is never replayed automatically:
     /// after an uncertain answer the registry is re-read instead.
     func createDownload(_ command: DownloadCreateCommand) async throws -> DownloadCreateOutcome {
+        if !command.series, let existing = matchingLocalRecord(command) {
+            throw DownloadActionFailure(message: Self.duplicateMessage(for: existing))
+        }
         let policy = try await validatedCreatePolicy(command)
         guard let scope = await scope() else {
             throw DownloadActionFailure(message: L10n.string("Sign in again to download."))
@@ -65,6 +68,31 @@ extension DownloadManager {
             saveContext()
             sync()
             throw DownloadActionFailure(message: Self.message(for: error))
+        }
+    }
+
+    /// An existing local row for the same single title: an episode is matched
+    /// by its episode id, a movie by content id with no episode. A batch
+    /// request is left to Silo, which keeps existing rows in place.
+    private func matchingLocalRecord(_ command: DownloadCreateCommand) -> OfflineDownloadRecord? {
+        records.first { record in
+            if let episodeID = command.episodeID {
+                return record.episodeID == episodeID && record.contentID == command.contentID
+            }
+            return record.episodeID == nil && record.contentID == command.contentID
+        }
+    }
+
+    private static func duplicateMessage(for record: OfflineDownloadRecord) -> String {
+        switch record.phase {
+        case .ready, .orphaned:
+            return L10n.string("This item is already downloaded on this Mac.")
+        case .waiting, .preparing, .downloading:
+            return L10n.string("This item is already downloading.")
+        case .failed:
+            return L10n.string("A previous download failed. Retry or remove it in Downloads.")
+        case .revoked:
+            return L10n.string("The previous download is still being removed. Try again once it is gone.")
         }
     }
 

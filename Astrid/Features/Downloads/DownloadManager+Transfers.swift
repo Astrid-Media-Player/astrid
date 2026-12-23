@@ -18,9 +18,17 @@ extension DownloadManager {
 
     func cancelTransfer(_ downloadID: String) {
         transferTasks[downloadID]?.cancel()
+        retryTasks.removeValue(forKey: downloadID)?.cancel()
+        retryAttempts.removeValue(forKey: downloadID)
     }
 
     func startTransfer(_ downloadID: String) {
+        retryTasks.removeValue(forKey: downloadID)?.cancel()
+        retryAttempts.removeValue(forKey: downloadID)
+        startTransferTask(downloadID)
+    }
+
+    func startTransferTask(_ downloadID: String) {
         guard !isRetired, transferTasks[downloadID] == nil else { return }
         transferTasks[downloadID] = Task { [weak self] in
             await self?.runTransfer(downloadID)
@@ -98,8 +106,9 @@ extension DownloadManager {
                 expected: expected, written: result.totalBytes)
         }
         guard let finished = storedRecord(downloadID) else { return }
-        let extensionName = result.suggestedExtension ?? manifest.container
-        let fileName = store.mediaFileName(extension: extensionName)
+        let fileName = store.friendlyMediaFileName(
+            manifest: manifest, fileExtension: result.suggestedExtension,
+            fallback: finished.title.isEmpty ? finished.downloadID : finished.title)
         try store.finalizeMedia(
             serverURL: serverURL, profileID: profileID, downloadID: downloadID, fileName: fileName)
         finished.mediaFileName = fileName
@@ -111,6 +120,8 @@ extension DownloadManager {
         finished.errorMessage = nil
         finished.hasReportedCompletion = false
         finished.updatedAt = Date()
+        retryAttempts.removeValue(forKey: downloadID)
+        retryTasks.removeValue(forKey: downloadID)?.cancel()
         saveContext()
         notify()
         await reportStatus(finished, status: "completed", scope: scope)
@@ -270,6 +281,9 @@ extension DownloadManager {
                 record.phase = .failed
                 record.errorMessage = Self.message(for: error)
                 notify()
+                if Self.isAutoRetryable(error) {
+                    scheduleAutomaticRetry(record.downloadID)
+                }
             }
             return
         }
@@ -285,6 +299,53 @@ extension DownloadManager {
             record.errorMessage = Self.message(for: error)
             record.updatedAt = Date()
             notify()
+            if Self.isAutoRetryable(error) {
+                scheduleAutomaticRetry(record.downloadID)
+            }
+        }
+    }
+
+    private func scheduleAutomaticRetry(_ downloadID: String) {
+        guard autoRetry, !isRetired, retryTasks[downloadID] == nil else { return }
+        let attempt = (retryAttempts[downloadID] ?? 0) + 1
+        retryAttempts[downloadID] = attempt
+        let delay = Self.retryDelay(attempt: attempt)
+        retryTasks[downloadID] = Task { [weak self] in
+            guard let self else { return }
+            do {
+                try await self.sleep(.seconds(delay))
+            } catch {
+                return
+            }
+            guard !self.isRetired else { return }
+            self.retryTasks[downloadID] = nil
+            guard let record = self.storedRecord(downloadID),
+                  record.phase == .failed, !record.isPlayable,
+                  record.serverStatus != "revoked", !record.pendingDelete else { return }
+            record.phase = .waiting
+            record.errorMessage = nil
+            record.updatedAt = Date()
+            self.notify()
+            self.startTransferTask(downloadID)
+        }
+    }
+
+    nonisolated static func retryDelay(attempt: Int) -> Int {
+        let exponent = min(max(attempt - 1, 0), 4)
+        return min(5 * (1 << exponent), 60)
+    }
+
+    nonisolated static func isAutoRetryable(_ error: Error) -> Bool {
+        switch error {
+        case SiloAPIError.network:
+            return true
+        case SiloAPIError.problem(let problem):
+            if problem.status == 408 || problem.status == 429 { return true }
+            return (500...599).contains(problem.status) && problem.status != 501
+        case DownloadFileTransferError.incomplete, DownloadFileTransferError.invalidRange:
+            return true
+        default:
+            return false
         }
     }
 
@@ -318,6 +379,8 @@ extension DownloadManager {
             notify()
             return
         }
+        retryTasks.removeValue(forKey: downloadID)?.cancel()
+        retryAttempts.removeValue(forKey: downloadID)
         record.phase = .waiting
         record.errorMessage = nil
         saveContext()

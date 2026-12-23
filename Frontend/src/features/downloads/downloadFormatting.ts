@@ -1,0 +1,89 @@
+import type { DownloadQuality } from "../../bridge/types";
+import { t } from "../../i18n";
+
+export function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return t("0 MB");
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let value = bytes;
+  let index = 0;
+  while (value >= 1024 && index < units.length - 1) {
+    value /= 1024;
+    index += 1;
+  }
+  const digits = value >= 10 || index === 0 ? 0 : 1;
+  return `${value.toFixed(digits)} ${units[index]}`;
+}
+
+/**
+ * A friendly name for a quality preset. The server describes presets with a
+ * bitrate and a height cap; people think in terms of "Best quality", "Full
+ * HD" or "Data saver", never "1 Mbps · up to 480p".
+ */
+export function qualityLabel({ preset, maxHeight, bitrateKbps }: DownloadQuality): string {
+  if (preset === "original") return t("Best quality");
+  if (maxHeight != null && maxHeight > 0) {
+    if (maxHeight >= 2160) return t("4K Ultra HD");
+    if (maxHeight >= 1080) return t("Full HD");
+    if (maxHeight >= 720) return t("HD");
+    return t("Data saver");
+  }
+  const presetBitrate = /^(\d+)mbps$/.exec(preset);
+  const resolvedBitrate =
+    bitrateKbps ?? (presetBitrate ? Number(presetBitrate[1]) * 1000 : undefined);
+  if (resolvedBitrate != null && resolvedBitrate > 0) {
+    if (resolvedBitrate >= 15000) return t("4K Ultra HD");
+    if (resolvedBitrate >= 8000) return t("Full HD");
+    if (resolvedBitrate >= 4000) return t("HD");
+    return t("Data saver");
+  }
+  return preset;
+}
+
+/** The supporting line under a quality choice in the download dialog. */
+export function qualityDetail(
+  quality: DownloadQuality,
+  all: DownloadQuality[],
+  runtimeSeconds?: number,
+): string {
+  if (quality.preset === "original") return t("Original file · largest download");
+  const parts: string[] = [];
+  if (quality.maxHeight != null && quality.maxHeight > 0) {
+    parts.push(`${quality.maxHeight}p`);
+  }
+  if (
+    quality.bitrateKbps != null &&
+    quality.bitrateKbps > 0 &&
+    runtimeSeconds &&
+    runtimeSeconds > 0
+  ) {
+    const bytes = ((quality.bitrateKbps * 1000) / 8) * runtimeSeconds;
+    parts.push(t("About {size}", { size: formatBytes(bytes) }));
+  }
+  const sameHeight = all.filter(
+    (other) =>
+      other.preset !== "original" &&
+      quality.maxHeight != null &&
+      other.maxHeight === quality.maxHeight,
+  );
+  if (sameHeight.length > 1) {
+    const position = sameHeight.findIndex((other) => other.preset === quality.preset);
+    parts.push(position === 0 ? t("Better picture") : t("Smaller file"));
+  }
+  if (parts.length === 0) parts.push(t("Smaller download"));
+  return parts.join(" · ");
+}
+
+export function monitorModeLabel(mode: string): string {
+  switch (mode) {
+    case "all":
+      return t("All episodes");
+    case "future":
+      return t("Future episodes");
+    case "latest_season":
+      return t("Latest season");
+    case "specific_seasons":
+      return t("Selected seasons");
+    default:
+      return mode;
+  }
+}

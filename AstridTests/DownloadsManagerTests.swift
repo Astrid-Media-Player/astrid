@@ -25,9 +25,11 @@ struct DownloadsManagerTests {
     private func makeManager(
         service: ScriptedDownloadService,
         transfer: ScriptedFileTransfer = ScriptedFileTransfer(),
-        capability: DownloadCapability = managerCapability()
+        capability: DownloadCapability = managerCapability(),
+        autoRetry: Bool = false
     ) throws -> DownloadManager {
-        try makeTestDownloadManager(root: root, service: service, transfer: transfer, capability: capability)
+        try makeTestDownloadManager(
+            root: root, service: service, transfer: transfer, capability: capability, autoRetry: autoRetry)
     }
 
     @Test
@@ -59,6 +61,7 @@ struct DownloadsManagerTests {
         #expect(record.phase == .ready)
         #expect(record.hasManifest)
         let fileName = try #require(record.mediaFileName)
+        #expect(fileName == "Heat (1995).mp4")
         let media = manager.store.mediaURL(
             serverURL: manager.serverURL, profileID: manager.profileID,
             downloadID: "dl-1", fileName: fileName)

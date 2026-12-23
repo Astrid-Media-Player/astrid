@@ -23,6 +23,10 @@ nonisolated extension WebBridgeCommands {
     static let downloadsRetry = "downloads.retry"
     /// Plays a completed local download with the native player.
     static let downloadsPlay = "downloads.play"
+    /// Reveals a completed local download in Finder.
+    static let downloadsReveal = "downloads.reveal"
+    /// Reads cached local artwork for a download card as a data URL.
+    static let downloadsArtwork = "downloads.artwork"
     /// Creates, edits or removes a series download monitor.
     static let downloadsSubscriptionCreate = "downloads.subscriptionCreate"
     static let downloadsSubscriptionUpdate = "downloads.subscriptionUpdate"

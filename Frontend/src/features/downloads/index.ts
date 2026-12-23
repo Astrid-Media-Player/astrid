@@ -1,6 +1,7 @@
+export { DownloadsScreen, unavailableDetail } from "./DownloadsScreen";
 export {
-  DownloadsScreen,
+  formatBytes,
   monitorModeLabel,
+  qualityDetail,
   qualityLabel,
-  unavailableDetail,
-} from "./DownloadsScreen";
+} from "./downloadFormatting";

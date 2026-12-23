@@ -477,7 +477,7 @@ nonisolated enum WebBridgeCommands {
         settingsRevokeAppKey,
         updatesGetAutomaticChecks, updatesSetAutomaticChecks,
         downloadsCapability, downloadsEligibility, downloadsLibrary, downloadsCreate,
-        downloadsDelete, downloadsRetry, downloadsPlay,
+        downloadsDelete, downloadsRetry, downloadsPlay, downloadsReveal, downloadsArtwork,
         downloadsSubscriptionCreate, downloadsSubscriptionUpdate, downloadsSubscriptionDelete,
         metadataCapabilities, metadataLoad, metadataEdit, metadataRevert, metadataRefresh, metadataItemRefresh,
         metadataMatchHints, metadataMatchSearch, metadataMatchApply,

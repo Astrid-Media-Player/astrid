@@ -147,12 +147,13 @@ nonisolated struct WebDownloadRecord: Codable, Equatable, Sendable {
     let errorMessage: String?
     let isPlayable: Bool
     let pendingDelete: Bool
+    let retrying: Bool
     let preparationState: String?
     let preparationQueuePosition: Int?
     let preparationProgress: Double?
     let preparationRemainingSeconds: Int?
 
-    init(_ record: OfflineDownloadRecord) {
+    init(_ record: OfflineDownloadRecord, retrying: Bool = false) {
         downloadID = record.downloadID
         contentID = record.contentID
         episodeID = record.episodeID
@@ -177,6 +178,7 @@ nonisolated struct WebDownloadRecord: Codable, Equatable, Sendable {
         errorMessage = record.errorMessage
         isPlayable = record.isPlayable
         pendingDelete = record.pendingDelete
+        self.retrying = retrying
         preparationState = record.preparationState
         preparationQueuePosition = record.preparationQueuePosition
         preparationProgress = record.preparationProgress
@@ -228,7 +230,9 @@ nonisolated struct WebDownloadsLibraryState: Codable, Equatable, Sendable {
     @MainActor
     init(_ manager: DownloadManager) {
         schema = Self.schemaVersion
-        entries = manager.records.map(WebDownloadRecord.init)
+        entries = manager.records.map {
+            WebDownloadRecord($0, retrying: manager.isRetrying($0.downloadID))
+        }
         subscriptions = manager.subscriptions.map(WebDownloadSubscription.init)
         totalBytes = manager.totalLocalBytes()
         profileBytes = manager.profileBytes()
@@ -242,4 +246,20 @@ nonisolated struct WebDownloadsLibraryState: Codable, Equatable, Sendable {
 nonisolated struct WebDownloadCreateResult: Codable, Equatable, Sendable {
     let created: Int
     let skipped: Int
+}
+
+/// `downloads.artwork`: a cached local image as a data URL, so the hosted
+/// frontend can draw download artwork without a network request.
+nonisolated struct WebDownloadArtwork: Codable, Equatable, Sendable {
+    static let schemaVersion = "downloads.artwork.v1"
+
+    let schema: String
+    let mimeType: String
+    let dataURL: String
+
+    init(data: Data, mimeType: String) {
+        schema = Self.schemaVersion
+        self.mimeType = mimeType
+        dataURL = "data:\(mimeType);base64,\(data.base64EncodedString())"
+    }
 }

@@ -29,7 +29,8 @@ func makeTestDownloadManager(
     root: URL,
     service: ScriptedDownloadService,
     transfer: ScriptedFileTransfer = ScriptedFileTransfer(),
-    capability: DownloadCapability = managerCapability()
+    capability: DownloadCapability = managerCapability(),
+    autoRetry: Bool = false
 ) throws -> DownloadManager {
     let container = try ModelContainer(
         for: OfflineDownloadRecord.self, OfflineProgressRecord.self, DownloadSubscriptionRecord.self,
@@ -45,7 +46,8 @@ func makeTestDownloadManager(
         service: service,
         fileTransfer: transfer,
         store: OfflineDownloadStore(root: root),
-        sleep: { _ in try await Task.sleep(for: .milliseconds(5)) })
+        sleep: { _ in try await Task.sleep(for: .milliseconds(5)) },
+        autoRetry: autoRetry)
 }
 
 func downloadTestManifest(

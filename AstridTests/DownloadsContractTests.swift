@@ -357,6 +357,71 @@ struct DownloadFileTransferTests {
     }
 }
 
+@Suite("Offline download store")
+struct OfflineDownloadStoreTests {
+    @Test
+    func defaultRootLivesInDownloadsAstrid() {
+        let root = OfflineDownloadStore.defaultRoot
+        #expect(root.lastPathComponent == "Astrid")
+        #expect(root.deletingLastPathComponent().lastPathComponent == "Downloads")
+    }
+
+    @Test
+    func friendlyFileNamesKeepTitlesAndEpisodeNumbersAndStripSeparators() throws {
+        let store = OfflineDownloadStore(root: FileManager.default.temporaryDirectory)
+        let movie = try downloadTestManifest(downloadID: "dl-1", title: "Heat", expectedBytes: 1)
+        #expect(store.friendlyMediaFileName(
+            manifest: movie.manifest, fileExtension: "MKV", fallback: "fallback") == "Heat (1995).mkv")
+        let episodeJSON = Data(#"""
+        {"download_id":"dl-2","content_id":"series:1","type":"episode","revision":1,
+         "quality":"original","effective_quality":"original","delivery_format":"original",
+         "target_bitrate_kbps":0,"media_file_id":"42","file_size":1,
+         "title":"Half Loop","series_title":"Severance / Split","season_number":1,"episode_number":2,
+         "artwork_urls":{},"container":"mp4","codec_video":"h264","codec_audio":"aac",
+         "resolution":"1080p","hdr":false,"duration_seconds":60,"marker_segments":[],
+         "subtitles":[],"integrity":{"expected_bytes":1,"metadata_etag":""},
+         "manifest_version":3,"generated_at":"2026-01-02T03:04:05.000Z"}
+        """#.utf8)
+        let episode = try JSONDecoder().decode(DownloadManifest.self, from: episodeJSON)
+        let episodeName = store.friendlyMediaFileName(
+            manifest: episode, fileExtension: nil, fallback: "fallback")
+        #expect(episodeName == "Severance Split - S01E02 - Half Loop.mp4", "got \(episodeName)")
+        #expect(store.friendlyMediaFileName(
+            manifest: episode, fileExtension: nil, fallback: "../fallback")
+            .contains("/") == false)
+    }
+}
+
+@Suite("Offline download repair")
+@MainActor
+struct OfflineDownloadRepairTests {
+    @Test
+    func aMissingLocalFileIsMarkedFailedSoItCanBeDownloadedAgain() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let service = ScriptedDownloadService()
+        let transfer = ScriptedFileTransfer()
+        service.setListPages([[DownloadEntry(
+            id: "dl-1", contentID: "movie:heat", status: "ready", revision: 1)]])
+        service.setManifest(try downloadTestManifest(downloadID: "dl-1"), for: "dl-1")
+        let manager = try makeTestDownloadManager(root: root, service: service, transfer: transfer)
+        defer { manager.retire() }
+        manager.sync()
+        await waitForDownload {
+            manager.records.first?.isPlayable == true
+                && manager.records.first?.hasReportedCompletion == true
+        }
+        let media = try #require(manager.localMediaURL(downloadID: "dl-1"))
+        try FileManager.default.removeItem(at: media)
+        manager.reloadLocal()
+        let record = try #require(manager.records.first)
+        #expect(record.phase == .failed)
+        #expect(!record.isPlayable)
+        #expect(record.errorMessage?.isEmpty == false)
+        #expect(manager.localMediaURL(downloadID: "dl-1") == nil)
+    }
+}
+
 @Suite("Offline download migration")
 @MainActor
 struct OfflineDownloadMigrationTests {

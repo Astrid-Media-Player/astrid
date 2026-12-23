@@ -2,13 +2,17 @@
 //  OfflineDownloadStore.swift
 //  Astrid
 //
-//  The on-disk layout for offline downloads, under Application Support:
+//  The on-disk layout for offline downloads, visible in Finder under the
+//  user's Downloads folder:
 //
-//    OfflineDownloads/<profile-key>/<download-key>/
+//    ~/Downloads/Astrid/<profile-key>/<download-key>/
 //      manifest.json
-//      media.<ext>
+//      <Title (Year)>.<ext> or <Series - S01E02 - Episode>.<ext>
 //      artwork/{poster,backdrop,logo,series_poster}
 //      subtitles/<ref-key>.<format>
+//
+//  The opaque keys keep server ids from escaping the folder or colliding,
+//  while the media file keeps the human-readable title Finder expects.
 //
 //  Profiles and downloads are keyed by a stable hash, so opaque server ids can
 //  never escape the directory or collide on disk.
@@ -25,9 +29,41 @@ nonisolated struct OfflineDownloadStore: Sendable {
     }
 
     static var defaultRoot: URL {
+        let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+            ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        return downloads.appendingPathComponent("Astrid", isDirectory: true)
+    }
+
+    /// The hidden root used before the download library moved into the user's
+    /// Downloads folder. Only the default location migrates it, so tests with
+    /// temporary roots never touch a developer's real library.
+    static var legacyRoot: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
         return base.appendingPathComponent("Astrid/OfflineDownloads", isDirectory: true)
+    }
+
+    var isDefaultLocation: Bool {
+        root.standardizedFileURL.path == Self.defaultRoot.standardizedFileURL.path
+    }
+
+    /// Moves one download directory out of the old Application Support layout
+    /// when the new location does not already hold it.
+    func migrateLegacyDownloadIfNeeded(serverURL: String, profileID: String, downloadID: String) {
+        guard isDefaultLocation else { return }
+        let destination = directory(serverURL: serverURL, profileID: profileID, downloadID: downloadID)
+        guard !FileManager.default.fileExists(atPath: destination.path) else { return }
+        let source = Self.legacyRoot
+            .appendingPathComponent(
+                Self.key("profile", serverURL + "\u{0}" + profileID), isDirectory: true)
+            .appendingPathComponent(Self.key("dl", downloadID), isDirectory: true)
+        guard FileManager.default.fileExists(atPath: source.path) else { return }
+        let parent = destination.deletingLastPathComponent()
+        try? FileManager.default.createDirectory(
+            at: parent, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        try? FileManager.default.moveItem(at: source, to: destination)
+        try? FileManager.default.removeItem(at: source.deletingLastPathComponent())
     }
 
     func profileDirectory(serverURL: String, profileID: String) -> URL {
@@ -61,6 +97,56 @@ nonisolated struct OfflineDownloadStore: Sendable {
             .lowercased()
             .filter { $0.isLetter || $0.isNumber }
         return clean.isEmpty ? "media.bin" : "media.\(clean)"
+    }
+
+    /// A Finder-friendly media file name derived from the offline manifest:
+    /// `Title (Year).ext`, or `Series - S01E02 - Episode.ext`. Path
+    /// separators and control characters are removed, and the stem is bounded.
+    func friendlyMediaFileName(
+        manifest: DownloadManifest, fileExtension: String?, fallback: String
+    ) -> String {
+        let cleanExtension = (fileExtension ?? manifest.container)
+            .lowercased()
+            .filter { $0.isLetter || $0.isNumber }
+        let ext = cleanExtension.isEmpty ? "bin" : cleanExtension
+        let stem: String
+        if manifest.type == "episode" || manifest.episodeID != nil {
+            var parts: [String] = []
+            let series = manifest.seriesTitle?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if !series.isEmpty {
+                parts.append(series)
+            } else if !manifest.title.isEmpty {
+                parts.append(manifest.title)
+            }
+            if let season = manifest.seasonNumber, let episode = manifest.episodeNumber {
+                parts.append(String(format: "S%02dE%02d", season, episode))
+            }
+            if !manifest.title.isEmpty, manifest.title != series {
+                parts.append(manifest.title)
+            }
+            stem = parts.joined(separator: " - ")
+        } else {
+            let year = manifest.year.map { " (\($0))" } ?? ""
+            stem = manifest.title.isEmpty ? manifest.downloadID : manifest.title + year
+        }
+        let cleaned = Self.sanitizedFileStem(stem)
+        return "\(cleaned.isEmpty ? Self.sanitizedFileStem(fallback) : cleaned).\(ext)"
+    }
+
+    private static func sanitizedFileStem(_ raw: String) -> String {
+        let forbidden = CharacterSet(charactersIn: "/\\:").union(.controlCharacters)
+        let cleaned = raw.components(separatedBy: forbidden).joined(separator: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let collapsed = cleaned.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        let trimmed = collapsed.trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        return String(trimmed.prefix(140))
+    }
+
+    func readAsset(
+        kind: String, serverURL: String, profileID: String, downloadID: String
+    ) -> Data? {
+        try? Data(contentsOf: assetFileURL(
+            kind: kind, serverURL: serverURL, profileID: profileID, downloadID: downloadID))
     }
 
     func ensureDirectory(serverURL: String, profileID: String, downloadID: String) throws {

@@ -1946,7 +1946,7 @@ function RouteView({
             />
           );
         case "downloads":
-          return <DownloadsScreen />;
+          return <DownloadsScreen openTitle={openTitle} />;
         default: {
           const libraryID = route.sidebar.replace("library:", "");
           return (

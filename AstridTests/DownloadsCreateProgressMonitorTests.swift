@@ -35,9 +35,11 @@ struct DownloadsCreateProgressMonitorTests {
     private func makeManager(
         service: ScriptedDownloadService,
         transfer: ScriptedFileTransfer = ScriptedFileTransfer(),
-        capability: DownloadCapability = managerCapability()
+        capability: DownloadCapability = managerCapability(),
+        autoRetry: Bool = false
     ) throws -> DownloadManager {
-        try makeTestDownloadManager(root: root, service: service, transfer: transfer, capability: capability)
+        try makeTestDownloadManager(
+            root: root, service: service, transfer: transfer, capability: capability, autoRetry: autoRetry)
     }
 
     @Test
@@ -226,4 +228,56 @@ struct DownloadsCreateProgressMonitorTests {
         }
         #expect(service.subscriptionCreates.isEmpty)
     }
+    @Test
+    func automaticRetryRecoversFromATransientFailure() async throws {
+        let service = ScriptedDownloadService()
+        let transfer = ScriptedFileTransfer()
+        service.setListPages([[DownloadEntry(
+            id: "dl-1", contentID: "movie:heat", status: "ready", revision: 1)]])
+        service.setManifest(try downloadTestManifest(downloadID: "dl-1"), for: "dl-1")
+        let offline = SiloAPIError.network(URLError(.notConnectedToInternet))
+        transfer.setErrors([offline, offline, offline], for: "dl-1")
+        let manager = try makeManager(service: service, transfer: transfer, autoRetry: true)
+        defer { manager.retire() }
+        manager.sync()
+        await waitForDownload {
+            manager.records.first?.isPlayable == true
+                && manager.records.first?.hasReportedCompletion == true
+        }
+        let record = try #require(manager.records.first)
+        #expect(record.phase == .ready)
+        #expect(record.errorMessage == nil)
+        #expect(!manager.isRetrying("dl-1"))
+        #expect(transfer.calls.count >= 4)
+        #expect(DownloadManager.retryDelay(attempt: 1) == 5)
+        #expect(DownloadManager.retryDelay(attempt: 2) == 10)
+        #expect(DownloadManager.retryDelay(attempt: 5) == 60)
+        #expect(DownloadManager.retryDelay(attempt: 9) == 60)
+    }
+
+    @Test
+    func anAlreadyDownloadedSingleItemIsNotCreatedAgain() async throws {
+        let service = ScriptedDownloadService()
+        let transfer = ScriptedFileTransfer()
+        service.setListPages([[DownloadEntry(id: "dl-1", contentID: "movie:heat", status: "ready")]])
+        service.setManifest(try downloadTestManifest(downloadID: "dl-1"), for: "dl-1")
+        let manager = try makeManager(service: service, transfer: transfer)
+        defer { manager.retire() }
+        manager.sync()
+        await waitForDownload {
+            manager.records.first?.isPlayable == true
+                && manager.records.first?.hasReportedCompletion == true
+        }
+        let command = DownloadCreateCommand(
+            contentID: "movie:heat", episodeID: nil, mediaFileID: nil, quality: "original",
+            series: false, seasonNumber: nil,
+            facts: DownloadItemFacts(
+                title: "Heat", subtitle: nil, kind: "movie",
+                seriesID: nil, seasonNumber: nil, episodeNumber: nil))
+        await #expect(throws: DownloadActionFailure.self) {
+            _ = try await manager.createDownload(command)
+        }
+        #expect(service.createRequests.isEmpty)
+    }
+
 }
