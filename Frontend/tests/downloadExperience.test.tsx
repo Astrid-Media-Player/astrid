@@ -659,7 +659,7 @@ describe("Downloads storage settings", () => {
     await unmount();
   });
 
-  it("omits a redundant group total for a single downloaded episode and keeps active status", async () => {
+  it("renders a lone downloaded episode as one complete row without a show header", async () => {
     const library: DownloadsLibraryState = {
       ...emptyLibrary,
       entries: [
@@ -687,18 +687,118 @@ describe("Downloads storage settings", () => {
       availableDiskBytes: 512 * 1024 * 1024,
     };
     const { container, unmount } = await renderStorage(library);
-    expect(container.querySelectorAll(".astrid-storage-item")).toHaveLength(1);
+    expect(container.querySelectorAll(".astrid-storage-item")).toHaveLength(2);
+    expect(container.querySelectorAll(".astrid-storage-group")).toHaveLength(0);
+    const rows = Array.from(container.querySelectorAll(".astrid-storage-row"));
+    expect(rows[0]?.textContent).toContain("Downloading Film");
+    expect(rows[0]?.textContent).toContain(formatBytes(1500));
+    expect(rows[0]?.textContent).toContain("Paused");
+    expect(rows[1]?.querySelector(".astrid-storage-row__title")?.textContent).toBe(
+      "Severance · S1 E1 · Good News About Hell",
+    );
+    expect(rows[1]?.textContent).toContain(formatBytes(2000));
+    const text = container.textContent ?? "";
+    expect(text.match(/Severance/g)).toHaveLength(1);
+    expect(text.match(/Good News About Hell/g)).toHaveLength(1);
+    expect(
+      text.match(new RegExp(formatBytes(2000).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g")),
+    ).toHaveLength(1);
+    const removeEpisode = container.querySelector<HTMLButtonElement>(
+      `button[aria-label="${t("Remove {title} download", {
+        title: "Severance · S1 E1 · Good News About Hell",
+      })}"]`,
+    );
+    expect(removeEpisode).not.toBeNull();
+    await act(async () => {
+      removeEpisode?.click();
+    });
+    expect(document.querySelector(".astrid-confirm__title")?.textContent).toBe(
+      t("Remove download?"),
+    );
+    const cancel = Array.from(
+      document.querySelectorAll<HTMLButtonElement>(".astrid-confirm__button"),
+    ).find((button) => button.textContent?.trim() === t("Cancel"));
+    await act(async () => {
+      cancel?.click();
+    });
+    await unmount();
+  });
+
+  it("groups multiple episodes by show and season without repeating show metadata", async () => {
+    const library: DownloadsLibraryState = {
+      ...emptyLibrary,
+      entries: [
+        record({
+          downloadID: "ep-batch",
+          contentID: "series:severance",
+          seriesID: "series:severance",
+          episodeID: "episode:1",
+          kind: "episode",
+          title: "Severance",
+          subtitle: "Season 1",
+          seasonNumber: 1,
+          episodeNumber: undefined,
+          fileSize: 1000,
+          isPlayable: false,
+          phase: "downloading",
+        }),
+        record({
+          downloadID: "ep-2",
+          contentID: "series:severance",
+          seriesID: "series:severance",
+          episodeID: "episode:2",
+          kind: "episode",
+          title: "Half Loop",
+          subtitle: "Severance · S1 E2",
+          seasonNumber: 1,
+          episodeNumber: 2,
+          fileSize: 2000,
+        }),
+        record({
+          downloadID: "ep-3",
+          contentID: "series:severance",
+          seriesID: "series:severance",
+          episodeID: "episode:3",
+          kind: "episode",
+          title: "Hello, Ms. Cobel",
+          subtitle: "Severance · S2 E1",
+          seasonNumber: 2,
+          episodeNumber: 1,
+          fileSize: 3000,
+        }),
+      ],
+      profileBytes: 6000,
+      availableDiskBytes: 512 * 1024 * 1024,
+    };
+    const { container, unmount } = await renderStorage(library);
     expect(container.querySelectorAll(".astrid-storage-group")).toHaveLength(1);
-    expect(container.querySelector(".astrid-storage-group__size")).toBeNull();
+    expect(container.querySelectorAll(".astrid-storage-item")).toHaveLength(0);
+    expect(container.querySelector(".astrid-storage-group__title")?.textContent).toBe("Severance");
+    expect(container.querySelector(".astrid-storage-group__size")?.textContent).toBe(
+      formatBytes(6000),
+    );
+    expect(container.querySelectorAll(".astrid-storage-row")).toHaveLength(3);
     expect(
-      container.querySelector(".astrid-storage-item .astrid-storage-row")?.textContent,
-    ).toContain("Downloading Film");
+      Array.from(container.querySelectorAll(".astrid-storage-row__title")).map(
+        (node) => node.textContent,
+      ),
+    ).toEqual(["Season 1", "S1 E2 · Half Loop", "S2 E1 · Hello, Ms. Cobel"]);
     expect(
-      container.querySelector(".astrid-storage-item .astrid-storage-row")?.textContent,
-    ).toContain("Paused");
+      Array.from(container.querySelectorAll(".astrid-storage-row__size")).map(
+        (node) => node.textContent,
+      ),
+    ).toEqual([formatBytes(1000), formatBytes(2000), formatBytes(3000)]);
+    expect(container.querySelector(".astrid-storage-row__status")?.textContent).toBe(t("Active"));
+    const groupText = container.querySelector(".astrid-storage-group")?.textContent ?? "";
+    expect(groupText.match(/Severance/g)).toHaveLength(1);
     expect(
-      container.querySelector(".astrid-storage-group .astrid-storage-row")?.textContent,
-    ).toContain(formatBytes(2000));
+      groupText.match(new RegExp(formatBytes(6000).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g")),
+    ).toHaveLength(1);
+    expect(
+      container.querySelector(
+        `button[aria-label="${t("Remove {title} download", { title: "S2 E1 · Hello, Ms. Cobel" })}"]`,
+      ),
+    ).not.toBeNull();
     await unmount();
   });
 

@@ -20,53 +20,29 @@ interface StorageShow {
 }
 
 type StorageListItem =
-  | { kind: "movie"; key: string; entry: DownloadRecord }
+  | { kind: "single"; key: string; entry: DownloadRecord; showTitle?: string }
   | { kind: "show"; key: string; show: StorageShow };
 
 function isStandaloneMovie(entry: DownloadRecord): boolean {
   return entry.kind === "movie" && !entry.episodeID && !entry.seriesID;
 }
 
-/**
- * Movies are independent downloads: render each as one row. Only television
- * episodes get a parent group, because the show title and combined size are
- * genuinely shared by the episode downloads beneath it.
- */
-function groupStorageEntries(entries: DownloadRecord[]): StorageListItem[] {
-  const items: StorageListItem[] = [];
-  const shows = new Map<string, StorageShow>();
-  for (const entry of entries) {
-    if (isStandaloneMovie(entry)) {
-      items.push({ kind: "movie", key: `movie:${entry.downloadID}`, entry });
-      continue;
-    }
-    const seriesKey = entry.seriesID ?? entry.contentID;
-    const key = `series:${seriesKey}`;
-    let show = shows.get(key);
-    if (!show) {
-      show = {
-        key,
-        title: isShowTitle(entry) ?? entry.title,
-        entries: [],
-      };
-      shows.set(key, show);
-      items.push({ kind: "show", key, show });
-    }
-    show.entries.push(entry);
-  }
-  for (const item of items) {
-    if (item.kind !== "show") continue;
-    item.show.entries = [...item.show.entries].sort((left, right) => {
-      const season = (left.seasonNumber ?? 0) - (right.seasonNumber ?? 0);
-      if (season !== 0) return season;
-      return (left.episodeNumber ?? 0) - (right.episodeNumber ?? 0);
-    });
-  }
-  return items;
+/** A television child entry that can share a show-level parent group. */
+function showKey(entry: DownloadRecord): string | undefined {
+  if (isStandaloneMovie(entry)) return undefined;
+  const isTelevision =
+    entry.kind === "episode" ||
+    entry.kind === "season" ||
+    entry.kind === "series" ||
+    entry.episodeID != null ||
+    entry.seriesID != null;
+  if (!isTelevision) return undefined;
+  const series = entry.seriesID ?? entry.contentID;
+  return series ? `series:${series}` : undefined;
 }
 
-function isShowTitle(entry: DownloadRecord): string | undefined {
-  const subtitle = entry.subtitle ?? "";
+function showTitleFromEntry(entry: DownloadRecord): string | undefined {
+  const subtitle = entry.subtitle?.trim() ?? "";
   const numbering =
     entry.seasonNumber != null && entry.episodeNumber != null
       ? `S${entry.seasonNumber} E${entry.episodeNumber}`
@@ -78,15 +54,128 @@ function isShowTitle(entry: DownloadRecord): string | undefined {
       .trim();
     if (prefix) return prefix;
   }
-  if (entry.episodeID && subtitle.includes(" · ")) return subtitle.split(" · ")[0];
+  if (entry.episodeID && subtitle.includes(" · ")) {
+    const prefix = subtitle.split(" · ")[0]?.trim();
+    if (prefix) return prefix;
+  }
+  if (
+    entry.episodeID &&
+    subtitle &&
+    !/^S\d+\s*E\d+$/i.test(subtitle) &&
+    !/^(season|series)\s+\d+$/i.test(subtitle)
+  ) {
+    return subtitle;
+  }
   return undefined;
 }
 
-function entryLabel(entry: DownloadRecord): string {
-  if (entry.seasonNumber != null && entry.episodeNumber != null) {
-    return `S${entry.seasonNumber} E${entry.episodeNumber} · ${entry.title}`;
+function showTitleForEntries(entries: DownloadRecord[]): string {
+  for (const entry of entries) {
+    const title = showTitleFromEntry(entry);
+    if (title) return title;
   }
-  return entry.title;
+  const titles = entries.map((entry) => entry.title.trim()).filter(Boolean);
+  const first = titles[0];
+  if (first && titles.every((title) => title === first)) return first;
+  return first ?? entries[0]?.seriesID ?? entries[0]?.contentID ?? t("Show");
+}
+
+/**
+ * Only multi-episode television downloads get a parent group: movies and lone
+ * episodes are complete rows on their own, so adding a show header would just
+ * repeat information and add indentation without organising anything. Shows
+ * with several episodes group their children by season/episode and share the
+ * show title and combined size once.
+ */
+function groupStorageEntries(entries: DownloadRecord[]): StorageListItem[] {
+  const showCounts = new Map<string, number>();
+  for (const entry of entries) {
+    const key = showKey(entry);
+    if (key) showCounts.set(key, (showCounts.get(key) ?? 0) + 1);
+  }
+
+  const items: StorageListItem[] = [];
+  const shows = new Map<string, StorageShow>();
+  for (const entry of entries) {
+    const key = showKey(entry);
+    if (!key || (showCounts.get(key) ?? 0) < 2) {
+      const showTitle = key ? showTitleFromEntry(entry) : undefined;
+      items.push({ kind: "single", key: `single:${entry.downloadID}`, entry, showTitle });
+      continue;
+    }
+    let show = shows.get(key);
+    if (!show) {
+      show = { key, title: "", entries: [] };
+      shows.set(key, show);
+      items.push({ kind: "show", key, show });
+    }
+    show.entries.push(entry);
+  }
+  for (const item of items) {
+    if (item.kind !== "show") continue;
+    item.show.title = showTitleForEntries(item.show.entries);
+    item.show.entries = [...item.show.entries].sort((left, right) => {
+      const season = (left.seasonNumber ?? 0) - (right.seasonNumber ?? 0);
+      if (season !== 0) return season;
+      const episode = (left.episodeNumber ?? 0) - (right.episodeNumber ?? 0);
+      if (episode !== 0) return episode;
+      return left.title.localeCompare(right.title);
+    });
+  }
+  return items;
+}
+
+function episodeNumbering(entry: DownloadRecord): string | undefined {
+  if (entry.seasonNumber == null || entry.episodeNumber == null) return undefined;
+  return `S${entry.seasonNumber} E${entry.episodeNumber}`;
+}
+
+function sameText(left: string | undefined, right: string | undefined): boolean {
+  if (!left || !right) return false;
+  return left.trim().toLocaleLowerCase() === right.trim().toLocaleLowerCase();
+}
+
+function episodeLabel(entry: DownloadRecord, showTitle?: string): string {
+  const numbering = episodeNumbering(entry);
+  const title = entry.title.trim();
+  const parts = [
+    numbering,
+    title && !sameText(title, showTitle) && !sameText(title, numbering) ? title : undefined,
+  ].filter((part): part is string => Boolean(part));
+  if (parts.length > 0) return parts.join(" · ");
+  const subtitle = entry.subtitle?.trim();
+  if (subtitle && !sameText(subtitle, showTitle)) return subtitle;
+  return numbering || (title && !sameText(title, showTitle) ? title : undefined) || t("Episode");
+}
+
+function singleEntryLabel(entry: DownloadRecord, showTitle?: string): string {
+  if (isStandaloneMovie(entry) || !showKey(entry)) return entry.title;
+  const title = entry.title.trim();
+  const numbering = episodeNumbering(entry);
+  const resolvedShowTitle = showTitle ?? showTitleFromEntry(entry);
+  const subtitle = entry.subtitle?.trim();
+  const parts = [
+    resolvedShowTitle,
+    numbering,
+    title && !sameText(title, resolvedShowTitle) ? title : undefined,
+  ].filter((part): part is string => Boolean(part));
+  if (parts.length === 0 && title) parts.push(title);
+  const base = parts.join(" · ");
+  if (
+    !numbering &&
+    subtitle &&
+    !sameText(subtitle, resolvedShowTitle) &&
+    !sameText(subtitle, title) &&
+    !base.includes(subtitle)
+  ) {
+    return base ? `${base} · ${subtitle}` : subtitle;
+  }
+  return (
+    base ||
+    (subtitle && !sameText(subtitle, resolvedShowTitle) ? subtitle : undefined) ||
+    title ||
+    t("Episode")
+  );
 }
 
 function downloadStatusLabel(entry: DownloadRecord): string | undefined {
@@ -97,24 +186,23 @@ function downloadStatusLabel(entry: DownloadRecord): string | undefined {
 
 function StorageDownloadRow({
   entry,
+  label,
   busy,
   onRemove,
 }: {
   entry: DownloadRecord;
+  label: string;
   busy: boolean;
   onRemove: () => void;
 }) {
-  const label = entryLabel(entry);
   const status = downloadStatusLabel(entry);
   return (
     <div className="astrid-storage-row">
       <span className="astrid-storage-row__title" title={label}>
         {label}
       </span>
-      <span className="astrid-storage-row__meta">
-        <span className="astrid-storage-row__size">{formatBytes(entry.fileSize)}</span>
-        {status ? <span className="astrid-storage-row__status">{status}</span> : null}
-      </span>
+      <span className="astrid-storage-row__size">{formatBytes(entry.fileSize)}</span>
+      {status ? <span className="astrid-storage-row__status">{status}</span> : null}
       <button
         type="button"
         className="astrid-button"
@@ -457,11 +545,12 @@ export function DownloadsStorageSettings() {
         ) : (
           <ul className="astrid-storage-list__items">
             {items.map((item) => {
-              if (item.kind === "movie") {
+              if (item.kind === "single") {
                 return (
                   <li key={item.key} className="astrid-storage-item">
                     <StorageDownloadRow
                       entry={item.entry}
+                      label={singleEntryLabel(item.entry, item.showTitle)}
                       busy={removing || migrationRunning}
                       onRemove={() =>
                         setPendingRemoval({ all: false, ids: [item.entry.downloadID] })
@@ -478,15 +567,14 @@ export function DownloadsStorageSettings() {
                 <li key={item.key} className="astrid-storage-group">
                   <div className="astrid-storage-group__header">
                     <h4 className="astrid-storage-group__title">{item.show.title}</h4>
-                    {item.show.entries.length > 1 ? (
-                      <span className="astrid-storage-group__size">{formatBytes(groupSize)}</span>
-                    ) : null}
+                    <span className="astrid-storage-group__size">{formatBytes(groupSize)}</span>
                   </div>
                   <ul className="astrid-storage-group__entries">
                     {item.show.entries.map((entry) => (
                       <li key={entry.downloadID}>
                         <StorageDownloadRow
                           entry={entry}
+                          label={episodeLabel(entry, item.show.title)}
                           busy={removing || migrationRunning}
                           onRemove={() =>
                             setPendingRemoval({ all: false, ids: [entry.downloadID] })
