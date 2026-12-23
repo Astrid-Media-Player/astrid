@@ -1405,6 +1405,261 @@ describe("DownloadsScreen", () => {
     await unmount();
   });
 
+  it("omits primary download state actions from item menus while keeping those controls", async () => {
+    const entries = [
+      record({
+        downloadID: "dl-down",
+        contentID: "movie:down",
+        title: "Downloading film",
+        phase: "downloading",
+        isPlayable: false,
+        bytesDownloaded: 300,
+        fileSize: 1000,
+      }),
+      record({
+        downloadID: "dl-paused",
+        contentID: "movie:paused",
+        title: "Paused film",
+        phase: "paused",
+        isPlayable: false,
+        bytesDownloaded: 400,
+        fileSize: 1000,
+      }),
+      record({
+        downloadID: "dl-failed",
+        contentID: "movie:failed",
+        title: "Failed film",
+        phase: "failed",
+        isPlayable: false,
+        errorMessage: "The download failed.",
+      }),
+      record({
+        downloadID: "dl-missing",
+        contentID: "movie:missing",
+        title: "Missing film",
+        phase: "missing",
+        isPlayable: false,
+      }),
+      record({
+        downloadID: "dl-waiting",
+        contentID: "movie:waiting",
+        title: "Waiting film",
+        phase: "waiting",
+        isPlayable: false,
+        queuePosition: 2,
+      }),
+    ];
+    const { container, commands, unmount } = await renderWith(availableState, {
+      ...emptyLibrary,
+      entries,
+    });
+    const cardFor = (title: string) =>
+      Array.from(container.querySelectorAll<HTMLLIElement>(".astrid-download-card")).find(
+        (card) => card.querySelector(".astrid-download-card__title")?.textContent === title,
+      );
+    const openMenuLabels = async (card: HTMLLIElement) => {
+      const trigger = card.querySelector<HTMLButtonElement>(
+        'button[aria-label="Download options"]',
+      );
+      await act(async () => {
+        trigger?.click();
+      });
+      const labels = Array.from(
+        document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
+      ).map((item) => item.textContent?.trim());
+      await act(async () => {
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      });
+      return labels;
+    };
+
+    for (const title of [
+      "Downloading film",
+      "Paused film",
+      "Failed film",
+      "Missing film",
+      "Waiting film",
+    ]) {
+      const card = cardFor(title);
+      expect(card).not.toBeUndefined();
+      const labels = await openMenuLabels(card!);
+      for (const redundant of [
+        t("Pause"),
+        t("Pause all"),
+        t("Resume"),
+        t("Resume all"),
+        t("Retry"),
+        t("Retry failed"),
+        t("Download again"),
+        t("Download next"),
+      ]) {
+        expect(labels).not.toContain(redundant);
+      }
+    }
+
+    const actionsText = (title: string) =>
+      Array.from(
+        cardFor(title)?.querySelectorAll<HTMLButtonElement>(
+          ".astrid-download-card__actions button",
+        ) ?? [],
+      ).map((button) => button.textContent?.trim());
+    expect(actionsText("Downloading film")).toContain(t("Pause"));
+    expect(actionsText("Paused film")).toContain(t("Resume"));
+    expect(actionsText("Failed film")).toContain(t("Retry"));
+    expect(actionsText("Missing film")).toContain(t("Download again"));
+    expect(actionsText("Waiting film")).toContain(t("Download next"));
+
+    const primary = (title: string, label: string) =>
+      Array.from(
+        cardFor(title)?.querySelectorAll<HTMLButtonElement>(
+          ".astrid-download-card__actions button",
+        ) ?? [],
+      ).find((button) => button.textContent?.trim() === label);
+    await act(async () => {
+      primary("Downloading film", t("Pause"))?.click();
+    });
+    expect(
+      commands.some(
+        (command) =>
+          command.command === Commands.downloadsPause &&
+          (command.payload as { downloadID: string }).downloadID === "dl-down",
+      ),
+    ).toBe(true);
+    await act(async () => {
+      primary("Paused film", t("Resume"))?.click();
+    });
+    expect(
+      commands.some(
+        (command) =>
+          command.command === Commands.downloadsResume &&
+          (command.payload as { downloadID: string }).downloadID === "dl-paused",
+      ),
+    ).toBe(true);
+    await unmount();
+  });
+
+  it("omits pause and resume from episode and group menus while retaining the controls", async () => {
+    const entries = [
+      episodeRecord(1, {
+        downloadID: "ep-down",
+        phase: "downloading",
+        isPlayable: false,
+        bytesDownloaded: 300,
+        fileSize: 1000,
+      }),
+      episodeRecord(2, {
+        downloadID: "ep-paused",
+        phase: "paused",
+        isPlayable: false,
+        bytesDownloaded: 400,
+        fileSize: 1000,
+      }),
+      episodeRecord(3, {
+        downloadID: "ep-failed",
+        phase: "failed",
+        isPlayable: false,
+        errorMessage: "The download failed.",
+      }),
+      episodeRecord(4, {
+        downloadID: "ep-missing",
+        phase: "missing",
+        isPlayable: false,
+      }),
+      episodeRecord(5, {
+        downloadID: "ep-waiting",
+        phase: "waiting",
+        isPlayable: false,
+        queuePosition: 2,
+      }),
+    ];
+    const { container, commands, unmount } = await renderWith(availableState, {
+      ...emptyLibrary,
+      entries,
+    });
+    const group = container.querySelector<HTMLLIElement>(".astrid-download-card")!;
+    const groupMenuTrigger = group.querySelector<HTMLButtonElement>(
+      'button[aria-label="Download options"]',
+    );
+    await act(async () => {
+      groupMenuTrigger?.click();
+    });
+    const groupMenu = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
+    ).map((item) => item.textContent?.trim());
+    expect(groupMenu).not.toContain(t("Pause all"));
+    expect(groupMenu).not.toContain(t("Resume all"));
+    expect(groupMenu).not.toContain(t("Retry failed"));
+    expect(groupMenu).not.toContain(t("Download again"));
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    const groupActions = Array.from(
+      group.querySelectorAll<HTMLButtonElement>(".astrid-download-card__actions button"),
+    ).map((button) => button.textContent?.trim());
+    expect(groupActions).toContain(t("Pause all"));
+    expect(groupActions).toContain(t("Resume all"));
+    expect(groupActions).toContain(t("Retry failed"));
+    expect(groupActions).toContain(t("Download again"));
+
+    const expand = Array.from(group.querySelectorAll<HTMLButtonElement>("button")).find(
+      (button) => button.textContent?.trim() === t("Show episodes"),
+    );
+    await act(async () => {
+      expand?.click();
+    });
+    const rowFor = (title: string) =>
+      Array.from(container.querySelectorAll<HTMLLIElement>(".astrid-download-episode")).find(
+        (row) => row.querySelector(".astrid-download-episode__title")?.textContent?.includes(title),
+      );
+    for (const [title, primaryLabel, removeLabel] of [
+      ["Episode 1", t("Pause"), t("Cancel download")],
+      ["Episode 2", t("Resume"), t("Cancel download")],
+      ["Episode 3", t("Retry"), t("Remove failed download")],
+      ["Episode 4", t("Download again"), t("Remove download")],
+      ["Episode 5", t("Download next"), t("Cancel download")],
+    ] as const) {
+      const row = rowFor(title)!;
+      expect(row.querySelector(`button[aria-label="${primaryLabel}"]`)).not.toBeNull();
+      const trigger = row.querySelector<HTMLButtonElement>('button[aria-label="Episode options"]');
+      await act(async () => {
+        trigger?.click();
+      });
+      const labels = Array.from(
+        document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
+      ).map((item) => item.textContent?.trim());
+      expect(labels).not.toContain(t("Pause"));
+      expect(labels).not.toContain(t("Resume"));
+      expect(labels).not.toContain(t("Retry"));
+      expect(labels).not.toContain(t("Download again"));
+      expect(labels).not.toContain(t("Download next"));
+      expect(labels).toContain(removeLabel);
+      await act(async () => {
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      });
+    }
+    await act(async () => {
+      rowFor("Episode 1")?.querySelector<HTMLButtonElement>('button[aria-label="Pause"]')?.click();
+    });
+    expect(
+      commands.some(
+        (command) =>
+          command.command === Commands.downloadsPause &&
+          (command.payload as { downloadID: string }).downloadID === "ep-down",
+      ),
+    ).toBe(true);
+    await act(async () => {
+      rowFor("Episode 2")?.querySelector<HTMLButtonElement>('button[aria-label="Resume"]')?.click();
+    });
+    expect(
+      commands.some(
+        (command) =>
+          command.command === Commands.downloadsResume &&
+          (command.payload as { downloadID: string }).downloadID === "ep-paused",
+      ),
+    ).toBe(true);
+    await unmount();
+  });
+
   it("shows aggregate progress only when more than one download is active", async () => {
     const single = await renderWith(availableState, {
       ...emptyLibrary,

@@ -1162,43 +1162,7 @@ function DownloadGroupCard({
           },
         ]
       : []),
-    ...(section === "active" && downloadingIds.length > 0
-      ? [
-          {
-            id: "pause",
-            label: downloadingIds.length > 1 ? t("Pause all") : t("Pause"),
-            icon: "pause" as const,
-          },
-        ]
-      : []),
-    ...(section === "active" && pausedIds.length > 0 && !offline
-      ? [
-          {
-            id: "resume",
-            label: pausedIds.length > 1 ? t("Resume all") : t("Resume"),
-            icon: "play" as const,
-          },
-        ]
-      : []),
-    ...(section === "active" && failedIds.length > 0 && !offline
-      ? [
-          {
-            id: "retry",
-            label: failedIds.length > 1 ? t("Retry failed") : t("Retry"),
-            icon: "refresh" as const,
-          },
-        ]
-      : []),
-    ...(section === "active" && missingIds.length > 0 && !offline
-      ? [
-          {
-            id: "downloadAgain",
-            label: t("Download again"),
-            icon: "download" as const,
-          },
-        ]
-      : []),
-    ...(section === "active" && prioritizableIds.length > 0
+    ...(section === "active" && entries.length > 1 && prioritizableIds.length > 0
       ? [
           {
             id: "prioritize",
@@ -1286,10 +1250,6 @@ function DownloadGroupCard({
       );
     }
     if (id === "cancelQualityChange") onCancelQualityChange(activeReplacementIDs);
-    if (id === "pause") onPauseMany(downloadingIds);
-    if (id === "resume") onResumeMany(pausedIds);
-    if (id === "retry") onRetryMany(failedIds);
-    if (id === "downloadAgain") onRetryMany(missingIds);
     if (id === "prioritize") onPrioritizeMany([...prioritizableIds].reverse());
     if (id === "open" && openTitle) openTitle(group.contentID);
     if (id === "remove") requestRemoveEntries(entries);
@@ -2209,23 +2169,6 @@ function DownloadEpisodeRow({
           },
         ]
       : []),
-    ...(record.phase === "downloading"
-      ? [{ id: "pause", label: t("Pause"), icon: "pause" as const }]
-      : []),
-    ...(record.phase === "paused" && !offline
-      ? [{ id: "resume", label: t("Resume"), icon: "play" as const }]
-      : []),
-    ...((record.phase === "failed" || record.retrying) && !offline
-      ? [{ id: "retry", label: t("Retry"), icon: "refresh" as const }]
-      : []),
-    ...(record.phase === "missing" && !offline
-      ? [{ id: "downloadAgain", label: t("Download again"), icon: "download" as const }]
-      : []),
-    ...(record.phase === "waiting" &&
-    !record.pendingDelete &&
-    (record.queuePosition === undefined || record.queuePosition > 1)
-      ? [{ id: "prioritize", label: t("Download next"), icon: "arrowUp" as const }]
-      : []),
     ...(openTitle
       ? [
           {
@@ -2252,11 +2195,6 @@ function DownloadEpisodeRow({
     if (id === "reveal") onReveal();
     if (id === "changeQuality") onChangeQuality?.(still ?? undefined);
     if (id === "cancelQualityChange") onCancelQualityChange?.();
-    if (id === "pause") onPause();
-    if (id === "resume") onResume();
-    if (id === "retry") onRetry();
-    if (id === "downloadAgain") onRetry();
-    if (id === "prioritize") onPrioritize();
     if (id === "open" && record.episodeID) openTitle?.(record.episodeID);
     if (id === "remove") onRemove();
   };
