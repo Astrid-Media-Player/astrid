@@ -153,7 +153,10 @@ final class DownloadManager {
     }
 
     func profileBytes() -> Int64 {
-        store.profileByteCount(serverURL: serverURL, profileID: profileID)
+        records.reduce(Int64(0)) { total, record in
+            total + store.downloadByteCount(
+                serverURL: serverURL, profileID: profileID, downloadID: record.downloadID)
+        }
     }
 
     func notify() {

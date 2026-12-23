@@ -77,6 +77,10 @@ nonisolated struct TitleDetail: Identifiable, Equatable, Sendable {
     /// one version's resolution was known. Used to narrow an original-quality
     /// download offer against the profile's quality ceiling.
     var minReadableVersionHeight: Int?
+    /// The highest resolution height among the readable versions, when at
+    /// least one version's resolution was known. Download presets above this
+    /// are disabled because Silo never upscales a source.
+    var maxReadableVersionHeight: Int?
 
     /// Whether every episode of a series has been played.
     ///
@@ -315,10 +319,11 @@ extension TitleDetail: Decodable {
         // unknown rather than a page that fails to open.
         let versions = try? container.decodeIfPresent([MediaVersion].self, forKey: .versions)
         hasMediaFile = versions?.contains { !$0.fileID.isEmpty }
-        minReadableVersionHeight = versions?
+        let heights = versions?
             .filter { !$0.fileID.isEmpty }
             .compactMap { DownloadPolicy.resolutionHeight($0.resolution) }
-            .min()
+        minReadableVersionHeight = heights?.min()
+        maxReadableVersionHeight = heights?.max()
     }
 }
 

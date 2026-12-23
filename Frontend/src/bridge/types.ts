@@ -1822,6 +1822,16 @@ export interface DownloadQuality {
   maxHeight?: number;
 }
 
+/** Why a server quality preset cannot be requested for this target. */
+export type DownloadQualityUnavailableReason =
+  "playbackCeiling" | "sourceResolution" | "batchQuality";
+
+/** One quality preset in server order with its availability for this target. */
+export interface DownloadQualityChoice extends DownloadQuality {
+  available: boolean;
+  reason?: DownloadQualityUnavailableReason;
+}
+
 /**
  * The answer to `downloads.capability` and the `downloads.capabilityChanged`
  * payload, mirroring `WebDownloadsCapabilityState` in
@@ -1859,6 +1869,12 @@ export interface DownloadEligibility extends DownloadEligibilityRequest {
   eligible: boolean;
   reason?: DownloadRefusal;
   qualities: DownloadQuality[];
+  /** Every server preset in order, including disabled ones and why. */
+  qualityChoices: DownloadQualityChoice[];
+  /** The profile's playback quality ceiling for these choices, when known. */
+  playbackCeiling?: number;
+  /** The title's highest readable source height, when known. */
+  maxSourceHeight?: number;
   /** The request may name a specific version of the item. */
   acceptsVersion: boolean;
   /** The profile may create single-title downloads. */

@@ -383,10 +383,21 @@ capability all refuse. A failed re-read also withdraws an earlier yes.
 
 Offer only `quality_presets`, in order. `quality_options` supplies label limits,
 which vary with the server's 4K setting and the account's quality ceiling.
+Silo never upscales a source: a preset's `max_height` is only its tallest
+possible output, so the eligibility payload also carries `qualityChoices` with
+each server preset in order and whether it is available. Presets above the
+profile's playback ceiling (`playbackCeiling`), above a single title's highest
+readable source resolution (`sourceResolution`), or beyond `original` for a
+batch without `bulk_quality` (`batchQuality`) stay visible in the download
+dialog disabled with an explanation and are never sent. The capability's
+quality list is likewise capped by the profile ceiling.
 Batches are original only without `bulk_quality`, and accept a version only with
 `batch_version`. There is no operation for an arbitrary selection of titles.
 Series monitors need `series_monitoring`, both subscription flags, a mode from
-`monitoring_modes`, and a quality only when `monitor_quality` allows it.
+`monitoring_modes`, and a quality only when `monitor_quality` allows it. The
+title options menu presents the modes in a nested submenu that explains what
+monitoring does; the hosted UI words movie and show actions with the profile's
+library names from the Home payload and falls back to generic wording.
 
 ### Local library and transfers
 
@@ -401,8 +412,12 @@ is readable and writable. On first local load, directories from the earlier
 hidden `Application Support/Astrid/OfflineDownloads` layout are moved into the
 new folder when present; a supposedly ready row whose media file is missing is
 marked failed so sync can restore or discard it instead of offering a broken
-offline play. SwiftData schema V5 records the download row, queued offline
-progress and mirrored series monitors.
+offline play. Files and folders placed under `~/Downloads/Astrid` that are not
+recognised as a managed profile/download directory are ignored: they never
+appear in the library, are excluded from reported storage usage, and are never
+deleted by sync, reconciliation or download removal. SwiftData schema V5
+records the download row, queued offline progress and mirrored series
+monitors.
 
 `DownloadManager` reconciles the full registry (every page) on Home open,
 foreground, reconnect, realtime reconnect and Downloads page open, and while a

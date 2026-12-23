@@ -1,11 +1,12 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { DownloadQuality } from "../../bridge/types";
+import type { DownloadQualityChoice } from "../../bridge/types";
 import { isBridgeError } from "../../bridge/client";
 import { Icon } from "../../components/common/Icon";
 import { useFocusTrap } from "../../hooks/useFocusTrap";
 import { t } from "../../i18n";
-import { qualityDetail, qualityLabel } from "./downloadFormatting";
+import { qualityDetail, qualityLabel, qualityUnavailableDetail } from "./downloadFormatting";
+import { downloadTerminology, type DownloadTerminology } from "./libraryTerminology";
 
 export interface DownloadDialogSeasonOption {
   seasonNumber: number;
@@ -37,18 +38,31 @@ export interface DownloadDialogChoice {
 
 export function DownloadDialog({
   target,
-  qualities,
+  qualityChoices,
+  playbackCeiling,
+  maxSourceHeight,
+  terminology: terminologyProp,
   onClose,
   onConfirm,
 }: {
   target: DownloadDialogTarget;
-  qualities: DownloadQuality[];
+  /** Every server preset in order, including disabled choices with a reason. */
+  qualityChoices: DownloadQualityChoice[];
+  /** The profile's playback quality ceiling, when known. */
+  playbackCeiling?: number;
+  /** The title's highest readable source height, when known. */
+  maxSourceHeight?: number;
+  /** The profile's library names for movies and shows. */
+  terminology?: DownloadTerminology;
   onClose: () => void;
   onConfirm: (choice: DownloadDialogChoice) => Promise<void>;
 }) {
+  const terminology = terminologyProp ?? downloadTerminology();
   const dialogRef = useRef<HTMLDivElement>(null);
   const titleID = useId();
-  const [quality, setQuality] = useState(qualities[0]?.preset ?? "original");
+  const [quality, setQuality] = useState(
+    () => qualityChoices.find((choice) => choice.available)?.preset ?? "",
+  );
   const canChooseScope =
     target.seasons !== undefined &&
     target.seasons.length > 0 &&
@@ -60,6 +74,13 @@ export function DownloadDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useFocusTrap(dialogRef);
+
+  useEffect(() => {
+    setQuality(qualityChoices.find((choice) => choice.available)?.preset ?? "");
+    if (canChooseScope) {
+      setScope(target.seasonNumber !== undefined ? String(target.seasonNumber) : "series");
+    }
+  }, [canChooseScope, qualityChoices, target]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -74,28 +95,38 @@ export function DownloadDialog({
 
   const choices = useMemo(
     () =>
-      qualities.map((option) => ({
-        option,
-        label: qualityLabel(option),
-        detail: qualityDetail(option, qualities, target.runtimeSeconds),
+      qualityChoices.map((choice) => ({
+        choice,
+        label: qualityLabel(choice),
+        detail: choice.available
+          ? qualityDetail(choice, qualityChoices, target.runtimeSeconds)
+          : qualityUnavailableDetail(choice, { maxSourceHeight, playbackCeiling }),
       })),
-    [qualities, target.runtimeSeconds],
+    [maxSourceHeight, playbackCeiling, qualityChoices, target.runtimeSeconds],
   );
+  const selectedChoice = qualityChoices.find((choice) => choice.preset === quality);
+  const hasAvailableChoice = qualityChoices.some((choice) => choice.available);
 
   const confirmLabel = (() => {
     if (target.kind === "episode" || target.episodeID) return t("Download episode");
-    if (target.kind === "movie") return t("Download movie");
+    if (target.kind === "movie") {
+      return t("Download {library}", { library: terminology.movies.singular });
+    }
     if (target.kind === "season") {
-      if (canChooseScope && scope === "series") return t("Download series");
+      if (canChooseScope && scope === "series") {
+        return t("Download {library}", { library: terminology.shows.singular });
+      }
       return t("Download season");
     }
-    if (canChooseScope && scope === "series") return t("Download series");
+    if (canChooseScope && scope === "series") {
+      return t("Download {library}", { library: terminology.shows.singular });
+    }
     if (canChooseScope) return t("Download season");
     return t("Download");
   })();
 
   const submit = () => {
-    if (busy) return;
+    if (busy || !selectedChoice?.available) return;
     setBusy(true);
     setError(null);
     const choice: DownloadDialogChoice = { quality };
@@ -181,7 +212,9 @@ export function DownloadDialog({
                   onChange={() => setScope("series")}
                 />
                 <span className="astrid-download-option__copy">
-                  <span className="astrid-download-option__label">{t("Whole series")}</span>
+                  <span className="astrid-download-option__label">
+                    {t("Whole {library}", { library: terminology.shows.singular })}
+                  </span>
                   <span className="astrid-download-option__detail">
                     {t("Every episode available on this server")}
                   </span>
@@ -234,28 +267,40 @@ export function DownloadDialog({
         <fieldset className="astrid-download-dialog__section">
           <legend className="astrid-download-dialog__legend">{t("Download quality")}</legend>
           <div className="astrid-download-dialog__options">
-            {choices.map(({ option, label, detail }) => {
-              const selected = quality === option.preset;
+            {choices.map(({ choice, label, detail }) => {
+              const selected = quality === choice.preset;
               return (
                 <label
-                  key={option.preset}
+                  key={choice.preset}
                   className="astrid-download-option"
                   data-selected={selected || undefined}
+                  data-disabled={!choice.available || undefined}
                 >
                   <input
                     type="radio"
                     name="download-quality"
-                    value={option.preset}
+                    value={choice.preset}
                     checked={selected}
-                    disabled={busy}
-                    onChange={() => setQuality(option.preset)}
+                    disabled={busy || !choice.available}
+                    onChange={() => {
+                      if (choice.available) setQuality(choice.preset);
+                    }}
                   />
                   <span className="astrid-download-option__copy">
                     <span className="astrid-download-option__label">{label}</span>
-                    <span className="astrid-download-option__detail">{detail}</span>
+                    <span
+                      className="astrid-download-option__detail"
+                      data-tone={choice.available ? undefined : "restriction"}
+                    >
+                      {detail}
+                    </span>
                   </span>
                   <span className="astrid-download-option__check" aria-hidden="true">
-                    <Icon name="checkCircle" size={18} weight={selected ? "fill" : "regular"} />
+                    {choice.available ? (
+                      <Icon name="checkCircle" size={18} weight={selected ? "fill" : "regular"} />
+                    ) : (
+                      <Icon name="lock" size={16} />
+                    )}
                   </span>
                 </label>
               );
@@ -263,9 +308,10 @@ export function DownloadDialog({
           </div>
         </fieldset>
 
-        {error ? (
+        {error || !hasAvailableChoice ? (
           <p className="astrid-download-dialog__error" role="alert">
-            {error}
+            {error ??
+              t("No download quality is available for this title within the current limits.")}
           </p>
         ) : null}
         <p className="astrid-download-dialog__folder">
@@ -279,7 +325,7 @@ export function DownloadDialog({
             type="button"
             className="astrid-button"
             data-variant="primary"
-            disabled={busy || !quality}
+            disabled={busy || !quality || !selectedChoice?.available}
             onClick={submit}
             autoFocus
           >

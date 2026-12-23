@@ -57,7 +57,7 @@ nonisolated struct WebDownloadsCapabilityState: Codable, Equatable, Sendable {
             case .serverDisabled, .accountNotAllowed: availability = "disabled"
             default: availability = "unavailable"
             }
-            qualities = policy.qualities.map(WebDownloadQuality.init)
+            qualities = policy.profileQualities.map(WebDownloadQuality.init)
             canDownload = policy.canTransfer
             canDownloadSeasons = policy.canBatch
             canMonitorSeries = policy.canMonitorSeries
@@ -75,6 +75,23 @@ nonisolated struct WebDownloadsCapabilityState: Codable, Equatable, Sendable {
     }
 }
 
+/// One quality preset in order, including whether the target may request it.
+nonisolated struct WebDownloadQualityChoice: Codable, Equatable, Sendable {
+    let preset: String
+    let bitrateKbps: Int?
+    let maxHeight: Int?
+    let available: Bool
+    let reason: DownloadQualityUnavailableReason?
+
+    init(_ offer: DownloadQualityOffer) {
+        preset = offer.quality.preset
+        bitrateKbps = offer.quality.bitrateKbps
+        maxHeight = offer.quality.maxHeight
+        available = offer.isAvailable
+        reason = offer.unavailableReason
+    }
+}
+
 /// `downloads.eligibility`: whether one title, episode or season can be offered
 /// for download. An offer, not a permission: Silo authorises the request.
 nonisolated struct WebDownloadEligibility: Codable, Equatable, Sendable {
@@ -87,6 +104,12 @@ nonisolated struct WebDownloadEligibility: Codable, Equatable, Sendable {
     let eligible: Bool
     let reason: DownloadRefusal?
     let qualities: [WebDownloadQuality]
+    /// Every server preset in order, including disabled ones and their reasons.
+    let qualityChoices: [WebDownloadQualityChoice]
+    /// The profile's playback quality ceiling for these choices, when known.
+    let playbackCeiling: Int?
+    /// The title's highest readable source height, when known.
+    let maxSourceHeight: Int?
     /// The request may name a specific version (`media_file_id`).
     let acceptsVersion: Bool
     /// The profile may create single-title downloads.
@@ -112,6 +135,9 @@ nonisolated struct WebDownloadEligibility: Codable, Equatable, Sendable {
         eligible = eligibility.isEligible
         reason = eligibility.refusal
         qualities = eligibility.qualities.map(WebDownloadQuality.init)
+        qualityChoices = eligibility.qualityOffers.map(WebDownloadQualityChoice.init)
+        playbackCeiling = eligibility.playbackCeiling
+        maxSourceHeight = eligibility.maxSourceHeight
         acceptsVersion = eligibility.acceptsVersion
         self.canDownload = canDownload
         self.canDownloadSeasons = canDownloadSeasons

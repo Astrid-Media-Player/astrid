@@ -16,10 +16,12 @@ import type {
 } from "../src/bridge/types";
 import {
   DownloadsScreen,
+  downloadTerminology,
   qualityDetail,
   qualityLabel,
   unavailableDetail,
 } from "../src/features/downloads";
+import type { DownloadTerminology } from "../src/features/downloads";
 import { t } from "../src/i18n";
 import { Icon } from "../src/components/common/Icon";
 
@@ -149,6 +151,7 @@ describe("downloads bridge contract", () => {
       canMonitorSeries: false,
       monitoringModes: [],
       availableQualities: [],
+      qualityChoices: [],
     };
     expect(Object.keys(refused).sort()).toEqual([
       "acceptsVersion",
@@ -161,6 +164,7 @@ describe("downloads bridge contract", () => {
       "itemID",
       "monitoringModes",
       "qualities",
+      "qualityChoices",
       "reason",
       "schema",
     ]);
@@ -275,6 +279,7 @@ describe("DownloadsScreen", () => {
     capability: DownloadsCapabilityState,
     libraryState: DownloadsLibraryState = emptyLibrary,
     overrides: Record<string, (payload: unknown) => unknown> = {},
+    terminology?: DownloadTerminology,
   ) {
     const container = document.createElement("div");
     document.body.appendChild(container);
@@ -299,7 +304,7 @@ describe("DownloadsScreen", () => {
     await act(async () => {
       root.render(
         <BridgeProvider bridge={client}>
-          <DownloadsScreen />
+          <DownloadsScreen terminology={terminology} />
         </BridgeProvider>,
       );
     });
@@ -606,6 +611,42 @@ describe("DownloadsScreen", () => {
       reason: "accountNotAllowed",
     });
     expect(container.textContent).toContain(unavailableDetail("accountNotAllowed"));
+    await unmount();
+  });
+  it("uses the profile's own library names for downloads wording", async () => {
+    const terminology = downloadTerminology([
+      { kind: "movies", name: "Films" },
+      { kind: "tvShows", name: "TV Shows" },
+    ]);
+    expect(terminology.movies).toEqual({ plural: "Films", singular: "Film" });
+    expect(terminology.shows).toEqual({ plural: "TV Shows", singular: "TV Show" });
+    expect(downloadTerminology().movies).toEqual({ plural: "movies", singular: "movie" });
+    expect(downloadTerminology().shows).toEqual({ plural: "series", singular: "series" });
+    const { container, announce, unmount } = await renderWith(
+      { ...availableState, canMonitorSeries: true },
+      emptyLibrary,
+      {},
+      terminology,
+    );
+    expect(container.textContent).toContain(
+      "Open a Film, episode or TV Show and choose Download to keep it available offline on this Mac.",
+    );
+    expect(container.textContent).toContain("Download Films and episodes");
+    expect(container.textContent).toContain("Keep TV Show downloaded automatically");
+    await announce(Events.downloadsLibraryChanged, {
+      ...emptyLibrary,
+      subscriptions: [subscription()],
+    });
+    expect(container.textContent).toContain("TV Shows monitors");
+    const remove = container.querySelector(
+      'button[aria-label="Delete monitor"]',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      remove.click();
+    });
+    expect(document.querySelector(".astrid-confirm__title")?.textContent).toBe(
+      "Delete TV Show monitor?",
+    );
     await unmount();
   });
 });

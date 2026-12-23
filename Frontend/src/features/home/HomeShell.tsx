@@ -58,6 +58,7 @@ import { CalendarScreen } from "./CalendarScreen";
 import { SearchField } from "../search/SearchField";
 import { SearchScreen } from "../search/SearchScreen";
 import { DownloadsScreen } from "../downloads/DownloadsScreen";
+import { downloadTerminology, type DownloadTerminology } from "../downloads/libraryTerminology";
 import {
   CollectionsScreen,
   CollectionDetailScreen,
@@ -1134,6 +1135,7 @@ export function HomeShell({
   };
 
   const selectedID = sidebarSelectionFor(route, home.data);
+  const downloadTerms = downloadTerminology(home.data?.libraries);
 
   return (
     <AppearanceContext.Provider value={appearance}>
@@ -1420,6 +1422,7 @@ export function HomeShell({
                     onMatchItem={matchItemByIDAction}
                     onRefreshMetadata={refreshMetadataAction}
                     onRefreshItemMetadata={refreshItemMetadataAction}
+                    terminology={downloadTerms}
                     removingIDs={removingIDs}
                     onTitleLoaded={setSidebarTitle}
                     onBackdrop={showBackdrop}
@@ -1670,6 +1673,7 @@ function RouteView({
   onMatchItem,
   onRefreshMetadata,
   onRefreshItemMetadata,
+  terminology,
   removingIDs,
   onTitleLoaded,
   onBackdrop,
@@ -1708,6 +1712,7 @@ function RouteView({
   onMatchItem?: (itemID: string) => void;
   onRefreshMetadata?: (card: CatalogCardPayload) => void;
   onRefreshItemMetadata?: (itemID: string, title: string) => void;
+  terminology: DownloadTerminology;
   removingIDs: ReadonlySet<string>;
   onTitleLoaded: (title: SidebarTitle) => void;
   onBackdrop: (
@@ -1798,6 +1803,7 @@ function RouteView({
           onMatchItem={onMatchItem}
           onRefreshMetadata={onRefreshMetadata}
           onRefreshItemMetadata={onRefreshItemMetadata}
+          terminology={terminology}
         />
       );
     case "person":
@@ -1946,7 +1952,7 @@ function RouteView({
             />
           );
         case "downloads":
-          return <DownloadsScreen openTitle={openTitle} />;
+          return <DownloadsScreen openTitle={openTitle} terminology={terminology} />;
         default: {
           const libraryID = route.sidebar.replace("library:", "");
           return (

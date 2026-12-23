@@ -7,21 +7,30 @@ import type {
   DownloadDialogChoice,
   DownloadDialogTarget,
 } from "../src/features/downloads/DownloadDialog";
-import type { DownloadQuality } from "../src/bridge/types";
+import { downloadTerminology } from "../src/features/downloads";
+import type { DownloadQualityChoice } from "../src/bridge/types";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const qualities: DownloadQuality[] = [
-  { preset: "original" },
-  { preset: "10mbps", bitrateKbps: 10000, maxHeight: 1080 },
-  { preset: "2mbps", bitrateKbps: 2000, maxHeight: 720 },
+const choices: DownloadQualityChoice[] = [
+  { preset: "original", available: true },
+  { preset: "10mbps", bitrateKbps: 10000, maxHeight: 1080, available: true },
+  { preset: "2mbps", bitrateKbps: 2000, maxHeight: 720, available: true },
 ];
 
 function Harness({
   target,
+  qualityChoices = choices,
+  playbackCeiling,
+  maxSourceHeight,
+  terminology,
   onConfirm,
 }: {
   target: DownloadDialogTarget;
+  qualityChoices?: DownloadQualityChoice[];
+  playbackCeiling?: number;
+  maxSourceHeight?: number;
+  terminology?: ReturnType<typeof downloadTerminology>;
   onConfirm: (choice: DownloadDialogChoice) => Promise<void>;
 }) {
   const [open, setOpen] = useState(true);
@@ -29,7 +38,10 @@ function Harness({
   return (
     <DownloadDialog
       target={target}
-      qualities={qualities}
+      qualityChoices={qualityChoices}
+      playbackCeiling={playbackCeiling}
+      maxSourceHeight={maxSourceHeight}
+      terminology={terminology}
       onClose={() => setOpen(false)}
       onConfirm={onConfirm}
     />
@@ -38,7 +50,7 @@ function Harness({
 
 describe("DownloadDialog", () => {
   it("lets the viewer pick a season and a friendly quality, then downloads", async () => {
-    const choices: DownloadDialogChoice[] = [];
+    const selected: DownloadDialogChoice[] = [];
     const container = document.createElement("div");
     document.body.appendChild(container);
     const root = createRoot(container);
@@ -59,7 +71,7 @@ describe("DownloadDialog", () => {
         <Harness
           target={target}
           onConfirm={async (choice) => {
-            choices.push(choice);
+            selected.push(choice);
           }}
         />,
       );
@@ -89,7 +101,7 @@ describe("DownloadDialog", () => {
     await act(async () => {
       confirm?.click();
     });
-    expect(choices).toEqual([{ quality: "2mbps", seasonNumber: 0 }]);
+    expect(selected).toEqual([{ quality: "2mbps", seasonNumber: 0 }]);
     expect(document.body.textContent).toContain("closed");
     await act(async () => root.unmount());
     document.body.innerHTML = "";
@@ -120,6 +132,133 @@ describe("DownloadDialog", () => {
     });
     expect(document.body.textContent).toContain("This item is already downloaded on this Mac.");
     expect(document.body.textContent).not.toContain("closed");
+    await act(async () => root.unmount());
+    document.body.innerHTML = "";
+  });
+
+  it("disables qualities above the profile ceiling or the title's source resolution", async () => {
+    const disabledChoices: DownloadQualityChoice[] = [
+      { preset: "original", available: true },
+      {
+        preset: "20mbps",
+        bitrateKbps: 20000,
+        maxHeight: 2160,
+        available: false,
+        reason: "playbackCeiling",
+      },
+      {
+        preset: "10mbps",
+        bitrateKbps: 10000,
+        maxHeight: 1080,
+        available: false,
+        reason: "sourceResolution",
+      },
+      { preset: "2mbps", bitrateKbps: 2000, maxHeight: 720, available: true },
+    ];
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(
+        <Harness
+          target={{ itemID: "movie:1", kind: "movie", title: "Heat" }}
+          qualityChoices={disabledChoices}
+          playbackCeiling={1080}
+          maxSourceHeight={720}
+          onConfirm={async () => {}}
+        />,
+      );
+    });
+    expect(document.body.textContent).toContain(
+      "Above this profile's playback quality limit (1080p).",
+    );
+    expect(document.body.textContent).toContain(
+      "This title only has up to 720p media — Astrid doesn't upscale downloads.",
+    );
+    const radios = Array.from(
+      document.querySelectorAll<HTMLInputElement>('input[name="download-quality"]'),
+    );
+    expect(radios.find((input) => input.value === "20mbps")?.disabled).toBe(true);
+    expect(radios.find((input) => input.value === "10mbps")?.disabled).toBe(true);
+    expect(radios.find((input) => input.value === "original")?.checked).toBe(true);
+    await act(async () => root.unmount());
+    document.body.innerHTML = "";
+  });
+
+  it("explains batch quality limits and disables the action when nothing fits", async () => {
+    const batchChoices: DownloadQualityChoice[] = [
+      { preset: "original", available: false, reason: "playbackCeiling" },
+      {
+        preset: "10mbps",
+        bitrateKbps: 10000,
+        maxHeight: 1080,
+        available: false,
+        reason: "batchQuality",
+      },
+    ];
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(
+        <Harness
+          target={{ itemID: "series:1", kind: "series", title: "Severance", seasons: [] }}
+          qualityChoices={batchChoices}
+          playbackCeiling={480}
+          onConfirm={async () => {}}
+        />,
+      );
+    });
+    expect(document.body.textContent).toContain(
+      "Whole-season downloads are limited to Best quality on this server.",
+    );
+    expect(document.body.textContent).toContain(
+      "No download quality is available for this title within the current limits.",
+    );
+    const confirm = Array.from(document.querySelectorAll<HTMLButtonElement>("button")).find(
+      (node) => node.textContent?.trim() === t("Download"),
+    );
+    expect(confirm?.disabled).toBe(true);
+    await act(async () => root.unmount());
+    document.body.innerHTML = "";
+  });
+
+  it("uses the profile's library names for movie and series actions", async () => {
+    const terminology = downloadTerminology([
+      { kind: "movies", name: "Films" },
+      { kind: "tvShows", name: "TV Shows" },
+    ]);
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(
+        <Harness
+          target={{ itemID: "movie:1", kind: "movie", title: "Heat" }}
+          terminology={terminology}
+          onConfirm={async () => {}}
+        />,
+      );
+    });
+    expect(document.body.textContent).toContain(t("Download {library}", { library: "Film" }));
+    expect(document.body.textContent).not.toContain(t("Download movie"));
+
+    await act(async () => {
+      root.render(
+        <Harness
+          target={{
+            itemID: "series:1",
+            kind: "series",
+            title: "Severance",
+            seasons: [{ seasonNumber: 1, label: "Season 1", episodeCount: 9 }],
+          }}
+          terminology={terminology}
+          onConfirm={async () => {}}
+        />,
+      );
+    });
+    expect(document.body.textContent).toContain("Whole TV Show");
+    expect(document.body.textContent).toContain(t("Download {library}", { library: "TV Show" }));
     await act(async () => root.unmount());
     document.body.innerHTML = "";
   });

@@ -197,6 +197,27 @@ struct WebSessionControllerDownloadsTests {
     }
 
     @Test
+    func eligibilityCarriesDisabledQualityChoicesAndLimits() async throws {
+        let reader = QualityDownloadReader()
+        let controller = try makeController(reader: reader)
+        try enterHome(controller, host: "a.test", profile: "p1")
+        let movieJSON = #"{"content_id":"m1","type":"movie","title":"Heat","versions":[{"file_id":"7","resolution":"720p"}]}"#
+        try await loadTitle(controller, movieJSON)
+        let answer = try await controller.handleDownloadsEligibility(["itemID": .string("m1")])
+        #expect(answer.eligible)
+        #expect(answer.qualities.map(\.preset) == ["original", "2mbps"])
+        #expect(answer.maxSourceHeight == 720)
+        #expect(answer.qualityChoices.map(\.preset) == ["original", "20mbps", "10mbps", "2mbps"])
+        #expect(answer.qualityChoices.map(\.available) == [true, false, false, true])
+        #expect(answer.qualityChoices.map(\.reason) == [nil, .sourceResolution, .sourceResolution, nil])
+        let encoded = try #require(
+            JSONSerialization.jsonObject(with: JSONEncoder().encode(answer)) as? [String: Any])
+        #expect(encoded["maxSourceHeight"] as? Int == 720)
+        let choices = try #require(encoded["qualityChoices"] as? [[String: Any]])
+        #expect(choices[1]["reason"] as? String == "sourceResolution")
+    }
+
+    @Test
     func malformedRequestsAreRejected() async throws {
         let controller = try makeController(reader: ProfileDownloadReader(allowed: []))
         try enterHome(controller, host: "a.test", profile: "p1")
@@ -212,6 +233,23 @@ struct WebSessionControllerDownloadsTests {
                 _ = try await controller.handleDownloadsEligibility(payload)
             }
         }
+    }
+}
+
+/// A reader with the full bitrate ladder so eligibility can carry disabled
+/// quality choices and the source height limit over the bridge.
+private actor QualityDownloadReader: DownloadCapabilityReading {
+    func downloadCapability(_ scope: ProfileScope) async throws -> DownloadCapability {
+        DownloadCapability(
+            state: "available", enabled: true, downloadAllowed: true, allowed: true,
+            qualityPresets: ["original", "20mbps", "10mbps", "2mbps"],
+            qualityOptions: [
+                DownloadQualityOption(preset: "original"),
+                DownloadQualityOption(preset: "20mbps", bitrateKbps: 20000, maxHeight: 2160),
+                DownloadQualityOption(preset: "10mbps", bitrateKbps: 10000, maxHeight: 1080),
+                DownloadQualityOption(preset: "2mbps", bitrateKbps: 2000, maxHeight: 720)
+            ],
+            seasonDownload: true, boundedCreation: true, fileDelivery: true)
     }
 }
 

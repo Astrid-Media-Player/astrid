@@ -10295,3 +10295,22 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   background: rgba(0, 0, 0, 0.72);
   color: #fff;
 }
+
+.astrid-download-option[data-disabled] {
+  cursor: default;
+  background: var(--surface-inset);
+  border-color: var(--border);
+  opacity: 0.72;
+}
+
+.astrid-download-option[data-disabled]:hover {
+  background: var(--surface-inset);
+}
+
+.astrid-download-option__detail[data-tone="restriction"] {
+  color: var(--text-secondary);
+}
+
+.astrid-download-option[data-disabled] .astrid-download-option__check {
+  color: var(--text-tertiary);
+}

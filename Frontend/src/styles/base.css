@@ -1292,3 +1292,29 @@ html {
     transition: none;
   }
 }
+
+/* --- Nested context submenu (for grouped choices like monitoring modes) --- */
+.astrid-context-menu__chevron {
+  display: inline-flex;
+  align-items: center;
+  margin-left: auto;
+  color: var(--text-tertiary);
+}
+
+.astrid-context-menu__item[data-submenu-open] {
+  background: var(--hover-wash);
+}
+
+.astrid-context-submenu {
+  min-width: 248px;
+  max-width: 320px;
+}
+
+.astrid-context-submenu__description {
+  margin: 0;
+  padding: 4px 8px 8px;
+  color: var(--text-secondary);
+  font-size: var(--text-caption2);
+  line-height: 1.4;
+  white-space: normal;
+}

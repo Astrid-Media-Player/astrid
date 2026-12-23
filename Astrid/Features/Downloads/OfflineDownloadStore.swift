@@ -250,13 +250,20 @@ nonisolated struct OfflineDownloadStore: Sendable {
         try? FileManager.default.removeItem(at: url)
     }
 
-    func profileByteCount(serverURL: String, profileID: String) -> Int64 {
-        let profile = profileDirectory(serverURL: serverURL, profileID: profileID)
+    /// Bytes of one recognised download directory. Files or folders the app
+    /// does not recognise elsewhere under the root are ignored, so dropping
+    /// something into ~/Downloads/Astrid never changes the library or its
+    /// reported storage, and it is never deleted by sync or cancellation.
+    func downloadByteCount(serverURL: String, profileID: String, downloadID: String) -> Int64 {
+        let directory = directory(serverURL: serverURL, profileID: profileID, downloadID: downloadID)
         guard let enumerator = FileManager.default.enumerator(
-            at: profile, includingPropertiesForKeys: [.fileSizeKey]) else { return 0 }
+            at: directory, includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey])
+        else { return 0 }
         var total: Int64 = 0
         for case let url as URL in enumerator {
-            total += Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+            let values = try? url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
+            guard values?.isRegularFile == true else { continue }
+            total += Int64(values?.fileSize ?? 0)
         }
         return total
     }

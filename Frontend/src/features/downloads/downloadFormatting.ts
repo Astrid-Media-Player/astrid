@@ -1,4 +1,4 @@
-import type { DownloadQuality } from "../../bridge/types";
+import type { DownloadQuality, DownloadQualityUnavailableReason } from "../../bridge/types";
 import { t } from "../../i18n";
 
 export function formatBytes(bytes: number): string {
@@ -85,5 +85,52 @@ export function monitorModeLabel(mode: string): string {
       return t("Selected seasons");
     default:
       return mode;
+  }
+}
+
+/** Helper text under a disabled quality choice. */
+export function qualityUnavailableDetail(
+  choice: { reason?: DownloadQualityUnavailableReason },
+  limits?: { maxSourceHeight?: number; playbackCeiling?: number },
+): string {
+  switch (choice.reason) {
+    case "playbackCeiling":
+      return limits?.playbackCeiling
+        ? t("Above this profile's playback quality limit ({height}p).", {
+            height: String(limits.playbackCeiling),
+          })
+        : t("Above this profile's playback quality limit.");
+    case "sourceResolution":
+      return limits?.maxSourceHeight
+        ? t("This title only has up to {height}p media — Astrid doesn't upscale downloads.", {
+            height: String(limits.maxSourceHeight),
+          })
+        : t("This title doesn't have that resolution — Astrid doesn't upscale downloads.");
+    case "batchQuality":
+      return t("Whole-season downloads are limited to Best quality on this server.");
+    default:
+      return "";
+  }
+}
+
+/** What each series monitoring mode does, for the nested menu. */
+export function monitorModeDetail(mode: string, seriesTerm = t("series")): string {
+  switch (mode) {
+    case "all":
+      return t("Download every episode of this {library}, including episodes already released.", {
+        library: seriesTerm,
+      });
+    case "future":
+      return t("Download new episodes of this {library} as Silo adds them.", {
+        library: seriesTerm,
+      });
+    case "latest_season":
+      return t("Keep the latest season of this {library} downloaded.", { library: seriesTerm });
+    case "specific_seasons":
+      return t("Download episodes from the seasons you choose for this {library}.", {
+        library: seriesTerm,
+      });
+    default:
+      return seriesTerm;
   }
 }

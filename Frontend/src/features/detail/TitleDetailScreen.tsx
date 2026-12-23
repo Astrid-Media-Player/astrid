@@ -14,6 +14,7 @@ import type {
   CatalogCardPayload,
   DownloadCreateResult,
   DownloadEligibility,
+  DownloadQualityChoice,
   DownloadRecord,
   DownloadsLibraryState,
   PlaybackStateSnapshot,
@@ -34,7 +35,7 @@ import { ArtworkImage } from "../../components/media/ArtworkImage";
 import { useArtworkImage } from "../../components/media/ArtworkUpdates";
 import { HorizontalScroller } from "../../components/media/HorizontalScroller";
 import { ConfirmDialog } from "../../components/common/ConfirmDialog";
-import { Icon } from "../../components/common/Icon";
+import { Icon, type IconName } from "../../components/common/Icon";
 import { ContextMenu } from "../../components/menus/ContextMenu";
 import { StateView } from "../home/HomeScreen";
 import { Skeleton } from "../../components/common/Skeleton";
@@ -53,7 +54,14 @@ import {
   titleDetailWatchState,
 } from "../../episodeSpoilers";
 import { advisoryAgePresentation, showsAdvisoryAge } from "../../advisoryAge";
-import { monitorModeLabel } from "../downloads";
+import {
+  capitalizeTerm,
+  downloadTerminology,
+  monitorModeDetail,
+  monitorModeLabel,
+  unavailableDetail,
+} from "../downloads";
+import type { DownloadTerminology } from "../downloads";
 import { DownloadDialog } from "../downloads/DownloadDialog";
 import type { DownloadDialogChoice, DownloadDialogTarget } from "../downloads/DownloadDialog";
 
@@ -77,6 +85,7 @@ export function TitleDetailScreen({
   onRefreshItemMetadata,
   openCollection,
   onSelectGenre,
+  terminology: terminologyProp,
 }: {
   itemID: string;
   openPerson: (personID: string, name: string) => void;
@@ -117,6 +126,8 @@ export function TitleDetailScreen({
   onMatchItem?: (itemID: string) => void;
   /** Per-item "Refresh Metadata" for the title, a season or an episode. */
   onRefreshItemMetadata?: (itemID: string, title: string) => void;
+  /** The profile's library names for movies and shows (generic fallback). */
+  terminology?: DownloadTerminology;
 }) {
   const bridge = useBridge();
   const title = useCommandState<TitleDetailState>(Commands.titleDetail, { itemID }, itemID);
@@ -126,9 +137,12 @@ export function TitleDetailScreen({
   titleDataRef.current = title.data;
   const latestWatchedRevisionRef = useRef<number | undefined>(undefined);
   const [toast, setToast] = useState<{ kind: string; message: string } | null>(null);
+  const terminology = terminologyProp ?? downloadTerminology();
   const [downloadEligibility, setDownloadEligibility] = useState<DownloadEligibility>();
   const [downloadRevision, setDownloadRevision] = useState(0);
   const [downloadDialog, setDownloadDialog] = useState<DownloadDialogTarget | null>(null);
+  const [dialogEligibility, setDialogEligibility] = useState<DownloadEligibility>();
+  const dialogRequest = useRef(0);
   const downloadsLibrary = useCommandState<DownloadsLibraryState>(Commands.downloadsLibrary, {
     refresh: false,
   });
@@ -136,7 +150,11 @@ export function TitleDetailScreen({
     setDownloadRevision((revision) => revision + 1),
   );
   useBridgeEvent<DownloadsLibraryState>(Events.downloadsLibraryChanged, downloadsLibrary.replace);
-  useEffect(() => setDownloadDialog(null), [itemID]);
+  useEffect(() => {
+    dialogRequest.current += 1;
+    setDownloadDialog(null);
+    setDialogEligibility(undefined);
+  }, [itemID]);
   const [pendingWatched, setPendingWatched] = useState<boolean>();
   useEffect(() => setPendingWatched(undefined), [itemID]);
   const [pendingWatchedEpisodes, setPendingWatchedEpisodes] = useState<Set<string>>(new Set());
@@ -388,11 +406,41 @@ export function TitleDetailScreen({
     label: season.label || t("Season {number}", { number: String(season.seasonNumber) }),
     episodeCount: season.episodeCount,
   }));
+  const currentMonitor = detail.isSeries
+    ? downloadsLibrary.data?.subscriptions.find(
+        (subscription) => subscription.seriesID === detail.id,
+      )
+    : undefined;
+  const monitoringModes =
+    detail.isSeries && downloadEligibility?.canMonitorSeries
+      ? (downloadEligibility.monitoringModes ?? [])
+      : [];
+  const titleMenuDetail: Record<string, string> = {};
+  if (currentMonitor) {
+    titleMenuDetail.monitorSeries = t("Currently {mode}", {
+      mode: monitorModeLabel(currentMonitor.mode),
+    });
+  }
+  for (const mode of monitoringModes) {
+    const description = monitorModeDetail(mode, terminology.shows.singular);
+    titleMenuDetail[`monitor:${mode}`] =
+      currentMonitor?.mode === mode ? `${description} (${t("Current setting")})` : description;
+  }
   const runtimeSeconds = detail.runtimeMinutes ? detail.runtimeMinutes * 60 : undefined;
+  const closeDownloadDialog = () => {
+    dialogRequest.current += 1;
+    setDownloadDialog(null);
+    setDialogEligibility(undefined);
+  };
+  const showPrimaryDownloadDialog = (target: DownloadDialogTarget) => {
+    dialogRequest.current += 1;
+    setDialogEligibility(downloadEligibility);
+    setDownloadDialog(target);
+  };
   const openPrimaryDownloadDialog = () => {
     if (!canPrimaryDownload) return;
     if (detail.isEpisode) {
-      setDownloadDialog({
+      showPrimaryDownloadDialog({
         itemID,
         kind: "episode",
         title: detail.title,
@@ -403,7 +451,7 @@ export function TitleDetailScreen({
       return;
     }
     if (detail.kind === "movie") {
-      setDownloadDialog({
+      showPrimaryDownloadDialog({
         itemID,
         kind: "movie",
         title: detail.title,
@@ -414,7 +462,7 @@ export function TitleDetailScreen({
       return;
     }
     if (detail.isSeries) {
-      setDownloadDialog({
+      showPrimaryDownloadDialog({
         itemID,
         kind: "series",
         title: detail.title,
@@ -425,7 +473,7 @@ export function TitleDetailScreen({
       return;
     }
     if (detail.kind === "season") {
-      setDownloadDialog({
+      showPrimaryDownloadDialog({
         itemID,
         kind: "season",
         title: [detail.seriesTitle, detail.title].filter(Boolean).join(" · "),
@@ -433,31 +481,66 @@ export function TitleDetailScreen({
       });
     }
   };
+  const openTargetedDownloadDialog = (
+    request: { episodeID?: string; seasonNumber?: number },
+    target: DownloadDialogTarget,
+  ) => {
+    const requestID = ++dialogRequest.current;
+    void bridge
+      .send<DownloadEligibility>(Commands.downloadsEligibility, { itemID, ...request })
+      .then((result) => {
+        if (requestID !== dialogRequest.current) return;
+        if (!result.eligible || !result.qualities?.length) {
+          setToast({
+            kind: "failed",
+            message: unavailableDetail(result.reason),
+          });
+          return;
+        }
+        setDialogEligibility(result);
+        setDownloadDialog(target);
+      })
+      .catch((error: unknown) => {
+        if (requestID !== dialogRequest.current) return;
+        setToast({
+          kind: "failed",
+          message: isBridgeError(error)
+            ? error.message
+            : t("Downloads for this item aren't available right now."),
+        });
+      });
+  };
   const openEpisodeDownloadDialog = (
     episode: TitleDetailState["episodesBySeason"][string][number],
   ) => {
     if (!canDownloadEpisodes) return;
-    setDownloadDialog({
-      itemID,
-      kind: "episode",
-      episodeID: episode.id,
-      title: episode.title,
-      subtitle: [detail.title, episode.numbering].filter(Boolean).join(" · "),
-      runtimeSeconds: episode.runtimeMinutes * 60,
-      posterURL: episode.stillURL?.toString(),
-    });
+    openTargetedDownloadDialog(
+      { episodeID: episode.id },
+      {
+        itemID,
+        kind: "episode",
+        episodeID: episode.id,
+        title: episode.title,
+        subtitle: [detail.title, episode.numbering].filter(Boolean).join(" · "),
+        runtimeSeconds: episode.runtimeMinutes * 60,
+        posterURL: episode.stillURL?.toString(),
+      },
+    );
   };
   const openSeasonDownloadDialog = (season: SeasonSummaryPayload) => {
     if (!canDownloadSeasons) return;
-    setDownloadDialog({
-      itemID,
-      kind: "series",
-      seasonNumber: season.seasonNumber,
-      title: detail.title,
-      subtitle: season.label,
-      seasons: seasonsForDialog,
-      posterURL: detailPosterImage.src,
-    });
+    openTargetedDownloadDialog(
+      { seasonNumber: season.seasonNumber },
+      {
+        itemID,
+        kind: "series",
+        seasonNumber: season.seasonNumber,
+        title: detail.title,
+        subtitle: season.label,
+        seasons: seasonsForDialog,
+        posterURL: detailPosterImage.src,
+      },
+    );
   };
   const confirmDownload = async (choice: DownloadDialogChoice) => {
     if (!downloadDialog) return;
@@ -669,14 +752,21 @@ export function TitleDetailScreen({
     bridge
       .send(Commands.downloadsSubscriptionCreate, payload)
       .then(() => {
-        setToast({ kind: "success", message: t("Series monitor saved") });
+        setToast({
+          kind: "success",
+          message: t("{library} monitor saved", {
+            library: capitalizeTerm(terminology.shows.singular),
+          }),
+        });
       })
       .catch((error: unknown) => {
         setToast({
           kind: "failed",
           message: isBridgeError(error)
             ? error.message
-            : t("The series monitor could not be saved."),
+            : t("The {library} monitor could not be saved.", {
+                library: terminology.shows.singular,
+              }),
         });
       });
   };
@@ -1006,9 +1096,6 @@ export function TitleDetailScreen({
                     icon: "heart",
                     iconFilled: detail.viewerState.isFavorite,
                   },
-                  ...(canPrimaryDownload && !primaryRecord
-                    ? [{ id: "download", label: t("Download…"), icon: "download" as const }]
-                    : []),
                   ...(primaryOfflineDownloadID
                     ? [
                         {
@@ -1020,19 +1107,6 @@ export function TitleDetailScreen({
                           id: "revealDownload",
                           label: t("Open in Finder"),
                           icon: "folder" as const,
-                        },
-                      ]
-                    : []),
-                  ...(primaryRecord && !primaryRecord.isPlayable
-                    ? [
-                        {
-                          id: "downloadStatus",
-                          label:
-                            primaryRecord.phase === "failed"
-                              ? t("Download failed — manage in Downloads")
-                              : downloadRecordStatusLabel(primaryRecord),
-                          icon: "download" as const,
-                          disabled: true,
                         },
                       ]
                     : []),
@@ -1051,20 +1125,39 @@ export function TitleDetailScreen({
                   ...(onMatchItem
                     ? [{ id: "matchItem", label: t("Match…"), icon: "search" as const }]
                     : []),
-                  ...(detail.isSeries && downloadEligibility?.canMonitorSeries
-                    ? (downloadEligibility.monitoringModes ?? []).map((mode, index) => ({
-                        id: `monitor:${mode}`,
-                        label: t("Monitor series ({mode})", { mode: monitorModeLabel(mode) }),
-                        icon: "download" as const,
-                        separatorBefore: index === 0,
-                      }))
+                  ...(monitoringModes.length > 0
+                    ? [
+                        {
+                          id: "monitorSeries",
+                          label: t("Monitor {library}", {
+                            library: terminology.shows.plural,
+                          }),
+                          icon: "calendar" as const,
+                          separatorBefore: true,
+                          submenu: {
+                            description: t(
+                              "Automatically download episodes of this {library} from Silo. You can pause or remove the monitor in Downloads.",
+                              { library: terminology.shows.singular },
+                            ),
+                            items: monitoringModes.map((mode) => ({
+                              id: `monitor:${mode}`,
+                              label: monitorModeLabel(mode),
+                              icon:
+                                currentMonitor?.mode === mode
+                                  ? ("checkCircle" as const)
+                                  : monitorModeIcon(mode),
+                              iconFilled: currentMonitor?.mode === mode,
+                            })),
+                          },
+                        },
+                      ]
                     : []),
                 ]}
+                itemDetail={titleMenuDetail}
                 onSelect={(id) => {
                   if (id === "favorite") {
                     void setFavorite(!detail.viewerState.isFavorite);
                   }
-                  if (id === "download") openPrimaryDownloadDialog();
                   if (id === "playOffline" && primaryOfflineDownloadID) {
                     playOffline(primaryOfflineDownloadID);
                   }
@@ -1256,18 +1349,14 @@ export function TitleDetailScreen({
         />
       ) : null}
 
-      {downloadDialog && downloadEligibility ? (
+      {downloadDialog && dialogEligibility ? (
         <DownloadDialog
           target={downloadDialog}
-          qualities={
-            downloadDialog.itemID === itemID &&
-            !downloadDialog.episodeID &&
-            downloadDialog.seasonNumber === undefined &&
-            (detail.kind === "movie" || detail.kind === "episode" || detail.kind === "season")
-              ? (downloadEligibility.qualities ?? [])
-              : (downloadEligibility.availableQualities ?? [])
-          }
-          onClose={() => setDownloadDialog(null)}
+          qualityChoices={qualityChoicesForEligibility(dialogEligibility)}
+          playbackCeiling={dialogEligibility.playbackCeiling}
+          maxSourceHeight={dialogEligibility.maxSourceHeight}
+          terminology={terminology}
+          onClose={closeDownloadDialog}
           onConfirm={confirmDownload}
         />
       ) : null}
@@ -2205,6 +2294,30 @@ export function EpisodeRow({
       </div>
     </div>
   );
+}
+
+function monitorModeIcon(mode: string): IconName {
+  switch (mode) {
+    case "all":
+      return "collection";
+    case "future":
+      return "calendar";
+    case "latest_season":
+      return "download";
+    case "specific_seasons":
+      return "list";
+    default:
+      return "calendar";
+  }
+}
+
+function qualityChoicesForEligibility(eligibility: DownloadEligibility): DownloadQualityChoice[] {
+  if (eligibility.qualityChoices?.length) return eligibility.qualityChoices;
+  const available = new Set((eligibility.qualities ?? []).map((quality) => quality.preset));
+  return (eligibility.availableQualities ?? eligibility.qualities ?? []).map((quality) => ({
+    ...quality,
+    available: available.has(quality.preset),
+  }));
 }
 
 function isActiveDownloadRecord(record: DownloadRecord): boolean {

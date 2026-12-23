@@ -15,6 +15,7 @@ import type {
 } from "../src/bridge/types";
 import { TitleDetailScreen } from "../src/features/detail/TitleDetailScreen";
 import { t } from "../src/i18n";
+import { downloadTerminology } from "../src/features/downloads";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -53,13 +54,39 @@ function episodeDetail(overrides: Partial<TitleDetailPayload> = {}): TitleDetail
   };
 }
 
-function state(detail: TitleDetailPayload): TitleDetailState {
+function seriesDetail(overrides: Partial<TitleDetailPayload> = {}): TitleDetailPayload {
+  return {
+    ...episodeDetail(),
+    id: "series:spooks",
+    kind: "series",
+    title: "Spooks",
+    year: 2002,
+    seasonCount: 1,
+    episodeCount: 2,
+    airDate: "",
+    showStatus: "Returning Series",
+    seasonNumber: undefined,
+    episodeNumber: undefined,
+    seriesID: undefined,
+    seriesTitle: "",
+    isSeries: true,
+    isEpisode: false,
+    hasParentSeries: false,
+    playLabel: "Play",
+    ...overrides,
+  };
+}
+
+function state(
+  detail: TitleDetailPayload,
+  seasons: TitleDetailState["seasons"] = [],
+): TitleDetailState {
   return {
     schema: "title.state.v1",
     loading: "loaded",
     itemID: detail.id,
     detail,
-    seasons: [],
+    seasons,
     episodesBySeason: {},
     isLoadingSeasons: false,
     isLoadingEpisodes: false,
@@ -79,6 +106,10 @@ const eligibility: DownloadEligibility = {
   itemID: "episode:spooks-s05e10",
   eligible: true,
   qualities,
+  qualityChoices: [
+    { preset: "original", available: true },
+    { preset: "10mbps", bitrateKbps: 10000, maxHeight: 1080, available: true },
+  ],
   acceptsVersion: true,
   canDownload: true,
   canDownloadSeasons: true,
@@ -123,13 +154,19 @@ const emptyLibrary: DownloadsLibraryState = {
   isSyncing: false,
 };
 
-async function mount(detail: TitleDetailPayload, library: DownloadsLibraryState) {
+async function mount(
+  detail: TitleDetailPayload,
+  library: DownloadsLibraryState,
+  eligibilityOverride: DownloadEligibility = eligibility,
+  seasons: TitleDetailState["seasons"] = [],
+  terminology = downloadTerminology(),
+) {
   const requests: BridgeRequest[] = [];
   const { receive, bridge } = createShim((request) => {
     requests.push(request);
     let result: unknown = null;
-    if (request.command === Commands.titleDetail) result = state(detail);
-    else if (request.command === Commands.downloadsEligibility) result = eligibility;
+    if (request.command === Commands.titleDetail) result = state(detail, seasons);
+    else if (request.command === Commands.downloadsEligibility) result = eligibilityOverride;
     else if (request.command === Commands.downloadsLibrary) result = library;
     else if (request.command === Commands.downloadsCreate) result = { created: 1, skipped: 0 };
     queueMicrotask(() => receive({ id: request.id, ok: true, result }));
@@ -140,7 +177,12 @@ async function mount(detail: TitleDetailPayload, library: DownloadsLibraryState)
   await act(async () => {
     root.render(
       <BridgeProvider bridge={new BridgeClient(bridge)}>
-        <TitleDetailScreen itemID={detail.id} openPerson={() => {}} openTitle={() => {}} />
+        <TitleDetailScreen
+          itemID={detail.id}
+          openPerson={() => {}}
+          openTitle={() => {}}
+          terminology={terminology}
+        />
       </BridgeProvider>,
     );
   });
@@ -228,7 +270,7 @@ describe("Title page download actions", () => {
     await act(async () => root.unmount());
   });
 
-  it("offers the download dialog from the title options menu", async () => {
+  it("does not duplicate the download action in the title options menu", async () => {
     const detail = episodeDetail();
     const { container, root } = await mount(detail, emptyLibrary);
     const options = container.querySelector<HTMLButtonElement>(
@@ -237,14 +279,84 @@ describe("Title page download actions", () => {
     await act(async () => {
       options?.click();
     });
-    const download = Array.from(
-      document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
-    ).find((button) => button.textContent?.trim() === t("Download…"));
-    expect(download).not.toBeUndefined();
+    const items = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).map(
+      (button) => button.textContent?.trim(),
+    );
+    expect(items).not.toContain(t("Download…"));
+    await act(async () => root.unmount());
+  });
+
+  it("puts monitoring choices in an explained nested dropdown with a calendar icon", async () => {
+    const detail = seriesDetail();
+    const monitorEligibility: DownloadEligibility = {
+      ...eligibility,
+      itemID: "series:spooks",
+      qualities: [{ preset: "original" }],
+      qualityChoices: [{ preset: "original", available: true }],
+      availableQualities: [{ preset: "original" }],
+      monitoringModes: ["all", "future", "latest_season", "specific_seasons"],
+    };
+    const terminology = downloadTerminology([
+      { kind: "movies", name: "Films" },
+      { kind: "tvShows", name: "TV Shows" },
+    ]);
+    const { container, root, requests } = await mount(
+      detail,
+      emptyLibrary,
+      monitorEligibility,
+      [],
+      terminology,
+    );
+    const options = container.querySelector<HTMLButtonElement>(
+      `.astrid-detail__actions button[aria-label="${t("Title options")}"]`,
+    );
     await act(async () => {
-      download?.click();
+      options?.click();
     });
-    expect(document.body.textContent).toContain(t("Download options"));
+    const monitor = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
+    ).find(
+      (button) => button.textContent?.trim() === t("Monitor {library}", { library: "TV Shows" }),
+    );
+    expect(monitor).not.toBeUndefined();
+    expect(monitor?.getAttribute("aria-haspopup")).toBe("menu");
+    expect(monitor?.querySelector("svg")).not.toBeNull();
+    await act(async () => {
+      monitor?.click();
+    });
+    const submenu = document.querySelector(".astrid-context-submenu");
+    expect(submenu?.textContent).toContain(
+      t(
+        "Automatically download episodes of this {library} from Silo. You can pause or remove the monitor in Downloads.",
+        { library: "TV Show" },
+      ),
+    );
+    expect(submenu?.textContent).toContain(
+      t("Download new episodes of this {library} as Silo adds them.", {
+        library: "TV Show",
+      }),
+    );
+    const future = Array.from(
+      submenu?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [],
+    ).find((button) =>
+      button.textContent?.includes(
+        t("Download new episodes of this {library} as Silo adds them.", {
+          library: "TV Show",
+        }),
+      ),
+    );
+    await act(async () => {
+      future?.click();
+    });
+    const create = requests.find(
+      (request) => request.command === Commands.downloadsSubscriptionCreate,
+    );
+    expect(create?.payload).toMatchObject({
+      seriesID: "series:spooks",
+      mode: "future",
+      deleteWatched: false,
+      maxStorageBytes: 0,
+    });
     await act(async () => root.unmount());
   });
 });

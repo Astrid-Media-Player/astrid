@@ -20,6 +20,11 @@ import { Icon } from "../../components/common/Icon";
 import { StateView } from "../home/HomeScreen";
 import { t } from "../../i18n";
 import { formatBytes, monitorModeLabel, qualityLabel } from "./downloadFormatting";
+import {
+  capitalizeTerm,
+  downloadTerminology,
+  type DownloadTerminology,
+} from "./libraryTerminology";
 import { useDownloadArtwork } from "./downloadArtwork";
 
 /**
@@ -30,7 +35,14 @@ import { useDownloadArtwork } from "./downloadArtwork";
  * multi-select available when expanded. Everything drawn here is the native
  * library state; React only names commands.
  */
-export function DownloadsScreen({ openTitle }: { openTitle?: (itemID: string) => void }) {
+export function DownloadsScreen({
+  openTitle,
+  terminology: terminologyProp,
+}: {
+  openTitle?: (itemID: string) => void;
+  terminology?: DownloadTerminology;
+}) {
+  const terminology = terminologyProp ?? downloadTerminology();
   const bridge = useBridge();
   const capability = useCommandState<DownloadsCapabilityState>(Commands.downloadsCapability);
   const library = useCommandState<DownloadsLibraryState>(Commands.downloadsLibrary);
@@ -177,7 +189,7 @@ export function DownloadsScreen({ openTitle }: { openTitle?: (itemID: string) =>
     actionError ??
     library.data?.error ??
     (!serverAvailable && state ? unavailableDetail(state.reason) : undefined);
-  const removal = removalCopy(pendingRemoval);
+  const removal = removalCopy(pendingRemoval, terminology);
 
   return (
     <div className="astrid-page--scroll astrid-downloads">
@@ -202,6 +214,7 @@ export function DownloadsScreen({ openTitle }: { openTitle?: (itemID: string) =>
                 key={group.key}
                 group={group}
                 qualityText={qualityText}
+                terminology={terminology}
                 openTitle={openTitle}
                 onPlay={play}
                 onRetry={retry}
@@ -221,7 +234,7 @@ export function DownloadsScreen({ openTitle }: { openTitle?: (itemID: string) =>
       {subscriptions.length > 0 ? (
         <section className="astrid-downloads__section" aria-labelledby="astrid-downloads-monitors">
           <h3 className="astrid-downloads__heading" id="astrid-downloads-monitors">
-            {t("Series monitors")}
+            {t("{library} monitors", { library: capitalizeTerm(terminology.shows.plural) })}
           </h3>
           <ul className="astrid-download-cards">
             {subscriptions.map((subscription) => (
@@ -256,10 +269,14 @@ export function DownloadsScreen({ openTitle }: { openTitle?: (itemID: string) =>
             icon="download"
             title={t("Nothing downloaded yet")}
             detail={t(
-              "Open a movie, episode or series and choose Download to keep it available offline on this Mac.",
+              "Open a {movie}, episode or {show} and choose Download to keep it available offline on this Mac.",
+              {
+                movie: terminology.movies.singular,
+                show: terminology.shows.singular,
+              },
             )}
           />
-          <DownloadsAvailable state={state} />
+          <DownloadsAvailable state={state} terminology={terminology} />
         </>
       ) : null}
 
@@ -289,13 +306,15 @@ interface RemovalRequest {
 
 function removalCopy(
   request: RemovalRequest | null,
+  terminology: DownloadTerminology,
 ): { title: string; message: string; confirm: string } | null {
   if (!request) return null;
   if (request.kind === "monitor") {
     return {
-      title: t("Delete series monitor?"),
+      title: t("Delete {library} monitor?", { library: terminology.shows.singular }),
       message: t(
-        "Silo will stop downloading new episodes for this show. Existing downloads stay on this Mac.",
+        "Silo will stop downloading new episodes for this {library}. Existing downloads stay on this Mac.",
+        { library: terminology.shows.singular },
       ),
       confirm: t("Delete monitor"),
     };
@@ -454,6 +473,7 @@ function DownloadsHeader({
 function DownloadGroupCard({
   group,
   qualityText,
+  terminology,
   openTitle,
   onPlay,
   onRetry,
@@ -462,6 +482,7 @@ function DownloadGroupCard({
 }: {
   group: DownloadGroup;
   qualityText: (preset: string) => string;
+  terminology: DownloadTerminology;
   openTitle?: (itemID: string) => void;
   onPlay: (downloadID: string) => void;
   onRetry: (downloadID: string) => void;
@@ -527,7 +548,9 @@ function DownloadGroupCard({
       ? [
           {
             id: "open",
-            label: group.isShow ? t("Go to series") : t("Go to movie"),
+            label: group.isShow
+              ? t("Go to {library}", { library: terminology.shows.singular })
+              : t("Go to {library}", { library: terminology.movies.singular }),
             icon: "play" as const,
           },
         ]
@@ -1107,7 +1130,7 @@ export function unavailableDetail(reason: DownloadRefusal | undefined): string {
     case "unknown":
       return t("Downloads for this item aren't known yet.");
     case "qualityUnavailable":
-      return t("This profile's quality limit is below the available download quality.");
+      return t("No download quality fits this profile's limits and this title's resolution.");
     default:
       return t(
         "Astrid couldn't check whether downloads are available on this server. Check that the server is reachable, then try again.",
@@ -1115,11 +1138,25 @@ export function unavailableDetail(reason: DownloadRefusal | undefined): string {
   }
 }
 
-function DownloadsAvailable({ state }: { state: DownloadsCapabilityState }) {
-  const features: { key: string; enabled: boolean }[] = [
-    { key: "Download whole seasons", enabled: state.canDownloadSeasons },
-    { key: "Keep series downloaded automatically", enabled: state.canMonitorSeries },
-    { key: "Download movies and episodes", enabled: state.canDownload },
+function DownloadsAvailable({
+  state,
+  terminology,
+}: {
+  state: DownloadsCapabilityState;
+  terminology: DownloadTerminology;
+}) {
+  const features: { label: string; enabled: boolean }[] = [
+    { label: t("Download whole seasons"), enabled: state.canDownloadSeasons },
+    {
+      label: t("Keep {library} downloaded automatically", {
+        library: terminology.shows.singular,
+      }),
+      enabled: state.canMonitorSeries,
+    },
+    {
+      label: t("Download {library} and episodes", { library: terminology.movies.plural }),
+      enabled: state.canDownload,
+    },
   ];
   const offered = features.filter((feature) => feature.enabled);
   return (
@@ -1144,9 +1181,9 @@ function DownloadsAvailable({ state }: { state: DownloadsCapabilityState }) {
           </h3>
           <ul className="astrid-downloads__list">
             {offered.map((feature) => (
-              <li key={feature.key} className="astrid-downloads__item">
+              <li key={feature.label} className="astrid-downloads__item">
                 <Icon name="checkCircle" size={15} />
-                <span>{t(feature.key)}</span>
+                <span>{feature.label}</span>
               </li>
             ))}
           </ul>

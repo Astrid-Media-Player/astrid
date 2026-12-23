@@ -27,14 +27,18 @@ struct DownloadQualityCeilingTests {
         """#)
         #expect(movie.hasMediaFile == true)
         #expect(movie.minReadableVersionHeight == 2160)
+        #expect(movie.maxReadableVersionHeight == 2160)
         let subject = DownloadSubject(
             target: .movie(contentID: movie.id), hasMediaFile: movie.hasMediaFile,
-            minReadableVersionHeight: movie.minReadableVersionHeight)
+            minReadableVersionHeight: movie.minReadableVersionHeight,
+            maxReadableVersionHeight: movie.maxReadableVersionHeight)
         let originalOnly = DownloadPolicy(
             capability: managerCapability { $0.qualityPresets = ["original"] },
             maxOriginalHeight: 1080)
-        #expect(originalOnly.eligibility(for: subject).refusal == .qualityUnavailable)
-        #expect(originalOnly.eligibility(for: subject).qualities.isEmpty)
+        let refused = originalOnly.eligibility(for: subject)
+        #expect(refused.refusal == .qualityUnavailable)
+        #expect(refused.qualities.isEmpty)
+        #expect(refused.qualityOffers.map(\.unavailableReason) == [.playbackCeiling])
 
         let withPreset = DownloadPolicy(
             capability: managerCapability(), maxOriginalHeight: 1080)
@@ -44,15 +48,71 @@ struct DownloadQualityCeilingTests {
     }
 
     @Test
+    func presetsAboveTheSourceOrCeilingAreDisabledWithReasons() throws {
+        let source = try detail(#"""
+        {"content_id":"movie:heat","type":"movie","title":"Heat",
+         "versions":[{"file_id":"1","resolution":"720p"}]}
+        """#)
+        let subject = DownloadSubject(
+            target: .movie(contentID: source.id),
+            hasMediaFile: source.hasMediaFile,
+            minReadableVersionHeight: source.minReadableVersionHeight,
+            maxReadableVersionHeight: source.maxReadableVersionHeight)
+        let capability = managerCapability {
+            $0.qualityPresets = ["original", "20mbps", "10mbps", "5mbps", "2mbps", "1mbps"]
+            $0.qualityOptions = [
+                DownloadQualityOption(preset: "original"),
+                DownloadQualityOption(preset: "20mbps", bitrateKbps: 20000, maxHeight: 2160),
+                DownloadQualityOption(preset: "10mbps", bitrateKbps: 10000, maxHeight: 1080),
+                DownloadQualityOption(preset: "5mbps", bitrateKbps: 5000, maxHeight: 1080),
+                DownloadQualityOption(preset: "2mbps", bitrateKbps: 2000, maxHeight: 720),
+                DownloadQualityOption(preset: "1mbps", bitrateKbps: 1000, maxHeight: 480)
+            ]
+        }
+        let sourceCapped = DownloadPolicy(capability: capability)
+        let sourceOffer = sourceCapped.eligibility(for: subject)
+        #expect(sourceOffer.isEligible)
+        #expect(sourceOffer.qualities.map(\.preset) == ["original", "2mbps", "1mbps"])
+        #expect(sourceOffer.qualityOffers.map(\.unavailableReason) == [
+            nil, .sourceResolution, .sourceResolution, .sourceResolution, nil, nil
+        ])
+        #expect(sourceOffer.maxSourceHeight == 720)
+        #expect(sourceOffer.refusal == nil)
+
+        let ceilingCapped = DownloadPolicy(capability: capability, maxOriginalHeight: 720)
+        #expect(ceilingCapped.profileQualities.map(\.preset) == ["original", "2mbps", "1mbps"])
+        let ceilingOffer = ceilingCapped.eligibility(for: subject)
+        #expect(ceilingOffer.qualityOffers.map(\.unavailableReason) == [
+            nil, .playbackCeiling, .playbackCeiling, .playbackCeiling, nil, nil
+        ])
+        #expect(ceilingOffer.playbackCeiling == 720)
+        #expect(ceilingOffer.qualities.map(\.preset) == ["original", "2mbps", "1mbps"])
+    }
+
+    @Test
+    func batchPresetsWithoutBulkQualityStayVisibleButDisabled() {
+        let policy = DownloadPolicy(capability: managerCapability {
+            $0.bulkQuality = false
+        })
+        let offer = policy.eligibility(for: DownloadSubject(
+            target: .season(seriesID: "series:1", seasonNumber: 1), hasMediaFile: nil))
+        #expect(offer.isEligible)
+        #expect(offer.qualities.map(\.preset) == ["original"])
+        #expect(offer.qualityOffers.map(\.unavailableReason) == [nil, .batchQuality])
+    }
+
+    @Test
     func originalRemainsWhenAVersionFitsOrTheCeilingIsUnknown() throws {
         let versions = try detail(#"""
         {"content_id":"movie:heat","type":"movie","title":"Heat",
          "versions":[{"file_id":"1","resolution":"2160p"},{"file_id":"2","resolution":"1080p"}]}
         """#)
         #expect(versions.minReadableVersionHeight == 1080)
+        #expect(versions.maxReadableVersionHeight == 2160)
         let subject = DownloadSubject(
             target: .movie(contentID: versions.id), hasMediaFile: true,
-            minReadableVersionHeight: versions.minReadableVersionHeight)
+            minReadableVersionHeight: versions.minReadableVersionHeight,
+            maxReadableVersionHeight: versions.maxReadableVersionHeight)
         let policy = DownloadPolicy(
             capability: managerCapability { $0.qualityPresets = ["original"] },
             maxOriginalHeight: 1080)
