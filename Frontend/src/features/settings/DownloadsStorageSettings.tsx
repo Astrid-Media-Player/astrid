@@ -13,40 +13,56 @@ import { Icon } from "../../components/common/Icon";
 import { t } from "../../i18n";
 import { formatBytes } from "../downloads";
 
-interface StorageGroup {
+interface StorageShow {
   key: string;
   title: string;
-  isShow: boolean;
   entries: DownloadRecord[];
 }
 
-function groupStorageEntries(entries: DownloadRecord[]): StorageGroup[] {
-  const groups = new Map<string, StorageGroup>();
+type StorageListItem =
+  | { kind: "movie"; key: string; entry: DownloadRecord }
+  | { kind: "show"; key: string; show: StorageShow };
+
+function isStandaloneMovie(entry: DownloadRecord): boolean {
+  return entry.kind === "movie" && !entry.episodeID && !entry.seriesID;
+}
+
+/**
+ * Movies are independent downloads: render each as one row. Only television
+ * episodes get a parent group, because the show title and combined size are
+ * genuinely shared by the episode downloads beneath it.
+ */
+function groupStorageEntries(entries: DownloadRecord[]): StorageListItem[] {
+  const items: StorageListItem[] = [];
+  const shows = new Map<string, StorageShow>();
   for (const entry of entries) {
-    const isMovie = entry.kind === "movie" && !entry.episodeID && !entry.seriesID;
-    const contentID = isMovie ? entry.contentID : (entry.seriesID ?? entry.contentID);
-    const key = `${isMovie ? "movie" : "series"}:${contentID}`;
-    let group = groups.get(key);
-    if (!group) {
-      const seriesTitle = isShowTitle(entry);
-      group = {
+    if (isStandaloneMovie(entry)) {
+      items.push({ kind: "movie", key: `movie:${entry.downloadID}`, entry });
+      continue;
+    }
+    const seriesKey = entry.seriesID ?? entry.contentID;
+    const key = `series:${seriesKey}`;
+    let show = shows.get(key);
+    if (!show) {
+      show = {
         key,
-        title: isMovie ? entry.title : (seriesTitle ?? entry.title),
-        isShow: !isMovie,
+        title: isShowTitle(entry) ?? entry.title,
         entries: [],
       };
-      groups.set(key, group);
+      shows.set(key, show);
+      items.push({ kind: "show", key, show });
     }
-    group.entries.push(entry);
+    show.entries.push(entry);
   }
-  return [...groups.values()].map((group) => ({
-    ...group,
-    entries: [...group.entries].sort((left, right) => {
+  for (const item of items) {
+    if (item.kind !== "show") continue;
+    item.show.entries = [...item.show.entries].sort((left, right) => {
       const season = (left.seasonNumber ?? 0) - (right.seasonNumber ?? 0);
       if (season !== 0) return season;
       return (left.episodeNumber ?? 0) - (right.episodeNumber ?? 0);
-    }),
-  }));
+    });
+  }
+  return items;
 }
 
 function isShowTitle(entry: DownloadRecord): string | undefined {
@@ -73,6 +89,47 @@ function entryLabel(entry: DownloadRecord): string {
   return entry.title;
 }
 
+function downloadStatusLabel(entry: DownloadRecord): string | undefined {
+  if (entry.isPlayable) return undefined;
+  return entry.phase === "paused" ? t("Paused") : t("Active");
+}
+
+function StorageDownloadRow({
+  entry,
+  busy,
+  onRemove,
+}: {
+  entry: DownloadRecord;
+  busy: boolean;
+  onRemove: () => void;
+}) {
+  const label = entryLabel(entry);
+  const status = downloadStatusLabel(entry);
+  return (
+    <div className="astrid-storage-row">
+      <span className="astrid-storage-row__title" title={label}>
+        {label}
+      </span>
+      <span className="astrid-storage-row__meta">
+        <span className="astrid-storage-row__size">{formatBytes(entry.fileSize)}</span>
+        {status ? <span className="astrid-storage-row__status">{status}</span> : null}
+      </span>
+      <button
+        type="button"
+        className="astrid-button"
+        data-size="sm"
+        data-icon-only="true"
+        aria-label={t("Remove {title} download", { title: label })}
+        title={t("Remove download")}
+        disabled={busy}
+        onClick={onRemove}
+      >
+        <Icon name="trash" size={14} />
+      </button>
+    </div>
+  );
+}
+
 interface StorageRemoval {
   all: boolean;
   ids: string[];
@@ -95,7 +152,7 @@ export function DownloadsStorageSettings() {
   const [changingDirectory, setChangingDirectory] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const entries = library.data?.entries ?? [];
-  const groups = useMemo(() => groupStorageEntries(entries), [entries]);
+  const items = useMemo(() => groupStorageEntries(entries), [entries]);
   const completedCount = entries.filter((entry) => entry.isPlayable).length;
   const activeCount = entries.length - completedCount;
   const totalBytes = library.data?.profileBytes ?? 0;
@@ -386,50 +443,53 @@ export function DownloadsStorageSettings() {
       ) : null}
 
       <div className="astrid-settings-card astrid-storage-list">
-        {groups.length === 0 ? (
+        {items.length === 0 ? (
           <p className="astrid-storage-list__empty">{t("No downloads to manage yet.")}</p>
         ) : (
-          groups.map((group) => {
-            const groupSize = group.entries.reduce(
-              (sum, entry) => sum + Math.max(entry.fileSize, 0),
-              0,
-            );
-            return (
-              <div key={group.key} className="astrid-storage-group">
-                <div className="astrid-storage-group__header">
-                  <span className="astrid-storage-group__title">{group.title}</span>
-                  <span className="astrid-storage-group__size">{formatBytes(groupSize)}</span>
-                </div>
-                <ul className="astrid-storage-group__entries">
-                  {group.entries.map((entry) => (
-                    <li key={entry.downloadID} className="astrid-storage-row">
-                      <div className="astrid-storage-row__copy">
-                        <span className="astrid-storage-row__title">{entryLabel(entry)}</span>
-                        <span className="astrid-storage-row__detail">
-                          {formatBytes(entry.fileSize)}
-                          {!entry.isPlayable
-                            ? ` · ${entry.phase === "paused" ? t("Paused") : t("Active")}`
-                            : ""}
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        className="astrid-button"
-                        data-size="sm"
-                        data-icon-only="true"
-                        aria-label={t("Remove {title} download", { title: entryLabel(entry) })}
-                        title={t("Remove download")}
-                        disabled={removing || migrationRunning}
-                        onClick={() => setPendingRemoval({ all: false, ids: [entry.downloadID] })}
-                      >
-                        <Icon name="trash" size={14} />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            );
-          })
+          <ul className="astrid-storage-list__items">
+            {items.map((item) => {
+              if (item.kind === "movie") {
+                return (
+                  <li key={item.key} className="astrid-storage-item">
+                    <StorageDownloadRow
+                      entry={item.entry}
+                      busy={removing || migrationRunning}
+                      onRemove={() =>
+                        setPendingRemoval({ all: false, ids: [item.entry.downloadID] })
+                      }
+                    />
+                  </li>
+                );
+              }
+              const groupSize = item.show.entries.reduce(
+                (sum, entry) => sum + Math.max(entry.fileSize, 0),
+                0,
+              );
+              return (
+                <li key={item.key} className="astrid-storage-group">
+                  <div className="astrid-storage-group__header">
+                    <span className="astrid-storage-group__title">{item.show.title}</span>
+                    {item.show.entries.length > 1 ? (
+                      <span className="astrid-storage-group__size">{formatBytes(groupSize)}</span>
+                    ) : null}
+                  </div>
+                  <ul className="astrid-storage-group__entries">
+                    {item.show.entries.map((entry) => (
+                      <li key={entry.downloadID}>
+                        <StorageDownloadRow
+                          entry={entry}
+                          busy={removing || migrationRunning}
+                          onRemove={() =>
+                            setPendingRemoval({ all: false, ids: [entry.downloadID] })
+                          }
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              );
+            })}
+          </ul>
         )}
       </div>
 

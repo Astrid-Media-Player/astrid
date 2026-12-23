@@ -270,6 +270,28 @@ describe("Downloads storage settings", () => {
     expect(container.textContent).toContain("Severance");
     expect(container.textContent).toContain("S1 E2 · Half Loop");
     expect(container.textContent).toContain(formatBytes(5000));
+    // A standalone movie is one row, not a group header plus a repeated row.
+    expect(container.querySelectorAll(".astrid-storage-item")).toHaveLength(1);
+    expect(container.querySelectorAll(".astrid-storage-group")).toHaveLength(1);
+    expect(container.querySelectorAll(".astrid-storage-row")).toHaveLength(3);
+    expect(
+      container.querySelector(".astrid-storage-item .astrid-storage-row__title")?.textContent,
+    ).toBe("Heat");
+    expect(container.querySelector(".astrid-storage-group__title")?.textContent).toBe("Severance");
+    const text = container.textContent ?? "";
+    expect(text.match(/Heat/g)).toHaveLength(1);
+    expect(text.match(/Severance/g)).toHaveLength(1);
+    expect(
+      text.match(new RegExp(formatBytes(1000).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g")),
+    ).toHaveLength(1);
+    expect(container.querySelector(".astrid-storage-group__entries")?.textContent).not.toContain(
+      "Severance",
+    );
+    expect(
+      Array.from(container.querySelectorAll(".astrid-storage-row__title")).map(
+        (node) => node.textContent,
+      ),
+    ).toEqual(["Heat", "S1 E1 · Good News About Hell", "S1 E2 · Half Loop"]);
     expect(container.textContent).toContain(
       t("Low disk space. Free up space before starting new downloads."),
     );
@@ -538,6 +560,49 @@ describe("Downloads storage settings", () => {
       });
     });
     expect(container.textContent).not.toContain(library.storageIssue);
+    await unmount();
+  });
+
+  it("omits a redundant group total for a single downloaded episode and keeps active status", async () => {
+    const library: DownloadsLibraryState = {
+      ...emptyLibrary,
+      entries: [
+        record({
+          downloadID: "movie-active",
+          title: "Downloading Film",
+          fileSize: 1500,
+          isPlayable: false,
+          phase: "paused",
+        }),
+        record({
+          downloadID: "ep-single",
+          contentID: "series:severance",
+          seriesID: "series:severance",
+          episodeID: "episode:1",
+          kind: "episode",
+          title: "Good News About Hell",
+          subtitle: "Severance · S1 E1",
+          seasonNumber: 1,
+          episodeNumber: 1,
+          fileSize: 2000,
+        }),
+      ],
+      profileBytes: 3500,
+      availableDiskBytes: 512 * 1024 * 1024,
+    };
+    const { container, unmount } = await renderStorage(library);
+    expect(container.querySelectorAll(".astrid-storage-item")).toHaveLength(1);
+    expect(container.querySelectorAll(".astrid-storage-group")).toHaveLength(1);
+    expect(container.querySelector(".astrid-storage-group__size")).toBeNull();
+    expect(
+      container.querySelector(".astrid-storage-item .astrid-storage-row")?.textContent,
+    ).toContain("Downloading Film");
+    expect(
+      container.querySelector(".astrid-storage-item .astrid-storage-row")?.textContent,
+    ).toContain("Paused");
+    expect(
+      container.querySelector(".astrid-storage-group .astrid-storage-row")?.textContent,
+    ).toContain(formatBytes(2000));
     await unmount();
   });
 
