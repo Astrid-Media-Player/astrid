@@ -10,7 +10,12 @@ import { DownloadActionButton } from "../src/features/downloads/DownloadActionBu
 import { summarizeDownloadActivity } from "../src/features/downloads/downloadActivity";
 import { DownloadsStorageSettings } from "../src/features/settings/DownloadsStorageSettings";
 import { Sidebar } from "../src/components/layout/Sidebar";
-import { formatBytes, formatRemainingTime, formatSpeed } from "../src/features/downloads";
+import {
+  formatBytes,
+  formatRemainingTime,
+  formatSpeed,
+  qualityOutcomeNotice,
+} from "../src/features/downloads";
 import { t } from "../src/i18n";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -204,6 +209,42 @@ describe("Download state controls", () => {
     expect(formatBytes(2048)).toBe("2.0 KB");
     expect(formatSpeed(2048)).toBe(t("{size}/s", { size: "2.0 KB" }));
     expect(formatRemainingTime(120)).toBe(t("{min} min left", { min: "2" }));
+  });
+
+  it("formats quality replacement completion, failure and cancellation notices", () => {
+    expect(
+      qualityOutcomeNotice({
+        schema: "downloads.qualityOutcome.v1",
+        downloadID: "dl-1",
+        title: "Heat",
+        outcome: "completed",
+        quality: "10mbps",
+        qualityBitrateKbps: 10000,
+        qualityMaxHeight: 1080,
+      }),
+    ).toEqual({
+      message: t("Quality changed to {quality}", { quality: t("Full HD") }),
+      tone: "success",
+    });
+    expect(
+      qualityOutcomeNotice({
+        schema: "downloads.qualityOutcome.v1",
+        downloadID: "dl-1",
+        title: "Heat",
+        outcome: "failed",
+        quality: "10mbps",
+        errorMessage: "Original kept.",
+      }),
+    ).toEqual({ message: "Original kept.", tone: "error" });
+    expect(
+      qualityOutcomeNotice({
+        schema: "downloads.qualityOutcome.v1",
+        downloadID: "dl-1",
+        title: "Heat",
+        outcome: "cancelled",
+        quality: "10mbps",
+      })?.tone,
+    ).toBe("neutral");
   });
 
   it("shows a subtle progress ring on the Downloads sidebar item", async () => {

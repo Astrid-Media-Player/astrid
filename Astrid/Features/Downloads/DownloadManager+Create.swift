@@ -231,6 +231,7 @@ extension DownloadManager {
     func deleteDownload(_ downloadID: String) async {
         guard let record = storedRecord(downloadID), !isRetired else { return }
         cancelTransfer(downloadID)
+        clearReplacementState(for: record, removeStaging: true)
         store.removeDownload(serverURL: serverURL, profileID: profileID, downloadID: downloadID)
         record.bytesDownloaded = 0
         record.mediaFileName = nil

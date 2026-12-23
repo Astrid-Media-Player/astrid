@@ -66,6 +66,10 @@ final class DownloadManager {
     var isStorageAvailable = true
     var storageIssue: String?
     var mediaVerificationStamps: [String: MediaFileStamp] = [:]
+    var replacementTasks: [String: Task<Void, Never>] = [:]
+    var replacementRecords: [String: DownloadReplacementRecord] = [:]
+    var pendingQualityChangeIDs: Set<String> = []
+    var onQualityOutcome: ((WebDownloadQualityOutcome) -> Void)?
     var pendingProgressCount = 0
     var isRetired = false
 
@@ -125,6 +129,15 @@ final class DownloadManager {
             let progress = try modelContext.fetch(FetchDescriptor<OfflineProgressRecord>(
                 predicate: #Predicate { $0.serverURL == serverURL && $0.profileID == profileID }))
             pendingProgressCount = progress.filter(\.pending).count
+            let replacements = try modelContext.fetch(FetchDescriptor<DownloadReplacementRecord>(
+                predicate: #Predicate { $0.serverURL == serverURL && $0.profileID == profileID }))
+            replacementRecords = Dictionary(
+                replacements.map { ($0.downloadID, $0) }, uniquingKeysWith: { _, newest in newest })
+            let liveIDs = Set(records.map(\.downloadID))
+            for (id, row) in replacementRecords where !liveIDs.contains(id) {
+                replacementRecords.removeValue(forKey: id)
+                modelContext.delete(row)
+            }
             let priorities = try modelContext.fetch(FetchDescriptor<DownloadQueuePriorityRecord>(
                 predicate: #Predicate { $0.serverURL == serverURL && $0.profileID == profileID }))
             var priorityMap: [String: Int] = [:]
@@ -132,6 +145,7 @@ final class DownloadManager {
             queuePriorities = priorityMap
             if prepareStorageDirectory() {
                 try repairLocalFiles()
+                startReplacementWorkIfNeeded()
             }
         } catch {
             lastError = L10n.string("Could not read the local download library.")
@@ -178,7 +192,8 @@ final class DownloadManager {
     /// Folder migration is refused until these settle so files cannot move
     /// out from under an active write.
     var hasActiveDownloadWork: Bool {
-        if !transferTasks.isEmpty { return true }
+        if !transferTasks.isEmpty || !replacementTasks.isEmpty { return true }
+        if replacementRecords.values.contains(where: { $0.phase.isActive }) { return true }
         return records.contains { record in
             guard !record.isPlayable, !record.pendingDelete else { return false }
             return record.phase == .waiting || record.phase == .preparing
@@ -245,36 +260,7 @@ final class DownloadManager {
     @discardableResult
     func upsert(entry: DownloadEntry, facts: DownloadItemFacts?) -> OfflineDownloadRecord {
         if let existing = storedRecord(entry.id) {
-            if entry.revision > existing.revision, existing.phase != .missing {
-                cancelTransfer(existing.downloadID)
-                store.removeDownload(serverURL: serverURL, profileID: profileID, downloadID: entry.id)
-                existing.bytesDownloaded = 0
-                existing.mediaFileName = nil
-                existing.hasManifest = false
-                existing.manifestVersion = 0
-                existing.hasReportedCompletion = false
-                existing.errorMessage = nil
-                existing.phase = .waiting
-            }
-            existing.apply(entry)
-            if existing.phase == .missing {
-                existing.phase = .missing
-                if existing.errorMessage == nil || existing.errorMessage?.isEmpty == true {
-                    existing.errorMessage = L10n.string(
-                        "The downloaded file was removed from this Mac. Download it again to watch offline.")
-                }
-            }
-            if let facts {
-                if !facts.title.isEmpty { existing.title = facts.title }
-                existing.subtitle = facts.subtitle ?? existing.subtitle
-                existing.kind = facts.kind
-                if let seriesID = facts.seriesID { existing.seriesID = seriesID }
-                if let season = facts.seasonNumber { existing.seasonNumber = season }
-                if let episode = facts.episodeNumber { existing.episodeNumber = episode }
-            }
-            if let episodeID = entry.episodeID { existing.episodeID = episodeID }
-            existing.updatedAt = Date()
-            return existing
+            return updateExistingRecord(existing, entry: entry, facts: facts)
         }
         let created = OfflineDownloadRecord(
             serverURL: serverURL, profileID: profileID, entry: entry,
@@ -317,6 +303,8 @@ final class DownloadManager {
 
     func retire() {
         guard !isRetired else { return }
+        for task in replacementTasks.values { task.cancel() }
+        replacementTasks.removeAll()
         saveContext()
         isRetired = true
         syncTask?.cancel()

@@ -17,6 +17,12 @@ nonisolated extension WebBridgeCommands {
     static let downloadsLibrary = "downloads.library"
     /// Creates a movie, episode, season or whole-series download.
     static let downloadsCreate = "downloads.create"
+    /// Reads the authoritative quality choices for an existing download.
+    static let downloadsQualityOptions = "downloads.qualityOptions"
+    /// Replaces an existing completed download with another quality.
+    static let downloadsChangeQuality = "downloads.changeQuality"
+    /// Cancels an active quality replacement, keeping the original copy.
+    static let downloadsCancelQualityChange = "downloads.cancelQualityChange"
     /// Deletes a local download and its server entry.
     static let downloadsDelete = "downloads.delete"
     /// Retries a failed or paused local transfer.

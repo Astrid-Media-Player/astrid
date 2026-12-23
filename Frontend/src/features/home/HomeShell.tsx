@@ -10,6 +10,7 @@ import type {
   CardToggleResult,
   CatalogCardPayload,
   DownloadsLibraryState,
+  DownloadQualityOutcomePayload,
   HomeState,
   LibraryFilterPayload,
   LibraryPayload,
@@ -61,6 +62,7 @@ import { SearchScreen } from "../search/SearchScreen";
 import { DownloadsScreen } from "../downloads/DownloadsScreen";
 import { summarizeDownloadActivity } from "../downloads/downloadActivity";
 import { downloadTerminology, type DownloadTerminology } from "../downloads/libraryTerminology";
+import { qualityOutcomeNotice } from "../downloads/downloadFormatting";
 import {
   CollectionsScreen,
   CollectionDetailScreen,
@@ -493,6 +495,10 @@ export function HomeShell({
     profileID,
   );
   useBridgeEvent<DownloadsLibraryState>(Events.downloadsLibraryChanged, downloadsLibrary.replace);
+  useBridgeEvent<DownloadQualityOutcomePayload>(Events.downloadsQualityOutcome, (payload) => {
+    const next = qualityOutcomeNotice(payload);
+    if (next) setNotice(next);
+  });
   // Whether this account may curate metadata (administrator or the
   // `metadata_curation` permission): the card menu offers "Edit Metadata…"
   // only then. The capabilities are re-read when the profile changes.

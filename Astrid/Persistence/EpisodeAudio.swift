@@ -45,11 +45,18 @@ enum AstridSchemaV7: VersionedSchema {
     }
 }
 
+enum AstridSchemaV8: VersionedSchema {
+    static let versionIdentifier = Schema.Version(8, 0, 0)
+    static var models: [any PersistentModel.Type] {
+        AstridSchemaV7.models + [DownloadReplacementRecord.self]
+    }
+}
+
 enum AstridMigration: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
         [
             AstridSchemaV1.self, AstridSchemaV2.self, AstridSchemaV3.self, AstridSchemaV4.self,
-            AstridSchemaV5.self, AstridSchemaV6.self, AstridSchemaV7.self
+            AstridSchemaV5.self, AstridSchemaV6.self, AstridSchemaV7.self, AstridSchemaV8.self
         ]
     }
     static var stages: [MigrationStage] {
@@ -59,7 +66,8 @@ enum AstridMigration: SchemaMigrationPlan {
             .lightweight(fromVersion: AstridSchemaV3.self, toVersion: AstridSchemaV4.self),
             .lightweight(fromVersion: AstridSchemaV4.self, toVersion: AstridSchemaV5.self),
             .lightweight(fromVersion: AstridSchemaV5.self, toVersion: AstridSchemaV6.self),
-            .lightweight(fromVersion: AstridSchemaV6.self, toVersion: AstridSchemaV7.self)
+            .lightweight(fromVersion: AstridSchemaV6.self, toVersion: AstridSchemaV7.self),
+            .lightweight(fromVersion: AstridSchemaV7.self, toVersion: AstridSchemaV8.self)
         ]
     }
 }

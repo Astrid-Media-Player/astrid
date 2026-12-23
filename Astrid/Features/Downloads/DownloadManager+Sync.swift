@@ -85,6 +85,10 @@ extension DownloadManager {
             await handleRevoked(record, entry: entry, policy: policy, scope: scope)
             return
         }
+        if replacementRecord(for: record) != nil {
+            await reconcileReplacement(record, entry: entry, scope: scope)
+            return
+        }
         // A completed local file that disappeared stays missing until the
         // viewer explicitly downloads it again or removes the record. A sync
         // or server "ready" status must never revive it into a transfer.
@@ -139,10 +143,16 @@ extension DownloadManager {
                 // The server no longer lists it, but the local copy remains
                 // playable; stop fetching for it.
                 cancelTransfer(record.downloadID)
+                if replacementRecord(for: record) != nil {
+                    clearReplacementState(for: record, removeStaging: true)
+                }
                 record.phase = .orphaned
                 continue
             }
             cancelTransfer(record.downloadID)
+            if replacementRecord(for: record) != nil {
+                clearReplacementState(for: record, removeStaging: true)
+            }
             store.removeDownload(serverURL: serverURL, profileID: profileID, downloadID: record.downloadID)
             deleteRecord(record)
         }
@@ -152,6 +162,9 @@ extension DownloadManager {
         _ record: OfflineDownloadRecord, entry: DownloadEntry, policy: DownloadPolicy?, scope: ProfileScope
     ) async {
         cancelTransfer(record.downloadID)
+        if replacementRecord(for: record) != nil {
+            clearReplacementState(for: record, removeStaging: true)
+        }
         let removesLocal = policy?.capability.revokedRemovesLocal == true
         guard removesLocal else {
             if !record.isPlayable { record.phase = .revoked }
@@ -187,7 +200,10 @@ extension DownloadManager {
     }
 
     func startPreparingPollIfNeeded() {
-        guard preparingTask == nil, records.contains(where: { $0.phase == .preparing }) else { return }
+        guard preparingTask == nil,
+              records.contains(where: {
+                  $0.phase == .preparing || replacementRecord(for: $0)?.phase == .preparing
+              }) else { return }
         preparingTask = Task { [weak self] in
             while !Task.isCancelled {
                 do {
@@ -196,7 +212,9 @@ extension DownloadManager {
                     break
                 }
                 guard let self, !self.isRetired else { break }
-                guard self.records.contains(where: { $0.phase == .preparing }) else { break }
+                guard self.records.contains(where: {
+                    $0.phase == .preparing || self.replacementRecord(for: $0)?.phase == .preparing
+                }) else { break }
                 self.sync()
             }
             self?.preparingTask = nil
@@ -348,7 +366,7 @@ extension DownloadManager {
         let detail = (problem.detail + " " + problem.explanation).lowercased()
         let isConcurrent = detail.contains("concurrent")
         let isPeriod = detail.contains("period") || detail.contains("quota")
-        guard context == .create || context == .transfer else {
+        guard context == .create || context == .transfer || context == .qualityChange else {
             return L10n.string("The server is busy right now. Try again shortly.")
         }
         if isConcurrent {
@@ -368,7 +386,7 @@ extension DownloadManager {
     }
 
     nonisolated enum ErrorContext {
-        case create, transfer, registry, subscription, general
+        case create, transfer, qualityChange, registry, subscription, general
     }
 
     nonisolated static func message(
@@ -381,30 +399,37 @@ extension DownloadManager {
         if case DownloadFileTransferError.corrupted = error {
             return L10n.string("The downloaded file was damaged. Download it again.")
         }
-        switch error {
-        case SiloAPIError.problem(let problem):
-            if problem.status == 429 {
-                return rateLimitMessage(for: problem, context: context)
-            }
-            if problem.status == 403 {
-                return L10n.string("This profile is not allowed to download that.")
-            }
-            if problem.status == 404 {
-                return L10n.string("That item is no longer available for this profile.")
-            }
-            if problem.status == 501 {
-                return L10n.string("The server cannot prepare the selected quality for this item.")
-            }
-            if problem.status == 503 {
-                return L10n.string("The server's download service is temporarily unavailable. Try again shortly.")
-            }
+        if case SiloAPIError.problem(let problem) = error {
+            return problemMessage(for: problem, context: context)
+        }
+        if case SiloAPIError.network = error {
+            return L10n.string("Astrid couldn't reach the server.")
+        }
+        return L10n.string("The download request failed.")
+    }
+
+    private nonisolated static func problemMessage(
+        for problem: SiloProblem, context: ErrorContext
+    ) -> String {
+        switch problem.status {
+        case 429:
+            return rateLimitMessage(for: problem, context: context)
+        case 409 where context == .qualityChange:
+            return L10n.string(
+                "This download changed on the server. Refresh the library and try again.")
+        case 403:
+            return L10n.string("This profile is not allowed to download that.")
+        case 404:
+            return L10n.string("That item is no longer available for this profile.")
+        case 501:
+            return L10n.string("The server cannot prepare the selected quality for this item.")
+        case 503:
+            return L10n.string(
+                "The server's download service is temporarily unavailable. Try again shortly.")
+        default:
             return problem.explanation.isEmpty
                 ? L10n.string("The server refused the download request.")
                 : problem.explanation
-        case SiloAPIError.network:
-            return L10n.string("Astrid couldn't reach the server.")
-        default:
-            return L10n.string("The download request failed.")
         }
     }
 }

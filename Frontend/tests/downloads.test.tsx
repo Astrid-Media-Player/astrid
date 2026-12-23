@@ -409,6 +409,237 @@ describe("DownloadsScreen", () => {
     await unmount();
   });
 
+  it("offers Change Quality only when alternatives exist and applies the chosen quality", async () => {
+    const entry = record({
+      downloadID: "dl-1",
+      title: "Heat",
+      quality: "10mbps",
+      effectiveQuality: "10mbps",
+      deliveryFormat: "transcode",
+    });
+    const options = {
+      schema: "downloads.qualityOptions.v1" as const,
+      downloadID: "dl-1",
+      currentQuality: { preset: "10mbps", bitrateKbps: 10000, maxHeight: 1080 },
+      currentEffectiveQuality: "10mbps",
+      runtimeSeconds: 3600,
+      qualityChoices: [
+        { preset: "original", available: true },
+        { preset: "10mbps", bitrateKbps: 10000, maxHeight: 1080, available: true },
+      ],
+      playbackCeiling: 1080,
+      maxSourceHeight: 1080,
+      canChange: true,
+    };
+    const activeLibrary: DownloadsLibraryState = {
+      ...emptyLibrary,
+      entries: [
+        {
+          ...entry,
+          replacement: {
+            quality: "original",
+            state: "downloading",
+            bytesDownloaded: 500,
+            totalBytes: 1000,
+            progress: 0.5,
+          },
+        },
+      ],
+      profileBytes: 1000,
+    };
+    const { container, commands, unmount } = await renderWith(
+      availableState,
+      { ...emptyLibrary, entries: [entry], profileBytes: 1000 },
+      {
+        [Commands.downloadsQualityOptions]: () => options,
+        [Commands.downloadsChangeQuality]: () => activeLibrary,
+        [Commands.downloadsCancelQualityChange]: () => emptyLibrary,
+      },
+    );
+    const trigger = container.querySelector<HTMLButtonElement>(
+      `button[aria-label="${t("Download options")}"]`,
+    );
+    await act(async () => {
+      trigger?.click();
+    });
+    const changeQuality = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
+    ).find((button) => button.textContent?.trim() === t("Change Quality"));
+    expect(changeQuality).not.toBeUndefined();
+    await act(async () => {
+      changeQuality?.click();
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(commands.some((command) => command.command === Commands.downloadsQualityOptions)).toBe(
+      true,
+    );
+    expect(document.body.textContent).toContain(
+      t("Current quality: {quality}", { quality: t("Full HD") }),
+    );
+    const radios = Array.from(
+      document.querySelectorAll<HTMLInputElement>('input[name="download-quality"]'),
+    );
+    expect(radios.map((input) => input.value)).toEqual(["original"]);
+    const confirm = Array.from(document.querySelectorAll<HTMLButtonElement>("button")).find(
+      (button) => button.textContent?.trim() === t("Change Quality"),
+    );
+    await act(async () => {
+      confirm?.click();
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(
+      commands.find((command) => command.command === Commands.downloadsChangeQuality)?.payload,
+    ).toEqual({ downloadID: "dl-1", quality: "original" });
+    expect(container.textContent).toContain(
+      t("Changing quality to {quality}…", { quality: t("Best quality") }),
+    );
+    expect(container.textContent).toContain(t("50%"));
+    await unmount();
+
+    const noAlternatives = await renderWith(
+      { ...availableState, qualities: [{ preset: "10mbps", bitrateKbps: 10000, maxHeight: 1080 }] },
+      { ...emptyLibrary, entries: [entry], profileBytes: 1000 },
+    );
+    const triggerNoAlt = noAlternatives.container.querySelector<HTMLButtonElement>(
+      `button[aria-label="${t("Download options")}"]`,
+    );
+    await act(async () => {
+      triggerNoAlt?.click();
+    });
+    expect(document.body.textContent).not.toContain(t("Change Quality"));
+    await noAlternatives.unmount();
+  });
+
+  it("cancels an active quality change from the completed card menu", async () => {
+    const entry = record({
+      downloadID: "dl-1",
+      title: "Heat",
+      replacement: {
+        quality: "10mbps",
+        state: "preparing",
+        bytesDownloaded: 0,
+        totalBytes: 1000,
+      },
+    });
+    const { container, commands, unmount } = await renderWith(
+      availableState,
+      { ...emptyLibrary, entries: [entry], profileBytes: 1000 },
+      { [Commands.downloadsCancelQualityChange]: () => emptyLibrary },
+    );
+    const trigger = container.querySelector<HTMLButtonElement>(
+      `button[aria-label="${t("Download options")}"]`,
+    );
+    await act(async () => {
+      trigger?.click();
+    });
+    const cancel = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
+    ).find((button) => button.textContent?.trim() === t("Cancel Quality Change"));
+    expect(cancel).not.toBeUndefined();
+    await act(async () => {
+      cancel?.click();
+    });
+    expect(
+      commands.some((command) => command.command === Commands.downloadsCancelQualityChange),
+    ).toBe(true);
+    await unmount();
+  });
+
+  it("changes quality across a completed season group", async () => {
+    const entries = [
+      episodeRecord(1, {
+        quality: "10mbps",
+        effectiveQuality: "10mbps",
+        deliveryFormat: "transcode",
+      }),
+      episodeRecord(2, {
+        quality: "10mbps",
+        effectiveQuality: "10mbps",
+        deliveryFormat: "transcode",
+      }),
+    ];
+    const options = {
+      schema: "downloads.qualityOptions.v1" as const,
+      downloadID: "dl-ep-1",
+      currentQuality: { preset: "10mbps", bitrateKbps: 10000, maxHeight: 1080 },
+      runtimeSeconds: 3600,
+      qualityChoices: [
+        { preset: "original", available: true },
+        { preset: "10mbps", bitrateKbps: 10000, maxHeight: 1080, available: true },
+        { preset: "2mbps", bitrateKbps: 2000, maxHeight: 720, available: true },
+      ],
+      playbackCeiling: 1080,
+      maxSourceHeight: 1080,
+      canChange: true,
+    };
+    const { container, commands, unmount } = await renderWith(
+      availableState,
+      { ...emptyLibrary, entries, profileBytes: 3000 },
+      {
+        [Commands.downloadsQualityOptions]: () => options,
+        [Commands.downloadsChangeQuality]: () => ({
+          ...emptyLibrary,
+          entries: entries.map((entry) => ({
+            ...entry,
+            replacement: {
+              quality: "original",
+              state: "preparing",
+              bytesDownloaded: 0,
+              totalBytes: 1000,
+            },
+          })),
+          profileBytes: 3000,
+        }),
+      },
+    );
+    const trigger = container.querySelector<HTMLButtonElement>(
+      `button[aria-label="${t("Download options")}"]`,
+    );
+    await act(async () => {
+      trigger?.click();
+    });
+    const change = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
+    ).find((button) => button.textContent?.trim() === t("Change Quality"));
+    expect(change).not.toBeUndefined();
+    await act(async () => {
+      change?.click();
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(document.body.textContent).toContain(
+      t("Current quality: {quality}", { quality: t("Full HD") }),
+    );
+    const original = Array.from(
+      document.querySelectorAll<HTMLInputElement>('input[name="download-quality"]'),
+    ).find((input) => input.value === "original");
+    await act(async () => {
+      original?.click();
+    });
+    const confirm = Array.from(document.querySelectorAll<HTMLButtonElement>("button")).find(
+      (button) => button.textContent?.trim() === t("Change Quality"),
+    );
+    await act(async () => {
+      confirm?.click();
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    const changes = commands.filter(
+      (command) => command.command === Commands.downloadsChangeQuality,
+    );
+    expect(changes.map((command) => command.payload)).toEqual([
+      { downloadID: "dl-ep-1", quality: "original" },
+      { downloadID: "dl-ep-2", quality: "original" },
+    ]);
+    await unmount();
+  });
+
   it("shows a missing completed file as missing and offers an explicit download again", async () => {
     const entry = record({
       downloadID: "dl-missing",

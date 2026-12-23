@@ -442,7 +442,7 @@ struct OfflineDownloadMigrationTests {
         }
         func open() throws -> ModelContainer {
             try ModelContainer(
-                for: Schema(versionedSchema: AstridSchemaV7.self),
+                for: Schema(versionedSchema: AstridSchemaV8.self),
                 migrationPlan: AstridMigration.self, configurations: [config])
         }
         let entry = DownloadEntry(id: "dl-1", contentID: "movie:heat", status: "ready")

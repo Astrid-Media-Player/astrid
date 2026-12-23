@@ -172,7 +172,7 @@ extension DownloadManager {
         try store.writeManifest(
             response.raw, serverURL: serverURL, profileID: profileID, downloadID: record.downloadID)
         let manifest = response.manifest
-        try await fetchAssets(manifest, record: record, scope: scope)
+        try await fetchAssets(manifest, record: record, scope: scope, store: store)
         applyManifest(manifest, to: record)
         record.hasManifest = true
         record.manifestVersion = manifest.manifestVersion
@@ -181,8 +181,9 @@ extension DownloadManager {
         return manifest
     }
 
-    private func fetchAssets(
-        _ manifest: DownloadManifest, record: OfflineDownloadRecord, scope: ProfileScope
+    func fetchAssets(
+        _ manifest: DownloadManifest, record: OfflineDownloadRecord, scope: ProfileScope,
+        store: OfflineDownloadStore
     ) async throws {
         let downloads = [
             ("poster", manifest.artworkURLs.poster),

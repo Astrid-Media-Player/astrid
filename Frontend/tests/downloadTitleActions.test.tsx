@@ -160,12 +160,14 @@ async function mount(
   eligibilityOverride: DownloadEligibility = eligibility,
   seasons: TitleDetailState["seasons"] = [],
   terminology = downloadTerminology(),
+  overrides: Record<string, unknown> = {},
 ) {
   const requests: BridgeRequest[] = [];
   const { receive, bridge } = createShim((request) => {
     requests.push(request);
     let result: unknown = null;
-    if (request.command === Commands.titleDetail) result = state(detail, seasons);
+    if (request.command in overrides) result = overrides[request.command];
+    else if (request.command === Commands.titleDetail) result = state(detail, seasons);
     else if (request.command === Commands.downloadsEligibility) result = eligibilityOverride;
     else if (request.command === Commands.downloadsLibrary) result = library;
     else if (request.command === Commands.downloadsCreate) result = { created: 1, skipped: 0 };
@@ -282,6 +284,87 @@ describe("Title page download actions", () => {
     });
     expect(requests.some((request) => request.command === Commands.titlePlay)).toBe(true);
     expect(requests.some((request) => request.command === Commands.downloadsCreate)).toBe(false);
+    await act(async () => root.unmount());
+  });
+
+  it("offers Change Quality from the title menu and sends the replacement quality", async () => {
+    const detail = episodeDetail();
+    const local = localEpisodeRecord();
+    const options = {
+      schema: "downloads.qualityOptions.v1" as const,
+      downloadID: "dl-ep",
+      currentQuality: { preset: "original" },
+      runtimeSeconds: 3600,
+      qualityChoices: [
+        { preset: "original", available: true },
+        { preset: "10mbps", bitrateKbps: 10000, maxHeight: 1080, available: true },
+      ],
+      playbackCeiling: 1080,
+      maxSourceHeight: 1080,
+      canChange: true,
+    };
+    const changedLibrary: DownloadsLibraryState = {
+      ...emptyLibrary,
+      entries: [
+        {
+          ...local,
+          replacement: {
+            quality: "10mbps",
+            state: "preparing",
+            bytesDownloaded: 0,
+            totalBytes: 1000,
+          },
+        },
+      ],
+      profileBytes: 1000,
+    };
+    const { container, root, requests } = await mount(
+      detail,
+      { ...emptyLibrary, entries: [local], profileBytes: 1000 },
+      eligibility,
+      [],
+      downloadTerminology(),
+      {
+        [Commands.downloadsQualityOptions]: options,
+        [Commands.downloadsChangeQuality]: changedLibrary,
+      },
+    );
+    const titleOptions = container.querySelector<HTMLButtonElement>(
+      `.astrid-detail__actions button[aria-label="${t("Title options")}"]`,
+    );
+    await act(async () => {
+      titleOptions?.click();
+    });
+    const change = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
+    ).find((button) => button.textContent?.trim() === t("Change Quality"));
+    expect(change).not.toBeUndefined();
+    await act(async () => {
+      change?.click();
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(document.body.textContent).toContain(t("Change Quality"));
+    expect(document.body.textContent).toContain(
+      t("Current quality: {quality}", { quality: t("Best quality") }),
+    );
+    const radios = Array.from(
+      document.querySelectorAll<HTMLInputElement>('input[name="download-quality"]'),
+    );
+    expect(radios.map((input) => input.value)).toEqual(["10mbps"]);
+    const confirm = Array.from(document.querySelectorAll<HTMLButtonElement>("button")).find(
+      (button) => button.textContent?.trim() === t("Change Quality"),
+    );
+    await act(async () => {
+      confirm?.click();
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(
+      requests.find((request) => request.command === Commands.downloadsChangeQuality)?.payload,
+    ).toEqual({ downloadID: "dl-ep", quality: "10mbps" });
     await act(async () => root.unmount());
   });
 

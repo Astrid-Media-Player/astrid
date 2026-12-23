@@ -46,6 +46,9 @@ export function DownloadDialog({
   target,
   qualityChoices,
   terminology: terminologyProp,
+  mode = "download",
+  currentQualityPreset,
+  currentQualityLabel,
   onClose,
   onConfirm,
 }: {
@@ -58,15 +61,22 @@ export function DownloadDialog({
   maxSourceHeight?: number;
   /** The profile's library names for movies and shows. */
   terminology?: DownloadTerminology;
+  /** Changing an existing download excludes its current quality from choices. */
+  mode?: "download" | "changeQuality";
+  currentQualityPreset?: string;
+  currentQualityLabel?: string;
   onClose: () => void;
   onConfirm: (choice: DownloadDialogChoice) => Promise<void>;
 }) {
   const terminology = terminologyProp ?? downloadTerminology();
+  const isChangeQuality = mode === "changeQuality";
   const dialogRef = useRef<HTMLDivElement>(null);
   const titleID = useId();
-  const [quality, setQuality] = useState(
-    () => qualityChoices.find((choice) => choice.available)?.preset ?? "",
-  );
+  const initialQuality = (choices: DownloadQualityChoice[]) =>
+    choices.find(
+      (choice) => choice.available && (!isChangeQuality || choice.preset !== currentQualityPreset),
+    )?.preset ?? "";
+  const [quality, setQuality] = useState(() => initialQuality(qualityChoices));
   const canChooseScope =
     target.seasons !== undefined &&
     target.seasons.length > 0 &&
@@ -84,11 +94,11 @@ export function DownloadDialog({
   }, [target.itemID, target.episodeID, target.posterURL]);
 
   useEffect(() => {
-    setQuality(qualityChoices.find((choice) => choice.available)?.preset ?? "");
+    setQuality(initialQuality(qualityChoices));
     if (canChooseScope) {
       setScope(target.seasonNumber !== undefined ? String(target.seasonNumber) : "series");
     }
-  }, [canChooseScope, qualityChoices, target]);
+  }, [canChooseScope, qualityChoices, target, isChangeQuality, currentQualityPreset]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -102,8 +112,12 @@ export function DownloadDialog({
   }, [busy, onClose]);
 
   const availableChoices = useMemo(
-    () => qualityChoices.filter((choice) => choice.available),
-    [qualityChoices],
+    () =>
+      qualityChoices.filter(
+        (choice) =>
+          choice.available && (!isChangeQuality || choice.preset !== currentQualityPreset),
+      ),
+    [qualityChoices, isChangeQuality, currentQualityPreset],
   );
   const choices = useMemo(
     () =>
@@ -122,6 +136,7 @@ export function DownloadDialog({
       : undefined;
 
   const confirmLabel = (() => {
+    if (isChangeQuality) return t("Change Quality");
     if (target.kind === "episode" || target.episodeID) return t("Download episode");
     if (target.kind === "movie") {
       return t("Download {library}", { library: terminology.movies.singular });
@@ -158,7 +173,9 @@ export function DownloadDialog({
         setError(
           isBridgeError(failure)
             ? failure.message
-            : t("The download could not be started. Try again."),
+            : isChangeQuality
+              ? t("The quality could not be changed. Your original download is still available.")
+              : t("The download could not be started. Try again."),
         );
       });
   };
@@ -198,11 +215,16 @@ export function DownloadDialog({
             )}
             <div className="astrid-download-dialog__heading">
               <h2 className="astrid-download-dialog__title" id={titleID}>
-                {t("Download options")}
+                {isChangeQuality ? t("Change Quality") : t("Download options")}
               </h2>
               <p className="astrid-download-dialog__name">{target.title}</p>
               {target.subtitle ? (
                 <p className="astrid-download-dialog__subtitle">{target.subtitle}</p>
+              ) : null}
+              {isChangeQuality && currentQualityLabel ? (
+                <p className="astrid-download-dialog__current">
+                  {t("Current quality: {quality}", { quality: currentQualityLabel })}
+                </p>
               ) : null}
             </div>
           </div>
@@ -218,7 +240,7 @@ export function DownloadDialog({
         </header>
 
         <div className="astrid-download-dialog__scroll">
-          {canChooseScope && target.seasons ? (
+          {!isChangeQuality && canChooseScope && target.seasons ? (
             <fieldset className="astrid-download-dialog__section">
               <legend className="astrid-download-dialog__legend">{t("What to download")}</legend>
               <div className="astrid-download-dialog__options">
@@ -288,7 +310,9 @@ export function DownloadDialog({
           ) : null}
 
           <fieldset className="astrid-download-dialog__section">
-            <legend className="astrid-download-dialog__legend">{t("Download quality")}</legend>
+            <legend className="astrid-download-dialog__legend">
+              {isChangeQuality ? t("New quality") : t("Download quality")}
+            </legend>
             <div className="astrid-download-dialog__options">
               {choices.map(({ choice, label, detail }) => {
                 const selected = quality === choice.preset;
@@ -337,7 +361,11 @@ export function DownloadDialog({
           {error || !hasAvailableChoice ? (
             <p className="astrid-download-dialog__error" role="alert">
               {error ??
-                t("No download quality is available for this title within the current limits.")}
+                (isChangeQuality
+                  ? t("No other download quality is available for this item.")
+                  : t(
+                      "No download quality is available for this title within the current limits.",
+                    ))}
             </p>
           ) : null}
           <div className="astrid-download-dialog__actions">
@@ -352,7 +380,7 @@ export function DownloadDialog({
               onClick={submit}
               autoFocus
             >
-              {busy ? t("Starting…") : confirmLabel}
+              {busy ? (isChangeQuality ? t("Changing…") : t("Starting…")) : confirmLabel}
             </button>
           </div>
         </footer>

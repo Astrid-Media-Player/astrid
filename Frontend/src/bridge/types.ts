@@ -261,6 +261,12 @@ export const Commands = {
   downloadsLibrary: "downloads.library",
   /** Creates a movie, episode, season or whole-series download. */
   downloadsCreate: "downloads.create",
+  /** Reads authoritative quality choices for an existing download. */
+  downloadsQualityOptions: "downloads.qualityOptions",
+  /** Replaces an existing completed download with another quality. */
+  downloadsChangeQuality: "downloads.changeQuality",
+  /** Cancels an active quality replacement, keeping the original copy. */
+  downloadsCancelQualityChange: "downloads.cancelQualityChange",
   /** Deletes a local download and its server entry. */
   downloadsDelete: "downloads.delete",
   /** Retries a failed or paused local transfer. */
@@ -443,6 +449,8 @@ export const Events = {
   /** The local download library, a transfer's progress, a monitor or the
    * queued offline progress changed. */
   downloadsLibraryChanged: "downloads.libraryChanged",
+  /** An explicit quality replacement completed, failed or was cancelled. */
+  downloadsQualityOutcome: "downloads.qualityOutcome",
 } as const;
 
 export type EventName = (typeof Events)[keyof typeof Events];
@@ -1932,6 +1940,20 @@ export interface DownloadPlayRequest {
   downloadID: string;
 }
 
+/** Progress of an explicit quality replacement on one local download. */
+export interface DownloadReplacement {
+  quality: string;
+  state: "preparing" | "downloading" | "failed" | "cancelled";
+  bytesDownloaded: number;
+  totalBytes: number;
+  progress?: number;
+  preparationState?: string;
+  preparationQueuePosition?: number;
+  preparationProgress?: number;
+  preparationRemainingSeconds?: number;
+  errorMessage?: string;
+}
+
 /** One local download row on the library page. */
 export interface DownloadRecord {
   downloadID: string;
@@ -1979,6 +2001,8 @@ export interface DownloadRecord {
   preparationRemainingSeconds?: number;
   /** One-based position among waiting rows, when this row is queued. */
   queuePosition?: number;
+  /** Active or failed/cancelled explicit quality replacement, when present. */
+  replacement?: DownloadReplacement;
 }
 
 /** One mirrored series monitor. */
@@ -2065,6 +2089,31 @@ export interface DownloadDirectoryChoice {
 
 export interface DownloadSetDirectoryRequest {
   migrate: boolean;
+}
+
+/** `downloads.qualityOptions`: authoritative choices for changing quality. */
+export interface DownloadQualityOptionsPayload {
+  schema: "downloads.qualityOptions.v1";
+  downloadID: string;
+  currentQuality: DownloadQuality;
+  currentEffectiveQuality?: string;
+  runtimeSeconds?: number;
+  qualityChoices: DownloadQualityChoice[];
+  playbackCeiling?: number;
+  maxSourceHeight?: number;
+  canChange: boolean;
+}
+
+/** `downloads.qualityOutcome`: emitted when a quality replacement ends. */
+export interface DownloadQualityOutcomePayload {
+  schema: "downloads.qualityOutcome.v1";
+  downloadID: string;
+  title: string;
+  outcome: "completed" | "failed" | "cancelled";
+  quality: string;
+  qualityBitrateKbps?: number;
+  qualityMaxHeight?: number;
+  errorMessage?: string;
 }
 
 /** `downloads.artwork`: cached local artwork as a data URL. */

@@ -1,4 +1,8 @@
-import type { DownloadQuality, DownloadQualityUnavailableReason } from "../../bridge/types";
+import type {
+  DownloadQuality,
+  DownloadQualityOutcomePayload,
+  DownloadQualityUnavailableReason,
+} from "../../bridge/types";
 import { t } from "../../i18n";
 
 export function formatBytes(bytes: number): string {
@@ -87,6 +91,35 @@ export function qualityDetail(
   }
   if (parts.length === 0) parts.push(t("Smaller download"));
   return parts.join(" · ");
+}
+
+/** Toast copy and tone for a native quality replacement outcome. */
+export function qualityOutcomeNotice(
+  payload: DownloadQualityOutcomePayload,
+): { message: string; tone: "success" | "error" | "neutral" } | null {
+  const label = qualityLabel({
+    preset: payload.quality,
+    bitrateKbps: payload.qualityBitrateKbps,
+    maxHeight: payload.qualityMaxHeight,
+  });
+  if (payload.outcome === "completed") {
+    return { message: t("Quality changed to {quality}", { quality: label }), tone: "success" };
+  }
+  if (payload.outcome === "failed") {
+    return {
+      message:
+        payload.errorMessage ??
+        t("Quality change failed. Your original download is still available."),
+      tone: "error",
+    };
+  }
+  if (payload.outcome === "cancelled") {
+    return {
+      message: t("Quality change cancelled. Your original download is still available."),
+      tone: "neutral",
+    };
+  }
+  return null;
 }
 
 export function monitorModeLabel(mode: string): string {

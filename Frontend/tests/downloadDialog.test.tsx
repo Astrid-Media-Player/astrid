@@ -24,6 +24,9 @@ function Harness({
   playbackCeiling,
   maxSourceHeight,
   terminology,
+  mode,
+  currentQualityPreset,
+  currentQualityLabel,
   onConfirm,
 }: {
   target: DownloadDialogTarget;
@@ -31,6 +34,9 @@ function Harness({
   playbackCeiling?: number;
   maxSourceHeight?: number;
   terminology?: ReturnType<typeof downloadTerminology>;
+  mode?: "download" | "changeQuality";
+  currentQualityPreset?: string;
+  currentQualityLabel?: string;
   onConfirm: (choice: DownloadDialogChoice) => Promise<void>;
 }) {
   const [open, setOpen] = useState(true);
@@ -42,6 +48,9 @@ function Harness({
       playbackCeiling={playbackCeiling}
       maxSourceHeight={maxSourceHeight}
       terminology={terminology}
+      mode={mode}
+      currentQualityPreset={currentQualityPreset}
+      currentQualityLabel={currentQualityLabel}
       onClose={() => setOpen(false)}
       onConfirm={onConfirm}
     />
@@ -103,6 +112,57 @@ describe("DownloadDialog", () => {
     });
     expect(selected).toEqual([{ quality: "2mbps", seasonNumber: 0 }]);
     expect(document.body.textContent).toContain("closed");
+    await act(async () => root.unmount());
+    document.body.innerHTML = "";
+  });
+
+  it("identifies the current quality and offers only alternative qualities when changing quality", async () => {
+    const selected: DownloadDialogChoice[] = [];
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const target: DownloadDialogTarget = {
+      itemID: "movie:heat",
+      kind: "movie",
+      title: "Heat",
+      subtitle: "1995",
+      runtimeSeconds: 3600,
+    };
+    await act(async () => {
+      root.render(
+        <Harness
+          target={target}
+          mode="changeQuality"
+          currentQualityPreset="original"
+          currentQualityLabel={t("Best quality")}
+          onConfirm={async (choice) => {
+            selected.push(choice);
+          }}
+        />,
+      );
+    });
+    expect(document.body.textContent).toContain(t("Change Quality"));
+    expect(document.body.textContent).toContain(
+      t("Current quality: {quality}", { quality: t("Best quality") }),
+    );
+    expect(document.body.textContent).toContain(t("New quality"));
+    expect(document.body.textContent).toContain(
+      t("About {size}", { size: formatBytes(((10000 * 1000) / 8) * 3600) }),
+    );
+    const radios = Array.from(
+      document.querySelectorAll<HTMLInputElement>('input[name="download-quality"]'),
+    );
+    expect(radios.map((input) => input.value)).toEqual(["10mbps", "2mbps"]);
+    await act(async () => {
+      radios.find((input) => input.value === "2mbps")?.click();
+    });
+    const confirm = Array.from(document.querySelectorAll<HTMLButtonElement>("button")).find(
+      (node) => node.textContent?.trim() === t("Change Quality"),
+    );
+    await act(async () => {
+      confirm?.click();
+    });
+    expect(selected).toEqual([{ quality: "2mbps" }]);
     await act(async () => root.unmount());
     document.body.innerHTML = "";
   });

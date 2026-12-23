@@ -337,7 +337,7 @@ identifiers and menu choices over the typed bridge; it never calls Silo.
 | --- | --- |
 | Capability | `getDownloadCapability` `GET /api/v2/capabilities/downloads` |
 | Registry | `listDownloads` `GET /api/v2/downloads`; `createDownloads` `POST /api/v2/downloads` |
-| Lifecycle | `reportDownloadStatus` `PATCH /api/v2/downloads/{id}`; `deleteDownload` `DELETE /api/v2/downloads/{id}`; `prepareDownloadAgain` `POST /api/v2/downloads/{id}/prepare` |
+| Lifecycle | `reportDownloadStatus` `PATCH /api/v2/downloads/{id}`; `deleteDownload` `DELETE /api/v2/downloads/{id}`; `prepareDownloadAgain` `POST /api/v2/downloads/{id}/prepare`; explicit quality replacement via `createDownloads` with `expected_revision` + `expected_download_id` |
 | Offline bundle | `getDownloadManifest` `GET /api/v2/downloads/{id}/manifest`; `getDownloadArtwork` and `getDownloadSubtitle` assets |
 | Bytes | `downloadFile` `GET /api/v2/downloads/{id}/file` with HTTP Range resume |
 | Series monitors | `listDownloadSubscriptions`, `createDownloadSubscription`, `updateDownloadSubscription`, `deleteDownloadSubscription`, `syncDownloadSubscription` |
@@ -347,7 +347,13 @@ Creation is non-retryable. A single managed request sends `expected_revision: 0`
 and device `caps`; series/season requests send `series: true`, a stable
 `batch_id`, optional `season_number` (0 is Specials) and follow every bounded
 page with `cursor`. An uncertain create is reconciled from the registry, never
-replayed.
+replayed. Changing an existing download's quality sends a managed single-item
+request with the positive revision and exact `expected_download_id`: Silo
+replaces/revives that registry entry in place (same download id, new
+revision/quality) without counting toward the period quota. Astrid offers only
+the server's `quality_presets` filtered by the acting profile and the item's
+catalog source resolution, excludes the currently downloaded quality, and
+shows the current quality plus estimated sizes for alternatives.
 
 ### Who decides what
 
@@ -419,10 +425,11 @@ marked `.missing` so sync never automatically transfers it again. Files and
 folders placed under the managed root that are not
 recognised as a managed profile/download directory are ignored: they never
 appear in the library, are excluded from reported storage usage, and are never
-deleted by sync, reconciliation or download removal. SwiftData schema V7
+deleted by sync, reconciliation or download removal. SwiftData schema V8
 records the download row, queued offline progress, mirrored series monitors,
-the persisted queue priority table and the app-wide download storage
-preference (its chosen path and security-scoped bookmark).
+the persisted queue priority table, the app-wide download storage preference
+(its chosen path and security-scoped bookmark) and any explicit quality
+replacement state.
 
 `DownloadManager` reconciles the full registry (every page) on Home open,
 foreground, reconnect, realtime reconnect and Downloads page open, and while a
@@ -620,6 +627,24 @@ row is `preparing`. For each row:
   iconography, and all existing download/title reveal actions use the same
   Finder glyph. Unavailable storage disables reveal and shows the native
   storage issue.
+- Explicit quality replacement is implemented natively (`downloads.qualityOptions`,
+  `downloads.changeQuality`, `downloads.cancelQualityChange`). The original
+  `OfflineDownloadRecord` and its media/manifest/artwork stay untouched while
+  Silo replaces the server entry and Astrid downloads the new revision into a
+  hidden `.astrid-replacements/staging-…` directory. Only after the new media
+  passes byte-count/hash verification are the directories swapped, the record
+  metadata/revision updated and the superseded files deleted. Any failure
+  (server preparation failure, 409 conflict, transfer/hash failure, insufficient
+  disk space) or user cancellation removes staging and keeps the original
+  playable copy and its quality. Replacement state persists in its own SwiftData
+  model; a failed/cancelled guard prevents later registry syncs from clobbering
+  the original copy or starting another transfer, while still allowing an
+  explicit retry. Progress is exposed on each library record as `replacement`
+  and completion/failure/cancellation emits `downloads.qualityOutcome` for the
+  global toast. Movies, individual episodes and uniform completed show/season
+  groups are supported; groups apply the validated choice to each episode and
+  cancel already-started replacements if a later one is refused. Settings and
+  storage migration are blocked while a replacement is active.
 - Playback prefers a valid local download on movie and episode pages (and on a
   series page when its next playable episode is downloaded, plus episode-list
   rows and the Downloads page). The primary action reads “Play Download” when

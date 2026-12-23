@@ -204,7 +204,7 @@ struct DownloadsIntegrityLifecycleTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let container = try ModelContainer(
             for: OfflineDownloadRecord.self, OfflineProgressRecord.self, DownloadSubscriptionRecord.self,
-            DownloadQueuePriorityRecord.self,
+            DownloadQueuePriorityRecord.self, DownloadReplacementRecord.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let context = ModelContext(container)
         let service = ScriptedDownloadService()

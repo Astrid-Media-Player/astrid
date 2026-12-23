@@ -147,6 +147,45 @@ nonisolated struct WebDownloadEligibility: Codable, Equatable, Sendable {
     }
 }
 
+/// Progress of an explicit quality replacement on one local download. The
+/// original copy stays playable while this runs.
+nonisolated struct WebDownloadReplacement: Codable, Equatable, Sendable {
+    let quality: String
+    let state: String
+    let bytesDownloaded: Int64
+    let totalBytes: Int64
+    let progress: Double?
+    let preparationState: String?
+    let preparationQueuePosition: Int?
+    let preparationProgress: Double?
+    let preparationRemainingSeconds: Int?
+    let errorMessage: String?
+
+    init?(_ record: OfflineDownloadRecord, _ replacement: DownloadReplacementRecord) {
+        let phase = replacement.phase
+        let snapshot = replacement.snapshot
+        quality = replacement.quality
+        state = phase.rawValue
+        let total = snapshot?.fileSize ?? record.fileSize
+        totalBytes = total
+        let written = max(0, replacement.bytesDownloaded)
+        bytesDownloaded = phase == .downloading ? written : 0
+        switch phase {
+        case .preparing:
+            progress = snapshot?.preparationProgress.map { min(1, max(0, $0)) }
+        case .downloading:
+            progress = total > 0 ? min(1, max(0, Double(written) / Double(total))) : nil
+        case .failed, .cancelled:
+            progress = nil
+        }
+        preparationState = snapshot?.preparationState
+        preparationQueuePosition = snapshot?.preparationQueuePosition
+        preparationProgress = snapshot?.preparationProgress
+        preparationRemainingSeconds = snapshot?.preparationRemainingSeconds
+        errorMessage = replacement.errorMessage
+    }
+}
+
 /// One local download row on the library page.
 nonisolated struct WebDownloadRecord: Codable, Equatable, Sendable {
     let downloadID: String
@@ -184,10 +223,13 @@ nonisolated struct WebDownloadRecord: Codable, Equatable, Sendable {
     let preparationRemainingSeconds: Int?
     /// One-based position among waiting rows, when this row is queued.
     let queuePosition: Int?
+    /// Active or failed/cancelled explicit quality replacement, when present.
+    let replacement: WebDownloadReplacement?
 
     init(
         _ record: OfflineDownloadRecord, retrying: Bool = false,
-        metrics: DownloadTransferMetrics? = nil, queuePosition: Int? = nil
+        metrics: DownloadTransferMetrics? = nil, queuePosition: Int? = nil,
+        replacement: DownloadReplacementRecord? = nil
     ) {
         downloadID = record.downloadID
         contentID = record.contentID
@@ -234,6 +276,7 @@ nonisolated struct WebDownloadRecord: Codable, Equatable, Sendable {
         preparationProgress = record.preparationProgress
         preparationRemainingSeconds = record.preparationRemainingSeconds
         self.queuePosition = queuePosition
+        self.replacement = replacement.flatMap { WebDownloadReplacement(record, $0) }
     }
 }
 
@@ -302,7 +345,8 @@ nonisolated struct WebDownloadsLibraryState: Codable, Equatable, Sendable {
             WebDownloadRecord(
                 record, retrying: manager.isRetrying(record.downloadID),
                 metrics: manager.transferMetrics(for: record.downloadID),
-                queuePosition: positions[record.downloadID])
+                queuePosition: positions[record.downloadID],
+                replacement: manager.replacementRecords[record.downloadID])
         }
         subscriptions = manager.subscriptions.map(WebDownloadSubscription.init)
         totalBytes = manager.totalLocalBytes()
@@ -319,6 +363,37 @@ nonisolated struct WebDownloadsLibraryState: Codable, Equatable, Sendable {
         isSyncing = manager.isSyncing
         error = manager.lastError
     }
+}
+
+/// `downloads.qualityOptions`: the authoritative preset choices for changing
+/// one existing download's quality, including disabled choices and reasons.
+nonisolated struct WebDownloadQualityOptions: Codable, Equatable, Sendable {
+    static let schemaVersion = "downloads.qualityOptions.v1"
+
+    let schema: String
+    let downloadID: String
+    let currentQuality: WebDownloadQuality
+    let currentEffectiveQuality: String?
+    let runtimeSeconds: Double?
+    let qualityChoices: [WebDownloadQualityChoice]
+    let playbackCeiling: Int?
+    let maxSourceHeight: Int?
+    let canChange: Bool
+}
+
+/// `downloads.qualityOutcome`: emitted when an explicit replacement finishes,
+/// fails or is cancelled. The original download is preserved on failure.
+nonisolated struct WebDownloadQualityOutcome: Codable, Equatable, Sendable {
+    static let schemaVersion = "downloads.qualityOutcome.v1"
+
+    let schema: String
+    let downloadID: String
+    let title: String
+    let outcome: String
+    let quality: String
+    let qualityBitrateKbps: Int?
+    let qualityMaxHeight: Int?
+    let errorMessage: String?
 }
 
 /// The answer to `downloads.create`.

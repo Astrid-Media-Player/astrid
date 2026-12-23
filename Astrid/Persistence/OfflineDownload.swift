@@ -37,6 +37,71 @@ nonisolated enum OfflineDownloadPhase: String, Codable, Sendable {
     case orphaned
 }
 
+/// State of an explicit quality replacement. The original local copy stays
+/// intact until the replacement is downloaded and verified; failed/cancelled
+/// states persist as a revision guard so sync never clobbers the original copy.
+nonisolated enum DownloadReplacementPhase: String, Codable, Sendable {
+    case preparing
+    case downloading
+    case failed
+    case cancelled
+
+    var isActive: Bool { self == .preparing || self == .downloading }
+    var isTerminal: Bool { self == .failed || self == .cancelled }
+}
+
+/// Server entry metadata for the replacement revision. Kept apart from the
+/// original record so the original local metadata and playback remain valid
+/// until the swap succeeds.
+nonisolated struct DownloadReplacementSnapshot: Codable, Equatable, Sendable {
+    var revision: Int
+    var quality: String
+    var effectiveQuality: String
+    var deliveryFormat: String
+    var targetBitrateKbps: Int
+    var fileSize: Int64
+    var status: String
+    var completedAt: String?
+    var preparationState: String?
+    var preparationQueuePosition: Int?
+    var preparationProgress: Double?
+    var preparationRemainingSeconds: Int?
+    var qualityBitrateKbps: Int?
+    var qualityMaxHeight: Int?
+
+    init(entry: DownloadEntry, quality: DownloadQualityOption?) {
+        revision = entry.revision
+        self.quality = entry.quality
+        effectiveQuality = entry.effectiveQuality
+        deliveryFormat = entry.deliveryFormat
+        targetBitrateKbps = entry.targetBitrateKbps
+        fileSize = entry.fileSize
+        status = entry.status
+        completedAt = entry.completedAt
+        preparationState = entry.preparation?.state
+        preparationQueuePosition = entry.preparation?.queuePosition
+        preparationProgress = entry.preparation?.progress
+        preparationRemainingSeconds = entry.preparation?.remainingSeconds
+        qualityBitrateKbps = quality?.bitrateKbps
+        qualityMaxHeight = quality?.maxHeight
+    }
+
+    mutating func update(from entry: DownloadEntry) {
+        revision = max(revision, entry.revision)
+        if !entry.quality.isEmpty { quality = entry.quality }
+        if !entry.effectiveQuality.isEmpty { effectiveQuality = entry.effectiveQuality }
+        if !entry.deliveryFormat.isEmpty { deliveryFormat = entry.deliveryFormat }
+        targetBitrateKbps = entry.targetBitrateKbps
+        if entry.fileSize > 0 { fileSize = entry.fileSize }
+        status = entry.status
+        if let completedAt = entry.completedAt { self.completedAt = completedAt }
+        preparationState = entry.preparation?.state
+        preparationQueuePosition = entry.preparation?.queuePosition
+        preparationProgress = entry.preparation?.progress
+        preparationRemainingSeconds = entry.preparation?.remainingSeconds
+    }
+}
+
 @Model
 final class OfflineDownloadRecord {
     #Unique<OfflineDownloadRecord>([\.serverURL, \.profileID, \.downloadID])
@@ -151,6 +216,53 @@ final class OfflineDownloadRecord {
         preparationProgress = entry.preparation?.progress
         preparationRemainingSeconds = entry.preparation?.remainingSeconds
         if entry.status == "completed" { hasReportedCompletion = true }
+    }
+}
+
+/// Persisted quality replacement state for one download. Kept apart from the
+/// original download record so the original metadata and local file remain
+/// authoritative and playable until the replacement is verified.
+@Model
+final class DownloadReplacementRecord {
+    #Unique<DownloadReplacementRecord>([\.serverURL, \.profileID, \.downloadID])
+    var serverURL: String
+    var profileID: String
+    var downloadID: String
+    var quality: String
+    var stateRaw: String
+    var errorMessage: String?
+    var stagingID: String?
+    var snapshotData: Data?
+    var bytesDownloaded: Int64
+    var updatedAt: Date
+
+    var phase: DownloadReplacementPhase {
+        get { DownloadReplacementPhase(rawValue: stateRaw) ?? .failed }
+        set { stateRaw = newValue.rawValue }
+    }
+
+    var snapshot: DownloadReplacementSnapshot? {
+        get {
+            guard let data = snapshotData else { return nil }
+            return try? JSONDecoder().decode(DownloadReplacementSnapshot.self, from: data)
+        }
+        set { snapshotData = newValue.flatMap { try? JSONEncoder().encode($0) } }
+    }
+
+    init(
+        serverURL: String, profileID: String, downloadID: String, quality: String,
+        phase: DownloadReplacementPhase, snapshot: DownloadReplacementSnapshot
+    ) {
+        self.serverURL = serverURL
+        self.profileID = profileID
+        self.downloadID = downloadID
+        self.quality = quality
+        stateRaw = phase.rawValue
+        errorMessage = nil
+        stagingID = nil
+        snapshotData = try? JSONEncoder().encode(snapshot)
+        bytesDownloaded = 0
+        updatedAt = Date()
     }
 }
 

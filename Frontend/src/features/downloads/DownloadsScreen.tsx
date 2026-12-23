@@ -2,11 +2,14 @@ import { useEffect, useMemo, useState } from "react";
 import { Skeleton } from "../../components/common/Skeleton";
 import { ConfirmDialog } from "../../components/common/ConfirmDialog";
 import { Commands, Events } from "../../bridge/types";
+import { isBridgeError } from "../../bridge/client";
 import type {
   CommandName,
   DownloadRecord,
   DownloadRefusal,
+  DownloadReplacement,
   DownloadsCapabilityState,
+  DownloadQualityOptionsPayload,
   DownloadSubscriptionPayload,
   DownloadsLibraryState,
   DownloadSubscriptionUpdateRequest,
@@ -32,6 +35,8 @@ import {
   type DownloadTerminology,
 } from "./libraryTerminology";
 import { useDownloadArtwork } from "./downloadArtwork";
+import { DownloadDialog } from "./DownloadDialog";
+import type { DownloadDialogChoice, DownloadDialogTarget } from "./DownloadDialog";
 import {
   downloadIndeterminate,
   downloadProgress,
@@ -64,6 +69,7 @@ export function DownloadsScreen({
   const [completedFilter, setCompletedFilter] = useState<"all" | "movie" | "show">("all");
   const [pendingRemoval, setPendingRemoval] = useState<RemovalRequest | null>(null);
   const [removing, setRemoving] = useState(false);
+  const [qualityDialog, setQualityDialog] = useState<QualityChangeDialogState | null>(null);
   const state = capability.data;
   const entries = library.data?.entries ?? [];
   const subscriptions = library.data?.subscriptions ?? [];
@@ -156,6 +162,101 @@ export function DownloadsScreen({
         error instanceof Error ? error.message : t("The download could not be revealed."),
       );
     });
+  };
+
+  const hasQualityAlternatives = (record: DownloadRecord): boolean => {
+    if (!record.isPlayable || record.pendingDelete || record.phase === "revoked" || offline) {
+      return false;
+    }
+    if (record.replacement && replacementIsActive(record.replacement)) return false;
+    return (state?.qualities ?? []).some((quality) => quality.preset !== record.quality);
+  };
+
+  const openQualityChange = (
+    records: DownloadRecord[],
+    target: DownloadDialogTarget,
+    posterURL?: string,
+  ) => {
+    const first = records.find((record) => record.isPlayable);
+    if (!first || records.length === 0) return;
+    setActionError(null);
+    void bridge
+      .send<DownloadQualityOptionsPayload>(Commands.downloadsQualityOptions, {
+        downloadID: first.downloadID,
+      })
+      .then((options) => {
+        const alternatives = options.qualityChoices.filter(
+          (choice) => choice.available && choice.preset !== options.currentQuality.preset,
+        );
+        if (!options.canChange || alternatives.length === 0) {
+          setActionError(t("No other download quality is available for this item."));
+          return;
+        }
+        setQualityDialog({
+          downloadIDs: records.map((record) => record.downloadID),
+          options,
+          target: {
+            ...target,
+            runtimeSeconds: target.runtimeSeconds ?? options.runtimeSeconds,
+            posterURL: posterURL ?? target.posterURL,
+          },
+        });
+      })
+      .catch((failure: unknown) => {
+        setActionError(
+          isBridgeError(failure)
+            ? failure.message
+            : t(
+                "Couldn't check the available qualities right now. Try again when the server is reachable.",
+              ),
+        );
+      });
+  };
+
+  const confirmQualityChange = async (choice: DownloadDialogChoice) => {
+    if (!qualityDialog) return;
+    const started: string[] = [];
+    try {
+      let latest: DownloadsLibraryState | undefined;
+      for (const downloadID of qualityDialog.downloadIDs) {
+        latest = await bridge.send<DownloadsLibraryState>(Commands.downloadsChangeQuality, {
+          downloadID,
+          quality: choice.quality,
+        });
+        started.push(downloadID);
+      }
+      if (latest) library.replace(latest);
+      setQualityDialog(null);
+    } catch (failure: unknown) {
+      for (const downloadID of started) {
+        await bridge
+          .send(Commands.downloadsCancelQualityChange, { downloadID })
+          .catch(() => undefined);
+      }
+      await library.reload();
+      throw failure;
+    }
+  };
+
+  const cancelQualityChange = (downloadIDs: string[]) => {
+    void (async () => {
+      let latest: DownloadsLibraryState | undefined;
+      try {
+        for (const downloadID of downloadIDs) {
+          latest = await bridge.send<DownloadsLibraryState>(Commands.downloadsCancelQualityChange, {
+            downloadID,
+          });
+        }
+        if (latest) library.replace(latest);
+        else await library.reload();
+      } catch (failure: unknown) {
+        setActionError(
+          isBridgeError(failure)
+            ? failure.message
+            : t("The quality change could not be cancelled."),
+        );
+      }
+    })();
   };
 
   const play = (downloadID: string) => {
@@ -387,6 +488,9 @@ export function DownloadsScreen({
                 onPrioritizeMany={(ids) => runForEach(Commands.downloadsPrioritize, ids)}
                 onReveal={reveal}
                 onRequestRemoval={setPendingRemoval}
+                hasQualityAlternatives={hasQualityAlternatives}
+                onChangeQuality={openQualityChange}
+                onCancelQualityChange={cancelQualityChange}
               />
             ))}
           </ul>
@@ -449,6 +553,9 @@ export function DownloadsScreen({
                 onPrioritizeMany={(ids) => runForEach(Commands.downloadsPrioritize, ids)}
                 onReveal={reveal}
                 onRequestRemoval={setPendingRemoval}
+                hasQualityAlternatives={hasQualityAlternatives}
+                onChangeQuality={openQualityChange}
+                onCancelQualityChange={cancelQualityChange}
               />
             ))}
           </ul>
@@ -503,6 +610,20 @@ export function DownloadsScreen({
         </div>
       ) : null}
 
+      {qualityDialog ? (
+        <DownloadDialog
+          mode="changeQuality"
+          target={qualityDialog.target}
+          qualityChoices={qualityDialog.options.qualityChoices}
+          currentQualityPreset={qualityDialog.options.currentQuality.preset}
+          currentQualityLabel={qualityLabel(qualityDialog.options.currentQuality)}
+          playbackCeiling={qualityDialog.options.playbackCeiling}
+          maxSourceHeight={qualityDialog.options.maxSourceHeight}
+          terminology={terminology}
+          onClose={() => setQualityDialog(null)}
+          onConfirm={confirmQualityChange}
+        />
+      ) : null}
       {removal ? (
         <ConfirmDialog
           title={removal.title}
@@ -715,6 +836,100 @@ function DownloadsHeader({
   );
 }
 
+interface QualityChangeDialogState {
+  downloadIDs: string[];
+  options: DownloadQualityOptionsPayload;
+  target: DownloadDialogTarget;
+}
+
+function replacementIsActive(replacement: DownloadReplacement | undefined): boolean {
+  return replacement?.state === "preparing" || replacement?.state === "downloading";
+}
+
+function replacementProgress(replacement: DownloadReplacement): number | undefined {
+  if (typeof replacement.progress === "number")
+    return Math.max(0, Math.min(1, replacement.progress));
+  if (replacement.totalBytes > 0) {
+    return Math.max(0, Math.min(1, replacement.bytesDownloaded / replacement.totalBytes));
+  }
+  return undefined;
+}
+
+function DownloadReplacementStatus({
+  entries,
+  qualityText,
+}: {
+  entries: DownloadRecord[];
+  qualityText: (preset: string) => string;
+}) {
+  const withReplacement = entries.filter((entry) => entry.replacement);
+  const active = withReplacement.filter((entry) => replacementIsActive(entry.replacement));
+  const failed = withReplacement.find((entry) => entry.replacement?.state === "failed");
+  const cancelled = withReplacement.find((entry) => entry.replacement?.state === "cancelled");
+  if (active.length > 0) {
+    const first = active[0]?.replacement;
+    if (!first) return null;
+    const progressValues = active
+      .map((entry) => entry.replacement && replacementProgress(entry.replacement))
+      .filter((value): value is number => typeof value === "number");
+    const average =
+      progressValues.length > 0
+        ? progressValues.reduce((sum, value) => sum + value, 0) / progressValues.length
+        : undefined;
+    const percent = average !== undefined ? Math.round(average * 100) : undefined;
+    const title =
+      active.length > 1
+        ? t("Changing quality for {count} downloads…", { count: String(active.length) })
+        : t("Changing quality to {quality}…", { quality: qualityText(first.quality) });
+    return (
+      <div className="astrid-download-replacement" role="status">
+        <span className="astrid-download-card__status-line">
+          <Icon name="download" size={15} />
+          <span>{title}</span>
+          {percent !== undefined ? (
+            <span className="astrid-download-card__detail">
+              {t("{percent}%", { percent: String(percent) })}
+            </span>
+          ) : null}
+        </span>
+        <div
+          className="astrid-download-card__progress astrid-download-card__progress--small"
+          role="progressbar"
+          aria-label={t("Quality change progress")}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={percent}
+        >
+          <span
+            style={{
+              width: average === undefined ? "30%" : `${percent}%`,
+            }}
+          />
+        </div>
+      </div>
+    );
+  }
+  const terminal = failed ?? cancelled;
+  if (!terminal?.replacement) return null;
+  const message =
+    terminal.replacement.state === "failed"
+      ? (terminal.replacement.errorMessage ??
+        t("Quality change failed. Your original download is still available."))
+      : t("Quality change cancelled. Your original download is still available.");
+  return (
+    <div
+      className="astrid-download-replacement"
+      data-tone={terminal.replacement.state === "failed" ? "error" : "neutral"}
+      role="status"
+    >
+      <span className="astrid-download-card__status-line">
+        <Icon name={terminal.replacement.state === "failed" ? "warning" : "info"} size={15} />
+        <span>{message}</span>
+      </span>
+    </div>
+  );
+}
+
 function DownloadGroupCard({
   group,
   section,
@@ -733,6 +948,9 @@ function DownloadGroupCard({
   onPrioritizeMany,
   onReveal,
   onRequestRemoval,
+  hasQualityAlternatives,
+  onChangeQuality,
+  onCancelQualityChange,
 }: {
   group: DownloadGroup;
   section: "active" | "completed";
@@ -751,6 +969,13 @@ function DownloadGroupCard({
   onPrioritizeMany: (ids: string[]) => void;
   onReveal: (downloadID: string) => void;
   onRequestRemoval: (request: RemovalRequest) => void;
+  hasQualityAlternatives: (record: DownloadRecord) => boolean;
+  onChangeQuality: (
+    records: DownloadRecord[],
+    target: DownloadDialogTarget,
+    posterURL?: string,
+  ) => void;
+  onCancelQualityChange: (downloadIDs: string[]) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -813,6 +1038,23 @@ function DownloadGroupCard({
   const allMissing =
     activeEntries.length > 0 &&
     activeEntries.every((entry) => entry.phase === "missing" || entry.pendingDelete);
+  const completedEntries = entries.filter((entry) => entry.isPlayable && !entry.pendingDelete);
+  const uniformQuality =
+    completedEntries.length > 0 &&
+    completedEntries.every((entry) => entry.quality === completedEntries[0]?.quality)
+      ? completedEntries[0]?.quality
+      : undefined;
+  const canChangeGroupQuality =
+    section === "completed" &&
+    !offline &&
+    completedEntries.length === entries.length &&
+    uniformQuality !== undefined &&
+    completedEntries[0] !== undefined &&
+    hasQualityAlternatives(completedEntries[0]);
+  const activeReplacementIDs = entries
+    .filter((entry) => replacementIsActive(entry.replacement))
+    .map((entry) => entry.downloadID);
+  const hasReplacement = entries.some((entry) => entry.replacement);
 
   const toggleSelected = (downloadID: string) => {
     setSelected((current) => {
@@ -844,6 +1086,18 @@ function DownloadGroupCard({
   const menuItems = [
     ...(section === "completed" && firstPlayable
       ? [{ id: "reveal", label: t("Show in Finder"), icon: "finder" as const }]
+      : []),
+    ...(canChangeGroupQuality
+      ? [{ id: "changeQuality", label: t("Change Quality"), icon: "sparkle" as const }]
+      : []),
+    ...(activeReplacementIDs.length > 0 && !offline
+      ? [
+          {
+            id: "cancelQualityChange",
+            label: t("Cancel Quality Change"),
+            icon: "close" as const,
+          },
+        ]
       : []),
     ...(section === "active" && downloadingIds.length > 0
       ? [
@@ -947,6 +1201,28 @@ function DownloadGroupCard({
 
   const onMenuSelect = (id: string) => {
     if (id === "reveal" && firstPlayable) onReveal(firstPlayable.downloadID);
+    if (id === "changeQuality" && completedEntries.length > 0) {
+      const singleEntry = completedEntries.length === 1 ? completedEntries[0] : undefined;
+      onChangeQuality(
+        completedEntries,
+        {
+          itemID: singleEntry?.episodeID ?? group.contentID,
+          kind: singleEntry
+            ? group.isShow
+              ? "episode"
+              : "movie"
+            : group.isShow
+              ? "season"
+              : "movie",
+          episodeID: singleEntry?.episodeID,
+          title: singleEntry?.title ?? group.title,
+          subtitle: singleEntry?.subtitle ?? subtitleLine,
+          runtimeSeconds: singleEntry?.durationSeconds,
+        },
+        singleEntry && still ? still : (poster ?? undefined),
+      );
+    }
+    if (id === "cancelQualityChange") onCancelQualityChange(activeReplacementIDs);
     if (id === "pause") onPauseMany(downloadingIds);
     if (id === "resume") onResumeMany(pausedIds);
     if (id === "retry") onRetryMany(failedIds);
@@ -1023,6 +1299,9 @@ function DownloadGroupCard({
           {section === "active" ? (
             <DownloadStatusSummary summary={summary} entries={entries} />
           ) : null}
+          {hasReplacement ? (
+            <DownloadReplacementStatus entries={entries} qualityText={qualityText} />
+          ) : null}
 
           <p className="astrid-download-card__meta">
             {(section === "completed"
@@ -1048,6 +1327,18 @@ function DownloadGroupCard({
               >
                 <Icon name="play" size={15} weight="fill" />
                 {t("Play Download")}
+              </button>
+            ) : null}
+            {section === "completed" && activeReplacementIDs.length > 0 ? (
+              <button
+                type="button"
+                className="astrid-button"
+                data-size="sm"
+                disabled={offline}
+                onClick={() => onCancelQualityChange(activeReplacementIDs)}
+              >
+                <Icon name="close" size={14} />
+                {t("Cancel Quality Change")}
               </button>
             ) : null}
             {section === "completed" && single ? (
@@ -1217,6 +1508,24 @@ function DownloadGroupCard({
                       onReveal={() => onReveal(entry.downloadID)}
                       onRemove={() => requestRemoveEntries([entry])}
                       openTitle={openTitle}
+                      canChangeQuality={
+                        entry.isPlayable && !offline && hasQualityAlternatives(entry)
+                      }
+                      onChangeQuality={(posterURL) =>
+                        onChangeQuality(
+                          [entry],
+                          {
+                            itemID: entry.episodeID ?? entry.contentID,
+                            kind: "episode",
+                            episodeID: entry.episodeID,
+                            title: entry.title,
+                            subtitle: entry.subtitle,
+                            runtimeSeconds: entry.durationSeconds,
+                          },
+                          posterURL,
+                        )
+                      }
+                      onCancelQualityChange={() => onCancelQualityChange([entry.downloadID])}
                     />
                   ))}
                 </ul>
@@ -1239,6 +1548,22 @@ function DownloadGroupCard({
                   onReveal={() => onReveal(entry.downloadID)}
                   onRemove={() => requestRemoveEntries([entry])}
                   openTitle={openTitle}
+                  canChangeQuality={entry.isPlayable && !offline && hasQualityAlternatives(entry)}
+                  onChangeQuality={(posterURL) =>
+                    onChangeQuality(
+                      [entry],
+                      {
+                        itemID: entry.episodeID ?? entry.contentID,
+                        kind: "episode",
+                        episodeID: entry.episodeID,
+                        title: entry.title,
+                        subtitle: entry.subtitle,
+                        runtimeSeconds: entry.durationSeconds,
+                      },
+                      posterURL,
+                    )
+                  }
+                  onCancelQualityChange={() => onCancelQualityChange([entry.downloadID])}
                 />
               ))}
             </ul>
@@ -1766,6 +2091,9 @@ function DownloadEpisodeRow({
   onReveal,
   onRemove,
   openTitle,
+  canChangeQuality,
+  onChangeQuality,
+  onCancelQualityChange,
 }: {
   record: DownloadRecord;
   checked: boolean;
@@ -1779,6 +2107,9 @@ function DownloadEpisodeRow({
   onReveal: () => void;
   onRemove: () => void;
   openTitle?: (itemID: string) => void;
+  canChangeQuality?: boolean;
+  onChangeQuality?: (posterURL?: string) => void;
+  onCancelQualityChange?: () => void;
 }) {
   const still = useDownloadArtwork(record.downloadID, "poster");
   const numbering = episodeNumbering(record);
@@ -1790,9 +2121,22 @@ function DownloadEpisodeRow({
   const open = () => {
     if (openTitle && record.episodeID) openTitle(record.episodeID);
   };
+  const replacementActive = replacementIsActive(record.replacement);
   const menuItems = [
     ...(record.isPlayable
       ? [{ id: "reveal", label: t("Show in Finder"), icon: "finder" as const }]
+      : []),
+    ...(canChangeQuality && onChangeQuality
+      ? [{ id: "changeQuality", label: t("Change Quality"), icon: "sparkle" as const }]
+      : []),
+    ...(replacementActive && !offline && onCancelQualityChange
+      ? [
+          {
+            id: "cancelQualityChange",
+            label: t("Cancel Quality Change"),
+            icon: "close" as const,
+          },
+        ]
       : []),
     ...(record.phase === "downloading"
       ? [{ id: "pause", label: t("Pause"), icon: "pause" as const }]
@@ -1835,6 +2179,8 @@ function DownloadEpisodeRow({
   ];
   const onMenuSelect = (id: string) => {
     if (id === "reveal") onReveal();
+    if (id === "changeQuality") onChangeQuality?.(still ?? undefined);
+    if (id === "cancelQualityChange") onCancelQualityChange?.();
     if (id === "pause") onPause();
     if (id === "resume") onResume();
     if (id === "retry") onRetry();
@@ -1917,6 +2263,9 @@ function DownloadEpisodeRow({
             </div>
           </div>
         ) : null}
+        {record.replacement ? (
+          <DownloadReplacementStatus entries={[record]} qualityText={(preset) => preset} />
+        ) : null}
       </div>
       <div className="astrid-download-episode__actions">
         {record.isPlayable ? (
@@ -1988,6 +2337,20 @@ function DownloadEpisodeRow({
               onClick={onRetry}
             >
               <Icon name="refresh" size={14} />
+            </button>
+          </Tooltip>
+        ) : null}
+        {replacementActive && !offline && onCancelQualityChange ? (
+          <Tooltip label={t("Cancel Quality Change")}>
+            <button
+              type="button"
+              className="astrid-button"
+              data-size="sm"
+              data-icon-only="true"
+              aria-label={t("Cancel Quality Change")}
+              onClick={onCancelQualityChange}
+            >
+              <Icon name="close" size={14} />
             </button>
           </Tooltip>
         ) : null}

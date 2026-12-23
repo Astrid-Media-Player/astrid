@@ -15,6 +15,7 @@ import type {
   DownloadCreateResult,
   DownloadEligibility,
   DownloadQualityChoice,
+  DownloadQualityOptionsPayload,
   DownloadRecord,
   DownloadsLibraryState,
   PlaybackStateSnapshot,
@@ -63,6 +64,7 @@ import {
   downloadTerminology,
   monitorModeDetail,
   monitorModeLabel,
+  qualityLabel,
   unavailableDetail,
 } from "../downloads";
 import type { DownloadControlModel, DownloadTerminology } from "../downloads";
@@ -146,6 +148,11 @@ export function TitleDetailScreen({
   const [downloadRevision, setDownloadRevision] = useState(0);
   const [downloadDialog, setDownloadDialog] = useState<DownloadDialogTarget | null>(null);
   const [dialogEligibility, setDialogEligibility] = useState<DownloadEligibility>();
+  const [qualityDialog, setQualityDialog] = useState<{
+    downloadID: string;
+    options: DownloadQualityOptionsPayload;
+    target: DownloadDialogTarget;
+  } | null>(null);
   const dialogRequest = useRef(0);
   const createInFlight = useRef<Set<string>>(new Set());
   const downloadsLibrary = useCommandState<DownloadsLibraryState>(Commands.downloadsLibrary, {
@@ -159,6 +166,7 @@ export function TitleDetailScreen({
     dialogRequest.current += 1;
     setDownloadDialog(null);
     setDialogEligibility(undefined);
+    setQualityDialog(null);
   }, [itemID]);
   const [pendingWatched, setPendingWatched] = useState<boolean>();
   useEffect(() => setPendingWatched(undefined), [itemID]);
@@ -380,6 +388,18 @@ export function TitleDetailScreen({
       ? localRecords.find((record) => record.contentID === detail.id && !record.episodeID)
       : undefined;
   const primaryOffline = primaryRecord?.isPlayable === true;
+  const primaryChangeRecord =
+    (detail.kind === "movie" || detail.isEpisode) &&
+    primaryRecord?.isPlayable &&
+    !replacementRunning(primaryRecord)
+      ? primaryRecord
+      : undefined;
+  const primaryChangeRecordActive =
+    (detail.kind === "movie" || detail.isEpisode) &&
+    primaryRecord &&
+    replacementRunning(primaryRecord)
+      ? primaryRecord
+      : undefined;
   const seriesPlayableCount = seriesRecords.filter(
     (record) => record.episodeID && record.isPlayable,
   ).length;
@@ -661,6 +681,86 @@ export function TitleDetailScreen({
     if (!downloadDialog) return;
     await performCreate(downloadDialog, choice);
   };
+  const canChangeQuality = (record?: DownloadRecord): boolean => {
+    if (
+      !record?.isPlayable ||
+      record.pendingDelete ||
+      replacementRunning(record) ||
+      !downloadEligibility
+    ) {
+      return false;
+    }
+    return (downloadEligibility.qualityChoices ?? []).some(
+      (choice) => choice.available && choice.preset !== record.quality,
+    );
+  };
+
+  const openQualityChange = (record: DownloadRecord, posterURL?: string) => {
+    void bridge
+      .send<DownloadQualityOptionsPayload>(Commands.downloadsQualityOptions, {
+        downloadID: record.downloadID,
+      })
+      .then((options) => {
+        const alternatives = options.qualityChoices.filter(
+          (choice) => choice.available && choice.preset !== options.currentQuality.preset,
+        );
+        if (!options.canChange || alternatives.length === 0) {
+          setToast({
+            kind: "failed",
+            message: t("No other download quality is available for this item."),
+          });
+          return;
+        }
+        setQualityDialog({
+          downloadID: record.downloadID,
+          options,
+          target: {
+            itemID: record.episodeID ?? record.contentID,
+            kind: record.episodeID ? "episode" : "movie",
+            episodeID: record.episodeID,
+            title: record.title,
+            subtitle: record.subtitle,
+            runtimeSeconds: record.durationSeconds ?? options.runtimeSeconds,
+            posterURL,
+          },
+        });
+      })
+      .catch((failure: unknown) => {
+        setToast({
+          kind: "failed",
+          message: isBridgeError(failure)
+            ? failure.message
+            : t(
+                "Couldn't check the available qualities right now. Try again when the server is reachable.",
+              ),
+        });
+      });
+  };
+
+  const cancelQualityChange = (downloadID: string) => {
+    void bridge
+      .send<DownloadsLibraryState>(Commands.downloadsCancelQualityChange, { downloadID })
+      .then((result) => downloadsLibrary.replace(result))
+      .catch((failure: unknown) => {
+        setToast({
+          kind: "failed",
+          message: isBridgeError(failure)
+            ? failure.message
+            : t("The quality change could not be cancelled."),
+        });
+      });
+  };
+
+  const confirmQualityChange = async (choice: DownloadDialogChoice) => {
+    if (!qualityDialog) return;
+    const result = await bridge.send<DownloadsLibraryState>(Commands.downloadsChangeQuality, {
+      downloadID: qualityDialog.downloadID,
+      quality: choice.quality,
+    });
+    downloadsLibrary.replace(result);
+    setQualityDialog(null);
+  };
+
   const playOffline = (downloadID: string) => {
     void bridge.send(Commands.downloadsPlay, { downloadID }).catch((error: unknown) => {
       setToast({
@@ -1190,6 +1290,24 @@ export function TitleDetailScreen({
                         },
                       ]
                     : []),
+                  ...(primaryChangeRecord && canChangeQuality(primaryChangeRecord)
+                    ? [
+                        {
+                          id: "changeQuality",
+                          label: t("Change Quality"),
+                          icon: "sparkle" as const,
+                        },
+                      ]
+                    : []),
+                  ...(primaryChangeRecordActive
+                    ? [
+                        {
+                          id: "cancelQualityChange",
+                          label: t("Cancel Quality Change"),
+                          icon: "close" as const,
+                        },
+                      ]
+                    : []),
                   ...(onRefreshItemMetadata
                     ? [
                         {
@@ -1241,6 +1359,12 @@ export function TitleDetailScreen({
 
                   if (id === "revealDownload" && primaryOfflineDownloadID) {
                     revealDownload(primaryOfflineDownloadID);
+                  }
+                  if (id === "changeQuality" && primaryChangeRecord) {
+                    openQualityChange(primaryChangeRecord, posterURL);
+                  }
+                  if (id === "cancelQualityChange" && primaryChangeRecordActive) {
+                    cancelQualityChange(primaryChangeRecordActive.downloadID);
                   }
                   if (id === "refreshMetadata") onRefreshItemMetadata?.(detail.id, detail.title);
                   if (id === "matchItem") onMatchItem?.(detail.id);
@@ -1359,6 +1483,9 @@ export function TitleDetailScreen({
                   onPlayOffline={playOffline}
                   onRevealDownload={revealDownload}
                   onRetryDownload={retryDownload}
+                  canChangeQuality={canChangeQuality}
+                  onChangeQuality={(record, still) => openQualityChange(record, still ?? posterURL)}
+                  onCancelQualityChange={cancelQualityChange}
                   onToggleWatched={setEpisodeWatched}
                   onToggleFavorite={(episodeID, value) => setEpisodeFavorite(episodeID, value)}
                   onToggleWatchlist={(episodeID, value) => setEpisodeWatchlist(episodeID, value)}
@@ -1442,6 +1569,21 @@ export function TitleDetailScreen({
           terminology={terminology}
           onClose={closeDownloadDialog}
           onConfirm={confirmDownload}
+        />
+      ) : null}
+
+      {qualityDialog ? (
+        <DownloadDialog
+          mode="changeQuality"
+          target={qualityDialog.target}
+          qualityChoices={qualityDialog.options.qualityChoices}
+          currentQualityPreset={qualityDialog.options.currentQuality.preset}
+          currentQualityLabel={qualityLabel(qualityDialog.options.currentQuality)}
+          playbackCeiling={qualityDialog.options.playbackCeiling}
+          maxSourceHeight={qualityDialog.options.maxSourceHeight}
+          terminology={terminology}
+          onClose={() => setQualityDialog(null)}
+          onConfirm={confirmQualityChange}
         />
       ) : null}
 
@@ -1850,6 +1992,9 @@ export function EpisodesPanel({
   onPlayOffline,
   onRevealDownload,
   onRetryDownload,
+  canChangeQuality,
+  onChangeQuality,
+  onCancelQualityChange,
   onToggleWatched,
   onToggleFavorite,
   onToggleWatchlist,
@@ -1872,6 +2017,9 @@ export function EpisodesPanel({
   onPlayOffline?: (downloadID: string) => void;
   onRevealDownload?: (downloadID: string) => void;
   onRetryDownload?: (downloadID: string) => void;
+  canChangeQuality?: (record: DownloadRecord) => boolean;
+  onChangeQuality?: (record: DownloadRecord, posterURL?: string) => void;
+  onCancelQualityChange?: (downloadID: string) => void;
   onToggleWatched: (episodeID: string, value: boolean) => void | Promise<void>;
   onToggleFavorite: (episodeID: string, value: boolean) => void;
   onToggleWatchlist: (episodeID: string, value: boolean) => void;
@@ -2014,6 +2162,19 @@ export function EpisodesPanel({
               onRetryDownload={
                 downloadID && onRetryDownload ? () => onRetryDownload(downloadID) : undefined
               }
+              canChangeQuality={
+                offlineRecord !== undefined && (canChangeQuality?.(offlineRecord) ?? false)
+              }
+              onChangeQuality={
+                offlineRecord && onChangeQuality
+                  ? (still) => onChangeQuality(offlineRecord, still)
+                  : undefined
+              }
+              onCancelQualityChange={
+                downloadID && onCancelQualityChange
+                  ? () => onCancelQualityChange(downloadID)
+                  : undefined
+              }
               onToggleWatched={() => onToggleWatched(episode.id, !episode.isPlayed)}
               onToggleFavorite={() => onToggleFavorite(episode.id, !episode.isFavorite)}
               onToggleWatchlist={() => onToggleWatchlist(episode.id, !episode.inWatchlist)}
@@ -2048,6 +2209,9 @@ export function EpisodeRow({
   onDownload,
   onRevealDownload,
   onRetryDownload,
+  canChangeQuality,
+  onChangeQuality,
+  onCancelQualityChange,
   onToggleWatched,
   onToggleFavorite,
   onToggleWatchlist,
@@ -2069,6 +2233,9 @@ export function EpisodeRow({
   onPlayOffline?: () => void;
   onRevealDownload?: () => void;
   onRetryDownload?: () => void;
+  canChangeQuality?: boolean;
+  onChangeQuality?: (posterURL?: string) => void;
+  onCancelQualityChange?: () => void;
   onToggleWatched: () => void | Promise<void>;
   onToggleFavorite?: () => void;
   onToggleWatchlist?: () => void;
@@ -2257,6 +2424,27 @@ export function EpisodeRow({
                   },
                 ]
               : []),
+            ...(offlineRecord?.isPlayable && canChangeQuality && onChangeQuality
+              ? [
+                  {
+                    id: "changeQuality",
+                    label: t("Change Quality"),
+                    icon: "sparkle" as const,
+                  },
+                ]
+              : []),
+            ...(offlineRecord?.replacement &&
+            (offlineRecord.replacement.state === "preparing" ||
+              offlineRecord.replacement.state === "downloading") &&
+            onCancelQualityChange
+              ? [
+                  {
+                    id: "cancelQualityChange",
+                    label: t("Cancel Quality Change"),
+                    icon: "close" as const,
+                  },
+                ]
+              : []),
             ...(offlineRecord && !offlineRecord.isPlayable && offlineRecord.phase === "failed"
               ? [
                   {
@@ -2328,6 +2516,8 @@ export function EpisodeRow({
           onSelect={(id) => {
             if (id === "play") onPlay();
             if (id === "revealDownload") onRevealDownload?.();
+            if (id === "changeQuality") onChangeQuality?.();
+            if (id === "cancelQualityChange") onCancelQualityChange?.();
             if (id === "retryDownload") onRetryDownload?.();
             if (id === "downloadAgain") onRetryDownload?.();
             if (id === "download") onDownload?.();
@@ -2371,6 +2561,10 @@ function monitorModeIcon(mode: string): IconName {
     default:
       return "calendar";
   }
+}
+
+function replacementRunning(record?: DownloadRecord): boolean {
+  return record?.replacement?.state === "preparing" || record?.replacement?.state === "downloading";
 }
 
 function qualityChoicesForEligibility(eligibility: DownloadEligibility): DownloadQualityChoice[] {

@@ -51,6 +51,9 @@ extension WebSessionController {
             store: activeDownloadStore(),
             availableDiskBytesProvider: downloadsAvailableDiskBytes)
         manager.onChange = { [weak self] in self?.emitDownloadsLibraryChanged() }
+        manager.onQualityOutcome = { [weak self] outcome in
+            self?.emitEvent(WebBridgeEvents.downloadsQualityOutcome, outcome)
+        }
         downloadsManager = manager
         startObservingDownloadLifecycle()
         return manager

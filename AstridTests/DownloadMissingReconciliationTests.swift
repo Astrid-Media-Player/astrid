@@ -46,7 +46,7 @@ struct DownloadMissingReconciliationTests {
     private func container() throws -> ModelContainer {
         try ModelContainer(
             for: SavedServer.self, OfflineDownloadRecord.self, OfflineProgressRecord.self,
-            DownloadSubscriptionRecord.self, DownloadQueuePriorityRecord.self,
+            DownloadSubscriptionRecord.self, DownloadQueuePriorityRecord.self, DownloadReplacementRecord.self,
             DownloadStoragePreference.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true))
     }

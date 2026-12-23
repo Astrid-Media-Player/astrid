@@ -24,6 +24,7 @@ export {
   qualityDetail,
   estimatedDownloadSize,
   qualityLabel,
+  qualityOutcomeNotice,
   qualityUnavailableDetail,
 } from "./downloadFormatting";
 export {

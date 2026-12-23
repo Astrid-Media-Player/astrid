@@ -10685,3 +10685,28 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   flex-wrap: wrap;
   gap: var(--space-2);
 }
+
+.astrid-download-dialog__current {
+  margin: 4px 0 0;
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  color: var(--text-secondary);
+  line-height: 1.35;
+}
+
+.astrid-download-replacement {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+  color: var(--text-secondary);
+  font-size: var(--text-metadata);
+}
+
+.astrid-download-replacement[data-tone="error"] {
+  color: var(--text-secondary);
+}
+
+.astrid-download-replacement[data-tone="error"] .astrid-download-card__status-line svg {
+  color: var(--danger);
+}

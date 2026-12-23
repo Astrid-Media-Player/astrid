@@ -83,4 +83,6 @@ nonisolated enum WebBridgeEvents {
     /// The local download library, a transfer's progress, a monitor or the
     /// queued offline progress changed.
     static let downloadsLibraryChanged = "downloads.libraryChanged"
+    /// An explicit download quality replacement completed, failed or was cancelled.
+    static let downloadsQualityOutcome = "downloads.qualityOutcome"
 }
