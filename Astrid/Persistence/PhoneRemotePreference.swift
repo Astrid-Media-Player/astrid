@@ -1,16 +1,20 @@
 import SwiftData
 
-/// Only the Mac's discovery preference persists. A phone's approval never does.
-@Model
-final class PhoneRemotePreference {
-    @Attribute(.unique) var key: String
-    var enabled: Bool
+enum AstridSchemaV8PhoneRemotePreference {
+    /// Only the Mac's discovery preference persists. A phone's approval never does.
+    @Model
+    final class PhoneRemotePreference {
+        @Attribute(.unique) var key: String
+        var enabled: Bool
 
-    init(enabled: Bool) {
-        key = "phoneRemote"
-        self.enabled = enabled
+        init(enabled: Bool) {
+            key = "phoneRemote"
+            self.enabled = enabled
+        }
     }
 }
+
+typealias PhoneRemotePreference = AstridSchemaV8PhoneRemotePreference.PhoneRemotePreference
 
 @MainActor
 struct PhoneRemoteStore {

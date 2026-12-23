@@ -199,6 +199,15 @@ with `-derivedDataPath build/DerivedData-Release`. Release loads bundled assets 
 The `.github/workflows/release.yml` workflow builds an ad-hoc signed release,
 packages it and publishes the Sparkle update feed.
 
+Before packaging any release, run `Scripts/check-persistence.sh --tests` and,
+against the packaged Release app, `Scripts/check-persistence.sh --app
+build/DerivedData-Release/Build/Products/Release/Astrid.app`. The release
+workflow runs both after building and before creating the DMG; a failure blocks
+packaging. The checks isolate the app in a temporary home and never touch the
+developer's Astrid container. Schema evolution, downgrade limitations and
+non-destructive recovery guidance live in
+[Architecture](docs/ARCHITECTURE.md#6-persistence).
+
 ### Required GitHub secrets for releases
 
 The release workflow runs when a stable (non-prerelease, non-draft) GitHub

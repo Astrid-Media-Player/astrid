@@ -2,95 +2,29 @@ import Foundation
 import OSLog
 import SwiftData
 
-enum AstridSchemaV1: VersionedSchema {
-    static let versionIdentifier = Schema.Version(1, 0, 0)
-    static var models: [any PersistentModel.Type] { [SavedServer.self, SubtitleDelay.self] }
-}
+enum AstridSchemaV8EpisodeAudio {
+    @Model
+    final class EpisodeAudio {
+        #Unique<EpisodeAudio>([\.server, \.profile, \.episode, \.file])
+        var server: String
+        var profile: String
+        var episode: String
+        var file: Int
+        var ordinal: Int
+        var track: Data
 
-enum AstridSchemaV2: VersionedSchema {
-    static let versionIdentifier = Schema.Version(2, 0, 0)
-    static var models: [any PersistentModel.Type] { AstridSchemaV1.models + [EpisodeAudio.self] }
-}
-
-enum AstridSchemaV3: VersionedSchema {
-    static let versionIdentifier = Schema.Version(3, 0, 0)
-    static var models: [any PersistentModel.Type] { AstridSchemaV2.models + [PhoneRemotePreference.self] }
-}
-
-enum AstridSchemaV4: VersionedSchema {
-    static let versionIdentifier = Schema.Version(4, 0, 0)
-    static var models: [any PersistentModel.Type] { AstridSchemaV3.models + [DockProgressPreference.self] }
-}
-
-enum AstridSchemaV5: VersionedSchema {
-    static let versionIdentifier = Schema.Version(5, 0, 0)
-    static var models: [any PersistentModel.Type] {
-        AstridSchemaV4.models + [
-            OfflineDownloadRecord.self, OfflineProgressRecord.self, DownloadSubscriptionRecord.self
-        ]
+        init(server: String, profile: String, episode: String, file: Int, ordinal: Int, track: Data) {
+            self.server = server
+            self.profile = profile
+            self.episode = episode
+            self.file = file
+            self.ordinal = ordinal
+            self.track = track
+        }
     }
 }
 
-enum AstridSchemaV6: VersionedSchema {
-    static let versionIdentifier = Schema.Version(6, 0, 0)
-    static var models: [any PersistentModel.Type] {
-        AstridSchemaV5.models + [DownloadQueuePriorityRecord.self]
-    }
-}
-
-enum AstridSchemaV7: VersionedSchema {
-    static let versionIdentifier = Schema.Version(7, 0, 0)
-    static var models: [any PersistentModel.Type] {
-        AstridSchemaV6.models + [DownloadStoragePreference.self]
-    }
-}
-
-enum AstridSchemaV8: VersionedSchema {
-    static let versionIdentifier = Schema.Version(8, 0, 0)
-    static var models: [any PersistentModel.Type] {
-        AstridSchemaV7.models + [DownloadReplacementRecord.self]
-    }
-}
-
-enum AstridMigration: SchemaMigrationPlan {
-    static var schemas: [any VersionedSchema.Type] {
-        [
-            AstridSchemaV1.self, AstridSchemaV2.self, AstridSchemaV3.self, AstridSchemaV4.self,
-            AstridSchemaV5.self, AstridSchemaV6.self, AstridSchemaV7.self, AstridSchemaV8.self
-        ]
-    }
-    static var stages: [MigrationStage] {
-        [
-            .lightweight(fromVersion: AstridSchemaV1.self, toVersion: AstridSchemaV2.self),
-            .lightweight(fromVersion: AstridSchemaV2.self, toVersion: AstridSchemaV3.self),
-            .lightweight(fromVersion: AstridSchemaV3.self, toVersion: AstridSchemaV4.self),
-            .lightweight(fromVersion: AstridSchemaV4.self, toVersion: AstridSchemaV5.self),
-            .lightweight(fromVersion: AstridSchemaV5.self, toVersion: AstridSchemaV6.self),
-            .lightweight(fromVersion: AstridSchemaV6.self, toVersion: AstridSchemaV7.self),
-            .lightweight(fromVersion: AstridSchemaV7.self, toVersion: AstridSchemaV8.self)
-        ]
-    }
-}
-
-@Model
-final class EpisodeAudio {
-    #Unique<EpisodeAudio>([\.server, \.profile, \.episode, \.file])
-    var server: String
-    var profile: String
-    var episode: String
-    var file: Int
-    var ordinal: Int
-    var track: Data
-
-    init(server: String, profile: String, episode: String, file: Int, ordinal: Int, track: Data) {
-        self.server = server
-        self.profile = profile
-        self.episode = episode
-        self.file = file
-        self.ordinal = ordinal
-        self.track = track
-    }
-}
+typealias EpisodeAudio = AstridSchemaV8EpisodeAudio.EpisodeAudio
 
 /// Silo's audio preference applies to an entire series. A viewer's explicit
 /// choice here belongs only to this episode and version.

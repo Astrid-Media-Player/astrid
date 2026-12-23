@@ -134,6 +134,45 @@ reconciliation when server operations fail.
   or ordinary files.
 - **Migrations**: explicit SwiftData schema versioning and migration plans; test
   against previous schema versions; never discard user data during migration.
+- **Schema snapshots**: released schema versions in
+  `Astrid/Persistence/AstridSchemas.swift` reference frozen model definitions
+  in `AstridSchemaV8...` namespaces directly, not the live model typealiases.
+  Changing a live model therefore cannot silently rewrite an already-released
+  schema. To add a schema version: never edit a released schema or its model
+  snapshots; add `AstridSchemaV<N+1>` with new snapshots for changed or added
+  models, register its lightweight or custom stage in `AstridMigration`, point
+  `AstridCurrentSchema` at the new schema, and update the live model typealiases.
+  Extend the populated previous-schema migration tests and the locked schema
+  fingerprint guard; test custom migration steps against previous schemas and
+  reopen the migrated store.
+- **Startup failure handling**: `AstridPersistence` opens the store through
+  `AstridCurrentSchema` and `AstridMigration` and returns either the container
+  or an `AstridPersistenceFailure`. A failed open records a `persistence` OSLog
+  fault with the schema, store path and underlying SwiftData/Cocoa error,
+  records the safe `persistenceUnavailable` diagnostic issue, and shows a
+  controlled startup error screen with Copy Error Details and Try Again. It
+  never deletes, resets or replaces the store and never falls back to an
+  in-memory container.
+- **Startup preflight and recovery**: before SwiftData opens an existing
+  store, `AstridPersistence` performs a non-destructive file-descriptor lock
+  check and readability check. A locked, unreadable or newer-schema store
+  becomes a recoverable error state without rewriting the store or its SQLite
+  `-wal`/`-shm` companions. Recovery is non-destructive: keep the store files
+  in place, quit other Astrid instances, check Application Support permissions,
+  free disk space and disk locks, or install the newer compatible Astrid
+  build. Copy Error Details or the `persistence` unified log before retrying;
+  never delete or replace the store to "fix" startup.
+- **Downgrades**: an older build cannot open a store created by a newer schema
+  version. The older binary may reject it, and builds with this safeguard show
+  an incompatible-store error instead of crashing. Do not downgrade against an
+  existing store; restore the newer build or start from a backed-up store.
+- **Regression gate**: `Scripts/check-persistence.sh` enforces centralised
+  production container creation, absence of termination/forced operations in
+  persistence paths, the persistence test suites, and packaged-app launch
+  checks for fresh, current, historical, newer, corrupt, locked and unreadable
+  stores. `Scripts/check.sh` runs the source audit and native tests; CI and the
+  release workflow run the packaged Release checks before creating release
+  artefacts.
 
 ## 7. Synchronisation
 

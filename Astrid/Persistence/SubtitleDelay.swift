@@ -2,21 +2,25 @@ import Foundation
 import OSLog
 import SwiftData
 
-@Model
-final class SubtitleDelay {
-    #Unique<SubtitleDelay>([\.server, \.profile, \.item])
-    var server: String
-    var profile: String
-    var item: String
-    var seconds: Double
+enum AstridSchemaV8SubtitleDelay {
+    @Model
+    final class SubtitleDelay {
+        #Unique<SubtitleDelay>([\.server, \.profile, \.item])
+        var server: String
+        var profile: String
+        var item: String
+        var seconds: Double
 
-    init(server: String, profile: String, item: String, seconds: Double) {
-        self.server = server
-        self.profile = profile
-        self.item = item
-        self.seconds = seconds
+        init(server: String, profile: String, item: String, seconds: Double) {
+            self.server = server
+            self.profile = profile
+            self.item = item
+            self.seconds = seconds
+        }
     }
 }
+
+typealias SubtitleDelay = AstridSchemaV8SubtitleDelay.SubtitleDelay
 
 /// A personal adjustment shared by the overlay tracks of one title.
 @MainActor

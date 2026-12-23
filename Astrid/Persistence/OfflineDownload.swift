@@ -102,272 +102,292 @@ nonisolated struct DownloadReplacementSnapshot: Codable, Equatable, Sendable {
     }
 }
 
-@Model
-final class OfflineDownloadRecord {
-    #Unique<OfflineDownloadRecord>([\.serverURL, \.profileID, \.downloadID])
-    var serverURL: String
-    var profileID: String
-    var downloadID: String
-    var contentID: String
-    var episodeID: String?
-    var batchID: String?
-    var title: String
-    var subtitle: String?
-    var kind: String
-    var seriesID: String?
-    var seasonNumber: Int?
-    var episodeNumber: Int?
-    var quality: String
-    var effectiveQuality: String
-    var deliveryFormat: String
-    var targetBitrateKbps: Int
-    var revision: Int
-    var serverStatus: String
-    var phaseRaw: String
-    var fileSize: Int64
-    var bytesDownloaded: Int64
-    var createdAt: String
-    var completedAt: String?
-    var updatedAt: Date
-    var mediaFileName: String?
-    var errorMessage: String?
-    var preparationState: String?
-    var preparationQueuePosition: Int?
-    var preparationProgress: Double?
-    var preparationRemainingSeconds: Int?
-    var manifestVersion: Int
-    var hasManifest: Bool
-    var durationSeconds: Double
-    /// The server accepted a `completed` status report for the current local
-    /// copy. False while a finished local file still needs to report it.
-    var hasReportedCompletion: Bool
-    /// Queued server deletion: the local copy is gone, the server row still has
-    /// to be deleted when reachable (or the revoked entry confirmed).
-    var pendingDelete: Bool
+enum AstridSchemaV8OfflineDownloadRecord {
+    @Model
+    final class OfflineDownloadRecord {
+        #Unique<OfflineDownloadRecord>([\.serverURL, \.profileID, \.downloadID])
+        var serverURL: String
+        var profileID: String
+        var downloadID: String
+        var contentID: String
+        var episodeID: String?
+        var batchID: String?
+        var title: String
+        var subtitle: String?
+        var kind: String
+        var seriesID: String?
+        var seasonNumber: Int?
+        var episodeNumber: Int?
+        var quality: String
+        var effectiveQuality: String
+        var deliveryFormat: String
+        var targetBitrateKbps: Int
+        var revision: Int
+        var serverStatus: String
+        var phaseRaw: String
+        var fileSize: Int64
+        var bytesDownloaded: Int64
+        var createdAt: String
+        var completedAt: String?
+        var updatedAt: Date
+        var mediaFileName: String?
+        var errorMessage: String?
+        var preparationState: String?
+        var preparationQueuePosition: Int?
+        var preparationProgress: Double?
+        var preparationRemainingSeconds: Int?
+        var manifestVersion: Int
+        var hasManifest: Bool
+        var durationSeconds: Double
+        /// The server accepted a `completed` status report for the current local
+        /// copy. False while a finished local file still needs to report it.
+        var hasReportedCompletion: Bool
+        /// Queued server deletion: the local copy is gone, the server row still has
+        /// to be deleted when reachable (or the revoked entry confirmed).
+        var pendingDelete: Bool
 
-    var phase: OfflineDownloadPhase {
-        get { OfflineDownloadPhase(rawValue: phaseRaw) ?? .waiting }
-        set { phaseRaw = newValue.rawValue }
+        var phase: OfflineDownloadPhase {
+            get { OfflineDownloadPhase(rawValue: phaseRaw) ?? .waiting }
+            set { phaseRaw = newValue.rawValue }
+        }
+
+        var isPlayable: Bool {
+            (phase == .ready || phase == .orphaned) && mediaFileName != nil && hasManifest
+        }
+
+        init(
+            serverURL: String, profileID: String, entry: DownloadEntry,
+            title: String, subtitle: String?, kind: String,
+            seriesID: String?, seasonNumber: Int?, episodeNumber: Int?,
+            phase: OfflineDownloadPhase = .waiting
+        ) {
+            self.serverURL = serverURL
+            self.profileID = profileID
+            downloadID = entry.id
+            contentID = entry.contentID
+            episodeID = entry.episodeID
+            batchID = entry.batchID
+            self.title = title
+            self.subtitle = subtitle
+            self.kind = kind
+            self.seriesID = seriesID
+            self.seasonNumber = seasonNumber
+            self.episodeNumber = episodeNumber
+            quality = entry.quality
+            effectiveQuality = entry.effectiveQuality
+            deliveryFormat = entry.deliveryFormat
+            targetBitrateKbps = entry.targetBitrateKbps
+            revision = entry.revision
+            serverStatus = entry.status
+            phaseRaw = phase.rawValue
+            fileSize = entry.fileSize
+            bytesDownloaded = 0
+            createdAt = entry.createdAt
+            completedAt = entry.completedAt
+            updatedAt = Date()
+            mediaFileName = nil
+            errorMessage = nil
+            preparationState = entry.preparation?.state
+            preparationQueuePosition = entry.preparation?.queuePosition
+            preparationProgress = entry.preparation?.progress
+            preparationRemainingSeconds = entry.preparation?.remainingSeconds
+            manifestVersion = 0
+            hasManifest = false
+            durationSeconds = 0
+            hasReportedCompletion = false
+            pendingDelete = false
+        }
+
+        func apply(_ entry: DownloadEntry) {
+            contentID = entry.contentID
+            if let episodeID = entry.episodeID { self.episodeID = episodeID }
+            if let batchID = entry.batchID { self.batchID = batchID }
+            quality = entry.quality
+            effectiveQuality = entry.effectiveQuality
+            deliveryFormat = entry.deliveryFormat
+            targetBitrateKbps = entry.targetBitrateKbps
+            revision = entry.revision
+            serverStatus = entry.status
+            fileSize = entry.fileSize
+            createdAt = entry.createdAt
+            completedAt = entry.completedAt
+            updatedAt = Date()
+            preparationState = entry.preparation?.state
+            preparationQueuePosition = entry.preparation?.queuePosition
+            preparationProgress = entry.preparation?.progress
+            preparationRemainingSeconds = entry.preparation?.remainingSeconds
+            if entry.status == "completed" { hasReportedCompletion = true }
+        }
+    }
     }
 
-    var isPlayable: Bool {
-        (phase == .ready || phase == .orphaned) && mediaFileName != nil && hasManifest
-    }
-
-    init(
-        serverURL: String, profileID: String, entry: DownloadEntry,
-        title: String, subtitle: String?, kind: String,
-        seriesID: String?, seasonNumber: Int?, episodeNumber: Int?,
-        phase: OfflineDownloadPhase = .waiting
-    ) {
-        self.serverURL = serverURL
-        self.profileID = profileID
-        downloadID = entry.id
-        contentID = entry.contentID
-        episodeID = entry.episodeID
-        batchID = entry.batchID
-        self.title = title
-        self.subtitle = subtitle
-        self.kind = kind
-        self.seriesID = seriesID
-        self.seasonNumber = seasonNumber
-        self.episodeNumber = episodeNumber
-        quality = entry.quality
-        effectiveQuality = entry.effectiveQuality
-        deliveryFormat = entry.deliveryFormat
-        targetBitrateKbps = entry.targetBitrateKbps
-        revision = entry.revision
-        serverStatus = entry.status
-        phaseRaw = phase.rawValue
-        fileSize = entry.fileSize
-        bytesDownloaded = 0
-        createdAt = entry.createdAt
-        completedAt = entry.completedAt
-        updatedAt = Date()
-        mediaFileName = nil
-        errorMessage = nil
-        preparationState = entry.preparation?.state
-        preparationQueuePosition = entry.preparation?.queuePosition
-        preparationProgress = entry.preparation?.progress
-        preparationRemainingSeconds = entry.preparation?.remainingSeconds
-        manifestVersion = 0
-        hasManifest = false
-        durationSeconds = 0
-        hasReportedCompletion = false
-        pendingDelete = false
-    }
-
-    func apply(_ entry: DownloadEntry) {
-        contentID = entry.contentID
-        if let episodeID = entry.episodeID { self.episodeID = episodeID }
-        if let batchID = entry.batchID { self.batchID = batchID }
-        quality = entry.quality
-        effectiveQuality = entry.effectiveQuality
-        deliveryFormat = entry.deliveryFormat
-        targetBitrateKbps = entry.targetBitrateKbps
-        revision = entry.revision
-        serverStatus = entry.status
-        fileSize = entry.fileSize
-        createdAt = entry.createdAt
-        completedAt = entry.completedAt
-        updatedAt = Date()
-        preparationState = entry.preparation?.state
-        preparationQueuePosition = entry.preparation?.queuePosition
-        preparationProgress = entry.preparation?.progress
-        preparationRemainingSeconds = entry.preparation?.remainingSeconds
-        if entry.status == "completed" { hasReportedCompletion = true }
-    }
-}
+typealias OfflineDownloadRecord = AstridSchemaV8OfflineDownloadRecord.OfflineDownloadRecord
 
 /// Persisted quality replacement state for one download. Kept apart from the
 /// original download record so the original metadata and local file remain
 /// authoritative and playable until the replacement is verified.
-@Model
-final class DownloadReplacementRecord {
-    #Unique<DownloadReplacementRecord>([\.serverURL, \.profileID, \.downloadID])
-    var serverURL: String
-    var profileID: String
-    var downloadID: String
-    var quality: String
-    var stateRaw: String
-    var errorMessage: String?
-    var stagingID: String?
-    var snapshotData: Data?
-    var bytesDownloaded: Int64
-    var updatedAt: Date
+enum AstridSchemaV8DownloadReplacementRecord {
+    @Model
+    final class DownloadReplacementRecord {
+        #Unique<DownloadReplacementRecord>([\.serverURL, \.profileID, \.downloadID])
+        var serverURL: String
+        var profileID: String
+        var downloadID: String
+        var quality: String
+        var stateRaw: String
+        var errorMessage: String?
+        var stagingID: String?
+        var snapshotData: Data?
+        var bytesDownloaded: Int64
+        var updatedAt: Date
 
-    var phase: DownloadReplacementPhase {
-        get { DownloadReplacementPhase(rawValue: stateRaw) ?? .failed }
-        set { stateRaw = newValue.rawValue }
-    }
-
-    var snapshot: DownloadReplacementSnapshot? {
-        get {
-            guard let data = snapshotData else { return nil }
-            return try? JSONDecoder().decode(DownloadReplacementSnapshot.self, from: data)
+        var phase: DownloadReplacementPhase {
+            get { DownloadReplacementPhase(rawValue: stateRaw) ?? .failed }
+            set { stateRaw = newValue.rawValue }
         }
-        set { snapshotData = newValue.flatMap { try? JSONEncoder().encode($0) } }
+
+        var snapshot: DownloadReplacementSnapshot? {
+            get {
+                guard let data = snapshotData else { return nil }
+                return try? JSONDecoder().decode(DownloadReplacementSnapshot.self, from: data)
+            }
+            set { snapshotData = newValue.flatMap { try? JSONEncoder().encode($0) } }
+        }
+
+        init(
+            serverURL: String, profileID: String, downloadID: String, quality: String,
+            phase: DownloadReplacementPhase, snapshot: DownloadReplacementSnapshot
+        ) {
+            self.serverURL = serverURL
+            self.profileID = profileID
+            self.downloadID = downloadID
+            self.quality = quality
+            stateRaw = phase.rawValue
+            errorMessage = nil
+            stagingID = nil
+            snapshotData = try? JSONEncoder().encode(snapshot)
+            bytesDownloaded = 0
+            updatedAt = Date()
+        }
+    }
     }
 
-    init(
-        serverURL: String, profileID: String, downloadID: String, quality: String,
-        phase: DownloadReplacementPhase, snapshot: DownloadReplacementSnapshot
-    ) {
-        self.serverURL = serverURL
-        self.profileID = profileID
-        self.downloadID = downloadID
-        self.quality = quality
-        stateRaw = phase.rawValue
-        errorMessage = nil
-        stagingID = nil
-        snapshotData = try? JSONEncoder().encode(snapshot)
-        bytesDownloaded = 0
-        updatedAt = Date()
-    }
-}
+typealias DownloadReplacementRecord = AstridSchemaV8DownloadReplacementRecord.DownloadReplacementRecord
 
 /// Persisted queue ordering for one download. Kept as its own model so the
 /// V5 download schema remains unchanged and the V6 migration adds only this
 /// table. Lower `priority` starts first; absent rows preserve creation order.
-@Model
-final class DownloadQueuePriorityRecord {
-    #Unique<DownloadQueuePriorityRecord>([\.serverURL, \.profileID, \.downloadID])
-    var serverURL: String
-    var profileID: String
-    var downloadID: String
-    var priority: Int
+enum AstridSchemaV8QueuePriorityRecord {
+    @Model
+    final class DownloadQueuePriorityRecord {
+        #Unique<DownloadQueuePriorityRecord>([\.serverURL, \.profileID, \.downloadID])
+        var serverURL: String
+        var profileID: String
+        var downloadID: String
+        var priority: Int
 
-    init(serverURL: String, profileID: String, downloadID: String, priority: Int) {
-        self.serverURL = serverURL
-        self.profileID = profileID
-        self.downloadID = downloadID
-        self.priority = priority
+        init(serverURL: String, profileID: String, downloadID: String, priority: Int) {
+            self.serverURL = serverURL
+            self.profileID = profileID
+            self.downloadID = downloadID
+            self.priority = priority
+        }
     }
-}
+    }
+
+typealias DownloadQueuePriorityRecord = AstridSchemaV8QueuePriorityRecord.DownloadQueuePriorityRecord
 
 /// One queued offline progress write (`OfflineProgressEvent` in the Silo
 /// client guide). Coalesced per item: the newest profile event wins.
-@Model
-final class OfflineProgressRecord {
-    #Unique<OfflineProgressRecord>([\.serverURL, \.profileID, \.mediaItemID])
-    var serverURL: String
-    var profileID: String
-    var mediaItemID: String
-    var positionMs: Int
-    var durationMs: Int
-    var updatedAt: String
-    var queuedAt: Date
-    /// Still waiting to be flushed to the server. A synced row is kept as the
-    /// local resume position for offline playback.
-    var pending: Bool
+enum AstridSchemaV8OfflineProgressRecord {
+    @Model
+    final class OfflineProgressRecord {
+        #Unique<OfflineProgressRecord>([\.serverURL, \.profileID, \.mediaItemID])
+        var serverURL: String
+        var profileID: String
+        var mediaItemID: String
+        var positionMs: Int
+        var durationMs: Int
+        var updatedAt: String
+        var queuedAt: Date
+        /// Still waiting to be flushed to the server. A synced row is kept as the
+        /// local resume position for offline playback.
+        var pending: Bool
 
-    init(serverURL: String, profileID: String, mediaItemID: String, positionMs: Int, durationMs: Int, updatedAt: String) {
-        self.serverURL = serverURL
-        self.profileID = profileID
-        self.mediaItemID = mediaItemID
-        self.positionMs = positionMs
-        self.durationMs = durationMs
-        self.updatedAt = updatedAt
-        queuedAt = Date()
-        pending = true
+        init(serverURL: String, profileID: String, mediaItemID: String, positionMs: Int, durationMs: Int, updatedAt: String) {
+            self.serverURL = serverURL
+            self.profileID = profileID
+            self.mediaItemID = mediaItemID
+            self.positionMs = positionMs
+            self.durationMs = durationMs
+            self.updatedAt = updatedAt
+            queuedAt = Date()
+            pending = true
+        }
     }
-}
+    }
+
+typealias OfflineProgressRecord = AstridSchemaV8OfflineProgressRecord.OfflineProgressRecord
 
 /// A device-scoped series monitor, mirrored locally so the Downloads page can
 /// show and edit it while the server is unreachable.
-@Model
-final class DownloadSubscriptionRecord {
-    #Unique<DownloadSubscriptionRecord>([\.serverURL, \.profileID, \.subscriptionID])
-    var serverURL: String
-    var profileID: String
-    var subscriptionID: String
-    var seriesID: String
-    var seriesTitle: String?
-    var mode: String
-    var seasonNumbersData: Data
-    var targetSeason: Int?
-    var deleteWatched: Bool
-    var maxStorageBytes: Int64
-    var quality: String
-    var active: Bool
-    var createdAt: String
-    var updatedAt: String
-    var etag: String
+enum AstridSchemaV8DownloadSubscriptionRecord {
+    @Model
+    final class DownloadSubscriptionRecord {
+        #Unique<DownloadSubscriptionRecord>([\.serverURL, \.profileID, \.subscriptionID])
+        var serverURL: String
+        var profileID: String
+        var subscriptionID: String
+        var seriesID: String
+        var seriesTitle: String?
+        var mode: String
+        var seasonNumbersData: Data
+        var targetSeason: Int?
+        var deleteWatched: Bool
+        var maxStorageBytes: Int64
+        var quality: String
+        var active: Bool
+        var createdAt: String
+        var updatedAt: String
+        var etag: String
 
-    var seasonNumbers: [Int] {
-        get { (try? JSONDecoder().decode([Int].self, from: seasonNumbersData)) ?? [] }
-        set { seasonNumbersData = (try? JSONEncoder().encode(newValue)) ?? Data() }
+        var seasonNumbers: [Int] {
+            get { (try? JSONDecoder().decode([Int].self, from: seasonNumbersData)) ?? [] }
+            set { seasonNumbersData = (try? JSONEncoder().encode(newValue)) ?? Data() }
+        }
+
+        init(serverURL: String, profileID: String, subscription: DownloadSubscription) {
+            self.serverURL = serverURL
+            self.profileID = profileID
+            subscriptionID = subscription.id
+            seriesID = subscription.seriesID
+            seriesTitle = nil
+            mode = subscription.mode
+            seasonNumbersData = (try? JSONEncoder().encode(subscription.seasonNumbers)) ?? Data()
+            targetSeason = subscription.targetSeason
+            deleteWatched = subscription.deleteWatched
+            maxStorageBytes = subscription.maxStorageBytes
+            quality = subscription.quality
+            active = subscription.active
+            createdAt = subscription.createdAt
+            updatedAt = subscription.updatedAt
+            etag = subscription.etag
+        }
+
+        func apply(_ subscription: DownloadSubscription) {
+            seriesID = subscription.seriesID
+            mode = subscription.mode
+            seasonNumbers = subscription.seasonNumbers
+            targetSeason = subscription.targetSeason
+            deleteWatched = subscription.deleteWatched
+            maxStorageBytes = subscription.maxStorageBytes
+            quality = subscription.quality
+            active = subscription.active
+            createdAt = subscription.createdAt
+            updatedAt = subscription.updatedAt
+            etag = subscription.etag
+        }
+    }
     }
 
-    init(serverURL: String, profileID: String, subscription: DownloadSubscription) {
-        self.serverURL = serverURL
-        self.profileID = profileID
-        subscriptionID = subscription.id
-        seriesID = subscription.seriesID
-        seriesTitle = nil
-        mode = subscription.mode
-        seasonNumbersData = (try? JSONEncoder().encode(subscription.seasonNumbers)) ?? Data()
-        targetSeason = subscription.targetSeason
-        deleteWatched = subscription.deleteWatched
-        maxStorageBytes = subscription.maxStorageBytes
-        quality = subscription.quality
-        active = subscription.active
-        createdAt = subscription.createdAt
-        updatedAt = subscription.updatedAt
-        etag = subscription.etag
-    }
-
-    func apply(_ subscription: DownloadSubscription) {
-        seriesID = subscription.seriesID
-        mode = subscription.mode
-        seasonNumbers = subscription.seasonNumbers
-        targetSeason = subscription.targetSeason
-        deleteWatched = subscription.deleteWatched
-        maxStorageBytes = subscription.maxStorageBytes
-        quality = subscription.quality
-        active = subscription.active
-        createdAt = subscription.createdAt
-        updatedAt = subscription.updatedAt
-        etag = subscription.etag
-    }
-}
+typealias DownloadSubscriptionRecord = AstridSchemaV8DownloadSubscriptionRecord.DownloadSubscriptionRecord
