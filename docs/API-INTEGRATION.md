@@ -472,7 +472,13 @@ row is `preparing`. For each row:
   bytes plus a bounded safety margin and fails with a disk-space explanation
   instead of starting a doomed transfer; ENOSPC write errors map to the same
   message. The library's active percent drives a subtle sidebar progress ring
-  and the macOS Dock progress indicator when playback is not active.
+  and the macOS Dock progress indicator when playback is not active. Clicking
+  the sidebar ring opens a compact monitoring popover fed directly by the
+  authoritative library snapshot: it shows active/queued/paused counts, media
+  and episode titles, per-item status/progress/percentage and a View Downloads
+  action. It reuses the server activity popover structure and dismisses on
+  outside press, Escape or trigger toggle without introducing separate download
+  state.
 - `409 prepared_file_expired` calls `POST /downloads/{id}/prepare` and waits for
   `ready`; other `409`s re-read the registry. Transient transfer failures
   (network loss, `408`/`429`, `5xx` except `501`, incomplete or invalid ranges)

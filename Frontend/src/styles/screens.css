@@ -1126,6 +1126,85 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   background: var(--pressed-wash);
 }
 
+/* --- Sidebar download activity popover --- */
+.astrid-download-activity-popover {
+  width: 312px;
+  max-width: calc(100vw - 16px);
+  max-height: min(60vh, 440px);
+}
+
+.astrid-download-activity-popover .astrid-activity-popover__body {
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+.astrid-download-activity__counts {
+  flex: 0 0 auto;
+  color: var(--text-secondary);
+  font-size: var(--text-caption2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.astrid-download-activity-row {
+  align-items: flex-start;
+  transition: background-color var(--motion-fast);
+}
+
+.astrid-download-activity-row:hover {
+  background: var(--hover-wash);
+}
+
+.astrid-download-activity-row .astrid-activity-row__icon {
+  margin-top: 2px;
+}
+
+.astrid-download-activity-row .astrid-activity-row__text {
+  gap: 3px;
+}
+
+.astrid-download-activity-row__heading {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.astrid-download-activity-row__heading .astrid-activity-row__title {
+  flex: 1;
+  min-width: 0;
+}
+
+.astrid-download-activity-row__percent {
+  flex: none;
+  color: var(--text-secondary);
+  font-size: var(--text-caption2);
+  font-variant-numeric: tabular-nums;
+}
+
+.astrid-download-activity-row__meta {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.astrid-download-activity-row__meta .astrid-activity-row__detail {
+  flex: 1;
+  min-width: 0;
+}
+
+.astrid-download-activity-row__progress {
+  width: 100%;
+  margin-top: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .astrid-download-activity-row {
+    transition: none;
+  }
+}
+
 /* --- Grid of cards (watchlist / history / section browser / person credits) --- */
 .astrid-grid {
   display: grid;

@@ -50,6 +50,9 @@ export interface TooltipProps {
   content?: ReactNode;
   /** Which side the pill prefers; it flips when there is no room. */
   placement?: "top" | "bottom";
+  /** Suppresses the pill while true (for example while a popover opened by
+   * the trigger is showing) and cancels any pending show timer. */
+  disabled?: boolean;
   /** The trigger. It keeps its own accessible name (`aria-label`). */
   children: ReactElement<Record<string, unknown>>;
 }
@@ -70,10 +73,18 @@ interface TooltipPosition {
  * trail of pills, and hides on pointer leave, blur, Escape or when the
  * control becomes disabled.
  */
-export function Tooltip({ label, content, placement = "top", children }: TooltipProps) {
+export function Tooltip({
+  label,
+  content,
+  placement = "top",
+  disabled = false,
+  children,
+}: TooltipProps) {
   const trigger = useRef<HTMLElement | null>(null);
   const pillRef = useRef<HTMLDivElement>(null);
   const showTimer = useRef<number | undefined>(undefined);
+  const disabledRef = useRef(disabled);
+  disabledRef.current = disabled;
   const [visible, setVisible] = useState(false);
   const [position, setPosition] = useState<TooltipPosition | null>(null);
   const hasContent = content !== undefined && content !== null && content !== false;
@@ -90,7 +101,7 @@ export function Tooltip({ label, content, placement = "top", children }: Tooltip
     clearTimer();
     showTimer.current = window.setTimeout(() => {
       // Focus can return to a menu trigger just before a dialog mounts.
-      if (canShowTooltip(trigger.current)) setVisible(true);
+      if (!disabledRef.current && canShowTooltip(trigger.current)) setVisible(true);
     }, SHOW_DELAY_MS);
   }, [clearTimer, hasContent, label]);
 
@@ -100,6 +111,10 @@ export function Tooltip({ label, content, placement = "top", children }: Tooltip
   }, [clearTimer]);
 
   useEffect(() => clearTimer, [clearTimer]);
+
+  useEffect(() => {
+    if (disabled) hide();
+  }, [disabled, hide]);
 
   // Hide if the label goes away or the control becomes disabled while shown.
   useEffect(() => {

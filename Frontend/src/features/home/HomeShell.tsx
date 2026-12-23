@@ -60,6 +60,7 @@ import { CalendarScreen } from "./CalendarScreen";
 import { SearchField } from "../search/SearchField";
 import { SearchScreen } from "../search/SearchScreen";
 import { DownloadsScreen } from "../downloads/DownloadsScreen";
+import { DownloadActivityButton } from "../downloads/DownloadActivityButton";
 import { summarizeDownloadActivity } from "../downloads/downloadActivity";
 import { downloadTerminology, type DownloadTerminology } from "../downloads/libraryTerminology";
 import { qualityOutcomeNotice } from "../downloads/downloadFormatting";
@@ -1398,6 +1399,15 @@ export function HomeShell({
             onSelect={selectSidebar}
             compact={sidebarCompact}
             destinationMenu={sidebarDestinationMenu}
+            destinationAccessory={(destination) =>
+              destination.id === "downloads" && downloadActivity.activeCount > 0 ? (
+                <DownloadActivityButton
+                  entries={downloadsLibrary.data?.entries ?? []}
+                  activityLabel={destination.activityLabel}
+                  onViewDownloads={() => selectSidebar("downloads")}
+                />
+              ) : null
+            }
           />
         )}
 
