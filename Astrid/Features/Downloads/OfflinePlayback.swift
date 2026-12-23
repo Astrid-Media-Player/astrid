@@ -141,10 +141,14 @@ nonisolated final class OfflinePlaybackTransport: PlaybackTransport, @unchecked 
 nonisolated enum OfflinePlaybackBuilder {
     @MainActor
     static func makeRequest(
-        data: OfflinePlaybackData, manager: DownloadManager, scope: ProfileScope
+        data: OfflinePlaybackData, manager: DownloadManager, scope: ProfileScope,
+        preferences: OfflinePlaybackPreferences? = nil,
+        subtitleProbe: any OfflineSubtitleProbing = AetherOfflineSubtitleProbe()
     ) -> PlaybackRequest {
         let manifest = data.manifest
-        let plan = makePlan(data)
+        let watch = offlineWatch(data: data)
+        let embedded = subtitleProbe.embeddedSubtitles(in: data.mediaURL)
+        let plan = makePlan(data, embeddedSubtitles: embedded)
         let duration = manifest.durationSeconds
         let mediaItemID = data.mediaItemID
         let transport = OfflinePlaybackTransport(plan: plan) { [weak manager] position, immediate in
@@ -156,6 +160,9 @@ nonisolated enum OfflinePlaybackBuilder {
         }
         let probe = PlaybackCapabilityProbe.forThisMac(screen: NSScreen.main)
         let start = makeStartRequest(data: data, scope: scope, probe: probe)
+        let initialSubtitlePreference = preferences.flatMap {
+            InitialSubtitlePreference(watch: watch, settings: $0.effectiveSettings)
+        }
         return PlaybackRequest(
             startRequest: start,
             mediaBaseURL: URL(string: manager.serverURL) ?? URL(fileURLWithPath: "/"),
@@ -163,7 +170,7 @@ nonisolated enum OfflinePlaybackBuilder {
             subtitle: data.subtitle,
             seriesTitle: manifest.seriesTitle?.isEmpty == false ? manifest.seriesTitle : nil,
             scope: scope,
-            watch: offlineWatch(data: data),
+            watch: watch,
             year: manifest.year,
             itemID: data.mediaItemID,
             seriesID: data.episodeID != nil ? data.contentID : manifest.seriesID,
@@ -178,12 +185,12 @@ nonisolated enum OfflinePlaybackBuilder {
                     embeddedTitle: nil, isDefault: track.isDefault, channels: track.channels)
             },
             effectiveAudioTrackIndex: manifest.selectedAudioTrackIndex,
-            preferredSubtitleLanguage: nil,
-            initialSubtitlePreference: nil,
-            subtitleAppearance: WebSubtitleAppearance(
+            preferredSubtitleLanguage: preferences?.subtitleLanguage,
+            initialSubtitlePreference: initialSubtitlePreference,
+            subtitleAppearance: preferences?.playerAppearance ?? WebSubtitleAppearance(
                 appearance: .default, brightness: .default,
                 appearanceScope: "unavailable", brightnessScope: "unavailable"),
-            subtitleSyncSeconds: 0,
+            subtitleSyncSeconds: preferences?.subtitleSyncSeconds ?? 0,
             episodeSpoilers: .off,
             autoPlayNext: false,
             prompts: PlaybackPromptSettings(nextUpEnabled: false),
@@ -221,6 +228,30 @@ nonisolated enum OfflinePlaybackBuilder {
 
     private static func offlineWatch(data: OfflinePlaybackData) -> WatchState {
         let manifest = data.manifest
+        let fileID = Int(manifest.mediaFileID)
+        let audioTracks = manifest.audioTracks.map { track in
+            WatchAudioTrack(
+                codec: track.codec, language: track.language, title: track.title,
+                embeddedTitle: nil, isDefault: track.isDefault, channels: track.channels)
+        }
+        let label = [
+            VideoResolutionName.displayName(for: manifest.resolution),
+            manifest.codecVideo.uppercased(), manifest.codecAudio.uppercased()
+        ].filter { !$0.isEmpty }.joined(separator: " · ")
+        let version = PlayableVersion(
+            fileID: fileID,
+            rawFileID: manifest.mediaFileID,
+            resolution: manifest.resolution,
+            codecVideo: manifest.codecVideo,
+            codecAudio: manifest.codecAudio,
+            container: manifest.container,
+            durationSeconds: manifest.durationSeconds > 0 ? manifest.durationSeconds : nil,
+            label: label.isEmpty ? "Original" : label,
+            audioTracks: audioTracks,
+            effectiveAudioTrackIndex: manifest.selectedAudioTrackIndex,
+            fileName: data.mediaURL.lastPathComponent,
+            filePath: nil,
+            subtitles: [])
         return WatchState(
             contentID: data.mediaItemID,
             isEpisode: data.isEpisode,
@@ -230,7 +261,7 @@ nonisolated enum OfflinePlaybackBuilder {
             seriesID: data.episodeID != nil ? data.contentID : manifest.seriesID,
             seasonNumber: manifest.seasonNumber,
             episodeNumber: manifest.episodeNumber,
-            versions: [],
+            versions: [version],
             backdropURL: nil,
             posterURL: nil,
             userData: nil,
@@ -241,7 +272,9 @@ nonisolated enum OfflinePlaybackBuilder {
             effectiveSubtitleSignature: nil)
     }
 
-    private static func makePlan(_ data: OfflinePlaybackData) -> PlaybackPlan {
+    private static func makePlan(
+        _ data: OfflinePlaybackData, embeddedSubtitles: [OfflineEmbeddedSubtitle]
+    ) -> PlaybackPlan {
         let manifest = data.manifest
         let fileID = Int(manifest.mediaFileID) ?? 0
         let container = manifest.container.isEmpty ? nil : manifest.container
@@ -272,7 +305,8 @@ nonisolated enum OfflinePlaybackBuilder {
             claims: nil,
             subtitle: SubtitleDecision(
                 mode: .off, trackID: nil, artifact: nil, embedded: nil,
-                hlsRendition: nil, inventory: makeInventory(data)),
+                hlsRendition: nil,
+                inventory: makeInventory(data, embeddedSubtitles: embeddedSubtitles)),
             subtitleFidelityPolicy: .allowSimplifiedRendering,
             availableQualities: [],
             activeQuality: nil,
@@ -287,28 +321,105 @@ nonisolated enum OfflinePlaybackBuilder {
             adaptationReasons: [])
     }
 
-    private static func makeInventory(_ data: OfflinePlaybackData) -> [SubtitleTrack] {
-        data.subtitles.enumerated().map { index, pair in
-            SubtitleTrack(
-                trackID: "offline:\(index)",
-                combinedIndex: index,
-                source: pair.subtitle.external ? .external : .downloaded,
-                codec: pair.subtitle.format,
-                language: pair.subtitle.language.isEmpty ? nil : pair.subtitle.language,
-                label: pair.subtitle.title,
-                isForced: pair.subtitle.forced,
-                isDefault: false,
-                isHearingImpaired: pair.subtitle.hearingImpaired,
-                delivery: .sidecar,
-                url: pair.url.absoluteString,
-                fontBundleURL: nil,
-                streamIndex: nil,
-                containerTrackID: nil,
-                isNativelySelectable: false,
-                hlsRendition: nil,
-                isUnplayable: false,
-                storedSubtitleID: nil)
+    private struct ManifestSubtitleAsset {
+        let offset: Int
+        let subtitle: DownloadManifestSubtitle
+        let url: URL
+    }
+
+    private struct SubtitleDescriptor {
+        let trackID: String
+        let source: SubtitleSource
+        let codec: String?
+        let language: String?
+        let label: String?
+        let isForced: Bool
+        let isHearingImpaired: Bool
+        let url: String?
+        let streamIndex: Int?
+        let isNativelySelectable: Bool
+        let storedSubtitleID: String?
+    }
+
+    private static func makeInventory(
+        _ data: OfflinePlaybackData, embeddedSubtitles: [OfflineEmbeddedSubtitle]
+    ) -> [SubtitleTrack] {
+        let assets = data.subtitles.enumerated().map { offset, pair in
+            ManifestSubtitleAsset(
+                offset: offset, subtitle: pair.subtitle, url: pair.url)
         }
+        var descriptors: [SubtitleDescriptor] = []
+        for asset in assets where asset.subtitle.sourceKind == .external {
+            descriptors.append(manifestDescriptor(asset, source: .external))
+        }
+        for asset in assets where asset.subtitle.sourceKind == .embedded {
+            descriptors.append(manifestDescriptor(asset, source: .embedded))
+        }
+        descriptors += embeddedSubtitles.map(embeddedDescriptor)
+        for asset in assets where asset.subtitle.sourceKind == .downloaded {
+            descriptors.append(manifestDescriptor(asset, source: .downloaded))
+        }
+        return descriptors.enumerated().map { index, descriptor in
+            makeTrack(descriptor, combinedIndex: index)
+        }
+    }
+
+    private static func manifestDescriptor(
+        _ asset: ManifestSubtitleAsset, source: SubtitleSource
+    ) -> SubtitleDescriptor {
+        SubtitleDescriptor(
+            trackID: "offline:asset:\(asset.offset)",
+            source: source,
+            codec: asset.subtitle.format,
+            language: asset.subtitle.language,
+            label: asset.subtitle.displayTitle,
+            isForced: asset.subtitle.forced,
+            isHearingImpaired: asset.subtitle.hearingImpaired,
+            url: asset.url.absoluteString,
+            streamIndex: nil,
+            isNativelySelectable: false,
+            storedSubtitleID: asset.subtitle.storedSubtitleID)
+    }
+
+    private static func embeddedDescriptor(
+        _ embedded: OfflineEmbeddedSubtitle
+    ) -> SubtitleDescriptor {
+        SubtitleDescriptor(
+            trackID: "offline:embedded:\(embedded.streamIndex)",
+            source: .embedded,
+            codec: embedded.codec,
+            language: embedded.language,
+            label: embedded.label,
+            isForced: embedded.isForced,
+            isHearingImpaired: embedded.isHearingImpaired,
+            url: nil,
+            streamIndex: embedded.streamIndex,
+            isNativelySelectable: true,
+            storedSubtitleID: nil)
+    }
+
+    private static func makeTrack(
+        _ descriptor: SubtitleDescriptor, combinedIndex: Int
+    ) -> SubtitleTrack {
+        SubtitleTrack(
+            trackID: descriptor.trackID,
+            combinedIndex: combinedIndex,
+            source: descriptor.source,
+            codec: descriptor.codec?.isEmpty == false ? descriptor.codec : nil,
+            language: descriptor.language?.isEmpty == false ? descriptor.language : nil,
+            label: descriptor.label,
+            isForced: descriptor.isForced,
+            isDefault: false,
+            isHearingImpaired: descriptor.isHearingImpaired,
+            delivery: .sidecar,
+            url: descriptor.url,
+            fontBundleURL: nil,
+            streamIndex: descriptor.streamIndex,
+            containerTrackID: nil,
+            isNativelySelectable: descriptor.isNativelySelectable,
+            hlsRendition: nil,
+            isUnplayable: false,
+            storedSubtitleID: descriptor.storedSubtitleID)
     }
 
     private static func makeSource(manifest: DownloadManifest, fileID: Int) -> MediaSource {

@@ -40,18 +40,11 @@ nonisolated struct PlaybackStarter: Sendable {
         tracks: TitleTrackChoice? = nil,
         container: ModelContainer? = nil
     ) async throws -> PlaybackRequest {
-        // Measured here when the caller did not supply one, so a test can drive
-        // the negotiation without a device. The start is made for the display
-        // the player will be on (the main window's screen), so the output it
-        // negotiates matches the one a later display change re-measures: a
-        // start probed with no display sent no output at all, and the first
-        // screen-change notification (entering full screen) then looked like
-        // an output change and asked for an `output_change` replan.
         let probe: PlaybackCapabilityProbe
         if let capabilitiesProbe {
             probe = capabilitiesProbe
         } else {
-            probe = await MainActor.run { PlaybackCapabilityProbe.forThisMac(screen: NSScreen.main) }
+            probe = await Self.defaultProbe()
         }
         PlaybackLog.prepareStarted(itemID: itemID, server: scope.baseURL)
         let watch: WatchState
@@ -80,7 +73,7 @@ nonisolated struct PlaybackStarter: Sendable {
             throw PlaybackStartError.protocolUnsupported
         }
         // One device-aware read for planning, subtitle rendering and continuation.
-        let effective = try await client.effectiveSettings(scope)
+        let effective = try await Self.effectiveSettings(client, scope: scope)
 
         let transport = PlaybackAPIClient(
             baseURL: scope.baseURL,
@@ -116,6 +109,24 @@ nonisolated struct PlaybackStarter: Sendable {
                 capabilityProbe: scopedProbe))
         request.titleTracks = choice
         return request
+    }
+
+    private static func effectiveSettings(
+        _ client: any PlaybackStarting, scope: ProfileScope
+    ) async throws -> EffectiveSettings {
+        let effective = try await client.effectiveSettings(scope)
+        OfflinePlaybackPreferencesStore().record(
+            effective: effective, serverURL: scope.baseURL.absoluteString,
+            profileID: scope.profileID)
+        return effective
+    }
+
+    /// Measured here when the caller did not supply one, so a test can drive
+    /// the negotiation without a device. The start is made for the display the
+    /// player will be on (the main window's screen), so the output it
+    /// negotiates matches the one a later display change re-measures.
+    private static func defaultProbe() async -> PlaybackCapabilityProbe {
+        await MainActor.run { PlaybackCapabilityProbe.forThisMac(screen: NSScreen.main) }
     }
 
     /// Everything the start body depends on, so the builders stay readable.

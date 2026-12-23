@@ -198,7 +198,8 @@ extension DownloadManager {
                 try store.writeAsset(
                     kind: kind, data: data, serverURL: serverURL,
                     profileID: profileID, downloadID: record.downloadID)
-            } catch SiloAPIError.problem(let problem) where problem.status == 404 {
+            } catch {
+                // Artwork is presentation, never a reason to fail the media.
                 continue
             }
         }
@@ -208,7 +209,9 @@ extension DownloadManager {
                 try store.writeSubtitle(
                     subtitle, data: data, serverURL: serverURL,
                     profileID: profileID, downloadID: record.downloadID)
-            } catch SiloAPIError.problem(let problem) where problem.status == 404 {
+            } catch {
+                // A subtitle that cannot be cached is simply omitted: playback
+                // still works from the local media and other cached tracks.
                 continue
             }
         }

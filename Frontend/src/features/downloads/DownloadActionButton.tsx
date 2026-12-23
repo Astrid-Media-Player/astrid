@@ -50,7 +50,7 @@ export function downloadControlForRecord(record: DownloadRecord): DownloadContro
       progress: 1,
       indeterminate: false,
       label: t("Downloaded"),
-      tooltip: t("Downloaded on this Mac"),
+      tooltip: t("Downloaded"),
     };
   }
   if (record.pendingDelete || record.phase === "revoked") {
@@ -145,7 +145,7 @@ export function combinedDownloadControl(
       progress: 1,
       indeterminate: false,
       label: t("Downloaded"),
-      tooltip: t("Downloaded on this Mac"),
+      tooltip: t("Downloaded"),
     };
   }
   const pending = records.filter((record) => !record.isPlayable);
@@ -157,7 +157,7 @@ export function combinedDownloadControl(
           progress: 1,
           indeterminate: false,
           label: t("Downloaded"),
-          tooltip: t("Downloaded on this Mac"),
+          tooltip: t("Downloaded"),
         };
   }
   const summary = summarizeDownloadActivity(pending);
@@ -268,6 +268,7 @@ export function DownloadActionButton({
     (record ? downloadControlForRecord(record) : canDownload ? availableDownloadControl() : null);
   if (!resolved) return null;
   const iconSize = size === "sm" ? 16 : size === "lg" ? 20 : 18;
+  const downloaded = resolved.state === "downloaded";
   const available = resolved.state === "available" && canDownload;
   const percent = Math.round(resolved.progress * 100);
   return (
@@ -278,7 +279,8 @@ export function DownloadActionButton({
         data-icon-only="true"
         data-size={size}
         data-download-state={resolved.state}
-        disabled={!available}
+        disabled={!available && !downloaded}
+        aria-disabled={!available || undefined}
         aria-label={ariaLabel ?? resolved.label}
         aria-haspopup={available ? "dialog" : undefined}
         aria-busy={

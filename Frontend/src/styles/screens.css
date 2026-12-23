@@ -10334,6 +10334,21 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   color: var(--accent-text);
 }
 
+/* A downloaded control is a state indicator, not a disabled command: keep
+ * its accent check fully visible and let its tooltip and hover feedback work. */
+.astrid-download-action[data-download-state="downloaded"][aria-disabled="true"] {
+  opacity: 1;
+  cursor: default;
+}
+
+.astrid-download-action[data-download-state="downloaded"]:hover {
+  background: var(--hover-wash);
+}
+
+.astrid-download-action[data-download-state="downloaded"]:active {
+  transform: none;
+}
+
 .astrid-download-action[data-download-state="failed"] {
   color: var(--danger);
 }
@@ -10677,33 +10692,6 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   }
 }
 
-/* Downloaded-state indicator on detail pages: iconography + tooltip, no label. */
-.astrid-detail__downloaded {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  width: 34px;
-  height: 34px;
-  border-radius: 999px;
-  color: var(--accent-text);
-  background: var(--accent-soft);
-  cursor: default;
-  transition:
-    background var(--motion-fast),
-    color var(--motion-fast);
-}
-
-.astrid-detail__downloaded:hover,
-.astrid-detail__downloaded:focus-visible {
-  background: color-mix(in srgb, var(--accent) 26%, transparent);
-  outline: none;
-}
-
-.astrid-detail__downloaded:focus-visible {
-  box-shadow: 0 0 0 2px var(--focus-ring, var(--accent));
-}
-
 /* Storage location and migration in Settings. */
 .astrid-storage-location {
   grid-column: 1 / -1;
@@ -10751,8 +10739,7 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
     animation: none;
   }
 
-  .astrid-downloads__filter,
-  .astrid-detail__downloaded {
+  .astrid-downloads__filter {
     transition: none;
   }
 }

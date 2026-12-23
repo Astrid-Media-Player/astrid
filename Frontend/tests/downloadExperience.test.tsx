@@ -109,7 +109,12 @@ describe("Download state controls", () => {
         <DownloadActionButton record={state} onDownload={() => {}} size="sm" />,
       );
       const button = container.querySelector<HTMLButtonElement>(".astrid-download-action");
-      expect(button?.disabled).toBe(true);
+      if (state.isPlayable) {
+        expect(button?.disabled).toBe(false);
+        expect(button?.getAttribute("aria-disabled")).toBe("true");
+      } else {
+        expect(button?.disabled).toBe(true);
+      }
       expect(button?.getAttribute("data-download-state")).toBe(
         state.phase === "waiting" ? "queued" : state.phase === "ready" ? "downloaded" : state.phase,
       );
@@ -174,6 +179,24 @@ describe("Download state controls", () => {
       available?.click();
     });
     expect(downloads).toBe(1);
+    await unmount();
+  });
+
+  it("exposes a concise Downloaded tooltip on the hoverable downloaded control", async () => {
+    const { container, unmount } = await renderElement(
+      <DownloadActionButton record={record({ isPlayable: true })} onDownload={() => {}} />,
+    );
+    const button = container.querySelector<HTMLButtonElement>(".astrid-download-action");
+    expect(button?.disabled).toBe(false);
+    expect(button?.getAttribute("aria-disabled")).toBe("true");
+    expect(button?.getAttribute("aria-label")).toBe(t("Downloaded"));
+    await act(async () => {
+      button?.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    });
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toBe(t("Downloaded"));
     await unmount();
   });
 

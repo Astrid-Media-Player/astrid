@@ -63,6 +63,9 @@ final class AccountPreferencesModel {
     @ObservationIgnored var onThemeCapabilityChanged: ((ThemeSongsCapability?) -> Void)?
     /// Only fresh reads can replace the active player's newer startup values.
     @ObservationIgnored var onEffectiveSettings: ((EffectiveSettings) -> Void)?
+    /// Last effective subtitle playback preferences, so downloaded media plays
+    /// with the viewer's language/mode/appearance while the server is offline.
+    @ObservationIgnored var offlinePlaybackPreferencesStore = OfflinePlaybackPreferencesStore()
     /// A profile write is in flight, so its controls disable.
     internal(set) var isUpdatingProfile = false
     /// The last profile-write failure, shown on the profile card.
@@ -256,6 +259,9 @@ final class AccountPreferencesModel {
                 requestsStatus: requestsStatus, libraries: libraries?.items ?? []
             )
             loading = .loaded
+            offlinePlaybackPreferencesStore.record(
+                effective: effective, serverURL: scope.baseURL.absoluteString,
+                profileID: scope.profileID)
             onEffectiveSettings?(effective)
             writeErrors = [:]
             profileError = nil
@@ -296,6 +302,9 @@ final class AccountPreferencesModel {
             // Apply the server's normalized value (it may differ from what was
             // sent: trimmed text, normalized numbers).
             applyValue(PreferenceValue.display(stored.value, key: item.key), forKey: item.key, storedScope: target)
+            offlinePlaybackPreferencesStore.record(
+                preferences: preferences, serverURL: scope.baseURL.absoluteString,
+                profileID: scope.profileID)
             return true
         } catch {
             applyValue(previous, forKey: item.key, restoring: item)
@@ -324,6 +333,9 @@ final class AccountPreferencesModel {
                 try await client.deleteSetting(key: item.key, scopeName: item.writeScope, scope)
             }
             applyValue(item.defaultValue, forKey: item.key)
+            offlinePlaybackPreferencesStore.record(
+                preferences: preferences, serverURL: scope.baseURL.absoluteString,
+                profileID: scope.profileID)
             return true
         } catch {
             applyValue(previous, forKey: item.key, restoring: item)

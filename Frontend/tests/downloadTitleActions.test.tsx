@@ -239,20 +239,23 @@ describe("Title page download actions", () => {
     await act(async () => root.unmount());
   });
 
-  it("shows a downloaded indicator and lets the viewer play the local copy instead of streaming", async () => {
+  it("shows the downloaded state only through the download button and plays the local copy", async () => {
     const detail = episodeDetail();
     const { container, root, requests } = await mount(detail, {
       ...emptyLibrary,
       entries: [localEpisodeRecord()],
       profileBytes: 1000,
     });
-    const indicator = container.querySelector(".astrid-detail__downloaded");
-    expect(indicator?.getAttribute("aria-label")).toContain("Downloaded on this Mac");
+    expect(container.querySelector(".astrid-detail__downloaded")).toBeNull();
     expect(container.textContent).not.toContain(t("Available offline"));
+    expect(document.body.textContent).not.toContain("Downloaded on this Mac");
     const downloadButton = container.querySelector<HTMLButtonElement>(
       `.astrid-detail__actions button[aria-label="${t("Downloaded")}"]`,
     );
-    expect(downloadButton?.disabled).toBe(true);
+    expect(downloadButton?.disabled).toBe(false);
+    expect(downloadButton?.getAttribute("aria-disabled")).toBe("true");
+    expect(downloadButton?.textContent).toBe("");
+    expect(downloadButton?.querySelector("svg")).not.toBeNull();
     const playButton = container.querySelector<HTMLButtonElement>(
       `.astrid-detail__actions button[data-variant="primary"]`,
     );
@@ -284,6 +287,86 @@ describe("Title page download actions", () => {
     });
     expect(requests.some((request) => request.command === Commands.titlePlay)).toBe(true);
     expect(requests.some((request) => request.command === Commands.downloadsCreate)).toBe(false);
+    await act(async () => root.unmount());
+  });
+
+  it("shows the downloaded state through the download button on a movie", async () => {
+    const detail: TitleDetailPayload = {
+      ...seriesDetail(),
+      id: "movie:heat",
+      kind: "movie",
+      title: "Heat",
+      year: 1995,
+      seasonCount: undefined,
+      episodeCount: undefined,
+      seriesID: undefined,
+      seriesTitle: "",
+      isSeries: false,
+      isEpisode: false,
+      hasParentSeries: false,
+      playLabel: "Play",
+    };
+    const movieRecord: DownloadRecord = {
+      ...localEpisodeRecord(),
+      downloadID: "dl-movie",
+      contentID: "movie:heat",
+      seriesID: undefined,
+      episodeID: undefined,
+      kind: "movie",
+      title: "Heat",
+      subtitle: undefined,
+      seasonNumber: undefined,
+      episodeNumber: undefined,
+    };
+    const { container, root } = await mount(detail, {
+      ...emptyLibrary,
+      entries: [movieRecord],
+      profileBytes: 1000,
+    });
+    expect(container.querySelector(".astrid-detail__downloaded")).toBeNull();
+    const downloadButton = container.querySelector<HTMLButtonElement>(
+      `.astrid-detail__actions button[aria-label="${t("Downloaded")}"]`,
+    );
+    expect(downloadButton?.getAttribute("aria-disabled")).toBe("true");
+    expect(downloadButton?.disabled).toBe(false);
+    const playButton = container.querySelector<HTMLButtonElement>(
+      `.astrid-detail__actions button[data-variant="primary"]`,
+    );
+    expect(playButton?.textContent).toContain(t("Play Download"));
+    await act(async () => root.unmount());
+  });
+
+  it("shows the downloaded state through the download button for a fully downloaded show", async () => {
+    const detail = seriesDetail({
+      playItemID: "episode:spooks-s05e10",
+      episodeCount: 2,
+    });
+    const first = {
+      ...localEpisodeRecord(),
+      downloadID: "dl-ep-9",
+      episodeID: "episode:spooks-s05e9",
+      title: "Episode 9",
+    };
+    const second = {
+      ...localEpisodeRecord(),
+      downloadID: "dl-ep-10",
+      episodeID: "episode:spooks-s05e10",
+    };
+    const { container, root } = await mount(detail, {
+      ...emptyLibrary,
+      entries: [first, second],
+      profileBytes: 2000,
+    });
+    expect(container.querySelector(".astrid-detail__downloaded")).toBeNull();
+    const downloadButton = container.querySelector<HTMLButtonElement>(
+      `.astrid-detail__actions button[aria-label="${t("Downloaded")}"]`,
+    );
+    expect(downloadButton?.getAttribute("aria-disabled")).toBe("true");
+    expect(downloadButton?.getAttribute("data-download-state")).toBe("downloaded");
+    const playButton = container.querySelector<HTMLButtonElement>(
+      `.astrid-detail__actions button[data-variant="primary"]`,
+    );
+    expect(playButton?.textContent).toContain(t("Play Download"));
     await act(async () => root.unmount());
   });
 

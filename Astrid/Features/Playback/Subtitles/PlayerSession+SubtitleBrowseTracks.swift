@@ -152,6 +152,9 @@ extension PlayerSession {
         progress: @escaping @MainActor (Double) -> Void,
         phase: @escaping @MainActor (SubtitleBrowseModel.UploadPhase) -> Void
     ) async -> SubtitleAddOutcome {
+        guard !isOffline else {
+            return .failed(L10n.string("Subtitles cannot be added during offline playback."))
+        }
         guard let scope = subtitleBrowseScope() else {
             return .failed(L10n.string("Subtitle search is not available for this playback."))
         }

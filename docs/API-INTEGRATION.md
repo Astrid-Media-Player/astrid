@@ -656,11 +656,11 @@ row is `preparing`. For each row:
   rows and the Downloads page). The primary action reads “Play Download” when
   it plays local media and “Play” for ordinary server playback; the title menu
   offers “Play from server” as the explicit alternative, without a duplicate
-  “Play offline” entry. Download completion is shown with a compact
-  check-mark indicator, tooltip and hover/focus treatment rather than
-  “Available offline” text above Play. “Show in Finder” replaces “Open in
-  Finder”, and contextual menus no longer repeat playback actions already
-  offered by the primary button.
+  “Play offline” entry. Download completion is shown by the download control's
+  accent check mark and concise “Downloaded” tooltip with hover/focus feedback
+  rather than a separate detail-page badge or “Available offline” text above
+  Play. “Show in Finder” replaces “Open in Finder”, and contextual menus no
+  longer repeat playback actions already offered by the primary button.
 
 ### Offline playback
 
@@ -672,6 +672,50 @@ samples instead of calling the playback API. Selection of cached subtitles is
 applied locally without a replan. The connection-interruption screen offers
 **Open Downloads** when the profile has a playable local download, so the
 library remains reachable while the server is down.
+
+Offline subtitle behaviour follows the `OfflineManifest` v3 layout:
+
+- External subtitles (`external:N` fetch refs) and stored/downloaded subtitles
+  (`downloaded:N`) are listed in the manifest and cached beside the media by
+  the normal download asset fetch. Embedded ASS/SSA/PGS tracks in prepared
+  remux/transcode artifacts are listed as `embedded:N` sidecars and cached the
+  same way. The offline inventory classifies each track from its fetch ref
+  (external, embedded, downloaded) instead of treating every non-external
+  manifest row as downloaded; cached files missing on disk or mismatching their
+  manifest `file_size` are omitted, and a failed artwork/subtitle asset fetch
+  no longer fails an otherwise usable media download.
+- Embedded subtitle streams physically inside the downloaded file — including
+  embedded plain-text timed text in prepared MP4s and embedded tracks in an
+  original direct download — are not separately listed as `subtitles[]` entries.
+  `OfflineSubtitleProbe` runs AetherEngine's local-file probe (no network) on
+  the downloaded media and adds those tracks to the offline subtitle inventory
+  as natively selectable embedded tracks; AVFoundation fallback selects the
+  matching legible media option by language, forced disposition and title. If
+  probing fails, only the manifest's cached sidecars are offered and playback
+  continues normally.
+- The last effective subtitle preferences from Silo (language, mode, forced
+  subtitle setting, appearance/brightness and `player.subtitle_sync_ms`) are
+  cached per server URL and profile after successful online reads and subtitle
+  writes. Offline playback reconstructs the sparse effective-settings document,
+  includes the manifest's audio track selector/language for forced-caption
+  matching, and applies the cached initial subtitle preference and appearance
+  locally. With no cached preferences, playback starts with no auto-selected
+  track; every available local track remains selectable.
+- Offline playback refuses server-only subtitle operations before any request:
+  **Browse Subtitles…** is hidden from the subtitle menu, the browser factory
+  returns nil, and provider availability, search, retrieval and upload guards
+  return without touching the network client. `OfflinePlaybackTransport` reads
+  only local `file://` subtitle URLs and rejects any remote artifact URL. Manual
+  subtitle selection and delay changes stay local (the persisted per-item delay
+  still applies) and never try to write a series subtitle preference offline.
+- A locally cached subtitle that fails to decode reports a subtitle notice
+  without interrupting playback; an embedded track that the local engine cannot
+  activate is ignored rather than failing the media load. ASS fonts bundled by
+  Silo for styled server sidecars are not cached in the manifest, and embedded
+  ASS/SSA/PGS played directly from an original file relies on the local engine
+  rather than server-extracted styled sidecars. Per-item/series subtitle-track
+  signatures and manual choices made offline are not persisted locally for the
+  next session; the profile's cached language/mode/forced settings are.
 
 The hosted UI reads the local library with `downloads.library` and listens to
 `downloads.libraryChanged` to mark movies, episodes and series as available

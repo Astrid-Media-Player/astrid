@@ -303,16 +303,31 @@ final class AVFoundationEngine: PlaybackEngine {
               let group = try? await asset.loadMediaSelectionGroup(for: .legible) else {
             return
         }
-        guard let track, let rendition = track.hlsRendition else {
+        guard let track else {
             if item.currentMediaSelection.selectedMediaOption(in: group) != nil {
                 item.select(nil, in: group)
+            }
+            emit(.subtitleSelection(nil))
+            return
+        }
+        if let rendition = track.hlsRendition {
+            if let match = group.options.first(where: { $0.displayName == rendition.name }),
+               item.currentMediaSelection.selectedMediaOption(in: group) != match {
+                item.select(match, in: group)
             }
             emit(.subtitleSelection(track))
             return
         }
-        if let match = group.options.first(where: { $0.displayName == rendition.name }),
-           item.currentMediaSelection.selectedMediaOption(in: group) != match {
-            item.select(match, in: group)
+        if track.isNativelySelectable {
+            let match = Self.matchLegibleOption(for: track, in: group.options)
+            if item.currentMediaSelection.selectedMediaOption(in: group) != match {
+                item.select(match, in: group)
+            }
+            emit(.subtitleSelection(match == nil ? nil : track))
+            return
+        }
+        if item.currentMediaSelection.selectedMediaOption(in: group) != nil {
+            item.select(nil, in: group)
         }
         emit(.subtitleSelection(track))
     }
@@ -408,4 +423,52 @@ final class AVFoundationEngine: PlaybackEngine {
 nonisolated enum EngineLoadError: Error, Equatable {
     case itemFailed(String?)
     case timedOut
+}
+
+extension AVFoundationEngine {
+/// A direct container's native embedded subtitle track can be selected by
+/// matching its language, forced disposition and title against the
+/// legible group AVPlayer loaded from the local/media file.
+static func matchLegibleOption(
+    for track: SubtitleTrack, in options: [AVMediaSelectionOption]
+) -> AVMediaSelectionOption? {
+    guard !options.isEmpty else { return nil }
+    func languageCode(_ option: AVMediaSelectionOption) -> String? {
+        option.locale.map {
+            Locale(identifier: $0.identifier).language.languageCode?.identifier
+                ?? $0.identifier.split(separator: "-").first.map(String.init) ?? $0.identifier
+        }
+    }
+    let targetLanguage = track.language.map {
+        Locale(identifier: $0).language.languageCode?.identifier
+            ?? $0.split(separator: "-").first.map(String.init) ?? $0
+    }?.lowercased()
+    let languagePool: [AVMediaSelectionOption]
+    if let targetLanguage {
+        let matching = options.filter { languageCode($0)?.lowercased() == targetLanguage }
+        languagePool = matching.isEmpty ? options : matching
+    } else {
+        languagePool = options
+    }
+    let forcedPool = languagePool.filter {
+        $0.hasMediaCharacteristic(.containsOnlyForcedSubtitles)
+    }
+    let pool: [AVMediaSelectionOption]
+    if track.isForced {
+        pool = forcedPool.isEmpty ? languagePool : forcedPool
+    } else {
+        let nonForced = languagePool.filter {
+            !$0.hasMediaCharacteristic(.containsOnlyForcedSubtitles)
+        }
+        pool = nonForced.isEmpty ? languagePool : nonForced
+    }
+    if let title = track.label?.trimmingCharacters(in: .whitespacesAndNewlines),
+       !title.isEmpty,
+       let named = pool.first(where: {
+           $0.displayName == title || $0.extendedLanguageTag == title
+       }) {
+        return named
+    }
+    return pool.first
+}
 }

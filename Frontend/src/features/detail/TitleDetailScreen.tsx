@@ -400,9 +400,6 @@ export function TitleDetailScreen({
     replacementRunning(primaryRecord)
       ? primaryRecord
       : undefined;
-  const seriesPlayableCount = seriesRecords.filter(
-    (record) => record.episodeID && record.isPlayable,
-  ).length;
   const seasons = title.data?.seasons ?? [];
   const expectedSeriesEpisodes =
     detail.episodeCount ?? seasons.reduce((sum, season) => sum + season.episodeCount, 0);
@@ -414,16 +411,6 @@ export function TitleDetailScreen({
     (downloadEligibility.availableQualities?.length ?? 0) > 0;
   const canPrimaryDownload =
     downloadEligibility?.eligible === true && (downloadEligibility.qualities?.length ?? 0) > 0;
-  const downloadedIndicator = primaryOffline
-    ? t("Downloaded on this Mac. Plays locally without using the server.")
-    : seriesPlayableCount > 0
-      ? expectedSeriesEpisodes > 0 && seriesPlayableCount < expectedSeriesEpisodes
-        ? t("{downloaded} of {total} episodes are downloaded on this Mac.", {
-            downloaded: String(seriesPlayableCount),
-            total: String(expectedSeriesEpisodes),
-          })
-        : t("Downloaded episodes play locally without using the server.")
-      : undefined;
   const playableSeriesPlayEpisode =
     detail.isSeries && detail.playItemID
       ? seriesRecords.find((record) => record.episodeID === detail.playItemID && record.isPlayable)
@@ -1165,18 +1152,6 @@ export function TitleDetailScreen({
             </div>
 
             <div className="astrid-form__row astrid-detail__actions">
-              {downloadedIndicator ? (
-                <Tooltip label={downloadedIndicator}>
-                  <span
-                    className="astrid-detail__downloaded"
-                    role="img"
-                    aria-label={downloadedIndicator}
-                    tabIndex={0}
-                  >
-                    <Icon name="checkCircle" size={20} weight="fill" />
-                  </span>
-                </Tooltip>
-              ) : null}
               {detail.playLabel || detail.isSeries ? (
                 <Button
                   variant="primary"

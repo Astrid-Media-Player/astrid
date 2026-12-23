@@ -91,6 +91,53 @@ nonisolated struct DownloadManifestSubtitle: Decodable, Equatable, Sendable {
     }
 }
 
+nonisolated enum DownloadManifestSubtitleSource: Equatable, Sendable {
+    case external
+    case embedded
+    case downloaded
+}
+
+extension DownloadManifestSubtitle {
+    /// The proxy reference from `fetch_url` (`external:N`, `embedded:N`, or
+    /// `downloaded:N`), independent of a server path prefix or query string.
+    var assetReference: String? {
+        let path = URLComponents(string: fetchURL)?.path ?? fetchURL
+        guard let range = path.range(of: "/subtitles/", options: .backwards) else {
+            return path.split(separator: "/").last.map(String.init)
+        }
+        let reference = path[range.upperBound...].split(separator: "/").first
+        return reference.map(String.init)
+    }
+
+    /// Classifies the cached asset by its Silo proxy reference. The manifest's
+    /// `external` flag only distinguishes external sidecars from everything
+    /// else; embedded sidecars and downloaded subtitles are both `external:
+    /// false`, so the ref is the authoritative discriminator.
+    var sourceKind: DownloadManifestSubtitleSource {
+        if let reference = assetReference {
+            if reference.hasPrefix("external:") { return .external }
+            if reference.hasPrefix("embedded:") { return .embedded }
+            if reference.hasPrefix("downloaded:") { return .downloaded }
+        }
+        return external ? .external : .downloaded
+    }
+
+    /// The stored subtitle row id when `fetch_url` addresses a downloaded
+    /// subtitle (`downloaded:{id}`).
+    var storedSubtitleID: String? {
+        guard sourceKind == .downloaded, let reference = assetReference,
+              let value = reference.split(separator: ":", maxSplits: 1).last,
+              !value.isEmpty else { return nil }
+        return String(value)
+    }
+
+    /// A concise non-empty display title, if Silo supplied one.
+    var displayTitle: String? {
+        let trimmed = title?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed?.isEmpty == false ? trimmed : nil
+    }
+}
+
 nonisolated struct DownloadManifestIntegrity: Decodable, Equatable, Sendable {
     let expectedBytes: Int64?
     let mediaFileHash: String?

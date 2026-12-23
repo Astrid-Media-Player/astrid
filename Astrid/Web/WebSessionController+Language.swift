@@ -31,7 +31,11 @@ extension WebSessionController {
                 guard let scope = await home.scope() else {
                     throw SiloAPIError.malformedProblem(statusCode: 404)
                 }
-                return try await client.effectiveSettings(scope)
+                let effective = try await client.effectiveSettings(scope)
+                OfflinePlaybackPreferencesStore().record(
+                    effective: effective, serverURL: scope.baseURL.absoluteString,
+                    profileID: scope.profileID)
+                return effective
             }
         )
         languageModel = model

@@ -455,6 +455,13 @@ extension WebSessionController {
             guard let scope = await home.scope(), homeModel === home else { throw CancellationError() }
             let result = try await HomeClient().subtitleSettings(scope, changing: setting, value: value)
             guard homeModel === home else { throw CancellationError() }
+            let store = OfflinePlaybackPreferencesStore()
+            var preferences = store.load(
+                serverURL: scope.baseURL.absoluteString, profileID: scope.profileID)
+                ?? OfflinePlaybackPreferences()
+            preferences.subtitleAppearance = result
+            store.save(
+                preferences, serverURL: scope.baseURL.absoluteString, profileID: scope.profileID)
             SubtitleAppearance.shared.apply(result)
             return result
         }
