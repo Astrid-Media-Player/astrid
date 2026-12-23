@@ -93,6 +93,13 @@ extension DownloadManager {
             }
             return
         }
+        if record.phase == .paused {
+            if entry.status == "failed" {
+                record.phase = .failed
+                record.errorMessage = L10n.string("Silo could not prepare this download.")
+            }
+            return
+        }
         switch entry.status {
         case "preparing":
             record.phase = .preparing
@@ -269,6 +276,14 @@ extension DownloadManager {
     }
 
     nonisolated static func message(for error: Error) -> String {
+        if isOutOfSpaceError(error) {
+            return L10n.string(
+                "Not enough disk space to download this item. Free up some space and try again.")
+        }
+        if case DownloadFileTransferError.insufficientSpace = error {
+            return L10n.string(
+                "Not enough disk space to download this item. Free up some space and try again.")
+        }
         switch error {
         case SiloAPIError.problem(let problem):
             if problem.status == 429 {

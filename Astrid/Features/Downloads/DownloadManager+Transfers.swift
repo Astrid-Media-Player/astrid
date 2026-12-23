@@ -8,43 +8,25 @@
 
 import Foundation
 
+/// Internal signal that a transfer already recorded a terminal local failure
+/// (for example insufficient disk space) and should stop without retrying.
+private struct DownloadTransferHalt: Error {}
+
 @MainActor
 extension DownloadManager {
-    func startPendingTransfers() {
-        for record in records where record.phase == .waiting && record.serverStatus != "preparing" {
-            startTransfer(record.downloadID)
-        }
-    }
-
-    func cancelTransfer(_ downloadID: String) {
-        transferTasks[downloadID]?.cancel()
-        retryTasks.removeValue(forKey: downloadID)?.cancel()
-        retryAttempts.removeValue(forKey: downloadID)
-    }
-
-    func startTransfer(_ downloadID: String) {
-        retryTasks.removeValue(forKey: downloadID)?.cancel()
-        retryAttempts.removeValue(forKey: downloadID)
-        startTransferTask(downloadID)
-    }
-
-    func startTransferTask(_ downloadID: String) {
-        guard !isRetired, transferTasks[downloadID] == nil else { return }
-        transferTasks[downloadID] = Task { [weak self] in
-            await self?.runTransfer(downloadID)
-            self?.transferTasks[downloadID] = nil
-        }
-    }
-
-    private func runTransfer(_ downloadID: String) async {
-        if let record = storedRecord(downloadID), !record.isPlayable,
-           record.phase != .revoked, record.phase != .orphaned, let scope = await scope() {
-            await reportStatus(record, status: "downloading", scope: scope)
+    func runTransfer(_ downloadID: String) async {
+        guard !Task.isCancelled, let current = storedRecord(downloadID),
+              current.phase == .waiting, current.serverStatus != "preparing" else { return }
+        if !current.isPlayable, current.phase != .revoked, current.phase != .orphaned,
+           let scope = await scope() {
+            await reportStatus(current, status: "downloading", scope: scope)
         }
         var attempts = 0
         while !Task.isCancelled && !isRetired {
             do {
                 try await transferOnce(downloadID)
+                return
+            } catch is DownloadTransferHalt {
                 return
             } catch is CancellationError {
                 return
@@ -85,14 +67,16 @@ extension DownloadManager {
             return
         }
         let manifest = try await ensureManifest(record, scope: scope)
-        guard let live = storedRecord(downloadID), live.phase != .revoked,
+        guard !Task.isCancelled, let live = storedRecord(downloadID),
+              live.phase != .paused, live.phase != .revoked,
               live.phase != .orphaned else { return }
+        let partial = store.partialURL(
+            serverURL: serverURL, profileID: profileID, downloadID: downloadID)
+        try requireDiskSpace(for: live, manifest: manifest)
         live.phase = .downloading
         live.errorMessage = nil
         notify()
         try store.ensureDirectory(serverURL: serverURL, profileID: profileID, downloadID: downloadID)
-        let partial = store.partialURL(
-            serverURL: serverURL, profileID: profileID, downloadID: downloadID)
         let result = try await fileTransfer.transfer(
             downloadID: downloadID, scope: scope, partialURL: partial
         ) { [weak self] written, total in
@@ -100,12 +84,47 @@ extension DownloadManager {
                 self?.progressReported(downloadID: downloadID, written: written, total: total)
             }
         }
+        guard !Task.isCancelled else { return }
         if let expected = manifest.integrity.expectedBytes, expected > 0, result.totalBytes != expected {
             try? FileManager.default.removeItem(at: partial)
             throw DownloadFileTransferError.incomplete(
                 expected: expected, written: result.totalBytes)
         }
-        guard let finished = storedRecord(downloadID) else { return }
+        guard let finished = try completeLocalTransfer(downloadID, manifest: manifest, result: result)
+        else { return }
+        await reportStatus(finished, status: "completed", scope: scope)
+        saveContext()
+        notify()
+    }
+
+    private func requireDiskSpace(
+        for record: OfflineDownloadRecord, manifest: DownloadManifest
+    ) throws {
+        let expectedBytes = manifest.integrity.expectedBytes ?? (record.fileSize > 0 ? record.fileSize : nil)
+        guard let expectedBytes, expectedBytes > 0, let available = availableDiskBytes() else {
+            return
+        }
+        let held = store.partialByteCount(
+            serverURL: serverURL, profileID: profileID, downloadID: record.downloadID)
+        let remaining = max(0, expectedBytes - held)
+        let margin = min(64 * 1024 * 1024, max(1024 * 1024, remaining / 20))
+        guard available < remaining + margin else { return }
+        record.phase = .failed
+        record.errorMessage = L10n.string(
+            "Not enough disk space to download this item. Free up some space and try again.")
+        record.updatedAt = Date()
+        transferMetrics.removeValue(forKey: record.downloadID)
+        saveContext()
+        notify()
+        throw DownloadTransferHalt()
+    }
+
+    private func completeLocalTransfer(
+        _ downloadID: String, manifest: DownloadManifest, result: DownloadFileResult
+    ) throws -> OfflineDownloadRecord? {
+        guard let finished = storedRecord(downloadID),
+              finished.phase != .paused, finished.phase != .revoked,
+              finished.phase != .orphaned else { return nil }
         let fileName = store.friendlyMediaFileName(
             manifest: manifest, fileExtension: result.suggestedExtension,
             fallback: finished.title.isEmpty ? finished.downloadID : finished.title)
@@ -122,11 +141,10 @@ extension DownloadManager {
         finished.updatedAt = Date()
         retryAttempts.removeValue(forKey: downloadID)
         retryTasks.removeValue(forKey: downloadID)?.cancel()
+        transferMetrics.removeValue(forKey: downloadID)
         saveContext()
         notify()
-        await reportStatus(finished, status: "completed", scope: scope)
-        saveContext()
-        notify()
+        return finished
     }
 
     private func ensureManifest(
@@ -224,7 +242,9 @@ extension DownloadManager {
     private func progressReported(downloadID: String, written: Int64, total: Int64?) {
         guard let record = storedRecord(downloadID) else { return }
         record.bytesDownloaded = written
-        if let total, total > 0, record.fileSize == 0 { record.fileSize = total }
+        if let total, total > 0 { record.fileSize = total }
+        updateTransferMetrics(
+            downloadID: downloadID, written: written, total: total ?? (record.fileSize > 0 ? record.fileSize : nil))
         let now = Date()
         let last = lastProgressNotify[downloadID] ?? .distantPast
         if now.timeIntervalSince(last) >= 0.25 || written == total {
@@ -326,7 +346,7 @@ extension DownloadManager {
             record.errorMessage = nil
             record.updatedAt = Date()
             self.notify()
-            self.startTransferTask(downloadID)
+            self.startPendingTransfers()
         }
     }
 

@@ -24,6 +24,8 @@ nonisolated enum DownloadFileTransferError: Error, Equatable, Sendable {
     case incomplete(expected: Int64, written: Int64)
     /// The partial file could not be opened or written.
     case localFile
+    /// The disk filled up while writing the partial file.
+    case insufficientSpace
 }
 
 /// Transfers one download row's media bytes.

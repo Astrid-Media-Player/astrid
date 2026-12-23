@@ -48,7 +48,8 @@ extension WebSessionController {
             capability: { [weak capabilityModel] in await capabilityModel?.policyRefreshing() ?? nil },
             service: downloadsService ?? HomeClient(),
             fileTransfer: downloadsFileTransfer ?? DownloadFileClient(),
-            store: downloadsStore ?? OfflineDownloadStore())
+            store: downloadsStore ?? OfflineDownloadStore(),
+            availableDiskBytesProvider: downloadsAvailableDiskBytes)
         manager.onChange = { [weak self] in self?.emitDownloadsLibraryChanged() }
         downloadsManager = manager
         return manager
@@ -68,6 +69,7 @@ extension WebSessionController {
     /// Forwards the manager's latest library state to the frontend.
     func emitDownloadsLibraryChanged() {
         guard let downloadsManager else { return }
+        downloadDockPercent = downloadsManager.activeDockPercent()
         emitEvent(
             WebBridgeEvents.downloadsLibraryChanged,
             WebDownloadsLibraryState(downloadsManager))
@@ -80,6 +82,7 @@ extension WebSessionController {
         downloadsManager = nil
         downloadsModel?.retire()
         downloadsModel = nil
+        downloadDockPercent = nil
     }
 
     /// `downloads.capability`: a fresh answer for the Downloads page.

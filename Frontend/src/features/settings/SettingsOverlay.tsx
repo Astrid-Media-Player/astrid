@@ -45,6 +45,7 @@ import {
   preferenceUnsetLabel,
 } from "./settingsText";
 import { SettingsDisclosure } from "./SettingsDisclosure";
+import { DownloadsStorageSettings } from "./DownloadsStorageSettings";
 import { SettingsProfileCard } from "./SettingsProfileCard";
 import { SettingsProfileRestrictions } from "./SettingsProfileRestrictions";
 import {
@@ -64,6 +65,7 @@ export type SettingsSection =
   | "profile"
   | "appearance"
   | "playback"
+  | "downloads"
   | "player"
   | "updates"
   | "audio"
@@ -135,6 +137,14 @@ export function settingsSections(state?: PreferencesState | null): SectionSpec[]
       icon: "settings",
       group: "profile",
       category: "player",
+    },
+    {
+      id: "downloads",
+      label: "Downloads",
+      description:
+        "Storage used by offline downloads, available disk space and removing downloads from this Mac.",
+      icon: "download",
+      group: "profile",
     },
     {
       id: "navigation",
@@ -595,7 +605,9 @@ export function SettingsPanel({
             </div>
           )}
 
-          {active?.id === "updates" ? (
+          {active?.id === "downloads" ? (
+            <DownloadsStorageSettings />
+          ) : active?.id === "updates" ? (
             <UpdatesCard />
           ) : failed || loadFailure ? (
             <StateView
@@ -1729,7 +1741,7 @@ function AudioClientSettings({ matches }: { matches?: { downmix: boolean; source
 }
 
 function dockProgressDetail() {
-  return t("Show a playback progress bar on Astrid’s Dock icon on this Mac.");
+  return t("Show a playback or download progress bar on Astrid’s Dock icon on this Mac.");
 }
 
 function automaticUpdatesDetail() {

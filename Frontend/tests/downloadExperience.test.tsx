@@ -1,0 +1,356 @@
+import { act } from "react";
+import { describe, expect, it } from "vitest";
+import { createRoot } from "react-dom/client";
+import { BridgeProvider } from "../src/app/BridgeContext";
+import { BridgeClient } from "../src/bridge/client";
+import { createShim } from "../src/bridge/shim";
+import { Commands, Events } from "../src/bridge/types";
+import type { DownloadRecord, DownloadsLibraryState } from "../src/bridge/types";
+import { DownloadActionButton } from "../src/features/downloads/DownloadActionButton";
+import { summarizeDownloadActivity } from "../src/features/downloads/downloadActivity";
+import { DownloadsStorageSettings } from "../src/features/settings/DownloadsStorageSettings";
+import { Sidebar } from "../src/components/layout/Sidebar";
+import { formatBytes, formatRemainingTime, formatSpeed } from "../src/features/downloads";
+import { t } from "../src/i18n";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+function record(overrides: Partial<DownloadRecord> = {}): DownloadRecord {
+  return {
+    downloadID: "dl-1",
+    contentID: "movie:heat",
+    title: "Heat",
+    kind: "movie",
+    quality: "original",
+    effectiveQuality: "original",
+    deliveryFormat: "original",
+    serverStatus: "ready",
+    phase: "ready",
+    fileSize: 1000,
+    bytesDownloaded: 1000,
+    createdAt: "2026-01-01T00:00:00Z",
+    updatedAt: "2026-01-01T00:00:00Z",
+    isPlayable: true,
+    pendingDelete: false,
+    retrying: false,
+    ...overrides,
+  };
+}
+
+const emptyLibrary: DownloadsLibraryState = {
+  schema: "downloads.library.v1",
+  entries: [],
+  subscriptions: [],
+  totalBytes: 0,
+  profileBytes: 0,
+  pendingProgressCount: 0,
+  isSyncing: false,
+};
+
+async function renderElement(element: React.ReactElement) {
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  await act(async () => {
+    root.render(element);
+  });
+  return {
+    container,
+    unmount: async () => {
+      await act(async () => root.unmount());
+      document.body.innerHTML = "";
+    },
+  };
+}
+
+describe("Download state controls", () => {
+  it("transitions the action through available, progress, paused, failed and downloaded", async () => {
+    let downloads = 0;
+    const states: DownloadRecord[] = [
+      record({
+        downloadID: "queued",
+        title: "Queued",
+        phase: "waiting",
+        isPlayable: false,
+        bytesDownloaded: 0,
+      }),
+      record({
+        downloadID: "downloading",
+        title: "Downloading",
+        phase: "downloading",
+        isPlayable: false,
+        bytesDownloaded: 500,
+        fileSize: 1000,
+      }),
+      record({
+        downloadID: "paused",
+        title: "Paused",
+        phase: "paused",
+        isPlayable: false,
+        bytesDownloaded: 250,
+        fileSize: 1000,
+      }),
+      record({
+        downloadID: "failed",
+        title: "Failed",
+        phase: "failed",
+        isPlayable: false,
+        errorMessage: "The download failed.",
+      }),
+      record({ downloadID: "ready", title: "Ready" }),
+    ];
+    for (const state of states) {
+      const { container, unmount } = await renderElement(
+        <DownloadActionButton record={state} onDownload={() => {}} size="sm" />,
+      );
+      const button = container.querySelector<HTMLButtonElement>(".astrid-download-action");
+      expect(button?.disabled).toBe(true);
+      expect(button?.getAttribute("data-download-state")).toBe(
+        state.phase === "waiting" ? "queued" : state.phase === "ready" ? "downloaded" : state.phase,
+      );
+      if (state.phase === "waiting" || state.phase === "downloading") {
+        expect(button?.getAttribute("aria-busy")).toBe("true");
+      }
+      if (state.phase === "downloading") {
+        expect(button?.getAttribute("aria-label")).toContain("Downloading… 50%");
+        expect(button?.querySelector(".astrid-circular-progress")).not.toBeNull();
+      }
+      if (state.phase === "paused") {
+        expect(button?.getAttribute("aria-label")).toBe(t("Download paused"));
+      }
+      if (state.phase === "failed") {
+        expect(button?.getAttribute("aria-label")).toContain("Download failed");
+      }
+      if (state.isPlayable) {
+        expect(button?.getAttribute("aria-label")).toBe(t("Available offline"));
+      }
+      await unmount();
+    }
+
+    const { container, unmount } = await renderElement(
+      <DownloadActionButton canDownload onDownload={() => (downloads += 1)} size="lg" />,
+    );
+    const available = container.querySelector<HTMLButtonElement>(".astrid-download-action");
+    expect(available?.disabled).toBe(false);
+    expect(available?.getAttribute("data-download-state")).toBe("available");
+    expect(available?.getAttribute("aria-label")).toBe(t("Download…"));
+    await act(async () => {
+      available?.click();
+    });
+    expect(downloads).toBe(1);
+    await unmount();
+  });
+
+  it("aggregates active progress and totals from native records", () => {
+    const entries = [
+      record({
+        downloadID: "a",
+        phase: "downloading",
+        isPlayable: false,
+        bytesDownloaded: 500,
+        fileSize: 1000,
+        bytesPerSecond: 2048,
+        estimatedSecondsRemaining: 30,
+      }),
+      record({
+        downloadID: "b",
+        contentID: "movie:other",
+        phase: "paused",
+        isPlayable: false,
+        bytesDownloaded: 250,
+        fileSize: 1000,
+      }),
+      record({ downloadID: "c" }),
+    ];
+    const summary = summarizeDownloadActivity(entries);
+    expect(summary.activeCount).toBe(2);
+    expect(summary.downloadingCount).toBe(1);
+    expect(summary.pausedCount).toBe(1);
+    expect(summary.completedCount).toBe(1);
+    expect(summary.aggregateProgress).toBeCloseTo(0.375);
+    expect(summary.dockLikePercent).toBe(38);
+    expect(summary.indeterminate).toBe(false);
+    expect(formatBytes(2048)).toBe("2.0 KB");
+    expect(formatSpeed(2048)).toBe(t("{size}/s", { size: "2.0 KB" }));
+    expect(formatRemainingTime(120)).toBe(t("{min} min left", { min: "2" }));
+  });
+
+  it("shows a subtle progress ring on the Downloads sidebar item", async () => {
+    const { container, unmount } = await renderElement(
+      <Sidebar
+        home={{ id: "home", title: "Home", icon: "home" }}
+        secondary={[
+          {
+            id: "downloads",
+            title: "Downloads",
+            icon: "download",
+            progress: 0.42,
+            activityLabel: "1 active download · 42%",
+          },
+        ]}
+        onSelect={() => {}}
+      />,
+    );
+    const ring = container.querySelector('[role="progressbar"]');
+    expect(ring?.getAttribute("aria-label")).toBe("1 active download · 42%");
+    expect(ring?.getAttribute("aria-valuenow")).toBe("42");
+    await unmount();
+  });
+});
+
+describe("Downloads storage settings", () => {
+  async function renderStorage(
+    library: DownloadsLibraryState,
+    onCommand?: (command: string, payload: unknown) => void,
+  ) {
+    const commands: { command: string; payload: unknown }[] = [];
+    const { receive, bridge } = createShim((request) => {
+      commands.push({ command: request.command, payload: request.payload });
+      onCommand?.(request.command, request.payload);
+      const result =
+        request.command === Commands.downloadsLibrary
+          ? library
+          : request.command === Commands.downloadsDelete ||
+              request.command === Commands.downloadsDeleteAll
+            ? { ...library, entries: [] }
+            : null;
+      queueMicrotask(() => receive({ id: request.id, ok: true, result }));
+    });
+    const rendered = await renderElement(
+      <BridgeProvider bridge={new BridgeClient(bridge)}>
+        <DownloadsStorageSettings />
+      </BridgeProvider>,
+    );
+    return { ...rendered, commands };
+  }
+
+  it("shows total storage, free disk space and per-title sizes with deletion options", async () => {
+    const library: DownloadsLibraryState = {
+      ...emptyLibrary,
+      entries: [
+        record({ downloadID: "movie", title: "Heat", fileSize: 1000 }),
+        record({
+          downloadID: "ep-1",
+          contentID: "series:severance",
+          seriesID: "series:severance",
+          episodeID: "episode:1",
+          kind: "episode",
+          title: "Good News About Hell",
+          subtitle: "Severance · S1 E1",
+          seasonNumber: 1,
+          episodeNumber: 1,
+          fileSize: 2000,
+        }),
+        record({
+          downloadID: "ep-2",
+          contentID: "series:severance",
+          seriesID: "series:severance",
+          episodeID: "episode:2",
+          kind: "episode",
+          title: "Half Loop",
+          subtitle: "Severance · S1 E2",
+          seasonNumber: 1,
+          episodeNumber: 2,
+          fileSize: 3000,
+        }),
+      ],
+      profileBytes: 6000,
+      availableDiskBytes: 512 * 1024 * 1024,
+    };
+    const { container, commands, unmount } = await renderStorage(library);
+    expect(container.textContent).toContain(t("Downloads storage"));
+    expect(container.textContent).toContain(formatBytes(6000));
+    expect(container.textContent).toContain(t("Available disk space"));
+    expect(container.textContent).toContain("512 MB");
+    expect(container.textContent).toContain("Heat");
+    expect(container.textContent).toContain("Severance");
+    expect(container.textContent).toContain("S1 E2 · Half Loop");
+    expect(container.textContent).toContain(formatBytes(5000));
+    expect(container.textContent).toContain(
+      t("Low disk space. Free up space before starting new downloads."),
+    );
+
+    const removeOne = container.querySelector<HTMLButtonElement>(
+      `button[aria-label="${t("Delete {title}", { title: "Heat" })}"]`,
+    );
+    await act(async () => {
+      removeOne?.click();
+    });
+    expect(document.querySelector(".astrid-confirm__title")?.textContent).toBe(
+      t("Delete local download?"),
+    );
+    const confirmOne = Array.from(
+      document.querySelectorAll<HTMLButtonElement>(".astrid-confirm__button"),
+    ).find((button) => button.textContent?.trim() === t("Delete local download"));
+    await act(async () => {
+      confirmOne?.click();
+    });
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 220));
+    });
+    expect(commands.some((entry) => entry.command === Commands.downloadsDelete)).toBe(true);
+
+    expect(commands.some((entry) => entry.command === Commands.downloadsDelete)).toBe(true);
+    await unmount();
+  });
+
+  it("removes all downloads through the native delete-all command", async () => {
+    const library: DownloadsLibraryState = {
+      ...emptyLibrary,
+      entries: [record({ downloadID: "movie", title: "Heat", fileSize: 1000 })],
+      profileBytes: 1000,
+      availableDiskBytes: 512 * 1024 * 1024,
+    };
+    const { container, commands, unmount } = await renderStorage(library);
+    const removeAll = Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find(
+      (button) => button.textContent?.trim() === t("Remove all downloads"),
+    );
+    await act(async () => {
+      removeAll?.click();
+    });
+    expect(document.querySelector(".astrid-confirm__title")?.textContent).toBe(
+      t("Remove all downloads?"),
+    );
+    const confirmAll = Array.from(
+      document.querySelectorAll<HTMLButtonElement>(".astrid-confirm__button"),
+    ).find((button) => button.textContent?.trim() === t("Remove all downloads"));
+    await act(async () => {
+      confirmAll?.click();
+    });
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 220));
+    });
+    expect(commands.some((entry) => entry.command === Commands.downloadsDeleteAll)).toBe(true);
+    await unmount();
+  });
+
+  it("handles an empty library and reacts to library events", async () => {
+    const { container, receive, unmount } = await (async () => {
+      const commands: { command: string; payload: unknown }[] = [];
+      const { receive, bridge } = createShim((request) => {
+        commands.push({ command: request.command, payload: request.payload });
+        const result = request.command === Commands.downloadsLibrary ? emptyLibrary : null;
+        queueMicrotask(() => receive({ id: request.id, ok: true, result }));
+      });
+      const rendered = await renderElement(
+        <BridgeProvider bridge={new BridgeClient(bridge)}>
+          <DownloadsStorageSettings />
+        </BridgeProvider>,
+      );
+      return { ...rendered, receive };
+    })();
+    expect(container.textContent).toContain(t("No downloads to manage yet."));
+    await act(async () => {
+      receive({
+        event: Events.downloadsLibraryChanged,
+        payload: {
+          ...emptyLibrary,
+          entries: [record({ downloadID: "new", title: "New film", fileSize: 4000 })],
+          profileBytes: 4000,
+        },
+      });
+    });
+    expect(container.textContent).toContain("New film");
+    await unmount();
+  });
+});

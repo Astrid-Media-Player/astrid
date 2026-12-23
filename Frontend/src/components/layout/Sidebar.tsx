@@ -3,6 +3,7 @@ import { Tooltip } from "../common/Tooltip";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Icon, type IconName } from "../common/Icon";
+import { CircularProgress } from "../common/CircularProgress";
 import { ContextMenu } from "../menus/ContextMenu";
 import { t } from "../../i18n";
 
@@ -13,7 +14,11 @@ export interface SidebarDestination {
   /** A library action (scan, metadata refresh) is running for this row: draw
    * a subtle active-operation spinner beside the label. */
   busy?: boolean;
-  /** The accessible label describing that active operation. */
+  /** Download activity fraction (0..1); shows a subtle progress ring. */
+  progress?: number;
+  /** True when active work has no known fraction yet. */
+  progressIndeterminate?: boolean;
+  /** The accessible label describing that active operation or progress. */
   activityLabel?: string;
 }
 
@@ -262,7 +267,19 @@ function SidebarGroupList({
               onClick={() => onSelect(destination.id)}
             >
               {!compact ? <span className="astrid-sidebar__label">{destination.title}</span> : null}
-              {destination.busy ? (
+              {destination.progress !== undefined ? (
+                <Tooltip label={compact ? undefined : destination.activityLabel}>
+                  <span className="astrid-sidebar__progress">
+                    <CircularProgress
+                      value={destination.progress}
+                      indeterminate={destination.progressIndeterminate}
+                      size={14}
+                      stroke={2}
+                      label={destination.activityLabel}
+                    />
+                  </span>
+                </Tooltip>
+              ) : destination.busy ? (
                 // A library action (Scan Library Files / Refresh All Metadata)
                 // is running: a restrained spinner sits at the row's trailing
                 // edge without changing the row's layout.

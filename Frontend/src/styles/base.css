@@ -1318,3 +1318,44 @@ html {
   line-height: 1.4;
   white-space: normal;
 }
+
+/* --- Circular progress (download states and sidebar activity) --- */
+.astrid-circular-progress {
+  display: block;
+  flex: none;
+  overflow: visible;
+}
+
+.astrid-circular-progress__track {
+  stroke: var(--border-strong);
+  opacity: 0.65;
+}
+
+.astrid-circular-progress__value {
+  stroke: var(--accent);
+  transition: stroke-dashoffset 0.28s linear;
+}
+
+.astrid-circular-progress[data-indeterminate] {
+  animation: astrid-progress-spin 1.1s linear infinite;
+}
+
+.astrid-circular-progress[data-indeterminate] .astrid-circular-progress__value {
+  transition: none;
+}
+
+@keyframes astrid-progress-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .astrid-circular-progress[data-indeterminate] {
+    animation-duration: 2.6s;
+  }
+
+  .astrid-circular-progress__value {
+    transition: none;
+  }
+}

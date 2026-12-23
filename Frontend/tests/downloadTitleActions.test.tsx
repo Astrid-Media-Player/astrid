@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { BridgeProvider } from "../src/app/BridgeContext";
 import { BridgeClient } from "../src/bridge/client";
 import { createShim } from "../src/bridge/shim";
-import { Commands } from "../src/bridge/types";
+import { Commands, Events } from "../src/bridge/types";
 import type {
   BridgeRequest,
   DownloadEligibility,
@@ -357,6 +357,117 @@ describe("Title page download actions", () => {
       deleteWatched: false,
       maxStorageBytes: 0,
     });
+    await act(async () => root.unmount());
+  });
+  it("starts a download immediately when only one quality is offered", async () => {
+    const detail = episodeDetail();
+    const singleEligibility: DownloadEligibility = {
+      ...eligibility,
+      qualities: [{ preset: "original" }],
+      qualityChoices: [{ preset: "original", available: true }],
+      availableQualities: [{ preset: "original" }],
+    };
+    const { container, root, requests } = await mount(detail, emptyLibrary, singleEligibility);
+    const downloadButton = container.querySelector<HTMLButtonElement>(
+      `.astrid-detail__actions button[aria-label="${t("Download…")}"]`,
+    );
+    await act(async () => {
+      downloadButton?.click();
+    });
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 0));
+    });
+    expect(document.body.textContent).not.toContain(t("Download options"));
+    const create = requests.find((request) => request.command === Commands.downloadsCreate);
+    expect(create?.payload).toEqual({
+      itemID: "episode:spooks-s05e10",
+      quality: "original",
+    });
+    await act(async () => root.unmount());
+  });
+
+  it("plays the downloaded copy from the main Play button when one is available", async () => {
+    const detail = episodeDetail();
+    const { container, root, requests } = await mount(detail, {
+      ...emptyLibrary,
+      entries: [localEpisodeRecord()],
+      profileBytes: 1000,
+    });
+    const playButton = container.querySelector<HTMLButtonElement>(
+      `.astrid-detail__actions button[data-variant="primary"]`,
+    );
+    await act(async () => {
+      playButton?.click();
+    });
+    const play = requests.find((request) => request.command === Commands.downloadsPlay);
+    expect(play?.payload).toEqual({ downloadID: "dl-ep" });
+    expect(requests.some((request) => request.command === Commands.titlePlay)).toBe(false);
+    await act(async () => root.unmount());
+  });
+  it("reflects queued, downloading and downloaded states from native library events without a refresh", async () => {
+    const detail = episodeDetail();
+    const { container, root, receive } = await mount(detail, emptyLibrary);
+    await act(async () => {
+      receive({
+        event: Events.downloadsLibraryChanged,
+        payload: {
+          ...emptyLibrary,
+          entries: [
+            {
+              ...localEpisodeRecord(),
+              downloadID: "dl-new",
+              phase: "waiting",
+              serverStatus: "queued",
+              isPlayable: false,
+              fileSize: 0,
+              bytesDownloaded: 0,
+            },
+          ],
+        },
+      });
+    });
+    let button = container.querySelector<HTMLButtonElement>(".astrid-download-action");
+    expect(button?.getAttribute("data-download-state")).toBe("queued");
+    expect(button?.disabled).toBe(true);
+
+    await act(async () => {
+      receive({
+        event: Events.downloadsLibraryChanged,
+        payload: {
+          ...emptyLibrary,
+          entries: [
+            {
+              ...localEpisodeRecord(),
+              downloadID: "dl-new",
+              phase: "downloading",
+              serverStatus: "downloading",
+              isPlayable: false,
+              fileSize: 1000,
+              bytesDownloaded: 400,
+              bytesPerSecond: 2048,
+              estimatedSecondsRemaining: 30,
+            },
+          ],
+        },
+      });
+    });
+    button = container.querySelector<HTMLButtonElement>(".astrid-download-action");
+    expect(button?.getAttribute("data-download-state")).toBe("downloading");
+    expect(button?.getAttribute("aria-busy")).toBe("true");
+    expect(button?.querySelector(".astrid-circular-progress")).not.toBeNull();
+
+    await act(async () => {
+      receive({
+        event: Events.downloadsLibraryChanged,
+        payload: {
+          ...emptyLibrary,
+          entries: [localEpisodeRecord()],
+        },
+      });
+    });
+    button = container.querySelector<HTMLButtonElement>(".astrid-download-action");
+    expect(button?.getAttribute("data-download-state")).toBe("downloaded");
+    expect(button?.getAttribute("aria-label")).toBe(t("Available offline"));
     await act(async () => root.unmount());
   });
 });

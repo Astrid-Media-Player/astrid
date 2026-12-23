@@ -108,6 +108,35 @@ extension WebSessionController {
         return WebDownloadsLibraryState(manager)
     }
 
+    func handleDownloadsPause(_ payload: [String: WebJSON]?) async throws -> WebDownloadsLibraryState {
+        let fields = try Self.requireObject(payload, allowed: ["downloadID"])
+        let downloadID = try Self.stringField(fields, "downloadID")
+        guard let manager = makeDownloadsManagerIfNeeded() else {
+            throw WebBridgeError(.internalError, "not on the home screen")
+        }
+        await manager.pauseTransfer(downloadID)
+        return WebDownloadsLibraryState(manager)
+    }
+
+    func handleDownloadsResume(_ payload: [String: WebJSON]?) async throws -> WebDownloadsLibraryState {
+        let fields = try Self.requireObject(payload, allowed: ["downloadID"])
+        let downloadID = try Self.stringField(fields, "downloadID")
+        guard let manager = makeDownloadsManagerIfNeeded() else {
+            throw WebBridgeError(.internalError, "not on the home screen")
+        }
+        await manager.resumeTransfer(downloadID)
+        return WebDownloadsLibraryState(manager)
+    }
+
+    func handleDownloadsDeleteAll(_ payload: [String: WebJSON]?) async throws -> WebDownloadsLibraryState {
+        _ = try Self.validateObject(payload ?? [:], allowed: [])
+        guard let manager = makeDownloadsManagerIfNeeded() else {
+            throw WebBridgeError(.internalError, "not on the home screen")
+        }
+        await manager.deleteAllDownloads()
+        return WebDownloadsLibraryState(manager)
+    }
+
     func handleDownloadsPlay(_ payload: [String: WebJSON]?) async throws {
         let fields = try Self.requireObject(payload, allowed: ["downloadID"])
         let downloadID = try Self.stringField(fields, "downloadID")

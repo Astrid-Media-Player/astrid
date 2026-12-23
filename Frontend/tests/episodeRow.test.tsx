@@ -381,3 +381,52 @@ describe("EpisodeRow", () => {
     document.body.innerHTML = "";
   });
 });
+
+it("renders the inline download control for available and downloaded states", () => {
+  const downloadable = renderToStaticMarkup(
+    <EpisodeRow
+      episode={episode()}
+      onOpen={noop}
+      onPlay={noop}
+      onDownload={noop}
+      onToggleWatched={noop}
+    />,
+  );
+  expect(downloadable).toContain("astrid-episode__download");
+  expect(downloadable).toContain("Download…");
+  expect(downloadable).toContain('data-download-state="available"');
+
+  const record = {
+    downloadID: "dl-1",
+    contentID: "series:severance",
+    episodeID: "episode:s01e01",
+    kind: "episode",
+    title: "Pilot",
+    quality: "original",
+    effectiveQuality: "original",
+    deliveryFormat: "original",
+    serverStatus: "completed",
+    phase: "ready" as const,
+    fileSize: 1000,
+    bytesDownloaded: 1000,
+    createdAt: "2026-01-01T00:00:00Z",
+    updatedAt: "2026-01-01T00:00:00Z",
+    isPlayable: true,
+    pendingDelete: false,
+    retrying: false,
+  };
+  const downloaded = renderToStaticMarkup(
+    <EpisodeRow
+      episode={episode()}
+      onOpen={noop}
+      onPlay={noop}
+      onPlayPreferred={noop}
+      offlineRecord={record}
+      onDownload={noop}
+      onToggleWatched={noop}
+    />,
+  );
+  expect(downloaded).toContain('data-download-state="downloaded"');
+  expect(downloaded).toContain("Available offline");
+  expect(downloaded).toContain('aria-label="Play downloaded episode"');
+});

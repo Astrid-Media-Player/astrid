@@ -21,6 +21,8 @@ nonisolated enum OfflineDownloadPhase: String, Codable, Sendable {
     case preparing
     /// Bytes are being written to the local partial file.
     case downloading
+    /// The viewer paused the transfer; partial bytes stay on disk.
+    case paused
     /// The media bytes, manifest and assets are durably stored and playable.
     case ready
     /// The server asked the device to remove its copy (administrator revoke).

@@ -21,6 +21,12 @@ nonisolated extension WebBridgeCommands {
     static let downloadsDelete = "downloads.delete"
     /// Retries a failed or paused local transfer.
     static let downloadsRetry = "downloads.retry"
+    /// Pauses an active or queued transfer, keeping partial bytes.
+    static let downloadsPause = "downloads.pause"
+    /// Resumes a paused transfer from its partial bytes.
+    static let downloadsResume = "downloads.resume"
+    /// Removes every local download and its server entry.
+    static let downloadsDeleteAll = "downloads.deleteAll"
     /// Plays a completed local download with the native player.
     static let downloadsPlay = "downloads.play"
     /// Reveals a completed local download in Finder.

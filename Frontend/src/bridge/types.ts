@@ -265,6 +265,12 @@ export const Commands = {
   downloadsDelete: "downloads.delete",
   /** Retries a failed or paused local transfer. */
   downloadsRetry: "downloads.retry",
+  /** Pauses an active or queued transfer, keeping partial bytes. */
+  downloadsPause: "downloads.pause",
+  /** Resumes a paused transfer from its partial bytes. */
+  downloadsResume: "downloads.resume",
+  /** Removes every local download and its server entry. */
+  downloadsDeleteAll: "downloads.deleteAll",
   /** Plays a completed local download with the native player. */
   downloadsPlay: "downloads.play",
   /** Reveals a completed local download in Finder. */
@@ -1926,7 +1932,15 @@ export interface DownloadRecord {
   effectiveQuality: string;
   deliveryFormat: string;
   serverStatus: string;
-  phase: "waiting" | "preparing" | "downloading" | "ready" | "revoked" | "failed" | "orphaned";
+  phase:
+    | "waiting"
+    | "preparing"
+    | "downloading"
+    | "paused"
+    | "ready"
+    | "revoked"
+    | "failed"
+    | "orphaned";
   fileSize: number;
   bytesDownloaded: number;
   durationSeconds?: number;
@@ -1938,6 +1952,10 @@ export interface DownloadRecord {
   pendingDelete: boolean;
   /** An automatic retry is waiting to run after a network or server issue. */
   retrying: boolean;
+  /** Smoothed transfer rate while downloading, in bytes per second. */
+  bytesPerSecond?: number;
+  /** Estimated seconds until the remaining bytes are complete, when known. */
+  estimatedSecondsRemaining?: number;
   preparationState?: "queued" | "running" | "retrying" | "paused" | string;
   preparationQueuePosition?: number;
   preparationProgress?: number;
@@ -1965,6 +1983,8 @@ export interface DownloadsLibraryState {
   subscriptions: DownloadSubscriptionPayload[];
   totalBytes: number;
   profileBytes: number;
+  /** Free space on the download volume, when the filesystem reports it. */
+  availableDiskBytes?: number;
   pendingProgressCount: number;
   isSyncing: boolean;
   error?: string;

@@ -429,6 +429,24 @@ row is `preparing`. For each row:
   bytes already held. `200` restarts, `206` verifies the range start.
 - The expected byte count from the manifest is verified before the file is moved
   into place and reported `downloading` then `completed` with the row revision.
+  A row is never marked playable until the media file is finalized and available.
+- Transfers are limited to two concurrent FIFO slots, with the remaining queue
+  persisted in SwiftData. Pausing cancels the active URLSession task while
+  keeping partial bytes and the row `.paused`; sync never unpauses it. Resume
+  continues with `Range` from the partial file. On reload, unfinished
+  `.downloading` rows return to `.waiting`, partial byte counts are restored
+  from disk, a finalized media file left by an interrupted run is recovered
+  when its size matches the manifest, and missing or size-mismatched playable
+  files become failed with a clear message. Abandoned partial files are
+  removed once a local copy is ready.
+- Transfer speed is sampled at most every 0.2s and smoothed in native state;
+  each downloading record exposes `bytesPerSecond` and
+  `estimatedSecondsRemaining`. The library also exposes `availableDiskBytes`.
+  Before transferring, the manager checks free space against the remaining
+  bytes plus a bounded safety margin and fails with a disk-space explanation
+  instead of starting a doomed transfer; ENOSPC write errors map to the same
+  message. The library's active percent drives a subtle sidebar progress ring
+  and the macOS Dock progress indicator when playback is not active.
 - `409 prepared_file_expired` calls `POST /downloads/{id}/prepare` and waits for
   `ready`; other `409`s re-read the registry. Transient transfer failures
   (network loss, `408`/`429`, `5xx` except `501`, incomplete or invalid ranges)
@@ -448,6 +466,17 @@ row is `preparing`. For each row:
 - Progress from local playback is queued per item in `OfflineProgressRecord` and
   reconciled with `syncProgress` when the server is reachable; the latest local
   position is also the offline resume point.
+- `downloads.pause` and `downloads.resume` drive the paused state;
+  `downloads.deleteAll` removes every local directory and queues or confirms
+  the server deletions through the same tombstone path as a single delete.
+  Deleting distinguishes removing the local file/download entry from the
+  Silo library title itself in its confirmation copy.
+- The Downloads page splits active transfers from completed local copies,
+  groups episodes by series and season, shows per-record speed/size/ETA and
+  state-specific controls, keeps bulk selection inside the expanded group, and
+  falls back to a local-only banner with playable downloads when the server is
+  unreachable. Settings ▸ Downloads shows total storage, available disk space,
+  per-title/per-episode sizes, individual removal and remove-all.
 
 ### Offline playback
 
@@ -474,9 +503,19 @@ this Mac.
 
 - The capability is per profile, not per title. When the profile's
   `max_playback_quality` and a single item's readable version resolutions are
-  known, an original whose every readable version exceeds the ceiling is
-  withheld (`qualityUnavailable`). Batch selection is resolved per episode by
-  Silo, and versions with unknown resolution rely on Silo's create-time check.
+  known, quality choices above either limit are disabled with a
+  `playbackCeiling` or `sourceResolution` reason (an original whose every
+  readable version exceeds the ceiling is `qualityUnavailable`). Episode rows,
+  seasons and series do not carry per-episode source resolutions in the list
+  response, so those targets depend on the profile ceiling and Silo's
+  create-time check; batch selection is resolved per episode by Silo.
+- The disk-space check is a preflight estimate using the manifest byte count
+  plus a bounded margin, not a filesystem quota reservation; concurrent
+  transfers can still race for the same free space. Transfers are foreground
+  URLSession tasks and do not continue while Astrid is not running. ETA values
+  are smoothed estimates from observed bytes and may fluctuate on variable
+  networks. Integrity verification uses the manifest's expected byte count;
+  Silo's offline manifest carries no content hash for local re-verification.
 - Silo sends ordinary clients no event when an administrator changes
   server-wide download settings or capability. Astrid re-reads the capability
   on open, foreground, reconnect, socket reconnect, Downloads page open and

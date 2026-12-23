@@ -108,6 +108,9 @@ describe("downloads bridge contract", () => {
     expect(Commands.downloadsCreate).toBe("downloads.create");
     expect(Commands.downloadsDelete).toBe("downloads.delete");
     expect(Commands.downloadsRetry).toBe("downloads.retry");
+    expect(Commands.downloadsPause).toBe("downloads.pause");
+    expect(Commands.downloadsResume).toBe("downloads.resume");
+    expect(Commands.downloadsDeleteAll).toBe("downloads.deleteAll");
     expect(Commands.downloadsPlay).toBe("downloads.play");
     expect(Commands.downloadsReveal).toBe("downloads.reveal");
     expect(Commands.downloadsArtwork).toBe("downloads.artwork");
@@ -175,9 +178,11 @@ describe("downloads bridge contract", () => {
       ...emptyLibrary,
       entries: [record()],
       subscriptions: [subscription()],
+      availableDiskBytes: 500000,
       error: "Something went wrong",
     };
     expect(Object.keys(state).sort()).toEqual([
+      "availableDiskBytes",
       "entries",
       "error",
       "isSyncing",
@@ -337,7 +342,7 @@ describe("DownloadsScreen", () => {
     );
     expect(items.slice(0, 3)).toEqual(["Best quality", "Full HD", "HD"]);
     expect(container.textContent).toContain(t("Download whole seasons"));
-    expect(container.textContent).toContain(t("Nothing downloaded yet"));
+    expect(container.textContent).toContain(t("No downloads yet"));
     await unmount();
   });
 
@@ -413,6 +418,8 @@ describe("DownloadsScreen", () => {
         isPlayable: false,
         bytesDownloaded: 500,
         fileSize: 1000,
+        bytesPerSecond: 2048,
+        estimatedSecondsRemaining: 120,
       }),
     ];
     const { container, commands, unmount } = await renderWith(availableState, {
@@ -424,10 +431,10 @@ describe("DownloadsScreen", () => {
     expect(container.textContent).toContain("Downloading… 50%");
     expect(container.textContent).toContain("Failed film");
     expect(container.textContent).toContain("The download failed.");
-    expect(container.textContent).toContain(t("Connection issue — retrying automatically…"));
-    expect(container.textContent).toContain(
-      t("Offline watch progress will sync when the server is reachable."),
-    );
+    expect(container.textContent).toContain(t("Interrupted — retrying automatically…"));
+    expect(container.textContent).toContain(t("500 B / 1000 B"));
+    expect(container.textContent).toContain("2.0 KB/s");
+    expect(container.textContent).toContain(t("2 min left"));
     const retry = Array.from(container.querySelectorAll("button")).find(
       (node) => node.textContent?.trim() === t("Retry"),
     );
@@ -435,13 +442,31 @@ describe("DownloadsScreen", () => {
       retry?.click();
     });
     expect(commands.some((entry) => entry.command === Commands.downloadsRetry)).toBe(true);
+    const pause = Array.from(container.querySelectorAll("button")).find(
+      (node) => node.textContent?.trim() === t("Pause"),
+    );
+    await act(async () => {
+      pause?.click();
+    });
+    expect(
+      commands.some(
+        (entry) =>
+          entry.command === Commands.downloadsPause &&
+          (entry.payload as { downloadID: string }).downloadID === "dl-download",
+      ),
+    ).toBe(true);
     await unmount();
   });
 
-  it("groups episodes into one show card with a thumbnail count and bulk selection", async () => {
+  it("separates active and completed downloads and groups episodes by season", async () => {
     const entries = [
       episodeRecord(1, { downloadID: "dl-ep-1" }),
-      episodeRecord(2, { downloadID: "dl-ep-2" }),
+      episodeRecord(2, {
+        downloadID: "dl-ep-2",
+        seasonNumber: 2,
+        subtitle: "Severance · S2 E2",
+        episodeNumber: 2,
+      }),
       episodeRecord(3, {
         downloadID: "dl-ep-3",
         phase: "downloading",
@@ -453,37 +478,48 @@ describe("DownloadsScreen", () => {
       ...emptyLibrary,
       entries,
       profileBytes: 3000,
+      availableDiskBytes: 9 * 1024 * 1024,
     });
-    expect(container.textContent).toContain("Severance");
-    expect(container.textContent).toContain("3 episodes");
-    expect(container.textContent).toContain("Silo server · saving to this Mac");
-    expect(container.querySelectorAll(".astrid-download-card")).toHaveLength(1);
+    expect(container.textContent).toContain("Active downloads");
+    expect(container.textContent).toContain("Completed");
+    expect(container.textContent).toContain("2.9 KB used");
+    expect(container.textContent).toContain("9.0 MB available");
+    expect(container.querySelectorAll(".astrid-download-card")).toHaveLength(2);
+    expect(container.textContent).toContain("S1 E3 · Episode 3");
+    expect(container.textContent).toContain("2 episodes");
+
     const toggle = Array.from(container.querySelectorAll("button")).find(
       (node) => node.textContent?.trim() === t("Show episodes"),
     );
     await act(async () => {
       toggle?.click();
     });
-    expect(container.querySelectorAll(".astrid-download-episode")).toHaveLength(3);
+    expect(container.querySelectorAll(".astrid-download-episode")).toHaveLength(2);
+    expect(container.textContent).toContain("Season 1");
+    expect(container.textContent).toContain("Season 2");
+
     const selectAll = container.querySelector(
       ".astrid-download-episodes__select-all input",
     ) as HTMLInputElement;
     await act(async () => {
       selectAll.click();
     });
-    const cancelSelected = Array.from(container.querySelectorAll("button")).find(
-      (node) => node.textContent?.trim() === t("Cancel selected"),
+    const deleteSelected = Array.from(container.querySelectorAll("button")).find(
+      (node) => node.textContent?.trim() === t("Delete selected"),
     );
-    expect(cancelSelected).not.toBeUndefined();
+    expect(deleteSelected).not.toBeUndefined();
     await act(async () => {
-      cancelSelected?.click();
+      deleteSelected?.click();
     });
     expect(document.querySelector(".astrid-confirm__title")?.textContent).toBe(
-      t("Cancel selected downloads?"),
+      t("Delete selected local downloads?"),
+    );
+    expect(document.querySelector(".astrid-confirm__message")?.textContent).toContain(
+      "from this Mac",
     );
     const confirm = Array.from(
       document.querySelectorAll<HTMLButtonElement>(".astrid-confirm__button"),
-    ).find((node) => node.textContent?.trim() === t("Cancel downloads"));
+    ).find((node) => node.textContent?.trim() === t("Delete local downloads"));
     await act(async () => {
       confirm?.click();
     });
@@ -495,7 +531,83 @@ describe("DownloadsScreen", () => {
       commands
         .filter((entry) => entry.command === Commands.downloadsDelete)
         .map((entry) => (entry.payload as { downloadID: string }).downloadID),
-    ).toEqual(["dl-ep-1", "dl-ep-2", "dl-ep-3"]);
+    ).toEqual(["dl-ep-1", "dl-ep-2"]);
+    await unmount();
+  });
+
+  it("offers pause, resume and cancel controls for active downloads", async () => {
+    const downloading = record({
+      downloadID: "dl-active",
+      title: "Active film",
+      phase: "downloading",
+      isPlayable: false,
+      bytesDownloaded: 300,
+      fileSize: 1000,
+      bytesPerSecond: 1024,
+      estimatedSecondsRemaining: 75,
+    });
+    const paused = record({
+      downloadID: "dl-paused",
+      contentID: "movie:paused",
+      title: "Paused film",
+      phase: "paused",
+      isPlayable: false,
+      bytesDownloaded: 400,
+      fileSize: 1000,
+    });
+    const { container, commands, unmount } = await renderWith(availableState, {
+      ...emptyLibrary,
+      entries: [downloading, paused],
+    });
+    const pause = Array.from(container.querySelectorAll("button")).find(
+      (node) => node.textContent?.trim() === t("Pause"),
+    );
+    await act(async () => {
+      pause?.click();
+    });
+    expect(commands.some((entry) => entry.command === Commands.downloadsPause)).toBe(true);
+    expect(container.textContent).toContain(t("Paused film"));
+    expect(container.textContent).toContain(t("Paused"));
+    const resume = Array.from(container.querySelectorAll("button")).find(
+      (node) => node.textContent?.trim() === t("Resume"),
+    );
+    await act(async () => {
+      resume?.click();
+    });
+    expect(commands.some((entry) => entry.command === Commands.downloadsResume)).toBe(true);
+    const cancel = Array.from(container.querySelectorAll("button")).find(
+      (node) => node.textContent?.trim() === t("Cancel"),
+    );
+    await act(async () => {
+      cancel?.click();
+    });
+    expect(document.querySelector(".astrid-confirm__title")?.textContent).toBe(
+      t("Cancel download?"),
+    );
+    expect(document.querySelector(".astrid-confirm__message")?.textContent).toContain(
+      "removes its partial or local files",
+    );
+    await act(async () => {
+      (document.querySelector(".astrid-confirm") as HTMLElement | null)?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+    });
+    await unmount();
+  });
+
+  it("shows a subtle offline notice when the server cannot be reached but local downloads exist", async () => {
+    const { container, unmount } = await renderWith(
+      { ...disabledState, availability: "unavailable", reason: "error" },
+      { ...emptyLibrary, entries: [record()], profileBytes: 1000 },
+    );
+    expect(container.textContent).toContain("Heat");
+    expect(container.textContent).toContain(t("Play"));
+    expect(container.textContent).toContain(t("Offline — showing downloads saved on this Mac."));
+    expect(container.textContent).not.toContain(
+      t(
+        "Astrid couldn't check whether downloads are available on this server. Check that the server is reachable, then try again.",
+      ),
+    );
     await unmount();
   });
 
@@ -523,17 +635,17 @@ describe("DownloadsScreen", () => {
     });
     const remove = Array.from(
       document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
-    ).find((node) => node.textContent?.trim() === t("Delete download"));
+    ).find((node) => node.textContent?.trim() === t("Delete local download"));
     await act(async () => {
       remove?.click();
     });
     expect(document.querySelector(".astrid-confirm__title")?.textContent).toBe(
-      t("Delete download?"),
+      t("Delete local download?"),
     );
     expect(commands.some((entry) => entry.command === Commands.downloadsDelete)).toBe(false);
     const confirm = Array.from(
       document.querySelectorAll<HTMLButtonElement>(".astrid-confirm__button"),
-    ).find((node) => node.textContent?.trim() === t("Delete download"));
+    ).find((node) => node.textContent?.trim() === t("Delete local download"));
     await act(async () => {
       confirm?.click();
     });
@@ -587,7 +699,7 @@ describe("DownloadsScreen", () => {
 
   it("updates the library when a native library event arrives", async () => {
     const { container, announce, unmount } = await renderWith(availableState);
-    expect(container.textContent).toContain(t("Nothing downloaded yet"));
+    expect(container.textContent).toContain(t("No downloads yet"));
     await announce(Events.downloadsLibraryChanged, {
       ...emptyLibrary,
       entries: [record()],
@@ -629,7 +741,7 @@ describe("DownloadsScreen", () => {
       terminology,
     );
     expect(container.textContent).toContain(
-      "Open a Film, episode or TV Show and choose Download to keep it available offline on this Mac.",
+      "Choose Download on a Film, episode or TV Show to keep it on this Mac for offline viewing.",
     );
     expect(container.textContent).toContain("Download Films and episodes");
     expect(container.textContent).toContain("Keep TV Show downloaded automatically");

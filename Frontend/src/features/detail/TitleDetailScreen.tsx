@@ -55,13 +55,17 @@ import {
 } from "../../episodeSpoilers";
 import { advisoryAgePresentation, showsAdvisoryAge } from "../../advisoryAge";
 import {
+  DownloadActionButton,
+  availableDownloadControl,
   capitalizeTerm,
+  combinedDownloadControl,
+  downloadControlForRecord,
   downloadTerminology,
   monitorModeDetail,
   monitorModeLabel,
   unavailableDetail,
 } from "../downloads";
-import type { DownloadTerminology } from "../downloads";
+import type { DownloadControlModel, DownloadTerminology } from "../downloads";
 import { DownloadDialog } from "../downloads/DownloadDialog";
 import type { DownloadDialogChoice, DownloadDialogTarget } from "../downloads/DownloadDialog";
 
@@ -143,6 +147,7 @@ export function TitleDetailScreen({
   const [downloadDialog, setDownloadDialog] = useState<DownloadDialogTarget | null>(null);
   const [dialogEligibility, setDialogEligibility] = useState<DownloadEligibility>();
   const dialogRequest = useRef(0);
+  const createInFlight = useRef<Set<string>>(new Set());
   const downloadsLibrary = useCommandState<DownloadsLibraryState>(Commands.downloadsLibrary, {
     refresh: false,
   });
@@ -396,16 +401,56 @@ export function TitleDetailScreen({
           { count: String(seriesPlayableCount) },
         )
       : undefined;
+  const playableSeriesPlayEpisode =
+    detail.isSeries && detail.playItemID
+      ? seriesRecords.find((record) => record.episodeID === detail.playItemID && record.isPlayable)
+      : undefined;
   const primaryOfflineDownloadID =
     (detail.isEpisode || detail.kind === "movie") && primaryOffline
       ? primaryRecord?.downloadID
-      : undefined;
+      : detail.isSeries
+        ? playableSeriesPlayEpisode?.downloadID
+        : undefined;
   const seasons = title.data?.seasons ?? [];
   const seasonsForDialog = seasons.map((season) => ({
     seasonNumber: season.seasonNumber,
     label: season.label || t("Season {number}", { number: String(season.seasonNumber) }),
     episodeCount: season.episodeCount,
   }));
+  const expectedSeriesEpisodes =
+    detail.episodeCount ?? seasons.reduce((sum, season) => sum + season.episodeCount, 0);
+  const seriesEpisodeRecords = seriesRecords.filter((record) => record.episodeID !== undefined);
+  const seriesDownloadedCount = seriesEpisodeRecords.filter((record) => record.isPlayable).length;
+  const seriesAllDownloaded =
+    expectedSeriesEpisodes > 0 && seriesDownloadedCount >= expectedSeriesEpisodes;
+  let primaryDownloadControl: DownloadControlModel | null = null;
+  if (detail.kind === "movie" || detail.isEpisode) {
+    primaryDownloadControl = primaryRecord
+      ? downloadControlForRecord(primaryRecord)
+      : canPrimaryDownload
+        ? availableDownloadControl()
+        : null;
+  } else if (detail.isSeries) {
+    primaryDownloadControl = combinedDownloadControl(
+      seriesEpisodeRecords,
+      canPrimaryDownload,
+      seriesAllDownloaded,
+    );
+  } else if (detail.kind === "season") {
+    const seasonRecords = seriesRecords.filter(
+      (record) => record.seasonNumber === detail.seasonNumber,
+    );
+    const expectedSeasonEpisodes =
+      detail.episodeCount ??
+      seasons.find((season) => season.seasonNumber === detail.seasonNumber)?.episodeCount ??
+      0;
+    const seasonDownloadedCount = seasonRecords.filter((record) => record.isPlayable).length;
+    primaryDownloadControl = combinedDownloadControl(
+      seasonRecords,
+      canPrimaryDownload,
+      expectedSeasonEpisodes > 0 && seasonDownloadedCount >= expectedSeasonEpisodes,
+    );
+  }
   const currentMonitor = detail.isSeries
     ? downloadsLibrary.data?.subscriptions.find(
         (subscription) => subscription.seriesID === detail.id,
@@ -432,54 +477,108 @@ export function TitleDetailScreen({
     setDownloadDialog(null);
     setDialogEligibility(undefined);
   };
+  const performCreate = async (target: DownloadDialogTarget, choice: DownloadDialogChoice) => {
+    const payload: Record<string, unknown> = {
+      itemID: target.itemID,
+      quality: choice.quality,
+    };
+    if (choice.seasonNumber !== undefined) payload.seasonNumber = choice.seasonNumber;
+    if (choice.episodeID !== undefined) payload.episodeID = choice.episodeID;
+    const result = await bridge.send<DownloadCreateResult>(Commands.downloadsCreate, payload);
+    setDownloadRevision((revision) => revision + 1);
+    void downloadsLibrary.refresh({ refresh: false });
+    if (result.skipped > 0) {
+      setToast({
+        kind: "success",
+        message: t("{count} episodes were skipped because Silo could not prepare them.", {
+          count: String(result.skipped),
+        }),
+      });
+    }
+  };
+  const startDirectDownload = (target: DownloadDialogTarget, choice: DownloadDialogChoice) => {
+    const key = `${target.itemID}:${target.episodeID ?? ""}:${target.seasonNumber ?? ""}`;
+    if (createInFlight.current.has(key)) return;
+    createInFlight.current.add(key);
+    dialogRequest.current += 1;
+    void performCreate(target, choice)
+      .catch((error: unknown) => {
+        setToast({
+          kind: "failed",
+          message: isBridgeError(error)
+            ? error.message
+            : t("The download could not be started. Try again."),
+        });
+      })
+      .finally(() => {
+        createInFlight.current.delete(key);
+      });
+  };
+  const singleAvailableChoice = (
+    target: DownloadDialogTarget,
+    eligibility: DownloadEligibility,
+  ): DownloadDialogChoice | undefined => {
+    if (target.seasons && target.seasons.length > 0) return undefined;
+    const choices = qualityChoicesForEligibility(eligibility);
+    if (choices.length !== 1 || !choices[0]?.available) return undefined;
+    return { quality: choices[0].preset };
+  };
   const showPrimaryDownloadDialog = (target: DownloadDialogTarget) => {
     dialogRequest.current += 1;
     setDialogEligibility(downloadEligibility);
     setDownloadDialog(target);
   };
-  const openPrimaryDownloadDialog = () => {
-    if (!canPrimaryDownload) return;
+  const primaryDialogTarget = (): DownloadDialogTarget | null => {
     if (detail.isEpisode) {
-      showPrimaryDownloadDialog({
+      return {
         itemID,
         kind: "episode",
         title: detail.title,
         subtitle: [detail.seriesTitle, episodeLabel(detail)].filter(Boolean).join(" · "),
         runtimeSeconds,
         posterURL: detailPosterImage.src,
-      });
-      return;
+      };
     }
     if (detail.kind === "movie") {
-      showPrimaryDownloadDialog({
+      return {
         itemID,
         kind: "movie",
         title: detail.title,
         subtitle: detail.year ? String(detail.year) : undefined,
         runtimeSeconds,
         posterURL: detailPosterImage.src,
-      });
-      return;
+      };
     }
     if (detail.isSeries) {
-      showPrimaryDownloadDialog({
+      return {
         itemID,
         kind: "series",
         title: detail.title,
         subtitle: detail.year ? String(detail.year) : undefined,
         seasons: seasonsForDialog,
         posterURL: detailPosterImage.src,
-      });
-      return;
+      };
     }
     if (detail.kind === "season") {
-      showPrimaryDownloadDialog({
+      return {
         itemID,
         kind: "season",
         title: [detail.seriesTitle, detail.title].filter(Boolean).join(" · "),
         posterURL: detailPosterImage.src,
-      });
+      };
     }
+    return null;
+  };
+  const openPrimaryDownloadDialog = () => {
+    if (!canPrimaryDownload || !downloadEligibility) return;
+    const target = primaryDialogTarget();
+    if (!target) return;
+    const direct = singleAvailableChoice(target, downloadEligibility);
+    if (direct) {
+      startDirectDownload(target, direct);
+      return;
+    }
+    showPrimaryDownloadDialog(target);
   };
   const openTargetedDownloadDialog = (
     request: { episodeID?: string; seasonNumber?: number },
@@ -495,6 +594,14 @@ export function TitleDetailScreen({
             kind: "failed",
             message: unavailableDetail(result.reason),
           });
+          return;
+        }
+        const direct = singleAvailableChoice(target, result);
+        if (direct) {
+          const choice: DownloadDialogChoice = { ...direct };
+          if (target.episodeID) choice.episodeID = target.episodeID;
+          if (target.seasonNumber !== undefined) choice.seasonNumber = target.seasonNumber;
+          startDirectDownload(target, choice);
           return;
         }
         setDialogEligibility(result);
@@ -544,24 +651,7 @@ export function TitleDetailScreen({
   };
   const confirmDownload = async (choice: DownloadDialogChoice) => {
     if (!downloadDialog) return;
-    const payload: Record<string, unknown> = {
-      itemID: downloadDialog.itemID,
-      quality: choice.quality,
-    };
-    if (choice.seasonNumber !== undefined) payload.seasonNumber = choice.seasonNumber;
-    if (choice.episodeID !== undefined) payload.episodeID = choice.episodeID;
-    const result = await bridge.send<DownloadCreateResult>(Commands.downloadsCreate, payload);
-    setDownloadRevision((revision) => revision + 1);
-    void downloadsLibrary.refresh({ refresh: false });
-    setToast({
-      kind: "success",
-      message:
-        result.skipped > 0
-          ? t("{count} episodes were skipped because Silo could not prepare them.", {
-              count: String(result.skipped),
-            })
-          : t("Download started"),
-    });
+    await performCreate(downloadDialog, choice);
   };
   const playOffline = (downloadID: string) => {
     void bridge.send(Commands.downloadsPlay, { downloadID }).catch((error: unknown) => {
@@ -774,21 +864,32 @@ export function TitleDetailScreen({
   const episodesBySeason = title.data?.episodesBySeason ?? {};
   const seasonDownloads = new Map<
     number,
-    { all: boolean; some: boolean; active: boolean; playable: number }
+    { all: boolean; some: boolean; active: boolean; playable: number; records: DownloadRecord[] }
   >();
   for (const season of seasons) {
     const list = episodesBySeason[String(season.seasonNumber)] ?? [];
-    const records = list
+    const listedRecords = list
       .map((episode) => offlineEpisodeRecords.get(episode.id))
       .filter((record): record is DownloadRecord => record !== undefined);
+    const seasonRecords = seriesEpisodeRecords.filter(
+      (record) => record.seasonNumber === season.seasonNumber,
+    );
+    const records = list.length > 0 ? listedRecords : seasonRecords;
+    const expected =
+      list.length > 0 ? list.length : Math.max(season.episodeCount, seasonRecords.length);
     const playable = records.filter((record) => record.isPlayable).length;
     seasonDownloads.set(season.seasonNumber, {
-      all: list.length > 0 && playable === list.length,
+      all: expected > 0 && playable >= expected,
       some: playable > 0,
       active: records.some(isActiveDownloadRecord),
       playable,
+      records,
     });
   }
+  const seasonDownloadControl = (season: SeasonSummaryPayload): DownloadControlModel | null => {
+    const info = seasonDownloads.get(season.seasonNumber);
+    return combinedDownloadControl(info?.records ?? [], canDownloadSeasons, info?.all === true);
+  };
   const advisoryAge = detail.isEpisode ? undefined : detail.advisoryAge;
   const showAdvisoryAge = showsAdvisoryAge(appearance, advisoryAge, detail.isEpisode);
   const hideEpisodeOverview =
@@ -961,20 +1062,23 @@ export function TitleDetailScreen({
                   size="lg"
                   icon="play"
                   disabled={!detail.playLabel}
-                  onClick={() => play("primary")}
+                  onClick={() => {
+                    if (primaryOfflineDownloadID) playOffline(primaryOfflineDownloadID);
+                    else play("primary");
+                  }}
                   menu={
                     primaryOfflineDownloadID
                       ? {
                           label: t("Play options"),
                           items: [
-                            { id: "online", label: t("Play from server"), icon: "play" as const },
                             { id: "offline", label: t("Play offline"), icon: "download" as const },
+                            { id: "online", label: t("Play from server"), icon: "play" as const },
                           ],
                           onSelect: (id) => {
-                            if (id === "offline" && primaryOfflineDownloadID) {
-                              playOffline(primaryOfflineDownloadID);
-                            } else {
+                            if (id === "online") {
                               play("primary");
+                            } else if (primaryOfflineDownloadID) {
+                              playOffline(primaryOfflineDownloadID);
                             }
                           },
                         }
@@ -1029,48 +1133,13 @@ export function TitleDetailScreen({
                   <Icon name={detail.isFullyWatched ? "watched" : "check"} size={20} />
                 </button>
               </Tooltip>
-              {primaryRecord ? (
-                <Tooltip
-                  label={
-                    primaryRecord.phase === "failed"
-                      ? t("Download failed — manage in Downloads")
-                      : downloadRecordStatusLabel(primaryRecord)
-                  }
-                >
-                  <button
-                    type="button"
-                    className="astrid-button"
-                    data-icon-only="true"
-                    data-size="lg"
-                    disabled
-                    aria-label={
-                      primaryRecord.phase === "failed"
-                        ? t("Download failed — manage in Downloads")
-                        : downloadRecordStatusLabel(primaryRecord)
-                    }
-                  >
-                    <Icon
-                      name={primaryRecord.isPlayable ? "checkCircle" : "download"}
-                      size={20}
-                      weight={primaryRecord.isPlayable ? "fill" : "regular"}
-                    />
-                  </button>
-                </Tooltip>
-              ) : canPrimaryDownload ? (
-                <Tooltip label={t("Download…")}>
-                  <button
-                    type="button"
-                    className="astrid-button"
-                    data-icon-only="true"
-                    data-size="lg"
-                    aria-haspopup="dialog"
-                    aria-label={t("Download…")}
-                    onClick={openPrimaryDownloadDialog}
-                  >
-                    <Icon name="download" size={20} />
-                  </button>
-                </Tooltip>
-              ) : null}
+              <DownloadActionButton
+                record={detail.kind === "movie" || detail.isEpisode ? primaryRecord : undefined}
+                control={primaryDownloadControl}
+                canDownload={canPrimaryDownload}
+                onDownload={openPrimaryDownloadDialog}
+                size="lg"
+              />
               {onEditItemMetadata ? (
                 <Tooltip label={t("Edit Metadata…")}>
                   <button
@@ -1185,7 +1254,7 @@ export function TitleDetailScreen({
             </div>
 
             {detail.isSeries && title.data?.itemID === itemID && (
-              <UpcomingEpisodes key={detail.id} seriesID={detail.id} />
+              <UpcomingEpisodes key={`upcoming-${detail.id}`} seriesID={detail.id} />
             )}
             {overview &&
               (hideEpisodeOverview ? (
@@ -1198,7 +1267,11 @@ export function TitleDetailScreen({
                   {t("Description hidden until you watch. Show it")}
                 </button>
               ) : (
-                <ExpandableText key={itemID} className="astrid-detail__overview" text={overview} />
+                <ExpandableText
+                  key={`overview-${itemID}`}
+                  className="astrid-detail__overview"
+                  text={overview}
+                />
               ))}
             {detail.playItemID && title.data?.itemID === itemID ? (
               <TitleTrackRows
@@ -1240,6 +1313,7 @@ export function TitleDetailScreen({
                         : "none"
                   }
                   offlineActive={seasonDownloads.get(season.seasonNumber)?.active === true}
+                  downloadControl={seasonDownloadControl(season)}
                   onDownload={
                     canDownloadSeasons && !seasonDownloads.get(season.seasonNumber)?.all
                       ? () => openSeasonDownloadDialog(season)
@@ -1560,6 +1634,7 @@ export function SeasonCard({
   onSelect,
   onToggleWatched,
   onDownload,
+  downloadControl,
   offlineState = "none",
   offlineActive = false,
   onEditMetadata,
@@ -1573,6 +1648,8 @@ export function SeasonCard({
   onToggleWatched?: () => void;
   /** Right-click "Download season". */
   onDownload?: () => void;
+  /** Inline download control state for this season's episodes. */
+  downloadControl?: DownloadControlModel | null;
   /** Whether some or all episodes of the season are available offline. */
   offlineState?: "none" | "some" | "all";
   /** Whether an episode of this season is currently downloading. */
@@ -1694,32 +1771,6 @@ export function SeasonCard({
                 <Icon name="watched" size={18} />
               </span>
             ) : null}
-            {offlineState !== "none" || offlineActive ? (
-              <span
-                className="astrid-season-card__offline astrid-tooltip"
-                data-tooltip={
-                  offlineState === "all"
-                    ? t("Available offline")
-                    : offlineState === "some"
-                      ? t("Partly available offline")
-                      : t("Downloading…")
-                }
-                role="img"
-                aria-label={
-                  offlineState === "all"
-                    ? t("Available offline")
-                    : offlineState === "some"
-                      ? t("Partly available offline")
-                      : t("Downloading…")
-                }
-              >
-                <Icon
-                  name={offlineState === "all" ? "checkCircle" : "download"}
-                  size={14}
-                  weight={offlineState === "all" ? "fill" : "regular"}
-                />
-              </span>
-            ) : null}
           </div>
           <span className="astrid-season-card__label">{season.label}</span>
           <span className="astrid-season-card__count">
@@ -1729,6 +1780,13 @@ export function SeasonCard({
           </span>
         </button>
       </ContextMenu>
+      <DownloadActionButton
+        control={downloadControl}
+        canDownload={onDownload !== undefined}
+        onDownload={() => onDownload?.()}
+        size="sm"
+        className="astrid-season-card__download"
+      />
     </div>
   );
 }
@@ -1925,6 +1983,11 @@ export function EpisodesPanel({
               watchedPending={pendingWatchedEpisodeIDs?.has(episode.id) ?? false}
               onOpen={() => onOpenEpisode(episode.id)}
               onPlay={() => onPlayEpisode(episode.id)}
+              onPlayPreferred={
+                downloadID && offlineRecord?.isPlayable && onPlayOffline
+                  ? () => onPlayOffline(downloadID)
+                  : undefined
+              }
               offlineRecord={offlineRecord}
               onDownload={onDownloadEpisode ? () => onDownloadEpisode(episode) : undefined}
               onPlayOffline={
@@ -1965,6 +2028,7 @@ export function EpisodeRow({
   watchedPending: watchedPendingProp = false,
   onOpen,
   onPlay,
+  onPlayPreferred,
   offlineRecord,
   onDownload,
   onPlayOffline,
@@ -1982,6 +2046,8 @@ export function EpisodeRow({
   onOpen: () => void;
   /** Plays the episode from its thumbnail or menu. */
   onPlay: () => void;
+  /** Plays the local copy from the thumbnail when one is available. */
+  onPlayPreferred?: () => void;
   /** Downloads this episode when downloads are offered for this page. */
   onDownload?: () => void;
   /** The local row for this episode, when one exists. */
@@ -2089,12 +2155,12 @@ export function EpisodeRow({
   }, []);
   return (
     <div className="astrid-episode" data-watched={episode.isPlayed || undefined}>
-      <Tooltip label={playLabel}>
+      <Tooltip label={onPlayPreferred ? t("Play downloaded episode") : playLabel}>
         <button
           type="button"
           className="astrid-episode__still astrid-episode__still--play"
-          onClick={onPlay}
-          aria-label={playLabel}
+          onClick={onPlayPreferred ?? onPlay}
+          aria-label={onPlayPreferred ? t("Play downloaded episode") : playLabel}
         >
           {stillImage.src ? (
             <ArtworkImage
@@ -2139,21 +2205,6 @@ export function EpisodeRow({
             <Icon name={episode.isPlayed ? "watched" : "checkCircle"} size={16} />
           </span>
           <span className="astrid-episode__number">{episode.numbering}</span>
-          {offlineRecord ? (
-            <Tooltip label={downloadRecordStatusLabel(offlineRecord)}>
-              <span
-                className="astrid-episode__offline"
-                role="img"
-                aria-label={downloadRecordStatusLabel(offlineRecord)}
-              >
-                <Icon
-                  name={offlineRecord.isPlayable ? "checkCircle" : "download"}
-                  size={14}
-                  weight={offlineRecord.isPlayable ? "fill" : "regular"}
-                />
-              </span>
-            </Tooltip>
-          ) : null}
           <Tooltip label={viewLabel}>
             <button
               type="button"
@@ -2173,6 +2224,13 @@ export function EpisodeRow({
         ) : null}
       </div>
       <div className="astrid-episode__actions">
+        <DownloadActionButton
+          record={offlineRecord}
+          canDownload={onDownload !== undefined}
+          onDownload={() => onDownload?.()}
+          size="sm"
+          className="astrid-episode__download"
+        />
         <ContextMenu
           trigger="trigger"
           items={[
@@ -2325,18 +2383,20 @@ function isActiveDownloadRecord(record: DownloadRecord): boolean {
     record.retrying ||
     record.phase === "waiting" ||
     record.phase === "preparing" ||
-    record.phase === "downloading"
+    record.phase === "downloading" ||
+    record.phase === "paused"
   );
 }
 
 function downloadRecordStatusLabel(record: DownloadRecord): string {
   if (record.isPlayable) return t("Available offline");
   if (record.pendingDelete || record.phase === "revoked") return t("Removing download…");
-  if (record.retrying) return t("Retrying automatically…");
+  if (record.retrying) return t("Interrupted — retrying automatically…");
   if (record.phase === "failed") return t("Download failed");
   if (record.phase === "preparing") return t("Preparing on Silo…");
   if (record.phase === "waiting") return t("Waiting to download…");
   if (record.phase === "downloading") return t("Downloading…");
+  if (record.phase === "paused") return t("Download paused");
   return t("Download unavailable");
 }
 

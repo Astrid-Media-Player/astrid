@@ -820,3 +820,19 @@ button.sidebar-editor__item svg:first-child,
 .sidebar-editor__row .astrid-button:hover {
   color: var(--accent-text);
 }
+
+/* A subtle download progress ring at the trailing edge of the Downloads row. */
+.astrid-sidebar__progress {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  margin-left: auto;
+  width: 16px;
+  height: 16px;
+  color: var(--text-secondary);
+}
+
+.astrid-sidebar__row[data-selected] .astrid-sidebar__progress {
+  color: var(--accent-text);
+}

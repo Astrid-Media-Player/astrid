@@ -10314,3 +10314,250 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 .astrid-download-option[data-disabled] .astrid-download-option__check {
   color: var(--text-tertiary);
 }
+
+/* --- Shared download state control --- */
+.astrid-download-action {
+  transition:
+    color var(--motion-fast),
+    background var(--motion-fast),
+    border-color var(--motion-fast),
+    opacity var(--motion-fast);
+}
+
+.astrid-download-action__progress {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.astrid-download-action__progress > svg:not(.astrid-circular-progress) {
+  position: absolute;
+  color: var(--accent-text);
+}
+
+.astrid-download-action[data-download-state="downloaded"] {
+  color: var(--accent-text);
+}
+
+.astrid-download-action[data-download-state="failed"] {
+  color: var(--danger);
+}
+
+.astrid-download-action[data-download-state="paused"] .astrid-circular-progress__value {
+  stroke: var(--text-secondary);
+}
+
+/* --- Inline episode and season download controls --- */
+.astrid-season-card {
+  position: relative;
+}
+
+.astrid-season-card__download {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 2;
+  background: rgba(0, 0, 0, 0.62);
+  color: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+
+.astrid-season-card__download:hover:not(:disabled) {
+  background: rgba(0, 0, 0, 0.78);
+}
+
+.astrid-episode__download {
+  flex: none;
+}
+
+/* --- Downloads page refinements: active/completed sections and status rows --- */
+.astrid-downloads__section-meta {
+  font-size: var(--text-caption);
+  color: var(--text-secondary);
+}
+
+.astrid-downloads__aggregate {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.astrid-downloads__offline-notice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: var(--text-caption);
+}
+
+.astrid-downloads__empty-hint {
+  margin: calc(var(--space-4) * -1) 0 0;
+  text-align: center;
+  font-size: var(--text-caption);
+  color: var(--text-tertiary);
+}
+
+.astrid-download-card__status-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.astrid-download-card__status[data-tone="paused"] {
+  color: var(--text-secondary);
+}
+
+.astrid-download-card__status[data-tone="paused"] svg {
+  color: var(--text-tertiary);
+}
+
+.astrid-download-episodes__season + .astrid-download-episodes__season {
+  margin-top: var(--space-3);
+}
+
+.astrid-download-episodes__season-title {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  color: var(--text-secondary);
+}
+
+.astrid-download-episode__status--detail {
+  font-size: var(--text-caption2);
+  color: var(--text-tertiary);
+}
+
+.astrid-download-episode__progress-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: 2px;
+}
+
+.astrid-download-episode__progress-row .astrid-download-card__progress {
+  flex: 1;
+}
+
+.astrid-download-episode__status[data-tone="error"] {
+  color: var(--danger);
+}
+
+/* --- Settings: downloads storage --- */
+.astrid-storage-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.astrid-storage-summary__metric {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.astrid-storage-summary__label {
+  font-size: var(--text-caption);
+  color: var(--text-secondary);
+}
+
+.astrid-storage-summary__value {
+  font-size: var(--text-title3);
+  font-weight: var(--weight-section);
+  color: var(--text-primary);
+}
+
+.astrid-storage-summary__detail {
+  font-size: var(--text-caption2);
+  color: var(--text-tertiary);
+}
+
+.astrid-storage-summary__actions {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.astrid-storage-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.astrid-storage-list__empty {
+  margin: 0;
+  font-size: var(--text-subheadline);
+  color: var(--text-secondary);
+}
+
+.astrid-storage-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.astrid-storage-group + .astrid-storage-group {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+
+.astrid-storage-group__header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.astrid-storage-group__title {
+  font-size: var(--text-subheadline);
+  font-weight: var(--weight-medium);
+  color: var(--text-primary);
+}
+
+.astrid-storage-group__size {
+  font-size: var(--text-caption);
+  color: var(--text-secondary);
+}
+
+.astrid-storage-group__entries {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.astrid-storage-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 6px 0;
+}
+
+.astrid-storage-row__copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.astrid-storage-row__title {
+  font-size: var(--text-caption);
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.astrid-storage-row__detail {
+  font-size: var(--text-caption2);
+  color: var(--text-tertiary);
+}

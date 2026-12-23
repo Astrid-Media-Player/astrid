@@ -46,6 +46,9 @@ final class DownloadManager {
     let capability: @MainActor () async -> DownloadPolicy?
     let sleep: @Sendable (Duration) async throws -> Void
     let autoRetry: Bool
+    let maxConcurrentTransfers: Int
+    let availableDiskBytesProvider: (@MainActor () -> Int64?)?
+    var transferMetrics: [String: DownloadTransferMetrics] = [:]
 
     /// Called after local state changes (records, progress, subscriptions,
     /// sync status). The session controller forwards it to the frontend.
@@ -80,7 +83,9 @@ final class DownloadManager {
         fileTransfer: any DownloadFileTransferring = DownloadFileClient(),
         store: OfflineDownloadStore = OfflineDownloadStore(),
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
-        autoRetry: Bool = true
+        autoRetry: Bool = true,
+        maxConcurrentTransfers: Int = 2,
+        availableDiskBytesProvider: (@MainActor () -> Int64?)? = nil
     ) {
         self.serverURL = serverURL
         self.profileID = profileID
@@ -92,6 +97,8 @@ final class DownloadManager {
         self.store = store
         self.sleep = sleep
         self.autoRetry = autoRetry
+        self.maxConcurrentTransfers = max(1, maxConcurrentTransfers)
+        self.availableDiskBytesProvider = availableDiskBytesProvider
         reloadLocal()
     }
 
@@ -116,26 +123,6 @@ final class DownloadManager {
         }
     }
 
-    /// Moves old Application Support downloads into Downloads/Astrid and marks
-    /// a supposedly-ready row whose media file vanished as failed so sync can
-    /// restore it or discard it instead of offering a broken offline play.
-    private func repairLocalFiles() throws {
-        var changed = false
-        for record in records {
-            store.migrateLegacyDownloadIfNeeded(
-                serverURL: serverURL, profileID: profileID, downloadID: record.downloadID)
-            if record.isPlayable, !hasLocalMediaFile(record) {
-                record.phase = .failed
-                record.errorMessage = L10n.string("The downloaded file is missing from this Mac.")
-                record.updatedAt = Date()
-                changed = true
-            }
-        }
-        if changed {
-            try modelContext.save()
-        }
-    }
-
     func hasLocalMediaFile(_ record: OfflineDownloadRecord) -> Bool {
         guard let fileName = record.mediaFileName else { return false }
         let url = store.mediaURL(
@@ -157,6 +144,10 @@ final class DownloadManager {
             total + store.downloadByteCount(
                 serverURL: serverURL, profileID: profileID, downloadID: record.downloadID)
         }
+    }
+
+    func availableDiskBytes() -> Int64? {
+        availableDiskBytesProvider?() ?? store.availableCapacityBytes()
     }
 
     func notify() {
@@ -275,6 +266,7 @@ final class DownloadManager {
     func refreshAll() {
         guard !isRetired else { return }
         reloadLocal()
+        startPendingTransfers()
         syncSubscriptionsIfNeeded()
         sync()
         flushOfflineProgress()
@@ -296,6 +288,7 @@ final class DownloadManager {
         for task in retryTasks.values { task.cancel() }
         retryTasks.removeAll()
         retryAttempts.removeAll()
+        transferMetrics.removeAll()
         onChange = nil
     }
 }

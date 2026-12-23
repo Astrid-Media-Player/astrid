@@ -28,9 +28,11 @@ nonisolated struct SubscriptionUpdateCall: Equatable, Sendable {
 func makeTestDownloadManager(
     root: URL,
     service: ScriptedDownloadService,
-    transfer: ScriptedFileTransfer = ScriptedFileTransfer(),
+    transfer: any DownloadFileTransferring = ScriptedFileTransfer(),
     capability: DownloadCapability = managerCapability(),
-    autoRetry: Bool = false
+    autoRetry: Bool = false,
+    maxConcurrentTransfers: Int = 2,
+    availableDiskBytesProvider: (@MainActor () -> Int64?)? = nil
 ) throws -> DownloadManager {
     let container = try ModelContainer(
         for: OfflineDownloadRecord.self, OfflineProgressRecord.self, DownloadSubscriptionRecord.self,
@@ -47,7 +49,9 @@ func makeTestDownloadManager(
         fileTransfer: transfer,
         store: OfflineDownloadStore(root: root),
         sleep: { _ in try await Task.sleep(for: .milliseconds(5)) },
-        autoRetry: autoRetry)
+        autoRetry: autoRetry,
+        maxConcurrentTransfers: maxConcurrentTransfers,
+        availableDiskBytesProvider: availableDiskBytesProvider)
 }
 
 func downloadTestManifest(

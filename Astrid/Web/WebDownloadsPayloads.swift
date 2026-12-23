@@ -174,12 +174,19 @@ nonisolated struct WebDownloadRecord: Codable, Equatable, Sendable {
     let isPlayable: Bool
     let pendingDelete: Bool
     let retrying: Bool
+    /// Smoothed transfer rate while downloading, in bytes per second.
+    let bytesPerSecond: Int64?
+    /// Estimated seconds until the remaining bytes are complete, when known.
+    let estimatedSecondsRemaining: Int?
     let preparationState: String?
     let preparationQueuePosition: Int?
     let preparationProgress: Double?
     let preparationRemainingSeconds: Int?
 
-    init(_ record: OfflineDownloadRecord, retrying: Bool = false) {
+    init(
+        _ record: OfflineDownloadRecord, retrying: Bool = false,
+        metrics: DownloadTransferMetrics? = nil
+    ) {
         downloadID = record.downloadID
         contentID = record.contentID
         episodeID = record.episodeID
@@ -205,6 +212,21 @@ nonisolated struct WebDownloadRecord: Codable, Equatable, Sendable {
         isPlayable = record.isPlayable
         pendingDelete = record.pendingDelete
         self.retrying = retrying
+        if record.phase == .downloading, let metrics, metrics.bytesPerSecond > 0 {
+            bytesPerSecond = Int64(metrics.bytesPerSecond.rounded())
+            if let remaining = metrics.estimatedSecondsRemaining, remaining > 0 {
+                estimatedSecondsRemaining = Int(remaining.rounded(.up))
+            } else if record.fileSize > record.bytesDownloaded {
+                estimatedSecondsRemaining = Int(
+                    (Double(record.fileSize - record.bytesDownloaded) / metrics.bytesPerSecond)
+                        .rounded(.up))
+            } else {
+                estimatedSecondsRemaining = nil
+            }
+        } else {
+            bytesPerSecond = nil
+            estimatedSecondsRemaining = nil
+        }
         preparationState = record.preparationState
         preparationQueuePosition = record.preparationQueuePosition
         preparationProgress = record.preparationProgress
@@ -249,6 +271,8 @@ nonisolated struct WebDownloadsLibraryState: Codable, Equatable, Sendable {
     let subscriptions: [WebDownloadSubscription]
     let totalBytes: Int64
     let profileBytes: Int64
+    /// Free space on the download volume, when the filesystem reports it.
+    let availableDiskBytes: Int64?
     let pendingProgressCount: Int
     let isSyncing: Bool
     let error: String?
@@ -256,12 +280,15 @@ nonisolated struct WebDownloadsLibraryState: Codable, Equatable, Sendable {
     @MainActor
     init(_ manager: DownloadManager) {
         schema = Self.schemaVersion
-        entries = manager.records.map {
-            WebDownloadRecord($0, retrying: manager.isRetrying($0.downloadID))
+        entries = manager.records.map { record in
+            WebDownloadRecord(
+                record, retrying: manager.isRetrying(record.downloadID),
+                metrics: manager.transferMetrics(for: record.downloadID))
         }
         subscriptions = manager.subscriptions.map(WebDownloadSubscription.init)
         totalBytes = manager.totalLocalBytes()
         profileBytes = manager.profileBytes()
+        availableDiskBytes = manager.availableDiskBytes()
         pendingProgressCount = manager.pendingProgressCount
         isSyncing = manager.isSyncing
         error = manager.lastError

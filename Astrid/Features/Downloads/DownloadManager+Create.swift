@@ -89,6 +89,8 @@ extension DownloadManager {
             return L10n.string("This item is already downloaded on this Mac.")
         case .waiting, .preparing, .downloading:
             return L10n.string("This item is already downloading.")
+        case .paused:
+            return L10n.string("This download is paused. Resume or remove it in Downloads.")
         case .failed:
             return L10n.string("A previous download failed. Retry or remove it in Downloads.")
         case .revoked:
@@ -159,6 +161,15 @@ extension DownloadManager {
             saveContext()
             reloadLocal()
             notify()
+        }
+    }
+
+    /// Cancels every transfer and removes every local download and its server
+    /// entry. Used by the storage settings destructive "Remove all" action.
+    func deleteAllDownloads() async {
+        let ids = records.map(\.downloadID)
+        for id in ids where !isRetired {
+            await deleteDownload(id)
         }
     }
 }

@@ -9,6 +9,7 @@ import type {
   AppStateSnapshot,
   CardToggleResult,
   CatalogCardPayload,
+  DownloadsLibraryState,
   HomeState,
   LibraryFilterPayload,
   LibraryPayload,
@@ -58,6 +59,7 @@ import { CalendarScreen } from "./CalendarScreen";
 import { SearchField } from "../search/SearchField";
 import { SearchScreen } from "../search/SearchScreen";
 import { DownloadsScreen } from "../downloads/DownloadsScreen";
+import { summarizeDownloadActivity } from "../downloads/downloadActivity";
 import { downloadTerminology, type DownloadTerminology } from "../downloads/libraryTerminology";
 import {
   CollectionsScreen,
@@ -485,6 +487,12 @@ export function HomeShell({
   const searchScope = scopeOverride ?? defaultScope;
   useEffect(() => setSearchScope(undefined), [defaultScope]);
   const home = useCommandState<HomeState>(Commands.homeLayout, {}, profileID);
+  const downloadsLibrary = useCommandState<DownloadsLibraryState>(
+    Commands.downloadsLibrary,
+    { refresh: false },
+    profileID,
+  );
+  useBridgeEvent<DownloadsLibraryState>(Events.downloadsLibraryChanged, downloadsLibrary.replace);
   // Whether this account may curate metadata (administrator or the
   // `metadata_curation` permission): the card menu offers "Edit Metadata…"
   // only then. The capabilities are re-read when the profile changes.
@@ -976,7 +984,21 @@ export function HomeShell({
           : undefined
       : undefined,
   }));
-  const secondary = secondaryDestinations();
+  const downloadActivity = summarizeDownloadActivity(downloadsLibrary.data?.entries ?? []);
+  const secondary = secondaryDestinations().map((destination) => {
+    if (destination.id !== "downloads" || downloadActivity.activeCount === 0) return destination;
+    const percent = Math.round(downloadActivity.aggregateProgress * 100);
+    const countLabel =
+      downloadActivity.activeCount === 1
+        ? t("1 active download")
+        : t("{count} active downloads", { count: String(downloadActivity.activeCount) });
+    return {
+      ...destination,
+      progress: downloadActivity.aggregateProgress,
+      progressIndeterminate: downloadActivity.indeterminate,
+      activityLabel: downloadActivity.indeterminate ? countLabel : `${countLabel} · ${percent}%`,
+    };
+  });
   // The profile's sidebar arrangement (pins, order, hidden items). The server
   // is the source of truth for which items exist: anything the server no
   // longer lists (a library the profile lost access to) drops out of the

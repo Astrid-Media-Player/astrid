@@ -37,7 +37,10 @@ struct ContentView: View {
 
     private var dockProgress: Int? {
         guard dockPreferences.first?.enabled ?? true else { return nil }
-        return PlaybackDock.percent(for: webController?.playback.model)
+        if let playback = PlaybackDock.percent(for: webController?.playback.model) {
+            return playback
+        }
+        return webController?.downloadDockPercent
     }
 
     var body: some View {

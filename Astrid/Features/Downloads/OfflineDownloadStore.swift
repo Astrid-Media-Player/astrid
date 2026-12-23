@@ -172,6 +172,55 @@ nonisolated struct OfflineDownloadStore: Sendable {
             atPath: manifestURL(serverURL: serverURL, profileID: profileID, downloadID: downloadID).path)
     }
 
+    /// Free space on the volume that holds the download library, when the
+    /// filesystem can report it. Uses the "important usage" figure macOS
+    /// provides for user-initiated downloads, falling back to raw capacity.
+    func availableCapacityBytes() -> Int64? {
+        let manager = FileManager.default
+        let probe = manager.fileExists(atPath: root.path)
+            ? root
+            : root.deletingLastPathComponent()
+        guard let values = try? probe.resourceValues(forKeys: [
+            .volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey
+        ]) else { return nil }
+        if let important = values.volumeAvailableCapacityForImportantUsage, important >= 0 {
+            return Int64(important)
+        }
+        if let available = values.volumeAvailableCapacity, available >= 0 {
+            return Int64(available)
+        }
+        return nil
+    }
+
+    func removePartialIfPresent(serverURL: String, profileID: String, downloadID: String) {
+        try? FileManager.default.removeItem(
+            at: partialURL(serverURL: serverURL, profileID: profileID, downloadID: downloadID))
+    }
+
+    func partialByteCount(serverURL: String, profileID: String, downloadID: String) -> Int64 {
+        let partial = partialURL(serverURL: serverURL, profileID: profileID, downloadID: downloadID)
+        let size = (try? partial.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        return Int64(max(0, size))
+    }
+
+    /// A top-level regular file in a download directory (not the manifest,
+    /// partial file, artwork or subtitles), used to recover a finalized media
+    /// file after a crash between moving it and saving SwiftData.
+    func finalizedMediaFile(serverURL: String, profileID: String, downloadID: String) -> (name: String, size: Int64)? {
+        let directory = directory(serverURL: serverURL, profileID: profileID, downloadID: downloadID)
+        guard let items = try? FileManager.default.contentsOfDirectory(
+            at: directory, includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey])
+        else { return nil }
+        for url in items {
+            let name = url.lastPathComponent
+            guard !name.hasPrefix("."), name != "manifest.json", name != "media.partial" else { continue }
+            guard let values = try? url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]),
+                  values.isRegularFile == true else { continue }
+            return (name, Int64(max(0, values.fileSize ?? 0)))
+        }
+        return nil
+    }
+
     func localByteCount(
         serverURL: String, profileID: String, downloadID: String, mediaFileName: String?
     ) -> Int64 {

@@ -134,3 +134,24 @@ export function monitorModeDetail(mode: string, seriesTerm = t("series")): strin
       return seriesTerm;
   }
 }
+
+/** A transfer rate such as "4.2 MB/s". */
+export function formatSpeed(bytesPerSecond?: number): string {
+  if (bytesPerSecond === undefined || !Number.isFinite(bytesPerSecond) || bytesPerSecond <= 0) {
+    return "";
+  }
+  return t("{size}/s", { size: formatBytes(bytesPerSecond) });
+}
+
+/** A short, honest remaining-time estimate. */
+export function formatRemainingTime(seconds?: number): string {
+  if (seconds === undefined || !Number.isFinite(seconds) || seconds <= 0) return "";
+  if (seconds < 60) return t("Less than a minute left");
+  const minutes = Math.ceil(seconds / 60);
+  if (minutes < 60) return t("{minutes} min left", { minutes: String(minutes) });
+  const hours = Math.floor(minutes / 60);
+  const remainder = minutes % 60;
+  return remainder > 0
+    ? t("{hours}h {minutes}m left", { hours: String(hours), minutes: String(remainder) })
+    : t("{hours}h left", { hours: String(hours) });
+}

@@ -129,6 +129,7 @@ struct WebSessionControllerDownloadLibraryTests {
         service.setManifest(manifest, for: "dl-1")
         transfer.setBody(Data("0123456789ab".utf8), for: "dl-1")
         let controller = try makeController(service: service, transfer: transfer)
+        controller.downloadsAvailableDiskBytes = { 10 * 1024 * 1024 }
         var events: [String] = []
         controller.emit = { event, _ in events.append(event) }
         try await loadTitle(controller, movieJSON())
@@ -148,6 +149,7 @@ struct WebSessionControllerDownloadLibraryTests {
         #expect(state.entries.count == 1)
         #expect(state.entries.first?.title == "Heat")
         #expect(state.entries.first?.isPlayable == true)
+        #expect(state.availableDiskBytes == Int64(10 * 1024 * 1024))
         #expect(state.entries.first?.phase == "ready")
         #expect(events.contains(WebBridgeEvents.downloadsLibraryChanged))
 
@@ -293,4 +295,44 @@ struct WebSessionControllerDownloadLibraryTests {
         try await controller.handleDownloadsPlay(["downloadID": .string("missing")])
         #expect(events == [WebBridgeEvents.playbackFailure])
     }
+    @Test
+    func pauseResumeAndDeleteAllCommandsReturnTheUpdatedLibrary() async throws {
+        let service = ScriptedDownloadService()
+        let transfer = ScriptedFileTransfer()
+        let manifest = try downloadTestManifest(downloadID: "dl-1", title: "Heat", expectedBytes: 12)
+        service.setCreatePages([DownloadCreateResponse(items: [
+            DownloadEntry(id: "dl-1", contentID: "movie:heat", status: "ready", revision: 1)
+        ])])
+        service.setManifest(manifest, for: "dl-1")
+        transfer.setBody(Data("0123456789ab".utf8), for: "dl-1")
+        let controller = try makeController(service: service, transfer: transfer)
+        try await loadTitle(controller, movieJSON())
+        _ = try await controller.handleDownloadsCreate(
+            ["itemID": .string("movie:heat"), "quality": .string("original")])
+        await waitForDownload { controller.downloadsManager?.records.first?.isPlayable == true }
+
+        let paused = try await controller.handleDownloadsPause(["downloadID": .string("dl-1")])
+        #expect(paused.entries.count == 1)
+        let resumed = try await controller.handleDownloadsResume(["downloadID": .string("dl-1")])
+        #expect(resumed.entries.count == 1)
+        let cleared = try await controller.handleDownloadsDeleteAll(nil)
+        #expect(cleared.entries.isEmpty)
+        #expect(service.deleted.contains("dl-1"))
+        #expect(controller.downloadDockPercent == nil)
+    }
+
+    @Test
+    func dockTracksQueuedActiveWorkAndClearsOnRetire() async throws {
+        let service = ScriptedDownloadService()
+        service.setListSnapshot([DownloadEntry(
+            id: "dl-prep", contentID: "movie:heat", status: "preparing")])
+        let controller = try makeController(service: service)
+        _ = try await controller.handleDownloadsLibrary(["refresh": .bool(true)])
+        await waitForDownload { controller.downloadsManager?.records.first?.phase == .preparing }
+        await waitForDownload { controller.downloadDockPercent != nil }
+        #expect(controller.downloadDockPercent == 0)
+        controller.retireDownloadsModel()
+        #expect(controller.downloadDockPercent == nil)
+    }
+
 }

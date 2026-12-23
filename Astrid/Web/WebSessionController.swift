@@ -50,6 +50,12 @@ final class WebSessionController {
     @ObservationIgnored var downloadsService: (any DownloadService)?
     @ObservationIgnored var downloadsFileTransfer: (any DownloadFileTransferring)?
     @ObservationIgnored var downloadsStore: OfflineDownloadStore?
+    /// Optional free-disk-space reader for tests; production uses the store's
+    /// volume capacity.
+    @ObservationIgnored var downloadsAvailableDiskBytes: (@MainActor () -> Int64?)?
+    /// Aggregate active-download percent shown in the Dock, or nil when no
+    /// download is active. Updated with every library event.
+    var downloadDockPercent: Int?
     /// The collections client the bridge handlers read through. Injectable so
     /// tests can script a server; production uses the live `HomeClient`.
     @ObservationIgnored var collectionsClient: (any CollectionStore)?
