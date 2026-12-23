@@ -493,13 +493,11 @@ export function DownloadsScreen({
 
       {entries.length === 0 && subscriptions.length === 0 && (serverAvailable || offline) ? (
         <div className="astrid-downloads__empty">
-          <span className="astrid-downloads__empty-icon" aria-hidden="true">
-            <Icon name="download" size={26} />
-          </span>
-          <h3 className="astrid-downloads__empty-title">{t("No downloads yet")}</h3>
-          <p className="astrid-downloads__empty-copy">
-            {t("Downloads you save will appear here for offline viewing.")}
-          </p>
+          <StateView
+            icon="download"
+            title={t("No downloads yet")}
+            detail={t("Downloads you save will appear here for offline viewing.")}
+          />
         </div>
       ) : null}
 
@@ -938,13 +936,6 @@ function DownloadGroupCard({
               <Icon name={group.isShow ? "tv" : "movies"} size={26} />
             </span>
           )}
-          {group.isShow && entries.length > 1 ? (
-            <span className="astrid-download-card__count">
-              {t(entries.length === 1 ? "{count} episode" : "{count} episodes", {
-                count: String(entries.length),
-              })}
-            </span>
-          ) : null}
         </button>
 
         <div className="astrid-download-card__main">

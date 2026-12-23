@@ -6241,32 +6241,6 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   color: var(--text-secondary);
 }
 
-.astrid-downloads__list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.astrid-downloads__item {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  font-size: var(--text-subheadline);
-  color: var(--text-primary);
-}
-
-.astrid-downloads__item > svg {
-  flex: none;
-  box-sizing: content-box;
-  padding: 4px;
-  border-radius: var(--radius-sm);
-  background: var(--surface-inset);
-  color: var(--text-secondary);
-}
-
 .astrid-downloads__skeleton {
   display: flex;
   flex-direction: column;
@@ -6289,94 +6263,6 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   background: var(--surface);
   color: var(--text-secondary);
   font-size: var(--text-subheadline);
-}
-
-.astrid-downloads__row {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-3);
-  padding: var(--space-3) 0;
-  border-top: 1px solid var(--border);
-}
-
-.astrid-downloads__row:first-child {
-  border-top: none;
-  padding-top: 0;
-}
-
-.astrid-downloads__row-icon {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 36px;
-  height: 36px;
-  border-radius: var(--radius-md);
-  background: var(--surface-inset);
-  color: var(--text-secondary);
-}
-
-.astrid-downloads__row-main {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-width: 0;
-}
-
-.astrid-downloads__row-title {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  font-size: var(--text-subheadline);
-  font-weight: var(--weight-medium);
-  color: var(--text-primary);
-}
-
-.astrid-downloads__chip {
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--surface-inset);
-  color: var(--text-secondary);
-  font-size: var(--text-caption);
-  font-weight: var(--weight-regular);
-}
-
-.astrid-downloads__status {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  font-size: var(--text-caption);
-  color: var(--text-secondary);
-}
-
-.astrid-downloads__progress {
-  overflow: hidden;
-  height: 5px;
-  max-width: 360px;
-  border-radius: 999px;
-  background: var(--surface-inset);
-}
-
-.astrid-downloads__progress > span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--accent);
-  transition: width var(--motion-fast);
-}
-
-.astrid-downloads__row-error {
-  margin: 0;
-  font-size: var(--text-caption);
-  color: var(--danger);
-}
-
-.astrid-downloads__row-actions {
-  display: flex;
-  align-items: center;
-  flex: none;
-  gap: var(--space-2);
 }
 
 .astrid-collection-card {
@@ -9716,11 +9602,6 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   gap: var(--space-3);
 }
 
-.astrid-downloads__folder {
-  font-size: var(--text-caption);
-  color: var(--text-tertiary);
-}
-
 .astrid-spinner {
   display: inline-block;
   width: 16px;
@@ -9811,21 +9692,6 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   height: 100%;
 }
 
-.astrid-download-card__count {
-  position: absolute;
-  right: 4px;
-  bottom: 4px;
-  left: 4px;
-  padding: 2px 5px;
-  border-radius: 6px;
-  background: rgba(0, 0, 0, 0.72);
-  color: #fff;
-  font-size: 11px;
-  font-weight: var(--weight-medium);
-  text-align: center;
-  line-height: 1.35;
-}
-
 .astrid-download-card__main {
   display: flex;
   flex: 1;
@@ -9876,8 +9742,9 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 }
 
 .astrid-download-card__subtitle {
-  font-size: var(--text-caption);
+  font-size: var(--text-metadata);
   color: var(--text-secondary);
+  line-height: 1.35;
 }
 
 .astrid-download-card__subtitle:hover:not(:disabled) {
@@ -9898,7 +9765,8 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   flex-direction: column;
   gap: 5px;
   min-height: 1.5em;
-  font-size: var(--text-caption);
+  font-size: var(--text-metadata);
+  line-height: 1.4;
   color: var(--text-secondary);
 }
 
@@ -9936,13 +9804,16 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 .astrid-download-card__detail {
   margin: 0;
   font-size: var(--text-caption2);
-  color: var(--text-tertiary);
+  line-height: 1.4;
+  color: var(--text-secondary);
 }
 
 .astrid-download-card__meta {
   margin: 0;
-  font-size: var(--text-caption);
+  font-size: var(--text-metadata);
+  line-height: 1.4;
   color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
 }
 
 .astrid-download-card__actions {
@@ -10055,8 +9926,9 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   background: none;
   color: var(--text-primary);
   font: inherit;
-  font-size: var(--text-subheadline);
+  font-size: var(--text-callout);
   font-weight: var(--weight-medium);
+  line-height: 1.3;
   text-align: left;
   cursor: pointer;
   overflow: hidden;
@@ -10073,7 +9945,8 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 }
 
 .astrid-download-episode__status {
-  font-size: var(--text-caption2);
+  font-size: var(--text-metadata);
+  line-height: 1.35;
   color: var(--text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -10281,7 +10154,8 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 .astrid-download-dialog__sizes-note {
   margin: 0;
   font-size: var(--text-caption2);
-  color: var(--text-tertiary);
+  line-height: 1.4;
+  color: var(--text-secondary);
 }
 
 .astrid-download-dialog__actions {
@@ -10414,8 +10288,9 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 
 /* --- Downloads page refinements: active/completed sections and status rows --- */
 .astrid-downloads__section-meta {
-  font-size: var(--text-caption);
+  font-size: var(--text-metadata);
   color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
 }
 
 .astrid-downloads__aggregate {
@@ -10448,17 +10323,11 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   font-size: var(--text-caption);
 }
 
-.astrid-downloads__empty-hint {
-  margin: calc(var(--space-4) * -1) 0 0;
-  text-align: center;
-  font-size: var(--text-caption);
-  color: var(--text-tertiary);
-}
-
 .astrid-download-card__status-line {
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  font-weight: var(--weight-medium);
 }
 
 .astrid-download-card__status[data-tone="paused"] {
@@ -10477,12 +10346,13 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   margin: 0 0 var(--space-1);
   font-size: var(--text-caption);
   font-weight: var(--weight-medium);
+  line-height: 1.3;
   color: var(--text-secondary);
 }
 
 .astrid-download-episode__status--detail {
   font-size: var(--text-caption2);
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
 }
 
 .astrid-download-episode__progress-row {
@@ -10517,6 +10387,8 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 
 .astrid-storage-summary__label {
   font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  line-height: 1.3;
   color: var(--text-secondary);
 }
 
@@ -10527,8 +10399,9 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 }
 
 .astrid-storage-summary__detail {
-  font-size: var(--text-caption2);
-  color: var(--text-tertiary);
+  font-size: var(--text-metadata);
+  line-height: 1.4;
+  color: var(--settings-modal-muted, var(--text-secondary));
 }
 
 .astrid-storage-summary__actions {
@@ -10544,7 +10417,7 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 
 .astrid-storage-list__empty {
   margin: 0;
-  font-size: var(--text-subheadline);
+  font-size: var(--text-caption);
   color: var(--text-secondary);
 }
 
@@ -10582,14 +10455,16 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 }
 
 .astrid-storage-group__title {
-  font-size: var(--text-subheadline);
+  margin: 0;
+  font-size: var(--text-callout);
   font-weight: var(--weight-medium);
+  line-height: 1.3;
   color: var(--text-primary);
 }
 
 .astrid-storage-group__size {
   flex-shrink: 0;
-  font-size: var(--text-caption);
+  font-size: var(--text-metadata);
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
 }
@@ -10618,6 +10493,8 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  line-height: 1.35;
   color: var(--text-primary);
 }
 
@@ -10629,14 +10506,14 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 }
 
 .astrid-storage-row__size {
-  font-size: var(--text-caption2);
-  color: var(--text-tertiary);
+  font-size: var(--text-metadata);
+  color: var(--settings-modal-muted, var(--text-secondary));
   font-variant-numeric: tabular-nums;
 }
 
 .astrid-storage-row__status {
-  font-size: var(--text-caption2);
-  color: var(--text-secondary);
+  font-size: var(--text-metadata);
+  color: var(--settings-modal-muted, var(--text-secondary));
 }
 
 /* Download transitions respect the system reduced-motion preference. */
@@ -10654,39 +10531,7 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 
 /* --- Download refinement: minimal empty state, filters and downloaded indicator --- */
 .astrid-downloads__empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  padding: var(--space-16) var(--space-6);
-  text-align: center;
   animation: astrid-downloads-enter 180ms var(--ease-settle) both;
-}
-
-.astrid-downloads__empty-icon {
-  display: grid;
-  place-items: center;
-  width: 56px;
-  height: 56px;
-  margin-bottom: var(--space-1);
-  border-radius: 50%;
-  background: var(--surface-inset);
-  color: var(--text-secondary);
-}
-
-.astrid-downloads__empty-title {
-  margin: 0;
-  font-size: var(--text-title3);
-  font-weight: var(--weight-section);
-  color: var(--text-primary);
-}
-
-.astrid-downloads__empty-copy {
-  max-width: 320px;
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: var(--text-caption);
 }
 
 .astrid-downloads__filters {
@@ -10729,7 +10574,7 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 
 .astrid-downloads__filter-empty {
   margin: var(--space-2) 0 0;
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
   font-size: var(--text-caption);
 }
 

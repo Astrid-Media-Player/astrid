@@ -360,7 +360,11 @@ describe("DownloadsScreen", () => {
 
   it("shows a minimal empty state without quality lists or folder details", async () => {
     const { container, unmount } = await renderWith(availableState);
-    expect(container.querySelector(".astrid-downloads__empty")).not.toBeNull();
+    expect(container.querySelector(".astrid-downloads__empty .astrid-state")).not.toBeNull();
+    expect(container.querySelector(".astrid-downloads__empty-icon")).toBeNull();
+    expect(container.querySelector(".astrid-state__title")?.textContent).toBe(
+      t("No downloads yet"),
+    );
     expect(container.textContent).toContain(t("No downloads yet"));
     expect(container.textContent).toContain(
       t("Downloads you save will appear here for offline viewing."),
@@ -514,6 +518,8 @@ describe("DownloadsScreen", () => {
     expect(container.querySelectorAll(".astrid-circular-progress")).toHaveLength(0);
     expect(container.textContent).toContain("S1 E3 · Episode 3");
     expect(container.textContent).toContain("2 episodes");
+    expect(container.querySelector(".astrid-download-card__count")).toBeNull();
+    expect(container.textContent?.match(/2 episodes/g)).toHaveLength(1);
 
     const toggle = Array.from(container.querySelectorAll("button")).find(
       (node) => node.textContent?.trim() === t("Show episodes"),

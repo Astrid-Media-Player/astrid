@@ -278,6 +278,7 @@ describe("Downloads storage settings", () => {
       container.querySelector(".astrid-storage-item .astrid-storage-row__title")?.textContent,
     ).toBe("Heat");
     expect(container.querySelector(".astrid-storage-group__title")?.textContent).toBe("Severance");
+    expect(container.querySelector(".astrid-storage-group__title")?.tagName).toBe("H4");
     const text = container.textContent ?? "";
     expect(text.match(/Heat/g)).toHaveLength(1);
     expect(text.match(/Severance/g)).toHaveLength(1);

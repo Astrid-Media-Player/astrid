@@ -301,7 +301,7 @@ export function DownloadsStorageSettings() {
   if (!library.data && !loaded && library.loading) {
     return (
       <div className="astrid-settings-card">
-        <span>{t("Loading downloads…")}</span>
+        <p className="astrid-settings-card__note">{t("Loading downloads…")}</p>
       </div>
     );
   }
@@ -468,7 +468,7 @@ export function DownloadsStorageSettings() {
               return (
                 <li key={item.key} className="astrid-storage-group">
                   <div className="astrid-storage-group__header">
-                    <span className="astrid-storage-group__title">{item.show.title}</span>
+                    <h4 className="astrid-storage-group__title">{item.show.title}</h4>
                     {item.show.entries.length > 1 ? (
                       <span className="astrid-storage-group__size">{formatBytes(groupSize)}</span>
                     ) : null}
