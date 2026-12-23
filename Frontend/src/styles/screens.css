@@ -10796,8 +10796,8 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
  * switched layout replays a short settle transition. */
 .astrid-download-cards[data-layout="grid"] {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(164px, 1fr));
-  gap: var(--space-5) var(--space-4);
+  grid-template-columns: repeat(auto-fill, minmax(var(--poster-width, 156px), 1fr));
+  gap: var(--space-6) var(--space-5);
   align-items: start;
 }
 
@@ -11072,10 +11072,149 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   gap: 5px;
 }
 
+/* --- Downloads library: completed titles use PosterCard directly ---
+ * Grid geometry belongs to `.astrid-grid`. The list layout is the same card
+ * flattened into a compact media row so artwork, typography, hover play
+ * overlay and the contextual menu stay identical to the rest of Astrid. */
+.astrid-downloads__library-section {
+  gap: var(--space-4);
+}
+
+.astrid-download-library--list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.astrid-download-library--list > div:not(.astrid-download-library-skeleton__row) {
+  border-bottom: 1px solid var(--separator);
+  transition: background var(--motion-fast);
+}
+
+.astrid-download-library--list > div:not(.astrid-download-library-skeleton__row):hover {
+  background: var(--surface-hover);
+}
+
+.astrid-download-library--list > div:not(.astrid-download-library-skeleton__row):last-child {
+  border-bottom: none;
+}
+
+.astrid-download-library--list .astrid-poster-card {
+  display: grid;
+  grid-template-columns: var(--download-list-artwork) minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-items: center;
+  column-gap: var(--download-list-gap);
+  row-gap: 2px;
+  min-width: 0;
+  padding: var(--space-3) 0;
+}
+
+.astrid-download-library--list .astrid-poster-card__open {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  width: var(--download-list-artwork);
+}
+
+.astrid-download-library--list .astrid-poster-card__title {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: end;
+  display: block;
+  margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  -webkit-line-clamp: unset;
+}
+
+.astrid-download-library--list .astrid-poster-card__kind,
+.astrid-download-library--list .astrid-poster-card__subtitle {
+  grid-column: 2;
+  grid-row: 2;
+  align-self: start;
+  margin: 0;
+}
+
+.astrid-download-library--list .astrid-poster-card__quick-actions,
+.astrid-download-library--list .astrid-quick-actions {
+  display: none;
+}
+
+.astrid-download-library-skeleton__row {
+  display: grid;
+  grid-template-columns: var(--download-list-artwork) minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--download-list-gap);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--separator);
+}
+
+.astrid-download-library-skeleton__row:last-child {
+  border-bottom: none;
+}
+
+.astrid-download-library-skeleton__poster {
+  width: var(--download-list-artwork);
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+}
+
+.astrid-download-library-skeleton__text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.astrid-download-library-skeleton__card {
+  pointer-events: none;
+}
+
+/* The same settle transition the layout toggle used for downloads now rides
+ * on the shared poster card, so switching grid/list never remounts cards. */
+.astrid-download-library--list .astrid-poster-card {
+  animation: astrid-downloads-list-layout-in 160ms var(--ease-settle) both;
+}
+
+.astrid-download-library--grid .astrid-poster-card {
+  animation: astrid-downloads-grid-layout-in 180ms var(--ease-settle) both;
+}
+
+/* Dedicated downloaded-series page: reuses the title page's season cards
+ * and episodes panel with a compact page-local header. */
+.astrid-downloads__series {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.astrid-downloads__series-header {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.astrid-downloads__series-heading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.astrid-downloads__series-seasons {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .astrid-downloads__empty,
   .astrid-downloads__skeleton,
   .astrid-download-card,
+  .astrid-download-library--list .astrid-poster-card,
+  .astrid-download-library--grid .astrid-poster-card,
   .astrid-download-cards[data-layout] .astrid-download-card,
   .astrid-download-episodes {
     animation: none;

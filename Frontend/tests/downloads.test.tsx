@@ -106,6 +106,47 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
+function posterCard(container: ParentNode, title: string): HTMLElement | undefined {
+  return Array.from(container.querySelectorAll<HTMLElement>(".astrid-poster-card")).find(
+    (card) => card.querySelector(".astrid-poster-card__title")?.textContent === title,
+  );
+}
+
+async function openPosterMenu(container: ParentNode, title: string): Promise<void> {
+  const card = posterCard(container, title);
+  expect(card).not.toBeUndefined();
+  const trigger = card?.querySelector<HTMLElement>(".astrid-poster-card__open");
+  expect(trigger).not.toBeNull();
+  await act(async () => {
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  });
+  await act(async () => {
+    trigger?.dispatchEvent(
+      new MouseEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+        clientX: 40,
+        clientY: 40,
+      }),
+    );
+  });
+}
+
+function menuItem(label: string): HTMLButtonElement | undefined {
+  return Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(
+    (button) => button.textContent?.trim() === label,
+  );
+}
+
+async function hoverPlay(container: ParentNode, title: string): Promise<void> {
+  const card = posterCard(container, title);
+  const play = card?.querySelector<HTMLButtonElement>(".astrid-poster-card__play");
+  expect(play).not.toBeNull();
+  await act(async () => {
+    play?.click();
+  });
+}
+
 describe("downloads bridge contract", () => {
   it("names the commands and events", () => {
     expect(Commands.downloadsCapability).toBe("downloads.capability");
@@ -485,10 +526,10 @@ describe("DownloadsScreen", () => {
     await pending.respond(Commands.downloadsCapability, availableState);
     expect(pending.container.querySelector(".astrid-downloads__skeleton")).toBeNull();
     const loaded = pending.container.querySelector(
-      ".astrid-download-cards[data-layout='grid'] .astrid-download-card:not(.astrid-download-card--skeleton)",
+      ".astrid-download-cards[data-layout='grid'] .astrid-poster-card",
     );
     expect(loaded).not.toBeNull();
-    expect(loaded?.querySelector(".astrid-download-card__title")?.textContent).toBe("Heat");
+    expect(loaded?.querySelector(".astrid-poster-card__title")?.textContent).toBe("Heat");
     expect(
       pending.container
         .querySelector<HTMLButtonElement>('button[aria-label="Grid view"]')
@@ -587,15 +628,23 @@ describe("DownloadsScreen", () => {
   });
 
   it("keeps downloaded items playable when the server switches downloads off", async () => {
-    const { container, unmount } = await renderWith(disabledState, {
+    const { container, commands, unmount } = await renderWith(disabledState, {
       ...emptyLibrary,
       entries: [record()],
       profileBytes: 1000,
     });
     expect(container.textContent).toContain("Heat");
-    expect(container.textContent).toContain(t("Play Download"));
     expect(container.textContent).toContain(unavailableDetail("serverDisabled"));
     expect(container.textContent).not.toContain("On this Mac");
+    expect(container.querySelector(".astrid-download-card__actions")).toBeNull();
+    await hoverPlay(container, "Heat");
+    expect(
+      commands.some(
+        (command) =>
+          command.command === Commands.downloadsPlay &&
+          (command.payload as { downloadID: string }).downloadID === "dl-1",
+      ),
+    ).toBe(true);
     await unmount();
   });
 
@@ -646,15 +695,8 @@ describe("DownloadsScreen", () => {
         [Commands.downloadsCancelQualityChange]: () => emptyLibrary,
       },
     );
-    const trigger = container.querySelector<HTMLButtonElement>(
-      `button[aria-label="${t("Download options")}"]`,
-    );
-    await act(async () => {
-      trigger?.click();
-    });
-    const changeQuality = Array.from(
-      document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
-    ).find((button) => button.textContent?.trim() === t("Change Quality"));
+    await openPosterMenu(container, "Heat");
+    const changeQuality = menuItem(t("Change Quality"));
     expect(changeQuality).not.toBeUndefined();
     await act(async () => {
       changeQuality?.click();
@@ -694,13 +736,8 @@ describe("DownloadsScreen", () => {
       { ...availableState, qualities: [{ preset: "10mbps", bitrateKbps: 10000, maxHeight: 1080 }] },
       { ...emptyLibrary, entries: [entry], profileBytes: 1000 },
     );
-    const triggerNoAlt = noAlternatives.container.querySelector<HTMLButtonElement>(
-      `button[aria-label="${t("Download options")}"]`,
-    );
-    await act(async () => {
-      triggerNoAlt?.click();
-    });
-    expect(document.body.textContent).not.toContain(t("Change Quality"));
+    await openPosterMenu(noAlternatives.container, "Heat");
+    expect(menuItem(t("Change Quality"))).toBeUndefined();
     await noAlternatives.unmount();
   });
 
@@ -720,15 +757,8 @@ describe("DownloadsScreen", () => {
       { ...emptyLibrary, entries: [entry], profileBytes: 1000 },
       { [Commands.downloadsCancelQualityChange]: () => emptyLibrary },
     );
-    const trigger = container.querySelector<HTMLButtonElement>(
-      `button[aria-label="${t("Download options")}"]`,
-    );
-    await act(async () => {
-      trigger?.click();
-    });
-    const cancel = Array.from(
-      document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
-    ).find((button) => button.textContent?.trim() === t("Cancel Quality Change"));
+    await openPosterMenu(container, "Heat");
+    const cancel = menuItem(t("Cancel Quality Change"));
     expect(cancel).not.toBeUndefined();
     await act(async () => {
       cancel?.click();
@@ -786,15 +816,8 @@ describe("DownloadsScreen", () => {
         }),
       },
     );
-    const trigger = container.querySelector<HTMLButtonElement>(
-      `button[aria-label="${t("Download options")}"]`,
-    );
-    await act(async () => {
-      trigger?.click();
-    });
-    const change = Array.from(
-      document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
-    ).find((button) => button.textContent?.trim() === t("Change Quality"));
+    await openPosterMenu(container, "Severance");
+    const change = menuItem(t("Change Quality"));
     expect(change).not.toBeUndefined();
     await act(async () => {
       change?.click();
@@ -951,7 +974,7 @@ describe("DownloadsScreen", () => {
     await unmount();
   });
 
-  it("separates active and completed downloads and groups episodes by season", async () => {
+  it("separates active monitoring from the completed library and opens local series episodes", async () => {
     const entries = [
       episodeRecord(1, { downloadID: "dl-ep-1" }),
       episodeRecord(2, {
@@ -967,7 +990,7 @@ describe("DownloadsScreen", () => {
         bytesDownloaded: 400,
       }),
     ];
-    const { container, commands, unmount } = await renderWith(availableState, {
+    const { container, unmount } = await renderWith(availableState, {
       ...emptyLibrary,
       entries,
       profileBytes: 3000,
@@ -978,57 +1001,43 @@ describe("DownloadsScreen", () => {
     expect(container.textContent).toContain("2.9 KB used");
     expect(container.textContent).not.toContain("9.0 MB available");
     expect(container.textContent).not.toContain("Saved in Downloads/Astrid");
-    expect(container.querySelectorAll(".astrid-download-card")).toHaveLength(2);
-    expect(container.querySelectorAll(".astrid-circular-progress")).toHaveLength(0);
+    expect(container.querySelectorAll(".astrid-download-card[data-section='active']")).toHaveLength(
+      1,
+    );
     expect(container.textContent).toContain("S1 E3 · Episode 3");
-    expect(container.textContent).toContain("2 episodes");
-    expect(container.querySelector(".astrid-download-card__count")).toBeNull();
+    expect(container.querySelectorAll(".astrid-poster-card")).toHaveLength(1);
+    const seriesCard = posterCard(container, "Severance");
+    expect(seriesCard?.querySelector(".astrid-poster-card__subtitle")?.textContent).toContain(
+      "2 episodes",
+    );
     expect(container.textContent?.match(/2 episodes/g)).toHaveLength(1);
 
-    const toggle = Array.from(container.querySelectorAll("button")).find(
-      (node) => node.textContent?.trim() === t("Show episodes"),
-    );
     await act(async () => {
-      toggle?.click();
+      seriesCard?.querySelector<HTMLButtonElement>(".astrid-poster-card__open")?.click();
     });
-    expect(container.querySelectorAll(".astrid-download-episode")).toHaveLength(2);
+    const series = container.querySelector(".astrid-downloads__series");
+    expect(series).not.toBeNull();
     expect(container.textContent).toContain("Season 1");
     expect(container.textContent).toContain("Season 2");
+    expect(container.textContent).toContain("Episode 1");
+    expect(container.textContent).not.toContain("Episode 2");
+    expect(container.textContent).not.toContain("Episode 3");
+    expect(container.querySelectorAll(".astrid-episode")).toHaveLength(1);
 
-    const selectAll = container.querySelector(
-      ".astrid-download-episodes__select-all input",
-    ) as HTMLInputElement;
     await act(async () => {
-      selectAll.click();
+      Array.from(container.querySelectorAll<HTMLButtonElement>(".astrid-season-card__open"))
+        .find((button) => button.textContent?.includes("Season 2"))
+        ?.click();
     });
-    const deleteSelected = Array.from(container.querySelectorAll("button")).find(
-      (node) => node.textContent?.trim() === t("Remove selected"),
-    );
-    expect(deleteSelected).not.toBeUndefined();
+    expect(container.querySelectorAll(".astrid-episode")).toHaveLength(1);
+    expect(container.querySelector(".astrid-episode__title")?.textContent).toBe("Episode 2");
+    expect(container.textContent).not.toContain("Episode 1");
+
     await act(async () => {
-      deleteSelected?.click();
+      container.querySelector<HTMLButtonElement>('button[aria-label="Back to Downloads"]')?.click();
     });
-    expect(document.querySelector(".astrid-confirm__title")?.textContent).toBe(
-      t("Remove selected downloads?"),
-    );
-    expect(document.querySelector(".astrid-confirm__message")?.textContent).toBe(
-      t("Remove these downloads from your Mac? You can download them again later."),
-    );
-    const confirm = Array.from(
-      document.querySelectorAll<HTMLButtonElement>(".astrid-confirm__button"),
-    ).find((node) => node.textContent?.trim() === t("Remove Downloads"));
-    await act(async () => {
-      confirm?.click();
-    });
-    await act(async () => {
-      await new Promise((resolve) => window.setTimeout(resolve, 220));
-    });
-    await flush();
-    expect(
-      commands
-        .filter((entry) => entry.command === Commands.downloadsDelete)
-        .map((entry) => (entry.payload as { downloadID: string }).downloadID),
-    ).toEqual(["dl-ep-1", "dl-ep-2"]);
+    expect(container.querySelector(".astrid-downloads__series")).toBeNull();
+    expect(posterCard(container, "Severance")).not.toBeUndefined();
     await unmount();
   });
 
@@ -1098,7 +1107,8 @@ describe("DownloadsScreen", () => {
       { ...emptyLibrary, entries: [record()], profileBytes: 1000 },
     );
     expect(container.textContent).toContain("Heat");
-    expect(container.textContent).toContain(t("Play Download"));
+    expect(posterCard(container, "Heat")).not.toBeUndefined();
+    expect(container.querySelector(".astrid-download-card__actions")).toBeNull();
     expect(container.textContent).toContain(t("Offline — showing downloads saved on this Mac."));
     expect(container.textContent).not.toContain(
       t(
@@ -1114,28 +1124,17 @@ describe("DownloadsScreen", () => {
       entries: [record()],
       profileBytes: 1000,
     });
-    const options = container.querySelector(
-      'button[aria-label="Download options"]',
-    ) as HTMLButtonElement;
-    await act(async () => {
-      options.click();
-    });
-    const reveal = Array.from(
-      document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
-    ).find((node) => node.textContent?.trim() === t("Show in Finder"));
-    expect(document.querySelector('[role="menu"] svg path')?.getAttribute("d")).toContain(
-      "M11.995 1H5",
-    );
+    await openPosterMenu(container, "Heat");
+    const reveal = menuItem(t("Show in Finder"));
+    expect(reveal).not.toBeUndefined();
+    expect(reveal?.querySelector("svg path")?.getAttribute("d")).toContain("M11.995 1H5");
     await act(async () => {
       reveal?.click();
     });
     expect(commands.some((entry) => entry.command === Commands.downloadsReveal)).toBe(true);
-    await act(async () => {
-      options.click();
-    });
-    const remove = Array.from(
-      document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
-    ).find((node) => node.textContent?.trim() === t("Remove download"));
+    await openPosterMenu(container, "Heat");
+    const remove = menuItem(t("Remove download"));
+    expect(remove).not.toBeUndefined();
     await act(async () => {
       remove?.click();
     });
@@ -1208,7 +1207,8 @@ describe("DownloadsScreen", () => {
       entries: [record()],
     });
     expect(container.textContent).toContain("Heat");
-    expect(container.textContent).toContain(t("Play Download"));
+    expect(posterCard(container, "Heat")).not.toBeUndefined();
+    expect(container.querySelector(".astrid-download-card__actions")).toBeNull();
     await unmount();
   });
 
@@ -1449,7 +1449,7 @@ describe("DownloadsScreen", () => {
     await corrupt.unmount();
   });
 
-  it("preserves show grouping, filtering, sorting, playback actions and menus in grid view", async () => {
+  it("uses shared poster cards for grid and list views with filtering, playback and menus", async () => {
     const entries = [
       record({
         downloadID: "movie",
@@ -1475,43 +1475,44 @@ describe("DownloadsScreen", () => {
       profileBytes: 3000,
     });
     const titles = () =>
-      Array.from(container.querySelectorAll(".astrid-download-card__title")).map(
+      Array.from(container.querySelectorAll(".astrid-poster-card__title")).map(
         (node) => node.textContent,
       );
-    const listOrder = titles();
-    expect(listOrder).toEqual(["Heat", "Severance"]);
+    expect(titles()).toEqual(["Heat", "Severance"]);
+    expect(container.querySelector(".astrid-download-library--list")).not.toBeNull();
 
     await act(async () => {
       container.querySelector<HTMLButtonElement>('button[aria-label="Grid view"]')?.click();
     });
     const grid = container.querySelector(".astrid-download-cards[data-layout='grid']");
     expect(grid).not.toBeNull();
-    expect(grid?.querySelectorAll(".astrid-download-card")).toHaveLength(2);
-    expect(titles()).toEqual(listOrder);
+    expect(grid?.classList.contains("astrid-grid")).toBe(true);
+    expect(grid?.querySelectorAll(".astrid-poster-card")).toHaveLength(2);
+    expect(titles()).toEqual(["Heat", "Severance"]);
     expect(
-      grid?.querySelector(
-        ".astrid-download-card[data-layout='grid'] .astrid-download-card__subtitle",
-      )?.textContent,
-    ).toBe("2 episodes");
+      posterCard(container, "Severance")?.querySelector(".astrid-poster-card__subtitle")
+        ?.textContent,
+    ).toContain("2 episodes");
+    expect(grid?.querySelector(".astrid-download-episodes")).toBeNull();
+    expect(grid?.querySelector(".astrid-download-card__actions")).toBeNull();
+    expect(grid?.querySelector(".astrid-quick-actions")).toBeNull();
     expect(
-      grid
-        ?.querySelector(".astrid-download-card[data-layout='grid']")
-        ?.getAttribute("data-expanded"),
-    ).toBeNull();
-    const expand = Array.from(grid?.querySelectorAll<HTMLButtonElement>("button") ?? []).find(
-      (button) => button.textContent?.trim() === t("Show episodes"),
-    );
+      Array.from(grid?.querySelectorAll<HTMLButtonElement>("button") ?? []).some(
+        (button) => button.textContent?.trim() === t("Show episodes"),
+      ),
+    ).toBe(false);
+
     await act(async () => {
-      expand?.click();
+      posterCard(container, "Severance")
+        ?.querySelector<HTMLButtonElement>(".astrid-poster-card__open")
+        ?.click();
     });
-    expect(
-      container
-        .querySelector(".astrid-download-card[data-expanded]")
-        ?.getAttribute("data-expanded"),
-    ).toBe("true");
-    expect(container.querySelectorAll(".astrid-download-episodes__season")).toHaveLength(1);
-    expect(container.textContent).toContain("S1 E1 · Episode 1");
-    expect(container.textContent).toContain("S1 E2 · Episode 2");
+    expect(container.querySelector(".astrid-downloads__series")).not.toBeNull();
+    expect(container.textContent).toContain("Episode 1");
+    expect(container.textContent).toContain("Episode 2");
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('button[aria-label="Back to Downloads"]')?.click();
+    });
 
     const filterButton = (label: string) =>
       Array.from(container.querySelectorAll<HTMLButtonElement>(".astrid-downloads__filter")).find(
@@ -1526,6 +1527,7 @@ describe("DownloadsScreen", () => {
       container.querySelector<HTMLButtonElement>('button[aria-label="List view"]')?.click();
     });
     expect(filterButton("Movies")?.getAttribute("aria-pressed")).toBe("true");
+    expect(container.querySelector(".astrid-download-library--list")).not.toBeNull();
     expect(container.textContent).toContain("Heat");
     expect(container.textContent).not.toContain("Severance");
     await act(async () => {
@@ -1536,13 +1538,7 @@ describe("DownloadsScreen", () => {
     await act(async () => {
       container.querySelector<HTMLButtonElement>('button[aria-label="Grid view"]')?.click();
     });
-    const play = Array.from(
-      container.querySelectorAll<HTMLButtonElement>(".astrid-download-card__actions button"),
-    ).find((button) => button.textContent?.trim() === t("Play Download"));
-    expect(play).not.toBeUndefined();
-    await act(async () => {
-      play?.click();
-    });
+    await hoverPlay(container, "Heat");
     expect(
       commands.some(
         (command) =>
@@ -1551,21 +1547,17 @@ describe("DownloadsScreen", () => {
       ),
     ).toBe(true);
 
-    const menuTrigger = container.querySelector<HTMLButtonElement>(
-      'button[aria-label="Download options"]',
-    );
+    await openPosterMenu(container, "Heat");
+    expect(menuItem(t("Show in Finder"))).not.toBeUndefined();
+    expect(menuItem(t("Remove download"))).not.toBeUndefined();
+    expect(menuItem(t("Play"))).not.toBeUndefined();
     await act(async () => {
-      menuTrigger?.click();
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     });
-    expect(
-      Array.from(document.querySelectorAll('[role="menuitem"]')).some(
-        (item) => item.textContent?.trim() === t("Show in Finder"),
-      ),
-    ).toBe(true);
     await unmount();
   });
 
-  it("keeps active statuses visible in grid view", async () => {
+  it("keeps active monitoring as a distinct list section in grid view", async () => {
     const { container, unmount } = await renderWith(availableState, {
       ...emptyLibrary,
       entries: [
@@ -1578,16 +1570,27 @@ describe("DownloadsScreen", () => {
           bytesDownloaded: 400,
           fileSize: 1000,
         }),
+        record({
+          downloadID: "ready",
+          contentID: "movie:ready",
+          title: "Ready Film",
+        }),
       ],
       profileBytes: 1000,
     });
     await act(async () => {
       container.querySelector<HTMLButtonElement>('button[aria-label="Grid view"]')?.click();
     });
-    expect(container.querySelector(".astrid-download-card[data-layout='grid']")).not.toBeNull();
-    expect(container.textContent).toContain("Downloading Film");
-    expect(container.textContent).toContain("40%");
-    expect(container.querySelector(".astrid-download-card__actions")).not.toBeNull();
+    const active = container.querySelector(".astrid-download-card[data-section='active']");
+    expect(active?.getAttribute("data-layout")).toBe("list");
+    expect(active?.textContent).toContain("Downloading Film");
+    expect(active?.textContent).toContain("40%");
+    expect(active?.querySelector(".astrid-download-card__actions")).not.toBeNull();
+    expect(container.querySelector(".astrid-download-card[data-layout='grid']")).toBeNull();
+    expect(
+      container.querySelector(".astrid-download-library[data-layout='grid'] .astrid-poster-card"),
+    ).not.toBeNull();
+    expect(container.textContent).toContain("Completed");
     await unmount();
   });
 
@@ -1846,7 +1849,7 @@ describe("DownloadsScreen", () => {
     await unmount();
   });
 
-  it("uses flat rows with trailing actions and one consolidated metadata line", async () => {
+  it("renders list view with shared media cards, concise metadata and no permanent action buttons", async () => {
     const entries = [
       record({
         downloadID: "movie",
@@ -1866,24 +1869,21 @@ describe("DownloadsScreen", () => {
       entries,
       profileBytes: 3024,
     });
-    const card = Array.from(
-      container.querySelectorAll<HTMLLIElement>(".astrid-download-card"),
-    ).find((node) => node.querySelector(".astrid-download-card__title")?.textContent === "Heat")!;
+    const library = container.querySelector(
+      ".astrid-download-library.astrid-download-library--list",
+    );
+    expect(library).not.toBeNull();
+    expect(library?.querySelector(".astrid-grid")).toBeNull();
+    const card = posterCard(container, "Heat");
     expect(card).not.toBeUndefined();
-    expect(card.querySelector(".astrid-download-card__actions")).not.toBeNull();
-    expect(
-      card.querySelector(".astrid-download-card__body > .astrid-download-card__actions"),
-    ).not.toBeNull();
-    expect(
-      card.querySelector(".astrid-download-card__main .astrid-download-card__actions"),
-    ).toBeNull();
-    expect(card.querySelector(".astrid-download-card__still")).toBeNull();
-    expect(container.querySelector(".astrid-download-card__still")).toBeNull();
-    expect(card.querySelector(".astrid-download-card__meta")?.textContent).toBe(
+    expect(card?.querySelector(".astrid-download-card__actions")).toBeNull();
+    expect(card?.querySelector(".astrid-poster-card__play")).not.toBeNull();
+    expect(card?.querySelector(".astrid-poster-card__subtitle")?.textContent).toBe(
       [t("Full HD"), formatBytes(2048), t("Downloaded {date}", { date: "Mar 15, 2026" })].join(
         " · ",
       ),
     );
+    expect(card?.querySelector(".astrid-quick-actions")).toBeNull();
     await unmount();
   });
 
@@ -1976,24 +1976,185 @@ describe("DownloadsScreen", () => {
     await unmount();
   });
 
-  it("exposes a clear disclosure control for expanded episode groups", async () => {
-    const { container, unmount } = await renderWith(availableState, {
+  it("reuses the season and episode view for a downloaded series, including playback and removal", async () => {
+    const entries = [
+      episodeRecord(1, {
+        downloadID: "ep-1",
+        title: "Good News About Hell",
+        fileSize: 2048,
+        bytesDownloaded: 2048,
+        completedAt: "2026-03-15T03:04:05.000Z",
+      }),
+      episodeRecord(2, {
+        downloadID: "ep-2",
+        title: "Half Loop",
+        completedAt: "2026-03-15T03:04:05.000Z",
+      }),
+    ];
+    const { container, commands, unmount } = await renderWith(availableState, {
       ...emptyLibrary,
-      entries: [episodeRecord(1, { downloadID: "ep-1" }), episodeRecord(2, { downloadID: "ep-2" })],
+      entries,
+      profileBytes: 2848,
     });
-    const disclosure = container.querySelector<HTMLButtonElement>(
-      ".astrid-download-card__disclosure",
-    );
-    expect(disclosure).not.toBeNull();
-    expect(disclosure?.getAttribute("aria-expanded")).toBe("false");
-    expect(disclosure?.querySelector("svg")).not.toBeNull();
     await act(async () => {
-      disclosure?.click();
+      posterCard(container, "Severance")
+        ?.querySelector<HTMLButtonElement>(".astrid-poster-card__open")
+        ?.click();
     });
-    expect(disclosure?.getAttribute("aria-expanded")).toBe("true");
-    expect(disclosure?.textContent?.trim()).toBe(t("Hide episodes"));
-    expect(container.querySelector(".astrid-download-episodes")).not.toBeNull();
+    expect(container.querySelector(".astrid-downloads__series-header")).not.toBeNull();
+    expect(container.querySelector(".astrid-downloads__series-header")?.textContent).toContain(
+      "Severance",
+    );
+    expect(container.querySelectorAll(".astrid-season-card")).toHaveLength(1);
+    expect(container.querySelectorAll(".astrid-episode")).toHaveLength(2);
+    expect(container.querySelector(".astrid-episode__meta")?.textContent).toBe(
+      [t("Full HD"), formatBytes(2048), t("Downloaded {date}", { date: "Mar 15, 2026" })].join(
+        " · ",
+      ),
+    );
+    expect(container.textContent).not.toContain(t("Play Download"));
+    expect(container.querySelector(".astrid-episode__download")).toBeNull();
+    expect(container.querySelector(".astrid-episode__check")).toBeNull();
+
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>(".astrid-episode__still")?.click();
+    });
+    expect(
+      commands.some(
+        (command) =>
+          command.command === Commands.downloadsPlay &&
+          (command.payload as { downloadID: string }).downloadID === "ep-1",
+      ),
+    ).toBe(true);
+
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>(".astrid-episode__more")?.click();
+    });
+    const remove = menuItem(t("Remove download"));
+    expect(remove).not.toBeUndefined();
+    await act(async () => {
+      remove?.click();
+    });
+    expect(document.querySelector(".astrid-confirm__title")?.textContent).toBe(
+      t("Remove download?"),
+    );
+    const confirm = Array.from(
+      document.querySelectorAll<HTMLButtonElement>(".astrid-confirm__button"),
+    ).find((button) => button.textContent?.trim() === t("Remove Download"));
+    await act(async () => {
+      confirm?.click();
+    });
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 220));
+    });
+    await flush();
+    expect(
+      commands
+        .filter((entry) => entry.command === Commands.downloadsDelete)
+        .map((entry) => (entry.payload as { downloadID: string }).downloadID),
+    ).toEqual(["ep-1"]);
     await unmount();
+  });
+
+  it("navigates and plays a downloaded series while the server is offline", async () => {
+    const { container, commands, unmount } = await renderWith(
+      { ...disabledState, availability: "unavailable", reason: "error" },
+      {
+        ...emptyLibrary,
+        entries: [episodeRecord(1), episodeRecord(2)],
+        profileBytes: 2000,
+      },
+    );
+    expect(container.textContent).toContain(t("Offline — showing downloads saved on this Mac."));
+    await act(async () => {
+      posterCard(container, "Severance")
+        ?.querySelector<HTMLButtonElement>(".astrid-poster-card__open")
+        ?.click();
+    });
+    expect(container.querySelector(".astrid-downloads__series")).not.toBeNull();
+    expect(container.querySelectorAll(".astrid-episode")).toHaveLength(2);
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>(".astrid-episode__title")?.click();
+    });
+    expect(
+      commands.some(
+        (command) =>
+          command.command === Commands.downloadsPlay &&
+          (command.payload as { downloadID: string }).downloadID === "dl-ep-1",
+      ),
+    ).toBe(true);
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('button[aria-label="Back to Downloads"]')?.click();
+    });
+    expect(posterCard(container, "Severance")).not.toBeUndefined();
+    expect(container.textContent).toContain(t("Offline — showing downloads saved on this Mac."));
+    await unmount();
+  });
+
+  it("removes every episode of a downloaded series from its card menu", async () => {
+    const entries = [episodeRecord(1), episodeRecord(2)];
+    const { container, commands, unmount } = await renderWith(availableState, {
+      ...emptyLibrary,
+      entries,
+      profileBytes: 2000,
+    });
+    await openPosterMenu(container, "Severance");
+    const remove = menuItem(t("Remove downloads"));
+    expect(remove).not.toBeUndefined();
+    await act(async () => {
+      remove?.click();
+    });
+    expect(document.querySelector(".astrid-confirm__title")?.textContent).toBe(
+      t("Remove selected downloads?"),
+    );
+    const confirm = Array.from(
+      document.querySelectorAll<HTMLButtonElement>(".astrid-confirm__button"),
+    ).find((button) => button.textContent?.trim() === t("Remove Downloads"));
+    await act(async () => {
+      confirm?.click();
+    });
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 220));
+    });
+    await flush();
+    expect(
+      commands
+        .filter((entry) => entry.command === Commands.downloadsDelete)
+        .map((entry) => (entry.payload as { downloadID: string }).downloadID),
+    ).toEqual(["dl-ep-1", "dl-ep-2"]);
+    await unmount();
+  });
+
+  it("removes the Completed heading when only completed downloads exist", async () => {
+    const completed = await renderWith(availableState, {
+      ...emptyLibrary,
+      entries: [record({ downloadID: "movie", title: "Heat" })],
+      profileBytes: 1000,
+    });
+    expect(completed.container.querySelector("#astrid-downloads-completed")).toBeNull();
+    expect(completed.container.querySelector(".astrid-downloads__library-section")).not.toBeNull();
+    await completed.unmount();
+
+    const withActive = await renderWith(availableState, {
+      ...emptyLibrary,
+      entries: [
+        record({
+          downloadID: "active",
+          contentID: "movie:active",
+          title: "Downloading Film",
+          phase: "downloading",
+          isPlayable: false,
+          bytesDownloaded: 400,
+          fileSize: 1000,
+        }),
+        record({ downloadID: "movie", title: "Heat" }),
+      ],
+      profileBytes: 2000,
+    });
+    expect(
+      withActive.container.querySelector("#astrid-downloads-completed")?.textContent?.trim(),
+    ).toBe(t("Completed"));
+    await withActive.unmount();
   });
 
   it("shows aggregate progress only when more than one download is active", async () => {

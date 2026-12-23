@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import type { CatalogCardPayload } from "../../bridge/types";
 import { Icon } from "../common/Icon";
 import { HorizontalScroller } from "./HorizontalScroller";
-import { ContextMenu, type ContextMenuProps } from "../menus/ContextMenu";
+import { ContextMenu, type ContextMenuItem, type ContextMenuProps } from "../menus/ContextMenu";
 import {
   PosterIndicators,
   QuickActions,
@@ -52,6 +52,10 @@ export function PosterCard({
   arrived = false,
   kindLabel = false,
   landscape = false,
+  quickActions = true,
+  contextMenuOnCard = false,
+  extraMenuItems,
+  onExtraMenuSelect,
 }: {
   card: CatalogCardPayload;
   /** Landscape presentation for stills-led rows (Continue Watching): the 16:9
@@ -88,6 +92,16 @@ export function PosterCard({
   removeFromCollectionDisabled?: boolean;
   /** The card just arrived with a live refresh: it pops into view. */
   arrived?: boolean;
+  /** Set false for cards without library watch/favourite actions (Downloads). */
+  quickActions?: boolean;
+  /** Open the contextual menu from anywhere on the card rather than only the
+   * poster and title (useful for the compact Downloads list rows). */
+  contextMenuOnCard?: boolean;
+  /** Extra right-click actions appended to the card's shared contextual menu
+   * (for example download management). Callers provide unique ids. */
+  extraMenuItems?: ContextMenuItem[];
+  /** Handles an item selected from `extraMenuItems`. */
+  onExtraMenuSelect?: (id: string) => void;
 }) {
   const watched = useWatchedAction(card);
   const flags = useCardFlags(card.id);
@@ -232,12 +246,14 @@ export function PosterCard({
           {contentRatingDescription}
         </span>
       ) : null}
-      <QuickActions
-        card={card}
-        favorite={flags?.isFavorite ?? card.userState?.isFavorite === true}
-        toggle={onToggleFavorite}
-        watched={watched}
-      />
+      {quickActions ? (
+        <QuickActions
+          card={card}
+          favorite={flags?.isFavorite ?? card.userState?.isFavorite === true}
+          toggle={onToggleFavorite}
+          watched={watched}
+        />
+      ) : null}
       {watched.failed ? <span role="alert">{t("Could not sync from server")}</span> : null}
       {/* The title and subtitle are their own clickable targets, so the
           lettering opens the title just like the poster does. For an episode
@@ -375,11 +391,16 @@ export function PosterCard({
       separatorBefore: items.length > 0,
     });
   }
+  if (extraMenuItems?.length) items.push(...extraMenuItems);
   if (items.length === 0) return body;
   // Only the poster itself or the title opens the card's menu.
   return (
     <ContextMenu
-      openOnSelector=".astrid-poster-card__open, .astrid-poster-card__title, .astrid-poster-card__subtitle--link"
+      openOnSelector={
+        contextMenuOnCard
+          ? undefined
+          : ".astrid-poster-card__open, .astrid-poster-card__title, .astrid-poster-card__subtitle--link"
+      }
       items={items}
       onSelect={(id) => {
         if (id === "play") onPlay?.(card);
@@ -392,6 +413,7 @@ export function PosterCard({
         if (id === "refreshMetadata") onRefreshMetadata?.();
         if (id === "remove") onRemoveFromContinueWatching?.();
         if (id === "removeFromCollection") onRemoveFromCollection?.();
+        if (extraMenuItems?.some((item) => item.id === id)) onExtraMenuSelect?.(id);
       }}
     >
       {body}

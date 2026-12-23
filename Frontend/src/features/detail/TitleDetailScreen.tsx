@@ -69,6 +69,7 @@ import {
 } from "../downloads";
 import type { DownloadControlModel, DownloadTerminology } from "../downloads";
 import { DownloadDialog } from "../downloads/DownloadDialog";
+import { useDownloadArtwork } from "../downloads/downloadArtwork";
 import type { DownloadDialogChoice, DownloadDialogTarget } from "../downloads/DownloadDialog";
 
 export function TitleDetailScreen({
@@ -1805,113 +1806,123 @@ export function SeasonCard({
           total: String(offlineTotal),
         })
       : undefined;
+  const menuItems = [
+    ...(onToggleWatched
+      ? [
+          {
+            id: "watched",
+            label: watchedLabel,
+            icon: season.isPlayed ? ("watched" as const) : ("checkCircle" as const),
+          },
+        ]
+      : []),
+    ...(onDownload && offlineState !== "all"
+      ? [
+          {
+            id: "download",
+            label:
+              offlineState === "some" ? t("Download remaining episodes…") : t("Download season…"),
+            icon: "download" as const,
+          },
+        ]
+      : []),
+    ...(onRefreshMetadata
+      ? [
+          {
+            id: "refreshMetadata",
+            label: refreshing ? t("Refreshing metadata…") : t("Refresh Metadata"),
+            icon: "refreshMetadata" as const,
+            disabled: refreshing,
+            separatorBefore: true,
+          },
+        ]
+      : []),
+    ...(onEditMetadata
+      ? [
+          {
+            id: "editMetadata",
+            label: t("Edit Metadata…"),
+            icon: "pencil" as const,
+            separatorBefore: !onRefreshMetadata,
+          },
+        ]
+      : []),
+    ...(onMatch ? [{ id: "matchItem", label: t("Match…"), icon: "search" as const }] : []),
+  ];
+  const openButton = (
+    <button
+      type="button"
+      className="astrid-season-card__open"
+      onClick={onSelect}
+      aria-pressed={selected}
+      aria-label={`${season.label}, ${t(season.episodeCount === 1 ? "{count} episode" : "{count} episodes", { count: season.episodeCount })}${partialLabel ? `, ${partialLabel}` : ""}`}
+    >
+      <div className="astrid-season-card__poster">
+        {posterImage.src ? (
+          <ArtworkImage
+            src={posterImage.src}
+            imageKey={posterImage.key}
+            kind="poster"
+            mediaID={season.id}
+            alt=""
+            loading="lazy"
+            draggable={false}
+          />
+        ) : (
+          <span className="astrid-season-card__fallback" aria-hidden="true">
+            {season.isSpecials ? "S" : season.seasonNumber}
+          </span>
+        )}
+        {season.isPlayed ? (
+          <span
+            className="astrid-watched-badge astrid-tooltip"
+            data-tooltip={t("Watched")}
+            role="img"
+            aria-label={t("Watched")}
+          >
+            <Icon name="watched" size={18} />
+          </span>
+        ) : null}
+      </div>
+      <span className="astrid-season-card__label">{season.label}</span>
+      <span className="astrid-season-card__count">
+        {offlineState === "some" &&
+        offlineDownloaded !== undefined &&
+        offlineTotal !== undefined &&
+        offlineTotal > 0 &&
+        offlineDownloaded < offlineTotal
+          ? t("{downloaded} of {total} downloaded", {
+              downloaded: String(offlineDownloaded),
+              total: String(offlineTotal),
+            })
+          : t(season.episodeCount === 1 ? "{count} episode" : "{count} episodes", {
+              count: season.episodeCount,
+            })}
+      </span>
+    </button>
+  );
   return (
     <div
       className="astrid-season-card"
       data-selected={selected || undefined}
       data-watched={season.isPlayed || undefined}
     >
-      <ContextMenu
-        items={[
-          {
-            id: "watched",
-            label: watchedLabel,
-            icon: season.isPlayed ? "watched" : "checkCircle",
-          },
-          ...(onDownload && offlineState !== "all"
-            ? [
-                {
-                  id: "download",
-                  label:
-                    offlineState === "some"
-                      ? t("Download remaining episodes…")
-                      : t("Download season…"),
-                  icon: "download" as const,
-                },
-              ]
-            : []),
-          ...(onRefreshMetadata
-            ? [
-                {
-                  id: "refreshMetadata",
-                  label: refreshing ? t("Refreshing metadata…") : t("Refresh Metadata"),
-                  icon: "refreshMetadata" as const,
-                  disabled: refreshing,
-                  separatorBefore: true,
-                },
-              ]
-            : []),
-          ...(onEditMetadata
-            ? [
-                {
-                  id: "editMetadata",
-                  label: t("Edit Metadata…"),
-                  icon: "pencil" as const,
-                  separatorBefore: !onRefreshMetadata,
-                },
-              ]
-            : []),
-          ...(onMatch ? [{ id: "matchItem", label: t("Match…"), icon: "search" as const }] : []),
-        ]}
-        onSelect={(id) => {
-          if (id === "watched") onToggleWatched?.();
-          if (id === "download") onDownload?.();
-          if (id === "refreshMetadata") onRefreshMetadata?.();
-          if (id === "editMetadata") onEditMetadata?.();
-          if (id === "matchItem") onMatch?.();
-        }}
-      >
-        <button
-          type="button"
-          className="astrid-season-card__open"
-          onClick={onSelect}
-          aria-pressed={selected}
-          aria-label={`${season.label}, ${t(season.episodeCount === 1 ? "{count} episode" : "{count} episodes", { count: season.episodeCount })}${partialLabel ? `, ${partialLabel}` : ""}`}
+      {menuItems.length > 0 ? (
+        <ContextMenu
+          items={menuItems}
+          onSelect={(id) => {
+            if (id === "watched") onToggleWatched?.();
+            if (id === "download") onDownload?.();
+            if (id === "refreshMetadata") onRefreshMetadata?.();
+            if (id === "editMetadata") onEditMetadata?.();
+            if (id === "matchItem") onMatch?.();
+          }}
         >
-          <div className="astrid-season-card__poster">
-            {posterImage.src ? (
-              <ArtworkImage
-                src={posterImage.src}
-                imageKey={posterImage.key}
-                kind="poster"
-                mediaID={season.id}
-                alt=""
-                loading="lazy"
-                draggable={false}
-              />
-            ) : (
-              <span className="astrid-season-card__fallback" aria-hidden="true">
-                {season.isSpecials ? "S" : season.seasonNumber}
-              </span>
-            )}
-            {season.isPlayed ? (
-              <span
-                className="astrid-watched-badge astrid-tooltip"
-                data-tooltip={t("Watched")}
-                role="img"
-                aria-label={t("Watched")}
-              >
-                <Icon name="watched" size={18} />
-              </span>
-            ) : null}
-          </div>
-          <span className="astrid-season-card__label">{season.label}</span>
-          <span className="astrid-season-card__count">
-            {offlineState === "some" &&
-            offlineDownloaded !== undefined &&
-            offlineTotal !== undefined &&
-            offlineTotal > 0 &&
-            offlineDownloaded < offlineTotal
-              ? t("{downloaded} of {total} downloaded", {
-                  downloaded: String(offlineDownloaded),
-                  total: String(offlineTotal),
-                })
-              : t(season.episodeCount === 1 ? "{count} episode" : "{count} episodes", {
-                  count: season.episodeCount,
-                })}
-          </span>
-        </button>
-      </ContextMenu>
+          {openButton}
+        </ContextMenu>
+      ) : (
+        openButton
+      )}
       <DownloadActionButton
         control={downloadControl}
         canDownload={onDownload !== undefined}
@@ -1974,6 +1985,11 @@ export function EpisodesPanel({
   onToggleFavorite,
   onToggleWatchlist,
   onRefreshMetadata,
+  onRemoveDownload,
+  offlineMeta,
+  showDownloadControl = true,
+  offlineArtwork = false,
+  showClose = true,
   onClose,
 }: {
   season: SeasonSummaryPayload;
@@ -1992,14 +2008,24 @@ export function EpisodesPanel({
   onPlayOffline?: (downloadID: string) => void;
   onRevealDownload?: (downloadID: string) => void;
   onRetryDownload?: (downloadID: string) => void;
+  onRemoveDownload?: (downloadID: string) => void;
   canChangeQuality?: (record: DownloadRecord) => boolean;
   onChangeQuality?: (record: DownloadRecord, posterURL?: string) => void;
   onCancelQualityChange?: (downloadID: string) => void;
-  onToggleWatched: (episodeID: string, value: boolean) => void | Promise<void>;
-  onToggleFavorite: (episodeID: string, value: boolean) => void;
-  onToggleWatchlist: (episodeID: string, value: boolean) => void;
+  /** Omit in a downloads-only view: no server watched state is available. */
+  onToggleWatched?: (episodeID: string, value: boolean) => void | Promise<void>;
+  onToggleFavorite?: (episodeID: string, value: boolean) => void;
+  onToggleWatchlist?: (episodeID: string, value: boolean) => void;
   /** Per-item "Refresh Metadata" for an episode (curators). */
   onRefreshMetadata?: (itemID: string, title: string) => void;
+  /** Download metadata shown in place of the air date/runtime line. */
+  offlineMeta?: (record: DownloadRecord) => string;
+  /** Hide the inline server download control in a downloads-only view. */
+  showDownloadControl?: boolean;
+  /** Prefer the downloaded copy's local artwork for episode stills. */
+  offlineArtwork?: boolean;
+  /** The downloads series page keeps its own back navigation, not a close X. */
+  showClose?: boolean;
   onClose: () => void;
 }) {
   const [query, setQuery] = useState("");
@@ -2067,16 +2093,18 @@ export function EpisodesPanel({
                 </Tooltip>
               ) : null}
             </div>
-            <Tooltip label={t("Close")}>
-              <button
-                type="button"
-                className="astrid-episodes-panel__close"
-                aria-label={t("Close")}
-                onClick={onClose}
-              >
-                <Icon name="close" size={14} />
-              </button>
-            </Tooltip>
+            {showClose ? (
+              <Tooltip label={t("Close")}>
+                <button
+                  type="button"
+                  className="astrid-episodes-panel__close"
+                  aria-label={t("Close")}
+                  onClick={onClose}
+                >
+                  <Icon name="close" size={14} />
+                </button>
+              </Tooltip>
+            ) : null}
           </div>
         </div>
         {season.overview ? (
@@ -2150,9 +2178,19 @@ export function EpisodesPanel({
                   ? () => onCancelQualityChange(downloadID)
                   : undefined
               }
-              onToggleWatched={() => onToggleWatched(episode.id, !episode.isPlayed)}
-              onToggleFavorite={() => onToggleFavorite(episode.id, !episode.isFavorite)}
-              onToggleWatchlist={() => onToggleWatchlist(episode.id, !episode.inWatchlist)}
+              onToggleWatched={
+                onToggleWatched ? () => onToggleWatched(episode.id, !episode.isPlayed) : undefined
+              }
+              onToggleFavorite={
+                onToggleFavorite
+                  ? () => onToggleFavorite(episode.id, !episode.isFavorite)
+                  : undefined
+              }
+              onToggleWatchlist={
+                onToggleWatchlist
+                  ? () => onToggleWatchlist(episode.id, !episode.inWatchlist)
+                  : undefined
+              }
               onRefreshMetadata={
                 onRefreshMetadata
                   ? () =>
@@ -2163,6 +2201,12 @@ export function EpisodesPanel({
                           : episode.title,
                       )
                   : undefined
+              }
+              meta={offlineRecord && offlineMeta ? offlineMeta(offlineRecord) : undefined}
+              showDownloadControl={showDownloadControl}
+              offlineArtwork={offlineArtwork}
+              onRemoveDownload={
+                downloadID && onRemoveDownload ? () => onRemoveDownload(downloadID) : undefined
               }
             />
           );
@@ -2191,6 +2235,10 @@ export function EpisodeRow({
   onToggleFavorite,
   onToggleWatchlist,
   onRefreshMetadata,
+  meta,
+  showDownloadControl = true,
+  offlineArtwork = false,
+  onRemoveDownload,
 }: {
   episode: TitleDetailState["episodesBySeason"][string][number];
   /** The episode's watched write is in flight, so further toggles wait. */
@@ -2211,11 +2259,20 @@ export function EpisodeRow({
   canChangeQuality?: boolean;
   onChangeQuality?: (posterURL?: string) => void;
   onCancelQualityChange?: () => void;
-  onToggleWatched: () => void | Promise<void>;
+  /** Omit in a downloads-only list: no server watched state is available. */
+  onToggleWatched?: () => void | Promise<void>;
   onToggleFavorite?: () => void;
   onToggleWatchlist?: () => void;
   /** Per-item "Refresh Metadata" for this episode (curators). */
   onRefreshMetadata?: () => void;
+  /** Replaces the air date/runtime line with download metadata when set. */
+  meta?: string;
+  /** Hide the inline server download control in a downloads-only list. */
+  showDownloadControl?: boolean;
+  /** Prefer the downloaded copy's local artwork for the still. */
+  offlineArtwork?: boolean;
+  /** Right-click "Remove download" in a downloads-only list. */
+  onRemoveDownload?: () => void;
 }) {
   const playLabel = `${t("Play episode")} · ${episode.numbering} · ${episode.title}`;
   const viewLabel = t("View {numbering}: {title}", {
@@ -2224,7 +2281,11 @@ export function EpisodeRow({
   });
   const watchedLabel = episode.isPlayed ? t("Mark episode unwatched") : t("Mark episode watched");
   const progress = episode.progress?.fraction;
-  const stillImage = useArtworkImage(episode.id, "still", episode.stillURL);
+  const localStill = useDownloadArtwork(
+    offlineArtwork ? offlineRecord?.downloadID : undefined,
+    "poster",
+  );
+  const stillImage = useArtworkImage(episode.id, "still", localStill ?? episode.stillURL);
   const appearance = useAppearance();
   const spoilerPrefs = episodeSpoilerPrefs(appearance);
   const watchState = episodeSummaryWatchState(episode);
@@ -2259,7 +2320,7 @@ export function EpisodeRow({
     if (mountedRef.current) setLocalWatchedPending(false);
   };
   const toggleWatchedFromDoubleClick = () => {
-    if (watchedPendingRef.current || watchedPendingProp) return;
+    if (!onToggleWatched || watchedPendingRef.current || watchedPendingProp) return;
     watchedPendingRef.current = true;
     setLocalWatchedPending(true);
     let result: void | Promise<void>;
@@ -2346,20 +2407,22 @@ export function EpisodeRow({
       </Tooltip>
       <div className="astrid-episode__body">
         <div className="astrid-episode__heading">
-          <span
-            ref={watchedCheckRef}
-            className="astrid-episode__check astrid-tooltip"
-            data-watched={episode.isPlayed ? "true" : "false"}
-            data-tooltip={episode.isPlayed ? t("Watched") : t("Not watched yet")}
-            data-pending={watchedPending || undefined}
-            aria-busy={watchedPending || undefined}
-            role="img"
-            aria-label={episode.isPlayed ? t("Watched") : watchedLabel}
-            aria-description={t("Double-click to toggle watched status")}
-            tabIndex={0}
-          >
-            <Icon name={episode.isPlayed ? "watched" : "checkCircle"} size={16} />
-          </span>
+          {onToggleWatched ? (
+            <span
+              ref={watchedCheckRef}
+              className="astrid-episode__check astrid-tooltip"
+              data-watched={episode.isPlayed ? "true" : "false"}
+              data-tooltip={episode.isPlayed ? t("Watched") : t("Not watched yet")}
+              data-pending={watchedPending || undefined}
+              aria-busy={watchedPending || undefined}
+              role="img"
+              aria-label={episode.isPlayed ? t("Watched") : watchedLabel}
+              aria-description={t("Double-click to toggle watched status")}
+              tabIndex={0}
+            >
+              <Icon name={episode.isPlayed ? "watched" : "checkCircle"} size={16} />
+            </span>
+          ) : null}
           <span className="astrid-episode__number">{episode.numbering}</span>
           <Tooltip label={viewLabel}>
             <button
@@ -2373,20 +2436,23 @@ export function EpisodeRow({
           </Tooltip>
         </div>
         <div className="astrid-episode__meta">
-          {[airDateLabel(episode.airDate), episode.runtimeLabel].filter(Boolean).join(" · ")}
+          {meta ??
+            [airDateLabel(episode.airDate), episode.runtimeLabel].filter(Boolean).join(" · ")}
         </div>
         {episode.overview && !hideOverview ? (
           <p className="astrid-episode__overview">{episode.overview}</p>
         ) : null}
       </div>
       <div className="astrid-episode__actions">
-        <DownloadActionButton
-          record={offlineRecord}
-          canDownload={onDownload !== undefined}
-          onDownload={() => onDownload?.()}
-          size="sm"
-          className="astrid-episode__download"
-        />
+        {showDownloadControl ? (
+          <DownloadActionButton
+            record={offlineRecord}
+            canDownload={onDownload !== undefined}
+            onDownload={() => onDownload?.()}
+            size="sm"
+            className="astrid-episode__download"
+          />
+        ) : null}
         <ContextMenu
           trigger="trigger"
           items={[
@@ -2447,13 +2513,17 @@ export function EpisodeRow({
                   },
                 ]
               : []),
-            {
-              id: "watched",
-              label: watchedLabel,
-              icon: episode.isPlayed ? "watched" : "checkCircle",
-              disabled: watchedPending,
-              separatorBefore: true,
-            },
+            ...(onToggleWatched
+              ? [
+                  {
+                    id: "watched",
+                    label: watchedLabel,
+                    icon: episode.isPlayed ? ("watched" as const) : ("checkCircle" as const),
+                    disabled: watchedPending,
+                    separatorBefore: true,
+                  },
+                ]
+              : []),
             ...(onToggleWatchlist
               ? [
                   {
@@ -2487,6 +2557,17 @@ export function EpisodeRow({
                   },
                 ]
               : []),
+            ...(onRemoveDownload
+              ? [
+                  {
+                    id: "removeDownload",
+                    label: t("Remove download"),
+                    icon: "trash" as const,
+                    destructive: true,
+                    separatorBefore: true,
+                  },
+                ]
+              : []),
           ]}
           onSelect={(id) => {
             if (id === "play") onPlay();
@@ -2496,10 +2577,11 @@ export function EpisodeRow({
             if (id === "retryDownload") onRetryDownload?.();
             if (id === "downloadAgain") onRetryDownload?.();
             if (id === "download") onDownload?.();
-            if (id === "watched" && !watchedPending) void onToggleWatched();
+            if (id === "watched" && !watchedPending) void onToggleWatched?.();
             if (id === "watchlist") onToggleWatchlist?.();
             if (id === "favorite") onToggleFavorite?.();
             if (id === "refreshMetadata") onRefreshMetadata?.();
+            if (id === "removeDownload") onRemoveDownload?.();
           }}
         >
           <Tooltip label={t("Episode options")}>
