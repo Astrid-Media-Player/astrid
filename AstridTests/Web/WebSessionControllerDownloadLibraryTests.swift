@@ -71,6 +71,7 @@ struct WebSessionControllerDownloadLibraryTests {
         let container = try ModelContainer(
             for: SavedServer.self, OfflineDownloadRecord.self, OfflineProgressRecord.self,
             DownloadSubscriptionRecord.self, DownloadQueuePriorityRecord.self,
+            DownloadStoragePreference.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let controller = WebSessionController(modelContext: ModelContext(container), openExternal: { _ in })
         controller.downloadsCapabilityReader = FixedDownloadCapabilityReader(capability: capability)
@@ -89,16 +90,19 @@ struct WebSessionControllerDownloadLibraryTests {
         return controller
     }
 
-    private func loadTitle(_ controller: WebSessionController, _ json: String) async throws {
+    private func loadTitle(
+        _ controller: WebSessionController, _ json: String,
+        seasonsJSON: String? = nil, episodesJSON: String? = nil
+    ) async throws {
         let detail = try JSONDecoder().decode(TitleDetail.self, from: Data(json.utf8))
-        let seasons = Data(#"""
+        let seasons = Data((seasonsJSON ?? #"""
         {"items":[{"content_id":"series:severance-S01","season_number":1,
                    "episode_count":1,"title":"Season 1"}]}
-        """#.utf8)
-        let episodes = Data(#"""
+        """#).utf8)
+        let episodes = Data((episodesJSON ?? #"""
         {"items":[{"content_id":"episode:1","season_number":1,"episode_number":1,
                    "title":"Pilot","runtime":42,"files":[{"file_id":"7"}]}]}
-        """#.utf8)
+        """#).utf8)
         let model = TitleDetailModel(
             client: DownloadBridgeTitleClient(itemData: Data(json.utf8), seasonsData: seasons, episodesData: episodes),
             itemID: detail.id,
@@ -372,6 +376,57 @@ struct WebSessionControllerDownloadLibraryTests {
         #expect(controller.downloadsManager == nil)
         #expect(controller.downloadLifecycleObservers.isEmpty)
         #expect(controller.downloadsPathMonitor == nil)
+    }
+
+}
+
+@MainActor
+extension WebSessionControllerDownloadLibraryTests {
+    @Test
+    func batchQualityChoicesReflectMixedEpisodeSourceResolutions() async throws {
+        let service = ScriptedDownloadService()
+        let capability = managerCapability {
+            $0.qualityPresets = ["original", "20mbps", "10mbps"]
+            $0.qualityOptions = [
+                DownloadQualityOption(preset: "original"),
+                DownloadQualityOption(preset: "20mbps", bitrateKbps: 20000, maxHeight: 2160),
+                DownloadQualityOption(preset: "10mbps", bitrateKbps: 10000, maxHeight: 1080)
+            ]
+        }
+        let controller = try makeController(service: service, capability: capability)
+        let detail = #"{"content_id":"series:severance","type":"series","title":"Severance","versions":[]}"#
+        let seasons = #"""
+        {"items":[{"content_id":"series:severance-S01","season_number":1,
+                   "episode_count":2,"title":"Season 1"}]}
+        """#
+        let episodes = #"""
+        {"items":[
+          {"content_id":"episode:1","season_number":1,"episode_number":1,
+           "title":"4K episode","runtime":42,"files":[{"file_id":"1","resolution":"2160p"}]},
+          {"content_id":"episode:2","season_number":1,"episode_number":2,
+           "title":"1080p episode","runtime":42,"files":[{"file_id":"2","resolution":"1080p"}]}
+        ]}
+        """#
+        try await loadTitle(
+            controller, detail, seasonsJSON: seasons, episodesJSON: episodes)
+        let season = try await controller.handleDownloadsEligibility([
+            "itemID": .string("series:severance"), "seasonNumber": .number(1)
+        ])
+        #expect(season.qualityChoices.first { $0.preset == "20mbps" }?.available == false)
+        #expect(
+            season.qualityChoices.first { $0.preset == "20mbps" }?.reason == .sourceResolution)
+        #expect(season.qualityChoices.first { $0.preset == "10mbps" }?.available == true)
+        #expect(season.maxSourceHeight == 1080)
+
+        let episode1 = try await controller.handleDownloadsEligibility([
+            "itemID": .string("series:severance"), "episodeID": .string("episode:1")
+        ])
+        #expect(episode1.qualityChoices.first { $0.preset == "20mbps" }?.available == true)
+        let episode2 = try await controller.handleDownloadsEligibility([
+            "itemID": .string("series:severance"), "episodeID": .string("episode:2")
+        ])
+        #expect(episode2.qualityChoices.first { $0.preset == "20mbps" }?.available == false)
+        #expect(episode2.maxSourceHeight == 1080)
     }
 
 }

@@ -29,7 +29,7 @@ struct AstridApp: App {
     }
 
     var sharedModelContainer: ModelContainer = {
-        let schema = Schema(versionedSchema: AstridSchemaV6.self)
+        let schema = Schema(versionedSchema: AstridSchemaV7.self)
         let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
 
         do {

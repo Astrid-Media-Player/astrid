@@ -36,6 +36,9 @@ nonisolated struct EpisodeSummary: Identifiable, Equatable, Sendable {
     /// Whether `stillURL` is the episode's own still. Absent when provenance is
     /// unavailable; `false` when series artwork is used as a fallback.
     var stillIsEpisodeStill: Bool?
+    /// Resolution heights of this episode's readable files, when the listing
+    /// reported resolutions. Used to aggregate batch download quality limits.
+    var readableFileHeights: [Int] = []
 
     /// How the episode is numbered: `S1 E2`, or `S1 E2–E3` for a row that plays
     /// more than one.
@@ -141,6 +144,7 @@ nonisolated struct EpisodeProgress: Equatable, Sendable {
 extension EpisodeSummary: Decodable {
     private struct EpisodeFile: Decodable {
         let unreadable: Bool?
+        let resolution: String?
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -173,6 +177,9 @@ extension EpisodeSummary: Decodable {
         // Silo omits files when the viewer has no accessible version.
         let files = try container.decodeIfPresent([EpisodeFile].self, forKey: .files)
         hasReadableFile = files?.contains { $0.unreadable != true } == true
+        readableFileHeights = (files ?? []).filter { $0.unreadable != true }.compactMap {
+            DownloadPolicy.resolutionHeight($0.resolution)
+        }
         progress = try container.decodeIfPresent(EpisodeProgress.self, forKey: .progress)
     }
 }

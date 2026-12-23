@@ -438,7 +438,7 @@ struct OfflineDownloadMigrationTests {
         }
         func open() throws -> ModelContainer {
             try ModelContainer(
-                for: Schema(versionedSchema: AstridSchemaV6.self),
+                for: Schema(versionedSchema: AstridSchemaV7.self),
                 migrationPlan: AstridMigration.self, configurations: [config])
         }
         let entry = DownloadEntry(id: "dl-1", contentID: "movie:heat", status: "ready")
@@ -452,6 +452,8 @@ struct OfflineDownloadMigrationTests {
             context.insert(DownloadQueuePriorityRecord(
                 serverURL: "http://a.test:8090", profileID: "p1", downloadID: "dl-1",
                 priority: -1))
+            context.insert(DownloadStoragePreference(
+                directoryPath: "/tmp/astrid-downloads", bookmark: Data("bookmark".utf8)))
             try context.save()
         }
         let reopened = try open()
@@ -462,5 +464,8 @@ struct OfflineDownloadMigrationTests {
         let priorities = try ModelContext(reopened).fetch(
             FetchDescriptor<DownloadQueuePriorityRecord>())
         #expect(priorities.first?.priority == -1)
+        let storage = try ModelContext(reopened).fetch(
+            FetchDescriptor<DownloadStoragePreference>())
+        #expect(storage.first?.directoryPath == "/tmp/astrid-downloads")
     }
 }

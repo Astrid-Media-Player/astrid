@@ -22,7 +22,7 @@ extension WebSessionController {
         } else {
             manager.reloadLocal()
         }
-        return WebDownloadsLibraryState(manager)
+        return downloadsLibraryState(manager)
     }
 
     func handleDownloadsCreate(_ payload: [String: WebJSON]?) async throws -> WebDownloadCreateResult {
@@ -46,7 +46,7 @@ extension WebSessionController {
         } catch let failure as DownloadActionFailure {
             throw WebBridgeError(.internalError, failure.message)
         } catch {
-            throw WebBridgeError(.internalError, DownloadManager.message(for: error))
+            throw WebBridgeError(.internalError, DownloadManager.message(for: error, context: .create))
         }
     }
 
@@ -95,7 +95,7 @@ extension WebSessionController {
             throw WebBridgeError(.internalError, "not on the home screen")
         }
         await manager.deleteDownload(downloadID)
-        return WebDownloadsLibraryState(manager)
+        return downloadsLibraryState(manager)
     }
 
     func handleDownloadsRetry(_ payload: [String: WebJSON]?) async throws -> WebDownloadsLibraryState {
@@ -105,7 +105,7 @@ extension WebSessionController {
             throw WebBridgeError(.internalError, "not on the home screen")
         }
         await manager.retryTransfer(downloadID)
-        return WebDownloadsLibraryState(manager)
+        return downloadsLibraryState(manager)
     }
 
     func handleDownloadsPause(_ payload: [String: WebJSON]?) async throws -> WebDownloadsLibraryState {
@@ -115,7 +115,7 @@ extension WebSessionController {
             throw WebBridgeError(.internalError, "not on the home screen")
         }
         await manager.pauseTransfer(downloadID)
-        return WebDownloadsLibraryState(manager)
+        return downloadsLibraryState(manager)
     }
 
     func handleDownloadsResume(_ payload: [String: WebJSON]?) async throws -> WebDownloadsLibraryState {
@@ -125,7 +125,7 @@ extension WebSessionController {
             throw WebBridgeError(.internalError, "not on the home screen")
         }
         await manager.resumeTransfer(downloadID)
-        return WebDownloadsLibraryState(manager)
+        return downloadsLibraryState(manager)
     }
 
     func handleDownloadsPauseAll(_ payload: [String: WebJSON]?) async throws -> WebDownloadsLibraryState {
@@ -134,7 +134,7 @@ extension WebSessionController {
             throw WebBridgeError(.internalError, "not on the home screen")
         }
         await manager.pauseAllDownloads()
-        return WebDownloadsLibraryState(manager)
+        return downloadsLibraryState(manager)
     }
 
     func handleDownloadsResumeAll(_ payload: [String: WebJSON]?) async throws -> WebDownloadsLibraryState {
@@ -143,7 +143,7 @@ extension WebSessionController {
             throw WebBridgeError(.internalError, "not on the home screen")
         }
         await manager.resumeAllDownloads()
-        return WebDownloadsLibraryState(manager)
+        return downloadsLibraryState(manager)
     }
 
     func handleDownloadsPrioritize(_ payload: [String: WebJSON]?) async throws -> WebDownloadsLibraryState {
@@ -153,7 +153,7 @@ extension WebSessionController {
             throw WebBridgeError(.internalError, "not on the home screen")
         }
         manager.prioritizeTransfer(downloadID)
-        return WebDownloadsLibraryState(manager)
+        return downloadsLibraryState(manager)
     }
 
     func handleDownloadsDeleteAll(_ payload: [String: WebJSON]?) async throws -> WebDownloadsLibraryState {
@@ -162,7 +162,7 @@ extension WebSessionController {
             throw WebBridgeError(.internalError, "not on the home screen")
         }
         await manager.deleteAllDownloads()
-        return WebDownloadsLibraryState(manager)
+        return downloadsLibraryState(manager)
     }
 
     func handleDownloadsPlay(_ payload: [String: WebJSON]?) async throws {
@@ -214,9 +214,9 @@ extension WebSessionController {
         } catch let failure as DownloadActionFailure {
             throw WebBridgeError(.internalError, failure.message)
         } catch {
-            throw WebBridgeError(.internalError, DownloadManager.message(for: error))
+            throw WebBridgeError(.internalError, DownloadManager.message(for: error, context: .subscription))
         }
-        return WebDownloadsLibraryState(manager)
+        return downloadsLibraryState(manager)
     }
 
     func handleDownloadsSubscriptionUpdate(
@@ -245,9 +245,9 @@ extension WebSessionController {
         } catch let failure as DownloadActionFailure {
             throw WebBridgeError(.internalError, failure.message)
         } catch {
-            throw WebBridgeError(.internalError, DownloadManager.message(for: error))
+            throw WebBridgeError(.internalError, DownloadManager.message(for: error, context: .subscription))
         }
-        return WebDownloadsLibraryState(manager)
+        return downloadsLibraryState(manager)
     }
 
     func handleDownloadsSubscriptionDelete(
@@ -263,9 +263,9 @@ extension WebSessionController {
         } catch let failure as DownloadActionFailure {
             throw WebBridgeError(.internalError, failure.message)
         } catch {
-            throw WebBridgeError(.internalError, DownloadManager.message(for: error))
+            throw WebBridgeError(.internalError, DownloadManager.message(for: error, context: .subscription))
         }
-        return WebDownloadsLibraryState(manager)
+        return downloadsLibraryState(manager)
     }
 
     // MARK: - Offline playback

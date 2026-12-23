@@ -10627,3 +10627,179 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
     transition: none;
   }
 }
+
+/* --- Download refinement: minimal empty state, filters and downloaded indicator --- */
+.astrid-downloads__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-16) var(--space-6);
+  text-align: center;
+  animation: astrid-downloads-enter 180ms var(--ease-settle) both;
+}
+
+.astrid-downloads__empty-icon {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin-bottom: var(--space-1);
+  border-radius: 50%;
+  background: var(--surface-inset);
+  color: var(--text-secondary);
+}
+
+.astrid-downloads__empty-title {
+  margin: 0;
+  font-size: var(--text-title3);
+  font-weight: var(--weight-section);
+  color: var(--text-primary);
+}
+
+.astrid-downloads__empty-copy {
+  max-width: 320px;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-caption);
+}
+
+.astrid-downloads__filters {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-left: auto;
+}
+
+.astrid-downloads__filter {
+  appearance: none;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  padding: 4px 10px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--text-caption);
+  cursor: pointer;
+  transition:
+    background var(--motion-fast),
+    color var(--motion-fast),
+    border-color var(--motion-fast);
+}
+
+.astrid-downloads__filter:hover {
+  background: var(--hover-wash);
+  color: var(--text-primary);
+}
+
+.astrid-downloads__filter[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--accent-text);
+}
+
+.astrid-downloads__filter:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.astrid-downloads__filter-empty {
+  margin: var(--space-2) 0 0;
+  color: var(--text-tertiary);
+  font-size: var(--text-caption);
+}
+
+.astrid-download-card {
+  animation: astrid-downloads-enter 180ms var(--ease-settle) both;
+}
+
+@keyframes astrid-downloads-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Downloaded-state indicator on detail pages: iconography + tooltip, no label. */
+.astrid-detail__downloaded {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  color: var(--accent-text);
+  background: var(--accent-soft);
+  cursor: default;
+  transition:
+    background var(--motion-fast),
+    color var(--motion-fast);
+}
+
+.astrid-detail__downloaded:hover,
+.astrid-detail__downloaded:focus-visible {
+  background: color-mix(in srgb, var(--accent) 26%, transparent);
+  outline: none;
+}
+
+.astrid-detail__downloaded:focus-visible {
+  box-shadow: 0 0 0 2px var(--focus-ring, var(--accent));
+}
+
+/* Storage location and migration in Settings. */
+.astrid-storage-location {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.astrid-storage-location__copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.astrid-storage-location__path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-secondary);
+  font-size: var(--text-caption);
+}
+
+.astrid-storage-migration {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: var(--text-caption);
+}
+
+.astrid-settings__banner[data-tone="success"] {
+  color: var(--success);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .astrid-downloads__empty,
+  .astrid-download-card {
+    animation: none;
+  }
+
+  .astrid-downloads__filter,
+  .astrid-detail__downloaded {
+    transition: none;
+  }
+}

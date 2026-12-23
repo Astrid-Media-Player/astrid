@@ -137,7 +137,7 @@ export function monitorModeDetail(mode: string, seriesTerm = t("series")): strin
         library: seriesTerm,
       });
     case "future":
-      return t("Download new episodes of this {library} as Silo adds them.", {
+      return t("Download new episodes of this {library} as they are added.", {
         library: seriesTerm,
       });
     case "latest_season":

@@ -31,6 +31,7 @@ extension WebSessionController {
         }
         commandObserver = nil
         stopObservingLanguage()
+        stopDownloadStorageAccess()
         interruption.removeLifecycleObservers()
         interruption.monitor?.stop()
         interruption.isWatchingAvailability = false

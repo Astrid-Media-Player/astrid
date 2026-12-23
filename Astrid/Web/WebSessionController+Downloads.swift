@@ -48,7 +48,7 @@ extension WebSessionController {
             capability: { [weak capabilityModel] in await capabilityModel?.policyRefreshing() ?? nil },
             service: downloadsService ?? HomeClient(),
             fileTransfer: downloadsFileTransfer ?? DownloadFileClient(),
-            store: downloadsStore ?? OfflineDownloadStore(),
+            store: activeDownloadStore(),
             availableDiskBytesProvider: downloadsAvailableDiskBytes)
         manager.onChange = { [weak self] in self?.emitDownloadsLibraryChanged() }
         downloadsManager = manager
@@ -73,13 +73,14 @@ extension WebSessionController {
         downloadDockPercent = downloadsManager.activeDockPercent()
         emitEvent(
             WebBridgeEvents.downloadsLibraryChanged,
-            WebDownloadsLibraryState(downloadsManager))
+            downloadsLibraryState(downloadsManager))
     }
 
     /// The server, account or profile is changing: nothing it was told about
     /// downloads applies to the next one.
     func retireDownloadsModel() {
         stopObservingDownloadLifecycle()
+        clearPendingDownloadDirectory()
         downloadsManager?.retire()
         downloadsManager = nil
         downloadsModel?.retire()

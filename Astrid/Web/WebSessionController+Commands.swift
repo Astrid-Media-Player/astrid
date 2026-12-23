@@ -297,6 +297,12 @@ extension WebSessionController {
             return nil
         case WebBridgeCommands.downloadsArtwork:
             return try await WebJSON.encode(handleDownloadsArtwork(payload))
+        case WebBridgeCommands.downloadsChooseDirectory:
+            return try await WebJSON.encode(handleDownloadsChooseDirectory(payload))
+        case WebBridgeCommands.downloadsSetDirectory:
+            return try await WebJSON.encode(handleDownloadsSetDirectory(payload))
+        case WebBridgeCommands.downloadsCancelDirectoryChoice:
+            return try await WebJSON.encode(handleDownloadsCancelDirectoryChoice(payload))
         case WebBridgeCommands.downloadsSubscriptionCreate:
             return try await WebJSON.encode(handleDownloadsSubscriptionCreate(payload))
         case WebBridgeCommands.downloadsSubscriptionUpdate:

@@ -62,6 +62,14 @@ final class WebSessionController {
     @ObservationIgnored var downloadLifecycleObservers: [NSObjectProtocol] = []
     @ObservationIgnored var downloadsPathMonitor: NWPathMonitor?
     @ObservationIgnored var downloadsPathSatisfied = true
+    /// Native folder picker injection for tests; production presents NSOpenPanel.
+    @ObservationIgnored var downloadsDirectoryPicker: (@MainActor () async -> URL?)?
+    /// A folder chosen in the picker and awaiting migration confirmation.
+    @ObservationIgnored var pendingDownloadDirectory: PendingDownloadDirectory?
+    @ObservationIgnored var productionDownloadStore: OfflineDownloadStore?
+    @ObservationIgnored var activeDownloadDirectoryScopeURL: URL?
+    @ObservationIgnored var downloadDirectoryMigration: WebDownloadDirectoryMigration?
+    @ObservationIgnored var lastMigrationProgressEmit = Date.distantPast
     /// The collections client the bridge handlers read through. Injectable so
     /// tests can script a server; production uses the live `HomeClient`.
     @ObservationIgnored var collectionsClient: (any CollectionStore)?

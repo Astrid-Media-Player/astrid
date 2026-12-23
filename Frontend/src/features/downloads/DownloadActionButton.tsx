@@ -49,8 +49,8 @@ export function downloadControlForRecord(record: DownloadRecord): DownloadContro
       state: "downloaded",
       progress: 1,
       indeterminate: false,
-      label: t("Available offline"),
-      tooltip: t("Available offline"),
+      label: t("Downloaded"),
+      tooltip: t("Downloaded on this Mac"),
     };
   }
   if (record.pendingDelete || record.phase === "revoked") {
@@ -81,7 +81,7 @@ export function downloadControlForRecord(record: DownloadRecord): DownloadContro
       return { state: "downloading", progress, indeterminate, label, tooltip: label };
     }
     case "preparing": {
-      const label = t("Preparing on Silo…");
+      const label = t("Preparing…");
       return { state: "preparing", progress, indeterminate, label, tooltip: label };
     }
     case "waiting": {
@@ -135,8 +135,8 @@ export function combinedDownloadControl(
       state: "downloaded",
       progress: 1,
       indeterminate: false,
-      label: t("Available offline"),
-      tooltip: t("Available offline"),
+      label: t("Downloaded"),
+      tooltip: t("Downloaded on this Mac"),
     };
   }
   const pending = records.filter((record) => !record.isPlayable);
@@ -147,8 +147,8 @@ export function combinedDownloadControl(
           state: "downloaded",
           progress: 1,
           indeterminate: false,
-          label: t("Available offline"),
-          tooltip: t("Available offline"),
+          label: t("Downloaded"),
+          tooltip: t("Downloaded on this Mac"),
         };
   }
   const summary = summarizeDownloadActivity(pending);
@@ -201,8 +201,8 @@ export function combinedDownloadControl(
       state: "preparing",
       progress,
       indeterminate: summary.indeterminate,
-      label: t("Preparing on Silo…"),
-      tooltip: t("Preparing on Silo…"),
+      label: t("Preparing…"),
+      tooltip: t("Preparing…"),
     };
   }
   if (retrying.length > 0) {

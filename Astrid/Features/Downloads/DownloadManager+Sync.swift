@@ -55,7 +55,7 @@ extension DownloadManager {
             startPendingTransfers()
             startPreparingPollIfNeeded()
         } catch {
-            lastError = Self.message(for: error)
+            lastError = Self.message(for: error, context: .registry)
         }
         notify()
     }
@@ -96,7 +96,7 @@ extension DownloadManager {
         if record.phase == .paused {
             if entry.status == "failed" {
                 record.phase = .failed
-                record.errorMessage = L10n.string("Silo could not prepare this download.")
+                record.errorMessage = L10n.string("The server couldn't prepare this download.")
             }
             return
         }
@@ -114,7 +114,7 @@ extension DownloadManager {
             record.errorMessage = nil
         case "failed":
             record.phase = .failed
-            record.errorMessage = L10n.string("Silo could not prepare this download.")
+            record.errorMessage = L10n.string("The server couldn't prepare this download.")
         default:
             break
         }
@@ -330,13 +330,43 @@ extension DownloadManager {
         }
     }
 
+    /// Silo's `429 rate_limited` carries the specific restriction in the
+    /// problem detail: `concurrent download limit reached` or
+    /// `download period limit reached`. Registry/subscription reads must not
+    /// claim a download quota was hit; operations that create or fetch media
+    /// surface the precise, actionable restriction.
+    nonisolated static func rateLimitMessage(
+        for problem: SiloProblem, context: ErrorContext
+    ) -> String {
+        let detail = (problem.detail + " " + problem.explanation).lowercased()
+        let isConcurrent = detail.contains("concurrent")
+        let isPeriod = detail.contains("period") || detail.contains("quota")
+        guard context == .create || context == .transfer else {
+            return L10n.string("The server is busy right now. Try again shortly.")
+        }
+        if isConcurrent {
+            return L10n.string(
+                "The server is already preparing the maximum number of downloads. Wait for existing downloads to finish, then try again.")
+        }
+        if isPeriod {
+            return L10n.string("This account has reached its download limit for now. Try again later.")
+        }
+        return L10n.string("The server is limiting downloads right now. Try again shortly.")
+    }
+
     nonisolated static func timestamp(_ date: Date) -> String {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         return formatter.string(from: date)
     }
 
-    nonisolated static func message(for error: Error) -> String {
+    nonisolated enum ErrorContext {
+        case create, transfer, registry, subscription, general
+    }
+
+    nonisolated static func message(
+        for error: Error, context: ErrorContext = .general
+    ) -> String {
         if isOutOfSpaceError(error) {
             return L10n.string(
                 "Not enough disk space to download this item. Free up some space and try again.")
@@ -347,7 +377,7 @@ extension DownloadManager {
         switch error {
         case SiloAPIError.problem(let problem):
             if problem.status == 429 {
-                return L10n.string("Silo's concurrent download or quota limit was reached. Try again later.")
+                return rateLimitMessage(for: problem, context: context)
             }
             if problem.status == 403 {
                 return L10n.string("This profile is not allowed to download that.")
@@ -356,13 +386,13 @@ extension DownloadManager {
                 return L10n.string("That item is no longer available for this profile.")
             }
             if problem.status == 501 {
-                return L10n.string("Silo cannot prepare the selected quality for this item.")
+                return L10n.string("The server cannot prepare the selected quality for this item.")
             }
             if problem.status == 503 {
-                return L10n.string("Silo's download service is temporarily unavailable.")
+                return L10n.string("The server's download service is temporarily unavailable. Try again shortly.")
             }
             return problem.explanation.isEmpty
-                ? L10n.string("Silo refused the download request.")
+                ? L10n.string("The server refused the download request.")
                 : problem.explanation
         case SiloAPIError.network:
             return L10n.string("Astrid couldn't reach the server.")

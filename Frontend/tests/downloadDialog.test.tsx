@@ -281,9 +281,9 @@ describe("DownloadDialog", () => {
     await act(async () => {
       root.render(<Harness target={target} onConfirm={async () => {}} />);
     });
-    expect(document.body.textContent).toContain(
-      t("Original file size is confirmed when Silo prepares the download."),
-    );
+    expect(document.body.textContent).not.toContain(t("Estimated storage"));
+    expect(document.body.textContent).not.toContain("Storage depends on");
+    expect(document.body.textContent).not.toContain("Silo prepares");
     const fullHD = Array.from(
       document.querySelectorAll<HTMLInputElement>('input[name="download-quality"]'),
     ).find((input) => input.value === "10mbps") as HTMLInputElement;
@@ -301,12 +301,11 @@ describe("DownloadDialog", () => {
     await act(async () => {
       original.click();
     });
-    expect(document.body.textContent).toContain(
-      t("Original file size is confirmed when Silo prepares the download."),
-    );
+    expect(document.body.textContent).not.toContain(t("Estimated storage"));
     await act(async () => root.unmount());
     document.body.innerHTML = "";
   });
+
   it("keeps the poster loaded through the artwork pipeline and falls back when it fails", async () => {
     const previous = (window as { astridBridge?: unknown }).astridBridge;
     (window as { astridBridge?: unknown }).astridBridge = {};

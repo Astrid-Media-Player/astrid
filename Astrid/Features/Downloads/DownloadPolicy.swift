@@ -246,11 +246,13 @@ nonisolated struct DownloadPolicy: Equatable, Sendable {
     private func unavailableReason(
         for option: DownloadQualityOption, target: DownloadTarget, subject: DownloadSubject
     ) -> DownloadQualityUnavailableReason? {
-        // A profile ceiling and a single title's resolution both cap what can
-        // honestly be offered; Silo never upscales a source or exceeds the
-        // profile's playback limit, so these options stay visible but disabled.
+        // A profile ceiling and the selected media's source resolution both
+        // cap what can honestly be offered; Silo never upscales a source or
+        // exceeds the profile's playback limit. Batch subjects carry the
+        // aggregate across their episodes (the lowest guaranteed source and
+        // the highest source every episode can reach).
         if option.preset == Self.originalPreset {
-            if !target.isBatch, let ceiling = maxOriginalHeight,
+            if let ceiling = maxOriginalHeight,
                let lowest = subject.minReadableVersionHeight, lowest > ceiling {
                 return .playbackCeiling
             }
@@ -262,7 +264,7 @@ nonisolated struct DownloadPolicy: Equatable, Sendable {
         if let ceiling = maxOriginalHeight, let height = option.maxHeight, height > ceiling {
             return .playbackCeiling
         }
-        if !target.isBatch, let sourceHeight = subject.maxReadableVersionHeight,
+        if let sourceHeight = subject.maxReadableVersionHeight,
            let height = option.maxHeight, height > sourceHeight {
             return .sourceResolution
         }
@@ -285,9 +287,12 @@ extension TitleDetailModel {
             guard detail.isSeries, seasons.contains(where: { $0.seasonNumber == seasonNumber }) else {
                 return .failure(.init(refusal: .unknown))
             }
+            let heights = aggregatedSourceHeights(inSeasons: [seasonNumber])
             return .success(DownloadSubject(
                 target: .season(seriesID: detail.id, seasonNumber: seasonNumber),
-                hasMediaFile: hasMediaFile(inSeasons: [seasonNumber])
+                hasMediaFile: hasMediaFile(inSeasons: [seasonNumber]),
+                minReadableVersionHeight: heights.min,
+                maxReadableVersionHeight: heights.max
             ))
         }
         return titleSubject(detail)
@@ -313,12 +318,20 @@ extension TitleDetailModel {
             guard let seriesID = detail.seriesID, !seriesID.isEmpty, let number = detail.seasonNumber else {
                 return .failure(.init(refusal: .unknown))
             }
+            let heights = aggregatedSourceHeights(inSeasons: [number])
             return .success(DownloadSubject(
-                target: .season(seriesID: seriesID, seasonNumber: number), hasMediaFile: nil
+                target: .season(seriesID: seriesID, seasonNumber: number), hasMediaFile: nil,
+                minReadableVersionHeight: heights.min,
+                maxReadableVersionHeight: heights.max
             ))
         case "series":
+            let numbers = seasons.map(\.seasonNumber)
+            let heights = aggregatedSourceHeights(inSeasons: numbers)
             return .success(DownloadSubject(
-                target: .series(seriesID: detail.id), hasMediaFile: hasMediaFile(inSeasons: seasons.map(\.seasonNumber))
+                target: .series(seriesID: detail.id),
+                hasMediaFile: hasMediaFile(inSeasons: numbers),
+                minReadableVersionHeight: heights.min,
+                maxReadableVersionHeight: heights.max
             ))
         default:
             return .failure(.init(refusal: .mediaNotSupported))
@@ -331,8 +344,30 @@ extension TitleDetailModel {
             return .failure(.init(refusal: .unknown))
         }
         return .success(DownloadSubject(
-            target: .episode(seriesID: seriesID, episodeID: episodeID), hasMediaFile: episode.hasReadableFile
+            target: .episode(seriesID: seriesID, episodeID: episodeID),
+            hasMediaFile: episode.hasReadableFile,
+            minReadableVersionHeight: episode.readableFileHeights.min(),
+            maxReadableVersionHeight: episode.readableFileHeights.max()
         ))
+    }
+
+    /// Aggregate source capability across the selected episodes. For original
+    /// quality every episode needs a version within the playback ceiling, so
+    /// the worst episode's lowest readable height is kept; for a bitrate
+    /// preset every episode must be able to reach the preset's height, so the
+    /// least capable episode's highest height is kept. Episodes with no known
+    /// resolution stay unknown rather than being assumed capable.
+    private func aggregatedSourceHeights(inSeasons numbers: [Int]) -> (min: Int?, max: Int?) {
+        let episodes = numbers.flatMap { episodesBySeason[$0] ?? [] }
+        var worstMinimum: Int?
+        var lowestMaximum: Int?
+        for episode in episodes where episode.hasReadableFile {
+            guard let episodeMin = episode.readableFileHeights.min(),
+                  let episodeMax = episode.readableFileHeights.max() else { continue }
+            worstMinimum = worstMinimum.map { max($0, episodeMin) } ?? episodeMin
+            lowestMaximum = lowestMaximum.map { min($0, episodeMax) } ?? episodeMax
+        }
+        return (worstMinimum, lowestMaximum)
     }
 
     /// False only when every named season's episodes were read and none has a

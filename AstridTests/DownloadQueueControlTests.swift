@@ -252,4 +252,57 @@ struct DownloadQueueControlTests {
         #expect(rows.first?.positionMs == 42_000)
     }
 
+    @Test
+    func rateLimitMessagesDistinguishConcurrencyPeriodAndUnrelatedOperations() {
+        let concurrent = SiloProblem(
+            type: "https://siloserver.org/docs/api/v2/problems/rate_limited",
+            title: "Too many requests", status: 429,
+            detail: "concurrent download limit reached", instance: "")
+        let period = SiloProblem(
+            type: "https://siloserver.org/docs/api/v2/problems/rate_limited",
+            title: "Too many requests", status: 429,
+            detail: "download period limit reached", instance: "")
+        let concurrentCreate = DownloadManager.message(
+            for: SiloAPIError.problem(concurrent), context: .create)
+        #expect(concurrentCreate.contains("maximum number of downloads"))
+        #expect(concurrentCreate.contains("Wait for existing downloads"))
+        let periodCreate = DownloadManager.message(
+            for: SiloAPIError.problem(period), context: .create)
+        #expect(periodCreate.contains("download limit"))
+        #expect(periodCreate.contains("Try again later"))
+        let registry = DownloadManager.message(
+            for: SiloAPIError.problem(concurrent), context: .registry)
+        #expect(registry.contains("busy"))
+        #expect(!registry.contains("maximum number of downloads"))
+        #expect(!concurrentCreate.contains("Silo"))
+    }
+
+    @Test
+    func duplicateCreateRequestsInFlightAreRejectedBeforeSendingTwice() async throws {
+        let root = makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let service = ScriptedDownloadService()
+        service.createDelay = .milliseconds(60)
+        service.setCreatePages([DownloadCreateResponse(items: [
+            DownloadEntry(id: "dl-1", contentID: "movie:heat", status: "preparing")
+        ])])
+        service.setListSnapshot([DownloadEntry(
+            id: "dl-1", contentID: "movie:heat", status: "preparing")])
+        let manager = try makeTestDownloadManager(root: root, service: service)
+        defer { manager.retire() }
+        let command = DownloadCreateCommand(
+            contentID: "movie:heat", episodeID: nil, mediaFileID: nil, quality: "original",
+            series: false, seasonNumber: nil,
+            facts: DownloadItemFacts(
+                title: "Heat", subtitle: nil, kind: "movie",
+                seriesID: nil, seasonNumber: nil, episodeNumber: nil))
+        let first = Task { try await manager.createDownload(command) }
+        try await Task.sleep(for: .milliseconds(10))
+        await #expect(throws: DownloadActionFailure.self) {
+            _ = try await manager.createDownload(command)
+        }
+        _ = try await first.value
+        #expect(service.createRequests.count == 1)
+    }
+
 }

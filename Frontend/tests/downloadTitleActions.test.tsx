@@ -237,20 +237,31 @@ describe("Title page download actions", () => {
     await act(async () => root.unmount());
   });
 
-  it("shows offline availability and lets the viewer play the local copy instead of streaming", async () => {
+  it("shows a downloaded indicator and lets the viewer play the local copy instead of streaming", async () => {
     const detail = episodeDetail();
     const { container, root, requests } = await mount(detail, {
       ...emptyLibrary,
       entries: [localEpisodeRecord()],
       profileBytes: 1000,
     });
-    expect(container.querySelector(".astrid-detail__offline")?.textContent).toContain(
-      t("Available offline"),
-    );
+    const indicator = container.querySelector(".astrid-detail__downloaded");
+    expect(indicator?.getAttribute("aria-label")).toContain("Downloaded on this Mac");
+    expect(container.textContent).not.toContain(t("Available offline"));
     const downloadButton = container.querySelector<HTMLButtonElement>(
-      `.astrid-detail__actions button[aria-label="${t("Available offline")}"]`,
+      `.astrid-detail__actions button[aria-label="${t("Downloaded")}"]`,
     );
     expect(downloadButton?.disabled).toBe(true);
+    const playButton = container.querySelector<HTMLButtonElement>(
+      `.astrid-detail__actions button[data-variant="primary"]`,
+    );
+    expect(playButton?.textContent).toContain(t("Play Download"));
+    await act(async () => {
+      playButton?.click();
+    });
+    const play = requests.find((request) => request.command === Commands.downloadsPlay);
+    expect(play?.payload).toEqual({ downloadID: "dl-ep" });
+    expect(requests.some((request) => request.command === Commands.titlePlay)).toBe(false);
+
     const playOptions = container.querySelector<HTMLButtonElement>(
       `.astrid-detail__actions button[aria-label="${t("Play options")}"]`,
     );
@@ -258,14 +269,18 @@ describe("Title page download actions", () => {
     await act(async () => {
       playOptions?.click();
     });
-    const offline = Array.from(
+    const items = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).map(
+      (button) => button.textContent?.trim(),
+    );
+    expect(items).toContain(t("Play from server"));
+    expect(items).not.toContain(t("Play offline"));
+    const online = Array.from(
       document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
-    ).find((button) => button.textContent?.trim() === t("Play offline"));
+    ).find((button) => button.textContent?.trim() === t("Play from server"));
     await act(async () => {
-      offline?.click();
+      online?.click();
     });
-    const play = requests.find((request) => request.command === Commands.downloadsPlay);
-    expect(play?.payload).toEqual({ downloadID: "dl-ep" });
+    expect(requests.some((request) => request.command === Commands.titlePlay)).toBe(true);
     expect(requests.some((request) => request.command === Commands.downloadsCreate)).toBe(false);
     await act(async () => root.unmount());
   });
@@ -327,12 +342,12 @@ describe("Title page download actions", () => {
     const submenu = document.querySelector(".astrid-context-submenu");
     expect(submenu?.textContent).toContain(
       t(
-        "Automatically download episodes of this {library} from Silo. You can pause or remove the monitor in Downloads.",
+        "Automatically download episodes of this {library}. You can pause or remove the monitor in Downloads.",
         { library: "TV Show" },
       ),
     );
     expect(submenu?.textContent).toContain(
-      t("Download new episodes of this {library} as Silo adds them.", {
+      t("Download new episodes of this {library} as they are added.", {
         library: "TV Show",
       }),
     );
@@ -340,7 +355,7 @@ describe("Title page download actions", () => {
       submenu?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [],
     ).find((button) =>
       button.textContent?.includes(
-        t("Download new episodes of this {library} as Silo adds them.", {
+        t("Download new episodes of this {library} as they are added.", {
           library: "TV Show",
         }),
       ),
@@ -378,6 +393,7 @@ describe("Title page download actions", () => {
       await new Promise((resolve) => window.setTimeout(resolve, 0));
     });
     expect(document.body.textContent).not.toContain(t("Download options"));
+    expect(document.body.textContent).toContain(t("Download started"));
     const create = requests.find((request) => request.command === Commands.downloadsCreate);
     expect(create?.payload).toEqual({
       itemID: "episode:spooks-s05e10",
@@ -467,7 +483,7 @@ describe("Title page download actions", () => {
     });
     button = container.querySelector<HTMLButtonElement>(".astrid-download-action");
     expect(button?.getAttribute("data-download-state")).toBe("downloaded");
-    expect(button?.getAttribute("aria-label")).toBe(t("Available offline"));
+    expect(button?.getAttribute("aria-label")).toBe(t("Downloaded"));
     await act(async () => root.unmount());
   });
 });

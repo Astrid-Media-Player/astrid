@@ -283,6 +283,12 @@ export const Commands = {
   downloadsReveal: "downloads.reveal",
   /** Reads cached local artwork for a download card as a data URL. */
   downloadsArtwork: "downloads.artwork",
+  /** Opens the native folder picker for the download location. */
+  downloadsChooseDirectory: "downloads.chooseDirectory",
+  /** Saves the chosen folder, optionally moving existing downloads. */
+  downloadsSetDirectory: "downloads.setDirectory",
+  /** Discards a pending folder picker choice. */
+  downloadsCancelDirectoryChoice: "downloads.cancelDirectoryChoice",
   /** Creates, edits or removes a series download monitor. */
   downloadsSubscriptionCreate: "downloads.subscriptionCreate",
   downloadsSubscriptionUpdate: "downloads.subscriptionUpdate",
@@ -1993,6 +1999,10 @@ export interface DownloadsLibraryState {
   profileBytes: number;
   /** Free space on the download volume, when the filesystem reports it. */
   availableDiskBytes?: number;
+  /** Folder that currently holds the managed downloads. */
+  downloadDirectory?: string;
+  /** Progress of an in-flight folder migration, when present. */
+  migration?: DownloadDirectoryMigration;
   pendingProgressCount: number;
   isSyncing: boolean;
   error?: string;
@@ -2024,6 +2034,25 @@ export interface DownloadSubscriptionDeleteRequest {
 /** `downloads.library` can skip the network refresh for local-only reads. */
 export interface DownloadLibraryRequest {
   refresh?: boolean;
+}
+
+export interface DownloadDirectoryMigration {
+  state: "running" | "failed" | "completed" | string;
+  progress: number;
+  copiedBytes: number;
+  totalBytes: number;
+  error?: string;
+}
+
+export interface DownloadDirectoryChoice {
+  cancelled: boolean;
+  path?: string;
+  existingDownloadCount: number;
+  existingBytes: number;
+}
+
+export interface DownloadSetDirectoryRequest {
+  migrate: boolean;
 }
 
 /** `downloads.artwork`: cached local artwork as a data URL. */

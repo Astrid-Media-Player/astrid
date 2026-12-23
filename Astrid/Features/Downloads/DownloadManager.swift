@@ -38,7 +38,7 @@ nonisolated struct DownloadCreateCommand: Equatable, Sendable {
 final class DownloadManager {
     let serverURL: String
     let profileID: String
-    let store: OfflineDownloadStore
+    private(set) var store: OfflineDownloadStore
     let service: any DownloadService
     let fileTransfer: any DownloadFileTransferring
     let modelContext: ModelContext
@@ -53,6 +53,7 @@ final class DownloadManager {
     var lastProgressFlushAt: Date = .distantPast
     var progressSaveTask: Task<Void, Never>?
     var queuePriorities: [String: Int] = [:]
+    var pendingCreateKeys: Set<String> = []
 
     /// Called after local state changes (records, progress, subscriptions,
     /// sync status). The session controller forwards it to the frontend.
@@ -157,6 +158,26 @@ final class DownloadManager {
 
     func availableDiskBytes() -> Int64? {
         availableDiskBytesProvider?() ?? store.availableCapacityBytes()
+    }
+
+    /// Switches the local library to a migrated root without changing any
+    /// persisted record: every reference is derived from the store root.
+    func updateStoreRoot(_ root: URL) {
+        store = OfflineDownloadStore(root: root)
+        reloadLocal()
+        notify()
+    }
+
+    /// True while a transfer, preparation poll or retry could write files.
+    /// Folder migration is refused until these settle so files cannot move
+    /// out from under an active write.
+    var hasActiveDownloadWork: Bool {
+        if !transferTasks.isEmpty { return true }
+        return records.contains { record in
+            guard !record.isPlayable, !record.pendingDelete else { return false }
+            return record.phase == .waiting || record.phase == .preparing
+                || record.phase == .downloading || isRetrying(record.downloadID)
+        }
     }
 
     func notify() {

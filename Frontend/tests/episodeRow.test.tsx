@@ -427,6 +427,6 @@ it("renders the inline download control for available and downloaded states", ()
     />,
   );
   expect(downloaded).toContain('data-download-state="downloaded"');
-  expect(downloaded).toContain("Available offline");
-  expect(downloaded).toContain('aria-label="Play downloaded episode"');
+  expect(downloaded).toContain("Downloaded");
+  expect(downloaded).toContain('aria-label="Play Download"');
 });

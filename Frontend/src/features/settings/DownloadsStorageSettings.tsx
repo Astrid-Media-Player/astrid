@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { Commands, Events } from "../../bridge/types";
-import type { DownloadRecord, DownloadsLibraryState } from "../../bridge/types";
+import type {
+  DownloadDirectoryChoice,
+  DownloadRecord,
+  DownloadsLibraryState,
+} from "../../bridge/types";
 import { useBridge } from "../../app/BridgeContext";
 import { useBridgeEvent } from "../../hooks/useBridgeEvent";
 import { useCommandState } from "../../hooks/useCommandState";
@@ -85,7 +89,10 @@ export function DownloadsStorageSettings() {
   });
   useBridgeEvent<DownloadsLibraryState>(Events.downloadsLibraryChanged, library.replace);
   const [pendingRemoval, setPendingRemoval] = useState<StorageRemoval | null>(null);
+  const [pendingDirectory, setPendingDirectory] = useState<DownloadDirectoryChoice | null>(null);
   const [removing, setRemoving] = useState(false);
+  const [movingDirectory, setMovingDirectory] = useState(false);
+  const [changingDirectory, setChangingDirectory] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const entries = library.data?.entries ?? [];
   const groups = useMemo(() => groupStorageEntries(entries), [entries]);
@@ -94,10 +101,73 @@ export function DownloadsStorageSettings() {
   const totalBytes = library.data?.profileBytes ?? 0;
   const availableBytes = library.data?.availableDiskBytes;
   const lowSpace = availableBytes !== undefined && availableBytes < 1024 * 1024 * 1024;
+  const migration = library.data?.migration;
+  const migrationRunning = migration?.state === "running" || movingDirectory;
+  const downloadDirectory = library.data?.downloadDirectory ?? t("Downloads/Astrid");
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
     if (library.data) setLoaded(true);
   }, [library.data]);
+
+  const chooseDirectory = () => {
+    if (changingDirectory || migrationRunning) return;
+    setChangingDirectory(true);
+    setError(null);
+    void (async () => {
+      try {
+        const choice = await bridge.send<DownloadDirectoryChoice>(
+          Commands.downloadsChooseDirectory,
+          {},
+        );
+        if (choice.cancelled || !choice.path) return;
+        if (choice.existingDownloadCount > 0) {
+          setPendingDirectory(choice);
+          return;
+        }
+        const state = await bridge.send<DownloadsLibraryState>(Commands.downloadsSetDirectory, {
+          migrate: false,
+        });
+        library.replace(state);
+      } catch (failure: unknown) {
+        setError(
+          failure instanceof Error
+            ? failure.message
+            : t("The download folder could not be changed."),
+        );
+      } finally {
+        setChangingDirectory(false);
+      }
+    })();
+  };
+
+  const cancelDirectoryChoice = () => {
+    setPendingDirectory(null);
+    void bridge
+      .send<DownloadsLibraryState>(Commands.downloadsCancelDirectoryChoice, {})
+      .then((state) => library.replace(state))
+      .catch(() => {});
+  };
+
+  const confirmDirectoryMove = () => {
+    if (!pendingDirectory || movingDirectory) return;
+    setPendingDirectory(null);
+    setMovingDirectory(true);
+    setError(null);
+    void (async () => {
+      try {
+        const state = await bridge.send<DownloadsLibraryState>(Commands.downloadsSetDirectory, {
+          migrate: true,
+        });
+        library.replace(state);
+      } catch (failure: unknown) {
+        setError(
+          failure instanceof Error ? failure.message : t("The downloads could not be moved."),
+        );
+      } finally {
+        setMovingDirectory(false);
+      }
+    })();
+  };
 
   const confirmRemoval = () => {
     if (!pendingRemoval || removing) return;
@@ -159,9 +229,24 @@ export function DownloadsStorageSettings() {
           <span className="astrid-storage-summary__value">
             {availableBytes !== undefined ? formatBytes(availableBytes) : t("Unknown")}
           </span>
-          <span className="astrid-storage-summary__detail">
-            {t("Downloads are saved in Downloads/Astrid on this Mac.")}
-          </span>
+        </div>
+        <div className="astrid-storage-location">
+          <div className="astrid-storage-location__copy">
+            <span className="astrid-storage-summary__label">{t("Download location")}</span>
+            <span className="astrid-storage-location__path" title={downloadDirectory}>
+              {downloadDirectory}
+            </span>
+          </div>
+          <button
+            type="button"
+            className="astrid-button"
+            data-size="sm"
+            disabled={changingDirectory || migrationRunning}
+            onClick={chooseDirectory}
+          >
+            <Icon name="folder" size={14} />
+            {t("Change Folder…")}
+          </button>
         </div>
         <div className="astrid-storage-summary__actions">
           <button
@@ -169,7 +254,7 @@ export function DownloadsStorageSettings() {
             className="astrid-button"
             data-size="sm"
             data-variant="destructive"
-            disabled={entries.length === 0 || removing}
+            disabled={entries.length === 0 || removing || migrationRunning}
             onClick={() => setPendingRemoval({ all: true, ids: [] })}
           >
             <Icon name="trash" size={14} />
@@ -177,6 +262,38 @@ export function DownloadsStorageSettings() {
           </button>
         </div>
       </div>
+
+      {migration?.state === "running" ? (
+        <div className="astrid-storage-migration" role="status">
+          <span>
+            {t("Moving downloads… {percent}%", {
+              percent: String(Math.round(migration.progress * 100)),
+            })}
+          </span>
+          <div
+            className="astrid-download-card__progress"
+            role="progressbar"
+            aria-label={t("Moving downloads")}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(migration.progress * 100)}
+          >
+            <span style={{ width: `${Math.round(migration.progress * 100)}%` }} />
+          </div>
+        </div>
+      ) : null}
+      {migration?.state === "failed" && migration.error ? (
+        <div className="astrid-settings__banner" data-tone="error" role="alert">
+          <Icon name="warningCircle" size={15} />
+          <span>{migration.error}</span>
+        </div>
+      ) : null}
+      {migration?.state === "completed" ? (
+        <div className="astrid-settings__banner" data-tone="success" role="status">
+          <Icon name="checkCircle" size={15} />
+          <span>{t("Downloads moved to the new folder.")}</span>
+        </div>
+      ) : null}
 
       {lowSpace ? (
         <div className="astrid-settings__banner" data-tone="error" role="status">
@@ -223,9 +340,9 @@ export function DownloadsStorageSettings() {
                         className="astrid-button"
                         data-size="sm"
                         data-icon-only="true"
-                        aria-label={t("Delete {title}", { title: entryLabel(entry) })}
-                        title={t("Delete local download")}
-                        disabled={removing}
+                        aria-label={t("Remove {title} download", { title: entryLabel(entry) })}
+                        title={t("Remove download")}
+                        disabled={removing || migrationRunning}
                         onClick={() => setPendingRemoval({ all: false, ids: [entry.downloadID] })}
                       >
                         <Icon name="trash" size={14} />
@@ -241,23 +358,38 @@ export function DownloadsStorageSettings() {
 
       {pendingRemoval ? (
         <ConfirmDialog
-          title={pendingRemoval.all ? t("Remove all downloads?") : t("Delete local download?")}
+          title={pendingRemoval.all ? t("Remove all downloads?") : t("Remove download?")}
           message={
             pendingRemoval.all
-              ? t(
-                  "This removes every downloaded file from this Mac and removes their entries from Silo. The titles stay in your library.",
-                )
-              : t(
-                  "This removes the local download or partial files from this Mac and the entry from Silo. The title stays in your library.",
-                )
+              ? t("Remove all downloads from this Mac? You can download them again later.")
+              : t("Remove this download from your Mac? You can download it again later.")
           }
           icon="trash"
           destructive
-          cancelLabel={t("Keep")}
-          confirmLabel={pendingRemoval.all ? t("Remove all downloads") : t("Delete local download")}
+          cancelLabel={t("Cancel")}
+          confirmLabel={pendingRemoval.all ? t("Remove All") : t("Remove Download")}
           busy={removing}
           onCancel={() => setPendingRemoval(null)}
           onConfirm={confirmRemoval}
+        />
+      ) : null}
+
+      {pendingDirectory ? (
+        <ConfirmDialog
+          title={t("Move existing downloads to the new folder?")}
+          message={t(
+            "Move {count} existing downloads to {path}? If moving fails, they stay in the current folder.",
+            {
+              count: String(pendingDirectory.existingDownloadCount),
+              path: pendingDirectory.path ?? "",
+            },
+          )}
+          icon="folder"
+          confirmLabel={t("Move Downloads")}
+          cancelLabel={t("Cancel")}
+          busy={movingDirectory}
+          onCancel={cancelDirectoryChoice}
+          onConfirm={confirmDirectoryMove}
         />
       ) : null}
     </>

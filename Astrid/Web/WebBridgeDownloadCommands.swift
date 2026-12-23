@@ -39,6 +39,12 @@ nonisolated extension WebBridgeCommands {
     static let downloadsReveal = "downloads.reveal"
     /// Reads cached local artwork for a download card as a data URL.
     static let downloadsArtwork = "downloads.artwork"
+    /// Opens the native folder picker for the download library location.
+    static let downloadsChooseDirectory = "downloads.chooseDirectory"
+    /// Saves the chosen folder, optionally moving existing downloads there.
+    static let downloadsSetDirectory = "downloads.setDirectory"
+    /// Discards a pending folder picker choice without changing the location.
+    static let downloadsCancelDirectoryChoice = "downloads.cancelDirectoryChoice"
     /// Creates, edits or removes a series download monitor.
     static let downloadsSubscriptionCreate = "downloads.subscriptionCreate"
     static let downloadsSubscriptionUpdate = "downloads.subscriptionUpdate"

@@ -64,7 +64,7 @@ extension DownloadManager {
             notify()
             if registered > 0 { sync() }
         } catch {
-            lastError = Self.message(for: error)
+            lastError = Self.message(for: error, context: .subscription)
             notify()
         }
     }
@@ -113,7 +113,7 @@ extension DownloadManager {
             // stale validator on the next pass.
             lastError = L10n.string("A download monitor changed. Refresh to see its latest settings.")
         } catch {
-            lastError = Self.message(for: error)
+            lastError = Self.message(for: error, context: .subscription)
         }
         return registered
     }
@@ -148,7 +148,7 @@ extension DownloadManager {
             notify()
             await syncIfActive(record, scope: scope, changed: true)
         } catch {
-            throw DownloadActionFailure(message: Self.message(for: error))
+            throw DownloadActionFailure(message: Self.message(for: error, context: .subscription))
         }
     }
 
@@ -187,7 +187,7 @@ extension DownloadManager {
             syncSubscriptionsIfNeeded()
             throw DownloadActionFailure(message: L10n.string("The monitor changed. Refresh and try again."))
         } catch {
-            throw DownloadActionFailure(message: Self.message(for: error))
+            throw DownloadActionFailure(message: Self.message(for: error, context: .subscription))
         }
     }
 
@@ -250,7 +250,7 @@ extension DownloadManager {
             syncSubscriptionsIfNeeded()
             throw DownloadActionFailure(message: L10n.string("The monitor changed. Refresh and try again."))
         } catch {
-            throw DownloadActionFailure(message: Self.message(for: error))
+            throw DownloadActionFailure(message: Self.message(for: error, context: .subscription))
         }
     }
 }

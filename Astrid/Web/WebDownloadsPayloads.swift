@@ -276,12 +276,19 @@ nonisolated struct WebDownloadsLibraryState: Codable, Equatable, Sendable {
     let profileBytes: Int64
     /// Free space on the download volume, when the filesystem reports it.
     let availableDiskBytes: Int64?
+    /// Folder that currently holds the managed downloads.
+    let downloadDirectory: String?
+    /// Progress of an in-flight folder migration, when one is running or just ended.
+    let migration: WebDownloadDirectoryMigration?
     let pendingProgressCount: Int
     let isSyncing: Bool
     let error: String?
 
     @MainActor
-    init(_ manager: DownloadManager) {
+    init(
+        _ manager: DownloadManager, downloadDirectory: String? = nil,
+        migration: WebDownloadDirectoryMigration? = nil
+    ) {
         schema = Self.schemaVersion
         let positions = manager.queuePositions()
         entries = manager.records.map { record in
@@ -294,6 +301,8 @@ nonisolated struct WebDownloadsLibraryState: Codable, Equatable, Sendable {
         totalBytes = manager.totalLocalBytes()
         profileBytes = manager.profileBytes()
         availableDiskBytes = manager.availableDiskBytes()
+        self.downloadDirectory = downloadDirectory
+        self.migration = migration
         pendingProgressCount = manager.pendingProgressCount
         isSyncing = manager.isSyncing
         error = manager.lastError
@@ -304,6 +313,24 @@ nonisolated struct WebDownloadsLibraryState: Codable, Equatable, Sendable {
 nonisolated struct WebDownloadCreateResult: Codable, Equatable, Sendable {
     let created: Int
     let skipped: Int
+}
+
+/// The latest state of a folder migration shown in Settings.
+nonisolated struct WebDownloadDirectoryMigration: Codable, Equatable, Sendable {
+    let state: String
+    let progress: Double
+    let copiedBytes: Int64
+    let totalBytes: Int64
+    let error: String?
+}
+
+/// The result of the native folder picker. Nothing changes until the chooser
+/// confirms a move or the location is applied with no existing downloads.
+nonisolated struct WebDownloadDirectoryChoice: Codable, Equatable, Sendable {
+    let cancelled: Bool
+    let path: String?
+    let existingDownloadCount: Int
+    let existingBytes: Int64
 }
 
 /// `downloads.artwork`: a cached local image as a data URL, so the hosted

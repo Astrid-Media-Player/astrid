@@ -117,6 +117,9 @@ describe("downloads bridge contract", () => {
     expect(Commands.downloadsPlay).toBe("downloads.play");
     expect(Commands.downloadsReveal).toBe("downloads.reveal");
     expect(Commands.downloadsArtwork).toBe("downloads.artwork");
+    expect(Commands.downloadsChooseDirectory).toBe("downloads.chooseDirectory");
+    expect(Commands.downloadsSetDirectory).toBe("downloads.setDirectory");
+    expect(Commands.downloadsCancelDirectoryChoice).toBe("downloads.cancelDirectoryChoice");
     expect(Commands.downloadsSubscriptionCreate).toBe("downloads.subscriptionCreate");
     expect(Commands.downloadsSubscriptionUpdate).toBe("downloads.subscriptionUpdate");
     expect(Commands.downloadsSubscriptionDelete).toBe("downloads.subscriptionDelete");
@@ -182,13 +185,22 @@ describe("downloads bridge contract", () => {
       entries: [record()],
       subscriptions: [subscription()],
       availableDiskBytes: 500000,
+      downloadDirectory: "/Users/test/Downloads/Astrid",
+      migration: {
+        state: "running",
+        progress: 0.5,
+        copiedBytes: 500,
+        totalBytes: 1000,
+      },
       error: "Something went wrong",
     };
     expect(Object.keys(state).sort()).toEqual([
       "availableDiskBytes",
+      "downloadDirectory",
       "entries",
       "error",
       "isSyncing",
+      "migration",
       "pendingProgressCount",
       "profileBytes",
       "schema",
@@ -338,14 +350,16 @@ describe("DownloadsScreen", () => {
     await unmount();
   });
 
-  it("shows the available quality names in server order when downloads are on", async () => {
+  it("shows a minimal empty state without quality lists or folder details", async () => {
     const { container, unmount } = await renderWith(availableState);
-    const items = Array.from(container.querySelectorAll(".astrid-downloads__item")).map((node) =>
-      node.textContent?.trim(),
-    );
-    expect(items.slice(0, 3)).toEqual(["Best quality", "Full HD", "HD"]);
-    expect(container.textContent).toContain(t("Download whole seasons"));
+    expect(container.querySelector(".astrid-downloads__empty")).not.toBeNull();
     expect(container.textContent).toContain(t("No downloads yet"));
+    expect(container.textContent).toContain(
+      t("Downloads you save will appear here for offline viewing."),
+    );
+    expect(container.querySelector(".astrid-downloads__item")).toBeNull();
+    expect(container.textContent).not.toContain("Downloads/Astrid");
+    expect(container.textContent).not.toContain(t("Available disk space"));
     await unmount();
   });
 
@@ -377,9 +391,9 @@ describe("DownloadsScreen", () => {
       profileBytes: 1000,
     });
     expect(container.textContent).toContain("Heat");
-    expect(container.textContent).toContain(t("Play"));
+    expect(container.textContent).toContain(t("Play Download"));
     expect(container.textContent).toContain(unavailableDetail("serverDisabled"));
-    expect(container.textContent).toContain("On this Mac");
+    expect(container.textContent).not.toContain("On this Mac");
     await unmount();
   });
 
@@ -486,8 +500,10 @@ describe("DownloadsScreen", () => {
     expect(container.textContent).toContain("Active downloads");
     expect(container.textContent).toContain("Completed");
     expect(container.textContent).toContain("2.9 KB used");
-    expect(container.textContent).toContain("9.0 MB available");
+    expect(container.textContent).not.toContain("9.0 MB available");
+    expect(container.textContent).not.toContain("Saved in Downloads/Astrid");
     expect(container.querySelectorAll(".astrid-download-card")).toHaveLength(2);
+    expect(container.querySelectorAll(".astrid-circular-progress")).toHaveLength(0);
     expect(container.textContent).toContain("S1 E3 · Episode 3");
     expect(container.textContent).toContain("2 episodes");
 
@@ -508,21 +524,21 @@ describe("DownloadsScreen", () => {
       selectAll.click();
     });
     const deleteSelected = Array.from(container.querySelectorAll("button")).find(
-      (node) => node.textContent?.trim() === t("Delete selected"),
+      (node) => node.textContent?.trim() === t("Remove selected"),
     );
     expect(deleteSelected).not.toBeUndefined();
     await act(async () => {
       deleteSelected?.click();
     });
     expect(document.querySelector(".astrid-confirm__title")?.textContent).toBe(
-      t("Delete selected local downloads?"),
+      t("Remove selected downloads?"),
     );
-    expect(document.querySelector(".astrid-confirm__message")?.textContent).toContain(
-      "from this Mac",
+    expect(document.querySelector(".astrid-confirm__message")?.textContent).toBe(
+      t("Remove these downloads from your Mac? You can download them again later."),
     );
     const confirm = Array.from(
       document.querySelectorAll<HTMLButtonElement>(".astrid-confirm__button"),
-    ).find((node) => node.textContent?.trim() === t("Delete local downloads"));
+    ).find((node) => node.textContent?.trim() === t("Remove Downloads"));
     await act(async () => {
       confirm?.click();
     });
@@ -587,8 +603,8 @@ describe("DownloadsScreen", () => {
     expect(document.querySelector(".astrid-confirm__title")?.textContent).toBe(
       t("Cancel download?"),
     );
-    expect(document.querySelector(".astrid-confirm__message")?.textContent).toContain(
-      "removes its partial or local files",
+    expect(document.querySelector(".astrid-confirm__message")?.textContent).toBe(
+      t("This cancels the download and removes it from your Mac."),
     );
     await act(async () => {
       (document.querySelector(".astrid-confirm") as HTMLElement | null)?.dispatchEvent(
@@ -604,7 +620,7 @@ describe("DownloadsScreen", () => {
       { ...emptyLibrary, entries: [record()], profileBytes: 1000 },
     );
     expect(container.textContent).toContain("Heat");
-    expect(container.textContent).toContain(t("Play"));
+    expect(container.textContent).toContain(t("Play Download"));
     expect(container.textContent).toContain(t("Offline — showing downloads saved on this Mac."));
     expect(container.textContent).not.toContain(
       t(
@@ -628,7 +644,7 @@ describe("DownloadsScreen", () => {
     });
     const reveal = Array.from(
       document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
-    ).find((node) => node.textContent?.trim() === t("Open in Finder"));
+    ).find((node) => node.textContent?.trim() === t("Show in Finder"));
     await act(async () => {
       reveal?.click();
     });
@@ -638,17 +654,20 @@ describe("DownloadsScreen", () => {
     });
     const remove = Array.from(
       document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
-    ).find((node) => node.textContent?.trim() === t("Delete local download"));
+    ).find((node) => node.textContent?.trim() === t("Remove download"));
     await act(async () => {
       remove?.click();
     });
     expect(document.querySelector(".astrid-confirm__title")?.textContent).toBe(
-      t("Delete local download?"),
+      t("Remove download?"),
+    );
+    expect(document.querySelector(".astrid-confirm__message")?.textContent).toBe(
+      t("Remove this download from your Mac? You can download it again later."),
     );
     expect(commands.some((entry) => entry.command === Commands.downloadsDelete)).toBe(false);
     const confirm = Array.from(
       document.querySelectorAll<HTMLButtonElement>(".astrid-confirm__button"),
-    ).find((node) => node.textContent?.trim() === t("Delete local download"));
+    ).find((node) => node.textContent?.trim() === t("Remove Download"));
     await act(async () => {
       confirm?.click();
     });
@@ -682,11 +701,11 @@ describe("DownloadsScreen", () => {
       remove.click();
     });
     expect(document.querySelector(".astrid-confirm__title")?.textContent).toBe(
-      t("Delete series monitor?"),
+      t("Remove series monitor?"),
     );
     const confirm = Array.from(
       document.querySelectorAll<HTMLButtonElement>(".astrid-confirm__button"),
-    ).find((node) => node.textContent?.trim() === t("Delete monitor"));
+    ).find((node) => node.textContent?.trim() === t("Remove Monitor"));
     await act(async () => {
       confirm?.click();
     });
@@ -708,19 +727,18 @@ describe("DownloadsScreen", () => {
       entries: [record()],
     });
     expect(container.textContent).toContain("Heat");
-    expect(container.textContent).toContain(t("Play"));
+    expect(container.textContent).toContain(t("Play Download"));
     await unmount();
   });
 
   it("withdraws the capability offer when the native capability changes", async () => {
     const { container, announce, unmount } = await renderWith(availableState);
-    expect(container.textContent).toContain("Full HD");
+    expect(container.textContent).toContain(t("No downloads yet"));
     await announce(Events.downloadsCapabilityChanged, {
       ...disabledState,
       availability: "unavailable",
       reason: "unknown",
     });
-    expect(container.querySelector('[aria-busy="true"]')).not.toBeNull();
     await announce(Events.downloadsCapabilityChanged, {
       ...disabledState,
       reason: "accountNotAllowed",
@@ -743,11 +761,7 @@ describe("DownloadsScreen", () => {
       {},
       terminology,
     );
-    expect(container.textContent).toContain(
-      "Choose Download on a Film, episode or TV Show to keep it on this Mac for offline viewing.",
-    );
-    expect(container.textContent).toContain("Download Films and episodes");
-    expect(container.textContent).toContain("Keep TV Show downloaded automatically");
+    expect(container.textContent).toContain(t("No downloads yet"));
     await announce(Events.downloadsLibraryChanged, {
       ...emptyLibrary,
       subscriptions: [subscription()],
@@ -760,7 +774,7 @@ describe("DownloadsScreen", () => {
       remove.click();
     });
     expect(document.querySelector(".astrid-confirm__title")?.textContent).toBe(
-      "Delete TV Show monitor?",
+      "Remove TV Show monitor?",
     );
     await unmount();
   });
@@ -838,5 +852,93 @@ describe("DownloadsScreen", () => {
       ),
     ).toBe(true);
     await unmount();
+  });
+  it("filters completed downloads by media type and shows downloaded dates", async () => {
+    const entries = [
+      record({
+        downloadID: "movie",
+        contentID: "movie:heat",
+        title: "Heat",
+        completedAt: "2026-03-15T03:04:05.000Z",
+      }),
+      episodeRecord(1, {
+        downloadID: "ep-1",
+        completedAt: "2026-04-20T03:04:05.000Z",
+      }),
+    ];
+    const { container, unmount } = await renderWith(availableState, {
+      ...emptyLibrary,
+      entries,
+    });
+    expect(container.textContent).toContain(t("Downloaded {date}", { date: "Mar 15, 2026" }));
+    const filterButton = (label: string) =>
+      Array.from(container.querySelectorAll<HTMLButtonElement>(".astrid-downloads__filter")).find(
+        (button) => button.textContent?.trim() === label,
+      );
+    await act(async () => {
+      filterButton("Movies")?.click();
+    });
+    expect(container.textContent).toContain("Heat");
+    expect(container.textContent).not.toContain("Severance");
+    await act(async () => {
+      filterButton("Series")?.click();
+    });
+    expect(container.textContent).toContain("Severance");
+    expect(container.textContent).not.toContain("Heat");
+    await act(async () => {
+      filterButton("All")?.click();
+    });
+    expect(container.textContent).toContain("Heat");
+    expect(container.textContent).toContain("Severance");
+    await unmount();
+  });
+
+  it("shows aggregate progress only when more than one download is active", async () => {
+    const single = await renderWith(availableState, {
+      ...emptyLibrary,
+      entries: [
+        record({
+          downloadID: "one",
+          title: "One film",
+          phase: "downloading",
+          isPlayable: false,
+          bytesDownloaded: 400,
+          fileSize: 1000,
+        }),
+      ],
+    });
+    expect(single.container.querySelector(".astrid-downloads__aggregate")).toBeNull();
+    expect(single.container.querySelectorAll(".astrid-download-card__progress")).toHaveLength(1);
+    await single.unmount();
+
+    const multiple = await renderWith(availableState, {
+      ...emptyLibrary,
+      entries: [
+        record({
+          downloadID: "one",
+          title: "One film",
+          phase: "downloading",
+          isPlayable: false,
+          bytesDownloaded: 400,
+          fileSize: 1000,
+        }),
+        record({
+          downloadID: "two",
+          contentID: "movie:two",
+          title: "Two film",
+          phase: "downloading",
+          isPlayable: false,
+          bytesDownloaded: 200,
+          fileSize: 1000,
+        }),
+      ],
+    });
+    expect(multiple.container.querySelector(".astrid-downloads__aggregate")).not.toBeNull();
+    expect(
+      multiple.container.querySelector(
+        ".astrid-downloads__aggregate .astrid-download-card__progress",
+      ),
+    ).not.toBeNull();
+    await multiple.unmount();
   });
 });

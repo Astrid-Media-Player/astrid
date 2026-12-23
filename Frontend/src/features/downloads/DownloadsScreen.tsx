@@ -17,9 +17,8 @@ import { useBridge } from "../../app/BridgeContext";
 import { ContextMenu } from "../../components/menus/ContextMenu";
 import { Tooltip } from "../../components/common/Tooltip";
 import { Icon } from "../../components/common/Icon";
-import { CircularProgress } from "../../components/common/CircularProgress";
 import { StateView } from "../home/HomeScreen";
-import { t } from "../../i18n";
+import { formatDate, t } from "../../i18n";
 import {
   formatBytes,
   formatRemainingTime,
@@ -62,6 +61,7 @@ export function DownloadsScreen({
   const capability = useCommandState<DownloadsCapabilityState>(Commands.downloadsCapability);
   const library = useCommandState<DownloadsLibraryState>(Commands.downloadsLibrary);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [completedFilter, setCompletedFilter] = useState<"all" | "movie" | "show">("all");
   const [pendingRemoval, setPendingRemoval] = useState<RemovalRequest | null>(null);
   const [removing, setRemoving] = useState(false);
   const state = capability.data;
@@ -84,7 +84,19 @@ export function DownloadsScreen({
     [entries],
   );
   const activeGroups = useMemo(() => groupDownloads(activeEntries), [activeEntries]);
-  const completedGroups = useMemo(() => groupDownloads(completedEntries), [completedEntries]);
+  const filteredCompletedEntries = useMemo(
+    () =>
+      completedEntries.filter((entry) => {
+        if (completedFilter === "all") return true;
+        const isMovie = entry.kind === "movie" && !entry.episodeID && !entry.seriesID;
+        return completedFilter === "movie" ? isMovie : !isMovie;
+      }),
+    [completedEntries, completedFilter],
+  );
+  const completedGroups = useMemo(
+    () => groupDownloads(filteredCompletedEntries),
+    [filteredCompletedEntries],
+  );
   const activity = useMemo(() => summarizeDownloadActivity(entries), [entries]);
   const spinning = useDelayedFlag(library.data?.isSyncing === true, 280);
   const offline =
@@ -194,7 +206,12 @@ export function DownloadsScreen({
   if (capability.error && entries.length === 0 && subscriptions.length === 0) {
     return (
       <div className="astrid-page--scroll astrid-downloads">
-        <DownloadsHeader activity={activity} state={library.data} spinning={false} />
+        <DownloadsHeader
+          activity={activity}
+          state={library.data}
+          spinning={false}
+          hasEntries={entries.length > 0 || subscriptions.length > 0}
+        />
         <StateView
           icon="download"
           title={t("Downloads aren't available right now")}
@@ -213,7 +230,12 @@ export function DownloadsScreen({
   ) {
     return (
       <div className="astrid-page--scroll astrid-downloads">
-        <DownloadsHeader activity={activity} state={library.data} spinning={false} />
+        <DownloadsHeader
+          activity={activity}
+          state={library.data}
+          spinning={false}
+          hasEntries={entries.length > 0 || subscriptions.length > 0}
+        />
         <DownloadsSkeleton />
       </div>
     );
@@ -223,7 +245,12 @@ export function DownloadsScreen({
   if (entries.length === 0 && subscriptions.length === 0 && !serverAvailable && !offline) {
     return (
       <div className="astrid-page--scroll astrid-downloads">
-        <DownloadsHeader activity={activity} state={library.data} spinning={false} />
+        <DownloadsHeader
+          activity={activity}
+          state={library.data}
+          spinning={false}
+          hasEntries={entries.length > 0 || subscriptions.length > 0}
+        />
         <StateView
           icon="download"
           title={t("Downloads aren't available right now")}
@@ -247,7 +274,12 @@ export function DownloadsScreen({
 
   return (
     <div className="astrid-page--scroll astrid-downloads">
-      <DownloadsHeader activity={activity} state={library.data} spinning={spinning} />
+      <DownloadsHeader
+        activity={activity}
+        state={library.data}
+        spinning={spinning}
+        hasEntries={entries.length > 0 || subscriptions.length > 0}
+      />
       {offline ? (
         <p className="astrid-downloads__offline-notice" role="status">
           <Icon name="wifiSlash" size={15} />
@@ -301,15 +333,8 @@ export function DownloadsScreen({
               </div>
             ) : null}
           </div>
-          {activeGroups.length > 0 ? (
+          {activeGroups.length > 0 && activity.activeCount > 1 ? (
             <div className="astrid-downloads__aggregate">
-              <CircularProgress
-                value={activity.aggregateProgress}
-                indeterminate={activity.indeterminate}
-                size={18}
-                stroke={2.4}
-                label={activeSectionSummary(activity)}
-              />
               <div
                 className="astrid-download-card__progress"
                 role="progressbar"
@@ -363,8 +388,35 @@ export function DownloadsScreen({
             <h3 className="astrid-downloads__heading" id="astrid-downloads-completed">
               {t("Completed")}
             </h3>
-            <span className="astrid-downloads__folder">{t("Saved in Downloads/Astrid")}</span>
+            {completedEntries.length > 0 ? (
+              <div
+                className="astrid-downloads__filters"
+                role="group"
+                aria-label={t("Filter downloads")}
+              >
+                {(
+                  [
+                    ["all", t("All")],
+                    ["movie", capitalizeTerm(terminology.movies.plural)],
+                    ["show", capitalizeTerm(terminology.shows.plural)],
+                  ] as const
+                ).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    className="astrid-downloads__filter"
+                    aria-pressed={completedFilter === value}
+                    onClick={() => setCompletedFilter(value)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
           </div>
+          {completedGroups.length === 0 ? (
+            <p className="astrid-downloads__filter-empty">{t("No downloads match this filter.")}</p>
+          ) : null}
           <ul className="astrid-download-cards">
             {completedGroups.map((group) => (
               <DownloadGroupCard
@@ -431,25 +483,15 @@ export function DownloadsScreen({
       ) : null}
 
       {entries.length === 0 && subscriptions.length === 0 && (serverAvailable || offline) ? (
-        <>
-          <StateView
-            icon="download"
-            title={t("No downloads yet")}
-            detail={t(
-              "Choose Download on a {movie}, episode or {show} to keep it on this Mac for offline viewing.",
-              {
-                movie: terminology.movies.singular,
-                show: terminology.shows.singular,
-              },
-            )}
-          />
-          <p className="astrid-downloads__empty-hint">
-            {t("Downloaded files are saved in Downloads/Astrid on this Mac.")}
+        <div className="astrid-downloads__empty">
+          <span className="astrid-downloads__empty-icon" aria-hidden="true">
+            <Icon name="download" size={26} />
+          </span>
+          <h3 className="astrid-downloads__empty-title">{t("No downloads yet")}</h3>
+          <p className="astrid-downloads__empty-copy">
+            {t("Downloads you save will appear here for offline viewing.")}
           </p>
-          {state && serverAvailable ? (
-            <DownloadsAvailable state={state} terminology={terminology} />
-          ) : null}
-        </>
+        </div>
       ) : null}
 
       {removal ? (
@@ -484,63 +526,38 @@ function removalCopy(
   if (!request) return null;
   if (request.kind === "monitor") {
     return {
-      title: t("Delete {library} monitor?", { library: terminology.shows.singular }),
+      title: t("Remove {library} monitor?", { library: terminology.shows.singular }),
       message: t(
-        "Silo will stop downloading new episodes for this {library}. Existing downloads stay on this Mac.",
+        "Stop automatically downloading new episodes for this {library}? Existing downloads stay on this Mac.",
         { library: terminology.shows.singular },
       ),
-      confirm: t("Delete monitor"),
+      confirm: t("Remove Monitor"),
     };
   }
   const count = request.ids.length;
-  if (request.failed) {
-    return count > 1
-      ? {
-          title: t("Remove failed downloads?"),
-          message: t(
-            "This removes the failed downloads, their partial files, and their entries from Silo. The titles stay in your library.",
-          ),
-          confirm: t("Remove downloads"),
-        }
-      : {
-          title: t("Remove failed download?"),
-          message: t(
-            "This removes the failed download, its partial files, and its entry from Silo. The title stays in your library.",
-          ),
-          confirm: t("Remove download"),
-        };
-  }
   if (request.active) {
     return count > 1
       ? {
           title: t("Cancel selected downloads?"),
-          message: t(
-            "This stops the selected transfers, removes their partial or local files, and removes their download entries from Silo. The titles stay in your library.",
-          ),
-          confirm: t("Cancel downloads"),
+          message: t("This cancels the selected downloads and removes them from your Mac."),
+          confirm: t("Cancel Downloads"),
         }
       : {
           title: t("Cancel download?"),
-          message: t(
-            "This stops the transfer, removes its partial or local files, and removes its download entry from Silo. The title stays in your library.",
-          ),
-          confirm: t("Cancel download"),
+          message: t("This cancels the download and removes it from your Mac."),
+          confirm: t("Cancel Download"),
         };
   }
   return count > 1
     ? {
-        title: t("Delete selected local downloads?"),
-        message: t(
-          "This removes the selected downloaded files from this Mac and their entries from Silo. The titles stay in your library.",
-        ),
-        confirm: t("Delete local downloads"),
+        title: t("Remove selected downloads?"),
+        message: t("Remove these downloads from your Mac? You can download them again later."),
+        confirm: t("Remove Downloads"),
       }
     : {
-        title: t("Delete local download?"),
-        message: t(
-          "This removes the downloaded file from this Mac and its entry from Silo. The title stays in your library.",
-        ),
-        confirm: t("Delete local download"),
+        title: t("Remove download?"),
+        message: t("Remove this download from your Mac? You can download it again later."),
+        confirm: t("Remove Download"),
       };
 }
 
@@ -620,7 +637,7 @@ function activeSectionSummary(activity: DownloadActivitySummary): string {
   const count = activity.activeCount;
   const countLabel =
     count === 1 ? t("1 active download") : t("{count} active downloads", { count: String(count) });
-  if (activity.indeterminate) return countLabel;
+  if (count <= 1 || activity.indeterminate) return countLabel;
   return `${countLabel} · ${Math.round(activity.aggregateProgress * 100)}%`;
 }
 
@@ -628,10 +645,12 @@ function DownloadsHeader({
   activity,
   state,
   spinning,
+  hasEntries,
 }: {
   activity: DownloadActivitySummary;
   state?: DownloadsLibraryState;
   spinning: boolean;
+  hasEntries: boolean;
 }) {
   return (
     <header className="astrid-downloads__header">
@@ -645,25 +664,16 @@ function DownloadsHeader({
           />
         ) : null}
       </div>
-      {state ? (
+      {state && hasEntries ? (
         <p className="astrid-downloads__hint">
           {[
             t("{count} downloaded", { count: String(activity.completedCount) }),
             `${formatBytes(state.profileBytes)} ${t("used")}`,
-            state.availableDiskBytes !== undefined
-              ? t("{size} available", { size: formatBytes(state.availableDiskBytes) })
-              : undefined,
-            activity.activeCount > 0
-              ? t("{count} active", { count: String(activity.activeCount) })
-              : undefined,
           ]
             .filter(Boolean)
             .join(" · ")}
         </p>
       ) : null}
-      <p className="astrid-downloads__hint">
-        {t("Downloaded files are saved in Downloads/Astrid on this Mac.")}
-      </p>
     </header>
   );
 }
@@ -727,6 +737,15 @@ function DownloadGroupCard({
   const summary = summariseGroup(entries);
   const qualityLabels = [...new Set(entries.map((entry) => qualityText(entry.quality)))];
   const qualitySummary = qualityLabels.length === 1 ? qualityLabels[0] : t("Mixed quality");
+  const downloadedDate = (() => {
+    if (section !== "completed") return undefined;
+    const stamps = entries
+      .map((entry) => entry.completedAt)
+      .filter((value): value is string => Boolean(value))
+      .sort();
+    const stamp = stamps[stamps.length - 1];
+    return stamp ? formatDate(stamp.slice(0, 10)) : undefined;
+  })();
   const selectedEntries = entries.filter((entry) => selected.has(entry.downloadID));
   const allSelected = entries.length > 0 && selectedEntries.length === entries.length;
   const activeEntries = entries.filter((entry) => !entry.isPlayable);
@@ -781,10 +800,7 @@ function DownloadGroupCard({
 
   const menuItems = [
     ...(section === "completed" && firstPlayable
-      ? [
-          { id: "play", label: t("Play"), icon: "play" as const },
-          { id: "reveal", label: t("Open in Finder"), icon: "folder" as const },
-        ]
+      ? [{ id: "reveal", label: t("Show in Finder"), icon: "folder" as const }]
       : []),
     ...(section === "active" && downloadingIds.length > 0
       ? [
@@ -838,8 +854,8 @@ function DownloadGroupCard({
       label:
         section === "completed"
           ? entries.length > 1
-            ? t("Delete local downloads")
-            : t("Delete local download")
+            ? t("Remove downloads")
+            : t("Remove download")
           : allFailed
             ? entries.length > 1
               ? t("Remove failed downloads")
@@ -869,7 +885,6 @@ function DownloadGroupCard({
   };
 
   const onMenuSelect = (id: string) => {
-    if (id === "play" && firstPlayable) onPlay(firstPlayable.downloadID);
     if (id === "reveal" && firstPlayable) onReveal(firstPlayable.downloadID);
     if (id === "pause") onPauseMany(downloadingIds);
     if (id === "resume") onResumeMany(pausedIds);
@@ -955,7 +970,14 @@ function DownloadGroupCard({
           ) : null}
 
           <p className="astrid-download-card__meta">
-            {[qualitySummary, formatBytes(summary.totalSize), summary.locationLabel]
+            {(section === "completed"
+              ? [
+                  qualitySummary,
+                  formatBytes(summary.totalSize),
+                  downloadedDate ? t("Downloaded {date}", { date: downloadedDate }) : undefined,
+                ]
+              : [qualitySummary]
+            )
               .filter(Boolean)
               .join(" · ")}
           </p>
@@ -970,17 +992,17 @@ function DownloadGroupCard({
                 onClick={() => onPlay(firstPlayable.downloadID)}
               >
                 <Icon name="play" size={15} weight="fill" />
-                {t("Play")}
+                {t("Play Download")}
               </button>
             ) : null}
             {section === "completed" && single ? (
-              <Tooltip label={t("Delete local download")}>
+              <Tooltip label={t("Remove download")}>
                 <button
                   type="button"
                   className="astrid-button"
                   data-size="sm"
                   data-icon-only="true"
-                  aria-label={t("Delete local download")}
+                  aria-label={t("Remove download")}
                   onClick={() => requestRemoveEntries(entries)}
                 >
                   <Icon name="trash" size={15} />
@@ -1105,7 +1127,7 @@ function DownloadGroupCard({
                 ? selectedEntries.every((entry) => entry.phase === "failed" || entry.retrying)
                   ? t("Remove selected")
                   : t("Cancel selected")
-                : t("Delete selected")}
+                : t("Remove selected")}
             </button>
           </div>
           {group.isShow ? (
@@ -1344,15 +1366,15 @@ function summariseGroup(entries: DownloadRecord[]): GroupSummary {
         : undefined;
   const locationLabel = allReady
     ? entries.some((entry) => entry.phase === "orphaned")
-      ? t("On this Mac · no longer listed on the server")
+      ? t("On this Mac · no longer available from the server")
       : t("On this Mac")
     : phase === "downloading"
-      ? t("Silo server · saving to this Mac")
+      ? t("Saving to this Mac")
       : phase === "paused"
-        ? t("Paused · partial file on this Mac")
+        ? t("Paused")
         : phase === "revoked"
-          ? t("Removing from this Mac")
-          : t("From Silo server");
+          ? t("Removing…")
+          : "";
   return {
     phase,
     active: active || retrying,
@@ -1385,12 +1407,6 @@ function DownloadStatusSummary({
     return (
       <div className="astrid-download-card__status" data-tone="retrying">
         <span className="astrid-download-card__status-line">
-          <CircularProgress
-            value={summary.percent / 100}
-            indeterminate
-            size={16}
-            label={t("Interrupted — retrying automatically…")}
-          />
           <span>{t("Interrupted — retrying automatically…")}</span>
         </span>
         {summary.error ? (
@@ -1452,7 +1468,7 @@ function DownloadStatusSummary({
     const label = single
       ? recordStatusLabel(single, summary.percent)
       : summary.phase === "preparing"
-        ? t("Preparing {count} episodes on Silo…", {
+        ? t("Preparing {count} episodes…", {
             count: String(
               entries.filter((entry) => entry.phase === "preparing").length || summary.activeCount,
             ),
@@ -1473,20 +1489,11 @@ function DownloadStatusSummary({
     return (
       <div className="astrid-download-card__status">
         <span className="astrid-download-card__status-line">
-          <CircularProgress
-            value={summary.percent / 100}
-            indeterminate={
-              summary.phase === "waiting" ||
-              (summary.phase === "preparing" &&
-                summary.percent === 0 &&
-                !preparingRecord?.preparationProgress)
-            }
-            size={16}
-            label={label}
-          />
           <span>{label}</span>
         </span>
-        {(summary.totalSize > 0 || summary.phase === "downloading") && (
+        {(summary.totalSize > 0 ||
+          summary.phase === "downloading" ||
+          (summary.phase === "preparing" && summary.percent > 0)) && (
           <div
             className="astrid-download-card__progress"
             role="progressbar"
@@ -1525,7 +1532,7 @@ function recordStatusLabel(record: DownloadRecord, percent: number): string {
         ? t("Preparing… {percent}%", {
             percent: String(Math.round(record.preparationProgress * 100)),
           })
-        : t("Preparing on Silo…");
+        : t("Preparing…");
     case "downloading":
       return record.fileSize > 0
         ? t("Downloading… {percent}%", { percent: String(percent) })
@@ -1553,8 +1560,8 @@ function preparationDetail(record: DownloadRecord): string {
     });
   }
   if (record.preparationState === "paused") return t("Preparation paused on the server");
-  if (record.preparationState === "retrying") return t("Silo is retrying preparation");
-  return t("Preparing on Silo…");
+  if (record.preparationState === "retrying") return t("Retrying preparation…");
+  return t("Preparing…");
 }
 
 function queuedStatusLabel(record: DownloadRecord): string {
@@ -1571,9 +1578,12 @@ function episodeStatusText(record: DownloadRecord): string {
   const progress = downloadProgress(record);
   const percent = Math.round(progress * 100);
   if (record.isPlayable) {
+    const downloaded = record.completedAt
+      ? ` · ${t("Downloaded {date}", { date: formatDate(record.completedAt.slice(0, 10)) })}`
+      : "";
     return record.phase === "orphaned"
-      ? `${formatBytes(record.fileSize)} · ${t("No longer on the server")}`
-      : `${formatBytes(record.fileSize)} · ${t("On this Mac")}`;
+      ? `${formatBytes(record.fileSize)} · ${t("No longer available from the server")}${downloaded}`
+      : `${formatBytes(record.fileSize)}${downloaded}`;
   }
   if (record.pendingDelete || record.phase === "revoked") return t("Removing…");
   if (record.retrying) return t("Interrupted — retrying automatically…");
@@ -1654,10 +1664,7 @@ function DownloadEpisodeRow({
   };
   const menuItems = [
     ...(record.isPlayable
-      ? [
-          { id: "play", label: t("Play"), icon: "play" as const },
-          { id: "reveal", label: t("Open in Finder"), icon: "folder" as const },
-        ]
+      ? [{ id: "reveal", label: t("Show in Finder"), icon: "folder" as const }]
       : []),
     ...(record.phase === "downloading"
       ? [{ id: "pause", label: t("Pause"), icon: "pause" as const }]
@@ -1685,7 +1692,7 @@ function DownloadEpisodeRow({
     {
       id: "remove",
       label: record.isPlayable
-        ? t("Delete local download")
+        ? t("Remove download")
         : record.phase === "failed" || record.retrying
           ? t("Remove failed download")
           : t("Cancel download"),
@@ -1695,7 +1702,6 @@ function DownloadEpisodeRow({
     },
   ];
   const onMenuSelect = (id: string) => {
-    if (id === "play") onPlay();
     if (id === "reveal") onReveal();
     if (id === "pause") onPause();
     if (id === "resume") onResume();
@@ -1756,13 +1762,6 @@ function DownloadEpisodeRow({
         ) : null}
         {!record.isPlayable && !record.pendingDelete && record.phase !== "revoked" ? (
           <div className="astrid-download-episode__progress-row">
-            <CircularProgress
-              value={progress}
-              indeterminate={indeterminate}
-              size={14}
-              stroke={2}
-              label={status}
-            />
             <div
               className="astrid-download-card__progress astrid-download-card__progress--small"
               role="progressbar"
@@ -1783,13 +1782,13 @@ function DownloadEpisodeRow({
       </div>
       <div className="astrid-download-episode__actions">
         {record.isPlayable ? (
-          <Tooltip label={t("Play")}>
+          <Tooltip label={t("Play Download")}>
             <button
               type="button"
               className="astrid-button"
               data-size="sm"
               data-icon-only="true"
-              aria-label={t("Play")}
+              aria-label={t("Play Download")}
               onClick={onPlay}
             >
               <Icon name="play" size={14} weight="fill" />
@@ -1983,61 +1982,6 @@ export function unavailableDetail(reason: DownloadRefusal | undefined): string {
         "Astrid couldn't check whether downloads are available on this server. Check that the server is reachable, then try again.",
       );
   }
-}
-
-function DownloadsAvailable({
-  state,
-  terminology,
-}: {
-  state: DownloadsCapabilityState;
-  terminology: DownloadTerminology;
-}) {
-  const features: { label: string; enabled: boolean }[] = [
-    { label: t("Download whole seasons"), enabled: state.canDownloadSeasons },
-    {
-      label: t("Keep {library} downloaded automatically", {
-        library: terminology.shows.singular,
-      }),
-      enabled: state.canMonitorSeries,
-    },
-    {
-      label: t("Download {library} and episodes", { library: terminology.movies.plural }),
-      enabled: state.canDownload,
-    },
-  ];
-  const offered = features.filter((feature) => feature.enabled);
-  return (
-    <>
-      <section className="astrid-downloads__section" aria-labelledby="astrid-downloads-quality">
-        <h3 className="astrid-downloads__heading" id="astrid-downloads-quality">
-          {t("Available quality")}
-        </h3>
-        <ul className="astrid-downloads__list">
-          {state.qualities.map((quality) => (
-            <li key={quality.preset} className="astrid-downloads__item">
-              <Icon name="download" size={15} />
-              <span>{qualityLabel(quality)}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
-      {offered.length > 0 ? (
-        <section className="astrid-downloads__section" aria-labelledby="astrid-downloads-features">
-          <h3 className="astrid-downloads__heading" id="astrid-downloads-features">
-            {t("What this server supports")}
-          </h3>
-          <ul className="astrid-downloads__list">
-            {offered.map((feature) => (
-              <li key={feature.label} className="astrid-downloads__item">
-                <Icon name="checkCircle" size={15} />
-                <span>{feature.label}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-    </>
-  );
 }
 
 function DownloadsSkeleton() {

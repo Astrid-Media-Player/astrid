@@ -4,7 +4,11 @@
 <dict>
 	<key>com.apple.security.app-sandbox</key>
 	<true/>
-	<key>com.apple.security.files.user-selected.read-only</key>
+	<key>com.apple.security.files.user-selected.read-write</key>
+	<true/>
+	<!-- A user-selected download folder is persisted as an app-scoped
+	     security bookmark so it survives relaunches and folder moves. -->
+	<key>com.apple.security.files.bookmarks.app-scope</key>
 	<true/>
 	<!-- The managed download library's default folder is ~/Downloads/Astrid,
 	     so downloads are visible in Finder and can be revealed there. -->

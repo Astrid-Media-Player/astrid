@@ -120,18 +120,6 @@ export function DownloadDialog({
     selectedChoice?.available === true
       ? estimatedDownloadSize(selectedChoice, target.runtimeSeconds)
       : undefined;
-  const isBatchTarget =
-    target.kind === "series" || target.kind === "season" || target.seasons !== undefined;
-  const storageSummary = (() => {
-    if (isBatchTarget) return t("Storage depends on the selected episodes and quality.");
-    if (selectedChoice?.preset === "original") {
-      return t("Original file size is confirmed when Silo prepares the download.");
-    }
-    if (selectedEstimate !== undefined) {
-      return t("Estimated storage: about {size}", { size: formatBytes(selectedEstimate) });
-    }
-    return t("Storage depends on the selected quality and runtime.");
-  })();
 
   const confirmLabel = (() => {
     if (target.kind === "episode" || target.episodeID) return t("Download episode");
@@ -333,12 +321,14 @@ export function DownloadDialog({
         </div>
 
         <footer className="astrid-download-dialog__footer">
-          {selectedEstimate !== undefined ||
-          selectedChoice?.preset === "original" ||
-          isBatchTarget ? (
+          {selectedEstimate !== undefined ? (
             <p className="astrid-download-dialog__estimate" role="status">
               <Icon name="folder" size={15} />
-              <span>{storageSummary}</span>
+              <span>
+                {t("Estimated storage: about {size}", {
+                  size: formatBytes(selectedEstimate),
+                })}
+              </span>
             </p>
           ) : null}
           <p className="astrid-download-dialog__sizes-note">

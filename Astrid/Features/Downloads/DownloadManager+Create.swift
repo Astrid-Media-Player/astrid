@@ -27,6 +27,13 @@ extension DownloadManager {
         if !command.series, let existing = matchingLocalRecord(command) {
             throw DownloadActionFailure(message: Self.duplicateMessage(for: existing))
         }
+        let createKey = command.contentID + "|" + (command.episodeID ?? "") + "|"
+            + (command.seasonNumber.map(String.init) ?? "") + "|"
+            + (command.series ? "batch" : "single") + "|" + command.quality
+        guard pendingCreateKeys.insert(createKey).inserted else {
+            throw DownloadActionFailure(message: L10n.string("This download is already being added."))
+        }
+        defer { pendingCreateKeys.remove(createKey) }
         let policy = try await validatedCreatePolicy(command)
         guard let scope = await scope() else {
             throw DownloadActionFailure(message: L10n.string("Sign in again to download."))
@@ -67,7 +74,14 @@ extension DownloadManager {
             // any page that did land, and report the failure.
             saveContext()
             sync()
-            throw DownloadActionFailure(message: Self.message(for: error))
+            let message = Self.message(for: error, context: .create)
+            if items.isEmpty {
+                throw DownloadActionFailure(message: message)
+            }
+            throw DownloadActionFailure(
+                message: L10n.string("{message} Some episodes were already added.", arguments: [
+                    "message": message
+                ]))
         }
     }
 

@@ -98,6 +98,7 @@ final class ScriptedDownloadService: DownloadService, @unchecked Sendable {
     var progressSync: (@Sendable ([DownloadProgressSyncItem], ProfileScope) async throws
         -> DownloadProgressSyncResponse)?
     var progressError: SiloAPIError?
+    var createDelay: Duration?
     var subscriptionPages: [[DownloadSubscription]] = []
     var subscriptionSyncResponses: [DownloadSubscriptionSyncResponse] = []
     var createdSubscription: DownloadSubscription?
@@ -154,6 +155,7 @@ final class ScriptedDownloadService: DownloadService, @unchecked Sendable {
         _ body: DownloadCreateRequest, cursor: String?, scope: ProfileScope
     ) async throws -> DownloadCreateResponse {
         createRequests.append((body, cursor))
+        if let createDelay { try await Task.sleep(for: createDelay) }
         if let createError { throw createError }
         guard !createPages.isEmpty else { return DownloadCreateResponse(items: []) }
         return createPages.removeFirst()

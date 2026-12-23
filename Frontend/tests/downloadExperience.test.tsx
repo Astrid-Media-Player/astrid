@@ -122,7 +122,7 @@ describe("Download state controls", () => {
         expect(button?.getAttribute("aria-label")).toContain("Download failed");
       }
       if (state.isPlayable) {
-        expect(button?.getAttribute("aria-label")).toBe(t("Available offline"));
+        expect(button?.getAttribute("aria-label")).toBe(t("Downloaded"));
       }
       await unmount();
     }
@@ -202,18 +202,21 @@ describe("Downloads storage settings", () => {
   async function renderStorage(
     library: DownloadsLibraryState,
     onCommand?: (command: string, payload: unknown) => void,
+    overrides: Record<string, unknown> = {},
   ) {
     const commands: { command: string; payload: unknown }[] = [];
     const { receive, bridge } = createShim((request) => {
       commands.push({ command: request.command, payload: request.payload });
       onCommand?.(request.command, request.payload);
       const result =
-        request.command === Commands.downloadsLibrary
-          ? library
-          : request.command === Commands.downloadsDelete ||
-              request.command === Commands.downloadsDeleteAll
-            ? { ...library, entries: [] }
-            : null;
+        request.command in overrides
+          ? overrides[request.command]
+          : request.command === Commands.downloadsLibrary
+            ? library
+            : request.command === Commands.downloadsDelete ||
+                request.command === Commands.downloadsDeleteAll
+              ? { ...library, entries: [] }
+              : null;
       queueMicrotask(() => receive({ id: request.id, ok: true, result }));
     });
     const rendered = await renderElement(
@@ -221,7 +224,7 @@ describe("Downloads storage settings", () => {
         <DownloadsStorageSettings />
       </BridgeProvider>,
     );
-    return { ...rendered, commands };
+    return { ...rendered, commands, receive };
   }
 
   it("shows total storage, free disk space and per-title sizes with deletion options", async () => {
@@ -256,6 +259,7 @@ describe("Downloads storage settings", () => {
       ],
       profileBytes: 6000,
       availableDiskBytes: 512 * 1024 * 1024,
+      downloadDirectory: "/Users/test/Downloads/Astrid",
     };
     const { container, commands, unmount } = await renderStorage(library);
     expect(container.textContent).toContain(t("Downloads storage"));
@@ -270,18 +274,22 @@ describe("Downloads storage settings", () => {
       t("Low disk space. Free up space before starting new downloads."),
     );
 
+    expect(container.textContent).toContain("/Users/test/Downloads/Astrid");
     const removeOne = container.querySelector<HTMLButtonElement>(
-      `button[aria-label="${t("Delete {title}", { title: "Heat" })}"]`,
+      `button[aria-label="${t("Remove {title} download", { title: "Heat" })}"]`,
     );
     await act(async () => {
       removeOne?.click();
     });
     expect(document.querySelector(".astrid-confirm__title")?.textContent).toBe(
-      t("Delete local download?"),
+      t("Remove download?"),
+    );
+    expect(document.querySelector(".astrid-confirm__message")?.textContent).toBe(
+      t("Remove this download from your Mac? You can download it again later."),
     );
     const confirmOne = Array.from(
       document.querySelectorAll<HTMLButtonElement>(".astrid-confirm__button"),
-    ).find((button) => button.textContent?.trim() === t("Delete local download"));
+    ).find((button) => button.textContent?.trim() === t("Remove Download"));
     await act(async () => {
       confirmOne?.click();
     });
@@ -313,7 +321,7 @@ describe("Downloads storage settings", () => {
     );
     const confirmAll = Array.from(
       document.querySelectorAll<HTMLButtonElement>(".astrid-confirm__button"),
-    ).find((button) => button.textContent?.trim() === t("Remove all downloads"));
+    ).find((button) => button.textContent?.trim() === t("Remove All"));
     await act(async () => {
       confirmAll?.click();
     });
@@ -324,6 +332,73 @@ describe("Downloads storage settings", () => {
     await unmount();
   });
 
+  it("chooses a new download folder and confirms moving existing downloads", async () => {
+    const library: DownloadsLibraryState = {
+      ...emptyLibrary,
+      entries: [record({ downloadID: "movie", title: "Heat", fileSize: 1000 })],
+      profileBytes: 1000,
+      availableDiskBytes: 10 * 1024 * 1024 * 1024,
+      downloadDirectory: "/Users/test/Downloads/Astrid",
+    };
+    const movedLibrary: DownloadsLibraryState = {
+      ...library,
+      downloadDirectory: "/Volumes/Media/Astrid",
+      migration: { state: "completed", progress: 1, copiedBytes: 1000, totalBytes: 1000 },
+    };
+    const { container, commands, receive, unmount } = await renderStorage(library, undefined, {
+      [Commands.downloadsChooseDirectory]: {
+        cancelled: false,
+        path: "/Volumes/Media/Astrid",
+        existingDownloadCount: 1,
+        existingBytes: 1000,
+      },
+      [Commands.downloadsSetDirectory]: movedLibrary,
+      [Commands.downloadsCancelDirectoryChoice]: library,
+    });
+    const change = Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find(
+      (button) => button.textContent?.trim() === t("Change Folder…"),
+    );
+    await act(async () => {
+      change?.click();
+    });
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 0));
+    });
+    expect(commands.some((entry) => entry.command === Commands.downloadsChooseDirectory)).toBe(
+      true,
+    );
+    expect(document.querySelector(".astrid-confirm__title")?.textContent).toBe(
+      t("Move existing downloads to the new folder?"),
+    );
+    expect(document.querySelector(".astrid-confirm__message")?.textContent).toContain(
+      "/Volumes/Media/Astrid",
+    );
+    const confirm = Array.from(
+      document.querySelectorAll<HTMLButtonElement>(".astrid-confirm__button"),
+    ).find((button) => button.textContent?.trim() === t("Move Downloads"));
+    await act(async () => {
+      confirm?.click();
+    });
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 220));
+    });
+    const move = commands.find((entry) => entry.command === Commands.downloadsSetDirectory);
+    expect(move?.payload).toEqual({ migrate: true });
+    expect(container.textContent).toContain("/Volumes/Media/Astrid");
+
+    await act(async () => {
+      receive({
+        event: Events.downloadsLibraryChanged,
+        payload: {
+          ...library,
+          migration: { state: "running", progress: 0.5, copiedBytes: 500, totalBytes: 1000 },
+        },
+      });
+    });
+    expect(container.textContent).toContain(t("Moving downloads… 50%"));
+    expect(container.querySelector('[aria-label="Moving downloads"]')).not.toBeNull();
+    await unmount();
+  });
   it("handles an empty library and reacts to library events", async () => {
     const { container, receive, unmount } = await (async () => {
       const commands: { command: string; payload: unknown }[] = [];

@@ -415,9 +415,10 @@ marked failed so sync can restore or discard it instead of offering a broken
 offline play. Files and folders placed under `~/Downloads/Astrid` that are not
 recognised as a managed profile/download directory are ignored: they never
 appear in the library, are excluded from reported storage usage, and are never
-deleted by sync, reconciliation or download removal. SwiftData schema V6
-records the download row, queued offline progress, mirrored series monitors
-and the persisted queue priority table.
+deleted by sync, reconciliation or download removal. SwiftData schema V7
+records the download row, queued offline progress, mirrored series monitors,
+the persisted queue priority table and the app-wide download storage
+preference (its chosen path and security-scoped bookmark).
 
 `DownloadManager` reconciles the full registry (every page) on Home open,
 foreground, reconnect, realtime reconnect and Downloads page open, and while a
@@ -511,6 +512,30 @@ row is `preparing`. For each row:
   list inside a bounded height, loads its poster through the native artwork
   scheme with a fallback if it fails, and replaces the old save-folder line
   with the available-sizes note.
+- Download quality is driven by Silo's authoritative `quality_presets` and
+  `quality_options` for the acting profile. Episode listings now retain each
+  readable file's resolution, and batch (season/series) eligibility aggregates
+  those facts: a preset above the least-capable episode's readable height is
+  reported unavailable with `sourceResolution`, and an original whose lowest
+  readable version in any episode exceeds the profile ceiling is withheld with
+  `playbackCeiling`. Episodes with mixed 4K/1080p files therefore offer only
+  the qualities every selected episode can reach instead of blindly offering
+  4K; single episode detail pages continue to use their own versions, and
+  Silo remains the final create-time authority. The download dialog omits
+  unavailable presets entirely and shows “Showing all available download
+  sizes.”
+- Silo returns `429 rate_limited` with problem detail
+  `concurrent download limit reached` or `download period limit reached`
+  (verified in Silo's `QuantityLimiter`). Error mapping now inspects that
+  detail and the operation: create/transfer operations get distinct actionable
+  concurrency vs period-limit copy, while registry/subscription reads get a
+  generic busy message instead of falsely claiming a download quota was hit.
+  Duplicate in-flight create requests for the same target/quality are rejected
+  before a second request is sent. Because Silo explicitly documents creation
+  as non-retryable (no durable receipt), Astrid does not auto-replay a refused
+  create; transfers keep their bounded transient retry and queue scheduling.
+  Concurrent server preparation slots are separate from Astrid's local
+  two-transfer cap and are not exposed in the capability document.
 - Optional Silo capabilities evaluated: configurable download quality already
   follows the server's profile-scoped presets (and `monitor_quality` when
   creating/updating a monitor); automatic removal of watched episodes
@@ -523,8 +548,37 @@ row is `preparing`. For each row:
   groups episodes by series and season, shows per-record speed/size/ETA and
   state-specific controls, keeps bulk selection inside the expanded group, and
   falls back to a local-only banner with playable downloads when the server is
-  unreachable. Settings ▸ Downloads shows total storage, available disk space,
+  unreachable. Completed downloads can be filtered by media type (movies or
+  series); Silo's registry and manifests carry no library membership, so a
+  library-name filter is not fabricated. The page shows one progress indicator
+  per transfer, hides the aggregate bar when it would merely repeat a single
+  transfer, shows local completion dates when available, uses a minimal empty
+  state, and does not show storage-location or disk-space details. Settings ▸
+  Downloads owns total storage, available disk space, the download folder,
   per-title/per-episode sizes, individual removal and remove-all.
+- Settings ▸ Downloads changes the library folder with the native macOS folder
+  picker (`downloads.chooseDirectory`). Choosing a folder with existing managed
+  downloads offers to move them; `downloads.setDirectory` copies only
+  recognized `profile-…/dl-…` directories to a staging area, verifies every
+  file, moves them into place and only then saves the new security-scoped
+  bookmark and preference, keeping the old folder authoritative on any failure.
+  Selecting an overlapping folder or a destination with conflicting content
+  fails without touching the source or preference; unrelated files in either
+  folder are preserved. `downloadDirectory` and `migration` progress/errors
+  arrive in `downloads.library`/`downloads.libraryChanged`, and settings shows
+  progress while active transfers block a move. On relaunch the bookmark
+  resolves the chosen folder and every record still derives its path from the
+  same relative profile/download keys, so persisted references stay accurate.
+- Playback prefers a valid local download on movie and episode pages (and on a
+  series page when its next playable episode is downloaded, plus episode-list
+  rows and the Downloads page). The primary action reads “Play Download” when
+  it plays local media and “Play” for ordinary server playback; the title menu
+  offers “Play from server” as the explicit alternative, without a duplicate
+  “Play offline” entry. Download completion is shown with a compact
+  check-mark indicator, tooltip and hover/focus treatment rather than
+  “Available offline” text above Play. “Show in Finder” replaces “Open in
+  Finder”, and contextual menus no longer repeat playback actions already
+  offered by the primary button.
 
 ### Offline playback
 

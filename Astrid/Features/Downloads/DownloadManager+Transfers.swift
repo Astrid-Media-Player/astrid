@@ -145,6 +145,9 @@ extension DownloadManager {
         finished.phase = .ready
         finished.errorMessage = nil
         finished.hasReportedCompletion = false
+        if finished.completedAt == nil || finished.completedAt?.isEmpty == true {
+            finished.completedAt = Self.timestamp(Date())
+        }
         finished.updatedAt = Date()
         retryAttempts.removeValue(forKey: downloadID)
         retryTasks.removeValue(forKey: downloadID)?.cancel()
@@ -293,7 +296,7 @@ extension DownloadManager {
            problem.status == 409, problem.code == "prepared_file_expired" {
             guard let scope = await scope() else {
                 record.phase = .failed
-                record.errorMessage = L10n.string("Silo has to prepare this download again.")
+                record.errorMessage = L10n.string("The server needs to prepare this download again.")
                 notify()
                 return
             }
@@ -307,7 +310,7 @@ extension DownloadManager {
                 notify()
             } catch {
                 record.phase = .failed
-                record.errorMessage = Self.message(for: error)
+                record.errorMessage = Self.message(for: error, context: .transfer)
                 notify()
                 if Self.isAutoRetryable(error) {
                     scheduleAutomaticRetry(record.downloadID)
@@ -324,7 +327,7 @@ extension DownloadManager {
         }
         if !record.isPlayable {
             record.phase = .failed
-            record.errorMessage = Self.message(for: error)
+            record.errorMessage = Self.message(for: error, context: .transfer)
             record.updatedAt = Date()
             notify()
             if Self.isAutoRetryable(error) {

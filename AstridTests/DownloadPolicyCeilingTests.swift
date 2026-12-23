@@ -126,17 +126,62 @@ struct DownloadQualityCeilingTests {
     }
 
     @Test
-    func batchesAreResolvedPerEpisodeByTheServer() {
-        let policy = DownloadPolicy(
+    func batchPresetsRespectTheAggregatedSourceCapability() {
+        let capability = managerCapability {
+            $0.qualityPresets = ["original", "20mbps", "10mbps", "5mbps", "2mbps", "1mbps"]
+            $0.qualityOptions = [
+                DownloadQualityOption(preset: "original"),
+                DownloadQualityOption(preset: "20mbps", bitrateKbps: 20000, maxHeight: 2160),
+                DownloadQualityOption(preset: "10mbps", bitrateKbps: 10000, maxHeight: 1080),
+                DownloadQualityOption(preset: "5mbps", bitrateKbps: 5000, maxHeight: 1080),
+                DownloadQualityOption(preset: "2mbps", bitrateKbps: 2000, maxHeight: 720),
+                DownloadQualityOption(preset: "1mbps", bitrateKbps: 1000, maxHeight: 480)
+            ]
+        }
+        let policy = DownloadPolicy(capability: capability)
+        // Mixed 4K and 1080p episodes: 4K is not possible for every episode,
+        // so the batch offers only presets every episode can reach.
+        let mixed = DownloadSubject(
+            target: .season(seriesID: "series:1", seasonNumber: 1),
+            hasMediaFile: true, minReadableVersionHeight: 2160, maxReadableVersionHeight: 1080)
+        let mixedOffer = policy.eligibility(for: mixed)
+        #expect(mixedOffer.qualities.map(\.preset) == ["original", "10mbps", "5mbps", "2mbps", "1mbps"])
+        #expect(mixedOffer.qualityOffers[1].unavailableReason == .sourceResolution)
+        #expect(mixedOffer.maxSourceHeight == 1080)
+
+        // All episodes 4K can offer 4K; all episodes 1080p cannot.
+        let all4K = DownloadSubject(
+            target: .season(seriesID: "series:1", seasonNumber: 1),
+            hasMediaFile: true, minReadableVersionHeight: 2160, maxReadableVersionHeight: 2160)
+        #expect(policy.eligibility(for: all4K).qualities.map(\.preset) == ["original", "20mbps", "10mbps", "5mbps", "2mbps", "1mbps"])
+        let all1080 = DownloadSubject(
+            target: .season(seriesID: "series:1", seasonNumber: 1),
+            hasMediaFile: true, minReadableVersionHeight: 1080, maxReadableVersionHeight: 1080)
+        #expect(policy.eligibility(for: all1080).qualities.map(\.preset) == ["original", "10mbps", "5mbps", "2mbps", "1mbps"])
+
+        let ceilingPolicy = DownloadPolicy(
             capability: managerCapability { $0.qualityPresets = ["original"] },
             maxOriginalHeight: 1080)
-        let season = DownloadSubject(
+        let highCeilingSeason = DownloadSubject(
             target: .season(seriesID: "series:1", seasonNumber: 1),
             hasMediaFile: nil, minReadableVersionHeight: 2160)
-        #expect(policy.eligibility(for: season).qualities.map(\.preset) == ["original"])
+        #expect(ceilingPolicy.eligibility(for: highCeilingSeason).refusal == .qualityUnavailable)
         let movie = DownloadSubject(
             target: .movie(contentID: "movie:1"), hasMediaFile: true, minReadableVersionHeight: 2160)
-        #expect(policy.eligibility(for: movie).refusal == .qualityUnavailable)
+        #expect(ceilingPolicy.eligibility(for: movie).refusal == .qualityUnavailable)
+    }
+
+    @Test
+    func episodeListingPreservesReadableFileResolutionsForBatchAggregation() throws {
+        let episode = try JSONDecoder().decode(EpisodeSummary.self, from: Data(#"""
+        {"content_id":"episode:1","season_number":1,"episode_number":1,"title":"Pilot",
+         "runtime":42,"files":[
+           {"file_id":"1","resolution":"2160p"},
+           {"file_id":"2","resolution":"1080p","unreadable":true}
+         ]}
+        """#.utf8))
+        #expect(episode.hasReadableFile)
+        #expect(episode.readableFileHeights == [2160])
     }
 
     @Test
