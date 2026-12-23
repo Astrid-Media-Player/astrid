@@ -27,6 +27,17 @@ extension WebSessionController {
     /// playback-derived data (Home rows — Continue Watching and Next Up — and
     /// the browsing listings that show progress) is stale from this moment.
     func playbackDidStop(_ request: PlaybackRequest?) {
+        if let request, request.isOfflinePlayback, !isServerUnavailable,
+           let manager = playbackSourceResolver.downloadManager(),
+           manager.pendingProgressCount > 0 {
+            Task { [weak self] in
+                await manager.flushPendingProgressForStop()
+                guard let self else { return }
+                self.playbackDidStop(
+                    itemID: request.itemID, seriesID: request.seriesID)
+            }
+            return
+        }
         playbackDidStop(itemID: request?.itemID, seriesID: request?.seriesID)
     }
 

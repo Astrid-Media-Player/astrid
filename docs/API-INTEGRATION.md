@@ -664,6 +664,21 @@ row is `preparing`. For each row:
   unreachable; the choice is carried through `downloads.play` and resolved
   natively. “Show in Finder” replaces “Open in Finder”, and contextual menus no
   longer repeat playback actions already offered by the primary button.
+- Playback source resolution is centralised natively in
+  `PlaybackSourceResolver`: media identities from Continue Watching, the Dock,
+  title Play and downloads resolve to a validated local copy first and fall
+  back to Silo only when no local copy exists; an explicit server source
+  overrides that default. Previous/next and automatic continuation resolve
+  each target episode's source independently, so mixed downloaded/streamed
+  seasons transition without changing the current source's playback workflow.
+  Downloaded and streamed playback share the local `OfflineProgressRecord`:
+  streamed progress mirrors into it, a pending local position is not lost when
+  the server has no resume point, and an offline stop waits briefly for its
+  final progress reconciliation before refreshing Continue Watching and watched
+  state. While offline, episode navigation, the Next Up card, automatic next
+  and cached continuation/prompt/skip/time settings use downloaded episode
+  metadata without requiring the server; a missing target reports a notice
+  without interrupting valid local playback.
 
 ### Offline playback
 

@@ -274,23 +274,30 @@ extension WebSessionController {
 
     func handleTitlePlay(_ payload: [String: WebJSON]?) async throws -> WebTitleDetailState {
         let fields = try Self.requireObject(payload, allowed: [
-            "itemID", "target", "seasonNumber", "episodeID", "fileID", "audio", "subtitle"
+            "itemID", "target", "seasonNumber", "episodeID", "fileID", "audio", "subtitle", "source"
         ])
         let itemID = try Self.stringField(fields, "itemID")
         guard let model = titleModels[itemID] else {
             throw WebBridgeError.invalidPayload("title not loaded")
         }
         let target = fields["target"]?.stringValue ?? "primary"
+        let preference = try playbackSourcePreference(fields["source"]?.stringValue)
         switch target {
         case "season":
-            play(model.playResolution(forSeason: try Self.intField(fields, "seasonNumber")))
+            play(
+                model.playResolution(forSeason: try Self.intField(fields, "seasonNumber")),
+                preference: preference)
         case "episode":
-            play(model.playResolution(forEpisode: try Self.stringField(fields, "episodeID")))
+            play(
+                model.playResolution(forEpisode: try Self.stringField(fields, "episodeID")),
+                preference: preference)
         default:
             if case .play(let plan) = model.playResolution {
-                play(plan, automaticStarts: 0, tracks: try trackChoice(fields, itemID: itemID))
+                play(
+                    plan, automaticStarts: 0,
+                    tracks: try trackChoice(fields, itemID: itemID), preference: preference)
             } else if let resolution = model.playResolution {
-                play(resolution)
+                play(resolution, preference: preference)
             }
         }
         return titleState(model)
@@ -298,9 +305,11 @@ extension WebSessionController {
 
     /// Runs a resolved Play press: starts the selection, or reports why there is
     /// nothing to play.
-    func play(_ resolution: PlaybackResolution) {
+    func play(
+        _ resolution: PlaybackResolution, preference: PlaybackSourcePreference = .automatic
+    ) {
         switch resolution {
-        case .play(let selection): play(selection)
+        case .play(let selection): play(selection, preference: preference)
         case .unavailable(let reason): emitPlaybackFailure(reason.help)
         }
     }

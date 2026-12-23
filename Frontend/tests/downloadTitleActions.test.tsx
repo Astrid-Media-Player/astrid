@@ -285,7 +285,13 @@ describe("Title page download actions", () => {
     await act(async () => {
       online?.click();
     });
-    expect(requests.some((request) => request.command === Commands.titlePlay)).toBe(true);
+    const serverPlay = requests.find((request) => request.command === Commands.titlePlay);
+    expect(serverPlay).toBeDefined();
+    expect(serverPlay?.payload).toMatchObject({
+      itemID: detail.id,
+      target: "primary",
+      source: "server",
+    });
     expect(requests.some((request) => request.command === Commands.downloadsCreate)).toBe(false);
     await act(async () => root.unmount());
   });

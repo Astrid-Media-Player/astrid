@@ -3,7 +3,9 @@
 //  Astrid
 //
 //  Starts local playback for a completed download with the cached subtitle
-//  preferences and no server playback session or network request.
+//  preferences and no server playback session or network request. Source
+//  selection and request building are shared with streamed playback through
+//  PlaybackSourceResolver.
 //
 
 import AppKit
@@ -19,39 +21,34 @@ nonisolated enum DownloadPlaybackSource: String, Sendable {
 extension WebSessionController {
     // MARK: - Offline playback
 
-    private struct OfflinePlaybackContext {
-        let manager: DownloadManager
-        let data: OfflinePlaybackData
-        let scope: ProfileScope
-        let preferences: OfflinePlaybackPreferences?
-    }
-
     /// Starts local playback for a completed download. A meaningful locally
     /// saved position raises the same Resume Watching prompt as streamed
     /// playback; answering it starts this downloaded file at the chosen
     /// position, without contacting Silo.
     func playOfflineDownload(_ downloadID: String) async {
         resumePrompt = nil
-        guard let context = loadOfflinePlaybackContext(downloadID) else { return }
-        if let position = context.data.savedResumePosition {
-            let watch = OfflinePlaybackBuilder.offlineWatch(data: context.data)
+        guard let local = loadLocalDownload(downloadID) else { return }
+        if let position = local.data.savedResumePosition {
             presentResumePrompt(
-                itemID: context.data.mediaItemID, scope: context.scope, watch: watch,
-                position: position, queue: [context.data.mediaItemID],
+                itemID: local.data.mediaItemID, scope: local.scope,
+                watch: OfflinePlaybackBuilder.offlineWatch(data: local.data),
+                position: position, queue: playbackSourceResolver.localQueue(for: local),
                 offlineDownloadID: downloadID)
             return
         }
-        await startOfflinePlayback(context, startPosition: 0)
+        await startOfflinePlayback(local: local, startPosition: 0, queue: nil)
     }
 
     /// Explicitly plays the downloaded item from Silo instead of the local
     /// copy. Reuses the ordinary streamed start, including the shared Resume
-    /// Watching prompt and server progress reporting.
+    /// Watching prompt, merged progress and server progress reporting.
     func playDownloadFromServer(_ downloadID: String) async {
         guard let manager = makeDownloadsManagerIfNeeded(),
               let record = manager.storedRecord(downloadID),
-              record.isPlayable else {
-            emitPlaybackFailure(L10n.string("The downloaded file is missing. Download it again."))
+              record.isPlayable,
+              playbackSourceResolver.localDownload(downloadID: downloadID) != nil else {
+            emitPlaybackFailure(
+                playbackSourceResolver.localDownloadMissingMessage(downloadID: downloadID))
             return
         }
         guard !isServerUnavailable else {
@@ -60,20 +57,23 @@ extension WebSessionController {
             return
         }
         resumePrompt = nil
-        play(record.episodeID ?? record.contentID)
+        await startResolvedPlayback(
+            itemID: record.episodeID ?? record.contentID,
+            preference: .server,
+            requiredDownloadID: downloadID)
     }
 
     /// Answers a shared resume prompt for a downloaded file: Resume uses the
     /// prompt's saved position, Start over uses zero, and both play locally.
-    func startOfflinePlayback(downloadID: String, startPosition: Double?) async {
+    func startOfflinePlayback(
+        downloadID: String, startPosition: Double?, queue: [String]? = nil
+    ) async {
         resumePrompt = nil
-        guard let context = loadOfflinePlaybackContext(downloadID) else { return }
-        await startOfflinePlayback(context, startPosition: startPosition)
+        guard let local = loadLocalDownload(downloadID) else { return }
+        await startOfflinePlayback(local: local, startPosition: startPosition, queue: queue)
     }
 
-    private func loadOfflinePlaybackContext(
-        _ downloadID: String
-    ) -> OfflinePlaybackContext? {
+    private func loadLocalDownload(_ downloadID: String) -> LocalDownloadPlayback? {
         guard let manager = makeDownloadsManagerIfNeeded() else {
             emitPlaybackFailure(L10n.string("The downloaded file is missing. Download it again."))
             return nil
@@ -83,38 +83,27 @@ extension WebSessionController {
                 manager.storageIssue ?? L10n.string("The download folder isn't available."))
             return nil
         }
-        guard let data = manager.offlinePlaybackData(downloadID: downloadID) else {
-            let message = manager.storedRecord(downloadID)?.phase == .missing
-                ? L10n.string("The downloaded file was removed from this Mac. Download it again to watch offline.")
-                : L10n.string("The downloaded file is missing. Download it again.")
-            emitPlaybackFailure(message)
+        guard let local = playbackSourceResolver.localDownload(downloadID: downloadID) else {
+            emitPlaybackFailure(playbackSourceResolver.localDownloadMissingMessage(downloadID: downloadID))
             return nil
         }
-        // Local playback needs no server credentials; build the scope from the
-        // manager itself so an unreachable server can never block the prompt or
-        // the start, even if the account token needs refreshing.
-        let base = URL(string: manager.serverURL) ?? URL(fileURLWithPath: "/")
-        let scope = ProfileScope(
-            baseURL: base, accessToken: "", profileID: manager.profileID, profileToken: nil)
-        let preferences = OfflinePlaybackPreferencesStore().load(
-            serverURL: manager.serverURL, profileID: manager.profileID)
-        return OfflinePlaybackContext(
-            manager: manager, data: data, scope: scope, preferences: preferences)
+        return local
     }
 
-    private func startOfflinePlayback(
-        _ context: OfflinePlaybackContext, startPosition: Double?
+    func startOfflinePlayback(
+        local: LocalDownloadPlayback, startPosition: Double?, queue: [String]?,
+        automaticStarts: Int = 0
     ) async {
-        let request = OfflinePlaybackBuilder.makeRequest(
-            data: context.data, manager: context.manager, scope: context.scope,
-            preferences: context.preferences, startPosition: startPosition)
+        let request = playbackSourceResolver.makeLocalRequest(
+            local, startPosition: startPosition, queue: queue)
         if let offlinePlaybackStartHandler {
             await offlinePlaybackStartHandler(request)
             return
         }
         _ = playback.prepare(
-            watch: request.watch, itemID: request.itemID, scope: context.scope, offline: true)
-        let presented = await playback.start(request, relativeTo: offlineHostWindow())
+            watch: request.watch, itemID: request.itemID, scope: local.scope, offline: true)
+        let presented = await playback.start(
+            request, relativeTo: offlineHostWindow(), automaticStarts: automaticStarts)
         // Local playback must never continue behind an inaccessible player.
         // If startup was superseded by another request, leave the newer one
         // alone; if this request is still the stage's owner but unpresentable,
@@ -136,5 +125,4 @@ extension WebSessionController {
     private func offlineHostWindow() -> NSWindow? {
         NSApp.keyWindow ?? NSApp.mainWindow ?? NSApp.windows.first(where: \.isVisible)
     }
-
 }

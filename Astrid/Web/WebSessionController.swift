@@ -37,7 +37,7 @@ final class WebSessionController {
     /// player chrome render above the hosted frontend; this controller drives
     /// them and forwards their state.
     let playback = PlaybackStage()
-
+    @ObservationIgnored let playbackSourceResolver = PlaybackSourceResolver()
     // MARK: - Downloads
 
     /// The downloads capability reader. Injectable so tests can answer without
@@ -289,6 +289,7 @@ final class WebSessionController {
         playback.profileScope = { [weak self] in
             await self?.scope()
         }
+        configurePlaybackSourceResolver()
     }
 
     deinit {

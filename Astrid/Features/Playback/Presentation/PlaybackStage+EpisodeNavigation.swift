@@ -19,13 +19,18 @@ extension PlaybackStage {
     /// The lookup is off the playback path; the controls stay disabled until
     /// Silo's authoritative season listing answers.
     func beginEpisodeNavigation(for playback: PlaybackRequest, model: PlayerModel) {
-        guard !(playback.transport is OfflinePlaybackTransport) else { return }
         episodeNavigationTask?.cancel()
         seasonEpisodeOrder = []
         let reader = episodeNavigationReader
+        let resolver = sourceResolver
         episodeNavigationTask = Task { [weak self] in
-            let navigation = await EpisodeNavigationLoader(reader: reader)
-                .navigation(for: playback, scope: playback.scope)
+            let navigation: EpisodeNavigation
+            if let resolver {
+                navigation = await resolver.episodeNavigation(for: playback)
+            } else {
+                navigation = await EpisodeNavigationLoader(reader: reader)
+                    .navigation(for: playback, scope: playback.scope)
+            }
             guard let self, !Task.isCancelled, self.model === model else { return }
             self.seasonEpisodeOrder = navigation.seasonEpisodeIDs
             model.update(episodeNavigation: navigation)
@@ -72,27 +77,38 @@ extension PlaybackStage {
         let client = playbackStartClient
         let container = playbackContainer
         let window = hostWindow
+        let resolver = sourceResolver
         episodeTransitionTask = Task { [weak self] in
-            let scope = await scopeProvider?()
             guard let self else { return }
             guard generation == self.episodeTransitionGeneration,
                   !Task.isCancelled,
                   self.model === model,
                   self.currentRequest?.itemID == current.itemID else { return }
-            guard let scope, scope == current.scope else {
-                self.failEpisodeTransition(
-                    generation: generation, model: model,
-                    restoresPlayingNext: options.restoresPlayingNext, error: nil)
-                return
-            }
             let spoilerRevision = self.episodeSpoilersRevision
             do {
-                var request = try await PlaybackStarter(client: client)
-                    .prepare(
-                        itemID: targetID, scope: scope,
-                        attemptID: UUID().uuidString,
-                        startPosition: options.startPosition, queue: options.queue,
-                        container: container)
+                var request: PlaybackRequest
+                if let resolver {
+                    request = try await resolver.prepareEpisodeTransition(
+                        targetID: targetID, currentScope: current.scope,
+                        startPosition: options.startPosition, queue: options.queue)
+                } else {
+                    let scope = await scopeProvider?()
+                    guard let scope else {
+                        throw PlaybackSourceError.scopeUnavailable
+                    }
+                    guard scope == current.scope else {
+                        self.failEpisodeTransition(
+                            generation: generation, model: model,
+                            restoresPlayingNext: options.restoresPlayingNext, error: nil)
+                        return
+                    }
+                    request = try await PlaybackStarter(client: client)
+                        .prepare(
+                            itemID: targetID, scope: scope,
+                            attemptID: UUID().uuidString,
+                            startPosition: options.startPosition, queue: options.queue,
+                            container: container)
+                }
                 self.reconcileEpisodeSpoilers(of: &request, preparedAt: spoilerRevision)
                 guard generation == self.episodeTransitionGeneration,
                       !Task.isCancelled,
@@ -124,6 +140,7 @@ extension PlaybackStage {
             model.restorePlayingNext()
         } else if let error {
             let message = (error as? PlaybackStartError)?.message
+                ?? (error as? PlaybackSourceError)?.message
                 ?? L10n.string("Playback could not start.")
             model.show(PlaybackNotice(kind: .failure, message: message))
         }

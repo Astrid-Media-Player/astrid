@@ -75,6 +75,10 @@ final class PlaybackStage {
     @ObservationIgnored private var aetherPictureInPicture: AetherPictureInPictureController?
 
     @ObservationIgnored var volumeStore = PlayerVolumeStore()
+    /// Source resolution for playback starts, transitions and navigation.
+    @ObservationIgnored var sourceResolver: PlaybackSourceResolver?
+    /// Mirrors streamed progress into the matching local download row.
+    @ObservationIgnored var onPlaybackProgress: (@MainActor (PlaybackRequest, Double, Double) -> Void)?
     /// The Silo reader for the current season's episode ordering. Injectable
     /// so the transition wiring can be tested without a server.
     @ObservationIgnored var episodeNavigationReader: any PlayingNextReading = HomeClient()
@@ -91,18 +95,6 @@ final class PlaybackStage {
     @ObservationIgnored var episodeTransitionGeneration: UInt64 = 0
     /// The current season's playable episode IDs in Silo's order.
     @ObservationIgnored var seasonEpisodeOrder: [String] = []
-
-    var audibleVolume: Double {
-        model?.audibleVolume ?? (volumeStore.isMuted ? 0 : volumeStore.volume)
-    }
-
-    func setVolume(_ volume: Double) {
-        if let model {
-            model.setVolume(volume)
-        } else {
-            volumeStore.save(volume: volume, isMuted: volume == 0 && volumeStore.isMuted)
-        }
-    }
 
     var isPlaying: Bool { model?.isPlaying ?? false }
     var title: String { model?.title ?? "" }
@@ -142,13 +134,22 @@ final class PlaybackStage {
             model.hasAutomaticContinuation = true
         }
         let session = makeSession(for: playback, model: model, router: router)
+        if !session.isOffline {
+            session.onProgressSample = { [weak self] position, duration in
+                guard let self, let request = self.currentRequest else { return }
+                self.onPlaybackProgress?(request, position, duration)
+            }
+        }
         session.onServerNotice = { [weak self] notice in self?.serverNotice = notice }
         session.onPausedTimeout = { [weak self, weak session] position, tracks in
             guard let self, self.session === session, let request = self.currentRequest else { return }
+            let offlineDownloadID = request.isOfflinePlayback
+                ? self.sourceResolver?.localDownload(forItemID: request.itemID)?.downloadID : nil
             self.stop()
             self.pausedTimeoutPrompt = ResumePrompt(
                 itemID: request.itemID, scope: request.scope, watch: request.watch,
-                position: position, queue: request.queue, tracks: tracks)
+                position: position, queue: request.queue, tracks: tracks,
+                offlineDownloadID: offlineDownloadID)
         }
         session.volumeStore = volumeStore
         self.model = model

@@ -213,6 +213,8 @@ final class PlayerSession {
     /// it: the loader and the playback request it resolves for. The lookup
     /// runs once per playback, off the playback path.
     var playingNext: (loader: PlayingNextLoader, request: PlaybackRequest)?
+    /// Streamed playback progress mirrored into the local offline progress row.
+    var onProgressSample: (@MainActor (Double, Double) -> Void)?
     /// The next-item lookup in flight, cancelled when the session finishes.
     var playingNextTask: Task<Void, Never>?
     var countdownTask: Task<Void, Never>?

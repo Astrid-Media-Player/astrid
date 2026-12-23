@@ -14,6 +14,7 @@ import type {
   CatalogCardPayload,
   DownloadCreateResult,
   DownloadEligibility,
+  DownloadPlaybackSource,
   DownloadQualityChoice,
   DownloadQualityOptionsPayload,
   DownloadRecord,
@@ -928,13 +929,21 @@ export function TitleDetailScreen({
     target: "primary" | "season" | "episode",
     seasonNumber?: number,
     episodeID?: string,
+    source?: DownloadPlaybackSource,
   ) => {
-    const payload: { itemID: string; target: string; seasonNumber?: number; episodeID?: string } = {
+    const payload: {
+      itemID: string;
+      target: string;
+      seasonNumber?: number;
+      episodeID?: string;
+      source?: DownloadPlaybackSource;
+    } = {
       itemID,
       target,
     };
     if (seasonNumber !== undefined) payload.seasonNumber = seasonNumber;
     if (episodeID !== undefined) payload.episodeID = episodeID;
+    if (source !== undefined) payload.source = source;
     void bridge
       .send(Commands.titlePlay, target === "primary" ? { ...payload, ...tracks } : payload)
       .catch(() => {});
@@ -1185,7 +1194,7 @@ export function TitleDetailScreen({
                           label: t("Play options"),
                           items: [playFromServerMenuItem({ disabled: isServerUnavailable })],
                           onSelect: (id) => {
-                            if (id === "online") play("primary");
+                            if (id === "online") play("primary", undefined, undefined, "server");
                           },
                         }
                       : undefined

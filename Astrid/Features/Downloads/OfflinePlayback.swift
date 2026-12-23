@@ -107,9 +107,9 @@ extension PlaybackRequest {
 /// samples are written to the offline queue instead of the playback API.
 nonisolated final class OfflinePlaybackTransport: PlaybackTransport, @unchecked Sendable {
     let plan: PlaybackPlan
-    private let onProgress: @Sendable (Double, Bool) -> Void
+    private let onProgress: @Sendable (Double, Bool) async -> Void
 
-    init(plan: PlaybackPlan, onProgress: @escaping @Sendable (Double, Bool) -> Void) {
+    init(plan: PlaybackPlan, onProgress: @escaping @Sendable (Double, Bool) async -> Void) {
         self.plan = plan
         self.onProgress = onProgress
     }
@@ -127,12 +127,12 @@ nonisolated final class OfflinePlaybackTransport: PlaybackTransport, @unchecked 
     }
 
     func reportProgress(_ sample: ProgressSample, sessionID: String) async throws -> ProgressReceipt {
-        onProgress(sample.positionSeconds, false)
+        await onProgress(sample.positionSeconds, false)
         return .applied
     }
 
     func stop(_ request: StopRequest, sessionID: String) async throws -> StopReceipt {
-        if let final = request.finalSample { onProgress(final.positionSeconds, true) }
+        if let final = request.finalSample { await onProgress(final.positionSeconds, true) }
         return StopReceipt(outcome: "stopped", stopID: request.stopID)
     }
 
@@ -156,6 +156,7 @@ nonisolated enum OfflinePlaybackBuilder {
         data: OfflinePlaybackData, manager: DownloadManager, scope: ProfileScope,
         preferences: OfflinePlaybackPreferences? = nil,
         startPosition: Double? = nil,
+        queue: [String]? = nil,
         subtitleProbe: any OfflineSubtitleProbing = AetherOfflineSubtitleProbe()
     ) -> PlaybackRequest {
         let manifest = data.manifest
@@ -166,7 +167,7 @@ nonisolated enum OfflinePlaybackBuilder {
         let duration = manifest.durationSeconds
         let mediaItemID = data.mediaItemID
         let transport = OfflinePlaybackTransport(plan: plan) { [weak manager] position, immediate in
-            Task { @MainActor in
+            await MainActor.run {
                 manager?.queueProgress(
                     mediaItemID: mediaItemID, positionSeconds: position, durationSeconds: duration,
                     immediate: immediate)
@@ -191,7 +192,7 @@ nonisolated enum OfflinePlaybackBuilder {
             seriesID: data.episodeID != nil ? data.contentID : manifest.seriesID,
             seasonNumber: manifest.seasonNumber,
             episodeNumber: manifest.episodeNumber,
-            queue: [data.mediaItemID],
+            queue: queue ?? [data.mediaItemID],
             backdropURL: nil,
             artwork: nil,
             audioTracks: manifest.audioTracks.map { track in
@@ -207,10 +208,10 @@ nonisolated enum OfflinePlaybackBuilder {
                 appearanceScope: "unavailable", brightnessScope: "unavailable"),
             subtitleSyncSeconds: preferences?.subtitleSyncSeconds ?? 0,
             episodeSpoilers: .off,
-            autoPlayNext: false,
-            prompts: PlaybackPromptSettings(nextUpEnabled: false),
-            skipIntervals: .standard,
-            timeFormat: .auto,
+            autoPlayNext: preferences?.autoPlayNext ?? true,
+            prompts: preferences?.playbackPrompts ?? .standard,
+            skipIntervals: preferences?.skipIntervals ?? .standard,
+            timeFormat: preferences?.playerTimeFormat ?? .auto,
             transport: transport,
             installationID: "offline",
             serverFeatures: [],

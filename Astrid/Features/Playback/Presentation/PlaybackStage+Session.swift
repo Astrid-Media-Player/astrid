@@ -73,9 +73,27 @@ extension PlaybackStage {
             session.subtitleDelaySeconds = store.load()
             model.update(subtitleDelaySeconds: session.subtitleDelaySeconds, supportsDelay: false)
         }
-        if !session.isOffline {
+        if let sourceResolver {
+            session.playingNext = (
+                loader: PlayingNextLoader(reader: sourceResolver.playingNextReader(for: playback)),
+                request: playback)
+        } else if !session.isOffline {
             session.playingNext = (loader: PlayingNextLoader(reader: HomeClient()), request: playback)
         }
         return session
+    }
+}
+
+extension PlaybackStage {
+    var audibleVolume: Double {
+        model?.audibleVolume ?? (volumeStore.isMuted ? 0 : volumeStore.volume)
+    }
+
+    func setVolume(_ volume: Double) {
+        if let model {
+            model.setVolume(volume)
+        } else {
+            volumeStore.save(volume: volume, isMuted: volume == 0 && volumeStore.isMuted)
+        }
     }
 }
