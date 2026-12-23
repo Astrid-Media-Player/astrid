@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import type { DownloadQualityChoice } from "../../bridge/types";
 import { isBridgeError } from "../../bridge/client";
 import { Icon } from "../../components/common/Icon";
+import { ArtworkImage } from "../../components/media/ArtworkImage";
 import { useFocusTrap } from "../../hooks/useFocusTrap";
 import { t } from "../../i18n";
 import {
@@ -10,7 +11,6 @@ import {
   formatBytes,
   qualityDetail,
   qualityLabel,
-  qualityUnavailableDetail,
 } from "./downloadFormatting";
 import { downloadTerminology, type DownloadTerminology } from "./libraryTerminology";
 
@@ -45,8 +45,6 @@ export interface DownloadDialogChoice {
 export function DownloadDialog({
   target,
   qualityChoices,
-  playbackCeiling,
-  maxSourceHeight,
   terminology: terminologyProp,
   onClose,
   onConfirm,
@@ -79,7 +77,11 @@ export function DownloadDialog({
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [posterFailed, setPosterFailed] = useState(false);
   useFocusTrap(dialogRef);
+  useEffect(() => {
+    setPosterFailed(false);
+  }, [target.itemID, target.episodeID, target.posterURL]);
 
   useEffect(() => {
     setQuality(qualityChoices.find((choice) => choice.available)?.preset ?? "");
@@ -99,16 +101,18 @@ export function DownloadDialog({
     return () => window.removeEventListener("keydown", onKey, true);
   }, [busy, onClose]);
 
+  const availableChoices = useMemo(
+    () => qualityChoices.filter((choice) => choice.available),
+    [qualityChoices],
+  );
   const choices = useMemo(
     () =>
-      qualityChoices.map((choice) => ({
+      availableChoices.map((choice) => ({
         choice,
         label: qualityLabel(choice),
-        detail: choice.available
-          ? qualityDetail(choice, qualityChoices, target.runtimeSeconds)
-          : qualityUnavailableDetail(choice, { maxSourceHeight, playbackCeiling }),
+        detail: qualityDetail(choice, qualityChoices, target.runtimeSeconds),
       })),
-    [maxSourceHeight, playbackCeiling, qualityChoices, target.runtimeSeconds],
+    [availableChoices, qualityChoices, target.runtimeSeconds],
   );
   const selectedChoice = qualityChoices.find((choice) => choice.preset === quality);
   const hasAvailableChoice = qualityChoices.some((choice) => choice.available);
@@ -189,8 +193,16 @@ export function DownloadDialog({
       >
         <header className="astrid-download-dialog__header">
           <div className="astrid-download-dialog__hero">
-            {target.posterURL ? (
-              <img className="astrid-download-dialog__poster" src={target.posterURL} alt="" />
+            {target.posterURL && !posterFailed ? (
+              <ArtworkImage
+                src={target.posterURL}
+                kind={target.kind === "episode" ? "still" : "poster"}
+                mediaID={target.episodeID ?? target.itemID}
+                className="astrid-download-dialog__poster"
+                alt=""
+                draggable={false}
+                onError={() => setPosterFailed(true)}
+              />
             ) : (
               <span className="astrid-download-dialog__poster astrid-download-dialog__poster--fallback">
                 <Icon name="download" size={20} />
@@ -217,64 +229,98 @@ export function DownloadDialog({
           </button>
         </header>
 
-        {canChooseScope && target.seasons ? (
-          <fieldset className="astrid-download-dialog__section">
-            <legend className="astrid-download-dialog__legend">{t("What to download")}</legend>
-            <div className="astrid-download-dialog__options">
-              <label
-                className="astrid-download-option"
-                data-selected={scope === "series" || undefined}
-              >
-                <input
-                  type="radio"
-                  name="download-scope"
-                  value="series"
-                  checked={scope === "series"}
-                  disabled={busy}
-                  onChange={() => setScope("series")}
-                />
-                <span className="astrid-download-option__copy">
-                  <span className="astrid-download-option__label">
-                    {t("Whole {library}", { library: terminology.shows.singular })}
-                  </span>
-                  <span className="astrid-download-option__detail">
-                    {t("Every episode available on this server")}
-                  </span>
-                </span>
-                <span className="astrid-download-option__check" aria-hidden="true">
-                  <Icon
-                    name="checkCircle"
-                    size={18}
-                    weight={scope === "series" ? "fill" : "regular"}
+        <div className="astrid-download-dialog__scroll">
+          {canChooseScope && target.seasons ? (
+            <fieldset className="astrid-download-dialog__section">
+              <legend className="astrid-download-dialog__legend">{t("What to download")}</legend>
+              <div className="astrid-download-dialog__options">
+                <label
+                  className="astrid-download-option"
+                  data-selected={scope === "series" || undefined}
+                >
+                  <input
+                    type="radio"
+                    name="download-scope"
+                    value="series"
+                    checked={scope === "series"}
+                    disabled={busy}
+                    onChange={() => setScope("series")}
                   />
-                </span>
-              </label>
-              {target.seasons.map((season) => {
-                const value = String(season.seasonNumber);
-                const selected = scope === value;
+                  <span className="astrid-download-option__copy">
+                    <span className="astrid-download-option__label">
+                      {t("Whole {library}", { library: terminology.shows.singular })}
+                    </span>
+                    <span className="astrid-download-option__detail">
+                      {t("Every episode available on this server")}
+                    </span>
+                  </span>
+                  <span className="astrid-download-option__check" aria-hidden="true">
+                    <Icon
+                      name="checkCircle"
+                      size={18}
+                      weight={scope === "series" ? "fill" : "regular"}
+                    />
+                  </span>
+                </label>
+                {target.seasons.map((season) => {
+                  const value = String(season.seasonNumber);
+                  const selected = scope === value;
+                  return (
+                    <label
+                      key={season.seasonNumber}
+                      className="astrid-download-option"
+                      data-selected={selected || undefined}
+                    >
+                      <input
+                        type="radio"
+                        name="download-scope"
+                        value={value}
+                        checked={selected}
+                        disabled={busy}
+                        onChange={() => setScope(value)}
+                      />
+                      <span className="astrid-download-option__copy">
+                        <span className="astrid-download-option__label">{season.label}</span>
+                        {season.episodeCount !== undefined ? (
+                          <span className="astrid-download-option__detail">
+                            {t(season.episodeCount === 1 ? "{count} episode" : "{count} episodes", {
+                              count: String(season.episodeCount),
+                            })}
+                          </span>
+                        ) : null}
+                      </span>
+                      <span className="astrid-download-option__check" aria-hidden="true">
+                        <Icon name="checkCircle" size={18} weight={selected ? "fill" : "regular"} />
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+          ) : null}
+
+          <fieldset className="astrid-download-dialog__section">
+            <legend className="astrid-download-dialog__legend">{t("Download quality")}</legend>
+            <div className="astrid-download-dialog__options">
+              {choices.map(({ choice, label, detail }) => {
+                const selected = quality === choice.preset;
                 return (
                   <label
-                    key={season.seasonNumber}
+                    key={choice.preset}
                     className="astrid-download-option"
                     data-selected={selected || undefined}
                   >
                     <input
                       type="radio"
-                      name="download-scope"
-                      value={value}
+                      name="download-quality"
+                      value={choice.preset}
                       checked={selected}
                       disabled={busy}
-                      onChange={() => setScope(value)}
+                      onChange={() => setQuality(choice.preset)}
                     />
                     <span className="astrid-download-option__copy">
-                      <span className="astrid-download-option__label">{season.label}</span>
-                      {season.episodeCount !== undefined ? (
-                        <span className="astrid-download-option__detail">
-                          {t(season.episodeCount === 1 ? "{count} episode" : "{count} episodes", {
-                            count: String(season.episodeCount),
-                          })}
-                        </span>
-                      ) : null}
+                      <span className="astrid-download-option__label">{label}</span>
+                      <span className="astrid-download-option__detail">{detail}</span>
                     </span>
                     <span className="astrid-download-option__check" aria-hidden="true">
                       <Icon name="checkCircle" size={18} weight={selected ? "fill" : "regular"} />
@@ -284,79 +330,41 @@ export function DownloadDialog({
               })}
             </div>
           </fieldset>
-        ) : null}
+        </div>
 
-        <fieldset className="astrid-download-dialog__section">
-          <legend className="astrid-download-dialog__legend">{t("Download quality")}</legend>
-          <div className="astrid-download-dialog__options">
-            {choices.map(({ choice, label, detail }) => {
-              const selected = quality === choice.preset;
-              return (
-                <label
-                  key={choice.preset}
-                  className="astrid-download-option"
-                  data-selected={selected || undefined}
-                  data-disabled={!choice.available || undefined}
-                >
-                  <input
-                    type="radio"
-                    name="download-quality"
-                    value={choice.preset}
-                    checked={selected}
-                    disabled={busy || !choice.available}
-                    onChange={() => {
-                      if (choice.available) setQuality(choice.preset);
-                    }}
-                  />
-                  <span className="astrid-download-option__copy">
-                    <span className="astrid-download-option__label">{label}</span>
-                    <span
-                      className="astrid-download-option__detail"
-                      data-tone={choice.available ? undefined : "restriction"}
-                    >
-                      {detail}
-                    </span>
-                  </span>
-                  <span className="astrid-download-option__check" aria-hidden="true">
-                    {choice.available ? (
-                      <Icon name="checkCircle" size={18} weight={selected ? "fill" : "regular"} />
-                    ) : (
-                      <Icon name="lock" size={16} />
-                    )}
-                  </span>
-                </label>
-              );
-            })}
-          </div>
-        </fieldset>
-
-        <p className="astrid-download-dialog__estimate" role="status">
-          <Icon name="folder" size={15} />
-          <span>{storageSummary}</span>
-        </p>
-        {error || !hasAvailableChoice ? (
-          <p className="astrid-download-dialog__error" role="alert">
-            {error ??
-              t("No download quality is available for this title within the current limits.")}
+        <footer className="astrid-download-dialog__footer">
+          {selectedEstimate !== undefined ||
+          selectedChoice?.preset === "original" ||
+          isBatchTarget ? (
+            <p className="astrid-download-dialog__estimate" role="status">
+              <Icon name="folder" size={15} />
+              <span>{storageSummary}</span>
+            </p>
+          ) : null}
+          <p className="astrid-download-dialog__sizes-note">
+            {t("Showing all available download sizes.")}
           </p>
-        ) : null}
-        <p className="astrid-download-dialog__folder">
-          {t("Downloads are saved in Downloads/Astrid on this Mac.")}
-        </p>
-        <footer className="astrid-download-dialog__actions">
-          <button type="button" className="astrid-button" disabled={busy} onClick={onClose}>
-            {t("Cancel")}
-          </button>
-          <button
-            type="button"
-            className="astrid-button"
-            data-variant="primary"
-            disabled={busy || !quality || !selectedChoice?.available}
-            onClick={submit}
-            autoFocus
-          >
-            {busy ? t("Starting…") : confirmLabel}
-          </button>
+          {error || !hasAvailableChoice ? (
+            <p className="astrid-download-dialog__error" role="alert">
+              {error ??
+                t("No download quality is available for this title within the current limits.")}
+            </p>
+          ) : null}
+          <div className="astrid-download-dialog__actions">
+            <button type="button" className="astrid-button" disabled={busy} onClick={onClose}>
+              {t("Cancel")}
+            </button>
+            <button
+              type="button"
+              className="astrid-button"
+              data-variant="primary"
+              disabled={busy || !quality || !selectedChoice?.available}
+              onClick={submit}
+              autoFocus
+            >
+              {busy ? t("Starting…") : confirmLabel}
+            </button>
+          </div>
         </footer>
       </div>
     </div>,

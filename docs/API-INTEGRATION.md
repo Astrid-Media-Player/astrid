@@ -388,9 +388,9 @@ possible output, so the eligibility payload also carries `qualityChoices` with
 each server preset in order and whether it is available. Presets above the
 profile's playback ceiling (`playbackCeiling`), above a single title's highest
 readable source resolution (`sourceResolution`), or beyond `original` for a
-batch without `bulk_quality` (`batchQuality`) stay visible in the download
-dialog disabled with an explanation and are never sent. The capability's
-quality list is likewise capped by the profile ceiling.
+batch without `bulk_quality` (`batchQuality`) stay in the eligibility payload
+with their reason, are omitted from the download dialog, and are never sent.
+The capability's quality list is likewise capped by the profile ceiling.
 Batches are original only without `bulk_quality`, and accept a version only with
 `batch_version`. There is no operation for an arbitrary selection of titles.
 Series monitors need `series_monitoring`, both subscription flags, a mode from
@@ -506,7 +506,11 @@ row is `preparing`. For each row:
   reachable priority and global queue controls, and per-state accessibility
   text including queue positions. Partial seasons show `downloaded of total`
   in the season card and title badge; the download dialog shows an estimated
-  storage line only when runtime and bitrate make it reliable.
+  storage line only when runtime and bitrate make it reliable. The dialog keeps
+  its title/details header and action footer fixed, scrolls only the option
+  list inside a bounded height, loads its poster through the native artwork
+  scheme with a fallback if it fails, and replaces the old save-folder line
+  with the available-sizes note.
 - Optional Silo capabilities evaluated: configurable download quality already
   follows the server's profile-scoped presets (and `monitor_quality` when
   creating/updating a monitor); automatic removal of watched episodes
@@ -547,9 +551,11 @@ this Mac.
 
 - The capability is per profile, not per title. When the profile's
   `max_playback_quality` and a single item's readable version resolutions are
-  known, quality choices above either limit are disabled with a
+  known, the eligibility payload marks choices above either limit with a
   `playbackCeiling` or `sourceResolution` reason (an original whose every
-  readable version exceeds the ceiling is `qualityUnavailable`). Episode rows,
+  readable version exceeds the ceiling is `qualityUnavailable`), and the
+  download dialog omits those impossible choices, showing only available
+  sizes and the note “Showing all available download sizes.” Episode rows,
   seasons and series do not carry per-episode source resolutions in the list
   response, so those targets depend on the profile ceiling and Silo's
   create-time check; batch selection is resolved per episode by Silo.

@@ -136,8 +136,8 @@ describe("DownloadDialog", () => {
     document.body.innerHTML = "";
   });
 
-  it("disables qualities above the profile ceiling or the title's source resolution", async () => {
-    const disabledChoices: DownloadQualityChoice[] = [
+  it("hides qualities that cannot be downloaded and shows the available sizes note", async () => {
+    const unavailableChoices: DownloadQualityChoice[] = [
       { preset: "original", available: true },
       {
         preset: "20mbps",
@@ -162,24 +162,28 @@ describe("DownloadDialog", () => {
       root.render(
         <Harness
           target={{ itemID: "movie:1", kind: "movie", title: "Heat" }}
-          qualityChoices={disabledChoices}
+          qualityChoices={unavailableChoices}
           playbackCeiling={1080}
           maxSourceHeight={720}
           onConfirm={async () => {}}
         />,
       );
     });
-    expect(document.body.textContent).toContain(
+    expect(document.body.textContent).not.toContain(
       "Above this profile's playback quality limit (1080p).",
     );
-    expect(document.body.textContent).toContain(
+    expect(document.body.textContent).not.toContain(
       "This title only has up to 720p media — Astrid doesn't upscale downloads.",
+    );
+    expect(document.body.textContent).toContain(t("Showing all available download sizes."));
+    expect(document.body.textContent).not.toContain(
+      t("Downloads are saved in Downloads/Astrid on this Mac."),
     );
     const radios = Array.from(
       document.querySelectorAll<HTMLInputElement>('input[name="download-quality"]'),
     );
-    expect(radios.find((input) => input.value === "20mbps")?.disabled).toBe(true);
-    expect(radios.find((input) => input.value === "10mbps")?.disabled).toBe(true);
+    expect(radios.map((input) => input.value)).toEqual(["original", "2mbps"]);
+    expect(radios.every((input) => !input.disabled)).toBe(true);
     expect(radios.find((input) => input.value === "original")?.checked).toBe(true);
     await act(async () => root.unmount());
     document.body.innerHTML = "";
@@ -209,9 +213,11 @@ describe("DownloadDialog", () => {
         />,
       );
     });
-    expect(document.body.textContent).toContain(
+    expect(document.body.textContent).not.toContain(
       "Whole-season downloads are limited to Best quality on this server.",
     );
+    expect(document.querySelectorAll('input[name="download-quality"]')).toHaveLength(0);
+    expect(document.body.textContent).toContain(t("Showing all available download sizes."));
     expect(document.body.textContent).toContain(
       "No download quality is available for this title within the current limits.",
     );
@@ -298,6 +304,77 @@ describe("DownloadDialog", () => {
     expect(document.body.textContent).toContain(
       t("Original file size is confirmed when Silo prepares the download."),
     );
+    await act(async () => root.unmount());
+    document.body.innerHTML = "";
+  });
+  it("keeps the poster loaded through the artwork pipeline and falls back when it fails", async () => {
+    const previous = (window as { astridBridge?: unknown }).astridBridge;
+    (window as { astridBridge?: unknown }).astridBridge = {};
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    try {
+      await act(async () => {
+        root.render(
+          <Harness
+            target={{
+              itemID: "movie:heat",
+              kind: "movie",
+              title: "Heat",
+              posterURL: "http://silo.test/api/v2/artwork/poster.jpg?exp=1&sig=x",
+            }}
+            onConfirm={async () => {}}
+          />,
+        );
+      });
+      const image = document.querySelector<HTMLImageElement>(".astrid-download-dialog__poster");
+      expect(image?.getAttribute("src")).toMatch(/^astrid-artwork:\/\/image\?/);
+      expect(image?.getAttribute("src")).toContain("kind=poster");
+      expect(image?.getAttribute("src")).toContain("media=movie%3Aheat");
+      await act(async () => {
+        image?.dispatchEvent(new Event("error"));
+      });
+      expect(document.querySelector(".astrid-download-dialog__poster--fallback")).not.toBeNull();
+      expect(document.querySelector("img.astrid-download-dialog__poster")).toBeNull();
+    } finally {
+      await act(async () => root.unmount());
+      document.body.innerHTML = "";
+      (window as { astridBridge?: unknown }).astridBridge = previous;
+    }
+  });
+
+  it("scrolls only the options while keeping the header and footer fixed", async () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const target: DownloadDialogTarget = {
+      itemID: "series:1",
+      kind: "series",
+      title: "Severance",
+      subtitle: "Season 1",
+      seasonNumber: 1,
+      seasons: [
+        { seasonNumber: 1, label: "Season 1", episodeCount: 9 },
+        { seasonNumber: 0, label: "Specials", episodeCount: 2 },
+      ],
+    };
+    await act(async () => {
+      root.render(<Harness target={target} onConfirm={async () => {}} />);
+    });
+    const dialog = document.querySelector(".astrid-download-dialog");
+    const header = document.querySelector(".astrid-download-dialog__header");
+    const scroll = document.querySelector(".astrid-download-dialog__scroll");
+    const footer = document.querySelector(".astrid-download-dialog__footer");
+    expect(dialog?.children[0]).toBe(header);
+    expect(dialog?.children[1]).toBe(scroll);
+    expect(dialog?.children[2]).toBe(footer);
+    expect(header?.textContent).toContain("Download options");
+    expect(header?.textContent).toContain("Severance");
+    expect(scroll?.querySelectorAll("input[name='download-quality']").length).toBeGreaterThan(0);
+    expect(header?.querySelector("input")).toBeNull();
+    expect(footer?.querySelector("input")).toBeNull();
+    expect(footer?.textContent).toContain(t("Showing all available download sizes."));
+    expect(footer?.querySelector(".astrid-download-dialog__actions")).not.toBeNull();
     await act(async () => root.unmount());
     document.body.innerHTML = "";
   });
