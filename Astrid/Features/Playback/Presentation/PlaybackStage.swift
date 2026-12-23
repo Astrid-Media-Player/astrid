@@ -75,6 +75,10 @@ final class PlaybackStage {
     @ObservationIgnored private var aetherPictureInPicture: AetherPictureInPictureController?
 
     @ObservationIgnored var volumeStore = PlayerVolumeStore()
+    /// Source resolution for playback starts, transitions and navigation.
+    @ObservationIgnored var sourceResolver: PlaybackSourceResolver?
+    /// Mirrors streamed progress into the matching local download row.
+    @ObservationIgnored var onPlaybackProgress: (@MainActor (PlaybackRequest, Double, Double) -> Void)?
     /// The Silo reader for the current season's episode ordering. Injectable
     /// so the transition wiring can be tested without a server.
     @ObservationIgnored var episodeNavigationReader: any PlayingNextReading = HomeClient()
@@ -92,18 +96,6 @@ final class PlaybackStage {
     /// The current season's playable episode IDs in Silo's order.
     @ObservationIgnored var seasonEpisodeOrder: [String] = []
 
-    var audibleVolume: Double {
-        model?.audibleVolume ?? (volumeStore.isMuted ? 0 : volumeStore.volume)
-    }
-
-    func setVolume(_ volume: Double) {
-        if let model {
-            model.setVolume(volume)
-        } else {
-            volumeStore.save(volume: volume, isMuted: volume == 0 && volumeStore.isMuted)
-        }
-    }
-
     var isPlaying: Bool { model?.isPlaying ?? false }
     var title: String { model?.title ?? "" }
     var subtitle: String? { model?.subtitle }
@@ -111,29 +103,13 @@ final class PlaybackStage {
     /// item: at the end of media it means "don't auto-play the next one".
     var isPlayingNextDismissed: Bool { model?.isPlayingNextDismissed ?? false }
 
-    /// Whether the window shows the traditional title bar with the app's name:
-    /// true while the full player is on screen and its controls and navigation
-    /// are hidden, so the picture is not left without either chrome.
-    var showsTitleBar: Bool {
-        mode == .full && model?.controls.isShown == false
-    }
-
-    /// Cover browsing while capabilities, preferences and the route are resolved.
-    /// The model itself identifies this request if Stop or another Play wins.
-    func prepare(watch: WatchState, itemID: String, scope: ProfileScope? = nil) -> PlayerModel {
-        stop()
-        let loading = PlayerModel(title: watch.title, subtitle: watch.subtitleLine,
-                                  itemID: itemID, backdropURL: watch.playerBackdropURL,
-                                  artworkServer: scope.map(ArtworkServerContext.init(scope:)))
-        loading.episodeSpoilers = episodeSpoilers
-        loading.onStop = { [weak self] in self?.stop() }
-        model = loading
-        mode = .full
-        return loading
-    }
-
-    /// Starts playback and shows the player over the content.
-    func start(_ playback: PlaybackRequest, relativeTo window: NSWindow?, automaticStarts: Int = 0) async {
+    /// Starts playback and shows the player over the content. Returns the
+    /// presented model when this request is still the active presentation
+    /// after startup; nil when a newer start, stop or timeout replaced it.
+    @discardableResult
+    func start(
+        _ playback: PlaybackRequest, relativeTo window: NSWindow?, automaticStarts: Int = 0
+    ) async -> PlayerModel? {
         stop()
         PlaybackTermination.shared.activeStage = self
         currentRequest = playback
@@ -158,13 +134,22 @@ final class PlaybackStage {
             model.hasAutomaticContinuation = true
         }
         let session = makeSession(for: playback, model: model, router: router)
+        if !session.isOffline {
+            session.onProgressSample = { [weak self] position, duration in
+                guard let self, let request = self.currentRequest else { return }
+                self.onPlaybackProgress?(request, position, duration)
+            }
+        }
         session.onServerNotice = { [weak self] notice in self?.serverNotice = notice }
         session.onPausedTimeout = { [weak self, weak session] position, tracks in
             guard let self, self.session === session, let request = self.currentRequest else { return }
+            let offlineDownloadID = request.isOfflinePlayback
+                ? self.sourceResolver?.localDownload(forItemID: request.itemID)?.downloadID : nil
             self.stop()
             self.pausedTimeoutPrompt = ResumePrompt(
                 itemID: request.itemID, scope: request.scope, watch: request.watch,
-                position: position, queue: request.queue, tracks: tracks)
+                position: position, queue: request.queue, tracks: tracks,
+                offlineDownloadID: offlineDownloadID)
         }
         session.volumeStore = volumeStore
         self.model = model
@@ -177,6 +162,8 @@ final class PlaybackStage {
         let task = Task { await session.begin(request: playback.startRequest) }
         session.attemptTask = task
         await task.value
+        guard self.session === session, self.model === model, mode != .hidden else { return nil }
+        return model
     }
 
     /// Responds to a route change between the AVFoundation and Aether engines:
@@ -427,5 +414,24 @@ final class PlaybackStage {
             currentRequest = nil
             stateRevision &+= 1
         }
+    }
+}
+
+extension PlaybackStage {
+    /// Cover browsing while capabilities, preferences and the route are resolved.
+    /// The model itself identifies this request if Stop or another Play wins.
+    func prepare(
+        watch: WatchState, itemID: String, scope: ProfileScope? = nil, offline: Bool = false
+    ) -> PlayerModel {
+        stop()
+        let loading = PlayerModel(title: watch.title, subtitle: watch.subtitleLine,
+                                  itemID: itemID, backdropURL: watch.playerBackdropURL,
+                                  artworkServer: scope.map(ArtworkServerContext.init(scope:)))
+        loading.isOfflinePlayback = offline
+        loading.episodeSpoilers = episodeSpoilers
+        loading.onStop = { [weak self] in self?.stop() }
+        model = loading
+        mode = .full
+        return loading
     }
 }

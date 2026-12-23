@@ -820,3 +820,98 @@ button.sidebar-editor__item svg:first-child,
 .sidebar-editor__row .astrid-button:hover {
   color: var(--accent-text);
 }
+
+/* A destination with a trailing control beside its row button. The control
+ * sits outside the button so activating it never selects the destination. */
+.astrid-sidebar__item {
+  position: relative;
+  display: flex;
+  width: 100%;
+}
+
+.astrid-sidebar__item > .astrid-nav-row,
+.astrid-sidebar__item > div:has(> .astrid-sidebar__row) {
+  display: flex;
+  width: 100%;
+}
+
+.astrid-sidebar__item[data-has-accessory] .astrid-sidebar__row {
+  padding-right: 36px;
+}
+
+.astrid-sidebar__accessory {
+  position: absolute;
+  top: 0;
+  right: 4px;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  z-index: 2;
+}
+
+.astrid-sidebar[data-compact] .astrid-sidebar__item[data-has-accessory] .astrid-sidebar__row {
+  padding-right: 0;
+}
+
+.astrid-sidebar[data-compact] .astrid-sidebar__accessory {
+  right: 5px;
+}
+
+/* The clickable download activity ring at the trailing edge of the Downloads
+ * row. Its hover/focus wash matches the other sidebar row controls. */
+.astrid-download-activity {
+  display: inline-flex;
+}
+
+.astrid-download-activity__trigger {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast),
+    color var(--motion-fast);
+}
+
+.astrid-download-activity__trigger:hover,
+.astrid-download-activity__trigger[data-open] {
+  background: var(--hover-wash);
+  color: var(--text-primary);
+}
+
+.astrid-download-activity__trigger:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.astrid-sidebar__item:has(.astrid-sidebar__row[data-selected]) .astrid-download-activity__trigger {
+  color: var(--accent-text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .astrid-download-activity__trigger {
+    transition: none;
+  }
+}
+
+/* A subtle download progress ring at the trailing edge of the Downloads row. */
+.astrid-sidebar__progress {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  margin-left: auto;
+  width: 16px;
+  height: 16px;
+  color: var(--text-secondary);
+}
+
+.astrid-sidebar__row[data-selected] .astrid-sidebar__progress {
+  color: var(--accent-text);
+}

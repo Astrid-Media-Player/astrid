@@ -157,6 +157,7 @@ export type IconName =
   | "sidebar"
   | "mapPin"
   | "folder"
+  | "finder"
   | "globe"
   | "servers"
   | "activity"
@@ -190,7 +191,10 @@ export type IconName =
  * The semantic name → Phosphor component map. The single source of truth for
  * which glyph each name draws, and the only place Phosphor is imported from.
  */
-const ICONS: Record<IconName, PhosphorIcon> = {
+const FINDER_PATH =
+  "M11.995 1H5a4 4 0 0 0 -4 4v14a4 4 0 0 0 4 4h8.566c-0.292 -1.067 -0.559 -2.412 -0.773 -3.78 -0.257 0.02 -0.52 0.03 -0.793 0.03 -3.882 0 -6.337 -2.153 -7.124 -3.334a0.75 0.75 0 0 1 1.248 -0.832c0.546 0.82 2.558 2.666 5.876 2.666 0.199 0 0.392 -0.007 0.58 -0.02a41.46 41.46 0 0 1 -0.314 -3.48H10a0.75 0.75 0 0 1 -0.75 -0.75c0 -4.425 1.767 -9.934 2.745 -12.5Zm3.133 22c-0.312 -1.022 -0.613 -2.478 -0.854 -4.015 2.538 -0.614 4.089 -2.149 4.802 -3.005a0.75 0.75 0 1 0 -1.152 -0.96 7.524 7.524 0 0 1 -3.862 2.471c-0.195 -1.53 -0.312 -2.982 -0.312 -3.991a0.75 0.75 0 0 0 -0.75 -0.75h-2.233c0.197 -4.37 2.01 -9.696 2.839 -11.75H19a4 4 0 0 1 4 4v14a4 4 0 0 1 -4 4h-3.872ZM6.5 6.75a0.75 0.75 0 0 1 0.75 0.75v2a0.75 0.75 0 0 1 -1.5 0v-2a0.75 0.75 0 0 1 0.75 -0.75Zm10.75 0.75a0.75 0.75 0 0 0 -1.5 0v2a0.75 0.75 0 0 0 1.5 0v-2Z";
+
+const ICONS: Record<Exclude<IconName, "finder">, PhosphorIcon> = {
   home: House,
   forYou: Sparkle,
   watchlist: BookmarkSimple,
@@ -306,10 +310,26 @@ export const Icon = forwardRef<SVGSVGElement, IconProps>(function Icon(
   { name, size = 20, weight = "regular", color = "currentColor", className, label },
   ref,
 ) {
-  const Component = ICONS[name];
   const aria: Pick<PhosphorIconProps, "aria-label" | "role" | "alt" | "aria-hidden"> = label
     ? { "aria-label": label, role: "img", alt: label }
     : { "aria-hidden": true };
+  if (name === "finder") {
+    return (
+      <svg
+        ref={ref}
+        xmlns="http://www.w3.org/2000/svg"
+        viewBox="0 0 24 24"
+        width={size}
+        height={size}
+        className={className}
+        fill={color}
+        {...aria}
+      >
+        <path fillRule="evenodd" clipRule="evenodd" d={FINDER_PATH} />
+      </svg>
+    );
+  }
+  const Component = ICONS[name];
   return (
     <Component
       ref={ref}

@@ -45,6 +45,7 @@ extension PlayerSession {
         learnedLimit: String? = nil,
         resumePlayback: Bool = true
     ) {
+        if isOffline { return }
         guard coordinator.currentPlan != nil else {
             if operation == .qualityChange, let requested = qualityPreference {
                 self.qualityPreference = requested

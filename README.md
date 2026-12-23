@@ -71,6 +71,7 @@ Click any screenshot to open it full size.
 - **Browse and search** - explore your movie and TV libraries by genre or alphabet, open title, season and episode pages, and search across your library quickly.
 - **Collections** - create manual and smart collections, share them with other profiles, sync lists from MDBList and TMDB, and browse collections on your server.
 - **Favourites, watchlist and history** - keep track of what you love and plan what to watch next, and easily see what you've watched.
+- **Offline downloads** - download movies, episodes, seasons or series, monitor series, and play downloaded titles offline with progress synced on reconnect.
 - **Release calendar** - follow upcoming movie releases and new episodes.
 - **Profiles and multiple servers** - save several servers, switch between profiles, create new ones and set up profile PINs.
 - **Personalise your setup** - reorder your navigation, crop and upload a profile photo, and more.

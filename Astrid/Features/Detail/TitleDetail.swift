@@ -70,6 +70,17 @@ nonisolated struct TitleDetail: Identifiable, Equatable, Sendable {
     /// provenance is unavailable; `false` for series/season artwork.
     var posterIsEpisodeStill: Bool?
     var backdropIsEpisodeStill: Bool?
+    /// Whether the item itself has a media file this viewer may open
+    /// (`versions`). Nil when the server did not say.
+    var hasMediaFile: Bool?
+    /// The lowest resolution height among the readable versions, when at least
+    /// one version's resolution was known. Used to narrow an original-quality
+    /// download offer against the profile's quality ceiling.
+    var minReadableVersionHeight: Int?
+    /// The highest resolution height among the readable versions, when at
+    /// least one version's resolution was known. Download presets above this
+    /// are disabled because Silo never upscales a source.
+    var maxReadableVersionHeight: Int?
 
     /// Whether every episode of a series has been played.
     ///
@@ -225,6 +236,17 @@ nonisolated struct SeasonSummary: Identifiable, Equatable, Sendable {
 
 // MARK: - Decoding
 
+/// The one member of `FileVersion` a title page needs: that the file exists.
+private nonisolated struct MediaVersion: Decodable {
+    let fileID: String
+    let resolution: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case fileID = "file_id"
+        case resolution
+    }
+}
+
 extension TitleDetail: Decodable {
     private enum CodingKeys: String, CodingKey {
         case id = "content_id"
@@ -256,6 +278,7 @@ extension TitleDetail: Decodable {
         case advisorySource = "advisory_source"
         case posterIsEpisodeStill = "poster_is_episode_still"
         case backdropIsEpisodeStill = "backdrop_is_episode_still"
+        case versions
     }
 
     init(from decoder: any Decoder) throws {
@@ -267,9 +290,12 @@ extension TitleDetail: Decodable {
         tagline = try container.decodeIfPresent(String.self, forKey: .tagline) ?? ""
         genres = try container.decodeIfPresent([String].self, forKey: .genres) ?? []
         // Artwork is presigned; a value that is not a URL is no artwork.
-        logoURL = (try? container.decode(String.self, forKey: .logoURL)).flatMap(URL.init(string:))
-        backdropURL = (try container.decodeIfPresent(String.self, forKey: .backdropURL)).flatMap(URL.init(string:))
-        posterURL = (try container.decodeIfPresent(String.self, forKey: .posterURL)).flatMap(URL.init(string:))
+        logoURL = ArtworkURLResolver.safeReferenceURL(
+            try? container.decode(String.self, forKey: .logoURL))
+        backdropURL = ArtworkURLResolver.safeReferenceURL(
+            try container.decodeIfPresent(String.self, forKey: .backdropURL))
+        posterURL = ArtworkURLResolver.safeReferenceURL(
+            try container.decodeIfPresent(String.self, forKey: .posterURL))
         runtimeMinutes = try container.decodeIfPresent(Int.self, forKey: .runtimeMinutes)
         year = try container.decodeIfPresent(Int.self, forKey: .year)
         contentRating = try container.decodeIfPresent(String.self, forKey: .contentRating) ?? ""
@@ -292,6 +318,15 @@ extension TitleDetail: Decodable {
         advisorySource = try container.decodeIfPresent(String.self, forKey: .advisorySource)
         posterIsEpisodeStill = try container.decodeIfPresent(Bool.self, forKey: .posterIsEpisodeStill)
         backdropIsEpisodeStill = try container.decodeIfPresent(Bool.self, forKey: .backdropIsEpisodeStill)
+        // Only download eligibility reads this, so an unreadable list is
+        // unknown rather than a page that fails to open.
+        let versions = try? container.decodeIfPresent([MediaVersion].self, forKey: .versions)
+        hasMediaFile = versions?.contains { !$0.fileID.isEmpty }
+        let heights = versions?
+            .filter { !$0.fileID.isEmpty }
+            .compactMap { DownloadPolicy.resolutionHeight($0.resolution) }
+        minReadableVersionHeight = heights?.min()
+        maxReadableVersionHeight = heights?.max()
     }
 }
 
@@ -336,7 +371,8 @@ extension SeasonSummary: Decodable {
         episodeCount = try container.decodeIfPresent(Int.self, forKey: .episodeCount) ?? 0
         airDate = try container.decodeIfPresent(String.self, forKey: .airDate) ?? ""
         overview = try container.decodeIfPresent(String.self, forKey: .overview) ?? ""
-        posterURL = (try container.decodeIfPresent(String.self, forKey: .posterURL)).flatMap(URL.init(string:))
+        posterURL = ArtworkURLResolver.safeReferenceURL(
+            try container.decodeIfPresent(String.self, forKey: .posterURL))
         isSpecials = try container.decodeIfPresent(Bool.self, forKey: .isSpecials) ?? false
         rollup = try container.decodeIfPresent(WatchRollup.self, forKey: .watchState)
         isPlayed = rollup?.played ?? false

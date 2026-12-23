@@ -18,6 +18,10 @@ final class PlayerModel {
     var stage: Stage = .connecting
     /// The plan being played, for titles, quality and subtitle menus.
     var plan: PlaybackPlan?
+    /// Whether this playback is reading a completed local download rather than
+    /// a Silo playback session. Offline playback hides server-only actions
+    /// such as subtitle provider browsing.
+    var isOfflinePlayback = false
     /// The viewer's current quality preference: `auto` or a rung label from
     /// the plan's menu. Kept separately from the plan's `active_quality` so
     /// Auto stays selected while the server names the rung it actually

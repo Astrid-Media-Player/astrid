@@ -9,39 +9,65 @@
 //  events to the frontend. React never reaches the network or the player
 //  directly: everything crosses this controller.
 //
-
 import AppKit
 import Foundation
+import Network
 import Observation
 import SwiftData
-
 @MainActor
 @Observable
 final class WebSessionController {
     // MARK: - Dependencies
-
     let modelContext: ModelContext
     let openExternal: (URL) -> Void
     /// The app's Sparkle updater setting, absent in standalone tests.
     let updates: (any AutomaticUpdatePreference)?
-
     // MARK: - Session models
-
     var connectionModel: ServerConnectionModel?
     var signInModel: SignInModel?
     var profileModel: ProfilePickerModel?
     var homeModel: HomeModel?
-
     /// The live player, one per window. The native video surface and SwiftUI
     /// player chrome render above the hosted frontend; this controller drives
     /// them and forwards their state.
     let playback = PlaybackStage()
-
+    @ObservationIgnored let playbackSourceResolver = PlaybackSourceResolver()
     // MARK: - Downloads
 
     /// The downloads capability reader. Injectable so tests can answer without
     /// a server; production uses the live client over the profile scope.
     @ObservationIgnored var downloadsCapabilityReader: (any DownloadCapabilityReading)?
+    @ObservationIgnored var downloadsModel: DownloadCapabilityModel?
+    /// The acting profile's managed download library and transfers.
+    @ObservationIgnored var downloadsManager: DownloadManager?
+    /// Injectable download operations/transport/store for tests; production
+    /// uses the live client, URLSession transfer and Application Support.
+    @ObservationIgnored var downloadsService: (any DownloadService)?
+    @ObservationIgnored var downloadsFileTransfer: (any DownloadFileTransferring)?
+    @ObservationIgnored var downloadsStore: OfflineDownloadStore?
+    /// Optional free-disk-space reader for tests; production uses the store's
+    /// volume capacity.
+    @ObservationIgnored var downloadsAvailableDiskBytes: (@MainActor () -> Int64?)?
+    /// Aggregate active-download percent shown in the Dock, or nil when no
+    /// download is active. Updated with every library event.
+    var downloadDockPercent: Int?
+    /// Sleep/wake observers and the network path monitor for the download
+    /// lifecycle. Installed when the profile's manager exists.
+    @ObservationIgnored var downloadLifecycleObservers: [NSObjectProtocol] = []
+    @ObservationIgnored var downloadsPathMonitor: NWPathMonitor?
+    @ObservationIgnored var downloadsPathSatisfied = true
+    /// Native folder picker injection for tests; production presents NSOpenPanel.
+    @ObservationIgnored var downloadsDirectoryPicker: (@MainActor () async -> URL?)?
+    /// A folder chosen in the picker and awaiting migration confirmation.
+    @ObservationIgnored var pendingDownloadDirectory: PendingDownloadDirectory?
+    @ObservationIgnored var productionDownloadStore: OfflineDownloadStore?
+    @ObservationIgnored var activeDownloadDirectoryScopeURL: URL?
+    @ObservationIgnored var downloadDirectoryMigration: WebDownloadDirectoryMigration?
+    @ObservationIgnored var lastMigrationProgressEmit = Date.distantPast
+    /// Test override for the built-in Application Support download root.
+    @ObservationIgnored var downloadsDefaultDirectoryOverride: URL?
+    /// Test hook for the macOS Finder reveal call.
+    @ObservationIgnored var downloadsRevealHandler: (@MainActor ([URL]) -> Void)?
     /// The collections client the bridge handlers read through. Injectable so
     /// tests can script a server; production uses the live `HomeClient`.
     @ObservationIgnored var collectionsClient: (any CollectionStore)?
@@ -225,6 +251,9 @@ final class WebSessionController {
     /// The measured capability probe new starts negotiate with. Injectable for
     /// tests; production measures the current Mac.
     @ObservationIgnored var playbackCapabilityProbe: PlaybackCapabilityProbe?
+    // Test seams: host presentation availability and offline player launch.
+    @ObservationIgnored var playerPresentationAvailable: @MainActor () -> Bool = { true }
+    @ObservationIgnored var offlinePlaybackStartHandler: (@MainActor (PlaybackRequest) async -> Void)?
 
     // MARK: - Init
 
@@ -254,6 +283,7 @@ final class WebSessionController {
         playback.profileScope = { [weak self] in
             await self?.scope()
         }
+        configurePlaybackSourceResolver()
     }
 
     deinit {
@@ -353,10 +383,12 @@ final class WebSessionController {
             posterWidth: { Self.posterWidthInPixels }
         )
         homeModel = model
-        Task { [weak self] in
-            guard let self, self.homeModel === model else { return }
-            // Playback can start before Settings is ever opened.
-            _ = try? await self.syncSubtitleSettings()
+        if !isServerUnavailable {
+            Task { [weak self] in
+                guard let self, self.homeModel === model else { return }
+                // Playback can start before Settings is ever opened.
+                _ = try? await self.syncSubtitleSettings()
+            }
         }
         // The home screen is requested as soon as the session snapshot says a
         // profile is selected. Starting the read here as well would race the
@@ -365,12 +397,17 @@ final class WebSessionController {
         // The session's realtime events connection opens with the profile,
         // not with any scan/refresh action: new media discovered by Silo from
         // any origin reaches the app as it happens.
-        startRealtimeEventsIfNeeded()
+        if !isServerUnavailable { startRealtimeEventsIfNeeded() }
+        // Creates the local download manager even on an offline launch; the
+        // capability read and registry sync are skipped while unavailable.
+        refreshDownloadCapability()
         // The profile's interface language (`ui.app_language`) is read with
         // the profile's effective settings and applied before its first
         // screen settles.
-        Task { [weak self] in
-            await self?.refreshAppLanguage()
+        if !isServerUnavailable {
+            Task { [weak self] in
+                await self?.refreshAppLanguage()
+            }
         }
         // Only a profile whose default tab is Collections needs the capability
         // before entering a library. Other profiles read it lazily when
@@ -401,6 +438,7 @@ final class WebSessionController {
         // profile starts its own against the same server.
         stopWatchingAvailability()
         stopRealtimeEvents()
+        retireDownloadsModel()
         libraryAdminModel?.reset()
         itemRefreshModel?.reset()
         libraryModels = [:]
@@ -436,40 +474,6 @@ final class WebSessionController {
         staleSeriesPages.removeAll()
         artworkRevisions.reset()
         pageProfileID = nil
-    }
-
-    /// Brings the coarse stage, the models that own it and the emitted snapshot
-    /// in line after any mutation or observed change.
-    func reconcile() {
-        if let signInModel, signInModel.signedInAccount != nil, profileModel == nil {
-            makePicker()
-        }
-        if let profileModel {
-            switch profileModel.stage {
-            case .selected(let profile):
-                if homeModel == nil || homeModel?.profile.id != profile.id {
-                    makeHome(profile)
-                }
-                if !didResumeProfile {
-                    // Nothing further to resume once a profile is chosen.
-                    didResumeProfile = true
-                }
-            case .loading, .choosing:
-                if homeModel != nil {
-                    homeModel = nil
-                    // The profile pages captured the departing profile's scope.
-                    clearPageCaches()
-                }
-                resumeRememberedIfPossible()
-            }
-        }
-        if let signInModel, signInModel.signedInAccount == nil, profileModel != nil {
-            profileModel = nil
-            homeModel = nil
-            didResumeProfile = false
-            clearPageCaches()
-        }
-        emitSnapshotIfChanged()
     }
 
     func resumeRememberedIfPossible() {

@@ -26,6 +26,9 @@ struct ResumePrompt {
     /// The automatic-continuation queue for the start, with `itemID` first.
     var queue: [String]
     var tracks: TitleTrackChoice?
+    /// Set when this prompt came from a completed local download: answering it
+    /// starts that file again, never a Silo stream.
+    var offlineDownloadID: String?
 }
 
 extension WebSessionController {
@@ -35,9 +38,13 @@ extension WebSessionController {
     }
 
     func handleStartItem(_ payload: [String: WebJSON]?) async throws {
-        let fields = try Self.requireObject(payload, allowed: ["itemID", "fromBeginning"])
+        let fields = try Self.requireObject(
+            payload, allowed: ["itemID", "fromBeginning", "source"])
         let itemID = try Self.stringField(fields, "itemID")
-        play(itemID, fromBeginning: fields["fromBeginning"]?.boolValue() ?? false)
+        let preference = try playbackSourcePreference(fields["source"]?.stringValue)
+        play(
+            itemID, fromBeginning: fields["fromBeginning"]?.boolValue() ?? false,
+            preference: preference)
     }
 
     func handleStartSeries(_ payload: [String: WebJSON]?) async throws {
@@ -53,35 +60,50 @@ extension WebSessionController {
         guard let prompt = resumePrompt, prompt.itemID == itemID else { return }
         resumePrompt = nil
         let startPosition: Double? = resume ? prompt.position : 0
+        if let downloadID = prompt.offlineDownloadID {
+            await startOfflinePlayback(
+                downloadID: downloadID, startPosition: startPosition, queue: prompt.queue)
+            return
+        }
         await startPlayback(prompt, startPosition: startPosition)
     }
 
-    /// Starts an item. With `fromBeginning` the item starts at 0, skipping the
+    /// Presents the one shared Resume Watching prompt for a saved position.
+    func presentResumePrompt(
+        itemID: String, scope: ProfileScope, watch: WatchState, position: Double,
+        queue: [String], tracks: TitleTrackChoice? = nil, offlineDownloadID: String? = nil
+    ) {
+        resumePrompt = ResumePrompt(
+            itemID: itemID, scope: scope, watch: watch, position: position,
+            queue: queue, tracks: tracks, offlineDownloadID: offlineDownloadID)
+        emitEvent(
+            WebBridgeEvents.resume,
+            WebResumePrompt(itemID: itemID, title: watch.title, positionSeconds: position))
+    }
+
+    /// Starts an item from its media identity. Automatic resolution plays a
+    /// valid downloaded copy first; `preference` lets an explicit server
+    /// action override that default. `fromBeginning` starts at 0 and skips the
     /// resume prompt ("Play from beginning").
-    func play(_ itemID: String, fromBeginning: Bool = false, tracks: TitleTrackChoice? = nil) {
+    func play(
+        _ itemID: String, fromBeginning: Bool = false, tracks: TitleTrackChoice? = nil,
+        preference: PlaybackSourcePreference = .automatic
+    ) {
         Task {
-            guard let scope = await scope() else { return }
-            do {
-                let watch = try await HomeClient().watchState(itemID: itemID, scope: scope)
-                if let position = watch.savedResumePosition, !fromBeginning {
-                    resumePrompt = ResumePrompt(
-                        itemID: itemID, scope: scope, watch: watch, position: position, queue: [itemID], tracks: tracks)
-                    emitEvent(WebBridgeEvents.resume,
-                               WebResumePrompt(itemID: itemID, title: watch.title, positionSeconds: position))
-                } else {
-                    let prompt = ResumePrompt(
-                        itemID: itemID, scope: scope, watch: watch, position: nil, queue: [itemID], tracks: tracks)
-                    await startPlayback(prompt, startPosition: fromBeginning ? 0 : nil)
-                }
-            } catch {
-                noteUnreachableFailure(error)
-                emitPlaybackFailure(Self.startFailureMessage(for: error))
-            }
+            await startResolvedPlayback(
+                itemID: itemID, preference: preference,
+                fromBeginning: fromBeginning, tracks: tracks, offerResumePrompt: true)
         }
     }
 
     func playSeries(_ seriesID: String) {
         Task {
+            if isServerUnavailable,
+               let localEpisodeID = playbackSourceResolver.localSeriesEpisodeID(seriesID: seriesID) {
+                await startResolvedPlayback(
+                    itemID: localEpisodeID, preference: .automatic, offerResumePrompt: true)
+                return
+            }
             guard let scope = await scope() else { return }
             guard let resolution = await SeriesCardPlayback.load(
                 seriesID: seriesID, client: HomeClient(), scope: scope
@@ -96,35 +118,32 @@ extension WebSessionController {
         }
     }
 
-    func play(_ plan: PlaybackSelection) {
-        play(plan, automaticStarts: 0)
+    func play(_ plan: PlaybackSelection, preference: PlaybackSourcePreference = .automatic) {
+        play(plan, automaticStarts: 0, preference: preference)
     }
 
-    func play(_ plan: PlaybackSelection, automaticStarts: Int, tracks: TitleTrackChoice? = nil) {
-        guard plan.action != .playMovie else {
-            play(plan.targetEpisodeID, tracks: tracks)
+    func play(
+        _ plan: PlaybackSelection, automaticStarts: Int,
+        tracks: TitleTrackChoice? = nil,
+        preference: PlaybackSourcePreference = .automatic
+    ) {
+        if plan.action == .playMovie {
+            Task {
+                await startResolvedPlayback(
+                    itemID: plan.targetEpisodeID, preference: preference,
+                    tracks: tracks, automaticStarts: automaticStarts, offerResumePrompt: true)
+            }
             return
         }
         let source = automaticStarts > 0 ? playback.model : nil
         Task {
-            guard let scope = await scope() else {
-                if playback.model === source { source?.restorePlayingNext() }
-                return
-            }
-            do {
-                let watch = try await HomeClient().watchState(itemID: plan.targetEpisodeID, scope: scope)
-                guard source == nil || playback.model === source else { return }
-                let prompt = ResumePrompt(
-                    itemID: plan.targetEpisodeID, scope: scope, watch: watch,
-                    position: nil, queue: plan.queue, tracks: tracks)
-                await startPlayback(prompt, startPosition: plan.start.startPositionSeconds, queue: plan.queue,
-                    automaticStarts: automaticStarts)
-            } catch {
-                guard source == nil || playback.model === source else { return }
-                source?.restorePlayingNext()
-                noteUnreachableFailure(error)
-                emitPlaybackFailure(Self.startFailureMessage(for: error))
-            }
+            await startResolvedPlayback(
+                itemID: plan.targetEpisodeID, preference: preference,
+                fromBeginning: plan.start == .fromBeginning,
+                queue: plan.queue, tracks: tracks,
+                fallbackStartPosition: plan.start.isResume ? plan.start.startPositionSeconds : nil,
+                automaticStarts: automaticStarts, offerResumePrompt: true,
+                restorePlayingNextFor: source)
         }
     }
 
@@ -132,6 +151,12 @@ extension WebSessionController {
         // Consume the presented prompt before any suspension: a repeated press
         // or a failure must not present it again or start twice.
         guard playback.consumePausedTimeoutPrompt(prompt) else { return }
+        guard playback.mode == .hidden else { return }
+        if let downloadID = prompt.offlineDownloadID {
+            await startOfflinePlayback(
+                downloadID: downloadID, startPosition: prompt.position, queue: prompt.queue)
+            return
+        }
         guard let currentScope = await scope() else {
             emitPlaybackFailure(L10n.string("Playback could not start."))
             return
@@ -141,7 +166,6 @@ extension WebSessionController {
         // so resume with the current scope instead of comparing tokens and
         // silently dropping the resume.
         guard currentScope.addressesSameProfile(as: prompt.scope) else { return }
-        guard playback.mode == .hidden else { return }
         let resumed = ResumePrompt(
             itemID: prompt.itemID, scope: currentScope, watch: prompt.watch,
             position: prompt.position, queue: prompt.queue, tracks: prompt.tracks)
@@ -150,6 +174,7 @@ extension WebSessionController {
 
     func startPlayback(_ prompt: ResumePrompt, startPosition: Double?, queue: [String]? = nil,
                        automaticStarts: Int = 0) async {
+        resumePrompt = nil
         let loading = playback.prepare(
             watch: prompt.watch, itemID: prompt.itemID, scope: prompt.scope)
         let spoilerRevision = playback.episodeSpoilersRevision
@@ -170,14 +195,10 @@ extension WebSessionController {
     func makePlaybackRequest(
         _ prompt: ResumePrompt, startPosition: Double?, queue: [String]?
     ) async throws -> PlaybackRequest {
-        try await PlaybackStarter(client: playback.playbackStartClient)
-            .prepare(
-                itemID: prompt.itemID, scope: prompt.scope,
-                attemptID: UUID().uuidString,
-                capabilitiesProbe: playbackCapabilityProbe,
-                watch: prompt.watch,
-                startPosition: startPosition, queue: queue ?? prompt.queue, tracks: prompt.tracks,
-                container: modelContext.container)
+        try await playbackSourceResolver.makeStreamRequest(
+            PlaybackSourceResolver.StreamRequestSpec(
+                itemID: prompt.itemID, scope: prompt.scope, watch: prompt.watch,
+                startPosition: startPosition, queue: queue ?? prompt.queue, tracks: prompt.tracks))
     }
 
     func handleEndOfMedia(_ action: EndOfMediaAction) {
@@ -193,8 +214,9 @@ extension WebSessionController {
         case .returnToTitle(let itemID):
             // A detached player must not take over the page being browsed.
             let detached = playback.mode == .mini || playback.model?.isPictureInPictureActive == true
+            let wasOffline = playback.currentRequest?.transport is OfflinePlaybackTransport
             playback.stop()
-            if !detached { emitNavigation(itemID) }
+            if !detached, !wasOffline { emitNavigation(itemID) }
         }
     }
 

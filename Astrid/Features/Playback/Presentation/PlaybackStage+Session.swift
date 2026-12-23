@@ -7,6 +7,21 @@ import Foundation
 
 @MainActor
 extension PlaybackStage {
+    /// Whether the window shows the traditional title bar with the app's name:
+    /// true while the full player is on screen and its controls and navigation
+    /// are hidden, so the picture is not left without either chrome.
+    var showsTitleBar: Bool {
+        mode == .full && model?.controls.isShown == false
+    }
+
+    /// Whether the active (or loading) playback is reading a completed local
+    /// download rather than a Silo stream. Local playback belongs to this Mac
+    /// and must remain presentable regardless of server connectivity.
+    var isOfflinePlayback: Bool {
+        model?.isOfflinePlayback == true || session?.isOffline == true
+            || currentRequest?.isOfflinePlayback == true
+    }
+
     /// Takes the presented pause-timeout prompt if it is still the one the
     /// viewer answered. Clears it immediately so a repeated answer or a failed
     /// resume never leaves or repeats the prompt.
@@ -37,6 +52,7 @@ extension PlaybackStage {
             clientFeatures: playback.startRequest.clientFeatures,
             serverFeatures: playback.serverFeatures,
             capabilityProbe: playback.capabilityProbe)
+        model.isOfflinePlayback = session.isOffline
         session.watchAudioTracks = playback.audioTracks
         session.watchEffectiveAudioTrackIndex = playback.effectiveAudioTrackIndex
         session.originalScope = playback.scope
@@ -57,7 +73,27 @@ extension PlaybackStage {
             session.subtitleDelaySeconds = store.load()
             model.update(subtitleDelaySeconds: session.subtitleDelaySeconds, supportsDelay: false)
         }
-        session.playingNext = (loader: PlayingNextLoader(reader: HomeClient()), request: playback)
+        if let sourceResolver {
+            session.playingNext = (
+                loader: PlayingNextLoader(reader: sourceResolver.playingNextReader(for: playback)),
+                request: playback)
+        } else if !session.isOffline {
+            session.playingNext = (loader: PlayingNextLoader(reader: HomeClient()), request: playback)
+        }
         return session
+    }
+}
+
+extension PlaybackStage {
+    var audibleVolume: Double {
+        model?.audibleVolume ?? (volumeStore.isMuted ? 0 : volumeStore.volume)
+    }
+
+    func setVolume(_ volume: Double) {
+        if let model {
+            model.setVolume(volume)
+        } else {
+            volumeStore.save(volume: volume, isMuted: volume == 0 && volumeStore.isMuted)
+        }
     }
 }

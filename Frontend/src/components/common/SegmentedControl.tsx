@@ -2,12 +2,17 @@
 // selected at a time. Used for small fixed option sets (the Show-only
 // Watched / Media filters, the synced chart's media and time window) where a
 // native select feels heavy and hard to hit.
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
+import { Tooltip } from "./Tooltip";
 
 export interface SegmentedOption {
   value: string;
   label: ReactNode;
   disabled?: boolean;
+  /** Accessible name when the visible label is icon-only. */
+  ariaLabel?: string;
+  /** Optional hover/focus tooltip describing an icon-only option. */
+  tooltip?: string;
 }
 
 export function SegmentedControl({
@@ -29,11 +34,11 @@ export function SegmentedControl({
     <div className={classes} role="group" aria-label={ariaLabel}>
       {options.map((option) => {
         const selected = option.value === value;
-        return (
+        const button = (
           <button
-            key={option.value}
             type="button"
             aria-pressed={selected}
+            aria-label={option.ariaLabel}
             className="astrid-segmented__option"
             disabled={option.disabled}
             onClick={() => {
@@ -42,6 +47,12 @@ export function SegmentedControl({
           >
             {option.label}
           </button>
+        );
+        if (!option.tooltip) return <Fragment key={option.value}>{button}</Fragment>;
+        return (
+          <Tooltip key={option.value} label={option.tooltip}>
+            {button}
+          </Tooltip>
         );
       })}
     </div>

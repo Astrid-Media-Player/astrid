@@ -31,6 +31,7 @@ extension WebSessionController {
         }
         commandObserver = nil
         stopObservingLanguage()
+        stopDownloadStorageAccess()
         interruption.removeLifecycleObservers()
         interruption.monitor?.stop()
         interruption.isWatchingAvailability = false
@@ -151,5 +152,39 @@ extension WebSessionController {
 
     func emitEvent<T: Encodable>(_ event: String, _ payload: T?) {
         emit?(event, payload.flatMap { try? WebJSON.encode($0) })
+    }
+
+    /// Brings the coarse stage, the models that own it and the emitted snapshot
+    /// in line after any mutation or observed change.
+    func reconcile() {
+        if let signInModel, signInModel.signedInAccount != nil, profileModel == nil {
+            makePicker()
+        }
+        if let profileModel {
+            switch profileModel.stage {
+            case .selected(let profile):
+                if homeModel == nil || homeModel?.profile.id != profile.id {
+                    makeHome(profile)
+                }
+                if !didResumeProfile {
+                    // Nothing further to resume once a profile is chosen.
+                    didResumeProfile = true
+                }
+            case .loading, .choosing:
+                if homeModel != nil {
+                    homeModel = nil
+                    // The profile pages captured the departing profile's scope.
+                    clearPageCaches()
+                }
+                resumeRememberedIfPossible()
+            }
+        }
+        if let signInModel, signInModel.signedInAccount == nil, profileModel != nil {
+            profileModel = nil
+            homeModel = nil
+            didResumeProfile = false
+            clearPageCaches()
+        }
+        emitSnapshotIfChanged()
     }
 }

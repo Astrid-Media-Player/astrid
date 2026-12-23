@@ -43,6 +43,8 @@ extension PlayerSession {
         guard let position = coordinator.sourcePosition(),
               let sessionID = coordinator.currentPlan?.sessionID else { return }
         let paused = !model.wantsToPlay
+        let duration = coordinator.currentPlan?.sourceDurationSeconds ?? model.scrubbableDuration ?? 0
+        onProgressSample?(position, duration)
         let sample = progress.allocate(sourcePosition: position, isPaused: paused)
         do {
             // Allocate and report are separate statements so the struct is not
@@ -281,6 +283,10 @@ extension PlayerSession {
         guard started, let plan = coordinator.currentPlan else { return }
         reportPlanSummary(for: plan)
         let position = coordinator.sourcePosition()
+        if finalSample, let position {
+            let duration = plan.sourceDurationSeconds ?? model.scrubbableDuration ?? position
+            onProgressSample?(position, duration)
+        }
         let sample: ProgressSample? = finalSample && position != nil
             ? progress.allocate(sourcePosition: position ?? 0, isPaused: true)
             : nil

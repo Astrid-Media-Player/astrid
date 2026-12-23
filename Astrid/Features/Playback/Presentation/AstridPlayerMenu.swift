@@ -52,10 +52,12 @@ struct AstridPlayerMenu: View {
                 separator
                 delaySection
             }
-            separator
-            AstridDialogActions {
-                AstridDialogButton(label: L10n.string("Browse Subtitles…")) {
-                    model.openSubtitleBrowser()
+            if !model.isOfflinePlayback {
+                separator
+                AstridDialogActions {
+                    AstridDialogButton(label: L10n.string("Browse Subtitles…")) {
+                        model.openSubtitleBrowser()
+                    }
                 }
             }
         }

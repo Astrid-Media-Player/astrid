@@ -63,6 +63,9 @@ extension WebSessionController {
             return .object(["connected": .bool(connected)])
         case WebBridgeCommands.connectionRetry:
             return try await WebJSON.encode(handleConnectionRetry(payload))
+        case WebBridgeCommands.connectionOpenDownloads:
+            try handleConnectionOpenDownloads(payload)
+            return nil
 
         case WebBridgeCommands.manageServers:
             return try await manageServers(payload)
@@ -267,6 +270,59 @@ extension WebSessionController {
 
         case WebBridgeCommands.downloadsCapability:
             return try await WebJSON.encode(handleDownloadsCapability(payload))
+        case WebBridgeCommands.downloadsEligibility:
+            return try await WebJSON.encode(handleDownloadsEligibility(payload))
+        case WebBridgeCommands.downloadsLibrary:
+            return try await WebJSON.encode(handleDownloadsLibrary(payload))
+        case WebBridgeCommands.downloadsCreate:
+            return try await WebJSON.encode(handleDownloadsCreate(payload))
+        case WebBridgeCommands.downloadsQualityOptions:
+            return try await WebJSON.encode(handleDownloadsQualityOptions(payload))
+        case WebBridgeCommands.downloadsChangeQuality:
+            return try await WebJSON.encode(handleDownloadsChangeQuality(payload))
+        case WebBridgeCommands.downloadsCancelQualityChange:
+            return try await WebJSON.encode(handleDownloadsCancelQualityChange(payload))
+        case WebBridgeCommands.downloadsDelete:
+            return try await WebJSON.encode(handleDownloadsDelete(payload))
+        case WebBridgeCommands.downloadsRetry:
+            return try await WebJSON.encode(handleDownloadsRetry(payload))
+        case WebBridgeCommands.downloadsPause:
+            return try await WebJSON.encode(handleDownloadsPause(payload))
+        case WebBridgeCommands.downloadsResume:
+            return try await WebJSON.encode(handleDownloadsResume(payload))
+        case WebBridgeCommands.downloadsPauseAll:
+            return try await WebJSON.encode(handleDownloadsPauseAll(payload))
+        case WebBridgeCommands.downloadsResumeAll:
+            return try await WebJSON.encode(handleDownloadsResumeAll(payload))
+        case WebBridgeCommands.downloadsPrioritize:
+            return try await WebJSON.encode(handleDownloadsPrioritize(payload))
+        case WebBridgeCommands.downloadsDeleteAll:
+            return try await WebJSON.encode(handleDownloadsDeleteAll(payload))
+        case WebBridgeCommands.downloadsPlay:
+            try await handleDownloadsPlay(payload)
+            return nil
+        case WebBridgeCommands.downloadsReveal:
+            try handleDownloadsReveal(payload)
+            return nil
+        case WebBridgeCommands.downloadsArtwork:
+            return try await WebJSON.encode(handleDownloadsArtwork(payload))
+        case WebBridgeCommands.downloadsChooseDirectory:
+            return try await WebJSON.encode(handleDownloadsChooseDirectory(payload))
+        case WebBridgeCommands.downloadsSetDirectory:
+            return try await WebJSON.encode(handleDownloadsSetDirectory(payload))
+        case WebBridgeCommands.downloadsCancelDirectoryChoice:
+            return try await WebJSON.encode(handleDownloadsCancelDirectoryChoice(payload))
+        case WebBridgeCommands.downloadsResetDirectory:
+            return try await WebJSON.encode(handleDownloadsResetDirectory(payload))
+        case WebBridgeCommands.downloadsRevealDirectory:
+            try handleDownloadsRevealDirectory(payload)
+            return nil
+        case WebBridgeCommands.downloadsSubscriptionCreate:
+            return try await WebJSON.encode(handleDownloadsSubscriptionCreate(payload))
+        case WebBridgeCommands.downloadsSubscriptionUpdate:
+            return try await WebJSON.encode(handleDownloadsSubscriptionUpdate(payload))
+        case WebBridgeCommands.downloadsSubscriptionDelete:
+            return try await WebJSON.encode(handleDownloadsSubscriptionDelete(payload))
 
         case WebBridgeCommands.metadataCapabilities:
             return try await WebJSON.encode(handleMetadataCapabilities(payload))
@@ -402,6 +458,13 @@ extension WebSessionController {
             guard let scope = await home.scope(), homeModel === home else { throw CancellationError() }
             let result = try await HomeClient().subtitleSettings(scope, changing: setting, value: value)
             guard homeModel === home else { throw CancellationError() }
+            let store = OfflinePlaybackPreferencesStore()
+            var preferences = store.load(
+                serverURL: scope.baseURL.absoluteString, profileID: scope.profileID)
+                ?? OfflinePlaybackPreferences()
+            preferences.subtitleAppearance = result
+            store.save(
+                preferences, serverURL: scope.baseURL.absoluteString, profileID: scope.profileID)
             SubtitleAppearance.shared.apply(result)
             return result
         }

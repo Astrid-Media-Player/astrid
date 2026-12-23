@@ -3,8 +3,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createRoot } from "react-dom/client";
 import { act } from "react";
 import { EpisodeRow } from "../src/features/detail/TitleDetailScreen";
-import type { TitleDetailState } from "../src/bridge/types";
+import type { DownloadRecord, TitleDetailState } from "../src/bridge/types";
 import { AppearanceContext, type Appearance } from "../src/appearance";
+import { BridgeProvider } from "../src/app/BridgeContext";
+import { BridgeClient } from "../src/bridge/client";
+import { createShim } from "../src/bridge/shim";
+import { Events } from "../src/bridge/types";
+import { t } from "../src/i18n";
 
 function episode(overrides: Partial<TitleDetailState["episodesBySeason"][string][number]> = {}) {
   return {
@@ -380,4 +385,210 @@ describe("EpisodeRow", () => {
     act(() => root.unmount());
     document.body.innerHTML = "";
   });
+});
+
+function downloadedRecord(overrides: Partial<DownloadRecord> = {}): DownloadRecord {
+  return {
+    downloadID: "dl-1",
+    contentID: "series:severance",
+    episodeID: "episode:s01e01",
+    kind: "episode",
+    title: "Pilot",
+    quality: "original",
+    effectiveQuality: "original",
+    deliveryFormat: "original",
+    serverStatus: "completed",
+    phase: "ready",
+    fileSize: 1000,
+    bytesDownloaded: 1000,
+    createdAt: "2026-01-01T00:00:00Z",
+    updatedAt: "2026-01-01T00:00:00Z",
+    isPlayable: true,
+    pendingDelete: false,
+    retrying: false,
+    ...overrides,
+  };
+}
+
+describe("EpisodeRow playback source menu", () => {
+  async function openMenu(props: Partial<Parameters<typeof EpisodeRow>[0]> = {}) {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(
+        <EpisodeRow
+          episode={episode()}
+          onOpen={noop}
+          onPlay={noop}
+          onToggleWatched={noop}
+          {...props}
+        />,
+      );
+    });
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>(".astrid-episode__more")?.click();
+    });
+    return {
+      container,
+      root,
+      cleanup: async () => {
+        await act(async () => root.unmount());
+        document.body.innerHTML = "";
+      },
+    };
+  }
+
+  function item(): HTMLButtonElement | undefined {
+    return Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(
+      (button) => button.textContent?.trim() === t("Play from server"),
+    );
+  }
+
+  it("offers Play from server only for a playable download and invokes it", async () => {
+    let serverPlays = 0;
+    const mounted = await openMenu({
+      offlineRecord: downloadedRecord(),
+      onPlayPreferred: noop,
+      onPlayServer: () => {
+        serverPlays += 1;
+      },
+    });
+    const server = item();
+    expect(server).not.toBeUndefined();
+    expect(server?.querySelector("svg")).not.toBeNull();
+    await act(async () => {
+      server?.click();
+    });
+    expect(serverPlays).toBe(1);
+    await mounted.cleanup();
+
+    const withoutDownload = await openMenu({ onPlayPreferred: noop });
+    expect(item()).toBeUndefined();
+    await withoutDownload.cleanup();
+
+    const missing = await openMenu({
+      offlineRecord: downloadedRecord({ phase: "missing", isPlayable: false }),
+      onPlayPreferred: noop,
+    });
+    expect(item()).toBeUndefined();
+    await missing.cleanup();
+  });
+
+  it("disables Play from server when the server is unavailable", async () => {
+    let serverPlays = 0;
+    const mounted = await openMenu({
+      offlineRecord: downloadedRecord(),
+      onPlayPreferred: noop,
+      serverUnavailable: true,
+      onPlayServer: () => {
+        serverPlays += 1;
+      },
+    });
+    const server = item();
+    expect(server?.disabled).toBe(true);
+    expect(server?.getAttribute("aria-disabled")).toBe("true");
+    await act(async () => {
+      server?.click();
+    });
+    expect(serverPlays).toBe(0);
+    await mounted.cleanup();
+  });
+
+  it("follows connection interruption and restoration events", async () => {
+    let serverPlays = 0;
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const { receive, bridge } = createShim(() => {});
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(
+        <BridgeProvider bridge={new BridgeClient(bridge)}>
+          <EpisodeRow
+            episode={episode()}
+            onOpen={noop}
+            onPlay={noop}
+            onToggleWatched={noop}
+            offlineRecord={downloadedRecord()}
+            onPlayPreferred={noop}
+            onPlayServer={() => {
+              serverPlays += 1;
+            }}
+          />
+        </BridgeProvider>,
+      );
+    });
+    await act(async () => {
+      receive({
+        event: Events.connectionInterrupted,
+        payload: { schema: "connection.interrupted.v1", playbackPreserved: false },
+      });
+    });
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>(".astrid-episode__more")?.click();
+    });
+    expect(item()?.disabled).toBe(true);
+    await act(async () => {
+      receive({
+        event: Events.connectionRestored,
+        payload: { schema: "connection.restored.v1", playbackReacquired: false },
+      });
+    });
+    expect(item()?.disabled).toBe(false);
+    await act(async () => {
+      item()?.click();
+    });
+    expect(serverPlays).toBe(1);
+    await act(async () => root.unmount());
+    document.body.innerHTML = "";
+  });
+});
+
+it("renders the inline download control for available and downloaded states", () => {
+  const downloadable = renderToStaticMarkup(
+    <EpisodeRow
+      episode={episode()}
+      onOpen={noop}
+      onPlay={noop}
+      onDownload={noop}
+      onToggleWatched={noop}
+    />,
+  );
+  expect(downloadable).toContain("astrid-episode__download");
+  expect(downloadable).toContain("Download…");
+  expect(downloadable).toContain('data-download-state="available"');
+
+  const record = {
+    downloadID: "dl-1",
+    contentID: "series:severance",
+    episodeID: "episode:s01e01",
+    kind: "episode",
+    title: "Pilot",
+    quality: "original",
+    effectiveQuality: "original",
+    deliveryFormat: "original",
+    serverStatus: "completed",
+    phase: "ready" as const,
+    fileSize: 1000,
+    bytesDownloaded: 1000,
+    createdAt: "2026-01-01T00:00:00Z",
+    updatedAt: "2026-01-01T00:00:00Z",
+    isPlayable: true,
+    pendingDelete: false,
+    retrying: false,
+  };
+  const downloaded = renderToStaticMarkup(
+    <EpisodeRow
+      episode={episode()}
+      onOpen={noop}
+      onPlay={noop}
+      onPlayPreferred={noop}
+      offlineRecord={record}
+      onDownload={noop}
+      onToggleWatched={noop}
+    />,
+  );
+  expect(downloaded).toContain('data-download-state="downloaded"');
+  expect(downloaded).toContain("Downloaded");
+  expect(downloaded).toContain('aria-label="Play Download"');
 });

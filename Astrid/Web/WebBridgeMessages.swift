@@ -261,13 +261,6 @@ nonisolated enum WebBridgeCommands {
     static let libraryAdminRefresh = "libraryAdmin.refresh"
     static let libraryAdminCancel = "libraryAdmin.cancel"
 
-    static let connect = "connection.connect"
-    static let connectCancel = "connection.cancel"
-    static let connectPreview = "connection.preview"
-    static let connectionCheck = "connection.check"
-    /// Manual "Retry Connection" from the connection-interruption screen.
-    static let connectionRetry = "connection.retry"
-
     static let manageServers = "servers.manage"
     static let signInStart = "signin.start"
     static let signInCancel = "signin.cancel"
@@ -388,10 +381,6 @@ nonisolated enum WebBridgeCommands {
     /// `settings.revokeAppKey`: revokes one enrolled app or device key.
     static let settingsRevokeAppKey = "settings.revokeAppKey"
 
-    /// `downloads.capability`: whether the server offers downloads to the
-    /// acting profile (Downloads page).
-    static let downloadsCapability = "downloads.capability"
-
     static let metadataCapabilities = "metadata.capabilities"
     static let metadataLoad = "metadata.load"
     static let metadataEdit = "metadata.edit"
@@ -461,6 +450,7 @@ nonisolated enum WebBridgeCommands {
         ready, getState, getFullScreen, toggleFullScreen, openExternal, openAdmin, adminActivity,
         libraryAdminState, libraryAdminScan, libraryAdminRefresh, libraryAdminCancel,
         connect, connectCancel, connectPreview, connectionCheck, connectionRetry,
+        connectionOpenDownloads,
         manageServers, signInStart, signInCancel, signOut, signInState,
         profileList, profilePhoto, profileCreate, profileSelect, profileSubmitPIN, profileCancelPIN, profileSwitch,
         profileUpdate, profileDelete, profileSubmitManagerPIN, profileCancelManagerPIN, profileClearNotice,
@@ -477,20 +467,24 @@ nonisolated enum WebBridgeCommands {
         appearance, preferencesState, preferencesSync, preferencesSet, preferencesReset,
         preferencesProfile, preferencesUploadProfilePhoto, preferencesRemoveProfilePhoto,
         settingsAccount, settingsChangePassword, settingsAddPassword, settingsRevokeSession,
-        settingsUnlinkIdentity, settingsRenameDevice, settingsForgetDevice, settingsClearDeviceSettings,
-        settingsRevokeAppKey,
+        settingsUnlinkIdentity, settingsRenameDevice, settingsForgetDevice, settingsClearDeviceSettings, settingsRevokeAppKey,
         updatesGetAutomaticChecks, updatesSetAutomaticChecks,
-        downloadsCapability,
+        downloadsCapability, downloadsEligibility, downloadsLibrary, downloadsCreate,
+        downloadsQualityOptions, downloadsChangeQuality, downloadsCancelQualityChange,
+        downloadsDelete, downloadsRetry, downloadsPause, downloadsResume, downloadsPauseAll, downloadsResumeAll,
+        downloadsPrioritize, downloadsDeleteAll, downloadsPlay, downloadsReveal, downloadsArtwork,
+        downloadsChooseDirectory, downloadsSetDirectory, downloadsCancelDirectoryChoice,
+        downloadsResetDirectory, downloadsRevealDirectory, downloadsSubscriptionCreate,
+        downloadsSubscriptionUpdate, downloadsSubscriptionDelete,
         metadataCapabilities, metadataLoad, metadataEdit, metadataRevert, metadataRefresh, metadataItemRefresh,
-        metadataMatchHints, metadataMatchSearch, metadataMatchApply,
-        metadataImages, metadataImagesApply, metadataImagesUpload, metadataImagesFilter, metadataImageSlot,
+        metadataMatchHints, metadataMatchSearch, metadataMatchApply, metadataImages, metadataImagesApply,
+        metadataImagesUpload, metadataImagesFilter, metadataImageSlot,
         calendarMonth, searchQuery, searchMore, searchSuggestions, searchFacets,
         playbackPlay, playbackPause, playbackToggle, playbackSeek, playbackSkip,
         playbackSelectSubtitle, playbackSelectAudio, playbackSelectQuality,
         playbackGetVolume, playbackSetVolume, playbackToggleMute, playbackStop, playbackMinimise,
         playbackExpand, playbackTogglePictureInPicture, playbackRetry, playbackRestoreQuality,
-        playbackGetSubtitleAppearance, playbackSetSubtitleAppearance,
-        playbackResetSubtitleAppearance,
+        playbackGetSubtitleAppearance, playbackSetSubtitleAppearance, playbackResetSubtitleAppearance,
         playbackGetDockProgress, playbackSetDockProgress,
         playbackGetPhoneRemote, playbackSetPhoneRemote, playbackDisconnectPhoneRemote,
         playbackGetDownmix, playbackSetDownmix,

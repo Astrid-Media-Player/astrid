@@ -3,6 +3,7 @@ import { Tooltip } from "../common/Tooltip";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Icon, type IconName } from "../common/Icon";
+import { CircularProgress } from "../common/CircularProgress";
 import { ContextMenu } from "../menus/ContextMenu";
 import { t } from "../../i18n";
 
@@ -13,7 +14,11 @@ export interface SidebarDestination {
   /** A library action (scan, metadata refresh) is running for this row: draw
    * a subtle active-operation spinner beside the label. */
   busy?: boolean;
-  /** The accessible label describing that active operation. */
+  /** Download activity fraction (0..1); shows a subtle progress ring. */
+  progress?: number;
+  /** True when active work has no known fraction yet. */
+  progressIndeterminate?: boolean;
+  /** The accessible label describing that active operation or progress. */
   activityLabel?: string;
 }
 
@@ -59,6 +64,13 @@ export interface SidebarProps {
   compact?: boolean;
   /** Footer content (the account / profile control). */
   footer?: ReactNode;
+  /**
+   * Optional trailing control for a destination row (for example the
+   * clickable download activity indicator). It is rendered beside the row
+   * button rather than inside it, so activating it never selects the row and
+   * the row keeps its normal navigation click target.
+   */
+  destinationAccessory?: (destination: SidebarDestination) => ReactNode;
 }
 
 interface PillRect {
@@ -87,6 +99,7 @@ export function Sidebar({
   footer,
   groups,
   destinationMenu,
+  destinationAccessory,
 }: SidebarProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const rowRefs = useRef(new Map<string, HTMLButtonElement>());
@@ -189,6 +202,7 @@ export function Sidebar({
                   compact={compact}
                   registerRow={registerRow}
                   destinationMenu={destinationMenu}
+                  destinationAccessory={destinationAccessory}
                 />
               </div>
             );
@@ -202,6 +216,7 @@ export function Sidebar({
               compact={compact}
               registerRow={registerRow}
               destinationMenu={destinationMenu}
+              destinationAccessory={destinationAccessory}
             />
             {secondary.length > 0 ? (
               <div className="astrid-sidebar__secondary">
@@ -212,6 +227,7 @@ export function Sidebar({
                   compact={compact}
                   registerRow={registerRow}
                   destinationMenu={destinationMenu}
+                  destinationAccessory={destinationAccessory}
                 />
               </div>
             ) : null}
@@ -231,6 +247,7 @@ function SidebarGroupList({
   compact,
   registerRow,
   destinationMenu,
+  destinationAccessory,
 }: {
   title?: string;
   destinations: SidebarDestination[];
@@ -239,6 +256,7 @@ function SidebarGroupList({
   compact: boolean;
   registerRow: (id: string) => (element: HTMLButtonElement | null) => void;
   destinationMenu?: SidebarProps["destinationMenu"];
+  destinationAccessory?: SidebarProps["destinationAccessory"];
 }) {
   return (
     <div className="astrid-sidebar__group">
@@ -246,6 +264,7 @@ function SidebarGroupList({
       {destinations.map((destination) => {
         const selected = destination.id === selectedID;
         const menu = destinationMenu?.(destination);
+        const accessory = destinationAccessory?.(destination);
         const row = (
           <Tooltip
             key={destination.id}
@@ -262,7 +281,19 @@ function SidebarGroupList({
               onClick={() => onSelect(destination.id)}
             >
               {!compact ? <span className="astrid-sidebar__label">{destination.title}</span> : null}
-              {destination.busy ? (
+              {!accessory && destination.progress !== undefined ? (
+                <Tooltip label={compact ? undefined : destination.activityLabel}>
+                  <span className="astrid-sidebar__progress">
+                    <CircularProgress
+                      value={destination.progress}
+                      indeterminate={destination.progressIndeterminate}
+                      size={14}
+                      stroke={2}
+                      label={destination.activityLabel}
+                    />
+                  </span>
+                </Tooltip>
+              ) : !accessory && destination.busy ? (
                 // A library action (Scan Library Files / Refresh All Metadata)
                 // is running: a restrained spinner sits at the row's trailing
                 // edge without changing the row's layout.
@@ -279,11 +310,19 @@ function SidebarGroupList({
             </SidebarRow>
           </Tooltip>
         );
-        if (!menu) return row;
-        return (
+        const menuRow = menu ? (
           <ContextMenu key={destination.id} items={menu.items} onSelect={menu.onSelect}>
             {row}
           </ContextMenu>
+        ) : (
+          row
+        );
+        if (!accessory) return menuRow;
+        return (
+          <div key={destination.id} className="astrid-sidebar__item" data-has-accessory>
+            {menuRow}
+            <div className="astrid-sidebar__accessory">{accessory}</div>
+          </div>
         );
       })}
     </div>

@@ -31,7 +31,11 @@ extension WebSessionController {
                 guard let scope = await home.scope() else {
                     throw SiloAPIError.malformedProblem(statusCode: 404)
                 }
-                return try await client.effectiveSettings(scope)
+                let effective = try await client.effectiveSettings(scope)
+                OfflinePlaybackPreferencesStore().record(
+                    effective: effective, serverURL: scope.baseURL.absoluteString,
+                    profileID: scope.profileID)
+                return effective
             }
         )
         languageModel = model
@@ -42,7 +46,7 @@ extension WebSessionController {
     /// Called when the profile's Home becomes active, when the Settings page
     /// loads or syncs, and when the connection is restored.
     func refreshAppLanguage() async {
-        guard let model = makeLanguageModelIfNeeded() else { return }
+        guard !isServerUnavailable, let model = makeLanguageModelIfNeeded() else { return }
         await model.refresh()
     }
 
@@ -80,6 +84,8 @@ extension WebSessionController {
                 MainActor.assumeIsolated {
                     guard let self, self.homeModel != nil else { return }
                     Task { [weak self] in await self?.refreshAppLanguage() }
+                    // Silo's client guide re-reads downloads here too.
+                    self.refreshDownloadCapability()
                 }
             }
         }

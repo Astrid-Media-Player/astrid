@@ -103,6 +103,9 @@ export const Commands = {
   /** Manual "Retry Connection" from the connection-interruption screen: uses
    * the same recovery mechanism as automatic reconnection. */
   connectionRetry: "connection.retry",
+  /** The viewer chose the offline Downloads library from the connection-
+   * interruption screen; native may present local playback again. */
+  connectionOpenDownloads: "connection.openDownloads",
 
   // Sign-in
   manageServers: "servers.manage",
@@ -255,6 +258,54 @@ export const Commands = {
 
   // Downloads (whether Silo offers downloads to the acting profile)
   downloadsCapability: "downloads.capability",
+  /** Whether a loaded title, episode or season can be offered for download. */
+  downloadsEligibility: "downloads.eligibility",
+  /** The local download library, monitors, storage totals and sync state. */
+  downloadsLibrary: "downloads.library",
+  /** Creates a movie, episode, season or whole-series download. */
+  downloadsCreate: "downloads.create",
+  /** Reads authoritative quality choices for an existing download. */
+  downloadsQualityOptions: "downloads.qualityOptions",
+  /** Replaces an existing completed download with another quality. */
+  downloadsChangeQuality: "downloads.changeQuality",
+  /** Cancels an active quality replacement, keeping the original copy. */
+  downloadsCancelQualityChange: "downloads.cancelQualityChange",
+  /** Deletes a local download and its server entry. */
+  downloadsDelete: "downloads.delete",
+  /** Retries a failed or paused local transfer. */
+  downloadsRetry: "downloads.retry",
+  /** Pauses an active or queued transfer, keeping partial bytes. */
+  downloadsPause: "downloads.pause",
+  /** Resumes a paused transfer from its partial bytes. */
+  downloadsResume: "downloads.resume",
+  /** Pauses every active or queued transfer, keeping partial bytes. */
+  downloadsPauseAll: "downloads.pauseAll",
+  /** Resumes every paused transfer within the concurrency limit. */
+  downloadsResumeAll: "downloads.resumeAll",
+  /** Moves one waiting transfer to the front of the queue. */
+  downloadsPrioritize: "downloads.prioritize",
+  /** Removes every local download and its server entry. */
+  downloadsDeleteAll: "downloads.deleteAll",
+  /** Plays a completed local download with the native player. */
+  downloadsPlay: "downloads.play",
+  /** Reveals a completed local download in Finder. */
+  downloadsReveal: "downloads.reveal",
+  /** Reads cached local artwork for a download card as a data URL. */
+  downloadsArtwork: "downloads.artwork",
+  /** Opens the native folder picker for the download location. */
+  downloadsChooseDirectory: "downloads.chooseDirectory",
+  /** Saves the chosen folder, optionally moving existing downloads. */
+  downloadsSetDirectory: "downloads.setDirectory",
+  /** Discards a pending folder picker choice. */
+  downloadsCancelDirectoryChoice: "downloads.cancelDirectoryChoice",
+  /** Selects the built-in Application Support download folder. */
+  downloadsResetDirectory: "downloads.resetDirectory",
+  /** Reveals the current download folder in Finder. */
+  downloadsRevealDirectory: "downloads.revealDirectory",
+  /** Creates, edits or removes a series download monitor. */
+  downloadsSubscriptionCreate: "downloads.subscriptionCreate",
+  downloadsSubscriptionUpdate: "downloads.subscriptionUpdate",
+  downloadsSubscriptionDelete: "downloads.subscriptionDelete",
 
   // Metadata curation (administrator or metadata_curation permission)
   metadataCapabilities: "metadata.capabilities",
@@ -395,6 +446,14 @@ export const Events = {
    * `ui.app_language`, or the profile/session changed): switch the catalog
    * and re-render at once. */
   languageChanged: "app.languageChanged",
+  /** The acting profile's download capability changed, or stopped being known:
+   * anything drawn from the previous answer is out of date. */
+  downloadsCapabilityChanged: "downloads.capabilityChanged",
+  /** The local download library, a transfer's progress, a monitor or the
+   * queued offline progress changed. */
+  downloadsLibraryChanged: "downloads.libraryChanged",
+  /** An explicit quality replacement completed, failed or was cancelled. */
+  downloadsQualityOutcome: "downloads.qualityOutcome",
 } as const;
 
 export type EventName = (typeof Events)[keyof typeof Events];
@@ -683,6 +742,8 @@ export interface ConnectionInterruptedPayload {
   serverAddress?: string;
   /** Whether an active playback session was preserved through the outage. */
   playbackPreserved: boolean;
+  /** Whether the acting profile has a playable local download. */
+  hasLocalDownloads?: boolean;
 }
 
 /** The connection was re-established (`connection.restored`). */
@@ -1766,36 +1827,308 @@ export interface ItemMetadataRefreshPayload {
 // --- Downloads -------------------------------------------------------------
 
 /**
- * Why the Downloads page cannot offer downloads right now:
- * - `serverDisabled`: downloads are switched off on the Silo server.
- * - `accountNotAllowed`: the server allows downloads, but not for this profile.
- * - `unsupported`: this server does not serve the downloads API.
+ * Why a download cannot be offered, decided natively by `DownloadPolicy`:
+ * - `unknown`: the capability or the item's facts are not established yet.
  * - `error`: the capability could not be read (see `failure`).
+ * - `unsupported`: this server does not serve the downloads API.
+ * - `serverDisabled`: downloads are switched off on the Silo server.
+ * - `accountNotAllowed`: the server refuses this account or profile.
+ * - `operationUnavailable`: the server lacks an operation the download needs.
+ * - `mediaNotSupported`: this kind of item cannot be downloaded.
+ * - `noFile`: the item has no media file this profile can open.
  */
-export type DownloadsUnavailableReason =
-  "serverDisabled" | "accountNotAllowed" | "unsupported" | "error";
+export type DownloadRefusal =
+  | "unknown"
+  | "error"
+  | "unsupported"
+  | "serverDisabled"
+  | "accountNotAllowed"
+  | "operationUnavailable"
+  | "mediaNotSupported"
+  | "noFile"
+  | "qualityUnavailable";
+
+/** A quality preset with the server's label facts; `original` has no numbers. */
+export interface DownloadQuality {
+  preset: string;
+  bitrateKbps?: number;
+  maxHeight?: number;
+}
+
+/** Why a server quality preset cannot be requested for this target. */
+export type DownloadQualityUnavailableReason =
+  "playbackCeiling" | "sourceResolution" | "batchQuality";
+
+/** One quality preset in server order with its availability for this target. */
+export interface DownloadQualityChoice extends DownloadQuality {
+  available: boolean;
+  reason?: DownloadQualityUnavailableReason;
+}
 
 /**
- * The answer to `downloads.capability`, mirroring `WebDownloadsCapabilityState`
- * in Astrid/Web/WebDownloadsPayloads.swift. `availability` is the page's
- * branch: `available` when the server enables downloads and allows them for
- * this profile; otherwise `disabled` or `unavailable` with a `reason`.
+ * The answer to `downloads.capability` and the `downloads.capabilityChanged`
+ * payload, mirroring `WebDownloadsCapabilityState` in
+ * Astrid/Web/WebDownloadsPayloads.swift. `disabled` is the server's refusal;
+ * `unavailable` means there is no usable answer.
  */
 export interface DownloadsCapabilityState {
-  schema: "downloads.capability.v1";
+  schema: "downloads.capability.v2";
   availability: "available" | "disabled" | "unavailable";
-  reason?: DownloadsUnavailableReason;
-  /** The server's coarse state (`available`, `disabled`, `not_configured`, `unsupported`). */
-  serverState?: string;
-  /** Ordered quality presets the profile may request; empty unless available. */
-  qualityPresets: string[];
-  seasonDownload: boolean;
-  seriesMonitoring: boolean;
-  fileDelivery: boolean;
-  boundedCreation: boolean;
-  boundedManifests: boolean;
+  reason?: DownloadRefusal;
+  /** The presets the profile may request, in server order; empty unless available. */
+  qualities: DownloadQuality[];
+  /** A single title can be created and its bytes fetched. */
+  canDownload: boolean;
+  /** Seasons and whole series can be downloaded. */
+  canDownloadSeasons: boolean;
+  canMonitorSeries: boolean;
   failure?: LoadFailurePayload;
-  revision?: string;
+}
+
+/** `downloads.eligibility`: names a loaded title, or one episode or season of it. */
+export interface DownloadEligibilityRequest {
+  itemID: string;
+  episodeID?: string;
+  seasonNumber?: number;
+}
+
+/**
+ * Whether the named item can be offered for download, mirroring
+ * `WebDownloadEligibility`. An offer, not a permission: Silo authorises the
+ * request itself. Ask again after `downloads.capabilityChanged`.
+ */
+export interface DownloadEligibility extends DownloadEligibilityRequest {
+  schema: "downloads.eligibility.v1";
+  eligible: boolean;
+  reason?: DownloadRefusal;
+  qualities: DownloadQuality[];
+  /** Every server preset in order, including disabled ones and why. */
+  qualityChoices: DownloadQualityChoice[];
+  /** The profile's playback quality ceiling for these choices, when known. */
+  playbackCeiling?: number;
+  /** The title's highest readable source height, when known. */
+  maxSourceHeight?: number;
+  /** The request may name a specific version of the item. */
+  acceptsVersion: boolean;
+  /** The profile may create single-title downloads. */
+  canDownload: boolean;
+  /** The profile may create season and series batches. */
+  canDownloadSeasons: boolean;
+  /** The profile may keep series episodes downloaded with a monitor. */
+  canMonitorSeries: boolean;
+  /** Subscription modes the server accepts. */
+  monitoringModes: string[];
+  /** Quality presets the profile may request, in server order. */
+  availableQualities: DownloadQuality[];
+}
+
+/** `downloads.create`: the loaded title model supplies the item's facts. */
+export interface DownloadCreateRequest {
+  itemID: string;
+  quality: string;
+  episodeID?: string;
+  seasonNumber?: number;
+}
+
+export interface DownloadCreateResult {
+  created: number;
+  skipped: number;
+}
+
+export interface DownloadDeleteRequest {
+  downloadID: string;
+}
+
+export type DownloadPlaybackSource = "local" | "server";
+
+export interface DownloadPlayRequest {
+  downloadID: string;
+  /** Explicit playback source. Omitted keeps the local-first default; native
+   * Swift resolves which source actually plays. */
+  source?: DownloadPlaybackSource;
+}
+
+/** Progress of an explicit quality replacement on one local download. */
+export interface DownloadReplacement {
+  quality: string;
+  state: "preparing" | "downloading" | "failed" | "cancelled";
+  bytesDownloaded: number;
+  totalBytes: number;
+  progress?: number;
+  preparationState?: string;
+  preparationQueuePosition?: number;
+  preparationProgress?: number;
+  preparationRemainingSeconds?: number;
+  errorMessage?: string;
+}
+
+/** One local download row on the library page. */
+export interface DownloadRecord {
+  downloadID: string;
+  contentID: string;
+  episodeID?: string;
+  batchID?: string;
+  title: string;
+  subtitle?: string;
+  kind: string;
+  seriesID?: string;
+  seasonNumber?: number;
+  episodeNumber?: number;
+  quality: string;
+  effectiveQuality: string;
+  deliveryFormat: string;
+  serverStatus: string;
+  phase:
+    | "waiting"
+    | "preparing"
+    | "downloading"
+    | "paused"
+    | "ready"
+    | "revoked"
+    | "failed"
+    | "orphaned"
+    | "missing";
+  fileSize: number;
+  bytesDownloaded: number;
+  durationSeconds?: number;
+  createdAt: string;
+  updatedAt: string;
+  completedAt?: string;
+  errorMessage?: string;
+  isPlayable: boolean;
+  pendingDelete: boolean;
+  /** An automatic retry is waiting to run after a network or server issue. */
+  retrying: boolean;
+  /** Smoothed transfer rate while downloading, in bytes per second. */
+  bytesPerSecond?: number;
+  /** Estimated seconds until the remaining bytes are complete, when known. */
+  estimatedSecondsRemaining?: number;
+  preparationState?: "queued" | "running" | "retrying" | "paused" | string;
+  preparationQueuePosition?: number;
+  preparationProgress?: number;
+  preparationRemainingSeconds?: number;
+  /** One-based position among waiting rows, when this row is queued. */
+  queuePosition?: number;
+  /** Active or failed/cancelled explicit quality replacement, when present. */
+  replacement?: DownloadReplacement;
+}
+
+/** One mirrored series monitor. */
+export interface DownloadSubscriptionPayload {
+  subscriptionID: string;
+  seriesID: string;
+  seriesTitle?: string;
+  mode: string;
+  seasonNumbers: number[];
+  targetSeason?: number;
+  deleteWatched: boolean;
+  maxStorageBytes: number;
+  quality: string;
+  active: boolean;
+}
+
+/** `downloads.library` and `downloads.libraryChanged`. */
+export interface DownloadsLibraryState {
+  schema: "downloads.library.v1";
+  entries: DownloadRecord[];
+  subscriptions: DownloadSubscriptionPayload[];
+  totalBytes: number;
+  profileBytes: number;
+  /** Free space on the download volume, when the filesystem reports it. */
+  availableDiskBytes?: number;
+  /** Folder that currently holds the managed downloads. */
+  downloadDirectory?: string;
+  /** Whether the chosen folder is the built-in Application Support default. */
+  downloadDirectoryIsDefault?: boolean;
+  /** Whether the chosen folder is currently reachable and writable. */
+  storageAvailable?: boolean;
+  /** Explanation when the chosen folder is unavailable. */
+  storageIssue?: string;
+  /** Progress of an in-flight folder migration, when present. */
+  migration?: DownloadDirectoryMigration;
+  pendingProgressCount: number;
+  isSyncing: boolean;
+  error?: string;
+}
+
+export interface DownloadSubscriptionCreateRequest {
+  seriesID: string;
+  mode: string;
+  seasonNumbers?: number[];
+  deleteWatched: boolean;
+  maxStorageBytes: number;
+  quality?: string;
+}
+
+export interface DownloadSubscriptionUpdateRequest {
+  subscriptionID: string;
+  mode?: string;
+  seasonNumbers?: number[];
+  deleteWatched?: boolean;
+  maxStorageBytes?: number;
+  quality?: string;
+  active?: boolean;
+}
+
+export interface DownloadSubscriptionDeleteRequest {
+  subscriptionID: string;
+}
+
+/** `downloads.library` can skip the network refresh for local-only reads. */
+export interface DownloadLibraryRequest {
+  refresh?: boolean;
+}
+
+export interface DownloadDirectoryMigration {
+  state: "running" | "failed" | "completed" | string;
+  progress: number;
+  copiedBytes: number;
+  totalBytes: number;
+  error?: string;
+}
+
+export interface DownloadDirectoryChoice {
+  cancelled: boolean;
+  path?: string;
+  existingDownloadCount: number;
+  existingBytes: number;
+  isDefault?: boolean;
+}
+
+export interface DownloadSetDirectoryRequest {
+  migrate: boolean;
+}
+
+/** `downloads.qualityOptions`: authoritative choices for changing quality. */
+export interface DownloadQualityOptionsPayload {
+  schema: "downloads.qualityOptions.v1";
+  downloadID: string;
+  currentQuality: DownloadQuality;
+  currentEffectiveQuality?: string;
+  runtimeSeconds?: number;
+  qualityChoices: DownloadQualityChoice[];
+  playbackCeiling?: number;
+  maxSourceHeight?: number;
+  canChange: boolean;
+}
+
+/** `downloads.qualityOutcome`: emitted when a quality replacement ends. */
+export interface DownloadQualityOutcomePayload {
+  schema: "downloads.qualityOutcome.v1";
+  downloadID: string;
+  title: string;
+  outcome: "completed" | "failed" | "cancelled";
+  quality: string;
+  qualityBitrateKbps?: number;
+  qualityMaxHeight?: number;
+  errorMessage?: string;
+}
+
+/** `downloads.artwork`: cached local artwork as a data URL. */
+export interface DownloadArtworkPayload {
+  schema: "downloads.artwork.v1";
+  mimeType: string;
+  dataURL: string;
 }
 
 export interface MetadataDraftPayload {

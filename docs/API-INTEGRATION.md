@@ -314,37 +314,494 @@ completion flags, HTTP status, redirect targets, MIME type, byte count and a
 safe error code; signatures, credentials, tokens and URL user info are always
 replaced. See §11u.
 
-## 11d. Downloads capability
+## 11d. Downloads
 
-The Downloads destination always appears in Astrid's sidebar. Whether downloads
-are offered is decided by Silo's documented capability, never sniffed from a
-server version:
+Checked 2026-12-23 against Silo Server
+[fd27a07](https://github.com/Silo-Server/silo-server/tree/fd27a07ba4c7dc27ff3f1f51f5950100934cb435):
+`docs/downloads-api.md`, `docs/realtime-api.md` ("Access changes" and
+`download` on `user_state`), the download operations and schemas in
+`contracts/api/v2/openapi.json`, and the `download_capability`,
+`download_create_single`, `download_manifest`, `download_subscription` and
+`download_status_event` fixtures, which are mirrored in `AstridTests/DownloadsTests.swift`
+and `AstridTests/DownloadsContractTests.swift`. Source was consulted only to
+clarify capability computation (`internal/downloads/policy.go`).
 
-- `getDownloadCapability`: `GET /api/v2/capabilities/downloads`, requiring
-  `X-Profile-Id` (and `X-Profile-Token` for a PIN-locked profile). It is
-  additive; Astrid reads only `state`, `enabled`, `download_allowed`,
-  `allowed`, `quality_presets`, `season_download`, `series_monitoring`,
-  `file_delivery`, `bounded_creation`, `bounded_manifests` and `revision`,
-  and ignores unknown future members.
-- `enabled && allowed` with a non-empty `quality_presets` means downloads are
-  available for the acting profile; the page lists the presets in the server's
-  order. `enabled` false (or `state` `disabled`/`not_configured`) reads as
-  "downloads are off on this server"; `allowed` false (or
-  `download_allowed` false, or no presets) reads as "this profile may not
-  download". Those states, a `404`/`501` from the capability document (an older
-  server), and a read failure all show a friendly unavailable message rather
-  than an error; a failed read offers a retry.
+Every download request sends the stable per-installation
+`X-Silo-Device-Id` (`PlaybackDeviceIdentity`), `X-Profile-Id` and the profile
+token when required, so all rows are managed device entries. React sends
+identifiers and menu choices over the typed bridge; it never calls Silo.
 
-The capability is the only downloads operation Astrid calls today. Download
-creation, file transfer, manifests and offline playback are the documented
-operations in `docs/downloads-api.md` (§4 onwards) and are separate work.
+### Operations
 
-Source: `docs/downloads-api.md` §3 (`getDownloadCapability`) and the
-`DownloadCapability` schema in `contracts/api/v2/openapi.json` of
-https://github.com/Silo-Server/silo-server (inspected 2026-12-15, main at
-`b7ecd1dc43a84bf26204f539079a5cdfa07b678f`); contract fixture
-`contracts/api/v2/fixtures/download_capability.json` is mirrored in
-`AstridTests/DownloadsTests.swift`.
+| Purpose | Operation |
+| --- | --- |
+| Capability | `getDownloadCapability` `GET /api/v2/capabilities/downloads` |
+| Registry | `listDownloads` `GET /api/v2/downloads`; `createDownloads` `POST /api/v2/downloads` |
+| Lifecycle | `reportDownloadStatus` `PATCH /api/v2/downloads/{id}`; `deleteDownload` `DELETE /api/v2/downloads/{id}`; `prepareDownloadAgain` `POST /api/v2/downloads/{id}/prepare`; explicit quality replacement via `createDownloads` with `expected_revision` + `expected_download_id` |
+| Offline bundle | `getDownloadManifest` `GET /api/v2/downloads/{id}/manifest`; `getDownloadArtwork` and `getDownloadSubtitle` assets |
+| Bytes | `downloadFile` `GET /api/v2/downloads/{id}/file` with HTTP Range resume |
+| Series monitors | `listDownloadSubscriptions`, `createDownloadSubscription`, `updateDownloadSubscription`, `deleteDownloadSubscription`, `syncDownloadSubscription` |
+| Offline progress | `syncProgress` `POST /api/v2/sync/progress` |
+
+Creation is non-retryable. A single managed request sends `expected_revision: 0`
+and device `caps`; series/season requests send `series: true`, a stable
+`batch_id`, optional `season_number` (0 is Specials) and follow every bounded
+page with `cursor`. An uncertain create is reconciled from the registry, never
+replayed. Changing an existing download's quality sends a managed single-item
+request with the positive revision and exact `expected_download_id`: Silo
+replaces/revives that registry entry in place (same download id, new
+revision/quality) without counting toward the period quota. Astrid offers only
+the server's `quality_presets` filtered by the acting profile and the item's
+catalog source resolution, excludes the currently downloaded quality, and
+shows the current quality plus estimated sizes for alternatives.
+
+### Who decides what
+
+`DownloadPolicy` (`Astrid/Features/Downloads/`) is the only code that interprets
+the capability for a profile and an item. `DownloadCapabilityModel` holds the
+answer for one server, account and profile. `DownloadManager` holds the local
+library and acts on those decisions. Silo authorises every create, file,
+manifest and asset request again, and its refusal is final.
+
+A missing member, an undocumented `state`, a failed read and an unread
+capability all refuse. A failed re-read also withdraws an earlier yes.
+
+| Silo says | Astrid's reason |
+| --- | --- |
+| `state` `disabled` or `not_configured`, or `enabled` not true | `serverDisabled` |
+| `allowed` not true (includes demo mode), `download_allowed` false, or no `quality_presets` | `accountNotAllowed` |
+| `state` `unsupported`, or `404`/`501` for the document | `unsupported` |
+| Any other failure, or an undocumented `state` | `error` |
+| Not read yet, or the item's facts are missing | `unknown` |
+| No `bounded_creation` or `file_delivery`; for batches, no `season_download` | `operationUnavailable` |
+| Not a movie, episode, season or series | `mediaNotSupported` |
+| No file this profile can open | `noFile` |
+| Every offered quality is above the profile's playback ceiling | `qualityUnavailable` |
+
+### What can be requested
+
+| Download | `createDownloads` names | Needs |
+| --- | --- | --- |
+| Movie | `content_id` | creation and delivery |
+| Episode | series `content_id`, `episode_id` | creation and delivery |
+| Season | series `content_id`, `series: true`, `season_number` (0 is Specials) | also `season_download` |
+| Series | `content_id`, `series: true` | also `season_download` |
+
+Offer only `quality_presets`, in order. `quality_options` supplies label limits,
+which vary with the server's 4K setting and the account's quality ceiling.
+Silo never upscales a source: a preset's `max_height` is only its tallest
+possible output, so the eligibility payload also carries `qualityChoices` with
+each server preset in order and whether it is available. Presets above the
+profile's playback ceiling (`playbackCeiling`), above a single title's highest
+readable source resolution (`sourceResolution`), or beyond `original` for a
+batch without `bulk_quality` (`batchQuality`) stay in the eligibility payload
+with their reason, are omitted from the download dialog, and are never sent.
+The capability's quality list is likewise capped by the profile ceiling.
+Batches are original only without `bulk_quality`, and accept a version only with
+`batch_version`. There is no operation for an arbitrary selection of titles.
+Series monitors need `series_monitoring`, both subscription flags, a mode from
+`monitoring_modes`, and a quality only when `monitor_quality` allows it. The
+title options menu presents the modes in a nested submenu that explains what
+monitoring does; the hosted UI words movie and show actions with the profile's
+library names from the Home payload and falls back to generic wording.
+
+### Local library and transfers
+
+`OfflineDownloadStore` keeps media, `manifest.json`, artwork and subtitle
+assets under `Application Support/Astrid/Downloads/<profile-key>/<download-key>/`.
+The root is resolved through `FileManager`'s application-support API (within
+the app's sandbox container), never a hard-coded absolute path and never a
+cache or user Downloads folder. The directory
+keys are stable hashes so server ids cannot escape the folder or collide, while
+the media file itself uses a Finder-friendly name derived from the manifest:
+`Heat (1995).mkv` for movies and `Severance - S01E02 - Half Loop.mkv` for
+episodes, with path separators and control characters removed. The app's
+sandbox includes `com.apple.security.files.downloads.read-write` so this folder
+is readable and writable. On first local load, directories from the earlier
+earlier `~/Downloads/Astrid` default and hidden
+`Application Support/Astrid/OfflineDownloads` layout are moved into the
+new folder when present; a supposedly ready row whose media file is missing is
+marked `.missing` so sync never automatically transfers it again. Files and
+folders placed under the managed root that are not
+recognised as a managed profile/download directory are ignored: they never
+appear in the library, are excluded from reported storage usage, and are never
+deleted by sync, reconciliation or download removal. SwiftData schema V8
+records the download row, queued offline progress, mirrored series monitors,
+the persisted queue priority table, the app-wide download storage preference
+(its chosen path and security-scoped bookmark) and any explicit quality
+replacement state.
+
+`DownloadManager` reconciles the full registry (every page) on Home open,
+foreground, reconnect, realtime reconnect and Downloads page open, and while a
+row is `preparing`. For each row:
+
+- A new `revision` removes the stale local copy and re-fetches it.
+- `ready` rows fetch the manifest, cache artwork and subtitles, then stream
+  `GET /downloads/{id}/file` into a partial file, resuming with `Range` from the
+  bytes already held. `200` restarts, `206` verifies the range start.
+- The expected byte count from the manifest is verified before the file is moved
+  into place and reported `downloading` then `completed` with the row revision.
+  A row is never marked playable until the media file is finalized and available.
+- Transfers are limited to two concurrent FIFO slots, with the remaining queue
+  persisted in SwiftData. Pausing cancels the active URLSession task while
+  keeping partial bytes and the row `.paused`; sync never unpauses it. Resume
+  continues with `Range` from the partial file. On reload, unfinished
+  `.downloading` rows return to `.waiting`, partial byte counts are restored
+  from disk, a finalized media file left by an interrupted run is recovered
+  when its size matches the manifest. A playable file that disappeared becomes
+  `.missing` (not `.failed`) and sync/reload/wake/restart preserve that state
+  without scheduling a transfer or reporting interrupted progress; size or
+  content mismatches become `.failed` as damaged. A missing file that reappears
+  intact is restored to `.ready`, and rows persisted by older builds as failed
+  missing files are reclassified as `.missing` on reconciliation. Integrity
+  hashes are cached against file size/modification date so repeated reloads do
+  not re-read unchanged media; reconciliation uses cheap existence/size checks
+  and only runs on lifecycle events rather than a polling timer. Abandoned
+  partial files are removed once a local copy is ready.
+- `.missing` is distinct from an unavailable storage location: while a custom
+  volume is detached, repair is skipped and playable records keep `.ready` /
+  `isPlayable: true`; once the volume returns they reconcile normally. An
+  explicit user action re-downloads missing media from the existing server
+  download row (`downloads.retry` for the Downloads page, or the normal
+  `downloads.create` action, which reuses the row when quality matches and
+  replaces it otherwise). Normal sync never revives `.missing` records.
+- Transfer speed is sampled at most every 0.2s and smoothed in native state;
+  each downloading record exposes `bytesPerSecond` and
+  `estimatedSecondsRemaining`. The library also exposes `availableDiskBytes`.
+  Before transferring, the manager checks free space against the remaining
+  bytes plus a bounded safety margin and fails with a disk-space explanation
+  instead of starting a doomed transfer; ENOSPC write errors map to the same
+  message. The library's active percent drives a subtle sidebar progress ring
+  and the macOS Dock progress indicator when playback is not active. Clicking
+  the sidebar ring opens a compact monitoring popover fed directly by the
+  authoritative library snapshot: it shows active/queued/paused counts, media
+  and episode titles, per-item status/progress/percentage and a View Downloads
+  action. It reuses the server activity popover structure and dismisses on
+  outside press, Escape or trigger toggle without introducing separate download
+  state.
+- `409 prepared_file_expired` calls `POST /downloads/{id}/prepare` and waits for
+  `ready`; other `409`s re-read the registry. Transient transfer failures
+  (network loss, `408`/`429`, `5xx` except `501`, incomplete or invalid ranges)
+  retry briefly in place, then schedule automatic retries with exponential
+  backoff from 5s to 60s; the pending retry is exposed as `retrying` and is
+  cancelled by delete, revocation, a new revision or a manual retry. Existing
+  partial files resume with `Range` on each attempt.
+- A single movie or episode that already has a local row (ready, active,
+  failed or awaiting removal) is refused by the native manager before creating
+  another server row; the title UI replaces the action with its offline or
+  progress state. A `.missing` row is the explicit exception: the normal
+  download action is offered again, retries the existing server row when the
+  chosen quality matches, and otherwise replaces the stale row before creating
+  the new download. Batch season/series requests still let Silo keep existing
+  rows and retry matching missing rows explicitly.
+- `revoked` rows remove local files and confirm with `DELETE` when
+  `revoked_removes_local` is true; otherwise the local copy stays playable.
+  Unreachable deletes stay as local tombstones until the next sync. Rows that
+  disappear from the registry keep playable files marked `orphaned`.
+- A realtime `download` event on `user_state` triggers a registry re-read.
+- Progress from local playback is queued per item in `OfflineProgressRecord` and
+  reconciled with `syncProgress` when the server is reachable; the latest local
+  position is also the offline resume point.
+- `downloads.pause` and `downloads.resume` drive the paused state;
+  `downloads.pauseAll` / `downloads.resumeAll` pause or resume the whole
+  queue while preserving the two-transfer concurrency cap, and
+  `downloads.prioritize` moves a waiting row to the front. Queue priority is
+  persisted in the V6 `DownloadQueuePriorityRecord` table so it survives
+  relaunch; `downloads.library` entries carry a one-based `queuePosition` for
+  waiting rows. `downloads.deleteAll` removes every local directory and
+  queues or confirms the server deletions through the same tombstone path as
+  a single delete. Deleting distinguishes removing the local file/download
+  entry from the Silo library title itself in its confirmation copy, and the
+  native manager only calls `DELETE /downloads/{id}` — never a library or
+  media-item delete. The local store also enforces path containment before
+  removing a download directory.
+- Ordinary download progress notifications are throttled to at most twice a
+  second and only notify on state/size changes; offline playback progress
+  updates the managed SwiftData row in memory, persists/flushes at most twice
+  a second, sends a final sample immediately on stop, and never clears a
+  pending newer position when an older flush acknowledges. Connectivity
+  return, foreground, wake and sync drain the queue. Playback progress is
+  isolated by server URL and profile ID.
+- Media integrity is verified against the manifest's expected byte count and,
+  when the manifest carries a recognizable SHA-256 value (64 hex characters,
+  optional `sha256:`/`sha-256:`/`sha256=` prefix), a streaming SHA-256 hash
+  before finalization and on reload (cached against file size/modification
+  date so unchanged media is not re-read on every refresh). Opaque scanner
+  hash formats are not mistaken for SHA-256. Missing files are marked
+  `.missing` and never auto-replayed; same-size-corrupt files are marked
+  failed rather than played. Offline playback exposes the manifest's audio track list
+  and preserves `selected_audio_track_index`; cached subtitles are only offered
+  when their file exists and matches a supplied `file_size`, and a cached
+  playable media file whose size changed after load is rejected.
+- Sleep/wake and network changes are handled by a profile-scoped lifecycle
+  observer: sleep persists and queues progress; wake brings pending automatic
+  retries forward, repairs local rows, restarts queued transfers and refreshes
+  both capability and registry; `NWPathMonitor` triggers a refresh only when
+  the path transitions from unsatisfied to satisfied. App termination saves
+  state before exit, leaving partial files for the next launch's recovery.
+- Download controls keep fixed icon/action footprints with reduced-motion CSS
+  fallbacks, focus-visible outlines, aria-busy/progress labels, keyboard-
+  reachable priority and global queue controls, and per-state accessibility
+  text including queue positions. Partial seasons show `downloaded of total`
+  in the season card and title badge; the download dialog shows an estimated
+  storage line only when runtime and bitrate make it reliable. The dialog keeps
+  its title/details header and action footer fixed, scrolls only the option
+  list inside a bounded height, loads its poster through the native artwork
+  scheme with a fallback if it fails, and replaces the old save-folder line
+  with the available-sizes note.
+- Download quality is driven by Silo's authoritative `quality_presets` and
+  `quality_options` for the acting profile. Episode listings now retain each
+  readable file's resolution, and batch (season/series) eligibility aggregates
+  those facts: a preset above the least-capable episode's readable height is
+  reported unavailable with `sourceResolution`, and an original whose lowest
+  readable version in any episode exceeds the profile ceiling is withheld with
+  `playbackCeiling`. Episodes with mixed 4K/1080p files therefore offer only
+  the qualities every selected episode can reach instead of blindly offering
+  4K; single episode detail pages continue to use their own versions, and
+  Silo remains the final create-time authority. The download dialog omits
+  unavailable presets entirely and shows “Showing all available download
+  sizes.”
+- Silo returns `429 rate_limited` with problem detail
+  `concurrent download limit reached` or `download period limit reached`
+  (verified in Silo's `QuantityLimiter`). Error mapping now inspects that
+  detail and the operation: create/transfer operations get distinct actionable
+  concurrency vs period-limit copy, while registry/subscription reads get a
+  generic busy message instead of falsely claiming a download quota was hit.
+  Duplicate in-flight create requests for the same target/quality are rejected
+  before a second request is sent. Because Silo explicitly documents creation
+  as non-retryable (no durable receipt), Astrid does not auto-replay a refused
+  create; transfers keep their bounded transient retry and queue scheduling.
+  Concurrent server preparation slots are separate from Astrid's local
+  two-transfer cap and are not exposed in the capability document.
+- Optional Silo capabilities evaluated: configurable download quality already
+  follows the server's profile-scoped presets (and `monitor_quality` when
+  creating/updating a monitor); automatic removal of watched episodes
+  (`delete_watched`) and storage caps are real Silo subscription fields carried
+  by the native bridge/model but stay at the safe default `false`/unlimited in
+  the current monitor creation flow rather than adding a new settings surface.
+  Smart Downloads has no dedicated Silo capability beyond series monitors, so
+  no client-invented smart-download predicate was added.
+- The Downloads page splits active transfers from completed local copies,
+  groups episodes by series and season, shows per-record speed/size/ETA and
+  state-specific controls, keeps bulk selection inside the expanded group, and
+  falls back to a local-only banner with playable downloads when the server is
+  unreachable. Completed downloads can be filtered by media type (movies or
+  series); Silo's registry and manifests carry no library membership, so a
+  library-name filter is not fabricated. The page shows one progress indicator
+  per transfer, hides the aggregate bar when it would merely repeat a single
+  transfer, shows local completion dates when available, uses a minimal empty
+  state, and does not show storage-location or disk-space details. Settings ▸
+  Downloads owns total storage, available disk space, the download folder,
+  per-title/per-episode sizes, individual removal and remove-all.
+- Settings ▸ Downloads changes the library folder with the native macOS folder
+  picker (`downloads.chooseDirectory`). Choosing a folder with existing managed
+  downloads offers to move them; `downloads.setDirectory` copies only
+  recognized `profile-…/dl-…` directories to a staging area, verifies every
+  file, moves them into place and only then saves the new security-scoped
+  bookmark and preference, keeping the old folder authoritative on any failure.
+  Selecting an overlapping folder or a destination with conflicting content
+  fails without touching the source or preference; unrelated files in either
+  folder are preserved. `downloadDirectory` and `migration` progress/errors
+  arrive in `downloads.library`/`downloads.libraryChanged`, and settings shows
+  progress while active transfers block a move. On relaunch the bookmark
+  resolves the chosen folder and every record still derives its path from the
+  same relative profile/download keys, so persisted references stay accurate.
+- The default folder is `Application Support/Astrid/Downloads`; Settings offers
+  **Reset to Default** for a custom folder. Resetting clears the persisted
+  custom path/bookmark and migrates existing downloads into the default folder
+  after confirmation, keeping metadata and file references intact. Existing
+  managed downloads from the former `~/Downloads/Astrid` and hidden
+  `Application Support/Astrid/OfflineDownloads` roots are moved into the
+  default root on load when the target does not already hold them; unknown
+  files are preserved and the legacy Downloads entitlement is retained only
+  for that one-time read.
+- A custom folder on an external volume is resolved through its security-scoped
+  bookmark on launch, mount/unmount notifications and wake. If the folder is
+  missing or unwritable, Astrid reports `storageAvailable: false` with
+  `storageIssue` in `downloads.library`, leaves existing records and playback
+  availability untouched instead of repairing them as damaged, skips new
+  transfers, and recovers automatically when the volume returns. Folder
+  changes are refused while the current folder is unavailable and has
+  downloads so the app never loses track of files on a detached drive.
+  Migration preflights destination capacity, cleans stale hidden staging
+  folders from interrupted attempts, skips already-verified copies, verifies
+  every file before switching the preference and only deletes the old copies
+  after the new preference saves; failures (conflicting content, insufficient
+  space, permissions) leave the old folder authoritative.
+- Download settings provides **Show in Finder** for the current download
+  folder (`downloads.revealDirectory`) using the supplied macOS Finder
+  iconography, and all existing download/title reveal actions use the same
+  Finder glyph. Unavailable storage disables reveal and shows the native
+  storage issue.
+- Explicit quality replacement is implemented natively (`downloads.qualityOptions`,
+  `downloads.changeQuality`, `downloads.cancelQualityChange`). The original
+  `OfflineDownloadRecord` and its media/manifest/artwork stay untouched while
+  Silo replaces the server entry and Astrid downloads the new revision into a
+  hidden `.astrid-replacements/staging-…` directory. Only after the new media
+  passes byte-count/hash verification are the directories swapped, the record
+  metadata/revision updated and the superseded files deleted. Any failure
+  (server preparation failure, 409 conflict, transfer/hash failure, insufficient
+  disk space) or user cancellation removes staging and keeps the original
+  playable copy and its quality. Replacement state persists in its own SwiftData
+  model; a failed/cancelled guard prevents later registry syncs from clobbering
+  the original copy or starting another transfer, while still allowing an
+  explicit retry. Progress is exposed on each library record as `replacement`
+  and completion/failure/cancellation emits `downloads.qualityOutcome` for the
+  global toast. Movies, individual episodes and uniform completed show/season
+  groups are supported; groups apply the validated choice to each episode and
+  cancel already-started replacements if a later one is refused. Settings and
+  storage migration are blocked while a replacement is active.
+- Playback prefers a valid local download on movie and episode pages (and on a
+  series page when its next playable episode is downloaded, plus episode-list
+  rows and the Downloads page). The primary action reads “Play Download” when
+  it plays local media and “Play” for ordinary server playback; the title menu
+  offers “Play from server” as the explicit alternative, without a duplicate
+  “Play offline” entry. Download completion is shown by the download control's
+  accent check mark and concise “Downloaded” tooltip with hover/focus feedback
+  rather than a separate detail-page badge or “Available offline” text above
+  Play. Downloaded episodes also offer “Play from server” in their ellipsis
+  menu as the explicit source override, disabled while the server is
+  unreachable; the choice is carried through `downloads.play` and resolved
+  natively. “Show in Finder” replaces “Open in Finder”, and contextual menus no
+  longer repeat playback actions already offered by the primary button.
+- Playback source resolution is centralised natively in
+  `PlaybackSourceResolver`: media identities from Continue Watching, the Dock,
+  title Play and downloads resolve to a validated local copy first and fall
+  back to Silo only when no local copy exists; an explicit server source
+  overrides that default. Previous/next and automatic continuation resolve
+  each target episode's source independently, so mixed downloaded/streamed
+  seasons transition without changing the current source's playback workflow.
+  Downloaded and streamed playback share the local `OfflineProgressRecord`:
+  streamed progress mirrors into it, a pending local position is not lost when
+  the server has no resume point, and an offline stop waits briefly for its
+  final progress reconciliation before refreshing Continue Watching and watched
+  state. While offline, episode navigation, the Next Up card, automatic next
+  and cached continuation/prompt/skip/time settings use downloaded episode
+  metadata without requiring the server; a missing target reports a notice
+  without interrupting valid local playback.
+- Offline readiness keeps downloaded media self-contained. Cached poster and
+  backdrop files are threaded into downloaded playback requests and the native
+  artwork pipeline reads trusted local file URLs without URLSession; raw
+  artwork references from Silo or the web UI still reject the file scheme, and
+  decoded server metadata refuses local-file artwork. Downloaded manifests keep
+  their `selected_audio_track_index` in the offline plan/start request, and
+  local episode listings expose cached overview, runtime and artwork for Next
+  Up and episode navigation.
+- Media identity lookup also consults the manifest's `episode_id` when an
+  older local row has no `episode_id` on the SwiftData record. The offline
+  interruption payload offers **Open Downloads** only when the media file
+  still exists on available storage, not merely when a playable row is
+  persisted.
+- While the server is known unavailable, downloads issue no registry,
+  subscription, transfer, capability or `syncProgress` requests: pending
+  progress stays locally persisted and flushes when connectivity returns;
+  foreground/wake hooks reload the local library only. The realtime events
+  reconnect loop is paused during an outage and restarted on restoration, and
+  offline launch skips server-only subtitle/language refresh work while still
+  creating the local download manager.
+
+### Offline playback
+
+A completed download plays natively from its local file. `OfflinePlaybackBuilder`
+constructs a playback plan from the stored manifest (local media URL, template
+duration, cached subtitle sidecars); `OfflinePlaybackTransport` supplies no
+server playback session, reads subtitle files from disk and queues progress
+samples instead of calling the playback API. Selection of cached subtitles is
+applied locally without a replan. The connection-interruption screen offers
+**Open Downloads** when the profile has a playable local download, so the
+library remains reachable while the server is down.
+
+Offline subtitle behaviour follows the `OfflineManifest` v3 layout:
+
+- External subtitles (`external:N` fetch refs) and stored/downloaded subtitles
+  (`downloaded:N`) are listed in the manifest and cached beside the media by
+  the normal download asset fetch. Embedded ASS/SSA/PGS tracks in prepared
+  remux/transcode artifacts are listed as `embedded:N` sidecars and cached the
+  same way. The offline inventory classifies each track from its fetch ref
+  (external, embedded, downloaded) instead of treating every non-external
+  manifest row as downloaded; cached files missing on disk or mismatching their
+  manifest `file_size` are omitted, and a failed artwork/subtitle asset fetch
+  no longer fails an otherwise usable media download.
+- Embedded subtitle streams physically inside the downloaded file — including
+  embedded plain-text timed text in prepared MP4s and embedded tracks in an
+  original direct download — are not separately listed as `subtitles[]` entries.
+  `OfflineSubtitleProbe` runs AetherEngine's local-file probe (no network) on
+  the downloaded media and adds those tracks to the offline subtitle inventory
+  as natively selectable embedded tracks; AVFoundation fallback selects the
+  matching legible media option by language, forced disposition and title. If
+  probing fails, only the manifest's cached sidecars are offered and playback
+  continues normally.
+- The last effective subtitle preferences from Silo (language, mode, forced
+  subtitle setting, appearance/brightness and `player.subtitle_sync_ms`) are
+  cached per server URL and profile after successful online reads and subtitle
+  writes. Offline playback reconstructs the sparse effective-settings document,
+  includes the manifest's audio track selector/language for forced-caption
+  matching, and applies the cached initial subtitle preference and appearance
+  locally. With no cached preferences, playback starts with no auto-selected
+  track; every available local track remains selectable.
+- Offline playback refuses server-only subtitle operations before any request:
+  **Browse Subtitles…** is hidden from the subtitle menu, the browser factory
+  returns nil, and provider availability, search, retrieval and upload guards
+  return without touching the network client. `OfflinePlaybackTransport` reads
+  only local `file://` subtitle URLs and rejects any remote artifact URL. Manual
+  subtitle selection and delay changes stay local (the persisted per-item delay
+  still applies) and never try to write a series subtitle preference offline.
+- A locally cached subtitle that fails to decode reports a subtitle notice
+  without interrupting playback; an embedded track that the local engine cannot
+  activate is ignored rather than failing the media load. ASS fonts bundled by
+  Silo for styled server sidecars are not cached in the manifest, and embedded
+  ASS/SSA/PGS played directly from an original file relies on the local engine
+  rather than server-extracted styled sidecars. Per-item/series subtitle-track
+  signatures and manual choices made offline are not persisted locally for the
+  next session; the profile's cached language/mode/forced settings are.
+
+The hosted UI reads the local library with `downloads.library` and listens to
+`downloads.libraryChanged` to mark movies, episodes and series as available
+offline and to offer a choice between streaming from the server and playing
+the downloaded copy. `downloads.play` only accepts a playable local row, and plays its local copy by
+default; an explicit `source: "server"` asks native Swift to stream the same
+item through the ordinary server playback path (including the shared resume
+prompt) while the server is reachable;
+`downloads.reveal` reveals the verified local media file in Finder with
+`NSWorkspace.shared.activateFileViewerSelecting`; `downloads.artwork` returns
+cached local artwork as a base64 data URL. Only playable local files can be
+revealed; server-side preparing rows stay labeled as on Silo rather than on
+this Mac.
+
+### Limitations and contract gaps
+
+- The capability is per profile, not per title. When the profile's
+  `max_playback_quality` and a single item's readable version resolutions are
+  known, the eligibility payload marks choices above either limit with a
+  `playbackCeiling` or `sourceResolution` reason (an original whose every
+  readable version exceeds the ceiling is `qualityUnavailable`), and the
+  download dialog omits those impossible choices, showing only available
+  sizes and the note “Showing all available download sizes.” Episode rows,
+  seasons and series do not carry per-episode source resolutions in the list
+  response, so those targets depend on the profile ceiling and Silo's
+  create-time check; batch selection is resolved per episode by Silo.
+- The disk-space check is a preflight estimate using the manifest byte count
+  plus a bounded margin, not a filesystem quota reservation; concurrent
+  transfers can still race for the same free space. Transfers are foreground
+  URLSession tasks and do not continue while Astrid is not running. ETA values
+  are smoothed estimates from observed bytes and may fluctuate on variable
+  networks. Integrity verification checks the manifest's expected byte count
+  and only verifies content hashes when the manifest supplies a recognizable
+  SHA-256; opaque scanner hash values cannot be verified locally, and a file
+  changed on disk with the same size is caught on reload only when a SHA-256
+  hash is available.
+- Silo sends ordinary clients no event when an administrator changes
+  server-wide download settings or capability. Astrid re-reads the capability
+  on open, foreground, reconnect, socket reconnect, Downloads page open and
+  events, and at most every 15 seconds while library sync is active; a change
+  made elsewhere can still take up to that bounded interval to appear.
+- Whole-series downloads have no capability flag of their own in the contract,
+  so they follow `season_download` rather than inventing one.
+- Background transfer is a foreground app `URLSession`; partial files survive
+  quitting and resume on the next launch, but transfers do not continue while
+  Astrid is not running.
+- The contract exposes no server-side cross-device download visibility for
+  users. Administrator download management is not part of this client.
 
 ## 11e. Collections
 

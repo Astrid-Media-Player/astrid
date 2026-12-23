@@ -69,6 +69,19 @@ nonisolated enum ArtworkURLResolver {
         let wasRelative: Bool
     }
 
+    /// A server-supplied artwork reference kept as a URL only when it is an
+    /// HTTP(S) URL or a relative path. Internal local-file artwork is never
+    /// accepted from decoded server metadata.
+    static func safeReferenceURL(_ raw: String?) -> URL? {
+        guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !trimmed.isEmpty, isSafeReference(trimmed) else { return nil }
+        if let scheme = scheme(of: trimmed) {
+            let lowered = scheme.lowercased()
+            guard lowered == "http" || lowered == "https" else { return nil }
+        }
+        return URL(string: trimmed)
+    }
+
     /// Resolves a Silo artwork reference against the acting server base URL.
     static func resolve(_ raw: String?, against baseURL: URL?) -> Result<Resolved, ArtworkURLError> {
         guard let raw else { return .failure(.empty) }

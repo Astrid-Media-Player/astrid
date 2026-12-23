@@ -132,4 +132,28 @@ describe("Tooltip", () => {
     expect(document.querySelector(".astrid-tooltip-pill")).toBeNull();
     act(() => root.unmount());
   });
+
+  it("suppresses and cancels a pending pill while disabled", async () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    act(() => {
+      root.render(
+        <Tooltip label="Server activity" disabled>
+          <button type="button" aria-label="Server activity">
+            Activity
+          </button>
+        </Tooltip>,
+      );
+    });
+    const button = container.querySelector("button")!;
+    act(() => {
+      button.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    });
+    await act(async () => {
+      await wait(400);
+    });
+    expect(document.querySelector(".astrid-tooltip-pill")).toBeNull();
+    await act(async () => root.unmount());
+  });
 });

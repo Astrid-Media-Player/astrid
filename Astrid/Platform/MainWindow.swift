@@ -44,6 +44,10 @@ final class MainWindowDelegate: NSObject, NSApplicationDelegate {
         return waiting ? .terminateLater : .terminateNow
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        dockController?.prepareForTermination()
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         updates.start()
         // The window exists a moment after the app finishes launching. Poll

@@ -2,10 +2,9 @@
 //  DownloadsTests.swift
 //  AstridTests
 //
-//  Downloads: the documented `getDownloadCapability` read, its decoding from
-//  the official contract fixture, the wire payload the Downloads page reads,
-//  and the session controller's handler across available, disabled,
-//  unsupported and failed answers.
+//  Downloads: the documented `getDownloadCapability` read, the policy that
+//  interprets it for a profile and an item, when it is read again, and what
+//  crosses the bridge.
 //
 
 import Foundation
@@ -15,7 +14,7 @@ import Testing
 @testable import Astrid
 
 /// The official contract fixture `contracts/api/v2/fixtures/download_capability.json`
-/// from https://github.com/Silo-Server/silo-server (inspected 2026-12-15).
+/// from https://github.com/Silo-Server/silo-server (inspected 2026-12-23 at bbc1ae08).
 private let officialCapabilityFixture = Data(#"""
 {
   "revision": "320314e115aea81028873c8f40b8929eb63c75e2b740032428b746a34aafa2af",
@@ -70,6 +69,11 @@ struct DownloadsCapabilityTests {
         #expect(capability.seasonDownload == false)
         #expect(capability.seriesMonitoring == false)
         #expect(capability.fileDelivery == false)
+        #expect(capability.qualityOptions?[1] == DownloadQualityOption(
+            preset: "10mbps", bitrateKbps: 10000, maxHeight: 1080
+        ))
+        #expect(capability.monitoringModes == [])
+        #expect(capability.batchVersion == true)
         #expect(capability.boundedCreation == true)
         #expect(capability.boundedManifests == true)
         #expect(capability.revision == "320314e115aea81028873c8f40b8929eb63c75e2b740032428b746a34aafa2af")
@@ -101,231 +105,271 @@ struct DownloadsCapabilityTests {
     }
 }
 
-@Suite("Downloads capability payload")
-struct WebDownloadsCapabilityStateTests {
+/// A server that offers everything, for tests to take members away from.
+private func fullCapability(_ change: (inout DownloadCapability) -> Void = { _ in }) -> DownloadCapability {
+    var capability = DownloadCapability(
+        state: "available", enabled: true, downloadAllowed: true, allowed: true,
+        qualityPresets: ["original", "10mbps"],
+        qualityOptions: [
+            DownloadQualityOption(preset: "original"),
+            DownloadQualityOption(preset: "10mbps", bitrateKbps: 10000, maxHeight: 1080)
+        ],
+        seasonDownload: true, bulkQuality: true, batchVersion: true,
+        seriesMonitoring: true, monitoringModes: ["all"],
+        subscriptionReads: true, subscriptionMutations: true,
+        boundedCreation: true, fileDelivery: true
+    )
+    change(&capability)
+    return capability
+}
+
+private let movie = DownloadSubject(target: .movie(contentID: "movie:heat"), hasMediaFile: true)
+private let season = DownloadSubject(target: .season(seriesID: "series:1", seasonNumber: 1), hasMediaFile: nil)
+private let series = DownloadSubject(target: .series(seriesID: "series:1"), hasMediaFile: true)
+
+@Suite("Download policy")
+struct DownloadPolicyTests {
+    /// Every combination of the server switch, account permission, effective
+    /// answer and preset list: only all four together offer a download.
     @Test
-    func availableCarriesTheOrderedPresetsAndFlags() throws {
-        let capability = try JSONDecoder().decode(DownloadCapability.self, from: officialCapabilityFixture)
-        let state = WebDownloadsCapabilityState(capability: capability)
-        #expect(state.availability == "available")
-        #expect(state.reason == nil)
-        #expect(state.serverState == "available")
-        #expect(state.qualityPresets == ["original", "10mbps", "2mbps"])
-        #expect(state.seasonDownload == false)
-        #expect(state.seriesMonitoring == false)
-        #expect(state.fileDelivery == false)
-        #expect(state.boundedCreation == true)
-        #expect(state.boundedManifests == true)
-        #expect(state.failure == nil)
-        let data = try JSONEncoder().encode(state)
-        let object = try Self.asObject(state)
-        #expect(object["schema"] as? String == "downloads.capability.v1")
-        let decoded = try JSONDecoder().decode(WebDownloadsCapabilityState.self, from: data)
-        #expect(decoded == state)
+    func onlyTheFullPermissionCombinationIsAllowed() {
+        for bits in 0..<16 {
+            let capability = fullCapability {
+                $0.enabled = bits & 1 != 0
+                $0.downloadAllowed = bits & 2 != 0
+                $0.allowed = bits & 4 != 0
+                if bits & 8 == 0 { $0.qualityPresets = [] }
+            }
+            let policy = DownloadPolicy(capability: capability)
+            let expected: DownloadRefusal? = bits == 15 ? nil : bits & 1 == 0 ? .serverDisabled : .accountNotAllowed
+            #expect(policy.refusal == expected, "combination \(bits)")
+            #expect(policy.eligibility(for: movie).isEligible == (bits == 15), "combination \(bits)")
+            #expect(policy.qualities.isEmpty == (bits != 15), "combination \(bits)")
+        }
+    }
+
+    @Test(arguments: [
+        ("disabled", DownloadRefusal.serverDisabled), ("not_configured", .serverDisabled),
+        ("unsupported", .unsupported), ("something_new", .error), (nil, .error)
+    ] as [(String?, DownloadRefusal)])
+    func aStateOtherThanAvailableIsRefusedWhateverTheFlagsSay(state: String?, refusal: DownloadRefusal) {
+        let policy = DownloadPolicy(capability: fullCapability { $0.state = state })
+        #expect(policy.refusal == refusal)
+        #expect(policy.eligibility(for: movie).refusal == refusal)
     }
 
     @Test
-    func aServerWithDownloadsSwitchedOffReadsAsServerDisabled() {
-        let capability = DownloadCapability(
-            state: "disabled", enabled: false, downloadAllowed: true, allowed: true,
-            qualityPresets: []
-        )
-        let state = WebDownloadsCapabilityState(capability: capability)
-        #expect(state.availability == "disabled")
-        #expect(state.reason == "serverDisabled")
-        #expect(state.qualityPresets.isEmpty)
+    func missingMembersAreRefused() {
+        #expect(DownloadPolicy(capability: DownloadCapability(state: "available")).refusal == .serverDisabled)
+        #expect(DownloadPolicy(capability: fullCapability { $0.allowed = nil }).refusal == .accountNotAllowed)
+        #expect(DownloadPolicy(capability: fullCapability { $0.qualityPresets = nil }).refusal == .accountNotAllowed)
+    }
+
+    /// Demo mode: the account is permitted but the effective answer is no.
+    @Test
+    func theEffectiveAnswerOverridesTheAccountPermission() {
+        let policy = DownloadPolicy(capability: fullCapability { $0.allowed = false })
+        #expect(policy.eligibility(for: movie).refusal == .accountNotAllowed)
     }
 
     @Test
-    func aProfileNotAllowedToDownloadReadsAsAccountNotAllowed() {
-        let capability = DownloadCapability(
-            state: "available", enabled: true, downloadAllowed: false, allowed: false,
-            qualityPresets: []
-        )
-        let state = WebDownloadsCapabilityState(capability: capability)
-        #expect(state.availability == "disabled")
-        #expect(state.reason == "accountNotAllowed")
-        #expect(state.qualityPresets.isEmpty)
+    func creationAndDeliveryAreBothNeeded() {
+        for capability in [fullCapability { $0.fileDelivery = false }, fullCapability { $0.boundedCreation = nil }] {
+            let policy = DownloadPolicy(capability: capability)
+            #expect(policy.refusal == nil)
+            #expect(policy.eligibility(for: movie).refusal == .operationUnavailable)
+            #expect(policy.eligibility(for: season).refusal == .operationUnavailable)
+        }
     }
 
     @Test
-    func noPresetsForTheAccountReadsAsNotAllowed() {
-        let capability = DownloadCapability(
-            state: "available", enabled: true, downloadAllowed: true, allowed: true,
-            qualityPresets: []
-        )
-        let state = WebDownloadsCapabilityState(capability: capability)
-        #expect(state.availability == "disabled")
-        #expect(state.reason == "accountNotAllowed")
+    func batchesFollowTheSeasonFlagAndSingleTitlesDoNot() {
+        let policy = DownloadPolicy(capability: fullCapability { $0.seasonDownload = false })
+        #expect(policy.eligibility(for: movie).isEligible)
+        #expect(policy.eligibility(for: season).refusal == .operationUnavailable)
+        #expect(policy.eligibility(for: series).refusal == .operationUnavailable)
     }
 
     @Test
-    func unavailableKeepsTheFailure() {
-        let failure = WebLoadFailure(LoadFailure(kind: .unreachable))
-        let state = WebDownloadsCapabilityState.unavailable(failure: failure, reason: "error")
-        #expect(state.availability == "unavailable")
-        #expect(state.reason == "error")
-        #expect(state.failure?.kind == .unreachable)
-        #expect(state.qualityPresets.isEmpty)
+    func batchesWithoutBulkQualityOfferOnlyTheOriginal() {
+        let policy = DownloadPolicy(capability: fullCapability {
+            $0.bulkQuality = false
+            $0.batchVersion = false
+        })
+        #expect(policy.eligibility(for: movie).qualities.map(\.preset) == ["original", "10mbps"])
+        #expect(policy.eligibility(for: movie).acceptsVersion)
+        #expect(policy.eligibility(for: season).qualities.map(\.preset) == ["original"])
+        #expect(!policy.eligibility(for: season).acceptsVersion)
     }
 
-    private static func asObject<T: Encodable>(_ value: T) throws -> [String: Any] {
-        let data = try JSONEncoder().encode(value)
-        let object = try JSONSerialization.jsonObject(with: data)
-        return object as? [String: Any] ?? [:]
+    /// The preset list decides; an option the list does not name is not offered.
+    @Test
+    func presetsAreAuthoritativeOverOptions() {
+        let policy = DownloadPolicy(capability: fullCapability { $0.qualityPresets = ["original", "2mbps"] })
+        #expect(policy.qualities == [DownloadQualityOption(preset: "original"), DownloadQualityOption(preset: "2mbps")])
+    }
+
+    @Test
+    func aSingleItemNeedsAKnownFileAndABatchOnlyNeedsNotToBeEmpty() {
+        let policy = DownloadPolicy(capability: fullCapability())
+        let target = DownloadTarget.episode(seriesID: "series:1", episodeID: "episode:1")
+        #expect(policy.eligibility(for: DownloadSubject(target: target, hasMediaFile: false)).refusal == .noFile)
+        #expect(policy.eligibility(for: DownloadSubject(target: target, hasMediaFile: nil)).refusal == .unknown)
+        #expect(policy.eligibility(for: DownloadSubject(target: target, hasMediaFile: true)).isEligible)
+        #expect(policy.eligibility(for: season).isEligible)
+        #expect(policy.eligibility(for: DownloadSubject(target: season.target, hasMediaFile: false)).refusal == .noFile)
+    }
+
+    @Test
+    func monitoringNeedsItsOperationsAndModes() {
+        #expect(DownloadPolicy(capability: fullCapability()).canMonitorSeries)
+        #expect(!DownloadPolicy(capability: fullCapability { $0.subscriptionMutations = false }).canMonitorSeries)
+        #expect(!DownloadPolicy(capability: fullCapability { $0.monitoringModes = [] }).canMonitorSeries)
+        #expect(!DownloadPolicy(capability: fullCapability { $0.allowed = false }).canMonitorSeries)
     }
 }
 
-/// Answers the capability from a closure so the controller handler can be
-/// tested without a server.
-private nonisolated struct StubDownloadCapabilityReader: DownloadCapabilityReading {
-    let answer: @Sendable (ProfileScope) async throws -> DownloadCapability
+/// Answers capability reads from a script, holding them when asked so a test
+/// can change the session while a read is in flight.
+private actor ScriptedDownloadReader: DownloadCapabilityReading {
+    private var answers: [Result<DownloadCapability, SiloAPIError>]
+    private(set) var profiles: [String] = []
+    private var isHeld = false
+    private var held: CheckedContinuation<Void, Never>?
+    private var arrival: CheckedContinuation<Void, Never>?
+
+    init(_ answers: Result<DownloadCapability, SiloAPIError>...) { self.answers = answers }
+
+    func hold() { isHeld = true }
+
+    func waitForRead() async {
+        if held == nil { await withCheckedContinuation { arrival = $0 } }
+    }
+
+    func release() {
+        isHeld = false
+        held?.resume()
+        held = nil
+    }
 
     func downloadCapability(_ scope: ProfileScope) async throws -> DownloadCapability {
-        try await answer(scope)
+        profiles.append(scope.profileID)
+        let answer = answers.count > 1 ? answers.removeFirst() : answers[0]
+        if isHeld {
+            await withCheckedContinuation {
+                held = $0
+                arrival?.resume()
+                arrival = nil
+            }
+        }
+        return try answer.get()
     }
 }
 
-@Suite("Downloads session handler")
+private func problem(_ status: Int) -> SiloAPIError {
+    .problem(SiloProblem(
+        type: "https://siloserver.org/docs/api/v2/problems/test",
+        title: "Refused", status: status, detail: "refused", instance: "urn:silo:request:1"
+    ))
+}
+
+private let offline = SiloAPIError.network(URLError(.cannotConnectToHost))
+
+@Suite("Download capability model")
 @MainActor
-struct WebSessionControllerDownloadsTests {
-    private let baseURL = URL(string: "http://10.0.0.2:8090")!
-    private let profile = AccountProfile(
-        id: "p-owner", name: "Laura", avatarURL: nil, hasPIN: false, isChild: false, isPrimary: true
-    )
+struct DownloadCapabilityModelTests {
+    private func makeModel(_ reader: ScriptedDownloadReader) throws -> DownloadCapabilityModel {
+        let base = try #require(URL(string: "http://10.0.0.2:8090"))
+        return DownloadCapabilityModel(reader: reader) {
+            ProfileScope(baseURL: base, accessToken: "token", profileID: "p-owner", profileToken: nil)
+        }
+    }
 
-    private func makeController(
-        reader: any DownloadCapabilityReading
-    ) throws -> WebSessionController {
-        let container = try ModelContainer(
-            for: SavedServer.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+    @Test
+    func changesInBothDirectionsAreAppliedAndAnnouncedOnce() async throws {
+        let denied = fullCapability { $0.allowed = false }
+        let model = try makeModel(ScriptedDownloadReader(
+            .success(fullCapability()), .success(fullCapability()), .success(denied), .success(fullCapability())
+        ))
+        var changes = 0
+        model.onChange = { _ in changes += 1 }
+        #expect(await model.eligibility(for: movie).isEligible)
+        await model.refresh()
+        #expect(changes == 1)
+        await model.refresh()
+        #expect(await model.eligibility(for: movie).refusal == .accountNotAllowed)
+        await model.refresh()
+        #expect(await model.eligibility(for: movie).isEligible)
+        #expect(changes == 3)
+    }
+
+    /// A permission that can no longer be confirmed is not offered.
+    @Test(arguments: [offline, problem(401), problem(403), problem(500), problem(503)])
+    func aFailedReadWithdrawsAnEarlierYes(error: SiloAPIError) async throws {
+        let model = try makeModel(ScriptedDownloadReader(.success(fullCapability()), .failure(error)))
+        await model.refresh()
+        await model.refresh()
+        #expect(await model.eligibility(for: movie).refusal == .error)
+    }
+
+    @Test(arguments: [404, 501])
+    func aServerWithoutTheDocumentIsUnsupported(status: Int) async throws {
+        let model = try makeModel(ScriptedDownloadReader(.failure(problem(status))))
+        #expect(await model.eligibility(for: movie).refusal == .unsupported)
+    }
+
+    @Test
+    func aFailureIsReadAgainWhenNextNeeded() async throws {
+        let model = try makeModel(ScriptedDownloadReader(.failure(offline), .success(fullCapability())))
+        await model.refresh()
+        #expect(await model.eligibility(for: movie).isEligible)
+    }
+
+    @Test
+    func aSignedOutSessionIsRefusedWithoutARequest() async {
+        let reader = ScriptedDownloadReader(.success(fullCapability()))
+        let model = DownloadCapabilityModel(reader: reader) { nil }
+        #expect(await model.eligibility(for: movie).refusal == .error)
+        #expect(await reader.profiles.isEmpty)
+    }
+
+    /// A change noticed during a read must not settle on the older answer.
+    @Test
+    func aRefreshDuringAReadRunsItAgainAndEveryCallerGetsTheLastAnswer() async throws {
+        let reader = ScriptedDownloadReader(
+            .success(fullCapability()), .success(fullCapability { $0.allowed = false })
         )
-        let controller = WebSessionController(
-            modelContext: ModelContext(container),
-            openExternal: { _ in }
+        let model = try makeModel(reader)
+        var states: [DownloadCapabilityModel.State] = []
+        model.onChange = { states.append($0) }
+        await reader.hold()
+        let first = Task { await model.refresh() }
+        await reader.waitForRead()
+        let second = Task { await model.refresh() }
+        await Task.yield()
+        await reader.release()
+        let expected = DownloadCapabilityModel.State.known(
+            DownloadPolicy(capability: fullCapability { $0.allowed = false })
         )
-        let profile = self.profile
-        controller.homeModel = HomeModel(
-            client: StubHomeReadingForDownloads(),
-            baseURL: baseURL,
-            profile: profile,
-            accountName: "laura",
-            scope: { [baseURL] in
-                ProfileScope(baseURL: baseURL, accessToken: "token", profileID: profile.id, profileToken: nil)
-            },
-            posterWidth: { nil }
-        )
-        controller.downloadsCapabilityReader = reader
-        return controller
+        #expect(await first.value == expected)
+        #expect(await second.value == expected)
+        #expect(states == [expected])
+        #expect(await reader.profiles.count == 2)
     }
 
     @Test
-    func theCommandIsRegisteredAndImplemented() {
-        #expect(WebBridgeCommands.downloadsCapability == "downloads.capability")
-        #expect(WebBridgeCommands.implemented.contains(WebBridgeCommands.downloadsCapability))
+    func retiringForgetsTheAnswerAndDropsALateOne() async throws {
+        let reader = ScriptedDownloadReader(.success(fullCapability()))
+        let model = try makeModel(reader)
+        await model.refresh()
+        await reader.hold()
+        let late = Task { await model.refresh() }
+        await reader.waitForRead()
+        model.retire()
+        #expect(model.state == .unknown)
+        await reader.release()
+        #expect(await late.value == .unknown)
+        #expect(await model.eligibility(for: movie).refusal == .unknown)
+        #expect(await reader.profiles.count == 2)
     }
-
-    @Test
-    func availableAnswerCarriesTheCapability() async throws {
-        let capability = try JSONDecoder().decode(DownloadCapability.self, from: officialCapabilityFixture)
-        let reader = StubDownloadCapabilityReader { scope in
-            #expect(scope.profileID == "p-owner")
-            return capability
-        }
-        let controller = try makeController(reader: reader)
-        let state = try await controller.handleDownloadsCapability(nil)
-        #expect(state.availability == "available")
-        #expect(state.qualityPresets == ["original", "10mbps", "2mbps"])
-        #expect(state.failure == nil)
-    }
-
-    @Test
-    func disabledServerAnswerIsAFriendlyDisabledState() async throws {
-        let reader = StubDownloadCapabilityReader { _ in
-            DownloadCapability(
-                state: "disabled", enabled: false, downloadAllowed: true, allowed: true,
-                qualityPresets: []
-            )
-        }
-        let controller = try makeController(reader: reader)
-        let state = try await controller.handleDownloadsCapability(nil)
-        #expect(state.availability == "disabled")
-        #expect(state.reason == "serverDisabled")
-        #expect(state.failure == nil)
-    }
-
-    @Test
-    func disallowedProfileAnswerIsAFriendlyDisabledState() async throws {
-        let reader = StubDownloadCapabilityReader { _ in
-            DownloadCapability(
-                state: "available", enabled: true, downloadAllowed: false, allowed: false,
-                qualityPresets: []
-            )
-        }
-        let controller = try makeController(reader: reader)
-        let state = try await controller.handleDownloadsCapability(nil)
-        #expect(state.availability == "disabled")
-        #expect(state.reason == "accountNotAllowed")
-    }
-
-    @Test
-    func aServerWithoutTheDownloadsApiReadsAsUnsupported() async throws {
-        let reader = StubDownloadCapabilityReader { _ in
-            throw SiloAPIError.problem(SiloProblem(
-                type: "https://siloserver.org/docs/api/v2/problems/not_found",
-                title: "Not Found", status: 404, detail: "not found", instance: "urn:silo:request:1"
-            ))
-        }
-        let controller = try makeController(reader: reader)
-        let state = try await controller.handleDownloadsCapability(nil)
-        #expect(state.availability == "unavailable")
-        #expect(state.reason == "unsupported")
-        #expect(state.failure == nil)
-    }
-
-    @Test
-    func aFailedReadReadsAsUnavailableWithTheFailure() async throws {
-        let reader = StubDownloadCapabilityReader { _ in
-            throw SiloAPIError.network(URLError(.cannotConnectToHost))
-        }
-        let controller = try makeController(reader: reader)
-        let state = try await controller.handleDownloadsCapability(nil)
-        #expect(state.availability == "unavailable")
-        #expect(state.reason == "error")
-        #expect(state.failure != nil)
-    }
-
-    @Test
-    func theHandlerRejectsUnexpectedPayloadFields() async throws {
-        let reader = StubDownloadCapabilityReader { _ in
-            DownloadCapability(
-                state: "available", enabled: true, downloadAllowed: true, allowed: true,
-                qualityPresets: ["original"]
-            )
-        }
-        let controller = try makeController(reader: reader)
-        await #expect(throws: WebBridgeError.self) {
-            _ = try await controller.handleDownloadsCapability(["bogus": .bool(true)])
-        }
-    }
-}
-
-/// A minimal Home reader for the downloads handler tests: the handler only
-/// needs the model's profile scope, never a layout read.
-private nonisolated struct StubHomeReadingForDownloads: HomeReading {
-    func layout(
-        _ scope: ProfileScope, includeCards: Int, itemLimit: Int, posterWidth: Int?
-    ) async throws -> HomeLayout {
-        HomeLayout(sections: [], includedSections: [])
-    }
-
-    func sectionItems(sectionID: String, _ scope: ProfileScope, itemLimit: Int?) async throws -> HomeSection {
-        throw SiloAPIError.network(URLError(.unsupportedURL))
-    }
-
-    func libraries(_ scope: ProfileScope) async throws -> [Library] { [] }
-    func dismissCard(surface: String, itemID: String, body: HomeDismissal, _ scope: ProfileScope) async throws {}
-    func setFavorite(_ favorite: Bool, itemID: String, _ scope: ProfileScope) async throws {}
-    func setWatchlist(_ inWatchlist: Bool, itemID: String, _ scope: ProfileScope) async throws {}
 }

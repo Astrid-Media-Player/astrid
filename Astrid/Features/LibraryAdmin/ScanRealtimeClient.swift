@@ -184,6 +184,22 @@ nonisolated struct UserStateChangedEvent: Decodable, Equatable, Sendable {
     }
 }
 
+/// `download` on the `user_state` channel: a prepared download artifact
+/// finished or failed (`docs/downloads-api.md` §9.4). Delivery is at most once
+/// and only names the row, so the client re-reads its state from the registry.
+nonisolated struct DownloadRealtimeEvent: Decodable, Equatable, Sendable {
+    let downloadID: String
+    let status: String
+    let mediaItemID: String?
+    let format: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case status, format
+        case downloadID = "download_id"
+        case mediaItemID = "media_item_id"
+    }
+}
+
 /// A frame the realtime events stream surfaces to the model. The subscription
 /// carries three channels of Silo's events socket: `scans` (admin-only: scan
 /// acceptance/completion), `catalog` (every subscriber: per-item
@@ -199,6 +215,8 @@ nonisolated enum ScanRealtimeUpdate: Equatable, Sendable {
     case catalogItemChanged(CatalogItemChangedEvent)
     /// `user_state.changed`: the acting profile's watch state changed.
     case userStateChanged(UserStateChangedEvent)
+    /// `download` on `user_state`: a prepared artifact became ready or failed.
+    case downloadEvent(DownloadRealtimeEvent)
     /// The stream ended. `retryable` means the model should reconnect (with
     /// backoff); `final` means the server refused this caller for the scans
     /// channel (not an acting administrator, or a final credential_invalid

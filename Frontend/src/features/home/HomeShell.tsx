@@ -9,6 +9,8 @@ import type {
   AppStateSnapshot,
   CardToggleResult,
   CatalogCardPayload,
+  DownloadsLibraryState,
+  DownloadQualityOutcomePayload,
   HomeState,
   LibraryFilterPayload,
   LibraryPayload,
@@ -58,6 +60,10 @@ import { CalendarScreen } from "./CalendarScreen";
 import { SearchField } from "../search/SearchField";
 import { SearchScreen } from "../search/SearchScreen";
 import { DownloadsScreen } from "../downloads/DownloadsScreen";
+import { DownloadActivityButton } from "../downloads/DownloadActivityButton";
+import { summarizeDownloadActivity } from "../downloads/downloadActivity";
+import { downloadTerminology, type DownloadTerminology } from "../downloads/libraryTerminology";
+import { qualityOutcomeNotice } from "../downloads/downloadFormatting";
 import {
   CollectionsScreen,
   CollectionDetailScreen,
@@ -418,6 +424,13 @@ export function HomeShell({
   // Give every scrolling surface the native macOS scrollbar behaviour: it
   // appears while scrolling and fades out once the gesture settles.
   useEffect(() => installScrollbarAutoHide(), []);
+  // The connection-interruption screen can hand the viewer to the offline
+  // Downloads library when they have playable local copies.
+  useEffect(() => {
+    const openDownloads = () => navigate({ kind: "section", sidebar: "downloads" });
+    window.addEventListener("astrid:openDownloads", openDownloads);
+    return () => window.removeEventListener("astrid:openDownloads", openDownloads);
+  }, [navigate]);
 
   // A title changed on the server (a match applied, metadata saved): re-read
   // the Home page so its cards show the new facts, and let the screen under
@@ -477,6 +490,16 @@ export function HomeShell({
   const searchScope = scopeOverride ?? defaultScope;
   useEffect(() => setSearchScope(undefined), [defaultScope]);
   const home = useCommandState<HomeState>(Commands.homeLayout, {}, profileID);
+  const downloadsLibrary = useCommandState<DownloadsLibraryState>(
+    Commands.downloadsLibrary,
+    { refresh: false },
+    profileID,
+  );
+  useBridgeEvent<DownloadsLibraryState>(Events.downloadsLibraryChanged, downloadsLibrary.replace);
+  useBridgeEvent<DownloadQualityOutcomePayload>(Events.downloadsQualityOutcome, (payload) => {
+    const next = qualityOutcomeNotice(payload);
+    if (next) setNotice(next);
+  });
   // Whether this account may curate metadata (administrator or the
   // `metadata_curation` permission): the card menu offers "Edit Metadata…"
   // only then. The capabilities are re-read when the profile changes.
@@ -968,7 +991,21 @@ export function HomeShell({
           : undefined
       : undefined,
   }));
-  const secondary = secondaryDestinations();
+  const downloadActivity = summarizeDownloadActivity(downloadsLibrary.data?.entries ?? []);
+  const secondary = secondaryDestinations().map((destination) => {
+    if (destination.id !== "downloads" || downloadActivity.activeCount === 0) return destination;
+    const percent = Math.round(downloadActivity.aggregateProgress * 100);
+    const countLabel =
+      downloadActivity.activeCount === 1
+        ? t("1 active download")
+        : t("{count} active downloads", { count: String(downloadActivity.activeCount) });
+    return {
+      ...destination,
+      progress: downloadActivity.aggregateProgress,
+      progressIndeterminate: downloadActivity.indeterminate,
+      activityLabel: downloadActivity.indeterminate ? countLabel : `${countLabel} · ${percent}%`,
+    };
+  });
   // The profile's sidebar arrangement (pins, order, hidden items). The server
   // is the source of truth for which items exist: anything the server no
   // longer lists (a library the profile lost access to) drops out of the
@@ -1127,6 +1164,7 @@ export function HomeShell({
   };
 
   const selectedID = sidebarSelectionFor(route, home.data);
+  const downloadTerms = downloadTerminology(home.data?.libraries);
 
   return (
     <AppearanceContext.Provider value={appearance}>
@@ -1361,6 +1399,15 @@ export function HomeShell({
             onSelect={selectSidebar}
             compact={sidebarCompact}
             destinationMenu={sidebarDestinationMenu}
+            destinationAccessory={(destination) =>
+              destination.id === "downloads" && downloadActivity.activeCount > 0 ? (
+                <DownloadActivityButton
+                  entries={downloadsLibrary.data?.entries ?? []}
+                  activityLabel={destination.activityLabel}
+                  onViewDownloads={() => selectSidebar("downloads")}
+                />
+              ) : null
+            }
           />
         )}
 
@@ -1413,9 +1460,11 @@ export function HomeShell({
                     onMatchItem={matchItemByIDAction}
                     onRefreshMetadata={refreshMetadataAction}
                     onRefreshItemMetadata={refreshItemMetadataAction}
+                    terminology={downloadTerms}
                     removingIDs={removingIDs}
                     onTitleLoaded={setSidebarTitle}
                     onBackdrop={showBackdrop}
+                    serverUnavailable={snapshot.interruption != null}
                     search={{
                       query: searchLocation?.query ?? "",
                       scope: searchLocation?.scope ?? searchScope,
@@ -1663,9 +1712,11 @@ function RouteView({
   onMatchItem,
   onRefreshMetadata,
   onRefreshItemMetadata,
+  terminology,
   removingIDs,
   onTitleLoaded,
   onBackdrop,
+  serverUnavailable,
   search,
 }: {
   route: Route;
@@ -1701,6 +1752,7 @@ function RouteView({
   onMatchItem?: (itemID: string) => void;
   onRefreshMetadata?: (card: CatalogCardPayload) => void;
   onRefreshItemMetadata?: (itemID: string, title: string) => void;
+  terminology: DownloadTerminology;
   removingIDs: ReadonlySet<string>;
   onTitleLoaded: (title: SidebarTitle) => void;
   onBackdrop: (
@@ -1709,6 +1761,8 @@ function RouteView({
     headerHeight: number | undefined,
     posterURL?: string,
   ) => void;
+  /** Native connection availability, used to disable server-only play choices. */
+  serverUnavailable: boolean;
   search: {
     query: string;
     scope?: SearchScope;
@@ -1791,6 +1845,8 @@ function RouteView({
           onMatchItem={onMatchItem}
           onRefreshMetadata={onRefreshMetadata}
           onRefreshItemMetadata={onRefreshItemMetadata}
+          terminology={terminology}
+          serverUnavailable={serverUnavailable}
         />
       );
     case "person":
@@ -1939,7 +1995,13 @@ function RouteView({
             />
           );
         case "downloads":
-          return <DownloadsScreen />;
+          return (
+            <DownloadsScreen
+              openTitle={openTitle}
+              terminology={terminology}
+              serverUnavailable={serverUnavailable}
+            />
+          );
         default: {
           const libraryID = route.sidebar.replace("library:", "");
           return (

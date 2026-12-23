@@ -18,6 +18,7 @@
 import AppKit
 import Foundation
 import Observation
+import SwiftData
 
 /// The connection-interruption bookkeeping the session controller owns: the
 /// availability monitor, whether the interruption screen is up, the playback
@@ -39,6 +40,11 @@ final class ConnectionInterruptionState {
     /// Whether the interruption was raised while an active playback session
     /// was preserved through the outage (reported to the frontend).
     var preservedPlayback = false
+    /// Whether the viewer dismissed the full-screen interruption screen to
+    /// browse Downloads while the server is still unreachable. Kept separate
+    /// from `isInterrupted` so monitoring and restoration still work, while
+    /// the native player surface may sit over the offline library.
+    var isBrowsingOffline = false
     /// Whether an interrupted playback stream had to be re-established when
     /// the connection returned (reported to the frontend).
     var playbackReacquired = false
@@ -54,6 +60,7 @@ final class ConnectionInterruptionState {
         isInterrupted = false
         preservedPlayback = false
         playbackReacquired = false
+        isBrowsingOffline = false
     }
 
     func removeLifecycleObservers() {
@@ -142,8 +149,76 @@ extension WebSessionController: ConnectionAvailabilityDelegate {
         guard interruption.isInterrupted else { return nil }
         return WebConnectionInterruptedPayload(
             serverAddress: savedServer?.baseURL.absoluteString ?? homeModel?.baseURL.absoluteString,
-            playbackPreserved: interruption.preservedPlayback
+            playbackPreserved: interruption.preservedPlayback,
+            hasLocalDownloads: hasLocalPlayableDownload()
         )
+    }
+
+    /// Whether the acting profile has a playable local download. The manager
+    /// owns the live list when it exists; before it is created (an offline
+    /// launch) the same persisted rows are read directly so the interruption
+    /// screen can still offer offline Downloads.
+    func hasLocalPlayableDownload() -> Bool {
+        if let downloadsManager {
+            guard downloadsManager.isStorageAvailable else { return false }
+            return downloadsManager.records.contains { record in
+                record.isPlayable && downloadsManager.hasLocalMediaFile(record)
+            }
+        }
+        guard let serverURL = savedServer?.baseURL.absoluteString ?? homeModel?.baseURL.absoluteString else {
+            return false
+        }
+        guard let profileID = pageProfileID
+            ?? homeModel?.profile.id
+            ?? savedServer?.rememberedProfileID else { return false }
+        let descriptor = FetchDescriptor<OfflineDownloadRecord>(
+            predicate: #Predicate {
+                $0.serverURL == serverURL && $0.profileID == profileID
+            })
+        let records = (try? modelContext.fetch(descriptor)) ?? []
+        let store = activeDownloadStore()
+        return records.contains { record in
+            guard record.isPlayable, let fileName = record.mediaFileName else { return false }
+            let media = store.mediaURL(
+                serverURL: serverURL, profileID: profileID,
+                downloadID: record.downloadID, fileName: fileName)
+            return FileManager.default.fileExists(atPath: media.path)
+        }
+    }
+
+    /// Whether the server is currently known to be unreachable: server-only
+    /// playback actions are disabled and native requests reject early.
+    var isServerUnavailable: Bool {
+        interruption.isInterrupted || interruption.monitor?.isUnavailable == true
+    }
+
+    /// Whether the native player surface may be mounted over the hosted
+    /// interface. The full-screen interruption takeover steps an online
+    /// session aside (preserving it for reconnection); offline playback and
+    /// the offline Downloads library are local and must stay accessible
+    /// regardless of server connectivity.
+    var isPlayerPresentationVisible: Bool {
+        guard playerPresentationAvailable() else { return false }
+        if !interruption.isInterrupted || interruption.isBrowsingOffline { return true }
+        return playback.isOfflinePlayback
+    }
+
+    /// Whether a live player is currently both active and presented.
+    var isPlayerPresented: Bool {
+        playback.mode != .hidden && isPlayerPresentationVisible
+    }
+
+    /// Terminates a playback that cannot be presented, so audio never keeps
+    /// running behind an inaccessible interface.
+    @discardableResult
+    func terminateUnpresentedPlayerIfNeeded(failureMessage: String) -> Bool {
+        guard playback.mode != .hidden else { return true }
+        guard isPlayerPresented else {
+            playback.stop()
+            emitPlaybackFailure(failureMessage)
+            return false
+        }
+        return true
     }
 
     func monitorDidLoseConnection(_ monitor: ConnectionAvailabilityMonitor, reason: ConnectionLossReason) {
@@ -151,7 +226,11 @@ extension WebSessionController: ConnectionAvailabilityDelegate {
         // A repeated loss after a restoration replaces the interruption
         // bookkeeping; it never stacks a second overlay or snapshot.
         interruption.isInterrupted = true
+        interruption.isBrowsingOffline = false
         interruption.preservedPlayback = playbackPreservedThroughOutage
+        // Pause the events socket's reconnect loop while the server is known
+        // unreachable; restoration starts it again with the rest of the session.
+        realtimeEvents?.reset()
         emitSnapshotIfChanged()
         emitEvent(WebBridgeEvents.connectionInterrupted, currentInterruption)
     }
@@ -161,6 +240,7 @@ extension WebSessionController: ConnectionAvailabilityDelegate {
         let reacquired = playback.session?.playbackReacquired ?? false
         interruption.playbackReacquired = reacquired
         interruption.isInterrupted = false
+        interruption.isBrowsingOffline = false
         interruption.preservedPlayback = false
         emitSnapshotIfChanged()
         homeModel?.invalidate()
@@ -192,6 +272,9 @@ extension WebSessionController: ConnectionAvailabilityDelegate {
         // The language preference may have changed on the server while the
         // connection was out: re-read it now that Silo answers again.
         Task { [weak self] in await self?.refreshAppLanguage() }
+        startRealtimeEventsIfNeeded()
+        downloadsManager?.flushOfflineProgress()
+        refreshDownloadCapability()
     }
 
     /// A page load failed in the way "the server did not answer" does: the
@@ -228,6 +311,16 @@ extension WebSessionController: ConnectionAvailabilityDelegate {
     }
 
     // MARK: - Manual retry
+
+    /// `connection.openDownloads`: the viewer left the connection-interruption
+    /// screen for the offline Downloads library. The server is still watched
+    /// and will still restore normally; only the full-screen takeover is no
+    /// longer covering the native player.
+    func handleConnectionOpenDownloads(_ payload: [String: WebJSON]?) throws {
+        _ = try Self.validateObject(payload ?? [:], allowed: [])
+        guard interruption.isInterrupted else { return }
+        interruption.isBrowsingOffline = true
+    }
 
     /// `connection.retry`: the manual "Retry Connection" action. Uses the same
     /// single-flight recovery mechanism as the automatic reconnection (the

@@ -157,6 +157,7 @@ describe("settings screen", () => {
       "audio",
       "subtitles",
       "player",
+      "downloads",
       "navigation",
       "catalog",
       "search",
@@ -309,5 +310,11 @@ it.each(["Automatically check for updates on launch", "stable Astrid releases"])
       id: "updates",
       local: { updateChecks: true },
     });
+  },
+);
+it.each(["storage", "disk space", "downloads"])(
+  "finds the local downloads storage section for %s",
+  (query) => {
+    expect(searchSettings(null, query)[0]).toMatchObject({ id: "downloads" });
   },
 );
