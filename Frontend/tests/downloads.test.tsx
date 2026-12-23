@@ -18,6 +18,7 @@ import type {
 import {
   DownloadsScreen,
   downloadTerminology,
+  formatBytes,
   qualityDetail,
   qualityLabel,
   unavailableDetail,
@@ -1842,6 +1843,156 @@ describe("DownloadsScreen", () => {
           (command.payload as { downloadID: string }).downloadID === "ep-paused",
       ),
     ).toBe(true);
+    await unmount();
+  });
+
+  it("uses flat rows with trailing actions and one consolidated metadata line", async () => {
+    const entries = [
+      record({
+        downloadID: "movie",
+        contentID: "movie:heat",
+        title: "Heat",
+        fileSize: 2048,
+        bytesDownloaded: 2048,
+        completedAt: "2026-03-15T03:04:05.000Z",
+      }),
+      episodeRecord(1, {
+        downloadID: "ep-1",
+        completedAt: "2026-04-20T03:04:05.000Z",
+      }),
+    ];
+    const { container, unmount } = await renderWith(availableState, {
+      ...emptyLibrary,
+      entries,
+      profileBytes: 3024,
+    });
+    const card = Array.from(
+      container.querySelectorAll<HTMLLIElement>(".astrid-download-card"),
+    ).find((node) => node.querySelector(".astrid-download-card__title")?.textContent === "Heat")!;
+    expect(card).not.toBeUndefined();
+    expect(card.querySelector(".astrid-download-card__actions")).not.toBeNull();
+    expect(
+      card.querySelector(".astrid-download-card__body > .astrid-download-card__actions"),
+    ).not.toBeNull();
+    expect(
+      card.querySelector(".astrid-download-card__main .astrid-download-card__actions"),
+    ).toBeNull();
+    expect(card.querySelector(".astrid-download-card__still")).toBeNull();
+    expect(container.querySelector(".astrid-download-card__still")).toBeNull();
+    expect(card.querySelector(".astrid-download-card__meta")?.textContent).toBe(
+      [t("Full HD"), formatBytes(2048), t("Downloaded {date}", { date: "Mar 15, 2026" })].join(
+        " · ",
+      ),
+    );
+    await unmount();
+  });
+
+  it("separates global queue controls from series controls and avoids duplicate global actions", async () => {
+    const episodes = [
+      episodeRecord(1, {
+        downloadID: "ep-down-1",
+        phase: "downloading",
+        isPlayable: false,
+        bytesDownloaded: 200,
+        fileSize: 1000,
+      }),
+      episodeRecord(2, {
+        downloadID: "ep-down-2",
+        phase: "downloading",
+        isPlayable: false,
+        bytesDownloaded: 300,
+        fileSize: 1000,
+      }),
+    ];
+    const singleGroup = await renderWith(availableState, {
+      ...emptyLibrary,
+      entries: episodes,
+    });
+    expect(
+      singleGroup.container.querySelector('button[aria-label="Pause all downloads"]'),
+    ).toBeNull();
+    expect(singleGroup.container.querySelector(".astrid-downloads__aggregate")).toBeNull();
+    expect(
+      singleGroup.container.querySelector('button[aria-label="Pause all episodes"]'),
+    ).not.toBeNull();
+    expect(singleGroup.container.querySelectorAll(".astrid-download-card__progress")).toHaveLength(
+      1,
+    );
+    expect(
+      singleGroup.container.querySelector(".astrid-downloads__section-meta")?.textContent,
+    ).toBe(t("{count} active", { count: "2" }));
+    await singleGroup.unmount();
+
+    const multiple = await renderWith(availableState, {
+      ...emptyLibrary,
+      entries: [
+        record({
+          downloadID: "movie-down",
+          contentID: "movie:down",
+          title: "Downloading film",
+          phase: "downloading",
+          isPlayable: false,
+          bytesDownloaded: 400,
+          fileSize: 1000,
+        }),
+        record({
+          downloadID: "movie-wait",
+          contentID: "movie:wait",
+          title: "Queued film",
+          phase: "waiting",
+          isPlayable: false,
+          queuePosition: 2,
+        }),
+      ],
+    });
+    const globalPause = multiple.container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Pause all downloads"]',
+    );
+    expect(globalPause).not.toBeNull();
+    expect(globalPause?.textContent?.trim()).toBe(t("Pause all downloads"));
+    expect(multiple.container.querySelector(".astrid-downloads__aggregate")).not.toBeNull();
+    expect(
+      multiple.container.querySelector(".astrid-downloads__section-meta")?.textContent,
+    ).toContain(`${t("1 active")} · ${t("1 queued")}`);
+    await multiple.unmount();
+  });
+
+  it("keeps a filter message visible when no completed downloads match", async () => {
+    const { container, unmount } = await renderWith(availableState, {
+      ...emptyLibrary,
+      entries: [
+        record({ downloadID: "movie", title: "Heat", completedAt: "2026-03-15T03:04:05.000Z" }),
+      ],
+    });
+    const filterButton = (label: string) =>
+      Array.from(container.querySelectorAll<HTMLButtonElement>(".astrid-downloads__filter")).find(
+        (button) => button.textContent?.trim() === label,
+      );
+    await act(async () => {
+      filterButton("Series")?.click();
+    });
+    expect(container.textContent).toContain(t("No downloads match this filter."));
+    expect(filterButton("Series")?.getAttribute("aria-pressed")).toBe("true");
+    await unmount();
+  });
+
+  it("exposes a clear disclosure control for expanded episode groups", async () => {
+    const { container, unmount } = await renderWith(availableState, {
+      ...emptyLibrary,
+      entries: [episodeRecord(1, { downloadID: "ep-1" }), episodeRecord(2, { downloadID: "ep-2" })],
+    });
+    const disclosure = container.querySelector<HTMLButtonElement>(
+      ".astrid-download-card__disclosure",
+    );
+    expect(disclosure).not.toBeNull();
+    expect(disclosure?.getAttribute("aria-expanded")).toBe("false");
+    expect(disclosure?.querySelector("svg")).not.toBeNull();
+    await act(async () => {
+      disclosure?.click();
+    });
+    expect(disclosure?.getAttribute("aria-expanded")).toBe("true");
+    expect(disclosure?.textContent?.trim()).toBe(t("Hide episodes"));
+    expect(container.querySelector(".astrid-download-episodes")).not.toBeNull();
     await unmount();
   });
 

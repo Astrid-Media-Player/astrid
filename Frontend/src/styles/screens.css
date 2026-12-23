@@ -6294,6 +6294,8 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
 
 /* --- Downloads page --- */
 .astrid-downloads {
+  --download-list-artwork: 56px;
+  --download-list-gap: var(--space-3);
   gap: var(--space-6);
 }
 
@@ -6306,18 +6308,20 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
 .astrid-downloads__section {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-5);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
+  gap: var(--space-2);
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .astrid-downloads__heading {
   margin: 0;
-  font-size: var(--text-caption);
-  font-weight: var(--weight-medium);
-  color: var(--text-secondary);
+  font-size: var(--text-headline);
+  font-weight: var(--weight-section);
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
 }
 
 .astrid-downloads__skeleton {
@@ -9671,9 +9675,12 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 
 .astrid-downloads__section-heading {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
+  align-items: center;
+  justify-content: flex-start;
+  flex-wrap: wrap;
   gap: var(--space-3);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--separator);
 }
 
 .astrid-spinner {
@@ -9714,30 +9721,40 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 .astrid-download-cards {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: 0;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .astrid-download-card {
-  border-radius: var(--radius-lg);
-  background: var(--surface-raised);
-  border: 1px solid var(--border);
-  overflow: hidden;
+  border: none;
+  border-radius: 0;
+  border-bottom: 1px solid var(--separator);
+  background: transparent;
+  overflow: visible;
+}
+
+.astrid-download-card:last-child {
+  border-bottom: none;
 }
 
 .astrid-download-card__body {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-4);
-  padding: var(--space-4);
+  display: grid;
+  grid-template-columns: var(--download-list-artwork) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--download-list-gap);
+  padding: var(--space-3) 0;
+}
+
+.astrid-download-card[data-section="completed"] .astrid-download-card__body {
+  padding: var(--space-2) 0;
 }
 
 .astrid-download-card__poster {
   position: relative;
   flex: none;
-  width: 78px;
+  width: var(--download-list-artwork);
   aspect-ratio: 2 / 3;
   padding: 0;
   border: none;
@@ -9770,7 +9787,8 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: var(--space-2);
+  justify-content: center;
+  gap: var(--space-1);
   min-width: 0;
 }
 
@@ -9779,6 +9797,7 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-3);
+  min-width: 0;
 }
 
 .astrid-download-card__titles {
@@ -9800,10 +9819,16 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 }
 
 .astrid-download-card__title {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
   font-size: var(--text-headline);
   font-weight: var(--weight-section);
-  color: var(--text-primary);
   line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .astrid-download-card__title:hover:not(:disabled) {
@@ -9816,31 +9841,27 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 }
 
 .astrid-download-card__subtitle {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
   font-size: var(--text-metadata);
-  color: var(--text-secondary);
   line-height: 1.35;
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .astrid-download-card__subtitle:hover:not(:disabled) {
   color: var(--text-primary);
 }
 
-.astrid-download-card__still {
-  flex: none;
-  width: 96px;
-  aspect-ratio: 16 / 9;
-  border-radius: var(--radius-sm);
-  object-fit: cover;
-  background: var(--surface-inset);
-}
-
 .astrid-download-card__status {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  min-height: 1.5em;
+  gap: 4px;
+  min-height: 0;
   font-size: var(--text-metadata);
-  line-height: 1.4;
+  line-height: 1.35;
   color: var(--text-secondary);
 }
 
@@ -9857,7 +9878,7 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 
 .astrid-download-card__progress {
   overflow: hidden;
-  width: min(360px, 100%);
+  width: min(320px, 100%);
   height: 6px;
   border-radius: 999px;
   background: var(--surface-inset);
@@ -9878,42 +9899,71 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 .astrid-download-card__detail {
   margin: 0;
   font-size: var(--text-caption2);
-  line-height: 1.4;
+  line-height: 1.35;
   color: var(--text-secondary);
 }
 
 .astrid-download-card__meta {
   margin: 0;
-  font-size: var(--text-metadata);
-  line-height: 1.4;
+  overflow: hidden;
+  font-size: var(--text-caption2);
+  line-height: 1.35;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .astrid-download-card__actions {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   flex-wrap: wrap;
+  justify-self: end;
+  align-self: center;
   gap: var(--space-2);
   min-height: 28px;
-  margin-top: 2px;
+  max-width: 280px;
+  margin-top: 0;
+}
+
+.astrid-download-card__disclosure svg {
+  transition: transform var(--motion-fast);
+}
+
+.astrid-download-card__disclosure[aria-expanded="true"] svg {
+  transform: rotate(90deg);
 }
 
 .astrid-download-card__monitor-icon {
   display: grid;
   place-items: center;
   flex: none;
-  width: 78px;
-  height: 78px;
+  width: var(--download-list-artwork);
+  aspect-ratio: 2 / 3;
+  height: auto;
   border-radius: var(--radius-md);
   background: var(--surface-inset);
   color: var(--text-secondary);
 }
 
 .astrid-download-episodes {
-  border-top: 1px solid var(--border);
-  background: var(--surface);
-  padding: var(--space-3) var(--space-4) var(--space-4);
+  margin-left: calc(var(--download-list-artwork) + var(--download-list-gap));
+  border-top: 1px solid var(--separator);
+  background: transparent;
+  padding: var(--space-2) 0 var(--space-3);
+  animation: astrid-download-episodes-in 160ms var(--ease-settle) both;
+}
+
+@keyframes astrid-download-episodes-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .astrid-download-episodes__toolbar {
@@ -9936,7 +9986,7 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 .astrid-download-episodes__list {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 0;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -9945,9 +9995,9 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 .astrid-download-episode {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
   padding: var(--space-2) 0;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--separator);
 }
 
 .astrid-download-episode:first-child {
@@ -9962,7 +10012,7 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 
 .astrid-download-episode__still {
   flex: none;
-  width: 72px;
+  width: var(--download-list-artwork);
   aspect-ratio: 16 / 9;
   padding: 0;
   border: none;
@@ -10019,7 +10069,7 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 }
 
 .astrid-download-episode__status {
-  font-size: var(--text-metadata);
+  font-size: var(--text-caption2);
   line-height: 1.35;
   color: var(--text-secondary);
   overflow: hidden;
@@ -10030,6 +10080,7 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 .astrid-download-episode__actions {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--space-1);
   flex: none;
 }
@@ -10376,16 +10427,30 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 }
 
 /* --- Downloads page refinements: active/completed sections and status rows --- */
+.astrid-downloads .astrid-download-card__progress {
+  height: 4px;
+}
+
+.astrid-downloads .astrid-download-card__progress--small {
+  height: 3px;
+}
+
 .astrid-downloads__section-meta {
-  font-size: var(--text-metadata);
+  font-size: var(--text-caption);
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .astrid-downloads__aggregate {
   display: flex;
   align-items: center;
   gap: var(--space-3);
+}
+
+.astrid-downloads__aggregate .astrid-download-card__progress {
+  width: 100%;
+  height: 3px;
 }
 
 .astrid-downloads__queue-actions {
@@ -10434,8 +10499,9 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 
 .astrid-download-episodes__season-title {
   margin: 0 0 var(--space-1);
-  font-size: var(--text-caption);
+  font-size: var(--text-caption2);
   font-weight: var(--weight-medium);
+  letter-spacing: 0.01em;
   line-height: 1.3;
   color: var(--text-secondary);
 }
@@ -10629,6 +10695,7 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   .astrid-download-card__progress > span,
   .astrid-downloads__aggregate .astrid-download-card__progress > span,
   .astrid-download-episode,
+  .astrid-download-episodes,
   .astrid-download-episode__progress-row .astrid-download-card__progress > span {
     animation: none;
     transition: none;
@@ -10649,14 +10716,14 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   align-items: center;
   justify-content: flex-end;
   flex-wrap: wrap;
-  gap: var(--space-3);
+  gap: var(--space-2);
   margin-left: auto;
 }
 
 .astrid-downloads__filters {
   display: flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: 2px;
   margin-left: auto;
 }
 
@@ -10668,7 +10735,7 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
+  width: 28px;
   padding: 0;
 }
 
@@ -10676,10 +10743,10 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   appearance: none;
   border: 1px solid transparent;
   border-radius: 999px;
-  padding: 4px 10px;
+  padding: 3px 9px;
   background: transparent;
   color: var(--text-secondary);
-  font-size: var(--text-caption);
+  font-size: var(--text-caption2);
   cursor: pointer;
   transition:
     background var(--motion-fast),
@@ -10729,7 +10796,7 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
  * switched layout replays a short settle transition. */
 .astrid-download-cards[data-layout="grid"] {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(164px, 1fr));
   gap: var(--space-5) var(--space-4);
   align-items: start;
 }
@@ -10765,13 +10832,14 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 }
 
 .astrid-download-cards[data-layout="grid"] .astrid-download-card {
-  border: none;
+  border-bottom: none;
   border-radius: 0;
   background: transparent;
   overflow: visible;
 }
 
 .astrid-download-cards[data-layout="grid"] .astrid-download-card__body {
+  display: flex;
   flex-direction: column;
   align-items: stretch;
   gap: var(--space-2);
@@ -10823,10 +10891,6 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   line-height: 1.35;
 }
 
-.astrid-download-cards[data-layout="grid"] .astrid-download-card__still {
-  display: none;
-}
-
 .astrid-download-cards[data-layout="grid"] .astrid-download-card__status {
   min-height: 0;
 }
@@ -10840,35 +10904,41 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 }
 
 .astrid-download-cards[data-layout="grid"] .astrid-download-card__actions {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  justify-self: auto;
+  align-self: stretch;
   gap: var(--space-1);
   min-height: 0;
+  max-width: none;
   margin-top: var(--space-1);
 }
 
-/* An expanded show group temporarily spans the grid as one management row
- * with its episode list beneath, rather than nesting a list inside a narrow
- * poster card. */
+/* An expanded show group temporarily spans the grid as one flat management
+ * row with its episode list beneath, rather than nesting a list inside a
+ * narrow poster card. */
 .astrid-download-cards[data-layout="grid"] .astrid-download-card[data-expanded] {
   grid-column: 1 / -1;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface-raised);
-  overflow: hidden;
+  border-bottom: 1px solid var(--separator);
+  border-radius: 0;
+  background: transparent;
+  overflow: visible;
 }
 
 .astrid-download-cards[data-layout="grid"]
   .astrid-download-card[data-expanded]
   .astrid-download-card__body {
-  flex-direction: row;
-  align-items: flex-start;
-  gap: var(--space-4);
-  padding: var(--space-4);
+  display: grid;
+  grid-template-columns: var(--download-list-artwork) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--download-list-gap);
+  padding: var(--space-3) 0;
 }
 
 .astrid-download-cards[data-layout="grid"]
   .astrid-download-card[data-expanded]
   .astrid-download-card__poster {
-  width: 78px;
+  width: var(--download-list-artwork);
   box-shadow: none;
   transition: none;
 }
@@ -10883,7 +10953,7 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 .astrid-download-cards[data-layout="grid"]
   .astrid-download-card[data-expanded]
   .astrid-download-card__main {
-  gap: var(--space-2);
+  gap: var(--space-1);
 }
 
 .astrid-download-cards[data-layout="grid"]
@@ -10911,28 +10981,26 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 
 .astrid-download-cards[data-layout="grid"]
   .astrid-download-card[data-expanded]
-  .astrid-download-card__still {
-  display: block;
-}
-
-.astrid-download-cards[data-layout="grid"]
-  .astrid-download-card[data-expanded]
   .astrid-download-card__status {
-  min-height: 1.5em;
+  min-height: 0;
 }
 
 .astrid-download-cards[data-layout="grid"]
   .astrid-download-card[data-expanded]
   .astrid-download-card__meta {
-  font-size: var(--text-metadata);
+  font-size: var(--text-caption2);
 }
 
 .astrid-download-cards[data-layout="grid"]
   .astrid-download-card[data-expanded]
   .astrid-download-card__actions {
+  justify-content: flex-end;
+  justify-self: end;
+  align-self: center;
   gap: var(--space-2);
   min-height: 28px;
-  margin-top: 2px;
+  max-width: 280px;
+  margin-top: 0;
 }
 
 /* Storage location and migration in Settings. */
@@ -10980,6 +11048,10 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   pointer-events: none;
 }
 
+.astrid-downloads__skeleton-heading {
+  min-height: 24px;
+}
+
 .astrid-downloads__skeleton[data-layout] .astrid-download-cards .astrid-download-card--skeleton {
   animation: none;
 }
@@ -11004,11 +11076,14 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   .astrid-downloads__empty,
   .astrid-downloads__skeleton,
   .astrid-download-card,
-  .astrid-download-cards[data-layout] .astrid-download-card {
+  .astrid-download-cards[data-layout] .astrid-download-card,
+  .astrid-download-episodes {
     animation: none;
   }
 
   .astrid-downloads__filter,
+  .astrid-download-card__disclosure svg,
+  .astrid-download-card__progress > span,
   .astrid-download-cards[data-layout="grid"] .astrid-download-card__poster {
     transition: none;
   }
