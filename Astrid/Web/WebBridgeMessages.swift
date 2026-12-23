@@ -261,13 +261,6 @@ nonisolated enum WebBridgeCommands {
     static let libraryAdminRefresh = "libraryAdmin.refresh"
     static let libraryAdminCancel = "libraryAdmin.cancel"
 
-    static let connect = "connection.connect"
-    static let connectCancel = "connection.cancel"
-    static let connectPreview = "connection.preview"
-    static let connectionCheck = "connection.check"
-    /// Manual "Retry Connection" from the connection-interruption screen.
-    static let connectionRetry = "connection.retry"
-
     static let manageServers = "servers.manage"
     static let signInStart = "signin.start"
     static let signInCancel = "signin.cancel"
@@ -457,6 +450,7 @@ nonisolated enum WebBridgeCommands {
         ready, getState, getFullScreen, toggleFullScreen, openExternal, openAdmin, adminActivity,
         libraryAdminState, libraryAdminScan, libraryAdminRefresh, libraryAdminCancel,
         connect, connectCancel, connectPreview, connectionCheck, connectionRetry,
+        connectionOpenDownloads,
         manageServers, signInStart, signInCancel, signOut, signInState,
         profileList, profilePhoto, profileCreate, profileSelect, profileSubmitPIN, profileCancelPIN, profileSwitch,
         profileUpdate, profileDelete, profileSubmitManagerPIN, profileCancelManagerPIN, profileClearNotice,

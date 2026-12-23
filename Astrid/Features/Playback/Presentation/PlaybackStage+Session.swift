@@ -7,6 +7,21 @@ import Foundation
 
 @MainActor
 extension PlaybackStage {
+    /// Whether the window shows the traditional title bar with the app's name:
+    /// true while the full player is on screen and its controls and navigation
+    /// are hidden, so the picture is not left without either chrome.
+    var showsTitleBar: Bool {
+        mode == .full && model?.controls.isShown == false
+    }
+
+    /// Whether the active (or loading) playback is reading a completed local
+    /// download rather than a Silo stream. Local playback belongs to this Mac
+    /// and must remain presentable regardless of server connectivity.
+    var isOfflinePlayback: Bool {
+        model?.isOfflinePlayback == true || session?.isOffline == true
+            || currentRequest?.isOfflinePlayback == true
+    }
+
     /// Takes the presented pause-timeout prompt if it is still the one the
     /// viewer answered. Clears it immediately so a repeated answer or a failed
     /// resume never leaves or repeats the prompt.

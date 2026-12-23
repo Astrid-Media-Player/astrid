@@ -103,6 +103,9 @@ export const Commands = {
   /** Manual "Retry Connection" from the connection-interruption screen: uses
    * the same recovery mechanism as automatic reconnection. */
   connectionRetry: "connection.retry",
+  /** The viewer chose the offline Downloads library from the connection-
+   * interruption screen; native may present local playback again. */
+  connectionOpenDownloads: "connection.openDownloads",
 
   // Sign-in
   manageServers: "servers.manage",

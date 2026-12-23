@@ -66,6 +66,7 @@ export function ConnectionInterruptionScreen({
   // probe finishes. On success the `connection.restored` event dismisses the
   // screen; on failure the screen says so and stays.
   const openDownloads = () => {
+    void bridge.send(Commands.connectionOpenDownloads, {}).catch(() => {});
     setInterrupted(null);
     window.dispatchEvent(new Event("astrid:openDownloads"));
   };

@@ -91,6 +91,11 @@ extension PlayerSession {
     var isOffline: Bool { transport is OfflinePlaybackTransport }
 }
 
+extension PlaybackRequest {
+    /// Whether this request reads a local download instead of a Silo stream.
+    var isOfflinePlayback: Bool { transport is OfflinePlaybackTransport }
+}
+
 /// A transport for local playback: no server session exists, and progress
 /// samples are written to the offline queue instead of the playback API.
 nonisolated final class OfflinePlaybackTransport: PlaybackTransport, @unchecked Sendable {

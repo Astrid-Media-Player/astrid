@@ -63,6 +63,9 @@ extension WebSessionController {
             return .object(["connected": .bool(connected)])
         case WebBridgeCommands.connectionRetry:
             return try await WebJSON.encode(handleConnectionRetry(payload))
+        case WebBridgeCommands.connectionOpenDownloads:
+            try handleConnectionOpenDownloads(payload)
+            return nil
 
         case WebBridgeCommands.manageServers:
             return try await manageServers(payload)

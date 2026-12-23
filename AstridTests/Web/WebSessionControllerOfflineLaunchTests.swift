@@ -48,7 +48,9 @@ struct WebSessionControllerOfflineLaunchTests {
 
     private func makeController() throws -> WebSessionController {
         let container = try ModelContainer(
-            for: SavedServer.self,
+            for: SavedServer.self, OfflineDownloadRecord.self, OfflineProgressRecord.self,
+            DownloadSubscriptionRecord.self, DownloadQueuePriorityRecord.self,
+            DownloadReplacementRecord.self, DownloadStoragePreference.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true)
         )
         let controller = WebSessionController(
@@ -163,4 +165,58 @@ struct WebSessionControllerOfflineLaunchTests {
         #expect(controller.interruption.isWatchingAvailability)
         #expect(controller.homeModel?.profile.id == controller.pageProfileID)
     }
+    /// An offline launch with playable local media reports it in the
+    /// interruption payload even before a download manager has been created,
+    /// so the connection screen can offer the offline Downloads library.
+    @Test
+    func offlineLaunchReportsPlayableLocalDownloadsBeforeTheManagerExists() async throws {
+        let controller = try makeController()
+        defer { controller.stop() }
+        let root = FileManager.default.temporaryDirectory
+            .appending(path: "astrid-offline-launch-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = OfflineDownloadStore(root: root)
+        controller.downloadsStore = store
+        let record = OfflineDownloadRecord(
+            serverURL: baseURL.absoluteString, profileID: profile.id,
+            entry: DownloadEntry(id: "dl-1", contentID: "movie:heat", status: "ready"),
+            title: "Heat", subtitle: nil, kind: "movie",
+            seriesID: nil, seasonNumber: nil, episodeNumber: nil, phase: .ready)
+        record.hasManifest = true
+        record.mediaFileName = "media.mp4"
+        controller.modelContext.insert(record)
+        try controller.modelContext.save()
+        let media = store.mediaURL(
+            serverURL: baseURL.absoluteString, profileID: profile.id,
+            downloadID: "dl-1", fileName: "media.mp4")
+        try FileManager.default.createDirectory(
+            at: media.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("0123456789ab".utf8).write(to: media)
+
+        let monitor = ConnectionAvailabilityMonitor(probe: OfflineProbe())
+        monitor.delegate = controller
+        controller.interruption.monitor = monitor
+        controller.rememberProfile(profile)
+        controller.homeModel = nil
+        controller.profileModel = ProfilePickerModel(
+            client: OfflineProfileListing(),
+            baseURL: baseURL,
+            accountName: "laura",
+            accessToken: { "token" },
+            endSession: { _ in },
+            rememberProfile: { [weak controller] in controller?.rememberProfile($0) },
+            rememberedProfile: controller.rememberedProfileSnapshot()
+        )
+        controller.observeProfiles()
+        #expect(controller.downloadsManager == nil)
+        #expect(controller.hasLocalPlayableDownload())
+
+        let pickerState = try await controller.handleProfileList(nil)
+        #expect(pickerState.stage == "selected")
+        await waitUntil { controller.currentSnapshot().interruption != nil }
+        let interruption = try #require(controller.currentSnapshot().interruption)
+        #expect(interruption.hasLocalDownloads)
+        #expect(controller.downloadsManager?.records.contains(where: \.isPlayable) == true)
+    }
+
 }

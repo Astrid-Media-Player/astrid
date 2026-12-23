@@ -94,11 +94,13 @@ private struct WebRootView: View {
             WebAppView(controller: controller)
                 .ignoresSafeArea()
             // The connection-interruption screen is the full-screen takeover
-            // of the hosted interface. While it is up the native player steps
+            // of the hosted interface. While it is up an online player steps
             // aside so the screen is not hidden beneath it; the playback
             // session, stream and position are untouched and the player
-            // returns in its previous presentation on restoration.
-            if !controller.interruption.isInterrupted {
+            // returns in its previous presentation on restoration. Local
+            // downloads are independent of Silo, and once the viewer opens
+            // the offline Downloads library, the player stays presentable.
+            if controller.isPlayerPresentationVisible {
                 playerOverlay
                 if let browser = controller.titleSubtitleBrowser {
                     SubtitleBrowseDialog(title: browser.identity.title, browser: browser,

@@ -158,6 +158,13 @@ describe("connection interruption screen", () => {
     });
     expect(document.querySelector('[data-testid="connection-interruption"]')).toBeNull();
     expect(h.container.textContent).toContain(t("Downloads"));
+    expect(
+      h.posts.some(
+        (request) =>
+          request.command === "connection.openDownloads" &&
+          Object.keys(request.payload as Record<string, unknown>).length === 0,
+      ),
+    ).toBe(true);
     h.cleanup();
   });
 
