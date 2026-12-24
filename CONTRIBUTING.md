@@ -1,7 +1,8 @@
 # Contributing to Astrid
 
-Read the [architecture guide](docs/ARCHITECTURE.md) before making changes.
-Coding agents should also read [AGENTS.md](AGENTS.md).
+Consult the [architecture guide](docs/ARCHITECTURE.md) when making structural
+changes or working across component boundaries. Coding agents must follow
+[AGENTS.md](AGENTS.md) and consult the references relevant to their task.
 Keep changes focused and accessible by keyboard. Explain the reason for the
 change, checks run and any limitations in the pull request. Update guides
 when behaviour or setup changes.
@@ -107,7 +108,7 @@ to test lint failures, fixes and exclusions on disposable files.
 
 Update the version and all three release archive digests together in
 `Scripts/swiftformat.sh`. Check the upstream release digests and update the
-version examples in this guide and `AGENTS.md`. CI keys its archive cache
+version examples in this guide. CI keys its archive cache
 by operating system, architecture and wrapper contents. Test with an empty
 cache and no matching formatter on PATH, then repeat with the warm cache.
 Run both [formatter checks](docs/TESTING.md#development-checks) and review
@@ -153,25 +154,15 @@ CI runs on pull requests and on pushes to `main`.
 
 ## Pull requests
 
-Before starting work, check the current branch with `git status -sb` and fetch
-`origin`; switch to the intended branch or create one from the latest
-`origin/main`, pulling or rebasing if it is behind. Don't commit to `main`.
-Branch from current `main` with a Conventional Commit type as the prefix, such
-as `feat/subtitle-timing`, and keep each branch to one concern. Run
-`Scripts/check.sh` before pushing. If the branch falls behind,
-rebase on `origin/main` and push with `--force-with-lease`. When
-`Frontend/dist/` conflicts, resolve the source and rebuild rather than merging
-generated files.
+Follow the [Git operations](AGENTS.md#git-operations) and
+[pull request policies](AGENTS.md#pull-requests).
 
-Once a branch is pushed, tell the developer it is ready and ask whether they
-want a pull request opened.
+Run `Scripts/check.sh` before pushing.
 
-Give the pull request a Conventional Commit title and fill in the
-[template](.github/pull_request_template.md). Say what is broken and what the
-change does in plain language, without restating the diff. Summarise the checks
-you ran and name any that were skipped or failed. Add `Closes #NNN` for each
-issue it resolves. Pull requests are squash merged, so the title becomes the
-commit message. Delete the branch afterwards.
+Complete the [pull request template](.github/pull_request_template.md),
+including the AI disclosure. Add `Closes #NNN` for each issue resolved.
+
+Pull requests are squash merged, so the title becomes the commit message.
 
 ## AI disclosure
 
@@ -184,96 +175,10 @@ Disclose AI use in every pull request with the template's fields, or write
 - **Involvement:** what the AI did and what you directed.
 - **Adversarial review:** reviews that ran, what they found and what changed, or "None".
 
-## Manual build and release
+## Releases
 
-Use raw `xcodebuild` for Debug only if the build script is unavailable.
-Stop the development launcher first.
+Follow the [versioning policy](AGENTS.md#versioning) for version bumps,
+build numbers and annotated Git tags.
 
-```sh
-xcodebuild -project Astrid.xcodeproj -scheme Astrid -configuration Debug \
-  -destination 'platform=macOS' -derivedDataPath build/DerivedData build
-```
-
-For direct distribution, rebuild the frontend and use `-configuration Release`
-with `-derivedDataPath build/DerivedData-Release`. Release loads bundled assets only.
-The `.github/workflows/release.yml` workflow builds an ad-hoc signed release,
-packages it and publishes the Sparkle update feed.
-
-Before packaging any release, run `Scripts/check-persistence.sh --tests` and,
-against the packaged Release app, `Scripts/check-persistence.sh --app
-build/DerivedData-Release/Build/Products/Release/Astrid.app`. The release
-workflow runs both after building and before creating the DMG; a failure blocks
-packaging. The checks isolate the app in a temporary home and never touch the
-developer's Astrid container. Schema evolution, downgrade limitations and
-non-destructive recovery guidance live in
-[Architecture](docs/ARCHITECTURE.md#6-persistence).
-
-### Required GitHub secrets for releases
-
-The release workflow runs when a stable (non-prerelease, non-draft) GitHub
-Release is published or edited, and can be rerun manually with an existing
-stable tag. It validates the `vX.Y.Z` tag against `MARKETING_VERSION`, requires
-an advancing `CURRENT_PROJECT_VERSION`, and requires this repository secret:
-
-| Secret | Contents |
-| --- | --- |
-| `SPARKLE_EDDSA_PRIVATE_KEY` | The Sparkle EdDSA private key file exported by `generate_keys -x` (base64 of the 32-byte seed). Keep it out of Git. |
-
-### One-time Sparkle setup
-
-1. Resolve packages once so Sparkle's tools are available under
-   `build/DerivedData/SourcePackages/artifacts/sparkle/Sparkle/bin/`.
-2. Run `generate_keys` and keep the private key safe. Export it with
-   `generate_keys -x <private-key-file>` and store the file's contents as the
-   `SPARKLE_EDDSA_PRIVATE_KEY` secret.
-3. Commit the public key printed by `generate_keys` as `SUPublicEDKey` in
-   `Astrid/Info.plist`. The release workflow refuses to run if `SUPublicEDKey`
-   does not match the private key secret.
-
-The app is sandboxed, so it enables Sparkle's `Installer` XPC service
-(`SUEnableInstallerLauncherService` plus the `-spks`/`-spki` mach-lookup
-entitlement exceptions in `Astrid/Astrid.entitlements`). It already has the
-outgoing network entitlement, so Sparkle's Downloader XPC service is not used.
-`SUVerifyUpdateBeforeExtraction`, `SURequireSignedFeed` and
-`SURequireFeedBundleIdentifier` are enabled.
-
-Astrid does not require a paid Apple Developer account to publish updates.
-Sparkle validates updates with the free EdDSA signing key above and accepts
-ad-hoc signed apps. Release builds are therefore ad-hoc signed and not
-notarised, just like existing builds, so the Gatekeeper instructions in the
-README still apply. The release workflow disables the hardened runtime and
-injected test entitlements for ad-hoc builds so Sparkle can load without a
-Developer ID. If a Developer ID becomes available later, signing and
-notarisation can be added to the workflow independently of the update feed.
-
-When a stable release is published, the workflow uploads `Astrid-<version>.dmg`
-and a signed `appcast.xml` containing the release's current body as embedded
-markdown release notes. After both assets are uploaded, it updates
-`appcast.xml` on the workflow-managed `updates` branch. The app's `SUFeedURL`
-points at `https://raw.githubusercontent.com/Astrid-Media-Player/astrid/updates/appcast.xml`;
-the previous feed stays valid while a release builds or if the workflow fails,
-and prereleases never replace it. Editing release notes triggers the workflow
-again (or use **Run workflow** with the release tag) to regenerate the signed
-appcast. `SUAllowsAutomaticUpdates` and `SUAutomaticallyUpdate` are `NO`:
-Sparkle asks before downloading or installing an update, and never installs one
-silently.
-
-Astrid does not publish releases during development. Do not bump the app
-target’s version automatically on every code change. Check the current version
-and the changes since the last bump, then suggest whether a bump is warranted
-and wait for the developer to confirm. Be conservative: consider the actual
-shipped changes, do not jump to a larger bump than they warrant, explain why
-the proposed version fits, and ask the developer whether they are okay with
-the bump before applying it. Recommend a bump proactively when
-enough accumulated shipped changes warrant it, for example after a large
-number of useful commits; do not count CI, documentation, tests, linting,
-formatting, tooling, or other non-shipped changes toward that recommendation.
-Use [semantic versioning](https://semver.org/) and the current version as the
-base. When updating the version, increment `CURRENT_PROJECT_VERSION` at the
-same time so the build number stays in sync, even if the change is not built
-or distributed, and for rebuilds of the same version. Match the Xcode
-marketing version to the tag. Create an annotated tag such as `v0.1.0` for
-every commit that bumps the version, even when no build or distribution is
-made while releases remain unpublished; for a squashed pull request, tag the
-merged commit on `main`. Before 1.0, minor releases may include breaking
-changes.
+Releases are built, signed and packaged automatically by GitHub Actions.
+A version bump does not authorise publishing a release.
