@@ -7,47 +7,73 @@ Use Conventional Commits for AI-authored commits and pull request titles. Write
 `type(scope): summary`, choosing the type and scope to match the change. For
 example, `feat(playback): add subtitle support`.
 
-Never commit or push to `main`. Work on a branch and open a pull request, as
-described in [Pull requests](#pull-requests).
+Never commit or push to `main`. Work on a branch and open a pull request only
+when explicitly requested, as described in [Pull requests](#pull-requests).
 
-Before starting work, run `git status -sb` to check the current branch and
-working tree. Never assume you are on the right branch: fetch `origin`, switch
-to the intended branch or create one from the latest `origin/main`, and pull or
-rebase if the branch is behind.
+## Git operations
+
+The primary agent owns Git working tree and branch management.
+
+Before modifying files, run `git status -sb` to establish the current branch
+and working tree state. Preserve existing changes and never assume the working
+tree is clean.
+
+Fetch `origin` when remote branch state is relevant, including before creating
+a branch from `origin/main`, checking branch divergence, rebasing or preparing
+changes for publication. Do not fetch routinely for read-only investigations
+or delegated subtasks.
+
+Work on the intended `<type>/<short-topic>` branch. Create new branches from
+current `origin/main`. Preserve the current branch when continuing existing
+work.
+
+Do not switch branches or rebase when doing so could interfere with existing
+changes. Report the conflict and request guidance when necessary.
+
+Delegated workers may perform read-only Git inspection but must not
+independently fetch, switch branches, create branches, merge, rebase, stash,
+stage, commit, push or delete branches. The primary agent coordinates these
+operations after delegated work has completed.
+
+Never commit or push to `main`. Preserve all existing commit, pull request and
+release authorisation requirements.
 
 ## Before editing
 
-Read this file, [README](README.md) and [Architecture](docs/ARCHITECTURE.md)
-in order. Then read the applicable guides below and inspect the current code.
-Follow the most specific applicable instruction and document unresolved conflicts.
+Understand the task, inspect the relevant code and consult the applicable
+project documentation before making changes.
 
-- [Silo integration](docs/API-INTEGRATION.md) for any server work.
+Read only the documentation and sections necessary for the current task. Do
+not load every reference document by default.
+
+- [README](README.md) for project orientation, setup and distribution.
+- [Architecture](docs/ARCHITECTURE.md) for structural changes, component boundaries and architectural decisions.
+- [Silo integration](docs/API-INTEGRATION.md) for server and API integration work.
 - [Playback](docs/PLAYBACK.md) for playback, player presentation or media integration.
-- [Testing](docs/TESTING.md) when adding or modifying tests.
-- [Contributing](CONTRIBUTING.md) when changing development conventions.
+- [Testing](docs/TESTING.md) when adding, modifying or executing tests.
+- [Contributing](CONTRIBUTING.md) when changing development conventions or performing contribution workflows.
 - [UI guidelines](docs/UI-GUIDELINES.md) for browsing interface changes.
+- [Authentication audit](docs/AUTHENTICATION-AUDIT.md) for authentication and credential-handling changes.
+
+For large reference documents, locate relevant headings and read the
+applicable sections rather than loading the entire document.
+
+Delegated workers must follow project instructions and consult references
+relevant to their assigned scope. Avoid redundant retrieval when sufficient
+context has already been supplied.
+
+Follow the most specific applicable instruction and document unresolved
+conflicts.
 
 ## Versioning
 
-Follow [Semantic Versioning](https://semver.org/) and Astrid’s
-[release guide](CONTRIBUTING.md#manual-build-and-release). Astrid does not
-publish releases during development. Do not bump the app target’s version
-automatically on every code change. Check the current `MARKETING_VERSION` and
-the changes since the last version bump, then suggest whether it should be
-bumped and wait for the developer to confirm before changing the version.
-Recommend a bump proactively when enough accumulated shipped changes warrant
-it, for example after a large number of useful commits; do not count CI,
-documentation, tests, linting, formatting, tooling, or other non-shipped
-changes toward that recommendation.
-
-Be conservative when suggesting or applying a version bump. Do not be
-overzealous or jump to a larger bump than the changes warrant. Consider the
-actual shipped changes, explain why the proposed version fits, and ask the
-developer whether they are okay with the bump before changing
-`MARKETING_VERSION` or `CURRENT_PROJECT_VERSION`.
-
-Use the current `MARKETING_VERSION` as the starting point and suggest the
-smallest bump that accurately reflects the change:
+Follow [Semantic Versioning](https://semver.org/). Do not bump the app
+version automatically. Review the current `MARKETING_VERSION` and shipped
+changes since the last bump. Recommend the smallest appropriate bump when
+accumulated changes warrant it, explain why, and wait for developer approval
+before changing `MARKETING_VERSION` or `CURRENT_PROJECT_VERSION`.
+Do not count CI, documentation, tests, linting, formatting, tooling or other
+non-shipped changes towards that recommendation.
 
 - **Patch** for backwards-compatible fixes, including very small fixes.
 - **Minor** for new backwards-compatible features, such as a release calendar,
@@ -92,12 +118,11 @@ the server database or duplicate backend business rules.
 
 ## Interface translations
 
-Astrid ships English only. Use English source text in `L10n.string` and
-`t`, including tooltips and accessibility labels. Preserve named placeholders,
-locale-aware formatting and the profile language bridge. Follow the
-[interface text workflow](CONTRIBUTING.md#interface-translations) and run
-`node Scripts/lib/audit-raw-strings.mjs` before building. Rebuild and include
-`Frontend/dist/` for frontend changes.
+Astrid ships English only. Preserve named placeholders, locale-aware
+formatting and the profile language bridge.
+
+Follow the [interface text workflow](CONTRIBUTING.md#interface-translations)
+and complete its required checks.
 
 ## Playback
 
@@ -144,13 +169,15 @@ isolation. Keep views small. Avoid unnecessary singletons. Never suppress
 compiler warnings. Justify any force unwrap or unchecked concurrency annotation.
 
 1. Add or update tests for changed behaviour.
-2. Use `Scripts/build-app.sh` for Debug builds under the shared lock. Use
-   the manual build in CONTRIBUTING.md only if the script is unavailable.
+2. Use `Scripts/build-app.sh` for Debug builds under the shared lock.
+   Report a blocker if the script is unavailable.
    For live development use `Scripts/start-dev.sh`. Never start Vite,
    xcodebuild or Astrid by hand alongside it.
-3. For frontend changes run `npm run typecheck`, `npm test` and `npm run build`
-   in `Frontend/`. Commit regenerated `Frontend/dist/` with the source.
-4. Run `Scripts/test.sh` in the foreground. Follow the testing guide for
+3. For frontend changes run `npm ci` in `Frontend/` before running
+   `npm run typecheck`, `npm test` and `npm run build`. Commit regenerated
+   `Frontend/dist/` with the source.
+4. Run `Scripts/test.sh` in the foreground (optionally with
+   `SuiteName[/test]`). Follow the testing guide for
    failure handling and the fallback pipeline. Check script changes with
    `Scripts/check-dev-scripts.sh`.
 5. Report changes, checks actually run, results and remaining limitations.
@@ -159,8 +186,8 @@ compiler warnings. Justify any force unwrap or unchecked concurrency annotation.
 
 From the repository root, run `Scripts/doctor.sh` to diagnose setup problems.
 It can fetch the pinned Swift tools. For the full local suite run
-`Scripts/check.sh` in the foreground. It includes `Scripts/test.sh`, so
-do not start a second test run. Use `Scripts/check.sh --swift` or
+`Scripts/check.sh` in the foreground. It includes `Scripts/test.sh` and
+`Scripts/check-staged.sh`, so do not start a second test run. Use `Scripts/check.sh --swift` or
 `Scripts/check.sh --frontend` for targeted feedback. See the
 [check list](docs/TESTING.md#development-checks) for coverage and limitations.
 
@@ -170,23 +197,31 @@ check scripts, also run `Scripts/test-checks.sh`. After staging, run
 staged files. A clean index gives no coverage of unstaged changes.
 Report failed and unavailable checks separately.
 
+### Delegated execution
+
+The primary agent coordinates shared build, test and development server
+operations. Follow the [Git operations](#git-operations) policy for all
+working tree and branch management.
+
+Delegated workers must not start overlapping build or test processes.
+
+Assign shared-resource validation to one agent at a time. Reuse completed
+validation results where applicable, and rerun checks when subsequent
+changes invalidate those results.
+
+Parallelise only tasks that do not conflict through shared files, generated
+assets, build locks or running processes.
+
 ## Swift formatting
 
-From the repository root, use the wrapper even if `command -v swiftformat`
-returns nothing. Non-interactive shells can omit Homebrew from PATH.
+Use the repository's pinned SwiftFormat wrapper, even when SwiftFormat
+is not available on PATH.
 
-1. Run `Scripts/swiftformat.sh --version` to verify or fetch SwiftFormat 0.64.8.
-2. Run `Scripts/swiftformat.sh --lint` to check both source trees without edits.
-3. For violations, run `Scripts/swiftformat.sh format` followed by the affected
-   repository-relative Swift paths. Omitting paths formats both source trees.
-   Review the diff and rerun the full lint command.
+Follow the [Swift formatting workflow](CONTRIBUTING.md#swift-formatting).
+Review formatting changes and rerun lint after applying fixes.
 
-Bootstrap on macOS or Linux (arm64 or x86_64) needs Bash, curl, unzip and
-sha256sum or shasum. For blocked downloads or execution, follow the
-[offline instructions](CONTRIBUTING.md#swift-formatting). Report the failing
-command and error. Never substitute another formatter or count a version
-check as a lint pass. Use the [development checks](docs/TESTING.md#development-checks)
-to distinguish portable checks from those requiring macOS.
+Never substitute another formatter or count a version check as a lint
+pass. Report blocked or unavailable checks.
 
 ## Before every AI-authored commit
 
@@ -209,8 +244,8 @@ and leave the changes uncommitted.
 
 ## Pull requests
 
-Never commit or push to `main`. Work on a branch named `<type>/<short-topic>`
-from current `main`, with one concern per branch and no unrelated cleanup.
+Follow the [Git operations](#git-operations) policy. Keep one concern per
+branch and avoid unrelated cleanup.
 Never create a pull request unless the developer explicitly asks for one. Once
 work is committed and pushed, tell the developer the branch and commits are
 ready and ask whether they want a pull request opened; do not leave a pushed
@@ -235,22 +270,27 @@ squash merge uses it as the commit message.
 
 ### Keeping token use low
 
-- Do not re-read your own diff or PR after opening it. Use `git status -sb` or
-  `git diff --stat`. Read the full diff only when asked to review.
-- Do not start a self-review pass unless asked.
-- When babysitting a PR, poll only checks and review comments created after the
-  last push. Check CI once after pushing and again after a fix. Use
-  `gh pr checks`, then `gh run view <run-id> --log-failed | tail -n 80`. Never
-  dump full logs.
+- Avoid unnecessarily re-reading diffs or pull requests. Use `git status -sb`
+  or `git diff --stat` for routine status checks.
+- Do not initiate a separate exhaustive self-review unless asked. Inspect
+  relevant diffs for targeted implementation verification, required pre-commit
+  checks and review of delegated changes.
+- When monitoring a PR, inspect checks for the latest pushed commit and review
+  comments created after the last push. Check CI once after pushing and again
+  after a fix. Use `gh pr checks`, then
+  `gh run view <run-id> --log-failed | tail -n 80`. Avoid dumping full logs.
 - Address review feedback with new commits on the same branch; the squash
   merge collapses them.
 - Do not reply to pull request review comments or post PR comments for routine
   updates unless the developer explicitly asks. Fix feedback in code, commit
   and push; no acknowledgement or summary comment is needed.
-- If the branch falls behind, run `git fetch origin && git rebase origin/main`
-  and push with `git push --force-with-lease`. Never force-push `main`.
+- If the branch falls behind, the primary agent should fetch and rebase onto
+  `origin/main` when safe, following the Git operations policy. Use
+  `git push --force-with-lease` when an authorised push requires it. Never
+  force-push `main`.
 - On a conflict in `Frontend/dist/`, resolve the source files first and rebuild
   the frontend. Do not hand-merge generated output. For conflicts in the Xcode
   project file or version settings, keep both sides' intent and report them.
-- After the developer merges, run `git switch main && git pull --ff-only` and
-  delete the local branch.
+- After the developer merges, the primary agent should run
+  `git switch main && git pull --ff-only` and delete the merged local branch
+  when safe and authorised.
