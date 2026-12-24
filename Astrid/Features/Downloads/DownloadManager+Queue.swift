@@ -93,7 +93,10 @@ extension DownloadManager {
               record.phase == .waiting, !record.isPlayable, !record.pendingDelete else { return }
         let lowest = queuePriorities.values.min() ?? 0
         let priority = lowest - 1
-        setQueuePriority(priority, downloadID: downloadID)
+        guard setQueuePriority(priority, downloadID: downloadID) else {
+            notify()
+            return
+        }
         record.updatedAt = Date()
         saveContext()
         notify()
@@ -101,7 +104,8 @@ extension DownloadManager {
     }
 
     /// Writes one priority row in SwiftData and the in-memory lookup.
-    func setQueuePriority(_ priority: Int?, downloadID: String) {
+    @discardableResult
+    func setQueuePriority(_ priority: Int?, downloadID: String) -> Bool {
         let serverURL = serverURL
         let profileID = profileID
         let descriptor = FetchDescriptor<DownloadQueuePriorityRecord>(
@@ -109,21 +113,31 @@ extension DownloadManager {
                 $0.serverURL == serverURL && $0.profileID == profileID
                     && $0.downloadID == downloadID
             })
+        let existing: DownloadQueuePriorityRecord?
+        do {
+            existing = try modelContext.fetch(descriptor).first
+        } catch {
+            AstridPersistenceDiagnostics.recordReadFailure(
+                error, operation: "downloads.setQueuePriority",
+                storeURL: AstridPersistence.storeURL(for: modelContext.container))
+            return false
+        }
         guard let priority else {
             queuePriorities.removeValue(forKey: downloadID)
-            if let row = try? modelContext.fetch(descriptor).first {
+            if let row = existing {
                 modelContext.delete(row)
             }
-            return
+            return true
         }
         queuePriorities[downloadID] = priority
-        if let row = try? modelContext.fetch(descriptor).first {
+        if let row = existing {
             row.priority = priority
         } else {
             modelContext.insert(DownloadQueuePriorityRecord(
                 serverURL: serverURL, profileID: profileID, downloadID: downloadID,
                 priority: priority))
         }
+        return true
     }
 
     /// Pauses every active, queued or automatically retrying transfer while

@@ -52,7 +52,7 @@ export PATH="$scratch/bin:$PATH"
 export AUDIT_LOG="$scratch/audits"
 printf '%s\n' '#!/bin/bash' 'echo audit >> "$AUDIT_LOG"' > bin/node
 printf '%s\n' '#!/bin/bash' 'if [[ $1 == test ]]; then exit 7; fi' > bin/npm
-for tool in bin/xcodebuild Scripts/swiftformat.sh Scripts/{test,check-dev-scripts,check-ci,check-swiftformat,test-checks,check-staged}.sh; do
+for tool in bin/xcodebuild Scripts/swiftformat.sh Scripts/{test,check-dev-scripts,check-ci,check-swiftformat,test-checks,check-staged,check-persistence}.sh; do
     printf '%s\n' '#!/bin/bash' 'exit 0' > "$tool"
 done
 chmod +x bin/* Scripts/*.sh

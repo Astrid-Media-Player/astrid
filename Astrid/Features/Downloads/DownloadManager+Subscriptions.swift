@@ -53,13 +53,19 @@ extension DownloadManager {
             for record in subscriptions where !ids.contains(record.subscriptionID) {
                 modelContext.delete(record)
             }
-            saveContext()
+            guard saveContext() else {
+                notify()
+                return
+            }
             reloadLocal()
             var registered = 0
             for record in subscriptions where record.active {
                 registered += await syncSubscriptionPages(record, scope: scope)
             }
-            saveContext()
+            guard saveContext() else {
+                notify()
+                return
+            }
             reloadLocal()
             notify()
             if registered > 0 { sync() }
@@ -144,9 +150,14 @@ extension DownloadManager {
             let subscription = try await service.createDownloadSubscription(body, scope: scope)
             let record = upsertSubscription(subscription)
             record.seriesTitle = command.seriesTitle
-            saveContext()
+            guard saveContext() else {
+                throw DownloadActionFailure(
+                    message: lastError ?? L10n.string("Could not save the local download library."))
+            }
             notify()
             await syncIfActive(record, scope: scope, changed: true)
+        } catch let failure as DownloadActionFailure {
+            throw failure
         } catch {
             throw DownloadActionFailure(message: Self.message(for: error, context: .subscription))
         }
@@ -178,10 +189,15 @@ extension DownloadManager {
             let updated = try await service.updateDownloadSubscription(
                 id: command.subscriptionID, body: patch, etag: record.etag, scope: scope)
             record.apply(updated)
-            saveContext()
+            guard saveContext() else {
+                throw DownloadActionFailure(
+                    message: lastError ?? L10n.string("Could not save the local download library."))
+            }
             notify()
             let changed = command.mode != nil || command.seasonNumbers != nil || command.active == true
             await syncIfActive(record, scope: scope, changed: changed)
+        } catch let failure as DownloadActionFailure {
+            throw failure
         } catch SiloAPIError.problem(let problem) where problem.status == 412 || problem.status == 409 {
             lastError = L10n.string("The monitor changed on the server. Refreshing it.")
             syncSubscriptionsIfNeeded()
@@ -198,7 +214,10 @@ extension DownloadManager {
             let registered = await syncSubscriptionPages(record, scope: scope)
             if registered > 0 { sync() }
         }
-        saveContext()
+        guard saveContext() else {
+            notify()
+            return
+        }
         reloadLocal()
         notify()
     }
@@ -239,12 +258,20 @@ extension DownloadManager {
             try await service.deleteDownloadSubscription(id: id, etag: record.etag, scope: scope)
             subscriptions.removeAll { $0.subscriptionID == id }
             modelContext.delete(record)
-            saveContext()
+            guard saveContext() else {
+                throw DownloadActionFailure(
+                    message: lastError ?? L10n.string("Could not save the local download library."))
+            }
             notify()
+        } catch let failure as DownloadActionFailure {
+            throw failure
         } catch SiloAPIError.problem(let problem) where problem.status == 404 {
             subscriptions.removeAll { $0.subscriptionID == id }
             modelContext.delete(record)
-            saveContext()
+            guard saveContext() else {
+                throw DownloadActionFailure(
+                    message: lastError ?? L10n.string("Could not save the local download library."))
+            }
             notify()
         } catch SiloAPIError.problem(let problem) where problem.status == 412 || problem.status == 409 {
             syncSubscriptionsIfNeeded()

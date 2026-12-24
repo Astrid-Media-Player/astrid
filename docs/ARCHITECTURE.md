@@ -134,6 +134,113 @@ reconciliation when server operations fail.
   or ordinary files.
 - **Migrations**: explicit SwiftData schema versioning and migration plans; test
   against previous schema versions; never discard user data during migration.
+- **Schema snapshots**: released schema versions in
+  `Astrid/Persistence/AstridSchemas.swift` reference frozen model definitions
+  in `AstridSchemaV8...` namespaces directly, not the live model typealiases.
+  Changing a live model therefore cannot silently rewrite an already-released
+  schema. To add a schema version: never edit a released schema or its model
+  snapshots; add `AstridSchemaV<N+1>` with new snapshots for changed or added
+  models, register its lightweight or custom stage in `AstridMigration`, point
+  `AstridCurrentSchema` at the new schema, and update the live model typealiases.
+  Extend the populated previous-schema migration tests and the locked schema
+  fingerprint guard; test custom migration steps against previous schemas and
+  reopen the migrated store.
+- **Startup failure handling**: `AstridPersistence` opens the store through
+  `AstridCurrentSchema` and `AstridMigration` and returns either the container
+  or an `AstridPersistenceFailure`. A failed open records a `persistence` OSLog
+  fault with the schema, store path and underlying SwiftData/Cocoa error,
+  records the safe `persistenceUnavailable` diagnostic issue, and shows a
+  controlled startup error screen with Copy Error Details and Try Again. It
+  never deletes, resets or replaces the store and never falls back to an
+  in-memory container.
+- **Startup preflight and recovery**: before SwiftData opens an existing
+  store, `AstridPersistence` performs a read-only SQLite probe with a short
+  busy timeout, checks readability and reads the CoreData model version
+  identifier. A locked, unreadable, corrupt or newer-schema store becomes a
+  recoverable error state before SwiftData's open/migration path runs. A lock
+  taken after the advisory probe is still serialized by SQLite; the probe is
+  not a substitute for SQLite's own locking. Read-only connections are
+  allowed (no false lock failure). Recovery is non-destructive: keep the store
+  files in place, quit other Astrid instances, check Application Support
+  permissions, free disk space and disk locks, or install the newer compatible
+  Astrid build. Copy Error Details or the `persistence` unified log before
+  retrying; never delete or replace the store to "fix" startup.
+- **Pre-migration backups and restore**: when an existing store has an older
+  schema than `AstridCurrentSchema`, `AstridPersistence` creates a consistent
+  SQLite online backup (including committed WAL content) in
+  `Application Support/Astrid/Persistence Backups` before SwiftData migrates;
+  the newest five backups are retained. New backups are SQLite-integrity and
+  metadata validated before they are moved into place; retention validates the
+  newest backup and each candidate before deletion, preserving older copies
+  if validation fails. A backup failure blocks the migration with a
+  recoverable error instead of risking data. Backups are self-contained
+  single-file stores; restores validate first, copy through a temporary file,
+  clean stale restore temporaries and refuse to overwrite an existing
+  database. The failure screen offers **Restore Latest Backup** for an
+  unavailable or failed-backup store when a valid backup exists:
+  `AstridPersistenceRecovery` moves the current store and all SQLite
+  companions into a timestamped `Recovery Quarantine` folder (never deletes
+  them), restores the newest valid backup, and moves the original files back
+  if restoration fails. Locked or newer-schema stores do not offer this
+  action. Recovery can also be done manually by quitting Astrid, moving the
+  damaged store and companions aside and placing a validated backup at the
+  default store location.
+- **Downgrades**: an older build cannot open a store created by a newer schema
+  version. The older binary may reject it, and builds with this safeguard show
+  an incompatible-store error instead of crashing. Do not downgrade against an
+  existing store; restore the newer build or start from a backed-up store.
+- **Runtime writes and ownership**: all SwiftData mutations run on the main
+  actor. The session controller owns its session context and a
+  `DownloadManager` owns a separate context created from the same container,
+  so a download rollback cannot discard unrelated session preferences or
+  saved-server changes and vice versa. Small preference stores create a
+  short-lived context per operation through `AstridPersistence.makeContext`.
+  All managed contexts disable implicit autosave; saves are explicit and
+  checked, and failures are logged with their underlying error, recorded as
+  `persistenceSaveFailure`/`persistenceUnavailable`, and rolled back rather
+  than left dirty. Commands that can fail to persist surface an error to the
+  caller; download state saves refresh in-memory rows from disk after rollback.
+  Sync and explicit-create loops save each upsert/reconciliation step before
+  awaiting the next server call, so pending logical mutations do not span
+  transaction boundaries. Logically related mutations (download deletion
+  tombstones plus priority rows, quality replacement record swap plus
+  completion, subscription create/update/delete) share one save. Local media
+  files are removed only after their tombstone is committed; a tombstone left
+  by an interrupted deletion removes leftover local directories idempotently
+  on the next sync. Throttled progress reconciliation keeps the newer in-flight
+  sample pending until its own acknowledgement, so a slow response cannot
+  clear a later position.
+- **Durability, caches and interruption**: committed SwiftData rows survive
+  abrupt termination through SQLite WAL; download repair reconciles partial and
+  finalized files on the next launch, and interrupted transfers remain
+  resumable. A quality replacement interrupted between its filesystem swap and
+  database save restores the original download directory from its backup,
+  discards the unverified replacement and marks the replacement failed, so
+  files and rows agree again. Interrupted directory migrations retain the old
+  root until the preference save commits and clean staging on retry.
+  Authoritative local state is the SwiftData store (saved servers,
+  preferences, playback choices, download records/progress/subscriptions and
+  replacement state) plus stored media/manifests. Artwork, thumbnails and
+  temporary replacement staging are rebuildable caches; never treat cache loss
+  as user data loss. `prepareForSleep`/`prepareForTermination` flush pending
+  progress best-effort, while committed rows never depend on those hooks.
+- **Audit guardrails**: `Scripts/check-persistence.sh --source` rejects
+  `fatalError`, `preconditionFailure`, forced `try`/casts/unwraps and swallowed
+  `try?` SwiftData fetch/save calls, implicit persistence autosave, and direct
+  `ModelContext` creation in startup, persistence, download-manager and
+  session-controller paths; production `ModelContainer`,
+  `ModelConfiguration` and `ModelContext` creation stays centralised in
+  `AstridPersistence`.
+- **Regression gate**: `Scripts/check-persistence.sh` enforces centralised
+  production container creation, absence of termination/forced operations in
+  persistence paths, the persistence test suites, and packaged-app launch
+  checks for fresh, current, historical, newer, corrupt, locked and unreadable
+  stores plus pre-migration backup verification. `Scripts/check.sh` runs the
+  source audit and native tests; CI and the release workflow run the packaged
+  Release checks before creating release artefacts. Persistence gate tests
+  additionally cover backup validation/retention/interrupted restore,
+  non-destructive recovery, context isolation, genuine SQLite exhaustion on an
+  isolated volume, and isolated-process SIGKILL at commit boundaries.
 
 ## 7. Synchronisation
 

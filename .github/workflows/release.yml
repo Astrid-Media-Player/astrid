@@ -195,6 +195,9 @@ jobs:
             COMPILER_INDEX_STORE_ENABLE=NO \
             2>&1 | tee build/release.log
 
+      - name: Run persistence regression tests
+        run: Scripts/check-persistence.sh --tests
+
       - name: Verify ad-hoc signed app
         run: |
           set -euo pipefail
@@ -207,6 +210,12 @@ jobs:
           ENTITLEMENTS="$(codesign -d --entitlements :- "$APP_PATH" 2>&1)"
           [[ "$ENTITLEMENTS" == *"com.apple.security.app-sandbox"* ]]
           [[ "$ENTITLEMENTS" == *"lewislarsen.Astrid-spks"* ]]
+
+      - name: Run packaged persistence launch checks
+        run: |
+          set -euo pipefail
+          Scripts/check-persistence.sh --app "$DERIVED_DATA/Build/Products/Release/Astrid.app" \
+            2>&1 | tee build/persistence-check.log
 
       - name: Create DMG
         env:

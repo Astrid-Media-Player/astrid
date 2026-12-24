@@ -175,7 +175,15 @@ extension WebSessionController: ConnectionAvailabilityDelegate {
             predicate: #Predicate {
                 $0.serverURL == serverURL && $0.profileID == profileID
             })
-        let records = (try? modelContext.fetch(descriptor)) ?? []
+        let records: [OfflineDownloadRecord]
+        do {
+            records = try modelContext.fetch(descriptor)
+        } catch {
+            AstridPersistenceDiagnostics.recordReadFailure(
+                error, operation: "hasLocalPlayableDownload.fetch",
+                storeURL: AstridPersistence.storeURL(for: modelContext.container))
+            return false
+        }
         let store = activeDownloadStore()
         return records.contains { record in
             guard record.isPlayable, let fileName = record.mediaFileName else { return false }

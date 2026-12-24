@@ -12,6 +12,7 @@
 //
 
 import Foundation
+import SwiftData
 
 extension WebSessionController {
 
@@ -40,10 +41,14 @@ extension WebSessionController {
         if let downloadsManager { return downloadsManager }
         guard let home = homeModel else { return nil }
         let capabilityModel = makeDownloadsModelIfNeeded()
+        // The download library owns its own context: saves, rollbacks and
+        // stale-row refreshes there can never affect session preferences or
+        // saved-server mutations held in the controller's context.
+        let downloadContext = AstridPersistence.makeContext(for: modelContext.container)
         let manager = DownloadManager(
             serverURL: home.baseURL.absoluteString,
             profileID: home.profile.id,
-            modelContext: modelContext,
+            modelContext: downloadContext,
             scope: { [home] in await home.scope() },
             capability: { [weak capabilityModel] in await capabilityModel?.policyRefreshing() ?? nil },
             service: downloadsService ?? HomeClient(),

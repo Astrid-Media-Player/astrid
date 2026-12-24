@@ -262,6 +262,7 @@ final class WebSessionController {
         openExternal: @escaping (URL) -> Void,
         updates: (any AutomaticUpdatePreference)? = nil
     ) {
+        modelContext.autosaveEnabled = false
         self.modelContext = modelContext
         self.openExternal = openExternal
         self.updates = updates
@@ -418,19 +419,6 @@ final class WebSessionController {
         }
         // Keep any launch interruption in place as the remembered Home opens.
         startWatchingAvailability()
-    }
-
-    /// Drop the remembered profile when its session ends, so another account
-    /// signing in on this server cannot inherit it.
-    func forgetRememberedProfile() {
-        let key = rememberedProfileServerKey
-        rememberedProfiles.remove(forServerKey: key)
-        savedServer?.rememberedProfileID = nil
-        let servers = (try? modelContext.fetch(FetchDescriptor<SavedServer>())) ?? []
-        for record in servers where record.addressKey == key || record.baseURL == savedServer?.baseURL.absoluteString {
-            record.lastProfileID = nil
-        }
-        try? modelContext.save()
     }
 
     func clearPageCaches() {

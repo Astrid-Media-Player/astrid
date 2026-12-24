@@ -42,9 +42,18 @@ extension DownloadManager {
         applyReplacementSuccess(
             liveRecord, snapshot: job.snapshot, manifest: manifest,
             result: result, fileName: fileName)
+        liveRecord.updatedAt = Date()
+        let completedRow = replacementRecords[downloadID]
         do {
-            try modelContext.save()
+            if let completedRow {
+                modelContext.delete(completedRow)
+            }
+            try saveHandler(modelContext)
+            if completedRow != nil {
+                replacementRecords.removeValue(forKey: downloadID)
+            }
         } catch {
+            modelContext.rollback()
             restoreReplacementDirectories(liveRecord, stagingID: job.stagingID)
             old.restore(to: liveRecord)
             failReplacement(
@@ -53,17 +62,12 @@ extension DownloadManager {
                     "The quality change couldn't be saved. Your original download is still available."))
             return
         }
-        if let completedRow = replacementRecords.removeValue(forKey: downloadID) {
-            modelContext.delete(completedRow)
-        }
-        saveContext()
         cleanupReplacementBackup(job.stagingID)
         removeReplacementStagingRoot(job.stagingID)
         mediaVerificationStamps.removeValue(forKey: downloadID)
-        liveRecord.updatedAt = Date()
         notify()
         await reportStatus(liveRecord, status: "completed", scope: scope)
-        saveContext()
+        _ = saveContext()
         notify()
         emitQualityOutcome(
             downloadID, outcome: "completed", error: nil,
@@ -106,7 +110,9 @@ extension DownloadManager {
             serverURL: serverURL, profileID: profileID, downloadID: record.downloadID)
         let backup = replacementBackupRoot(stagingID)
         try manager.createDirectory(at: replacementBaseURL, withIntermediateDirectories: true)
-        if manager.fileExists(atPath: backup.path) { try? manager.removeItem(at: backup) }
+        guard !manager.fileExists(atPath: backup.path) else {
+            throw ReplacementSwapInterrupted()
+        }
         let hadOld = manager.fileExists(atPath: realDir.path)
         if hadOld { try manager.moveItem(at: realDir, to: backup) }
         do {
@@ -124,17 +130,77 @@ extension DownloadManager {
     private func restoreReplacementDirectories(
         _ record: OfflineDownloadRecord, stagingID: String
     ) {
+        let realDir = store.directory(
+            serverURL: serverURL, profileID: profileID, downloadID: record.downloadID)
+        _ = recoverReplacementDirectory(
+            realDir: realDir,
+            backup: replacementBackupRoot(stagingID),
+            stagingRoot: replacementStagingRoot(stagingID))
+    }
+
+    /// Restores the pre-swap directory from its backup. Any half-swapped new
+    /// directory is parked under staging so a failed restore can put it back;
+    /// the original download directory is never deleted before the backup has
+    /// been moved into place.
+    @discardableResult
+    func recoverReplacementDirectory(
+        realDir: URL, backup: URL, stagingRoot: URL
+    ) -> Bool {
         let manager = FileManager.default
+        guard manager.fileExists(atPath: backup.path) else { return false }
+        var parked: URL?
+        do {
+            if manager.fileExists(atPath: realDir.path) {
+                try manager.createDirectory(at: stagingRoot, withIntermediateDirectories: true)
+                let candidate = stagingRoot.appendingPathComponent(
+                    "interrupted-\(UUID().uuidString.lowercased())", isDirectory: true)
+                try manager.moveItem(at: realDir, to: candidate)
+                parked = candidate
+            }
+            try manager.createDirectory(
+                at: realDir.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try manager.moveItem(at: backup, to: realDir)
+            return true
+        } catch {
+            if let parked, !manager.fileExists(atPath: realDir.path) {
+                try? manager.moveItem(at: parked, to: realDir)
+            }
+            return false
+        }
+    }
+
+    /// Reconciles a replacement interrupted between the directory swap and the
+    /// database save: the original is restored and the unverified replacement
+    /// is discarded, so the row and filesystem agree again.
+    @discardableResult
+    func recoverInterruptedReplacement(
+        for record: OfflineDownloadRecord, row: DownloadReplacementRecord
+    ) -> Bool {
+        guard row.phase.isActive, let stagingID = row.stagingID else { return false }
         let realDir = store.directory(
             serverURL: serverURL, profileID: profileID, downloadID: record.downloadID)
         let backup = replacementBackupRoot(stagingID)
-        guard manager.fileExists(atPath: backup.path) else { return }
-        try? manager.removeItem(at: realDir)
-        try? manager.moveItem(at: backup, to: realDir)
+        guard FileManager.default.fileExists(atPath: backup.path) else { return false }
+        guard recoverReplacementDirectory(
+            realDir: realDir, backup: backup,
+            stagingRoot: replacementStagingRoot(stagingID))
+        else { return false }
+        row.phase = .failed
+        row.errorMessage = L10n.string(
+            "The quality change was interrupted. Your original download is still available.")
+        row.stagingID = nil
+        row.bytesDownloaded = 0
+        row.updatedAt = Date()
+        removeReplacementStagingRoot(stagingID)
+        cleanupReplacementBackup(stagingID)
+        return true
     }
 
     func failReplacement(_ row: DownloadReplacementRecord, message: String) {
         guard row.phase.isActive else { return }
+        if let record = storedRecord(row.downloadID) {
+            _ = recoverInterruptedReplacement(for: record, row: row)
+        }
         removeReplacementStaging(row)
         row.phase = .failed
         row.errorMessage = message
@@ -157,7 +223,9 @@ extension DownloadManager {
     func removeReplacementStaging(_ row: DownloadReplacementRecord) {
         guard let stagingID = row.stagingID else { return }
         removeReplacementStagingRoot(stagingID)
-        cleanupReplacementBackup(stagingID)
+        if !FileManager.default.fileExists(atPath: replacementBackupRoot(stagingID).path) {
+            cleanupReplacementBackup(stagingID)
+        }
     }
 
     private func removeReplacementStagingRoot(_ stagingID: String) {
@@ -184,7 +252,7 @@ extension DownloadManager {
         replacementBaseURL.appendingPathComponent("staging-\(stagingID)", isDirectory: true)
     }
 
-    private func replacementBackupRoot(_ stagingID: String) -> URL {
+    func replacementBackupRoot(_ stagingID: String) -> URL {
         replacementBaseURL.appendingPathComponent("backup-\(stagingID)", isDirectory: true)
     }
 
@@ -205,6 +273,8 @@ extension DownloadManager {
             errorMessage: error))
     }
 }
+
+private struct ReplacementSwapInterrupted: Error {}
 
 /// Snapshot of the original record fields so a failed save after swapping can
 /// restore the record exactly.

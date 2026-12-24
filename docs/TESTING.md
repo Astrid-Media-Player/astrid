@@ -25,6 +25,9 @@ changing SwiftFormat tooling on macOS.
 | Launcher, lock and watcher | `Scripts/check-dev-scripts.sh` | macOS with Xcode |
 | Native tests | `Scripts/test.sh` | macOS with Xcode, foreground only |
 | Interface text audit | `node Scripts/lib/audit-raw-strings.mjs` | Node.js 22 as used in CI |
+| Persistence source audit | `Scripts/check-persistence.sh --source` | Python 3 |
+| Persistence regression suites | `Scripts/check-persistence.sh --tests` | macOS with Xcode, foreground only |
+| Packaged persistence checks | `Scripts/check-persistence.sh --app PATH` | macOS with a packaged `Astrid.app` |
 
 The full suite combines both targeted modes with workflow, shell, launcher,
 regression and staged checks. It does not install npm dependencies or
@@ -54,7 +57,28 @@ tree still needs its own lint pass.
   media. Never depend on production. Report unavailable features explicitly.
 - Test SwiftData relationships, updates, deletion, server isolation and cache
   invalidation in memory. Verify migrations and reopening with controlled
-  on-disk stores from previous schemas.
+  on-disk stores from previous schemas. `SchemaMigrationGuardTests` locks the
+  released schema fingerprints and migration-plan coverage;
+  `PersistenceMigrationTests` checks every previous schema with populated
+  fixtures, and `PersistenceStartupTests` covers fresh, current, newer, corrupt,
+  locked and unreadable stores plus failed-migration companion-file recovery.
+  `PersistenceBackupTests` covers pre-migration online backups, WAL capture,
+  backup validation, retention pruning, non-overwriting restore, interrupted
+  restore cleanup and backup-failure blocking; `PersistencePreflightTests`
+  covers read-only connection false positives; `PersistenceRuntimeFailureTests`
+  injects save failures to verify rollback, tombstone ordering, error reporting
+  and committed data visibility across a fresh container;
+  `PersistenceIsolationTests` verifies separate context ownership and
+  cross-owner rollback isolation; `PersistenceRecoveryTests` covers validated
+  quarantine recovery and failure preservation; `PersistenceStorageExhaustionTests`
+  fills a small isolated disk image to exercise genuine SQLite ENOSPC rollback
+  and backup failure/retry; `PersistenceProcessTerminationTests` uses SIGKILL
+  on an isolated child transaction process to verify rollback before commit
+  and atomic durability after commit.
+  Update the previous-schema fixtures whenever a new schema version is added.
+  `Scripts/check-persistence.sh` is the mandatory gate: source audit, test
+  suites and isolated packaged-app launch checks. CI and the release workflow
+  run it, and release packaging must not proceed when it fails.
 - Use Instruments for manual launch, artwork and playback profiling.
 
 ## Manual interface checks

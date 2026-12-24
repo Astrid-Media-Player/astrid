@@ -1,16 +1,20 @@
 import SwiftData
 
-/// Shared by profiles on this Mac. Existing installations show progress by default.
-@Model
-final class DockProgressPreference {
-    @Attribute(.unique) var key: String
-    var enabled: Bool
+enum AstridSchemaV8DockProgressPreference {
+    /// Shared by profiles on this Mac. Existing installations show progress by default.
+    @Model
+    final class DockProgressPreference {
+        @Attribute(.unique) var key: String
+        var enabled: Bool
 
-    init(enabled: Bool) {
-        key = "dockProgress"
-        self.enabled = enabled
+        init(enabled: Bool) {
+            key = "dockProgress"
+            self.enabled = enabled
+        }
     }
 }
+
+typealias DockProgressPreference = AstridSchemaV8DockProgressPreference.DockProgressPreference
 
 extension WebSessionController {
     func handleDockProgress(_ command: String, _ payload: [String: WebJSON]?) throws -> WebJSON? {
@@ -36,6 +40,9 @@ extension WebSessionController {
                 try modelContext.save()
             } catch {
                 if existing == nil { modelContext.delete(preference) } else { preference.enabled = previous }
+                AstridPersistenceDiagnostics.recordSaveFailure(
+                    error, operation: "dockProgress.save",
+                    storeURL: AstridPersistence.storeURL(for: modelContext.container))
                 throw error
             }
         }

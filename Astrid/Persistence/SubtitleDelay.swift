@@ -1,22 +1,25 @@
 import Foundation
-import OSLog
 import SwiftData
 
-@Model
-final class SubtitleDelay {
-    #Unique<SubtitleDelay>([\.server, \.profile, \.item])
-    var server: String
-    var profile: String
-    var item: String
-    var seconds: Double
+enum AstridSchemaV8SubtitleDelay {
+    @Model
+    final class SubtitleDelay {
+        #Unique<SubtitleDelay>([\.server, \.profile, \.item])
+        var server: String
+        var profile: String
+        var item: String
+        var seconds: Double
 
-    init(server: String, profile: String, item: String, seconds: Double) {
-        self.server = server
-        self.profile = profile
-        self.item = item
-        self.seconds = seconds
+        init(server: String, profile: String, item: String, seconds: Double) {
+            self.server = server
+            self.profile = profile
+            self.item = item
+            self.seconds = seconds
+        }
     }
 }
+
+typealias SubtitleDelay = AstridSchemaV8SubtitleDelay.SubtitleDelay
 
 /// A personal adjustment shared by the overlay tracks of one title.
 @MainActor
@@ -36,15 +39,18 @@ struct SubtitleDelayStore {
 
     func load() -> Double {
         do {
-            return try record(in: ModelContext(container))?.seconds ?? 0
+            return try record(in: AstridPersistence.makeContext(for: container))?.seconds ?? 0
         } catch {
-            Logger().error("Could not load subtitle delay")
+            AstridPersistenceDiagnostics.recordReadFailure(
+                error, operation: "subtitleDelay.load",
+                storeURL: AstridPersistence.storeURL(for: container))
             return 0
         }
     }
 
-    func save(_ seconds: Double) {
-        let context = ModelContext(container)
+    @discardableResult
+    func save(_ seconds: Double) -> Bool {
+        let context = AstridPersistence.makeContext(for: container)
         do {
             if let existing = try record(in: context) {
                 if seconds == 0 {
@@ -56,8 +62,12 @@ struct SubtitleDelayStore {
                 context.insert(SubtitleDelay(server: server, profile: profile, item: item, seconds: seconds))
             }
             try context.save()
+            return true
         } catch {
-            Logger().error("Could not save subtitle delay")
+            AstridPersistenceDiagnostics.recordSaveFailure(
+                error, operation: "subtitleDelay.save",
+                storeURL: AstridPersistence.storeURL(for: container))
+            return false
         }
     }
 }

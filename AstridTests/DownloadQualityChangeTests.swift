@@ -369,4 +369,45 @@ struct DownloadQualityChangeTests {
         #expect(FileManager.default.fileExists(atPath: oldMedia.path))
         #expect(transfer.calls.count == 1)
     }
+
+    @Test
+    func interruptedSwapRestoresOriginalAndMarksReplacementFailed() async throws {
+        let root = tempRoot("interrupted-swap")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let original = libraryEntry(quality: "original", revision: 1, size: Int64(media.count))
+        let service = try serviceWithSnapshot(original)
+        let transfer = ScriptedFileTransfer()
+        let manager = try makeTestDownloadManager(root: root, service: service, transfer: transfer)
+        defer { manager.retire() }
+        let oldMedia = try await completeInitial(
+            manager: manager, service: service, transfer: transfer)
+        let fileName = oldMedia.lastPathComponent
+        let stagingID = "interrupted-swap"
+        let backup = manager.replacementBackupRoot(stagingID)
+        try FileManager.default.createDirectory(at: backup, withIntermediateDirectories: true)
+        try media.write(to: backup.appendingPathComponent(fileName))
+        try Data(repeating: 9, count: 24).write(to: oldMedia)
+
+        let replacementEntry = libraryEntry(quality: "10mbps", revision: 2, size: 24)
+        let row = DownloadReplacementRecord(
+            serverURL: manager.serverURL, profileID: manager.profileID, downloadID: "dl-1",
+            quality: "10mbps", phase: .downloading,
+            snapshot: DownloadReplacementSnapshot(entry: replacementEntry, quality: nil))
+        row.stagingID = stagingID
+        manager.modelContext.insert(row)
+        try manager.modelContext.save()
+        var outcomes: [WebDownloadQualityOutcome] = []
+        manager.onQualityOutcome = { outcomes.append($0) }
+
+        manager.reloadLocal()
+
+        let record = try #require(manager.storedRecord("dl-1"))
+        #expect(record.quality == "original")
+        #expect(record.isPlayable)
+        #expect(try Data(contentsOf: oldMedia) == media)
+        #expect(manager.replacementRecords["dl-1"]?.phase == .failed)
+        #expect(manager.replacementRecords["dl-1"]?.errorMessage?.contains("interrupted") == true)
+        #expect(!FileManager.default.fileExists(atPath: manager.replacementBaseURL.path))
+        #expect(outcomes.last?.outcome == "failed")
+    }
 }

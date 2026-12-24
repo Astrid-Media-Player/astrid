@@ -6,12 +6,12 @@
 //
 
 import AppKit
-import SwiftData
 import SwiftUI
 
 @main
 struct AstridApp: App {
     @NSApplicationDelegateAdaptor(MainWindowDelegate.self) private var mainWindowDelegate
+    private let startup: AstridPersistenceStartup
 
     init() {
         // Nunito is bundled and registered before any view draws, so the whole
@@ -23,23 +23,11 @@ struct AstridApp: App {
         // the launch — SwiftUI literals, `String(localized:)` and the web
         // view's own locale — opens in the same language while Silo answers.
         // The acting profile's stored preference is re-read with the profile.
-        MainActor.assumeIsolated {
+        startup = MainActor.assumeIsolated {
             _ = AppLanguageEnvironment.shared
+            return AstridPersistence.open()
         }
     }
-
-    var sharedModelContainer: ModelContainer = {
-        let schema = Schema(versionedSchema: AstridSchemaV8.self)
-        let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
-
-        do {
-            return try ModelContainer(for: schema, migrationPlan: AstridMigration.self, configurations: [modelConfiguration])
-        } catch {
-            // Showing nothing is worse than stopping here: the app has no data
-            // to show, and a half-working screen would hide that.
-            fatalError("Could not create ModelContainer: \(error)")
-        }
-    }()
 
     static let minimumContentSize = CGSize(width: 900, height: 640)
 
@@ -53,7 +41,7 @@ struct AstridApp: App {
         // so the scene needs no external-event routing; declaring one only
         // suppresses the scene here.
         Window("Astrid", id: Self.mainWindowID) {
-            ContentView(windowDelegate: mainWindowDelegate)
+            PersistenceRoot(startup: startup, windowDelegate: mainWindowDelegate)
                 .containerBackground(AstridTokens.background, for: .window)
                 .tint(AstridTokens.accent)
                 .frame(minWidth: Self.minimumContentSize.width, minHeight: Self.minimumContentSize.height)
@@ -61,7 +49,6 @@ struct AstridApp: App {
         .windowResizability(.contentMinSize)
         // Where the window starts before it is zoomed to the screen.
         .defaultSize(Self.minimumContentSize)
-        .modelContainer(sharedModelContainer)
         .commands {
             // The single window is the only one, so New Window would either do
             // nothing or open a second copy of the same screen.
@@ -115,8 +102,10 @@ struct AstridApp: App {
     static let mainWindowID = "main"
 
     /// Astrid's Help destination: the project's GitHub repository.
-    static let astridHelpURL = URL(string: "https://github.com/Astrid-Media-Player/astrid")!
+    static let astridHelpURL =
+        URL(string: "https://github.com/Astrid-Media-Player/astrid") ?? URL(fileURLWithPath: "/")
 
     /// Silo Server's website, the server Astrid connects to.
-    static let siloServerWebsiteURL = URL(string: "https://siloserver.org/")!
+    static let siloServerWebsiteURL =
+        URL(string: "https://siloserver.org/") ?? URL(fileURLWithPath: "/")
 }
