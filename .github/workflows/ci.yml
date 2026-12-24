@@ -179,6 +179,11 @@ jobs:
             COMPILER_INDEX_STORE_ENABLE=NO \
             2>&1 | tee build/test.log
 
+      - name: Run persistence regression suites without the App Sandbox
+        run: |
+          set -euo pipefail
+          Scripts/check-persistence.sh --tests 2>&1 | tee build/persistence-tests.log
+
       - name: Build packaged Release app
         run: |
           set -euo pipefail

@@ -75,6 +75,10 @@ tree still needs its own lint pass.
   and backup failure/retry; `PersistenceProcessTerminationTests` uses SIGKILL
   on an isolated child transaction process to verify rollback before commit
   and atomic durability after commit.
+  Tests that spawn helper processes or disk images are disabled when the test
+  host runs under the App Sandbox, as the ad-hoc signed CI test host does;
+  `Scripts/check-persistence.sh --tests` runs them outside the sandbox through
+  `Scripts/test.sh`, and CI invokes that gate as well.
   Update the previous-schema fixtures whenever a new schema version is added.
   `Scripts/check-persistence.sh` is the mandatory gate: source audit, test
   suites and isolated packaged-app launch checks. CI and the release workflow

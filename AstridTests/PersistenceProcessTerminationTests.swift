@@ -92,7 +92,12 @@ struct PersistenceProcessTerminationTests {
         #expect(subtitleDelay?.seconds == delay)
     }
 
-    @Test
+    @Test(
+        .disabled(
+            if: PersistenceTestEnvironment.isAppSandboxed,
+            "Spawns a child transaction process; run Scripts/check-persistence.sh --tests outside the App Sandbox."
+        )
+    )
     func sigkillBeforeCommitRollsBackAndAfterCommitKeepsAtomicChanges() async throws {
         let directory = try PersistenceTestSupport.makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

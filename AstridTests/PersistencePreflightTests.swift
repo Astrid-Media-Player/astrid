@@ -6,7 +6,12 @@ import Testing
 
 @MainActor
 struct PersistencePreflightTests {
-    @Test
+    @Test(
+        .disabled(
+            if: PersistenceTestEnvironment.isAppSandboxed,
+            "Spawns python3 to hold a read-only SQLite connection; run Scripts/check-persistence.sh --tests outside the App Sandbox."
+        )
+    )
     func readOnlySQLiteConnectionDoesNotProduceAFalseLockFailure() throws {
         let directory = try PersistenceTestSupport.makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

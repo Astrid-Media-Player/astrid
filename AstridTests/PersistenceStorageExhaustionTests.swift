@@ -90,7 +90,12 @@ struct PersistenceStorageExhaustionTests {
         }
     }
 
-    @Test
+    @Test(
+        .disabled(
+            if: PersistenceTestEnvironment.isAppSandboxed,
+            "Creates a disk image with hdiutil; run Scripts/check-persistence.sh --tests outside the App Sandbox."
+        )
+    )
     func sqliteExhaustionRollsBackAndRecoversAfterSpaceIsFreed() throws {
         let volume = try IsolatedVolume.create()
         defer { volume.cleanup() }
@@ -139,7 +144,12 @@ struct PersistenceStorageExhaustionTests {
         #expect(try context.fetch(FetchDescriptor<SubtitleDelay>()).first?.item == "recovered")
     }
 
-    @Test
+    @Test(
+        .disabled(
+            if: PersistenceTestEnvironment.isAppSandboxed,
+            "Creates a disk image with hdiutil; run Scripts/check-persistence.sh --tests outside the App Sandbox."
+        )
+    )
     func backupUnderExhaustionFailsControlledAndRetriesAfterSpaceIsFreed() throws {
         let volume = try IsolatedVolume.create()
         defer { volume.cleanup() }

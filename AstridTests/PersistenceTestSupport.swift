@@ -4,6 +4,18 @@ import Testing
 
 @testable import Astrid
 
+enum PersistenceTestEnvironment {
+    /// Child processes launched by tests inherit the test host's App Sandbox,
+    /// which blocks the helper tools and disk images these suites need. The
+    /// persistence regression gate runs them unsandboxed through
+    /// `Scripts/check-persistence.sh --tests`.
+    static let isAppSandboxed: Bool = {
+        let environment = ProcessInfo.processInfo.environment
+        return environment["APP_SANDBOX_CONTAINER_ID"] != nil
+            || NSHomeDirectory().contains("/Library/Containers/")
+    }()
+}
+
 @MainActor
 enum PersistenceTestSupport {
     static func makeTemporaryDirectory() throws -> URL {
