@@ -57,6 +57,7 @@ import { TitleDetailScreen } from "../detail/TitleDetailScreen";
 import { ShellBackdrop } from "../detail/ShellBackdrop";
 import { PersonScreen } from "../detail/PersonScreen";
 import { CalendarScreen } from "./CalendarScreen";
+import type { CalendarTarget } from "./calendar";
 import { SearchField } from "../search/SearchField";
 import { SearchScreen } from "../search/SearchScreen";
 import { DownloadsScreen } from "../downloads/DownloadsScreen";
@@ -112,6 +113,8 @@ export type Route =
       sort?: LibrarySortPayload;
       month?: string;
       libraryID?: string;
+      /** An upcoming episode to select and highlight in the calendar. */
+      calendarTarget?: CalendarTarget;
     }
   | {
       kind: "title";
@@ -384,7 +387,11 @@ export function HomeShell({
   // page (Back, a title's neighbour, after playback) restores where it was.
   const pageRef = useRef<HTMLElement>(null);
   const visibleRouteKey = routeKey(route);
-  useScrollRestoration(pageRef, visibleRouteKey);
+  useScrollRestoration(
+    pageRef,
+    visibleRouteKey,
+    route.kind === "section" && !!route.calendarTarget,
+  );
   // Navigates to a page. Moving between top-level sidebar sections resets the
   // history (they are peers, not a trail); drilling into a title, person,
   // section browser or search pushes the page being left so Back can return.
@@ -1831,6 +1838,14 @@ function RouteView({
             });
           }}
           openCollection={(target) => openCollection(target)}
+          openCalendar={(target) =>
+            setRoute({
+              kind: "section",
+              sidebar: "calendar",
+              month: target.date.slice(0, 7),
+              calendarTarget: target,
+            })
+          }
           onTitleLoaded={onTitleLoaded}
           onBackdrop={onBackdrop}
           playCard={playCard}
@@ -1976,7 +1991,11 @@ function RouteView({
               openTitle={openTitle}
               selected={route.month}
               library={route.libraryID}
-              onChange={(month, libraryID) => setRoute({ ...route, month, libraryID })}
+              target={route.calendarTarget}
+              onChange={(month, libraryID) =>
+                setRoute({ ...route, month, libraryID, calendarTarget: undefined })
+              }
+              onTargetHandled={() => setRoute({ ...route, calendarTarget: undefined })}
             />
           );
         case "history":

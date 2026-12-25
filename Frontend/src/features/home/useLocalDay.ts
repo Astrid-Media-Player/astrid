@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { localDay, untilTomorrow } from "./calendar";
 
-function clock() {
-  return { day: localDay(new Date()), zone: Intl.DateTimeFormat().resolvedOptions().timeZone };
+function clock(now = new Date()) {
+  return { day: localDay(now), zone: Intl.DateTimeFormat().resolvedOptions().timeZone };
 }
 
 export function useLocalDay() {
@@ -11,18 +11,23 @@ export function useLocalDay() {
     let timer: number;
     function check() {
       window.clearTimeout(timer);
-      const next = clock();
+      const now = new Date();
+      const next = clock(now);
       setToday((old) => (old.day === next.day && old.zone === next.zone ? old : next));
-      // Recheck after sleep or a system clock adjustment as well as at midnight.
-      timer = window.setTimeout(check, Math.min(60_000, untilTomorrow(new Date())));
+      // Wake just after the next local midnight. The short margin keeps a
+      // timer that fires a fraction early from spinning before the day turns.
+      timer = window.setTimeout(check, untilTomorrow(now) + 50);
+    }
+    function checkWhenVisible() {
+      if (!document.hidden) check();
     }
     check();
     window.addEventListener("focus", check);
-    document.addEventListener("visibilitychange", check);
+    document.addEventListener("visibilitychange", checkWhenVisible);
     return () => {
       window.clearTimeout(timer);
       window.removeEventListener("focus", check);
-      document.removeEventListener("visibilitychange", check);
+      document.removeEventListener("visibilitychange", checkWhenVisible);
     };
   }, []);
   return today;

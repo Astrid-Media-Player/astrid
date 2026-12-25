@@ -4,7 +4,7 @@
 // bridge-missing error state, and the state-driven shell.
 import { Component, useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { BridgeProvider, resolveBridge } from "./BridgeContext";
+import { BridgeProvider, resolveBridge, useBridge } from "./BridgeContext";
 import { isBridgeError } from "../bridge/client";
 import { SessionService } from "../services/sessionService";
 import { Events } from "../bridge/types";
@@ -27,7 +27,9 @@ type BootState =
   | { phase: "error"; message: string };
 
 export function App() {
-  const bridge = resolveBridge();
+  // Resolve the bridge once: a new client identity on a parent re-render
+  // would re-run every effect that depends on `useBridge()`.
+  const [bridge] = useState(resolveBridge);
 
   if (!bridge) {
     // A plain browser opened against the Vite dev server has no native host:
@@ -50,16 +52,13 @@ export function App() {
 
 /** Reports readiness, waits for the initial snapshot, and tracks changes. */
 function AppBoot() {
+  const bridge = useBridge();
   const [state, setState] = useState<BootState>({ phase: "loading" });
   // Subscribe this root to locale changes so applying a language re-renders
   // the whole tree (screens, overlays, toasts) in the new catalog.
   useLocale();
 
   useEffect(() => {
-    const bridge = resolveBridge();
-    if (!bridge) {
-      return;
-    }
     const session = new SessionService(bridge);
     const applySnapshot = (snapshot: AppStateSnapshot) => {
       // The snapshot carries the resolved interface language (the acting
@@ -98,7 +97,7 @@ function AppBoot() {
       unsubscribeChanged();
       unsubscribeLanguage();
     };
-  }, []);
+  }, [bridge]);
 
   switch (state.phase) {
     case "loading":

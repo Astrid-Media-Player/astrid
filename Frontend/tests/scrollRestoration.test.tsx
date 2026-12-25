@@ -22,9 +22,9 @@ function setPageGeometry(container: HTMLElement, contentHeight: number) {
   };
 }
 
-function Page({ routeKey }: { routeKey: string }) {
+function Page({ routeKey, targeted }: { routeKey: string; targeted?: boolean }) {
   const ref = useRef<HTMLElement>(null);
-  useScrollRestoration(ref, routeKey);
+  useScrollRestoration(ref, routeKey, targeted);
   return (
     <main ref={ref} className="astrid-page" data-testid="page">
       <div key={routeKey} data-testid="content">
@@ -71,6 +71,22 @@ describe("useScrollRestoration", () => {
 
     await act(async () => root.unmount());
     container.remove();
+  });
+
+  it("lets an explicit episode jump take priority over the saved calendar offset", async () => {
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    await act(async () => root.render(<Page routeKey="section:calendar" />));
+    const page = container.querySelector("main")!;
+    setPageGeometry(page, 2000);
+    page.scrollTop = 620;
+    await act(async () => root.render(<Page routeKey="title:series" />));
+    await act(async () => root.render(<Page routeKey="section:calendar" targeted />));
+    expect(page.scrollTop).toBe(0);
+    page.scrollTop = 350;
+    await act(async () => root.render(<Page routeKey="section:calendar" />));
+    expect(page.scrollTop).toBe(350);
+    await act(async () => root.unmount());
   });
 
   it("keeps trying while the returning page is still loading its content", async () => {

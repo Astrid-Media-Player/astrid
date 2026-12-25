@@ -46,6 +46,7 @@ import { formatCount, formatDate, t } from "../../i18n";
 import { TitleCollectionsRow } from "../collections";
 import type { CollectionOpenTarget } from "../collections";
 import { artworkSource } from "../../utils/artworkSource";
+import type { CalendarTarget } from "../home/calendar";
 import {
   SPOILER_IMAGE_CLASS,
   episodeSpoilerPrefs,
@@ -98,6 +99,7 @@ export function TitleDetailScreen({
   onRefreshMetadata,
   onRefreshItemMetadata,
   openCollection,
+  openCalendar,
   onSelectGenre,
   terminology: terminologyProp,
   serverUnavailable,
@@ -109,6 +111,8 @@ export function TitleDetailScreen({
   onSelectGenre?: (genre: string, kind: string) => void;
   /** Opens a collection from the "Also in" row. */
   openCollection?: (target: CollectionOpenTarget) => void;
+  /** Opens the release calendar on an upcoming episode's day and entry. */
+  openCalendar?: (target: CalendarTarget) => void;
   onTitleLoaded?: (title: Pick<CatalogCardPayload, "id" | "kind">) => void;
   /** Hands the title's backdrop and header height to the shell, which paints
    * it as a header wash behind the toolbar and header/cast block. */
@@ -1386,7 +1390,11 @@ export function TitleDetailScreen({
             </div>
 
             {detail.isSeries && title.data?.itemID === itemID && (
-              <UpcomingEpisodes key={`upcoming-${detail.id}`} seriesID={detail.id} />
+              <UpcomingEpisodes
+                key={`upcoming-${detail.id}`}
+                seriesID={detail.id}
+                onOpenCalendar={openCalendar}
+              />
             )}
             {overview &&
               (hideEpisodeOverview ? (

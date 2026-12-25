@@ -2322,12 +2322,42 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
 }
 
 .astrid-detail__upcoming {
-  display: flex;
+  display: inline-flex;
+  align-self: flex-start;
   align-items: center;
   gap: var(--space-2);
   margin: 0;
+  padding: 2px 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
   font-size: var(--text-caption);
   font-weight: var(--weight-medium);
+  text-align: left;
+}
+
+button.astrid-detail__upcoming {
+  cursor: pointer;
+  transition: color var(--motion-fast);
+}
+
+button.astrid-detail__upcoming:hover {
+  color: var(--accent);
+}
+
+button.astrid-detail__upcoming:active {
+  color: var(--accent-pressed);
+}
+
+button.astrid-detail__upcoming:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.astrid-detail__upcoming svg {
+  flex: none;
 }
 
 .astrid-detail__overview {

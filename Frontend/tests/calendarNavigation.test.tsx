@@ -1,0 +1,145 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createRoot } from "react-dom/client";
+import { act } from "react";
+import { BridgeProvider } from "../src/app/BridgeContext";
+import { BridgeClient } from "../src/bridge/client";
+import { createShim } from "../src/bridge/shim";
+import { Commands, type BridgeRequest, type CalendarEvent } from "../src/bridge/types";
+import { CalendarScreen, CALENDAR_HIGHLIGHT_MS } from "../src/features/home/CalendarScreen";
+import type { CalendarTarget } from "../src/features/home/calendar";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const premiere: CalendarEvent = {
+  type: "episode",
+  title: "Severance",
+  content_id: "episode:severance-s02e01",
+  series_id: "series:severance",
+  season_number: 2,
+  episode_number: 1,
+  watched: false,
+  badges: ["season_premiere"],
+  air_at: "2026-01-10T02:00:00.000Z",
+};
+
+const scrollIntoView = vi.fn();
+
+async function flush() {
+  for (let i = 0; i < 6; i++) await Promise.resolve();
+}
+
+async function mountCalendar(
+  target: CalendarTarget | undefined,
+  events: { date: string; items: CalendarEvent[] }[],
+) {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(2026, 0, 9, 12));
+  const posts: BridgeRequest[] = [];
+  const { receive, bridge } = createShim((request) => {
+    if (request.command !== Commands.calendarMonth) return;
+    posts.push(request);
+    queueMicrotask(() => receive({ id: request.id, ok: true, result: { events } }));
+  });
+  const onChange = vi.fn();
+  const onTargetHandled = vi.fn();
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  await act(async () => {
+    root.render(
+      <BridgeProvider bridge={new BridgeClient(bridge)}>
+        <CalendarScreen
+          libraries={[]}
+          openTitle={() => {}}
+          selected={target?.date.slice(0, 7)}
+          target={target}
+          onChange={onChange}
+          onTargetHandled={onTargetHandled}
+        />
+      </BridgeProvider>,
+    );
+    await flush();
+  });
+  return { container, root, posts, onChange, onTargetHandled };
+}
+
+describe("calendar navigation target", () => {
+  const originalScroll = HTMLElement.prototype.scrollIntoView;
+  beforeEach(() => {
+    localStorage.clear();
+    scrollIntoView.mockReset();
+    HTMLElement.prototype.scrollIntoView = scrollIntoView;
+  });
+
+  afterEach(() => {
+    HTMLElement.prototype.scrollIntoView = originalScroll;
+    vi.useRealTimers();
+    document.body.innerHTML = "";
+  });
+
+  it("selects the day, scrolls to the entry and highlights it temporarily", async () => {
+    const { container, root, posts, onTargetHandled } = await mountCalendar(
+      { date: "2026-01-10", contentIDs: [premiere.content_id] },
+      [{ date: "2026-01-10", items: [premiere] }],
+    );
+    const payload = posts[0]?.payload as { filter?: string } | undefined;
+    expect(payload?.filter).toBe("everything");
+    expect(onTargetHandled).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('section[data-selected="true"]')?.textContent).toContain("10");
+    const highlighted = container.querySelector<HTMLButtonElement>("button[data-highlighted]");
+    expect(highlighted?.textContent).toContain("Severance");
+    expect(scrollIntoView.mock.instances).toEqual([highlighted]);
+    expect(posts).toHaveLength(1);
+
+    await act(async () => {
+      vi.advanceTimersByTime(CALENDAR_HIGHLIGHT_MS);
+      await flush();
+    });
+    expect(container.querySelector("button[data-highlighted]")).toBeNull();
+    expect(container.querySelector('section[data-selected="true"]')).not.toBeNull();
+    await act(async () => root.unmount());
+  });
+
+  it("targets only the requested day and episodes in the next month", async () => {
+    const other = { ...premiere, content_id: "other" };
+    const { root, container, posts } = await mountCalendar(
+      { date: "2026-02-07", contentIDs: [premiere.content_id] },
+      [
+        { date: "2026-02-01", items: [premiere] },
+        { date: "2026-02-07", items: [other, premiere] },
+      ],
+    );
+    expect(posts.map((post) => post.payload)).toEqual([{ month: "2026-02", filter: "everything" }]);
+    const day = container.querySelector("section[data-selected]");
+    expect(day?.querySelector("time")?.dateTime).toBe("2026-02-07");
+    expect(container.querySelectorAll("[data-highlighted]")).toHaveLength(1);
+    expect(scrollIntoView.mock.instances).toEqual([day?.querySelectorAll("button")[1]]);
+    await act(async () => root.unmount());
+  });
+
+  it("goes to the day gracefully when the entry is no longer available", async () => {
+    const { container, root, onTargetHandled } = await mountCalendar(
+      { date: "2026-01-10", contentIDs: ["episode:severance-s02e09"] },
+      [],
+    );
+    expect(onTargetHandled).toHaveBeenCalledTimes(1);
+    expect(container.querySelector("button[data-highlighted]")).toBeNull();
+    expect(container.querySelector('section[data-selected="true"]')).not.toBeNull();
+    expect(scrollIntoView.mock.instances).toEqual([
+      container.querySelector("section[data-selected]"),
+    ]);
+    await act(async () => root.unmount());
+  });
+
+  it("overrides a saved filter only for the target view", async () => {
+    localStorage.setItem("astrid.calendar.filter", "following");
+    const { root, posts } = await mountCalendar(
+      { date: "2026-01-10", contentIDs: [premiere.content_id] },
+      [{ date: "2026-01-10", items: [premiere] }],
+    );
+    const payload = posts[0]?.payload as { filter?: string } | undefined;
+    expect(payload?.filter).toBe("everything");
+    expect(localStorage.getItem("astrid.calendar.filter")).toBe("following");
+    await act(async () => root.unmount());
+  });
+});

@@ -15,7 +15,14 @@ import { usePlaybackChangeRefresh } from "../../hooks/usePlaybackSurfaceRefresh"
 import { useTitleChangeRefresh } from "../../hooks/useTitleChangeRefresh";
 import { getLocale, t } from "../../i18n";
 import type { ToastTone } from "../../components/common/Toast";
-import { localDay, monthCells, monthOffset, monthStart, filterEvents } from "./calendar";
+import {
+  filterEvents,
+  localDay,
+  monthCells,
+  monthOffset,
+  monthStart,
+  type CalendarTarget,
+} from "./calendar";
 import { useLocalDay } from "./useLocalDay";
 import { artworkSource } from "../../utils/artworkSource";
 import "./calendar.css";
@@ -34,9 +41,12 @@ const calendarLabels: Record<string, string> = {
 };
 const filters: [string, ...string[]] = ["following", "trending", "everything"];
 const modes: [string, ...string[]] = ["posters", "text"];
+/** How long a calendar entry stays highlighted after arriving from a title. */
+export const CALENDAR_HIGHLIGHT_MS = 1600;
 
-function usePreference(key: string, choices: [string, ...string[]]) {
+function usePreference(key: string, choices: [string, ...string[]], initial?: string) {
   const [value, setValue] = useState(() => {
+    if (initial && choices.includes(initial)) return initial;
     try {
       const saved = localStorage.getItem(key);
       if (saved && choices.includes(saved)) return saved;
@@ -60,25 +70,51 @@ function usePreference(key: string, choices: [string, ...string[]]) {
 
 type OpenTitle = (id: string) => void;
 
+function scrollToCalendarElement(element: HTMLElement | undefined) {
+  if (!element) return;
+  const reducedMotion =
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  element.scrollIntoView?.({
+    block: "nearest",
+    inline: "nearest",
+    behavior: reducedMotion ? "auto" : "smooth",
+  });
+}
+
 export function CalendarScreen({
   libraries,
   openTitle,
   selected,
   library,
+  target,
   onChange,
+  onTargetHandled,
 }: {
   libraries: LibraryPayload[];
   openTitle: OpenTitle;
   selected?: string;
   library?: string;
+  target?: CalendarTarget;
   onChange: (month?: string, libraryID?: string) => void;
+  onTargetHandled?: () => void;
 }) {
   const today = useLocalDay();
   const current = today.day.slice(0, 7);
   const month = selected ?? current;
-  const [filter, setFilter] = usePreference("astrid.calendar.filter", filters);
+  const [filter, setFilter] = usePreference(
+    "astrid.calendar.filter",
+    filters,
+    target ? "everything" : undefined,
+  );
   const [mode, setMode] = usePreference("astrid.calendar.mode", modes);
   const [search, setSearch] = useState("");
+  // Title navigation mounts a fresh calendar. Keep the day selected after
+  // the shell consumes the one-off request, without changing saved filters.
+  const [selectedDate] = useState(target?.date);
+  const selectedDay = useRef<HTMLElement>(null);
+  const [highlight, setHighlight] = useState(target);
+  const handled = useRef(false);
   const libraryID = libraries.find((item) => item.id === library)?.id;
   const query = { month, filter, libraryID };
   const result = useCommandState<CalendarMonth>(
@@ -96,6 +132,25 @@ export function CalendarScreen({
   const currentMonthMatches = search ? (days.get(month)?.length ?? 0) > 0 : false;
   const locale = getLocale();
   const weekday = new Intl.DateTimeFormat(locale, { weekday: "short" });
+
+  useEffect(() => {
+    if (!target || handled.current || !result.settled) return;
+    handled.current = true;
+    if (!result.error && selectedDay.current) {
+      const entry = selectedDay.current.querySelector<HTMLElement>("[data-highlighted]");
+      scrollToCalendarElement(entry ?? selectedDay.current);
+      if (!entry) setHighlight(undefined);
+    } else {
+      setHighlight(undefined);
+    }
+    onTargetHandled?.();
+  }, [target, result.settled, result.error, onTargetHandled]);
+
+  useEffect(() => {
+    if (!highlight || !result.settled) return;
+    const timer = window.setTimeout(() => setHighlight(undefined), CALENDAR_HIGHLIGHT_MS);
+    return () => window.clearTimeout(timer);
+  }, [highlight, result.settled]);
 
   /** A transient notice shown when the viewer refreshes the calendar. */
   const [refreshNotice, setRefreshNotice] = useState<{
@@ -331,7 +386,12 @@ export function CalendarScreen({
         ))}
         {monthCells(month).map((date, index) =>
           date ? (
-            <section key={date} aria-current={date === today.day ? "date" : undefined}>
+            <section
+              key={date}
+              ref={date === selectedDate ? selectedDay : undefined}
+              data-selected={date === selectedDate || undefined}
+              aria-current={date === today.day ? "date" : undefined}
+            >
               <time dateTime={date}>{Number(date.slice(-2))}</time>
               <div className={mode}>
                 {days.get(date)?.map((event) => (
@@ -339,6 +399,10 @@ export function CalendarScreen({
                     key={event.content_id}
                     event={event}
                     posters={mode === "posters"}
+                    highlighted={
+                      date === selectedDate &&
+                      Boolean(highlight?.contentIDs.includes(event.content_id))
+                    }
                     openTitle={openTitle}
                   />
                 ))}
@@ -356,10 +420,12 @@ export function CalendarScreen({
 function Entry({
   event,
   posters,
+  highlighted,
   openTitle,
 }: {
   event: CalendarEvent;
   posters: boolean;
+  highlighted: boolean;
   openTitle: OpenTitle;
 }) {
   const id = event.type === "movie" ? event.content_id : (event.series_id ?? event.content_id);
@@ -394,6 +460,7 @@ function Entry({
         aria-label={label}
         onClick={() => openTitle(id)}
         className={event.watched ? "watched" : ""}
+        data-highlighted={highlighted || undefined}
       >
         {posters && event.poster_url && failed !== event.poster_url ? (
           <img

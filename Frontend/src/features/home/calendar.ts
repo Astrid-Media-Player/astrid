@@ -2,13 +2,22 @@ import type { CalendarEvent } from "../../bridge/types";
 
 const pad = (value: number) => String(value).padStart(2, "0");
 
+/** A calendar day and the entries a title screen asked the calendar to show. */
+export interface CalendarTarget {
+  /** Local calendar day (`YYYY-MM-DD`). */
+  date: string;
+  /** The episode entries to identify on that day, by `content_id`. */
+  contentIDs: string[];
+}
+
 /** Keeps only the items whose title or episode title contains `search`
  * (case-insensitive). An empty search keeps everything. */
 export function filterEvents(items: CalendarEvent[], search: string): CalendarEvent[] {
   const term = search.trim().toLowerCase();
   if (!term) return items;
-  return items.filter(event => [event.title, event.episode_title ?? ""]
-    .join(" ").toLowerCase().includes(term));
+  return items.filter((event) =>
+    [event.title, event.episode_title ?? ""].join(" ").toLowerCase().includes(term),
+  );
 }
 
 export function localDay(date: Date): string {
