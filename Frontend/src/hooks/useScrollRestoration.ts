@@ -23,6 +23,7 @@ export const SCROLL_RESTORE_TIMEOUT_MS = 10_000;
 export function useScrollRestoration(
   containerRef: React.RefObject<HTMLElement | null>,
   key: string,
+  skipSavedOffset = false,
 ) {
   // Offsets by page key. Per shell instance: a different profile starts fresh.
   const offsets = useRef(new Map<string, number>());
@@ -61,7 +62,7 @@ export function useScrollRestoration(
     restoring.current = false;
     if (!container) return;
 
-    const saved = offsets.current.get(key);
+    const saved = skipSavedOffset ? undefined : offsets.current.get(key);
     if (saved === undefined || saved <= 0) {
       // A page opened for the first time starts at the top.
       container.scrollTop = 0;
@@ -137,5 +138,5 @@ export function useScrollRestoration(
       restoreCleanup.current?.();
       restoreCleanup.current = undefined;
     };
-  }, [key, containerRef]);
+  }, [key, containerRef, skipSavedOffset]);
 }

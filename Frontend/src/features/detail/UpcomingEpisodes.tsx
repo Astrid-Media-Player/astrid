@@ -3,11 +3,13 @@ import { useBridge } from "../../app/BridgeContext";
 import { Commands, type CalendarMonth } from "../../bridge/types";
 import { Icon } from "../../components/common/Icon";
 import { formatCount, formatDate, t } from "../../i18n";
-import { monthOffset } from "../home/calendar";
+import { monthOffset, type CalendarTarget } from "../home/calendar";
 import { useLocalDay } from "../home/useLocalDay";
 
+type Airing = CalendarMonth["events"][number];
+
 export function nextAiring(calendar: CalendarMonth, seriesID: string, today: string) {
-  let next: CalendarMonth["events"][number] | undefined;
+  let next: Airing | undefined;
   for (const { date, items } of calendar.events) {
     if (date < today || (next && date >= next.date) || !formatDate(date)) continue;
     const episodes = items.filter(
@@ -18,15 +20,48 @@ export function nextAiring(calendar: CalendarMonth, seriesID: string, today: str
   return next;
 }
 
-export function UpcomingEpisodes({ seriesID }: { seriesID: string }) {
+/** The calendar day and entries the title screen's upcoming line points at. */
+export function calendarTargetForAiring(airing: Airing): CalendarTarget {
+  return {
+    date: airing.date,
+    contentIDs: [...new Set(airing.items.map((item) => item.content_id))],
+  };
+}
+
+function sameAiring(left: Airing | undefined, right: Airing): boolean {
+  if (!left || left.date !== right.date || left.items.length !== right.items.length) return false;
+  if (left.items.length === 1) {
+    const [episode] = left.items;
+    const [other] = right.items;
+    if (
+      episode?.season_number !== other?.season_number ||
+      episode?.episode_number !== other?.episode_number
+    ) {
+      return false;
+    }
+  }
+  return left.items.every((item, index) => item.content_id === right.items[index]?.content_id);
+}
+
+export function UpcomingEpisodes({
+  seriesID,
+  onOpenCalendar,
+}: {
+  seriesID: string;
+  onOpenCalendar?: (target: CalendarTarget) => void;
+}) {
   const bridge = useBridge();
   const { day, zone } = useLocalDay();
-  const [airing, setAiring] = useState<ReturnType<typeof nextAiring>>();
+  const [stored, setStored] = useState<{ seriesID: string; airing?: Airing }>({ seriesID });
+  const airing =
+    stored.seriesID === seriesID && stored.airing && stored.airing.date >= day
+      ? stored.airing
+      : undefined;
 
   useEffect(() => {
     let cancelled = false;
-    setAiring(undefined);
     async function load() {
+      if (cancelled) return;
       const current = day.slice(0, 7);
       // Cross month boundaries without scanning the entire release calendar.
       for (const month of [current, monthOffset(current, 1)]) {
@@ -37,15 +72,27 @@ export function UpcomingEpisodes({ seriesID }: { seriesID: string }) {
         if (cancelled) return;
         const next = nextAiring(calendar, seriesID, day);
         if (next) {
-          setAiring(next);
+          setStored((previous) =>
+            previous.seriesID === seriesID && sameAiring(previous.airing, next)
+              ? previous
+              : { seriesID, airing: next },
+          );
           return;
         }
       }
+      // Both months answered without an upcoming episode: clear any older
+      // airing (for example, the episode that has just passed).
+      if (!cancelled) {
+        setStored((previous) =>
+          previous.seriesID === seriesID && previous.airing === undefined ? previous : { seriesID },
+        );
+      }
     }
+    // Let a discarded effect clean up before sending its first request.
     // Calendar availability should never block playback or replace title details.
-    void load().catch(() => {
-      if (!cancelled) setAiring(undefined);
-    });
+    void Promise.resolve()
+      .then(load)
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
@@ -68,10 +115,21 @@ export function UpcomingEpisodes({ seriesID }: { seriesID: string }) {
           episode: episode.episode_number,
         })
       : "";
-  return (
-    <p className="astrid-detail__upcoming">
+  const contents = (
+    <>
       <Icon name="calendar" size={16} />
       <span>{[label, number, date].filter(Boolean).join(" · ")}</span>
-    </p>
+    </>
+  );
+  return onOpenCalendar ? (
+    <button
+      type="button"
+      className="astrid-detail__upcoming"
+      onClick={() => onOpenCalendar(calendarTargetForAiring(airing))}
+    >
+      {contents}
+    </button>
+  ) : (
+    <p className="astrid-detail__upcoming">{contents}</p>
   );
 }

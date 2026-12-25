@@ -1,13 +1,22 @@
-.astrid-page--scroll.release-calendar { gap: 16px; }
+.astrid-page--scroll.release-calendar {
+  gap: 16px;
+}
 .release-calendar header {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
 }
-.release-calendar h2, .release-calendar h3 { margin: 0 auto 0 0; }
-.release-calendar h3 { font-size: 19px; letter-spacing: -.02em; }
-.release-calendar header > button, .release-calendar select {
+.release-calendar h2,
+.release-calendar h3 {
+  margin: 0 auto 0 0;
+}
+.release-calendar h3 {
+  font-size: 19px;
+  letter-spacing: -0.02em;
+}
+.release-calendar header > button,
+.release-calendar select {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -20,9 +29,16 @@
   max-width: 180px;
   font-size: var(--text-callout);
 }
-.release-calendar .astrid-search-field { width: 230px; max-width: 100%; }
-.release-calendar :is(button, select):enabled { cursor: pointer; }
-.release-calendar button :is(img, svg, span) { pointer-events: none; }
+.release-calendar .astrid-search-field {
+  width: 230px;
+  max-width: 100%;
+}
+.release-calendar :is(button, select):enabled {
+  cursor: pointer;
+}
+.release-calendar button :is(img, svg, span) {
+  pointer-events: none;
+}
 .release-calendar header > :is(button, select):enabled:hover {
   background: var(--surface-hover);
   border-color: var(--accent);
@@ -49,7 +65,9 @@
   border-top: 1px solid var(--separator);
   border-left: 1px solid var(--separator);
 }
-.release-grid section:nth-child(7n + 1) { border-left: none; }
+.release-grid section:nth-child(7n + 1) {
+  border-left: none;
+}
 .release-grid time {
   display: grid;
   place-items: center;
@@ -69,7 +87,18 @@
   color: white;
   border-radius: 50%;
 }
-.release-grid section > div { display: flex; flex-wrap: wrap; gap: 4px; }
+.release-grid section[data-selected]:not([aria-current]) {
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.release-grid section[data-selected]:not([aria-current]) time {
+  color: var(--accent-text);
+}
+.release-grid section > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
 .release-grid button {
   position: relative;
   border: none;
@@ -82,13 +111,62 @@
   max-width: 100%;
   min-width: 0;
 }
-.release-grid button:hover, .release-grid button:focus-visible { outline: 2px solid var(--accent); }
-.release-grid button:hover { background: var(--surface-hover); }
-.release-grid .posters button { width: 34px; aspect-ratio: 2/3; font-size: 10px; overflow-wrap: anywhere; }
-.release-grid img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.release-grid .text button { width: 100%; text-align: left; padding: 4px 5px; overflow-wrap: anywhere; }
-.release-grid .text .watched { padding-right: 20px; }
-.release-grid .watched :is(img, span) { opacity: .6; filter: grayscale(1); }
+.release-grid button:hover,
+.release-grid button:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.release-grid button:hover {
+  background: var(--surface-hover);
+}
+.release-grid button[data-highlighted] {
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 2px var(--accent);
+  animation: astrid-calendar-highlight 1600ms var(--ease-settle) both;
+}
+@keyframes astrid-calendar-highlight {
+  0% {
+    background: var(--accent-soft-strong);
+    box-shadow: 0 0 0 0 var(--accent-soft-strong);
+  }
+  25% {
+    background: var(--accent-soft);
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+  100% {
+    background: var(--surface-raised);
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .release-grid button[data-highlighted] {
+    animation: none;
+  }
+}
+.release-grid .posters button {
+  width: 34px;
+  aspect-ratio: 2 / 3;
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+.release-grid img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.release-grid .text button {
+  width: 100%;
+  text-align: left;
+  padding: 4px 5px;
+  overflow-wrap: anywhere;
+}
+.release-grid .text .watched {
+  padding-right: 20px;
+}
+.release-grid .watched :is(img, span) {
+  opacity: 0.6;
+  filter: grayscale(1);
+}
 .release-grid .watched svg {
   position: absolute;
   top: 3px;
