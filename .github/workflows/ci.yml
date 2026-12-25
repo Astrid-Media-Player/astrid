@@ -108,7 +108,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p build
-          xcodebuild -list -json -project "$PROJECT" > build/project.json
+          xcodebuild -list -json -project "$PROJECT" -scheme "$SCHEME" \
+            -derivedDataPath "$DERIVED_DATA" > build/project.json
           python3 - <<'PY'
           import json
           import os
@@ -147,13 +148,8 @@ jobs:
               sys.exit(1)
           PY
 
-          xcodebuild -list -project "$PROJECT"
-
-      # CI builds and tests without a developer certificate or provisioning
-      # profile. Ad-hoc signing lets the hosted app load in the test bundle;
-      # it still needs no developer identity. Unit and fixture-driven
-      # integration tests only; packaged application launch checks run
-      # separately for persistence below, without UI automation.
+      # Match Scripts/test.sh so persistence tests can launch child processes
+      # without inheriting the App Sandbox. The release workflow checks signing.
       - name: Build and run tests
         run: |
           set -euo pipefail
@@ -168,41 +164,17 @@ jobs:
             -only-testing:AstridTests \
             -parallel-testing-enabled NO \
             -showBuildTimingSummary \
-            CODE_SIGN_STYLE=Manual \
-            CODE_SIGN_IDENTITY=- \
-            CODE_SIGNING_REQUIRED=YES \
-            CODE_SIGNING_ALLOWED=YES \
-            DEVELOPMENT_TEAM= \
-            PROVISIONING_PROFILE_SPECIFIER= \
+            CODE_SIGNING_ALLOWED=NO \
             COMPILATION_CACHE_ENABLE_CACHING=YES \
             COMPILATION_CACHE_CAS_PATH="$PWD/$DERIVED_DATA/CompilationCache.noindex" \
             COMPILER_INDEX_STORE_ENABLE=NO \
             2>&1 | tee build/test.log
 
-      - name: Build packaged Release app
-        run: |
-          set -euo pipefail
-          xcodebuild build \
-            -project "$PROJECT" \
-            -scheme "$SCHEME" \
-            -configuration Release \
-            -destination "generic/platform=macOS" \
-            -derivedDataPath "$DERIVED_DATA" \
-            CODE_SIGN_STYLE=Manual \
-            CODE_SIGN_IDENTITY=- \
-            CODE_SIGNING_REQUIRED=YES \
-            CODE_SIGNING_ALLOWED=YES \
-            CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO \
-            DEVELOPMENT_TEAM= \
-            PROVISIONING_PROFILE_SPECIFIER= \
-            ENABLE_HARDENED_RUNTIME=NO \
-            COMPILER_INDEX_STORE_ENABLE=NO \
-            2>&1 | tee build/release-check.log
-
+      # Reuse the test host. The release workflow runs the same checks on Release.
       - name: Run packaged persistence regression checks
         run: |
           set -euo pipefail
-          Scripts/check-persistence.sh --app "$DERIVED_DATA/Build/Products/Release/Astrid.app" \
+          Scripts/check-persistence.sh --app "$DERIVED_DATA/Build/Products/$CONFIGURATION/Astrid.app" \
             2>&1 | tee build/persistence-check.log
 
       - name: Upload test results and logs

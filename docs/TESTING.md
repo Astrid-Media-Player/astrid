@@ -77,8 +77,11 @@ tree still needs its own lint pass.
   and atomic durability after commit.
   Update the previous-schema fixtures whenever a new schema version is added.
   `Scripts/check-persistence.sh` is the mandatory gate: source audit, test
-  suites and isolated packaged-app launch checks. CI and the release workflow
-  run it, and release packaging must not proceed when it fails.
+  suites and isolated packaged-app launch checks. CI runs the persistence
+  suites with all other tests in one unsigned Debug build. This lets child
+  processes run outside the App Sandbox. The launch checks use an isolated
+  copy of that same Debug app. The release workflow repeats the launch checks
+  on the signed Release build before packaging.
 - Use Instruments for manual launch, artwork and playback profiling.
 
 ## Manual interface checks
@@ -139,5 +142,5 @@ xcodebuild \
 ```
 
 Keep `pipefail` enabled so build failures propagate. See the
-[CI workflow](../.github/workflows/ci.yml) for ad-hoc signing and
+[CI workflow](../.github/workflows/ci.yml) for test build settings and
 [frontend checks](../Frontend/README.md#commands) for Vitest and TypeScript.
