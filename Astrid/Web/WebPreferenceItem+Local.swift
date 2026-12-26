@@ -58,7 +58,7 @@ extension WebPreferenceItem {
         let enabled = defaults.bool(forKey: posterGlowKey)
         return WebPreferenceItem(
             key: posterGlowKey, title: "Poster glow",
-            detail: "Replace title backgrounds with a glow that matches the poster on this Mac.",
+            detail: "Fill the window with a glow that matches the poster when viewing a title on this Mac.",
             category: "appearance", kind: "boolean", options: [],
             value: .bool(enabled), defaultValue: .bool(false), isSet: enabled,
             source: enabled ? "client_local" : "default", writeScope: "client_local", isWriting: false)

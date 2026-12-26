@@ -11,7 +11,8 @@ export interface ShellBackdropSource {
 }
 
 /**
- * The shell-level artwork wash behind a title page. A changed backdrop keeps
+ * The shell-level artwork wash behind a title page, or the poster glow that
+ * fills the window in its place. A changed backdrop keeps
  * the previous image painted until the new one has decoded, then crossfades
  * between them; a title without artwork (or leaving a title) fades the wash
  * out rather than blanking it.
@@ -83,7 +84,7 @@ export function ShellBackdrop({ source }: { source?: ShellBackdropSource }) {
       className="astrid-shell-backdrop"
       data-glow={glow || undefined}
       aria-hidden="true"
-      style={headerHeight ? { height: headerHeight } : undefined}
+      style={headerHeight && !glow ? { height: headerHeight } : undefined}
     >
       {showPrevious ? (
         <img
@@ -107,9 +108,13 @@ export function ShellBackdrop({ source }: { source?: ShellBackdropSource }) {
       />
       {/* A constant wash of the page background under the text keeps muted
           copy legible over any artwork; the measured scrim adds more when the
-          region behind the lettering is especially bright. */}
+          region behind the lettering is especially bright. It stays mounted so
+          it fades with the artwork. */}
       {!glow ? <div className="astrid-shell-backdrop__wash" /> : null}
-      {scrim ? <div className="astrid-shell-backdrop__scrim" style={{ opacity: scrim }} /> : null}
+      <div
+        className="astrid-shell-backdrop__scrim"
+        style={{ opacity: leaving ? 0 : (scrim ?? 0) }}
+      />
     </div>
   );
 }

@@ -62,6 +62,20 @@ describe("ShellBackdrop", () => {
     act(() => root.unmount());
   });
 
+  it("fades the scrim out with the artwork when the title is left", () => {
+    const { container, root, update } = mount(
+      source("https://example.invalid/a.jpg", { glow: true, scrim: 0.4 }),
+    );
+    const scrim = container.querySelector<HTMLElement>(".astrid-shell-backdrop__scrim")!;
+    expect(scrim.style.opacity).toBe("0.4");
+
+    update(undefined);
+    expect(container.querySelector(".astrid-shell-backdrop__scrim")).toBe(scrim);
+    expect(scrim.style.opacity).toBe("0");
+
+    act(() => root.unmount());
+  });
+
   it("fades out when the title has no artwork or is left", () => {
     const { container, root, update } = mount(source("https://example.invalid/a.jpg"));
     load(images(container)[0]!);
@@ -76,13 +90,13 @@ describe("ShellBackdrop", () => {
     act(() => root.unmount());
   });
 
-  it("keeps the measured height, glow and scrim on the current source", () => {
+  it("fills the window for the glow and uses the measured height for artwork", () => {
     const { container, root, update } = mount(
       source("https://example.invalid/a.jpg", { glow: true, headerHeight: 740, scrim: 0.3 }),
     );
     const shell = container.querySelector<HTMLElement>(".astrid-shell-backdrop")!;
     expect(shell.dataset.glow).toBe("true");
-    expect(shell.style.height).toBe("740px");
+    expect(shell.style.height).toBe("");
     expect(shell.querySelector(".astrid-shell-backdrop__wash")).toBeNull();
     expect(shell.querySelector<HTMLElement>(".astrid-shell-backdrop__scrim")?.style.opacity).toBe(
       "0.3",
@@ -92,7 +106,9 @@ describe("ShellBackdrop", () => {
     expect(shell.dataset.glow).toBeUndefined();
     expect(shell.style.height).toBe("520px");
     expect(shell.querySelector(".astrid-shell-backdrop__wash")).not.toBeNull();
-    expect(shell.querySelector(".astrid-shell-backdrop__scrim")).toBeNull();
+    expect(shell.querySelector<HTMLElement>(".astrid-shell-backdrop__scrim")?.style.opacity).toBe(
+      "0",
+    );
 
     act(() => root.unmount());
   });

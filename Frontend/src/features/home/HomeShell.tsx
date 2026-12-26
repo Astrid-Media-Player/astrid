@@ -587,7 +587,7 @@ export function HomeShell({
 
   // Whether the active backdrop is bright enough behind the text to need a
   // dark scrim, measured once per backdrop URL. Undefined while unknown.
-  const backdropURL = displayedBackdrop?.glow ? undefined : displayedBackdrop?.url;
+  const backdropURL = displayedBackdrop?.url;
   const [backdropScrim, setBackdropScrim] = useState<{ url: string; scrim: number } | undefined>(
     undefined,
   );
@@ -1440,7 +1440,7 @@ export function HomeShell({
 
         {/* The title page's backdrop is a header wash behind the toolbar and
             the title's header/cast block, ending and fading out just below
-            the cast. */}
+            the cast. The poster glow fills the window instead. */}
         <ShellBackdrop source={shownBackdrop} />
         <div className="astrid-main__content">
           {home.data?.failure ? (
