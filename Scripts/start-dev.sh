@@ -24,7 +24,8 @@
 # are stopped. SIGTERM and a normal shell/terminal exit are handled the same.
 #
 # Environment:
-#   ASTRID_WEB_DEV_SERVER_PORT   dev-server port (default 5173)
+#   ASTRID_WEB_DEV_SERVER_PORT   require a specific port (same as --port N)
+#                                otherwise Vite tries 5173 and then the next free port
 #   ASTRID_DEV_BUILD_TIMEOUT     seconds to wait for the initial build (default 0 = no limit)
 #
 # Non-interactive check mode (used by the development checks, not by people):
@@ -45,7 +46,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 source "$SCRIPT_DIR/lib/dev-lib.sh"
 
 ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-PORT="${ASTRID_WEB_DEV_SERVER_PORT:-5173}"
+PORT="${ASTRID_WEB_DEV_SERVER_PORT:-}"
 STATE_DIR="$(dev_state_dir "$ROOT")"
 APP="$(dev_app_path "$ROOT")"
 
@@ -53,7 +54,9 @@ LAUNCH=1
 while [ $# -gt 0 ]; do
   case "$1" in
     --no-launch) LAUNCH=0; shift ;;
-    --port) PORT="${2:-5173}"; shift 2 ;;
+    --port)
+      if [ -z "${2:-}" ]; then dev_error "--port requires a port number"; exit 2; fi
+      PORT="$2"; shift 2 ;;
     -h|--help)
       sed -n '2,37p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
@@ -65,11 +68,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-case "$PORT" in
-  ''|*[!0-9]*) bad_port=1 ;;
-  *) bad_port=0 ;;
-esac
-if [ "$bad_port" -ne 0 ] || [ "$PORT" -lt 1 ] || [ "$PORT" -gt 65535 ]; then
+if [ -n "$PORT" ] && { ! [[ "$PORT" =~ ^[1-9][0-9]{0,4}$ ]] || [ "$PORT" -gt 65535 ]; }; then
   dev_error "invalid dev-server port: $PORT"
   exit 2
 fi
@@ -125,7 +124,7 @@ dev_log "Repository: $ROOT"
 dev_log "State:      $STATE_DIR"
 
 # Fail early (before a long build) when the dev-server port is taken.
-if dev_port_in_use "$PORT"; then
+if [ -n "$PORT" ] && dev_port_in_use "$PORT"; then
   dev_error "cannot start the Vite dev server."
   dev_describe_port "$PORT"
   exit 1
@@ -150,6 +149,7 @@ esac
 
 # 2. Vite dev server on loopback only (HMR for the WKWebView).
 dev_start_vite "$ROOT" "$PORT" || fail "could not start the Vite dev server; nothing was left running."
+PORT="$DEV_VITE_PORT"
 dev_log "Vite dev server ready on http://127.0.0.1:$PORT/ (HMR on; pid $DEV_VITE_PGID)."
 
 # 3. Astrid, pointed at the dev server (one instance only).

@@ -17,7 +17,7 @@
 #
 # Options:
 #   --timeout SECONDS   execution timeout (default 1200; 0 disables)
-#   --log PATH          complete log path (default /tmp/astrid-tests.log)
+#   --log PATH          complete log path (default build/astrid-tests.log)
 #   --results PATH      result bundle path (default build/TestResults.xcresult)
 #
 # Exit status:
@@ -28,7 +28,7 @@
 #   124  execution timeout — interrupted/incomplete, not passed
 #   128+N  interrupted by a signal — incomplete, not passed
 #
-# State lives in /tmp/astrid-tests.state; the lock in /tmp/astrid-tests.lock.
+# State lives in build/astrid-tests.state; the lock in build/astrid-tests.lock.
 # The complete output is written to the log; a filtered, line-buffered progress
 # stream is printed as the run proceeds.
 #
@@ -41,12 +41,13 @@ PROJECT="Astrid.xcodeproj"
 SCHEME="Astrid"
 DESTINATION="platform=macOS,arch=arm64"
 DERIVED_DATA="$ROOT/build/DerivedData"
-LOG="/tmp/astrid-tests.log"
+LOG="$ROOT/build/astrid-tests.log"
 RESULTS="$ROOT/build/TestResults.xcresult"
 TIMEOUT=1200
 
-LOCK="/tmp/astrid-tests.lock"
-STATE="/tmp/astrid-tests.state"
+mkdir -p "$ROOT/build" || exit 1
+LOCK="$ROOT/build/astrid-tests.lock"
+STATE="$ROOT/build/astrid-tests.state"
 XCODEBUILD_PID=""
 START=""
 SELECTOR_DESC=""
@@ -144,8 +145,7 @@ state_value() {
     sed -n "s/^${key}=//p" "$STATE" | head -1
 }
 
-# The recorded xcodebuild pid if alive; otherwise a live xcodebuild test run
-# for this project (the state can be stale after a hard kill).
+# Never infer ownership from a project name shared by other worktrees.
 active_run_pid() {
     local pid
     pid="$(state_value pid)"
@@ -153,7 +153,7 @@ active_run_pid() {
         printf '%s\n' "$pid"
         return 0
     fi
-    pgrep -f "xcodebuild .*${PROJECT}.* test" 2>/dev/null | head -1
+    return 0
 }
 
 active_run_is_running() {
@@ -398,10 +398,11 @@ PIPELINE_PID=$!
 
 # Record the actual xcodebuild pid for --status and the timeout signal. The
 # pipeline runs in a subshell, so walk the descendants of the subshell.
-XCODEBUILD_PID="$(pgrep -P "$PIPELINE_PID" -f 'xcodebuild' 2>/dev/null | head -1 || true)"
-if [ -z "$XCODEBUILD_PID" ]; then
-    XCODEBUILD_PID="$(pgrep -f "xcodebuild -project ${PROJECT}" 2>/dev/null | head -1 || true)"
-fi
+for ((attempt=0; attempt<50; attempt++)); do
+    XCODEBUILD_PID="$(pgrep -P "$PIPELINE_PID" -f 'xcodebuild' 2>/dev/null | head -1 || true)"
+    if [ -n "$XCODEBUILD_PID" ] || ! kill -0 "$PIPELINE_PID" 2>/dev/null; then break; fi
+    sleep 0.02
+done
 write_state "running"
 
 TIMER_PID=""

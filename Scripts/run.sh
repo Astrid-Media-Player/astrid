@@ -43,9 +43,8 @@ fi
 STATE_DIR="$(dev_state_dir "$ROOT")"
 mkdir -p "$STATE_DIR" "$(dev_pids_dir "$ROOT")"
 
-# One instance only: a second copy of the same bundle makes macOS choose
-# between two claimants when a sign-in redirect comes back. Stop any
-# development instance the launcher may own first, too.
+# Replace only this checkout's instance. Close other copies before sign-in
+# so macOS can route the redirect unambiguously.
 dev_stop_app "$ROOT"
 
 if ! dev_build_app "$ROOT" "$STATE_DIR/build.log"; then

@@ -111,14 +111,23 @@ through symlinks.
   Use an Apple Development signature for sign-in to avoid repeated Keychain prompts.
 - `Scripts/build-app.sh` builds Debug into `build/Local` under the shared build lock.
 - For live editing, let `Scripts/start-dev.sh` own Vite,
-  Xcode builds and the app. Never start another copy alongside it. Use
+  Xcode builds and the app. Use one launcher per worktree. Use
   `--no-launch` to skip launching or `ASTRID_WATCH_DEBOUNCE_MS` to adjust
   the delay before rebuilding (default 600 ms).
 - `Scripts/silo-server.sh start` runs a [local Silo server](docs/TESTING.md#local-silo-server)
   to sign in to and test against.
 - Run `Scripts/check-dev-scripts.sh` after changing the development scripts.
 
-If port 5173 is busy, run `ASTRID_WEB_DEV_SERVER_PORT=5174 Scripts/start-dev.sh`.
+T3 Code runs `npm ci` in `Frontend/` when it creates a worktree. For a worktree
+created with Git, run `(cd Frontend && npm ci)` once before starting development.
+Each launcher tries loopback port 5173 and uses the next available port if busy.
+It prints the URL and passes the bound port to Astrid on launch and rebuild.
+Use `Scripts/start-dev.sh --port 5174` or set `ASTRID_WEB_DEV_SERVER_PORT` to
+require a particular port. An occupied override fails before the build.
+
+Builds and processes are separate per worktree. App data and Keychain access
+still use the same identity. Keep just one copy open during sign-in so macOS
+can route the redirect to the right app.
 Check `build/dev/` for build, Vite, watcher and app logs. A failed rebuild
 leaves the previous app running. Fix the error and save again.
 
