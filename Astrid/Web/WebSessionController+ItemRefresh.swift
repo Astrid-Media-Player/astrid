@@ -2,8 +2,8 @@
 //  WebSessionController+ItemRefresh.swift
 //  Astrid
 //
-//  The bridge behind the per-item "Refresh Metadata" card/title action:
-//  `metadata.itemRefresh` queues Silo's documented per-item refresh
+//  The bridge behind the per-item "Refresh Metadata" card/title action and the
+//  editor's rebuild and reset: `metadata.itemRefresh` queues Silo's documented per-item refresh
 //  (`refreshAdminItemMetadata`, `POST /api/v2/admin/items/{id}/refresh-metadata`)
 //  for exactly one item and monitors its retained job (`getAdminJob`,
 //  `GET /api/v2/admin/jobs/{id}`). `metadata.itemRefreshChanged` reports the
@@ -35,20 +35,24 @@ extension WebSessionController {
         return model
     }
 
-    /// `metadata.itemRefresh`: the per-item "Refresh Metadata" action. Queues
-    /// `refreshAdminItemMetadata` (`POST /api/v2/admin/items/{id}/refresh-metadata`,
-    /// `quick` mode) for exactly the one item named, monitors the accepted job
+    /// `metadata.itemRefresh`: refreshes one item. `mode` is `quick` (the
+    /// default), `complete` or `reset`. Queues
+    /// `refreshAdminItemMetadata` (`POST /api/v2/admin/items/{id}/refresh-metadata`)
+    /// for exactly the one item named, monitors the accepted job
     /// to a terminal state through `getAdminJob` and answers with the item's
     /// state and the submission outcome. Acceptance is reported as accepted,
     /// never as completed; completion arrives later through
     /// `metadata.itemRefreshChanged` and `catalog.titleChanged`.
     func handleMetadataItemRefresh(_ payload: [String: WebJSON]?) async throws -> WebItemMetadataRefreshPayload {
-        let fields = try Self.requireObject(payload, allowed: ["itemID", "libraryID"])
+        let fields = try Self.requireObject(payload, allowed: ["itemID", "libraryID", "mode"])
         let itemID = try Self.stringField(fields, "itemID")
         let libraryID = fields["libraryID"]?.stringValue
+        guard let mode = MetadataRefreshBody.Mode(rawValue: fields["mode"]?.stringValue ?? "quick") else {
+            throw WebBridgeError.invalidPayload("\"mode\" must be quick, complete or reset")
+        }
         let model = itemRefreshModelIfNeeded()
         let outcome = await SiloDiagnostics.withOperation("metadata.itemRefresh") {
-            await model.refresh(itemID, libraryID: libraryID)
+            await model.refresh(itemID, libraryID: libraryID, mode: mode)
         }
         let encoded: WebItemMetadataRefreshPayload.Outcome
         var jobID: String?

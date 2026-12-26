@@ -190,12 +190,15 @@ describe("library sidebar context menu management actions", () => {
     await harness.unmount();
   });
 
-  it("sends Refresh All Metadata for only the selected library", async () => {
+  it.each([
+    ["Refresh Missing Metadata", "quick"],
+    ["Refresh All Metadata", "full"],
+  ])("sends %s for only the selected library", async (label, mode) => {
     const harness = await mountShell(snapshot(true, true));
     await harness.openLibraryMenu("Shows");
-    await harness.pressMenuItem(t("Refresh All Metadata"));
+    await harness.pressMenuItem(t(label));
     const refresh = harness.posts.find((request) => request.command === "libraryAdmin.refresh");
-    expect(refresh?.payload).toEqual({ libraryID: "2" });
+    expect(refresh?.payload).toEqual({ libraryID: "2", mode });
     expect(harness.posts.some((request) => request.command === "libraryAdmin.scan")).toBe(false);
     await harness.unmount();
   });

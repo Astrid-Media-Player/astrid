@@ -70,16 +70,20 @@ extension WebSessionController {
     }
 
     /// `libraryAdmin.refresh`: starts a metadata refresh of one library
-    /// (`refreshLibraryMetadata`, `quick` mode) and monitors the job.
+    /// (`refreshLibraryMetadata`) and monitors the job. `mode` is `quick` (titles
+    /// missing something) or `full` (every matched title).
     func handleLibraryAdminRefresh(_ payload: [String: WebJSON]?) async throws -> WebLibraryAdminResult {
-        let fields = try Self.requireObject(payload, allowed: ["libraryID"])
+        let fields = try Self.requireObject(payload, allowed: ["libraryID", "mode"])
         let libraryID = try Self.stringField(fields, "libraryID")
         guard isActingAdministrator else {
             throw WebBridgeError(.internalError, "library metadata refresh is available to the acting administrator")
         }
+        guard let mode = LibraryRefreshBody.Mode(rawValue: fields["mode"]?.stringValue ?? "") else {
+            throw WebBridgeError.invalidPayload("\"mode\" must be quick or full")
+        }
         let model = libraryAdminModelIfNeeded()
         let outcome = await SiloDiagnostics.withOperation("library.refreshMetadata") {
-            await model.refreshMetadata(libraryID, mode: .quick)
+            await model.refreshMetadata(libraryID, mode: mode)
         }
         return Self.libraryAdminResult(action: "refresh", libraryID: libraryID, outcome: outcome)
     }

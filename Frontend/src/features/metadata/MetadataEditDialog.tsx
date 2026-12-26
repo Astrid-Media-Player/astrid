@@ -19,13 +19,18 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { isSearchableSelectTarget } from "../../components/forms/selectNavigation";
 import { useFocusTrap } from "../../hooks/useFocusTrap";
-import { Commands } from "../../bridge/types";
+import { Commands, Events } from "../../bridge/types";
 import type { CommandName } from "../../bridge/types";
-import type { MetadataDraftPayload, MetadataEditState } from "../../bridge/types";
+import type {
+  MetadataDraftPayload,
+  MetadataEditState,
+  TitleChangedPayload,
+} from "../../bridge/types";
 import { useBridge } from "../../app/BridgeContext";
+import { useBridgeEvent } from "../../hooks/useBridgeEvent";
 import { Icon, type IconName } from "../../components/common/Icon";
 import { Skeleton } from "../../components/common/Skeleton";
-import { Input, Select, TextArea } from "../../components/forms/Input";
+import { Input, TextArea } from "../../components/forms/Input";
 import { t } from "../../i18n";
 import { StateView } from "../../components/common/StateView";
 import {
@@ -35,6 +40,8 @@ import {
   type MetadataTabID,
 } from "./MetadataFields";
 import { ImagesTab, emptyImages } from "./ImagesTab";
+import { RefreshTab } from "./RefreshTab";
+import { type ItemRefreshMode, useItemRefreshState } from "./useItemMetadataRefresh";
 
 type DraftKey = MetadataFieldKey;
 
@@ -72,21 +79,32 @@ function bridgeErrorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
+const NO_LOCK_CHANGES: ReadonlyMap<number, boolean> = new Map();
+
 export function MetadataEditDialog({
   itemID,
   onClose,
   onChanged,
+  onRefresh,
+  onMoved,
 }: {
   itemID: string;
   onClose: () => void;
-  /** Called after a save or a refresh so the title page can reload. */
+  /** Called after a save so the title page can reload. */
   onChanged?: () => void;
+  /** Starts a refresh, rebuild or reset. The shell follows it and says how it
+   * ended, so closing the editor does not lose the outcome. */
+  onRefresh?: (title: string, mode: ItemRefreshMode) => void;
+  /** Called when a rebuild moved the title to another identity. */
+  onMoved?: (contentID: string) => void;
 }) {
   const bridge = useBridge();
   const [state, setState] = useState<MetadataEditState | null>(null);
   const [draft, setDraft] = useState<MetadataDraftPayload | null>(null);
   const [tab, setTab] = useState<MetadataTabID>("details");
-  const [refreshMode, setRefreshMode] = useState<"quick" | "complete" | "reset">("quick");
+  // Locks changed by hand. An edited field is locked without being listed.
+  const [lockChanges, setLockChanges] = useState<ReadonlyMap<number, boolean>>(NO_LOCK_CHANGES);
+  const refreshState = useItemRefreshState(itemID);
   const [busy, setBusy] = useState(false);
   const [saveAndClose, setSaveAndClose] = useState(false);
   // Enter animation: mount hidden, then flip to open on the next frame so the
@@ -99,19 +117,30 @@ export function MetadataEditDialog({
     return () => window.cancelAnimationFrame(frame);
   }, []);
 
-  // A new field copy replaces the local draft whenever the server answered a
-  // fresh detail or save; typing only changes `draft`.
-  const adopt = useCallback((next: MetadataEditState) => {
+  // `state.draft` is what the server holds and `draft` what the viewer typed.
+  // Every answer brings the server's copy; typing is laid over it, so opening
+  // the Images tab or a refresh finishing does not throw an edit away.
+  const current = useRef({ draft, saved: state?.draft });
+  current.current = { draft, saved: state?.draft };
+  const adopt = useCallback((next: MetadataEditState, discardEdits = false) => {
     setState(next);
-    if (next.draft) setDraft(next.draft);
+    if (!next.draft) return;
+    const { draft: typed, saved } = current.current;
+    if (discardEdits || !typed || !saved) {
+      setDraft(next.draft);
+      return;
+    }
+    const kept = [...changedFieldKeys(typed, saved)].map((key) => [key, typed[key]]);
+    setDraft({ ...next.draft, ...Object.fromEntries(kept) });
   }, []);
 
   useEffect(() => {
     let cancelled = false;
+    setLockChanges(NO_LOCK_CHANGES);
     bridge
       .send<MetadataEditState>(Commands.metadataLoad, { itemID })
       .then((next) => {
-        if (!cancelled) adopt(next);
+        if (!cancelled) adopt(next, true);
       })
       .catch(() => {
         if (!cancelled) {
@@ -122,6 +151,35 @@ export function MetadataEditDialog({
       cancelled = true;
     };
   }, [bridge, itemID, adopt]);
+
+  // A refresh finished: show what it wrote. Unsaved typing survives, unless
+  // the point was to undo edits.
+  const refreshPhase = refreshState?.phase;
+  const refreshMode = refreshState?.mode;
+  const wasRefreshing = useRef(false);
+  useEffect(() => {
+    const isRefreshing = refreshState?.isBusy === true;
+    const finished = wasRefreshing.current && !isRefreshing;
+    wasRefreshing.current = isRefreshing;
+    if (!finished || refreshPhase !== "succeeded") return;
+    let cancelled = false;
+    bridge
+      .send<MetadataEditState>(Commands.metadataLoad, { itemID })
+      .then((next) => {
+        // A failed read must not take the editor away from someone typing.
+        if (cancelled || !next.draft) return;
+        adopt(next, refreshMode === "reset");
+        if (refreshMode === "reset") setLockChanges(NO_LOCK_CHANGES);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [bridge, itemID, adopt, refreshState?.isBusy, refreshPhase, refreshMode]);
+
+  useBridgeEvent<TitleChangedPayload | undefined>(Events.titleChanged, (payload) => {
+    if (payload?.itemID === itemID && payload.contentID) onMoved?.(payload.contentID);
+  });
 
   // Opening the Images tab reads the item's image choices (every page).
   useEffect(() => {
@@ -194,17 +252,15 @@ export function MetadataEditDialog({
   const save = (closeAfter: boolean) => {
     if (!draft) return;
     setSaveAndClose(closeAfter);
-    void send(Commands.metadataEdit, { itemID, draft }).then((next) => {
+    const lock = [...lockChanges].filter(([, locked]) => locked).map(([number]) => number);
+    const unlock = [...lockChanges].filter(([, locked]) => !locked).map(([number]) => number);
+    void send(Commands.metadataEdit, { itemID, draft, lock, unlock }).then((next) => {
       setSaveAndClose(false);
       if (!next || next.errorMessage) return;
+      adopt(next, true);
+      setLockChanges(NO_LOCK_CHANGES);
       onChanged?.();
       if (closeAfter) onClose();
-    });
-  };
-
-  const refresh = () => {
-    void send(Commands.metadataRefresh, { itemID, mode: refreshMode }).then((next) => {
-      if (next && !next.errorMessage) onChanged?.();
     });
   };
 
@@ -212,15 +268,31 @@ export function MetadataEditDialog({
   const loading = !state || state.loading === "loading" || state.loading === "idle";
   const failure = state?.loading === "failed" && !item;
   const isSaving = busy || state?.isSaving === true;
+  const isRefreshing = refreshState?.isBusy === true;
   const dirty =
     draft !== null &&
     state?.draft !== null &&
-    JSON.stringify(draft) !== JSON.stringify(state?.draft);
+    (lockChanges.size > 0 || JSON.stringify(draft) !== JSON.stringify(state?.draft));
   const tabs = item ? metadataTabs(item) : [];
   const activeTab = tabs.find((candidate) => candidate.id === tab) ?? tabs[0];
   const isImages = activeTab?.id === "images";
+  const isRefresh = activeTab?.id === "refresh";
   const changedKeys =
     draft && state?.draft ? changedFieldKeys(draft, state.draft) : new Set<DraftKey>();
+
+  // The locks as a save would leave them: an edit locks its field, and the
+  // viewer's own choice wins over that.
+  const locked = new Set(item?.lockedFields);
+  for (const key of changedKeys) {
+    const lock = item?.fieldLocks[key];
+    if (lock !== undefined) locked.add(lock);
+  }
+  for (const [lock, isLocked] of lockChanges) {
+    if (isLocked) locked.add(lock);
+    else locked.delete(lock);
+  }
+  const toggleLock = (lock: number) =>
+    setLockChanges((changes) => new Map(changes).set(lock, !locked.has(lock)));
 
   // Cmd/Ctrl+S saves from any form tab; handled here so it sees the current tab.
   useEffect(() => {
@@ -228,7 +300,7 @@ export function MetadataEditDialog({
     const onSaveShortcut = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
         event.preventDefault();
-        if (dirty) save(false);
+        if (dirty && !isRefreshing) save(false);
       }
     };
     window.addEventListener("keydown", onSaveShortcut);
@@ -384,12 +456,20 @@ export function MetadataEditDialog({
                 />
               ) : isImages && state ? (
                 <ImagesTab state={state} setState={setState} adopt={adopt} />
+              ) : isRefresh && item ? (
+                <RefreshTab
+                  item={item}
+                  offersReset={state?.offersReset === true}
+                  running={isRefreshing ? (refreshState?.mode ?? "quick") : undefined}
+                  disabled={isSaving || !onRefresh}
+                  onRefresh={(mode) => onRefresh?.(item.title, mode)}
+                />
               ) : activeTab && draft ? (
                 <form
                   className="astrid-metadata-form"
                   onSubmit={(event) => {
                     event.preventDefault();
-                    save(false);
+                    if (dirty && !isRefreshing) save(false);
                   }}
                 >
                   {activeTab.groups.map((group) => (
@@ -402,6 +482,9 @@ export function MetadataEditDialog({
                             field={field}
                             value={draft[field.key]}
                             changed={changedKeys.has(field.key)}
+                            lock={item?.fieldLocks[field.key]}
+                            locked={locked.has(item?.fieldLocks[field.key] ?? -1)}
+                            onToggleLock={toggleLock}
                             onChange={(value) => updateField(field.key, value)}
                           />
                         ))}
@@ -414,41 +497,8 @@ export function MetadataEditDialog({
             </div>
 
             <footer className="astrid-metadata-dialog__footer">
-              {isImages ? (
+              {isImages || isRefresh ? (
                 <>
-                  {item ? (
-                    <section
-                      className="astrid-metadata-refresh"
-                      aria-label={t("Refresh from providers")}
-                    >
-                      <p className="astrid-metadata-refresh__hint">
-                        {t("Rescan the item's files, or rebuild it from its files.")}
-                      </p>
-                      <div className="astrid-metadata-refresh__row">
-                        <Select
-                          aria-label={t("Refresh mode")}
-                          value={refreshMode}
-                          onChange={(event) =>
-                            setRefreshMode(event.target.value as "quick" | "complete" | "reset")
-                          }
-                        >
-                          <option value="quick">{t("Quick refresh")}</option>
-                          <option value="complete">{t("Complete rebuild")}</option>
-                          {state?.offersReset ? (
-                            <option value="reset">{t("Reset to Provider")}</option>
-                          ) : null}
-                        </Select>
-                        <Button
-                          type="button"
-                          variant={refreshMode === "reset" ? "destructive" : "default"}
-                          disabled={busy || state?.refreshing !== undefined}
-                          onClick={refresh}
-                        >
-                          {state?.refreshing ? t("Refreshing…") : t("Refresh")}
-                        </Button>
-                      </div>
-                    </section>
-                  ) : null}
                   <span className="astrid-metadata-dialog__spacer" />
                   <Button type="button" onClick={onClose} disabled={busy}>
                     {t("Close")}
@@ -460,13 +510,17 @@ export function MetadataEditDialog({
                   <Button type="button" onClick={onClose} disabled={isSaving}>
                     {t("Close")}
                   </Button>
-                  <Button type="button" disabled={isSaving || !dirty} onClick={() => save(false)}>
+                  <Button
+                    type="button"
+                    disabled={isSaving || isRefreshing || !dirty}
+                    onClick={() => save(false)}
+                  >
                     {isSaving && !saveAndClose ? t("Saving…") : t("Save changes")}
                   </Button>
                   <Button
                     type="button"
                     variant="primary"
-                    disabled={isSaving || !dirty}
+                    disabled={isSaving || isRefreshing || !dirty}
                     onClick={() => save(true)}
                   >
                     {isSaving && saveAndClose ? t("Saving…") : t("Save changes and close")}
@@ -483,17 +537,24 @@ export function MetadataEditDialog({
   return createPortal(dialog, document.body);
 }
 
-/** One editable field: the shared Input/TextArea component, with a small
- * marker when its value differs from the saved metadata. */
+/** One editable field: the shared Input/TextArea component, a small marker
+ * when its value differs from the saved metadata, and its lock. */
 function MetadataField({
   field,
   value,
   changed,
+  lock,
+  locked,
+  onToggleLock,
   onChange,
 }: {
   field: MetadataFieldSpec;
   value: string;
   changed: boolean;
+  /** The lock that covers this field; undefined when nothing can lock it. */
+  lock?: number;
+  locked: boolean;
+  onToggleLock: (lock: number) => void;
   onChange: (value: string) => void;
 }) {
   const label = t(field.label);
@@ -536,7 +597,32 @@ function MetadataField({
       data-changed={changed || undefined}
     >
       {control}
-      {marker}
+      <span className="astrid-metadata-form__marks">
+        {marker}
+        {lock !== undefined ? (
+          <Tooltip
+            label={
+              locked
+                ? t("Locked. A refresh keeps this value.")
+                : t("Unlocked. A refresh can replace this value.")
+            }
+          >
+            <button
+              type="button"
+              className="astrid-metadata-form__lock"
+              aria-label={t("Lock {field}", { field: label })}
+              aria-pressed={locked}
+              onClick={() => onToggleLock(lock)}
+            >
+              <Icon
+                name={locked ? "lock" : "unlock"}
+                size={13}
+                weight={locked ? "fill" : undefined}
+              />
+            </button>
+          </Tooltip>
+        ) : null}
+      </span>
     </div>
   );
 }

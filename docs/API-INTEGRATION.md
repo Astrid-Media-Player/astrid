@@ -1071,11 +1071,12 @@ separate operations, never substituted for one another:
   server without the document (404/501) still gets the request attempted and
   the server's answer decides. `POST /api/v2/scan/cancel` (`cancelLibraryScans`)
   exists but is not offered in the menu.
-- **Refresh All Metadata** — `refreshLibraryMetadata`,
-  `POST /api/v2/libraries/{id}/refresh-metadata` with body `{ "mode": "quick" }`
-  (`quick` is the default and what the menu sends; `full` refreshes every
-  matched item and rescans items without provider IDs, and is not a filesystem
-  scan). `x-silo-class: acting_admin`, retry-safety `coalescing`, answers
+- **Refresh Missing Metadata** and **Refresh All Metadata** —
+  `refreshLibraryMetadata`, `POST /api/v2/libraries/{id}/refresh-metadata` with
+  body `{ "mode": "quick" }` or `{ "mode": "full" }`. `quick` refreshes only
+  titles that were never refreshed, lack an overview or artwork, or failed last
+  time. `full` refreshes every matched title and rescans titles without provider
+  IDs. The names are the ones Silo uses. Neither is a filesystem scan. `x-silo-class: acting_admin`, retry-safety `coalescing`, answers
   `202 Accepted` with the canonical `AdminJob`, `Location:
   /api/v2/library-jobs/{job_id}` and `Retry-After: 5`. Monitoring uses
   `getLibraryJob` (`GET /api/v2/library-jobs/{job_id}`, `profile_scoped`/
@@ -1396,6 +1397,42 @@ Silo's documented per-item operation, never the library-wide
 - **Not used**: `refreshLibraryMetadata` is never called for this action, and
   no `already_running`/`409` lock is invented. No `library_id` is guessed from
   a card payload that does not carry one.
+
+### Editing, locks and reset
+
+Checked 2026-12-26 against Silo Server `189807c`, by reading
+`docs/admin-catalog-api.md` ("Item metadata edits and refresh") and by running
+the operations below on that server.
+
+- **Modes.** The editor's Refresh tab sends `quick`, `complete` ("Rebuild from
+  Files") or `reset` ("Reset to Provider") through the same
+  `metadata.itemRefresh` job as the menus, so its outcome is reported even after
+  the editor closes. The editor then reads the title again. Text that was typed
+  and not saved stays, except after a reset.
+- **Locks.** A refresh overwrites an edited field unless `locked_fields` names
+  its lock. Saving therefore locks every field it changes, and the editor shows
+  a lock on each field that has one. `MetadataEditField` owns the map. Silo
+  replaces the whole list, so Astrid reads the current one just before it writes
+  a change to it. Season and episode numbers, provider IDs and an episode's
+  ratings cannot be locked.
+- **Clearing.** `null` clears dates, air times and ratings. Silo ignores it on
+  every other field, where Astrid sends an empty string, zero or an empty list.
+  Silo accepts an empty title, so Astrid refuses one.
+- **Fields by kind.** Silo answers `200` to an edit of a field the row does not
+  store and drops the value. The editor offers a season or an episode only the
+  fields the contract lists. The match status is not offered because the item
+  detail does not return it.
+- **Comparison.** A field counts as edited when its text differs from the text
+  the editor first showed. Comparing values would send a TMDB rating of 7.952
+  back as 8.0 on every save.
+- **Reset.** It clears the item's locks and edits. A series reset leaves its
+  seasons and episodes alone. A `422` with `reordered_series` means the series
+  must be reset instead, and any other `422` means the server has no reset.
+- **Delegated curators.** An account with `metadata_curation` may edit, refresh
+  and reset, but Silo answers its read of `getAdminCatalogCapabilities` with
+  `403`. Astrid then goes by the account's own permissions.
+- **Moved titles.** A `complete` refresh can merge a title into another one. The
+  open page and the editor follow the job's `detail_content_id`.
 
 Implementation: `Astrid/Features/Metadata/ItemMetadataRefreshModel.swift`
 (model), `MetadataEditClient.swift` (`startItemRefresh`, `adminJob`),

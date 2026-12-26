@@ -59,22 +59,6 @@ struct MetadataEditClientTests {
     }
 
     @Test
-    func refreshIsAPostWithModeAndLibrary() async throws {
-        let request = try await WireRecorder.capture { client, scope in
-            _ = try? await client.refreshMetadata(
-                itemID: "series:sev",
-                body: MetadataRefreshBody(libraryID: "3", mode: .reset),
-                scope
-            )
-        }
-        #expect(request.method == "POST")
-        #expect(request.url.path == "/api/v2/admin/items/series:sev/refresh-metadata")
-        let payload = try #require(request.bodyJSON)
-        #expect(payload["mode"] as? String == "reset")
-        #expect(payload["library_id"] as? String == "3")
-    }
-
-    @Test
     func matchSearchApplyAndHintsUseTheirRoutes() async throws {
         let search = try await WireRecorder.capture { client, scope in
             _ = try? await client.searchMatches(
@@ -141,42 +125,6 @@ struct MetadataEditClientTests {
     }
 }
 
-@Suite("Metadata edit body builder")
-struct MetadataEditBuilderTests {
-    private let original = MetadataAdminDetail(testKind: "movie", title: "Heat", year: 1995)
-
-    @Test
-    func unchangedDraftSendsNothing() {
-        let draft = MetadataEditDraft(detail: original)
-        let body = MetadataEditBuilder.body(draft: draft, original: original)
-        #expect(body.isEmpty)
-    }
-
-    @Test
-    func changedFieldsAreSentAndClearedOnesAreNull() {
-        var draft = MetadataEditDraft(detail: original)
-        draft.title = "Heat (Director's Cut)"
-        draft.year = ""
-        draft.genres = "Crime, Thriller"
-        draft.imdbID = "TT0113277"
-        let body = MetadataEditBuilder.body(draft: draft, original: original)
-        #expect(body.sentKeys == ["genres", "imdbID", "title", "year"])
-        if case .value(let value) = body.title { #expect(value == "Heat (Director's Cut)") } else { Issue.record("title not sent") }
-        if case .clear = body.year {} else { Issue.record("cleared year not null") }
-        if case .value(let value) = body.genres { #expect(value == ["Crime", "Thriller"]) } else { Issue.record("genres not sent") }
-    }
-
-    @Test
-    func seasonDraftOmitsFieldsASeasonHasNoFieldFor() {
-        let season = MetadataAdminDetail(testKind: "season", title: "Season 1", year: 2022)
-        var draft = MetadataEditDraft(detail: season)
-        draft.sortTitle = "Order"
-        draft.contentRating = "TV-14"
-        let body = MetadataEditBuilder.body(draft: draft, original: season)
-        #expect(body.isEmpty)
-    }
-}
-
 @MainActor
 @Suite("Metadata editor model")
 struct MetadataEditModelTests {
@@ -201,8 +149,53 @@ struct MetadataEditModelTests {
         #expect(saved)
         #expect(model.detail?.title == "Heat Remastered")
         #expect(model.notice != nil)
-        #expect(stub.lastEditBody?.sentKeys == ["title"])
+        #expect(stub.lastEditBody?.sentKeys == ["lockedFields", "title"])
         #expect(!model.hasChanges)
+    }
+
+    /// Choosing a poster, or another curator, can add a lock while the editor
+    /// is open, and Silo replaces the whole list.
+    @Test
+    func savingALockKeepsTheOnesAddedSince() async {
+        let stub = MetadataStub()
+        let model = MetadataEditModel(itemID: "movie:heat", client: stub, scope: { self.scope() })
+        await model.load()
+        stub.current = MetadataAdminDetail(testKind: "movie", title: "Heat", year: 1995, lockedFields: [14])
+
+        model.draft.overview = "Mine"
+        #expect(await model.save())
+
+        guard case .value(let locks) = stub.lastEditBody?.lockedFields else {
+            Issue.record("no locks sent")
+            return
+        }
+        #expect(locks == [1, 14])
+    }
+
+    @Test
+    func aDraftWithABadNumberIsKeptAndNotSent() async {
+        let stub = MetadataStub()
+        let model = MetadataEditModel(itemID: "movie:heat", client: stub, scope: { self.scope() })
+        await model.load()
+        model.draft.year = "soon"
+        #expect(model.hasChanges)
+        #expect(await model.save() == false)
+        #expect(model.errorMessage?.contains("soon") == true)
+        #expect(model.draft.year == "soon")
+        #expect(stub.lastEditBody == nil)
+    }
+
+    /// Only an administrator may read the capability document.
+    @Test
+    func aDelegatedCuratorCanEditAndReset() async {
+        let stub = MetadataStub()
+        stub.capabilityFailure = itemProblem(403)
+        let model = MetadataEditModel(itemID: "movie:heat", client: stub, scope: { self.scope() })
+        await model.load()
+        #expect(model.loading == .loaded)
+        #expect(model.canCurate == true)
+        #expect(model.offersReset)
+        #expect(model.errorMessage == nil)
     }
 
     @Test
@@ -232,10 +225,6 @@ struct MetadataEditModelTests {
         #expect(model.offersReset == false)
         #expect(model.offersMatchHints)
         #expect(model.matchResults == nil)
-        // Reset is still queued when asked; the server decides.
-        let queued = await model.refresh(.reset)
-        #expect(queued)
-        #expect(stub.lastRefreshBody?.mode == .reset)
     }
 
     @Test(arguments: [true, false])
@@ -309,15 +298,15 @@ struct MetadataEditModelTests {
 private final class MetadataStub: MetadataEditClientProtocol, @unchecked Sendable {
     var capabilities = AdminCatalogCapabilities(allowed: true, state: "available", itemMatchHints: true, itemMetadataReset: true)
     var failure: Error?
+    var capabilityFailure: Error?
     var lastEditBody: MetadataEditBody?
-    var lastRefreshBody: MetadataRefreshBody?
     var lastSearchBody: ItemMatchSearchBody?
     var lastApplyBody: ApplyMatchBody?
     var hints: ItemMatchHints? = ItemMatchHints(title: "", year: 1995, providerIDs: ["tmdb": "949"])
     var current = MetadataAdminDetail(testKind: "movie", title: "Heat", year: 1995)
 
     func adminCapabilities(_ scope: ProfileScope) async throws -> AdminCatalogCapabilities {
-        if let failure { throw failure }
+        if let failure = failure ?? capabilityFailure { throw failure }
         return capabilities
     }
 
@@ -328,12 +317,6 @@ private final class MetadataStub: MetadataEditClientProtocol, @unchecked Sendabl
             current = MetadataAdminDetail(testKind: current.kind, title: title, year: current.year)
         }
         return current
-    }
-
-    func refreshMetadata(itemID: String, body: MetadataRefreshBody, _ scope: ProfileScope) async throws -> AdminJob {
-        if let failure { throw failure }
-        lastRefreshBody = body
-        return AdminJob(id: "job-1", kind: "refresh_metadata", state: "queued", terminal: false, progress: nil)
     }
 
     func matchHints(itemID: String, libraryID: String?, _ scope: ProfileScope) async throws -> ItemMatchHints {

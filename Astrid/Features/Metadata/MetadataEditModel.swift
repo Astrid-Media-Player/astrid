@@ -4,9 +4,9 @@
 //
 //  The state machine behind the "Edit Metadata…" dialog. It reads the item's
 //  current metadata through `getCatalogItem`, offers the documented curation
-//  operations — partial metadata edit, provider refresh (quick / complete /
-//  reset), and provider match repair (hints, search, apply) — and reports each
-//  answer back to the dialog.
+//  operations — partial metadata edit and provider match repair (hints,
+//  search, apply) — and reports each answer back to the dialog. Refreshing,
+//  rebuilding and resetting are jobs, which `ItemMetadataRefreshModel` runs.
 //
 //  Authorization is the server's: administrators and accounts holding
 //  `metadata_curation` may call these routes, anyone else receives a `403`
@@ -46,7 +46,6 @@ nonisolated struct MetadataEditDraft: Equatable, Sendable {
     var tvdbID: String = ""
     var seasonNumber: String = ""
     var episodeNumber: String = ""
-    var status: String = ""
 
     /// Builds the draft from the item's metadata.
     init(detail: MetadataAdminDetail) {
@@ -77,7 +76,6 @@ nonisolated struct MetadataEditDraft: Equatable, Sendable {
         tvdbID = detail.tvdbID
         seasonNumber = detail.seasonNumber.map(String.init) ?? ""
         episodeNumber = detail.episodeNumber.map(String.init) ?? ""
-        status = detail.status
     }
 
     init() {}
@@ -87,9 +85,21 @@ nonisolated struct MetadataEditDraft: Equatable, Sendable {
     }
 
     /// Parses a list field: comma-separated values, trimmed, blanks dropped.
-    static func list(_ text: String) -> [String] {
-        text.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
+    /// The `known` names that contain a comma ("Skydance Media, LLC") stay whole.
+    static func list(_ text: String, keeping known: [String] = []) -> [String] {
+        let whole = known.filter { $0.contains(",") }.sorted { $0.count > $1.count }
+        var rest = text
+        for (index, name) in whole.enumerated() {
+            rest = rest.replacingOccurrences(of: name, with: "\u{0}\(index)\u{0}")
+        }
+        return rest.split(separator: ",").map { part in
+            var value = part.trimmingCharacters(in: .whitespacesAndNewlines)
+            for (index, name) in whole.enumerated() {
+                value = value.replacingOccurrences(of: "\u{0}\(index)\u{0}", with: name)
+            }
+            return value
+        }
+        .filter { !$0.isEmpty }
     }
 }
 
@@ -127,7 +137,6 @@ final class MetadataEditModel {
 
     /// The action in flight, so buttons disable while it runs.
     private(set) var isSaving = false
-    private(set) var isRefreshing: MetadataRefreshBody.Mode?
     private(set) var matchPhase: MatchPhase = .idle
     /// The last error, as the server described it (a 403 says the account may
     /// not curate; a 422 names the field).
@@ -199,7 +208,9 @@ final class MetadataEditModel {
     /// Whether the draft has been edited since the detail landed.
     var hasChanges: Bool {
         guard let detail else { return false }
-        return !MetadataEditBuilder.body(draft: draft, original: detail).isEmpty
+        // A draft that cannot be saved as typed has been changed.
+        guard let body = try? MetadataEditBuilder.body(draft: draft, original: detail) else { return true }
+        return !body.isEmpty
     }
 
     /// Whether a provider reset is offered (the server advertises it).
@@ -209,8 +220,8 @@ final class MetadataEditModel {
     var offersMatchHints: Bool { capabilities?.itemMatchHints ?? false }
 
     /// Reads capabilities and the item's metadata.
-    func load(force: Bool = false) async {
-        if let loadTask, !force { await loadTask.value; return }
+    func load() async {
+        if let loadTask { await loadTask.value; return }
         loading = .loading
         let task = Task { [weak self] in
             guard let self else { return }
@@ -228,7 +239,7 @@ final class MetadataEditModel {
         do {
             // Capabilities first: a caller that may not curate gets a clean
             // "not allowed" without the detail read being mistaken for one.
-            let capabilities = try? await client.adminCapabilities(profileScope)
+            let capabilities = await client.curationCapabilities(profileScope)
             self.capabilities = capabilities
             let detail = try await client.metadataDetail(itemID: itemID, profileScope)
             self.detail = detail
@@ -248,10 +259,11 @@ final class MetadataEditModel {
         }
     }
 
-    /// Writes the changed fields through `updateAdminItemMetadata`, then
-    /// adopts the refreshed detail the server answers with.
+    /// Writes the changed fields through `updateAdminItemMetadata`, locking
+    /// each so a refresh keeps it, then adopts the refreshed detail the server
+    /// answers with.
     @discardableResult
-    func save() async -> Bool {
+    func save(locks: MetadataLockChanges = .init()) async -> Bool {
         guard let detail else {
             if case .failed(let failure) = loading {
                 errorMessage = failure.message
@@ -260,7 +272,13 @@ final class MetadataEditModel {
             }
             return false
         }
-        let body = MetadataEditBuilder.body(draft: draft, original: detail)
+        var body: MetadataEditBody
+        do {
+            body = try MetadataEditBuilder.body(draft: draft, original: detail, locks: locks)
+        } catch {
+            errorMessage = error.message
+            return false
+        }
         guard !body.isEmpty else {
             notice = L10n.string("No changes to save.")
             return true
@@ -274,6 +292,14 @@ final class MetadataEditModel {
         notice = nil
         defer { isSaving = false }
         do {
+            if case .value = body.lockedFields {
+                // Silo replaces the whole list, and choosing an image or
+                // another curator may have locked something since it was read.
+                let latest = try await client.metadataDetail(itemID: itemID, profileScope)
+                body.lockedFields = try MetadataEditBuilder.body(
+                    draft: draft, original: detail.withLockedFields(latest.lockedFields), locks: locks
+                ).lockedFields
+            }
             let updated = try await client.updateMetadata(itemID: itemID, body: body, profileScope)
             adopt(updated)
             notice = L10n.string("Metadata saved.")
@@ -297,44 +323,6 @@ final class MetadataEditModel {
         if let detail { draft = MetadataEditDraft(detail: detail) }
         errorMessage = nil
         notice = nil
-    }
-
-    /// Queues a provider refresh. `quick` rescans the folder; `complete`
-    /// rebuilds from files; `reset` (when advertised) clears locks and fills
-    /// from providers.
-    @discardableResult
-    func refresh(_ mode: MetadataRefreshBody.Mode) async -> Bool {
-        guard let profileScope = await scope() else {
-            errorMessage = LoadFailure(kind: .signedOut).message
-            return false
-        }
-        isRefreshing = mode
-        errorMessage = nil
-        notice = nil
-        defer { isRefreshing = nil }
-        do {
-            let job = try await client.refreshMetadata(
-                itemID: itemID,
-                body: MetadataRefreshBody(libraryID: matchLibraryID, mode: mode),
-                profileScope
-            )
-            notice = String(
-                format: L10n.string("Refresh queued (%@). It may take a moment to finish."),
-                job.title
-            )
-            return true
-        } catch {
-            errorMessage = Self.describe(error)
-            return false
-        }
-    }
-
-    /// Re-reads the item after a refresh job finished.
-    func reloadDetail() async {
-        guard let profileScope = await scope() else { return }
-        if let refreshed = try? await client.metadataDetail(itemID: itemID, profileScope) {
-            adopt(refreshed)
-        }
     }
 
     /// Reads the scanner's title/year/provider-ID hints for the match form.

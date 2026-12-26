@@ -104,7 +104,7 @@ nonisolated protocol ItemMetadataRefreshClientProtocol: Sendable {
     /// `refreshAdminItemMetadata`: `202 Accepted` with the queued job plus the
     /// response's `Location` and `Retry-After` headers.
     func startItemRefresh(
-        itemID: String, libraryID: String?, _ scope: ProfileScope
+        itemID: String, libraryID: String?, mode: MetadataRefreshBody.Mode, _ scope: ProfileScope
     ) async throws -> ItemRefreshAccepted
     /// `getAdminJob`: polls one retained job, sending `If-None-Match` when an
     /// `ETag` is known. A `304` answers `notModified` with the server's
@@ -118,17 +118,16 @@ nonisolated protocol ItemMetadataRefreshClientProtocol: Sendable {
 
 extension HomeClient: ItemMetadataRefreshClientProtocol {
     func startItemRefresh(
-        itemID: String, libraryID: String?, _ scope: ProfileScope
+        itemID: String, libraryID: String?, mode: MetadataRefreshBody.Mode, _ scope: ProfileScope
     ) async throws -> ItemRefreshAccepted {
         let url = TitleRequestURL.metadataAdminRefresh(itemID: itemID, baseURL: scope.baseURL)
-        // `quick` is the default mode: it rescans the item's folder and
-        // refreshes its metadata. A `library_id` is sent only when the caller
+        // A `library_id` is sent only when the caller
         // knows which library holds the item; omitting it lets the resolver
         // choose across libraries (the documented default).
         let trimmedLibrary = libraryID?.trimmingCharacters(in: .whitespacesAndNewlines)
         let body = MetadataRefreshBody(
             libraryID: trimmedLibrary?.isEmpty == false ? trimmedLibrary : nil,
-            mode: .quick
+            mode: mode
         )
         var request = URLRequest(url: url)
         request.httpMethod = "POST"

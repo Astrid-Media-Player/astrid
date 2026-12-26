@@ -44,6 +44,7 @@ import {
   SlidersHorizontal,
   SidebarSimple,
   LockSimple,
+  LockSimpleOpen,
   Key,
   LinkSimple,
   LinkSimpleBreak,
@@ -141,6 +142,7 @@ export type IconName =
   | "user"
   | "profile"
   | "lock"
+  | "unlock"
   | "key"
   | "link"
   | "linkBreak"
@@ -246,6 +248,7 @@ const ICONS: Record<Exclude<IconName, "finder">, PhosphorIcon> = {
   user: User,
   profile: UserCircle,
   lock: LockSimple,
+  unlock: LockSimpleOpen,
   key: Key,
   link: LinkSimple,
   linkBreak: LinkSimpleBreak,

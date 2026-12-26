@@ -5,7 +5,7 @@ import type { MetadataDraftPayload, MetadataItemPayload } from "../../bridge/typ
 
 export type MetadataFieldKey = keyof MetadataDraftPayload;
 
-export type MetadataTabID = "details" | "classification" | "ids" | "images";
+export type MetadataTabID = "details" | "classification" | "ids" | "images" | "refresh";
 
 export interface MetadataFieldSpec {
   key: MetadataFieldKey;
@@ -25,7 +25,7 @@ export interface MetadataTabSpec {
   label: string;
   description: string;
   icon: "info" | "list" | "shield" | "image" | "refresh";
-  /** Field groups for the form tabs; empty for the images tab. */
+  /** Field groups for the form tabs; empty for the images and refresh tabs. */
   groups: { title: string; fields: MetadataFieldSpec[] }[];
 }
 
@@ -40,7 +40,6 @@ const DETAILS: MetadataFieldSpec[] = [
   { key: "releaseDate", label: "Release date", placeholder: "YYYY-MM-DD" },
   { key: "runtime", label: "Runtime (minutes)", numeric: true },
   { key: "contentRating", label: "Content rating" },
-  { key: "status", label: "Match status" },
   { key: "seasonNumber", label: "Season number", numeric: true },
   { key: "episodeNumber", label: "Episode number", numeric: true },
   { key: "firstAirDate", label: "First air date", placeholder: "YYYY-MM-DD" },
@@ -77,30 +76,10 @@ const IDS: MetadataFieldSpec[] = [
   { key: "tvdbID", label: "TheTVDB ID", placeholder: "e.g. 12345" },
 ];
 
-/** Whether a field applies to the item's kind (season/episode restrictions). */
-function applies(field: MetadataFieldSpec, item: MetadataItemPayload): boolean {
-  switch (field.key) {
-    case "sortTitle":
-      return item.supportsSortTitle;
-    case "contentRating":
-      return item.supportsContentRating;
-    case "seasonNumber":
-    case "episodeNumber":
-      return item.supportsNumbering;
-    case "firstAirDate":
-    case "lastAirDate":
-    case "airDate":
-    case "airTime":
-    case "airTimezone":
-      return item.supportsAirDates;
-    default:
-      return true;
-  }
-}
-
 /** The dialog's tabs for this item, with only the fields it supports. */
 export function metadataTabs(item: MetadataItemPayload): MetadataTabSpec[] {
-  const keep = (fields: MetadataFieldSpec[]) => fields.filter((field) => applies(field, item));
+  const keep = (fields: MetadataFieldSpec[]) =>
+    fields.filter((field) => item.fields.includes(field.key));
   const details = keep(DETAILS);
   const releaseFields: MetadataFieldKey[] = [
     "year",
@@ -124,8 +103,8 @@ export function metadataTabs(item: MetadataItemPayload): MetadataTabSpec[] {
     { title: "Description", fields: details.filter((f) => f.key === "overview") },
     { title: "Release & air dates", fields: details.filter((f) => releaseFields.includes(f.key)) },
     {
-      title: "Rating & match",
-      fields: details.filter((f) => f.key === "contentRating" || f.key === "status"),
+      title: "Rating",
+      fields: details.filter((f) => f.key === "contentRating"),
     },
   ].filter((group) => group.fields.length > 0);
   const classification = keep(CLASSIFICATION);
@@ -166,7 +145,16 @@ export function metadataTabs(item: MetadataItemPayload): MetadataTabSpec[] {
       icon: "image",
       groups: [],
     },
-  ];
+    {
+      id: "refresh",
+      label: "Refresh",
+      description: "Fetch this title's details again, or go back to what your providers say.",
+      icon: "refresh",
+      groups: [],
+    },
+  ].filter(
+    (tab) => tab.id === "images" || tab.id === "refresh" || tab.groups.length > 0,
+  ) as MetadataTabSpec[];
 }
 
 /** Splits a comma-separated draft value into trimmed, non-empty entries. */

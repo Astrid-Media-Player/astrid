@@ -41,7 +41,7 @@ nonisolated struct MetadataAdminDetail: Equatable, Sendable {
     let tvdbID: String
     let seasonNumber: Int?
     let episodeNumber: Int?
-    let lockedFields: [Int]
+    private(set) var lockedFields: [Int]
     let status: String
     let seriesID: String?
     let seriesTitle: String
@@ -50,23 +50,10 @@ nonisolated struct MetadataAdminDetail: Equatable, Sendable {
     /// may curate the item's metadata. Empty when the server omits them.
     let folderPaths: [String]
 
-    /// The target kind the server derives from the item's type: films and
-    /// series (and their books) are `item` targets; seasons and episodes are
-    /// their own targets.
-    var supportsSortTitle: Bool {
-        kind != "season" && kind != "episode"
-    }
-
-    var supportsContentRating: Bool {
-        kind != "season" && kind != "episode"
-    }
-
-    var supportsAirDates: Bool {
-        kind == "series" || kind == "season" || kind == "episode"
-    }
-
-    var supportsNumbering: Bool {
-        kind == "season" || kind == "episode"
+    func withLockedFields(_ fields: [Int]) -> MetadataAdminDetail {
+        var copy = self
+        copy.lockedFields = fields
+        return copy
     }
 
     var isEpisode: Bool { kind == "episode" }
@@ -150,85 +137,111 @@ extension MetadataAdminDetail: Decodable {
 }
 
 /// Builds the partial `updateAdminItemMetadata` body from the draft and the
-/// original detail: only fields that differ are sent; a field cleared to
-/// empty is sent as an explicit null (the contract clears ratings, dates,
-/// provider IDs (empty string clears) and ignores null on the rest).
+/// original detail: only the fields whose text the viewer changed are sent.
+///
+/// Fields are compared as the editor showed them. A stored rating of 7.952 or
+/// a studio with a comma in its name does not survive being shown and read
+/// back, so comparing values would send edits nobody made.
+///
+/// Clearing differs by field. `null` clears dates, times and ratings, and Silo
+/// ignores it everywhere else, where an empty string, zero or list clears.
 nonisolated enum MetadataEditBuilder {
-    static func body(draft: MetadataEditDraft, original: MetadataAdminDetail) -> MetadataEditBody {
+    /// `original.lockedFields` must be current when locks change: Silo replaces
+    /// the whole list.
+    static func body(
+        draft: MetadataEditDraft, original: MetadataAdminDetail, locks: MetadataLockChanges = .init()
+    ) throws(MetadataEditProblem) -> MetadataEditBody {
+        let shown = MetadataEditDraft(detail: original)
+        let stored = MetadataEditField.stored(forKind: original.kind)
+        let changed = Set(stored.filter { trimmed(draft[keyPath: $0.draftPath]) != trimmed(shown[keyPath: $0.draftPath]) })
+
+        let edit = ChangedText(draft: draft, changed: changed)
+
         var body = MetadataEditBody()
-        body.title = text(draft.title, original.title)
-        if original.supportsSortTitle { body.sortTitle = text(draft.sortTitle, original.sortTitle) }
-        body.originalTitle = text(draft.originalTitle, original.originalTitle)
-        body.overview = text(draft.overview, original.overview)
-        body.tagline = text(draft.tagline, original.tagline)
-        body.year = int(draft.year, original.year)
-        body.runtime = int(draft.runtime, original.runtime)
-        if original.supportsContentRating {
-            body.contentRating = text(draft.contentRating, original.contentRating)
+        body.title = edit.text(.title)
+        if case .value("") = body.title { throw .missingTitle }
+        body.sortTitle = edit.text(.sortTitle)
+        body.originalTitle = edit.text(.originalTitle)
+        body.overview = edit.text(.overview)
+        body.tagline = edit.text(.tagline)
+        body.contentRating = edit.text(.contentRating)
+        body.year = try edit.number(.year).clearingWith(0)
+        body.runtime = try edit.number(.runtime).clearingWith(0)
+        body.releaseDate = edit.nullable(.releaseDate)
+        body.firstAirDate = edit.nullable(.firstAirDate)
+        body.lastAirDate = edit.nullable(.lastAirDate)
+        body.airDate = edit.nullable(.airDate)
+        body.airTime = edit.nullable(.airTime)
+        body.airTimezone = edit.nullable(.airTimezone)
+        body.genres = edit.list(.genres, original.genres)
+        body.studios = edit.list(.studios, original.studios)
+        body.networks = edit.list(.networks, original.networks)
+        body.countries = edit.list(.countries, original.countries)
+        body.ratingImdb = try edit.decimal(.ratingImdb)
+        body.ratingTmdb = try edit.decimal(.ratingTmdb)
+        body.ratingRTCritic = try edit.number(.ratingRTCritic)
+        body.ratingRTAudience = try edit.number(.ratingRTAudience)
+        body.imdbID = edit.text(.imdbID)
+        body.tmdbID = edit.text(.tmdbID)
+        body.tvdbID = edit.text(.tvdbID)
+        body.seasonNumber = try edit.number(.seasonNumber)
+        body.episodeNumber = try edit.number(.episodeNumber)
+        // A row cannot lose its number, and Silo ignores the attempt.
+        for field in [body.seasonNumber, body.episodeNumber] {
+            if case .clear = field { throw .missingNumber }
         }
-        body.releaseDate = text(draft.releaseDate, original.releaseDate)
-        if original.supportsAirDates {
-            body.firstAirDate = text(draft.firstAirDate, original.firstAirDate)
-            body.lastAirDate = text(draft.lastAirDate, original.lastAirDate)
-            body.airDate = text(draft.airDate, original.airDate)
-            body.airTime = text(draft.airTime, original.airTime)
-            body.airTimezone = text(draft.airTimezone, original.airTimezone)
-        }
-        body.genres = list(draft.genres, original.genres)
-        body.studios = list(draft.studios, original.studios)
-        body.networks = list(draft.networks, original.networks)
-        body.countries = list(draft.countries, original.countries)
-        body.ratingImdb = decimal(draft.ratingImdb, original.ratingImdb)
-        body.ratingTmdb = decimal(draft.ratingTmdb, original.ratingTmdb)
-        body.ratingRTCritic = int(draft.ratingRTCritic, original.ratingRTCritic)
-        body.ratingRTAudience = int(draft.ratingRTAudience, original.ratingRTAudience)
-        // IDs: an empty string clears them per the contract.
-        body.imdbID = id(draft.imdbID, original.imdbID)
-        body.tmdbID = id(draft.tmdbID, original.tmdbID)
-        body.tvdbID = id(draft.tvdbID, original.tvdbID)
-        if original.supportsNumbering {
-            body.seasonNumber = int(draft.seasonNumber, original.seasonNumber)
-            body.episodeNumber = int(draft.episodeNumber, original.episodeNumber)
-        }
-        if draft.status != original.status, !draft.status.isEmpty {
-            body.status = .value(draft.status)
-        }
+
+        // An edit without its lock lasts only until the next refresh.
+        let edited = Set(changed.compactMap { $0.lock(forKind: original.kind) })
+        let current = Set(original.lockedFields)
+        let locked = current.union(edited).union(locks.lock).subtracting(locks.unlock)
+        if locked != current { body.lockedFields = .value(locked.sorted()) }
         return body
     }
 
-    private static func text(_ draft: String, _ original: String) -> MetadataEditBody.Field<String> {
-        let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed == original { return .omit }
-        return trimmed.isEmpty ? .clear : .value(trimmed)
+    private static func trimmed(_ text: String) -> String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private static func id(_ draft: String, _ original: String) -> MetadataEditBody.Field<String> {
-        let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.caseInsensitiveCompare(original) == .orderedSame { return .omit }
-        return .value(trimmed)
-    }
+    /// Reads the changed fields' text as the types Silo takes.
+    private struct ChangedText {
+        let draft: MetadataEditDraft
+        let changed: Set<MetadataEditField>
 
-    private static func int(_ draft: String, _ original: Int?) -> MetadataEditBody.Field<Int> {
-        let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty {
-            return original == nil ? .omit : .clear
+        func text(_ field: MetadataEditField) -> MetadataEditBody.Field<String> {
+            changed.contains(field) ? .value(trimmed(draft[keyPath: field.draftPath])) : .omit
         }
-        guard let value = Int(trimmed) else { return .omit }
-        return value == original ? .omit : .value(value)
-    }
 
-    private static func decimal(_ draft: String, _ original: Double?) -> MetadataEditBody.Field<Double> {
-        let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: ".")
-        if trimmed.isEmpty {
-            return original == nil ? .omit : .clear
+        func nullable(_ field: MetadataEditField) -> MetadataEditBody.Field<String> {
+            guard case .value(let value) = text(field) else { return .omit }
+            return value.isEmpty ? .clear : .value(value)
         }
-        guard let value = Double(trimmed) else { return .omit }
-        return value == original ? .omit : .value(value)
-    }
 
-    private static func list(_ draft: String, _ original: [String]) -> MetadataEditBody.Field<[String]> {
-        let values = MetadataEditDraft.list(draft)
-        if values == original { return .omit }
-        return .value(values)
+        func number(_ field: MetadataEditField) throws(MetadataEditProblem) -> MetadataEditBody.Field<Int> {
+            guard case .value(let value) = text(field) else { return .omit }
+            if value.isEmpty { return .clear }
+            guard let number = Int(value) else { throw .notANumber(value) }
+            return .value(number)
+        }
+
+        func decimal(_ field: MetadataEditField) throws(MetadataEditProblem) -> MetadataEditBody.Field<Double> {
+            guard case .value(let value) = text(field) else { return .omit }
+            if value.isEmpty { return .clear }
+            guard let number = Double(value.replacingOccurrences(of: ",", with: ".")) else { throw .notANumber(value) }
+            return .value(number)
+        }
+
+        func list(_ field: MetadataEditField, _ names: [String]) -> MetadataEditBody.Field<[String]> {
+            guard case .value(let value) = text(field) else { return .omit }
+            return .value(MetadataEditDraft.list(value, keeping: names))
+        }
+    }
+}
+
+private nonisolated extension MetadataEditBody.Field {
+    /// Sends `empty` where the contract ignores `null`.
+    func clearingWith(_ empty: Value) -> Self {
+        if case .clear = self { return .value(empty) }
+        return self
     }
 }

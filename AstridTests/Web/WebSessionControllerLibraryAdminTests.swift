@@ -122,9 +122,9 @@ struct WebSessionControllerLibraryAdminTests {
         id: "p-kid", name: "Kid", avatarURL: nil, hasPIN: false, isChild: true, isPrimary: false
     )
 
-    private func account(role: SignedInAccount.Role) -> SignedInAccount {
+    private func account(role: SignedInAccount.Role, permissions: [String] = []) -> SignedInAccount {
         SignedInAccount(
-            id: "a-admin", username: "admin", email: "", role: role, permissions: [],
+            id: "a-admin", username: "admin", email: "", role: role, permissions: permissions,
             downloadAllowed: false, passwordChangeRequired: false
         )
     }
@@ -133,7 +133,8 @@ struct WebSessionControllerLibraryAdminTests {
         account: SignedInAccount,
         profile: AccountProfile,
         client: ControllerLibraryAdminStub,
-        realtime: (any ScanRealtimeStreaming)? = nil
+        realtime: (any ScanRealtimeStreaming)? = nil,
+        serverURL: URL? = nil
     ) async throws -> WebSessionController {
         let container = try ModelContainer(
             for: SavedServer.self,
@@ -160,7 +161,7 @@ struct WebSessionControllerLibraryAdminTests {
             profile: profile,
             accountName: account.username,
             scope: {
-                ProfileScope(baseURL: self.baseURL, accessToken: "token", profileID: profile.id, profileToken: nil)
+                ProfileScope(baseURL: serverURL ?? self.baseURL, accessToken: "token", profileID: profile.id, profileToken: nil)
             },
             posterWidth: { nil }
         )
@@ -192,13 +193,13 @@ struct WebSessionControllerLibraryAdminTests {
         let client = ControllerLibraryAdminStub()
         let controller = try await makeController(account: account(role: .admin), profile: primary, client: client)
 
-        let result = try await controller.handleLibraryAdminRefresh(["libraryID": .string("7")])
+        let result = try await controller.handleLibraryAdminRefresh(["libraryID": .string("7"), "mode": .string("full")])
 
         #expect(result.outcome == .accepted)
         #expect(result.action == "refresh")
         #expect(result.libraryID == "7")
         #expect(await client.refreshCalls.map(\.libraryID) == ["7"])
-        #expect(await client.refreshCalls.map(\.mode) == [.quick])
+        #expect(await client.refreshCalls.map(\.mode) == [.full])
         #expect(await client.scanCalls.isEmpty)
 
         // The accepted job's state is visible to the sidebar.
@@ -216,7 +217,7 @@ struct WebSessionControllerLibraryAdminTests {
             _ = try await controller.handleLibraryAdminScan(["libraryID": .string("7")])
         }
         await #expect(throws: WebBridgeError.self) {
-            _ = try await controller.handleLibraryAdminRefresh(["libraryID": .string("7")])
+            _ = try await controller.handleLibraryAdminRefresh(["libraryID": .string("7"), "mode": .string("full")])
         }
         let state = try await controller.handleLibraryAdminState(nil)
         #expect(!state.available)
@@ -289,6 +290,26 @@ struct WebSessionControllerLibraryAdminTests {
         #expect(await client.libraryRefreshJobCalls == 1)
     }
 
+    /// Silo refuses the capability document to everyone but an administrator,
+    /// so a curator's own permissions decide.
+    @Test(arguments: [["metadata_curation"], []])
+    func aCuratorWhoIsNotAnAdministratorMayEditMetadata(permissions: [String]) async throws {
+        let host = SiloStubHost([.problem(403, """
+        {"type":"https://siloserver.org/docs/api/v2/problems/permission_denied","title":"Permission denied",
+         "status":403,"detail":"Admin access required","instance":"urn:silo:request:1"}
+        """)])
+        defer { host.tearDown() }
+        let controller = try await makeController(
+            account: account(role: .user, permissions: permissions), profile: primary,
+            client: ControllerLibraryAdminStub(), serverURL: host.baseURL)
+        controller.metadataClient = HomeClient(session: SiloStubProtocol.session(), diagnostics: SiloDiagnostics())
+
+        let capabilities = try await controller.handleMetadataCapabilities([:])
+
+        #expect(capabilities.canCurate == !permissions.isEmpty)
+        #expect(capabilities.offersReset == !permissions.isEmpty)
+    }
+
     @Test
     func catalogItemChangedEventsAreEmittedToTheFrontend() async throws {
         let client = ControllerLibraryAdminStub()
@@ -343,7 +364,7 @@ struct WebSessionControllerLibraryAdminTests {
     func clearingThePageCachesResetsTheLibraryAdminState() async throws {
         let client = ControllerLibraryAdminStub()
         let controller = try await makeController(account: account(role: .admin), profile: primary, client: client)
-        _ = try await controller.handleLibraryAdminRefresh(["libraryID": .string("7")])
+        _ = try await controller.handleLibraryAdminRefresh(["libraryID": .string("7"), "mode": .string("full")])
 
         controller.clearPageCaches()
 

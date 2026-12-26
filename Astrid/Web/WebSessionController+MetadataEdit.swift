@@ -4,7 +4,7 @@
 //
 //  The metadata editor bridge: `metadata.load` reads the item's metadata and
 //  capabilities, `metadata.edit` applies the partial metadata edit,
-//  `metadata.refresh` queues a provider refresh, and `metadata.matchSearch` /
+//  and `metadata.matchSearch` /
 //  `metadata.matchApply` / `metadata.matchHints` drive provider match repair.
 //  Every handler answers the editor's full state so the dialog re-renders
 //  from one payload.
@@ -55,10 +55,11 @@ extension WebSessionController {
             offersReset: model.offersReset,
             offersMatchHints: model.offersMatchHints,
             item: item,
-            draft: model.detail == nil ? nil : WebMetadataDraft(model.draft),
+            // What the server holds. The dialog keeps what was typed itself, so
+            // a refused save still reads as unsaved.
+            draft: model.detail.map { WebMetadataDraft(MetadataEditDraft(detail: $0)) },
             hasChanges: model.hasChanges,
             isSaving: model.isSaving,
-            refreshing: model.isRefreshing?.rawValue,
             matchPhase: Self.matchPhaseName(model.matchPhase),
             matchHint: hint,
             matchQuery: model.matchQuery,
@@ -83,16 +84,15 @@ extension WebSessionController {
             kind: detail.kind,
             title: detail.title,
             year: detail.year,
-            status: detail.status,
             lockedFields: detail.lockedFields,
             seriesID: detail.seriesID,
             seriesTitle: detail.seriesTitle,
             posterURL: ArtworkURLResolver.displayString(detail.posterURL, against: baseURL),
             folderPaths: detail.folderPaths,
-            supportsSortTitle: detail.supportsSortTitle,
-            supportsContentRating: detail.supportsContentRating,
-            supportsAirDates: detail.supportsAirDates,
-            supportsNumbering: detail.supportsNumbering
+            fields: MetadataEditField.stored(forKind: detail.kind).map(\.rawValue),
+            fieldLocks: Dictionary(uniqueKeysWithValues: MetadataEditField.stored(forKind: detail.kind).compactMap { field in
+                field.lock(forKind: detail.kind).map { (field.rawValue, $0) }
+            })
         )
     }
 
@@ -157,23 +157,29 @@ extension WebSessionController {
     }
 
     /// `metadata.capabilities`: whether this account may edit metadata. An
-    /// administrator or an account holding `metadata_curation` may; the server
-    /// answers `403` to anyone else, which reads as `canCurate: false` rather
-    /// than an error so the card menu simply leaves the action out.
+    /// administrator or an account holding `metadata_curation` may. Only an
+    /// administrator can read the capability document, so for anyone else the
+    /// account's own permissions decide, and `canCurate: false` simply leaves
+    /// the actions out of the menus.
     func handleMetadataCapabilities(_ payload: [String: WebJSON]?) async throws -> WebMetadataCapabilities {
         _ = try Self.requireObject(payload, allowed: [])
         guard let home = homeModel, let scope = await home.scope() else {
             throw WebBridgeError(.internalError, "not on the home screen")
         }
         do {
-            let capabilities = try await HomeClient().adminCapabilities(scope)
+            let capabilities = try await (metadataClient ?? HomeClient()).adminCapabilities(scope)
             return WebMetadataCapabilities(
                 canCurate: capabilities.canCurate,
                 offersReset: capabilities.itemMetadataReset,
                 offersMatchHints: capabilities.itemMatchHints
             )
         } catch let error as SiloAPIError where Self.isNotActingAdministrator(error) {
-            return WebMetadataCapabilities(canCurate: false, offersReset: false, offersMatchHints: false)
+            let delegated = AdminCatalogCapabilities.delegated
+            guard signInModel?.signedInAccount?.canCurateMetadata == true else {
+                return WebMetadataCapabilities(canCurate: false, offersReset: false, offersMatchHints: false)
+            }
+            return WebMetadataCapabilities(
+                canCurate: true, offersReset: delegated.itemMetadataReset, offersMatchHints: delegated.itemMatchHints)
         } catch {
             // A server that does not know the capability document may still
             // accept the editor routes (older servers); offer the action and
@@ -182,30 +188,32 @@ extension WebSessionController {
         }
     }
 
-    /// `metadata.load`: opens (or re-reads) the editor for an item. Opening
-    /// starts with clean feedback: a notice from an earlier visit (an image
-    /// applied, a refresh queued) must not follow the person to the next open.
+    /// `metadata.load`: opens the editor for an item on the server's current
+    /// metadata. An editor kept from an earlier visit would show what a refresh,
+    /// a scan or another curator has since replaced.
     func handleMetadataLoad(_ payload: [String: WebJSON]?) async throws -> WebMetadataEditState {
-        let fields = try Self.requireObject(payload, allowed: ["itemID", "force"])
+        let fields = try Self.requireObject(payload, allowed: ["itemID"])
         let itemID = try Self.stringField(fields, "itemID")
-        let force = fields["force"]?.boolValue() ?? false
+        metadataModels.removeValue(forKey: itemID)
         let model = metadataModel(for: itemID)
-        model.clearFeedback()
-        await model.load(force: force)
+        await model.load()
         return metadataState(model)
     }
 
     /// `metadata.edit`: saves the draft's changed fields through
-    /// `updateAdminItemMetadata`.
+    /// `updateAdminItemMetadata`. `lock` and `unlock` carry the locks changed by
+    /// hand; an edited field is locked without being named.
     func handleMetadataEdit(_ payload: [String: WebJSON]?) async throws -> WebMetadataEditState {
-        let fields = try Self.requireObject(payload, allowed: ["itemID", "draft"])
+        let fields = try Self.requireObject(payload, allowed: ["itemID", "draft", "lock", "unlock"])
         let itemID = try Self.stringField(fields, "itemID")
         let model = metadataModel(for: itemID)
         if let rawDraft = fields["draft"] {
             let draft = try Self.metadataDraft(rawDraft)
             model.draft = draft
         }
-        if await model.save() {
+        let locks = MetadataLockChanges(
+            lock: try Self.locks(fields["lock"]), unlock: try Self.locks(fields["unlock"]))
+        if await model.save(locks: locks) {
             contentDidChange(itemID: itemID, contentID: itemID)
         }
         return metadataState(model)
@@ -227,26 +235,6 @@ extension WebSessionController {
         let itemID = try Self.stringField(fields, "itemID")
         let model = metadataModel(for: itemID)
         model.revert()
-        return metadataState(model)
-    }
-
-    /// `metadata.refresh`: queues a quick, complete or reset provider refresh.
-    func handleMetadataRefresh(_ payload: [String: WebJSON]?) async throws -> WebMetadataEditState {
-        let fields = try Self.requireObject(payload, allowed: ["itemID", "mode"])
-        let itemID = try Self.stringField(fields, "itemID")
-        let rawMode = fields["mode"]?.stringValue ?? "quick"
-        guard let mode = MetadataRefreshBody.Mode(rawValue: rawMode) else {
-            throw WebBridgeError.invalidPayload("\"mode\" must be quick, complete or reset")
-        }
-        let model = metadataModel(for: itemID)
-        if await model.refresh(mode) {
-            forgetSeriesCounts(for: itemID)
-            invalidateCatalogPages()
-            emitEvent(
-                WebBridgeEvents.titleChanged,
-                WebTitleChangedPayload(itemID: itemID)
-            )
-        }
         return metadataState(model)
     }
 
@@ -464,6 +452,19 @@ extension WebSessionController {
         } catch {
             throw WebBridgeError.invalidPayload("\"draft\" is missing a metadata field or has a non-string value")
         }
+    }
+
+    private static func locks(_ value: WebJSON?) throws -> Set<Int> {
+        guard let value else { return [] }
+        guard case .array(let items) = value else {
+            throw WebBridgeError.invalidPayload("locks must be an array of integers")
+        }
+        return try Set(items.map { item in
+            guard let text = item.numberText(), let number = Int(text) else {
+                throw WebBridgeError.invalidPayload("locks must be an array of integers")
+            }
+            return number
+        })
     }
 
     private static func providerIDs(_ value: WebJSON?) throws -> [String: String] {

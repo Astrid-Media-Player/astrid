@@ -11,7 +11,7 @@ import { t } from "../../i18n";
 
 /**
  * Library management for the sidebar's library context menu: Scan Library
- * Files and Refresh All Metadata. Both are acting-administrator actions on
+ * Files, Refresh Missing Metadata and Refresh All Metadata. All are acting-administrator actions on
  * Silo (the admin role on the household's primary profile), so the hook does
  * nothing at all for anyone else: no state read, no event handling, no menu.
  *
@@ -33,12 +33,13 @@ export interface LibraryAdminHook {
   libraryState: (libraryID: string) => LibraryAdminLibraryPayload | undefined;
   /** Whether the Scan Library Files action is running for this library. */
   isScanning: (libraryID: string) => boolean;
-  /** Whether the Refresh All Metadata action is running for this library. */
+  /** Whether a metadata refresh is running for this library. */
   isRefreshing: (libraryID: string) => boolean;
   /** Starts a filesystem scan of one library. */
   scan: (libraryID: string, libraryName: string) => void;
-  /** Starts a metadata refresh of one library. */
-  refresh: (libraryID: string, libraryName: string) => void;
+  /** Starts a metadata refresh of one library: `quick` for the titles missing
+   * something, `full` for every matched title. */
+  refresh: (libraryID: string, libraryName: string, mode: "quick" | "full") => void;
   /** Requests cancellation of a running metadata refresh. */
   cancelRefresh: (libraryID: string, libraryName: string) => void;
 }
@@ -319,6 +320,7 @@ export function useLibraryAdmin(
     action: "scan" | "refresh" | "cancel",
     libraryID: string,
     libraryName: string,
+    fields: { mode?: "quick" | "full" } = {},
   ) => {
     if (!enabled) return;
     const key = `${action === "cancel" ? "refresh" : action}:${libraryID}`;
@@ -327,7 +329,7 @@ export function useLibraryAdmin(
     setPending(key, true);
     const libraryLabel = `“${libraryName}”`;
     bridge
-      .send<LibraryAdminResult>(command, { libraryID })
+      .send<LibraryAdminResult>(command, { libraryID, ...fields })
       .then((result) => {
         handleResult(action, libraryID, libraryName, result);
       })
@@ -366,8 +368,8 @@ export function useLibraryAdmin(
   );
 
   const refresh = useCallback(
-    (libraryID: string, libraryName: string) => {
-      sendAction(Commands.libraryAdminRefresh, "refresh", libraryID, libraryName);
+    (libraryID: string, libraryName: string, mode: "quick" | "full") => {
+      sendAction(Commands.libraryAdminRefresh, "refresh", libraryID, libraryName, { mode });
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [enabled, bridge],

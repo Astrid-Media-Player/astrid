@@ -312,7 +312,6 @@ export const Commands = {
   metadataLoad: "metadata.load",
   metadataEdit: "metadata.edit",
   metadataRevert: "metadata.revert",
-  metadataRefresh: "metadata.refresh",
   /** The per-item "Refresh Metadata" card/title action (one item, monitored). */
   metadataItemRefresh: "metadata.itemRefresh",
   metadataMatchHints: "metadata.matchHints",
@@ -1823,6 +1822,8 @@ export interface ItemMetadataRefreshStatePayload {
   message?: string;
   /** Whether a request or job is in flight right now. */
   isBusy: boolean;
+  /** What the refresh was asked to do. */
+  mode?: "quick" | "complete" | "reset";
 }
 
 /** The answer to `metadata.itemRefresh` and the `metadata.itemRefreshChanged`
@@ -2180,7 +2181,6 @@ export interface MetadataDraftPayload {
   tvdbID: string;
   seasonNumber: string;
   episodeNumber: string;
-  status: string;
 }
 
 export interface MetadataItemPayload {
@@ -2188,7 +2188,7 @@ export interface MetadataItemPayload {
   kind: string;
   title: string;
   year?: number;
-  status: string;
+  /** The locks that keep fields through a refresh, as Silo numbers them. */
   lockedFields: number[];
   seriesID?: string;
   seriesTitle: string;
@@ -2196,10 +2196,10 @@ export interface MetadataItemPayload {
   /** The item's folders on disk (`folder_paths`), present when the server
    * grants the caller file-path visibility. */
   folderPaths?: string[];
-  supportsSortTitle: boolean;
-  supportsContentRating: boolean;
-  supportsAirDates: boolean;
-  supportsNumbering: boolean;
+  /** The draft fields Silo stores for this kind of title. */
+  fields: (keyof MetadataDraftPayload)[];
+  /** The lock that covers each lockable field. Fields can share one. */
+  fieldLocks: Partial<Record<keyof MetadataDraftPayload, number>>;
 }
 
 export interface MatchHintPayload {
@@ -2283,7 +2283,6 @@ export interface MetadataEditState {
   draft?: MetadataDraftPayload;
   hasChanges: boolean;
   isSaving: boolean;
-  refreshing?: "quick" | "complete" | "reset";
   matchPhase: MetadataMatchPhase;
   matchHint?: MatchHintPayload;
   matchQuery: string;

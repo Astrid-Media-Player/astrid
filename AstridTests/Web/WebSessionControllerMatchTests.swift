@@ -78,10 +78,6 @@ actor MatchMetadataStub: MetadataEditClientProtocol {
         current
     }
 
-    func refreshMetadata(itemID: String, body: MetadataRefreshBody, _ scope: ProfileScope) async throws -> AdminJob {
-        AdminJob(id: "job-1", kind: "refresh_metadata", state: "queued", terminal: false, progress: nil)
-    }
-
     func matchHints(itemID: String, libraryID: String?, _ scope: ProfileScope) async throws -> ItemMatchHints {
         ItemMatchHints(title: "Heat", year: 1995, providerIDs: [:])
     }
@@ -281,9 +277,7 @@ struct WebSessionControllerMatchTests {
         #expect(reopened.errorMessage == nil)
 
         // A notice raised by a later action is dropped on request too.
-        _ = try await controller.handleMetadataRefresh([
-            "itemID": .string("movie:x"), "mode": .string("quick")
-        ])
+        _ = try await controller.handleMetadataEdit(["itemID": .string("movie:x")])
         let cleared = try await controller.handleMetadataNoticeClear(["itemID": .string("movie:x")])
         #expect(cleared.notice == nil)
         #expect(cleared.errorMessage == nil)

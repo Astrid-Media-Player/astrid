@@ -407,11 +407,11 @@ final class LibraryAdminModel {
         }
     }
 
-    // MARK: - Refresh All Metadata
+    // MARK: - Library metadata refresh
 
     /// Starts a metadata refresh of one library (`refreshLibraryMetadata`,
-    /// `POST /api/v2/libraries/{id}/refresh-metadata` with `mode: "quick"`),
-    /// then monitors the accepted job to a terminal state through
+    /// `POST /api/v2/libraries/{id}/refresh-metadata`): `quick` for the titles
+    /// missing something, `full` for every matched title. Then monitors the accepted job to a terminal state through
     /// `getLibraryJob` (`GET /api/v2/library-jobs/{job_id}`).
     func refreshMetadata(_ libraryID: String, mode: LibraryRefreshBody.Mode = .quick) async -> LibraryAdminOutcome {
         guard isActingAdministrator() else {
