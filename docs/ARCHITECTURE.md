@@ -78,11 +78,8 @@ Bridge behaviour with cross-cutting rules (each in its authoritative section):
 
 ### Frontend conventions
 
-Use the design tokens in `Frontend/src/styles/tokens.css` and follow the
-[UI guidelines](UI-GUIDELINES.md).
-Icons are Phosphor (`@phosphor-icons/react`, MIT) imported only through
-`<Icon name="…" />` and its name map; no other icon family, no Unicode/emoji
-icons. Licensing notice in `Frontend/THIRD_PARTY_NOTICES`.
+Follow the [UI guidelines](UI-GUIDELINES.md) for design tokens, shared
+components and icons.
 
 ## 4. Localisation
 
@@ -91,11 +88,11 @@ The interface language is the acting profile's Silo `ui.app_language`
 (`AppLanguage`, following Silo's matching and precedence rules), the process
 application and observation (`AppLanguageEnvironment`, `ActiveLanguage`), the
 per-profile read/adopt model (`AppLanguageModel`) and native text and
-formatting (`L10n`, `L10nFormat`). Astrid ships English only. Native lookup
-uses the active bundle localisation with English source text as fallback.
-React applies the tag from `app.stateChanged` and `app.languageChanged`
-through `Frontend/src/i18n/`. Future translations use the same English
-source messages in per-language maps registered with `registerLocale`.
+formatting (`L10n`, `L10nFormat`). Native lookup uses the active bundle
+localisation with English source text as fallback. React applies the tag from
+`app.stateChanged` and `app.languageChanged` through `Frontend/src/i18n/`. See the
+[interface text workflow](../CONTRIBUTING.md#interface-translations) for
+writing messages and adding a language.
 
 ## 5. Networking
 
@@ -128,8 +125,8 @@ reconciliation when server operations fail.
 - Use stable server-provided identifiers and preserve the association between
   each entity and its originating server; never assume IDs are unique across
   servers.
-- **Artwork**: filesystem cache (the macOS Caches directory). Never store large
-  artwork binaries in SwiftData.
+- **Artwork and other re-creatable assets**: filesystem cache (the macOS Caches
+  directory). Never store large artwork binaries in SwiftData.
 - **Credentials**: macOS Keychain only. Never persist credentials in SwiftData
   or ordinary files.
 - **Migrations**: explicit SwiftData schema versioning and migration plans; test
@@ -322,7 +319,7 @@ custom update interface or download mechanism.
 - **Signed updates**: `SUVerifyUpdateBeforeExtraction`, `SURequireSignedFeed`
   and `SURequireFeedBundleIdentifier` validate the EdDSA-signed appcast and
   update archive. Release tags and EdDSA signing are performed by
-  `.github/workflows/release.yml` (see [CONTRIBUTING](../CONTRIBUTING.md#manual-build-and-release)).
+  `.github/workflows/release.yml` (see [CONTRIBUTING](../CONTRIBUTING.md#releases)).
   Release builds are ad-hoc signed rather than Developer ID signed or
   notarised, so they do not require a paid Apple Developer account; the
   existing Gatekeeper open-anyway instructions still apply.
@@ -345,5 +342,6 @@ credentials and secrets must never be committed.
 ## 12. Architectural changes
 
 Significant architectural changes are documented before implementation. Prefer
-small, reversible decisions; do not introduce complexity for hypothetical
-future requirements.
+small, reversible decisions. Follow
+[Reuse and duplication](../CONTRIBUTING.md#reuse-and-duplication) when deciding
+whether to extend a component or add an abstraction.

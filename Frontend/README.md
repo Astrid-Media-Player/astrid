@@ -2,8 +2,9 @@
 
 React, TypeScript and CSS run inside Astrid’s WKWebView. Keep
 `src/bridge/types.ts` aligned with `Astrid/Web/WebBridgeMessages.swift`.
-See the [bridge contract](../docs/ARCHITECTURE.md#3-bridge) and
-[UI guidelines](../docs/UI-GUIDELINES.md).
+See the [bridge contract](../docs/ARCHITECTURE.md#3-bridge),
+[UI guidelines](../docs/UI-GUIDELINES.md) and
+[Reuse and duplication](../CONTRIBUTING.md#reuse-and-duplication).
 
 ## Commands
 
@@ -35,21 +36,16 @@ The Git comparison above covers committed changes.
 
 Commit `dist/` with the source. The Vite production build emits a deferred
 classic script for loading from `file://`. Keep production CSP restrictions
-intact. Only the [Debug launcher](../README.md#development) needs loopback
+intact. Only the [Debug launcher](../CONTRIBUTING.md#local-development) needs loopback
 access for hot reload.
 
 ## Localisation
 
-Astrid ships English only. Pass English source text to `t` from
-`src/i18n/index.ts`, as in `t("Track {number}", { number })`. Use
-`formatDate`, `formatInstant` and `formatCount` for locale-aware values.
-Future locales can register a flat map through `registerLocale`. Missing
-messages fall back to the source text.
+Follow the [interface text workflow](../CONTRIBUTING.md#interface-translations)
+for messages, formatting and new locales. The helpers live in
+`src/i18n/index.ts`.
 
-The interface language is **the acting profile's Silo `ui.app_language`**
-([Silo integration](../docs/API-INTEGRATION.md) §11p), not a separate Astrid preference. Native resolves it
-(falling back to the device language list, then English) and reports the
-resolved tag on the `app.stateChanged` snapshot (`language`) and on a change as
-`app.languageChanged`; `App.tsx` applies it with `applyResolvedLanguage()` and
-`useLocale()` re-renders the tree. `matchLocaleTag` mirrors Silo's client
-matching rules (`es-MX` → `es`, `pt` → `pt-BR`, `zh-CN` → `zh-Hans`, `no` → `nb`).
+Native resolves the interface language and sends the tag over the bridge.
+`App.tsx` applies it with `applyResolvedLanguage()` and `useLocale()`
+re-renders the tree. [Silo integration](../docs/API-INTEGRATION.md) §11p has
+the resolution and matching rules.

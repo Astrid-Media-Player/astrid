@@ -2,7 +2,10 @@
 
 Design tokens live in `Frontend/src/styles/tokens.css`; screen styles in
 `Frontend/src/styles/screens.css` and `base.css`. Always use the tokens and the
-shared components rather than new colours, fonts or ad-hoc controls.
+shared components rather than new colours, fonts or ad-hoc controls. Native
+views use `AstridTokens` and `AstridFont`. If nothing here fits, follow
+[Reuse and duplication](../CONTRIBUTING.md#reuse-and-duplication) before adding
+a component or token.
 
 ## 1. Choosing the container: dialog vs sheet vs page
 
@@ -88,7 +91,8 @@ Prefer placing new controls on a sheet over re-inventing a dark look.
 
 Icons come only from `<Icon name="…" />` (`Frontend/src/components/common/Icon.tsx`,
 Phosphor, MIT). Never import a Phosphor glyph in a screen, and never add a new
-name outside the semantic `IconName` union.
+name outside the semantic `IconName` union. Do not use another icon family or
+Unicode/emoji icons. The licence notice is in `Frontend/THIRD_PARTY_NOTICES`.
 
 - **Outlined by default.** Leave the weight alone (`regular`): that is the
   app's icon style. `weight="fill"` exists for the few toggled glyphs only —

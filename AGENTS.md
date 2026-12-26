@@ -51,7 +51,7 @@ not load every reference document by default.
 - [Silo integration](docs/API-INTEGRATION.md) for server and API integration work.
 - [Playback](docs/PLAYBACK.md) for playback, player presentation or media integration.
 - [Testing](docs/TESTING.md) when adding, modifying or executing tests.
-- [Contributing](CONTRIBUTING.md) when changing development conventions or performing contribution workflows.
+- [Contributing](CONTRIBUTING.md) when adding or replacing code, changing development conventions or performing contribution workflows.
 - [UI guidelines](docs/UI-GUIDELINES.md) for browsing interface changes.
 - [Authentication audit](docs/AUTHENTICATION-AUDIT.md) for authentication and credential-handling changes.
 
@@ -64,6 +64,18 @@ context has already been supplied.
 
 Follow the most specific applicable instruction and document unresolved
 conflicts.
+
+## Reuse and duplication
+
+Follow DRY. Search for an existing implementation before writing a new one,
+and extend it instead of building a parallel one. Keep one source of truth
+for each rule, value and piece of state, and never recreate Swift business
+logic in React. Delete what you replace. Do not abstract code only because
+it looks similar.
+
+Read [Reuse and duplication](CONTRIBUTING.md#reuse-and-duplication) before
+adding a component, utility, service, token or document. It lists the owner
+of each kind of code and says when to consolidate.
 
 ## Versioning
 
@@ -114,7 +126,7 @@ the server database or duplicate backend business rules.
   only the typed bridge. No direct network calls, dynamic method lookup or
   player control. Swift owns URLSession, state, credentials and playback.
 - Use SwiftData for persistence. A second persistence framework requires
-  justification and approval. Avoid unnecessary dependencies and abstractions.
+  justification and approval. Avoid unnecessary dependencies.
 
 ## Interface translations
 
@@ -148,10 +160,8 @@ resources only — never replace it with `NSAllowsArbitraryLoads` (see
 API-INTEGRATION.md §11a). Validate server URLs, handle token expiry per the
 contract, treat all responses as untrusted.
 
-Use SwiftData for local persistence (cached metadata, server configuration,
-library information, watch progress, application state; Silo stays
-authoritative); FileManager + the Caches directory for artwork and other
-re-creatable assets; Keychain for credentials. Details: ARCHITECTURE.md §6.
+Follow [Persistence](docs/ARCHITECTURE.md#6-persistence) for where each kind
+of local data is stored.
 
 ## Testing
 
