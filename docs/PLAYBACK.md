@@ -1531,7 +1531,48 @@ Aether `7.82.0-silo.1` adds opt-in startup calls. Astrid leaves these off:
 | `LoadOptions.sourceIdentity` | Unset. Silo publishes a file ID and size but no revision or content hash, and the scanner keeps the ID when the file at a path is replaced. A same-size replacement would reuse the old seek index. Nothing is cached, so sign-out has no index to discard. |
 | `LoadOptions.trailingIndexPrefetchBytes` | Unset. In a loopback test with 80 ms response latency and a 316 KB index, 3 MiB saved one request and about 25 ms on an unlimited link. On a shared 20 Mbit/s link it raised the median first frame from 0.99 s to 2.15 s; 512 KiB took 1.06 s. |
 | `AetherEngine.preconnect(to:)` | Not called. A plan can name a proxy node, so the media origin is unknown until the plan arrives, and the contract documents no cheap endpoint for the unauthenticated requests. |
-| `AetherEngine.readAheadLimitSeconds` | Unset pending [#49](https://github.com/Astrid-Media-Player/astrid/issues/49). |
+| `AetherEngine.readAheadLimitSeconds` | Unset. Astrid has no signal for when to apply a temporary limit, and a permanent one barely helps. See [Read-ahead limit](#read-ahead-limit). |
+
+#### Read-ahead limit
+
+`readAheadLimitSeconds` stops an original on Aether's native route from
+reading further ahead, so another stream on the connection can use the
+bandwidth. Astrid leaves it `nil` ([#49](https://github.com/Astrid-Media-Player/astrid/issues/49)).
+Its 15-segment window already stops reading about 60 seconds ahead.
+
+Two viewers shared a throttled loopback link on macOS, using the pinned engine,
+Astrid's buffer options and a synthetic 5.7 Mbit/s H.264 Matroska file. The
+table shows how long the second viewer took to start moving:
+
+| Link and first viewer | No limit | Limit set at the join | Limit set early |
+|---|---|---|---|
+| 12 Mbit/s, still filling (median of 3) | 6.57 s | 3.69 s | 6.08 s |
+| 20 Mbit/s, almost full (1 run) | 4.13 s | 4.13 s | Not run |
+| 20 Mbit/s, full (1 run) | 1.89 s | 1.89 s | 2.16 s |
+
+The limit was 20 seconds at 12 Mbit/s and 30 seconds at 20 Mbit/s. In the
+almost full case, the first viewer's stream kept receiving data for about four
+seconds after the limit was set.
+
+Seeking both ways, pausing, resuming and returning to `nil` worked with a
+20-second limit. The limit leaves less media buffered: a seek from 0:22 to 1:20
+took about 320 ms instead of 87 ms, because the target was no longer buffered.
+With `heldSourceConnection`, the connection stayed open without pulling data
+and then resumed. Astrid does not set that option.
+
+A temporary limit needs to know that another stream is starting:
+
+- Astrid plays one title at a time. Limiting playback to speed up a download
+  would favour the less urgent transfer.
+- Silo's `session.started` event is on the admin-only `sessions` channel.
+- `remote_devices_v1` lists a profile's playing devices, but Astrid does not
+  take part in Silo's device groups.
+
+Reconsider a temporary limit if Astrid joins device groups or Silo tells
+viewers about competing streams. Set it when the other stream starts to load
+and restore `nil` afterwards, because the setting persists across loads. Silo
+HLS and Aether's software route ignore it. Physical networks, 4K files and HDR
+were not measured.
 
 ### Local playback settings
 
