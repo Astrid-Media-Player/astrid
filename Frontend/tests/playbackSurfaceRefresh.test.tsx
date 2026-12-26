@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { BridgeProvider } from "../src/app/BridgeContext";
 import { BridgeClient } from "../src/bridge/client";
 import { createShim } from "../src/bridge/shim";
+import { useCollections } from "../src/features/collections/useCollections";
 import {
   PLAYBACK_SURFACE_CHANGED_EVENT,
   usePlaybackChangeRefresh,
@@ -85,6 +86,29 @@ describe("playback surface refresh", () => {
     });
 
     expect(refresh).toHaveBeenCalledTimes(1);
+    await mounted.unmount();
+  });
+
+  it("re-reads server collection counts after watched changes and playback stops", async () => {
+    const reads: string[] = [];
+    const { receive, bridge } = createShim((request) => {
+      reads.push(request.command);
+      queueMicrotask(() => receive({ id: request.id, ok: true, result: {} }));
+    });
+
+    function Screen() {
+      useCollections();
+      return null;
+    }
+    const mounted = mount(<Screen />, new BridgeClient(bridge));
+    await mounted.render();
+    await act(async () => {
+      receive({ event: "catalog.titleChanged", payload: { itemID: "movie:heat-1995" } });
+    });
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent(PLAYBACK_SURFACE_CHANGED_EVENT));
+    });
+    expect(reads).toEqual(["collections.list", "collections.list", "collections.list"]);
     await mounted.unmount();
   });
 

@@ -39,6 +39,7 @@ nonisolated final class StubCollectionStore: CollectionStore, @unchecked Sendabl
     var list: PersonalCollectionList
     var records: [String: StubCollectionRecord]
     var catalog: SectionPage
+    private var catalogPages: [String?: SectionPage] = [:]
     var preview: PersonalCollectionPreview
     var templates: CollectionTemplateCatalog
     var server: ServerCollectionsPage
@@ -93,6 +94,7 @@ nonisolated final class StubCollectionStore: CollectionStore, @unchecked Sendabl
     func setUpdateError(_ error: SiloAPIError?) { updateError = error }
     func setPreview(_ preview: PersonalCollectionPreview) { self.preview = preview }
     func setCatalog(_ page: SectionPage) { catalog = page }
+    func setCatalogPages(_ pages: [String?: SectionPage]) { catalogPages = pages }
     func setList(_ list: PersonalCollectionList) { self.list = list }
     func setRecord(_ record: PersonalCollection, etag: String?) {
         records[record.id] = StubCollectionRecord(collection: record, etag: etag)
@@ -129,7 +131,7 @@ nonisolated final class StubCollectionStore: CollectionStore, @unchecked Sendabl
     }
     func catalogItems(_ query: CollectionCatalogQuery, _ scope: ProfileScope) async throws -> SectionPage {
         catalogQueries.append(query)
-        return catalog
+        return catalogPages[query.cursor] ?? catalog
     }
     func searchTitles(query: String, posterWidth: Int?, _ scope: ProfileScope) async throws -> [CatalogCard] { searchCards }
     func preview(query: SmartQueryDefinition, limit: Int, _ scope: ProfileScope) async throws -> PersonalCollectionPreview { preview }

@@ -27,10 +27,7 @@ extension CollectionEditorModel {
         items = []
         defer { itemsLoading = false }
         do {
-            let query = CollectionCatalogQuery(
-                source: catalogSource, collectionID: collectionID, cursor: nil,
-                limit: Self.itemsPageSize, posterWidth: posterWidth())
-            let page = try await store.catalogItems(query, scope)
+            let page = try await readItemsPage(startingAt: nil, scope: scope)
             items = page.items
             seenItems = Set(page.items.map(\.id))
             total = page.total
@@ -48,10 +45,8 @@ extension CollectionEditorModel {
         isLoadingMoreItems = true
         defer { isLoadingMoreItems = false }
         do {
-            let query = CollectionCatalogQuery(
-                source: catalogSource, collectionID: collectionID, cursor: cursor,
-                limit: Self.itemsPageSize, posterWidth: posterWidth())
-            let page = try await store.catalogItems(query, scope)
+            let page = try await readItemsPage(startingAt: cursor, scope: scope)
+            guard nextCursor == cursor, !itemsLoading else { return }
             for item in page.items where !seenItems.contains(item.id) {
                 seenItems.insert(item.id)
                 items.append(item)
@@ -60,7 +55,31 @@ extension CollectionEditorModel {
             nextCursor = page.nextCursor
             hasMoreItems = page.nextCursor != nil
         } catch {
+            if Self.isCancellation(error) { return }
             HomeLog.sectionFailed("collection/\(collectionID)", reason: LoadFailure.describe(error).title)
+        }
+    }
+
+    /// Filtered server collections can return a page with no new visible
+    /// titles and a continuation cursor. The grid needs more titles or the
+    /// end of the list before it can advance.
+    private func readItemsPage(startingAt cursor: String?, scope: ProfileScope) async throws -> SectionPage {
+        var query = CollectionCatalogQuery(
+            source: catalogSource, collectionID: collectionID, cursor: cursor,
+            limit: Self.itemsPageSize, posterWidth: posterWidth())
+        let existingItems = seenItems
+        var visited = Set<String>()
+        while true {
+            try Task.checkCancellation()
+            if let cursor = query.cursor { visited.insert(cursor) }
+            let page = try await store.catalogItems(query, scope)
+            try Task.checkCancellation()
+            guard !isPersonal, let next = page.nextCursor else { return page }
+            if visited.contains(next) {
+                return SectionPage(items: page.items, total: page.total, totalExact: page.totalExact, nextCursor: nil)
+            }
+            if page.items.contains(where: { !existingItems.contains($0.id) }) { return page }
+            query.cursor = next
         }
     }
 
