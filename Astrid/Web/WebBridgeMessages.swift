@@ -385,7 +385,6 @@ nonisolated enum WebBridgeCommands {
     static let metadataLoad = "metadata.load"
     static let metadataEdit = "metadata.edit"
     static let metadataRevert = "metadata.revert"
-    static let metadataRefresh = "metadata.refresh"
     /// `metadata.itemRefresh`: the per-item "Refresh Metadata" card/title
     /// action (`refreshAdminItemMetadata` + `getAdminJob` monitoring).
     static let metadataItemRefresh = "metadata.itemRefresh"
@@ -476,7 +475,7 @@ nonisolated enum WebBridgeCommands {
         downloadsChooseDirectory, downloadsSetDirectory, downloadsCancelDirectoryChoice,
         downloadsResetDirectory, downloadsRevealDirectory, downloadsSubscriptionCreate,
         downloadsSubscriptionUpdate, downloadsSubscriptionDelete,
-        metadataCapabilities, metadataLoad, metadataEdit, metadataRevert, metadataRefresh, metadataItemRefresh,
+        metadataCapabilities, metadataLoad, metadataEdit, metadataRevert, metadataItemRefresh,
         metadataMatchHints, metadataMatchSearch, metadataMatchApply, metadataImages, metadataImagesApply,
         metadataImagesUpload, metadataImagesFilter, metadataImageSlot,
         calendarMonth, searchQuery, searchMore, searchSuggestions, searchFacets,

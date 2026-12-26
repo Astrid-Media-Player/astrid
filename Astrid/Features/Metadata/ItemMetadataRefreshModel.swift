@@ -2,9 +2,10 @@
 //  ItemMetadataRefreshModel.swift
 //  Astrid
 //
-//  The per-item "Refresh Metadata" action for the card and title menus: Silo's
-//  documented per-item operation `refreshAdminItemMetadata`
-//  (`POST /api/v2/admin/items/{id}/refresh-metadata`, `quick` mode), accepted
+//  The per-item "Refresh Metadata" action for the card and title menus, and the
+//  editor's rebuild and reset: Silo's documented per-item operation
+//  `refreshAdminItemMetadata`
+//  (`POST /api/v2/admin/items/{id}/refresh-metadata`), accepted
 //  `202` with the canonical `AdminTaskJob` / `Location` / `Retry-After: 5` and
 //  monitored through `getAdminJob` (`GET /api/v2/admin/jobs/{id}`), honouring
 //  `Retry-After` and conditional `If-None-Match`. It is never the library-wide
@@ -34,6 +35,8 @@ nonisolated struct WebItemMetadataRefreshState: Codable, Equatable, Sendable {
     let message: String?
     /// Whether a request or job is in flight right now.
     let isBusy: Bool
+    /// `quick`, `complete` or `reset`: what this refresh was asked to do.
+    var mode: String?
 
     static let idle = WebItemMetadataRefreshState(
         phase: "idle", progress: nil, detail: nil, message: nil, isBusy: false
@@ -145,6 +148,7 @@ final class ItemMetadataRefreshModel {
 
     private struct Entry {
         var phase: Phase = .idle
+        var mode: MetadataRefreshBody.Mode = .quick
         /// The job id being monitored, so the poll updates the right entry.
         var jobID: String?
     }
@@ -188,7 +192,10 @@ final class ItemMetadataRefreshModel {
 
     /// The item's current refresh state.
     func state(for itemID: String) -> WebItemMetadataRefreshState {
-        Self.snapshot(entries[itemID]?.phase ?? .idle)
+        guard let entry = entries[itemID] else { return .idle }
+        var state = Self.snapshot(entry.phase)
+        state.mode = entry.mode.rawValue
+        return state
     }
 
     /// Whether a refresh of this item is starting or running, so the menu can
@@ -214,18 +221,20 @@ final class ItemMetadataRefreshModel {
 
     // MARK: - Refresh
 
-    /// Starts a quick per-item metadata refresh (`refreshAdminItemMetadata`,
+    /// Starts a per-item metadata refresh (`refreshAdminItemMetadata`,
     /// `POST /api/v2/admin/items/{id}/refresh-metadata`), then monitors the
     /// accepted job to a terminal state through `getAdminJob`.
     ///
     /// A second press while the request or the job is still working joins what
     /// is already running instead of sending a duplicate.
-    func refresh(_ itemID: String, libraryID: String? = nil) async -> ItemMetadataRefreshOutcome {
+    func refresh(
+        _ itemID: String, libraryID: String? = nil, mode: MetadataRefreshBody.Mode = .quick
+    ) async -> ItemMetadataRefreshOutcome {
         if isActive(itemID) { return .alreadyInProgress }
         if let existing = startTasks[itemID] { return await existing.value }
         let task = Task { [weak self] in
             guard let self else { return ItemMetadataRefreshOutcome.failed(message: "") }
-            return await self.performRefresh(itemID, libraryID: libraryID)
+            return await self.performRefresh(itemID, libraryID: libraryID, mode: mode)
         }
         startTasks[itemID] = task
         let outcome = await task.value
@@ -233,7 +242,10 @@ final class ItemMetadataRefreshModel {
         return outcome
     }
 
-    private func performRefresh(_ itemID: String, libraryID: String?) async -> ItemMetadataRefreshOutcome {
+    private func performRefresh(
+        _ itemID: String, libraryID: String?, mode: MetadataRefreshBody.Mode
+    ) async -> ItemMetadataRefreshOutcome {
+        entries[itemID, default: Entry()].mode = mode
         set(itemID, .starting)
         guard let scope = await scope() else {
             let message = LoadFailure(kind: .signedOut).message
@@ -241,7 +253,9 @@ final class ItemMetadataRefreshModel {
             return .failed(message: message)
         }
         do {
-            let accepted = try await client.startItemRefresh(itemID: itemID, libraryID: libraryID, scope)
+            let accepted = try await client.startItemRefresh(
+                itemID: itemID, libraryID: libraryID, mode: mode, scope
+            )
             let job = accepted.job
             announced.removeValue(forKey: itemID)
             entries[itemID]?.jobID = job.id
@@ -260,6 +274,10 @@ final class ItemMetadataRefreshModel {
             // file, and an older server may report an already queued refresh
             // the same way. Report that state, not an unexpected fault.
             let message = Self.conflictMessage(error)
+            fail(itemID, message: message)
+            return .failed(message: message)
+        } catch let error as SiloAPIError where mode == .reset && Self.isInvalid(error) {
+            let message = Self.resetRefusal(error)
             fail(itemID, message: message)
             return .failed(message: message)
         } catch {
@@ -359,7 +377,7 @@ final class ItemMetadataRefreshModel {
             store(itemID, .succeeded(job))
             notify(
                 itemID, terminal: .succeeded(detail: Self.refreshDetail(job)),
-                refreshedContentID: job.itemResult?.refreshContentID
+                refreshedContentID: job.itemResult.map { $0.detailContentID ?? $0.refreshContentID }
             )
         } else if job.didFail {
             let message = job.failureMessage ?? L10n.string("The metadata refresh failed.")
@@ -453,48 +471,5 @@ final class ItemMetadataRefreshModel {
             return String(format: L10n.string("%d new file versions found"), result.newFiles)
         }
         return nil
-    }
-
-    // MARK: - Error mapping
-
-    private static func isForbidden(_ error: SiloAPIError) -> Bool {
-        if case .problem(let problem) = error { return problem.status == 403 }
-        return false
-    }
-
-    private static func isConflict(_ error: SiloAPIError) -> Bool {
-        if case .problem(let problem) = error { return problem.status == 409 }
-        return false
-    }
-
-    private static func isNotFound(_ error: SiloAPIError) -> Bool {
-        if case .problem(let problem) = error { return problem.status == 404 }
-        return false
-    }
-
-    /// A `409` for an item refresh: Silo's problem detail says whether a
-    /// refresh is already queued/running or the item has no indexed files.
-    private static func conflictMessage(_ error: SiloAPIError) -> String {
-        if case .problem(let problem) = error {
-            let explanation = problem.explanation.trimmingCharacters(in: .whitespacesAndNewlines)
-            let lower = explanation.lowercased()
-            if lower.contains("already") {
-                return L10n.string("A metadata refresh of this item is already running.")
-            }
-            if !explanation.isEmpty { return explanation }
-            if !problem.title.isEmpty { return problem.title }
-        }
-        return L10n.string("A metadata refresh of this item is already running.")
-    }
-
-    private static func message(for error: Error) -> String {
-        if case .problem(let problem) = error as? SiloAPIError {
-            if problem.status == 401 {
-                return L10n.string("Your session has ended. Sign in again to carry on.")
-            }
-            let explanation = problem.explanation
-            return explanation.isEmpty ? problem.title : explanation
-        }
-        return LoadFailure.describe(error).message
     }
 }

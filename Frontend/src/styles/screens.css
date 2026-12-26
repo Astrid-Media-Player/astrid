@@ -4583,13 +4583,48 @@ button.astrid-detail__upcoming:focus-visible {
   grid-column: 1 / -1;
 }
 
-.astrid-metadata-form__changed {
+/* The changed marker and the lock, in line with the field's label. */
+.astrid-metadata-form__marks {
   position: absolute;
-  top: 0;
+  top: 4px;
   right: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.astrid-metadata-form__changed {
   display: inline-flex;
   color: var(--accent);
   pointer-events: none;
+}
+
+.astrid-metadata-form__lock {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-block: -3px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+
+.astrid-metadata-form__lock[aria-pressed="true"] {
+  color: var(--accent-text);
+}
+
+.astrid-metadata-form__lock:hover {
+  background: var(--hover-wash);
+  color: var(--text-primary);
+}
+
+.astrid-metadata-form__lock:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
 }
 
 .astrid-metadata-form__numeric input {
@@ -6548,34 +6583,47 @@ button.astrid-detail__upcoming:focus-visible {
 .astrid-metadata-refresh {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  min-width: 0;
-  flex: 0 1 260px;
 }
 
 .astrid-metadata-refresh__hint {
-  margin: 0;
+  margin: 0 0 var(--space-2);
   color: var(--settings-modal-faint);
-  font-size: var(--text-caption2);
-  line-height: 1.35;
+  font-size: var(--text-caption);
+  line-height: 1.4;
 }
 
 .astrid-metadata-refresh__row {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  justify-content: space-between;
+  gap: var(--space-5);
+  padding-block: var(--space-4);
 }
 
-.astrid-metadata-refresh__row .astrid-input-wrap {
-  flex: 1 1 auto;
-  min-width: 0;
+.astrid-metadata-refresh__row + .astrid-metadata-refresh__row {
+  border-top: 1px solid var(--separator);
 }
 
-.astrid-metadata-dialog__footer .astrid-metadata-refresh__row .astrid-button {
-  flex: 0 0 auto;
-  height: 30px;
-  padding: 0 var(--space-3);
+.astrid-metadata-refresh__row .astrid-button {
+  flex: none;
+}
+
+.astrid-metadata-refresh__text h4,
+.astrid-metadata-refresh__text p {
+  margin: 0;
+}
+
+.astrid-metadata-refresh__text h4 {
+  color: var(--text-primary);
+  font-size: var(--text-body);
+  font-weight: var(--weight-medium);
+}
+
+.astrid-metadata-refresh__text p {
+  margin-top: 2px;
+  color: var(--settings-modal-faint);
   font-size: var(--text-caption);
+  line-height: 1.4;
 }
 
 /* --- "Match…" dialog: the Settings-like dark sheet ---

@@ -106,7 +106,7 @@ export function MatchItemDialog({
     let cancelled = false;
     setLoadFailed(false);
     bridge
-      .send<MetadataEditState>(Commands.metadataLoad, { itemID, force: false })
+      .send<MetadataEditState>(Commands.metadataLoad, { itemID })
       .then((next) => {
         if (!cancelled) adopt(next);
       })

@@ -28,7 +28,7 @@ struct ItemMetadataRefreshWireTests {
     }
 
     @Test
-    func startItemRefreshPostsQuickModeToThePerItemRouteAndKeepsTheJobHeaders() async throws {
+    func startItemRefreshPostsItsModeToThePerItemRouteAndKeepsTheJobHeaders() async throws {
         let host = SiloStubHost([
             SiloStubResponse(
                 status: 202,
@@ -44,7 +44,7 @@ struct ItemMetadataRefreshWireTests {
         let client = HomeClient(session: SiloStubProtocol.session(), diagnostics: SiloDiagnostics())
 
         let accepted = try await client.startItemRefresh(
-            itemID: "movie:heat", libraryID: "3", scope(host.baseURL, profileToken: "pvt_pin")
+            itemID: "movie:heat", libraryID: "3", mode: .reset, scope(host.baseURL, profileToken: "pvt_pin")
         )
 
         #expect(accepted.job.id == "job-7")
@@ -60,7 +60,7 @@ struct ItemMetadataRefreshWireTests {
         #expect(request.header("X-Profile-Token") == "pvt_pin")
         #expect(request.header("Content-Type") == "application/json")
         let json = try #require(request.bodyJSON)
-        #expect(json["mode"] as? String == "quick")
+        #expect(json["mode"] as? String == "reset")
         #expect(json["library_id"] as? String == "3")
     }
 
@@ -72,7 +72,7 @@ struct ItemMetadataRefreshWireTests {
         defer { host.tearDown() }
         let client = HomeClient(session: SiloStubProtocol.session(), diagnostics: SiloDiagnostics())
 
-        _ = try await client.startItemRefresh(itemID: "series:a/b", libraryID: nil, scope(host.baseURL))
+        _ = try await client.startItemRefresh(itemID: "series:a/b", libraryID: nil, mode: .quick, scope(host.baseURL))
 
         let request = try #require(host.captured.first)
         let components = URLComponents(url: request.url, resolvingAgainstBaseURL: false)
@@ -269,6 +269,26 @@ struct ItemMetadataRefreshModelTests {
             return
         }
         #expect(message.contains("no indexed files"))
+    }
+
+    /// `docs/admin-catalog-api.md`: one code names the case a person can act
+    /// on; any other 422 means the server predates reset.
+    @Test(arguments: [("reordered_series", "Reset the series"), ("enum", "Update Silo")])
+    func aRefusedResetSaysWhy(code: String, expected: String) async {
+        let refusal = SiloAPIError.problem(SiloProblem(
+            type: "https://siloserver.org/docs/api/v2/problems/validation_failed", title: "Validation failed",
+            status: 422, detail: "", instance: "",
+            errors: [ProblemError(location: "body.mode", code: code, detail: "")]))
+        let client = ItemRefreshClientStub(startResults: [.failure(refusal)])
+        let model = makeModel(client)
+        guard case .failed(let message) = await model.refresh("season:1", mode: .reset) else {
+            Issue.record("expected a refusal")
+            return
+        }
+        #expect(message.contains(expected))
+        #expect(client.modes == [.reset])
+        #expect(model.state(for: "season:1").mode == "reset")
+        #expect(!model.state(for: "season:1").isBusy)
     }
 
     @Test

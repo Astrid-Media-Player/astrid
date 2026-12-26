@@ -308,7 +308,7 @@ describe("Refresh Metadata in the shell (permission guard, single-item, toasts)"
 
     const sent = harness.posts.filter((request) => request.command === "metadata.itemRefresh");
     expect(sent).toHaveLength(1);
-    expect(sent[0]?.payload).toEqual({ itemID: "movie:other" });
+    expect(sent[0]?.payload).toEqual({ itemID: "movie:other", mode: "quick" });
     // Neither the library-wide refresh nor any scan was started.
     expect(harness.posts.some((request) => request.command === "libraryAdmin.refresh")).toBe(false);
     expect(harness.posts.some((request) => request.command === "libraryAdmin.scan")).toBe(false);

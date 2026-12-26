@@ -332,8 +332,6 @@ extension WebSessionController {
             return try await WebJSON.encode(handleMetadataEdit(payload))
         case WebBridgeCommands.metadataRevert:
             return try await WebJSON.encode(handleMetadataRevert(payload))
-        case WebBridgeCommands.metadataRefresh:
-            return try await WebJSON.encode(handleMetadataRefresh(payload))
         case WebBridgeCommands.metadataItemRefresh:
             return try await WebJSON.encode(handleMetadataItemRefresh(payload))
         case WebBridgeCommands.metadataMatchHints:

@@ -18,6 +18,7 @@ import Testing
 final class ItemRefreshClientStub: ItemMetadataRefreshClientProtocol, @unchecked Sendable {
     private let lock = NSLock()
     private var _startCalls: [(itemID: String, libraryID: String?)] = []
+    private var _modes: [MetadataRefreshBody.Mode] = []
     private var _jobCalls: [(jobID: String, ifNoneMatch: String?)] = []
     private var startResults: [Result<ItemRefreshAccepted, SiloAPIError>]
     private var jobResults: [Result<AdminJobPollResult, SiloAPIError>]
@@ -36,6 +37,8 @@ final class ItemRefreshClientStub: ItemMetadataRefreshClientProtocol, @unchecked
         self.jobResults = jobResults
     }
 
+    var modes: [MetadataRefreshBody.Mode] { lock.withLock { _modes } }
+
     var startCalls: [(itemID: String, libraryID: String?)] {
         lock.withLock { _startCalls }
     }
@@ -44,9 +47,12 @@ final class ItemRefreshClientStub: ItemMetadataRefreshClientProtocol, @unchecked
         lock.withLock { _jobCalls }
     }
 
-    func startItemRefresh(itemID: String, libraryID: String?, _ scope: ProfileScope) async throws -> ItemRefreshAccepted {
+    func startItemRefresh(
+        itemID: String, libraryID: String?, mode: MetadataRefreshBody.Mode, _ scope: ProfileScope
+    ) async throws -> ItemRefreshAccepted {
         let result: Result<ItemRefreshAccepted, SiloAPIError> = lock.withLock {
             _startCalls.append((itemID, libraryID))
+            _modes.append(mode)
             if startResults.count > 1 { return startResults.removeFirst() }
             return startResults[0]
         }

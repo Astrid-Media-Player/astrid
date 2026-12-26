@@ -17,6 +17,7 @@ import type {
   LibrarySortPayload,
   MetadataCapabilities,
   NavigationPayload,
+  TitleChangedPayload,
   SearchScope,
 } from "../../bridge/types";
 import { useServerManager } from "../../app/ServerManagerContext";
@@ -807,7 +808,7 @@ export function HomeShell({
     tone: "success" | "error" | "neutral";
     icon?: "spinner" | "checkCircle" | "warningCircle" | "info";
   } | null>(null);
-  // Library management (Scan Library Files / Refresh All Metadata) on each
+  // Library management (Scan Library Files / metadata refresh) on each
   // library's own sidebar menu: acting-administrator only. A finished refresh
   // or accepted scan shows a concise toast through the same notice slot, and
   // a completed refresh reloads Home so its cards pick up the new metadata.
@@ -911,6 +912,17 @@ export function HomeShell({
   const matchItemAction = canEditMetadata ? matchItem : undefined;
   const editItemMetadataAction = canEditMetadata ? editItemMetadata : undefined;
   const matchItemByIDAction = canEditMetadata ? matchItemByID : undefined;
+  // A match or a rebuild can move a title to another identity. Its old page
+  // would answer "not found", so follow it, but only from that very page.
+  useBridgeEvent<TitleChangedPayload | undefined>(Events.titleChanged, (payload) => {
+    const contentID = payload?.contentID;
+    if (!contentID) return;
+    setRoute((page) =>
+      page.kind === "title" && page.itemID === payload.itemID
+        ? { ...page, itemID: contentID }
+        : page,
+    );
+  });
   // Per-item "Refresh Metadata" (this item only): the same curation guard as
   // Edit Metadata — a regular account that may not curate never sees it.
   // Toasts share the shell's notice slot; a completed refresh also triggers
@@ -1104,7 +1116,7 @@ export function HomeShell({
     if (destination.id === homeDestination.id) return undefined;
     const pinned = isPinned(destination.id);
     // A library's own menu carries its management actions (Plex's placement):
-    // Scan Library Files and Refresh All Metadata, grouped after the sidebar
+    // Scan Library Files and the two metadata refreshes, grouped after the sidebar
     // arrangement actions with a separator, and offered only to the acting
     // administrator. Ordinary users never see them.
     const libraryID = destination.id.startsWith("library:")
@@ -1129,11 +1141,20 @@ export function HomeShell({
               separatorBefore: true,
             },
             {
-              id: "refreshMetadata",
-              label: refreshing ? t("Refreshing metadata…") : t("Refresh All Metadata"),
+              id: "refreshMissing",
+              label: refreshing ? t("Refreshing metadata…") : t("Refresh Missing Metadata"),
               icon: "refreshMetadata" as const,
               disabled: refreshing,
             },
+            ...(refreshing
+              ? []
+              : [
+                  {
+                    id: "refreshAll",
+                    label: t("Refresh All Metadata"),
+                    icon: "refreshMetadata" as const,
+                  },
+                ]),
           ]
         : [];
     return {
@@ -1157,8 +1178,10 @@ export function HomeShell({
       onSelect: (action: string) => {
         if (action === "scanLibrary" && libraryID !== undefined) {
           libraryAdmin.scan(libraryID, libraryName);
-        } else if (action === "refreshMetadata" && libraryID !== undefined) {
-          libraryAdmin.refresh(libraryID, libraryName);
+        } else if (action === "refreshMissing" && libraryID !== undefined) {
+          libraryAdmin.refresh(libraryID, libraryName, "quick");
+        } else if (action === "refreshAll" && libraryID !== undefined) {
+          libraryAdmin.refresh(libraryID, libraryName, "full");
         } else if (action === "pin") {
           const saved = setSidebarLayout(
             toggleSidebarPin(sidebarLayout, serverDestinationIDs, destination.id),
@@ -1545,18 +1568,8 @@ export function HomeShell({
             itemID={matchingItemID}
             onClose={closeMatchDialog}
             onOutcome={(outcome) => setNotice(outcome)}
-            onApplied={(newItemID) => {
+            onApplied={() => {
               setMatchingItemID(undefined);
-              if (newItemID) {
-                // The match re-anchored the item (a `local-` item taking its
-                // provider ID, or a corrected match). Follow the new identity
-                // only when the page underneath is showing this very item — a
-                // match run from a grid, a collection or an episode's neighbour
-                // must not yank the viewer onto the title page.
-                if (route.kind === "title" && route.itemID === matchingItemID) {
-                  navigate({ ...route, itemID: newItemID });
-                }
-              }
               // Re-read the screen under the dialog (and Home's cards, through
               // the shell's `useTitleChangeRefresh`) so every view shows the
               // matched title's fresh facts.
@@ -1571,11 +1584,11 @@ export function HomeShell({
           <MetadataEditDialog
             itemID={editingMetadataID}
             onClose={closeMetadataEditor}
+            onRefresh={(title, mode) => itemRefresh.refresh(editingMetadataID, title, mode)}
+            onMoved={setEditingMetadataID}
             onChanged={() => {
               // Re-read the title page (and every screen showing the item) after
-              // a save or refresh so the view under the dialog shows the new
-              // metadata. Match repair lives in its own dialog, so the editor
-              // never moves the item's identity.
+              // a save so the view under the dialog shows the new metadata.
               window.dispatchEvent(
                 new CustomEvent("astrid:title-changed", { detail: { itemID: editingMetadataID } }),
               );

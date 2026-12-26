@@ -151,6 +151,24 @@ struct WebSessionControllerItemRefreshTests {
         controller.clearPageCaches()
     }
 
+    @Test
+    func theEditorsResetRunsAsTheSameMonitoredJob() async throws {
+        let client = ItemRefreshClientStub()
+        let controller = try makeController(client: client)
+        let result = try await controller.handleMetadataItemRefresh([
+            "itemID": .string("movie:heat"), "mode": .string("reset")
+        ])
+        #expect(client.modes == [.reset])
+        #expect(result.state.mode == "reset")
+        #expect(result.state.isBusy)
+        await #expect(throws: WebBridgeError.self) {
+            _ = try await controller.handleMetadataItemRefresh([
+                "itemID": .string("movie:heat"), "mode": .string("wipe")
+            ])
+        }
+        controller.clearPageCaches()
+    }
+
     /// A second press while the job is running answers "already in progress"
     /// without sending another request.
     @Test

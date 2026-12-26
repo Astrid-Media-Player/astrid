@@ -70,6 +70,13 @@ nonisolated struct AdminCatalogCapabilities: Decodable, Equatable, Sendable {
         episodeStills = try container.decodeIfPresent(Bool.self, forKey: .episodeStills) ?? false
     }
 
+    /// What to assume of a curator who is not an administrator. Silo lets them
+    /// edit, refresh and reset, but only an administrator may read the
+    /// capability document (`docs/admin-catalog-api.md`), so they find out what
+    /// the server supports by asking.
+    static let delegated = AdminCatalogCapabilities(
+        allowed: true, state: "available", itemMatchHints: true, itemMetadataReset: true)
+
     /// The caller may open the metadata editor.
     var canCurate: Bool { allowed && state != "unsupported" }
 }
@@ -117,7 +124,6 @@ nonisolated struct MetadataEditBody: Encodable, Sendable {
     var seasonNumber: Field<Int> = .omit
     var episodeNumber: Field<Int> = .omit
     var lockedFields: Field<[Int]> = .omit
-    var status: Field<String> = .omit
 
     private enum CodingKeys: String, CodingKey {
         case title
@@ -145,7 +151,6 @@ nonisolated struct MetadataEditBody: Encodable, Sendable {
         case seasonNumber = "season_number"
         case episodeNumber = "episode_number"
         case lockedFields = "locked_fields"
-        case status
     }
 
     func encode(to encoder: any Encoder) throws {
@@ -178,7 +183,6 @@ nonisolated struct MetadataEditBody: Encodable, Sendable {
         try container.encodeField(seasonNumber, forKey: .seasonNumber)
         try container.encodeField(episodeNumber, forKey: .episodeNumber)
         try container.encodeField(lockedFields, forKey: .lockedFields)
-        try container.encodeField(status, forKey: .status)
     }
 
     /// Names of the members this edit sends, for the dialog's "what changed"
@@ -251,10 +255,6 @@ nonisolated protocol MetadataEditClientProtocol: Sendable {
     func updateMetadata(
         itemID: String, body: MetadataEditBody, _ scope: ProfileScope
     ) async throws -> MetadataAdminDetail
-    /// `refreshAdminItemMetadata`: 202 with the queued job.
-    func refreshMetadata(
-        itemID: String, body: MetadataRefreshBody, _ scope: ProfileScope
-    ) async throws -> AdminJob
     func matchHints(
         itemID: String, libraryID: String?, _ scope: ProfileScope
     ) async throws -> ItemMatchHints
@@ -280,6 +280,20 @@ nonisolated protocol MetadataEditClientProtocol: Sendable {
     ) async throws -> AppliedItemImage
 }
 
+extension MetadataEditClientProtocol {
+    /// The capabilities to edit with, or nil when the server did not say.
+    func curationCapabilities(_ scope: ProfileScope) async -> AdminCatalogCapabilities? {
+        do {
+            return try await adminCapabilities(scope)
+        } catch let error as SiloAPIError {
+            guard case .problem(let problem) = error, problem.status == 403 else { return nil }
+            return .delegated
+        } catch {
+            return nil
+        }
+    }
+}
+
 // MARK: - Client
 
 extension HomeClient: MetadataEditClientProtocol {
@@ -302,18 +316,6 @@ extension HomeClient: MetadataEditClientProtocol {
             decoding: MetadataAdminDetail.self
         )
         return value
-    }
-
-    func refreshMetadata(
-        itemID: String, body: MetadataRefreshBody, _ scope: ProfileScope
-    ) async throws -> AdminJob {
-        try await sendJSON(
-            "POST",
-            url: TitleRequestURL.metadataAdminRefresh(itemID: itemID, baseURL: scope.baseURL),
-            body: body,
-            scope: scope,
-            decoding: AdminJob.self
-        )
     }
 
     func matchHints(

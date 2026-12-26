@@ -35,6 +35,7 @@ export function recordItemRefreshState(
     previous.isBusy === state.isBusy &&
     previous.detail === state.detail &&
     previous.message === state.message &&
+    previous.mode === state.mode &&
     previous.progress === state.progress
   ) {
     return;
@@ -93,6 +94,8 @@ export function useItemRefreshBusy(itemID: string | undefined): boolean {
  *    however many times the job's state is read,
  *  - acceptance is never reported as completion.
  */
+export type ItemRefreshMode = NonNullable<ItemMetadataRefreshStatePayload["mode"]>;
+
 export interface ItemMetadataRefreshNotice {
   message: string;
   tone: "success" | "error" | "neutral";
@@ -104,8 +107,8 @@ export interface ItemMetadataRefreshHook {
   refreshState: (itemID: string) => ItemMetadataRefreshStatePayload | undefined;
   /** Whether a refresh of this item is starting or running. */
   isRefreshing: (itemID: string) => boolean;
-  /** Starts a metadata refresh of exactly this item. */
-  refresh: (itemID: string, title: string, libraryID?: string) => void;
+  /** Starts a metadata refresh of exactly this item, `quick` unless told. */
+  refresh: (itemID: string, title: string, mode?: ItemRefreshMode) => void;
 }
 
 /**
@@ -153,7 +156,9 @@ export function useItemMetadataRefresh(
           message:
             detail.length > 0
               ? t("Finished refreshing metadata for “{title}”: {detail}.", { title: label, detail })
-              : t("Finished refreshing metadata for “{title}”.", { title: label }),
+              : state.mode === "reset"
+                ? t("“{title}” now has its provider's details.", { title: label })
+                : t("Finished refreshing metadata for “{title}”.", { title: label }),
           tone: "success",
           icon: "checkCircle",
         });
@@ -229,7 +234,7 @@ export function useItemMetadataRefresh(
   };
 
   const refresh = useCallback(
-    (itemID: string, title: string, libraryID?: string) => {
+    (itemID: string, title: string, mode: ItemRefreshMode = "quick") => {
       if (!enabled) return;
       if (pending.current.has(itemID)) return;
       if (isItemRefreshing(itemID)) return;
@@ -240,11 +245,9 @@ export function useItemMetadataRefresh(
       setPending(itemID, true);
       // The item is being submitted: every representation of it reads as
       // busy at once (and stays busy once native answers `running`).
-      recordItemRefreshState(itemID, { phase: "starting", isBusy: true });
-      const payload: Record<string, unknown> = { itemID };
-      if (libraryID) payload.libraryID = libraryID;
+      recordItemRefreshState(itemID, { phase: "starting", isBusy: true, mode });
       bridge
-        .send<ItemMetadataRefreshPayload>(Commands.metadataItemRefresh, payload)
+        .send<ItemMetadataRefreshPayload>(Commands.metadataItemRefresh, { itemID, mode })
         .then((result) => {
           if (!result || !result.state) {
             recordItemRefreshState(itemID, { phase: "idle", isBusy: false });
@@ -288,7 +291,10 @@ export function useItemMetadataRefresh(
           // refresh is running. Completion (or failure) is announced later
           // from the monitored job.
           noticeRef.current({
-            message: t("Refreshing metadata for “{title}”…", { title: label }),
+            message:
+              mode === "reset"
+                ? t("Resetting “{title}” to its provider…", { title: label })
+                : t("Refreshing metadata for “{title}”…", { title: label }),
             tone: "neutral",
             icon: "spinner",
           });

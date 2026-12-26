@@ -38,7 +38,6 @@ nonisolated struct WebMetadataDraft: Codable, Equatable, Sendable {
     let tvdbID: String
     let seasonNumber: String
     let episodeNumber: String
-    let status: String
 
     init(_ draft: MetadataEditDraft) {
         title = draft.title
@@ -68,7 +67,6 @@ nonisolated struct WebMetadataDraft: Codable, Equatable, Sendable {
         tvdbID = draft.tvdbID
         seasonNumber = draft.seasonNumber
         episodeNumber = draft.episodeNumber
-        status = draft.status
     }
 
     /// The reverse map, for a `metadata.edit` payload.
@@ -101,7 +99,6 @@ nonisolated struct WebMetadataDraft: Codable, Equatable, Sendable {
         value.tvdbID = tvdbID
         value.seasonNumber = seasonNumber
         value.episodeNumber = episodeNumber
-        value.status = status
         return value
     }
 }
@@ -129,7 +126,6 @@ nonisolated struct WebMetadataItem: Codable, Equatable, Sendable {
     let kind: String
     let title: String
     let year: Int?
-    let status: String
     let lockedFields: [Int]
     let seriesID: String?
     let seriesTitle: String
@@ -138,10 +134,10 @@ nonisolated struct WebMetadataItem: Codable, Equatable, Sendable {
     /// so the curator can see which folder the item came from. Empty when the
     /// server omits them (a caller without file-path visibility).
     let folderPaths: [String]
-    let supportsSortTitle: Bool
-    let supportsContentRating: Bool
-    let supportsAirDates: Bool
-    let supportsNumbering: Bool
+    /// The draft fields Silo stores for this kind of title.
+    let fields: [String]
+    /// The lock that covers each lockable field, by field name.
+    let fieldLocks: [String: Int]
 }
 
 nonisolated struct WebMatchHint: Codable, Equatable, Sendable {
@@ -237,7 +233,6 @@ nonisolated struct WebMetadataEditState: Codable, Equatable, Sendable {
     let hasChanges: Bool
     let isSaving: Bool
     /// `quick`, `complete` or `reset` while a refresh is queued.
-    let refreshing: String?
     /// `idle`, `loadingHints`, `searching` or `applying`.
     let matchPhase: String
     let matchHint: WebMatchHint?
@@ -266,7 +261,6 @@ nonisolated struct WebMetadataEditState: Codable, Equatable, Sendable {
         draft: WebMetadataDraft?,
         hasChanges: Bool,
         isSaving: Bool,
-        refreshing: String?,
         matchPhase: String,
         matchHint: WebMatchHint?,
         matchQuery: String,
@@ -292,7 +286,6 @@ nonisolated struct WebMetadataEditState: Codable, Equatable, Sendable {
         self.draft = draft
         self.hasChanges = hasChanges
         self.isSaving = isSaving
-        self.refreshing = refreshing
         self.matchPhase = matchPhase
         self.matchHint = matchHint
         self.matchQuery = matchQuery

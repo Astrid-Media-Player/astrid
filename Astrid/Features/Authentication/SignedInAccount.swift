@@ -19,6 +19,9 @@ nonisolated struct SignedInAccount: Identifiable, Equatable, Sendable {
     /// role grants every permission while acting as administrator, so this is
     /// not a complete picture of what an admin may do.
     let permissions: [String]
+    /// Whether the account may edit catalog metadata without being an
+    /// administrator (`metadata_curation`).
+    var canCurateMetadata: Bool { permissions.contains("metadata_curation") }
     let downloadAllowed: Bool
     /// Whether the account holds a temporary password. Until it is replaced,
     /// the session may only read the account, change the password and log out.

@@ -143,9 +143,6 @@ private final class ImageEditStub: MetadataEditClientProtocol, @unchecked Sendab
     func updateMetadata(itemID: String, body: MetadataEditBody, _ scope: ProfileScope) async throws -> MetadataAdminDetail {
         current
     }
-    func refreshMetadata(itemID: String, body: MetadataRefreshBody, _ scope: ProfileScope) async throws -> AdminJob {
-        AdminJob(id: "job-1", kind: "refresh_metadata", state: "queued", terminal: false, progress: nil)
-    }
     func matchHints(itemID: String, libraryID: String?, _ scope: ProfileScope) async throws -> ItemMatchHints {
         ItemMatchHints(title: "", year: 1995, providerIDs: ["tmdb": "949"])
     }
