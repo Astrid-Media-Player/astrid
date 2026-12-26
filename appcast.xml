@@ -1,0 +1,40 @@
+<?xml version="1.0" standalone="yes"?><!-- sparkle-sign-warning:
+IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
+--><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+    <channel>
+        <title>Astrid</title>
+        <sparkle:bundleIdentifier>lewislarsen.Astrid</sparkle:bundleIdentifier>
+        <item>
+            <title>0.5.0</title>
+            <pubDate>Sat, 26 Dec 2026 13:40:50 +0000</pubDate>
+            <link>https://github.com/Astrid-Media-Player/astrid/releases/tag/v0.5.0</link>
+            <sparkle:version>8</sparkle:version>
+            <sparkle:shortVersionString>0.5.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.8</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[## What's Changed
+
+* Movies, episodes, seasons and series can now be downloaded for offline playback, with the choices your Silo server allows for your profile. When Silo limits downloads, they wait and then resume from where they stopped.
+* The 'Content' settings can now show advisory ages, blur images for unwatched episodes and hide their descriptions. Changing the metadata language now updates open pages straight away.
+* Hovering over a content rating now shows who issued it, where it applies and what it means, where guidance is available.
+* Double-clicking the status icon in an episode list now marks that episode as watched or unwatched.
+* Selecting the upcoming episode on a series page now opens the release calendar on the right day and highlights the episode.
+* Skipping forwards or backwards is now faster in some videos. A skip may land up to two seconds from the exact target.
+* Fixed an issue where 'Resume' could do nothing after Silo ended a paused playback session.
+* Astrid now waits for the delay Silo requests before retrying when playback is temporarily unavailable.
+* Fixed an issue where Astrid could quit at launch when its local database could not be opened. Astrid now explains the problem and offers to restore a backup when one can be used.
+* Fixed an issue where the upcoming episode on a series page could briefly disappear during a refresh.
+* Fixed an issue where titles whose files had been removed from Silo could still offer playback, and where cached details could remain visible after access was revoked.
+* Fixed an issue where collections could show outdated counts or miss titles after your watch history changed.
+* Fixed an issue where older search and library refresh results could replace newer ones.
+* Fixed an issue where preset profile photos could fail to load when Silo was behind a reverse proxy.
+* Fixed an issue where the pointer could stay as an arrow over the video after it loaded or a dialog closed.
+
+**Full Changelog**: https://github.com/Astrid-Media-Player/astrid/compare/v0.4.0...v0.5.0
+]]></description>
+            <enclosure url="https://github.com/Astrid-Media-Player/astrid/releases/download/v0.5.0/Astrid-0.5.0.dmg" length="55097592" type="application/octet-stream" sparkle:edSignature="FWHVt7W4GCDe+ibZFcCcKWTHQlggtoA83vKn5lisv5UNaQZequEYvviQx2HESXfEI25EnS2BrQ4kCN1AgwNhCA=="></enclosure>
+        </item>
+    </channel>
+</rss><!-- sparkle-signatures:
+edSignature: pjxTwQwh0A/VHZSK9ddUEdwolVB8rHZBh15UUfAqERtQX7wHc/RKPPlF+7QvYIUpNDOxzWpPyjitpMA8ovxOCw==
+length: 3346
+-->
