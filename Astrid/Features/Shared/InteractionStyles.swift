@@ -49,18 +49,26 @@ private struct PointingHandArea: NSViewRepresentable {
 }
 
 /// A transparent view that owns only the pointer shape, never a click.
-private final class CursorView: NSView {
+final class CursorView: NSView {
     var enabled = true {
         didSet {
             guard oldValue != enabled else { return }
-            if !enabled { CursorStack.pop(self) }
+            if !enabled {
+                CursorStack.pop(self)
+            } else if isPointerInside(self) {
+                // AppKit sends no `mouseEntered` when the pointer is already
+                // here, such as when a dialog above this area closes.
+                CursorStack.push(self)
+            }
             window?.invalidateCursorRects(for: self)
         }
     }
+    private let isPointerInside: @MainActor (CursorView) -> Bool
     private var trackingArea: NSTrackingArea?
 
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
+    init(isPointerInside: @escaping @MainActor (CursorView) -> Bool = { $0.containsPointer }) {
+        self.isPointerInside = isPointerInside
+        super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = true
     }
 
@@ -71,18 +79,36 @@ private final class CursorView: NSView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("CursorView is created in code") }
 
+    /// Whether the pointer is over this view, with no other window covering it.
+    private var containsPointer: Bool {
+        guard NSApp.isActive, let window,
+              NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0) == window.windowNumber
+        else { return false }
+        return bounds.intersection(visibleRect).contains(convert(window.mouseLocationOutsideOfEventStream, from: nil))
+    }
+
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         if let trackingArea { removeTrackingArea(trackingArea) }
-        let options: NSTrackingArea.Options = [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect]
+        let options: NSTrackingArea.Options = [
+            .mouseEnteredAndExited, .mouseMoved, .activeInActiveApp, .inVisibleRect
+        ]
         let area = NSTrackingArea(rect: .zero, options: options, owner: self, userInfo: nil)
         addTrackingArea(area)
         trackingArea = area
     }
 
     override func mouseEntered(with event: NSEvent) {
+        guard enabled else { return }
+        CursorStack.push(self)
+    }
+
+    /// Entry alone is not enough: AppKit skips it when the area appears under
+    /// the pointer, and the web view beneath the player can set its own cursor
+    /// afterwards.
+    override func mouseMoved(with event: NSEvent) {
         guard enabled else { return }
         CursorStack.push(self)
     }
@@ -102,11 +128,15 @@ private final class CursorView: NSView {
 ///
 /// Each area pushes the pointing hand while the pointer is inside it and pops
 /// on exit; the stack makes leaving an inner area fall back to the one beneath
-/// it rather than the arrow. No global event monitor is involved: AppKit
-/// re-applies a cursor that a view set when the pointer enters that view.
+/// it rather than the arrow. No global event monitor is involved: each
+/// area sets the cursor again as the pointer moves over it.
 @MainActor
-private enum CursorStack {
+enum CursorStack {
     private static var areas: [ObjectIdentifier] = []
+
+    static func contains(_ area: CursorView) -> Bool {
+        areas.contains(ObjectIdentifier(area))
+    }
 
     static func push(_ area: CursorView) {
         let key = ObjectIdentifier(area)
