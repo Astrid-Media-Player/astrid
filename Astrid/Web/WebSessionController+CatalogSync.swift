@@ -192,6 +192,7 @@ extension WebSessionController {
     func catalogDidWake() {
         guard homeModel != nil else { return }
         realtimeEvents?.reconnect()
+        playback.channel?.recheck()
         reconcileUnwatchedCatalog()
     }
 

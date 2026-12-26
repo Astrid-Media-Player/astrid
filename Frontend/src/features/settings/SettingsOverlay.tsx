@@ -71,6 +71,7 @@ export type SettingsSection =
   | "playback"
   | "downloads"
   | "player"
+  | "tv"
   | "updates"
   | "audio"
   | "subtitles"
@@ -141,6 +142,14 @@ export function settingsSections(state?: PreferencesState | null): SectionSpec[]
       icon: "player",
       group: "profile",
       category: "player",
+    },
+    {
+      id: "tv",
+      label: "Live TV",
+      description: "Guide times, buffering and channel logos.",
+      icon: "liveTV",
+      group: "profile",
+      category: "tv",
     },
     {
       id: "downloads",

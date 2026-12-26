@@ -98,6 +98,28 @@ enum AstridTokens {
     /// controls while their white glyphs still read over a bright frame.
     static let playerToolbarGradient = rgba(0x080605, 0.42)
 
+    // MARK: - TV channels
+
+    /// `--channel-*`: the colours a server names a TV channel by.
+    static func channelHue(_ name: String?) -> Color? {
+        guard let name, let hue = channelHues[name] else { return nil }
+        return rgb(hue)
+    }
+
+    private static let channelHues: [String: UInt32] = [
+        "red": 0xDC2626,
+        "orange": 0xC2410C,
+        "amber": 0xB45309,
+        "green": 0x15803D,
+        "teal": 0x0F766E,
+        "cyan": 0x0E7490,
+        "blue": 0x2563EB,
+        "indigo": 0x4F46E5,
+        "purple": 0x7E22CE,
+        "pink": 0xBE185D,
+        "slate": 0x475569
+    ]
+
     // MARK: - Hover / press wash
 
     /// `--hover-wash`: the soft wash under the pointer.

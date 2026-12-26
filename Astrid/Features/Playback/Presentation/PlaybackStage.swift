@@ -26,6 +26,10 @@ final class PlaybackStage {
     private(set) var mode: PlaybackStageMode = .hidden
     /// The live session, while one plays.
     @ObservationIgnored private(set) var session: PlayerSession?
+    /// The TV channel being watched. It starts each programme on this stage, and
+    /// ends with it.
+    @ObservationIgnored private(set) var channel: ChannelPlayback?
+    @ObservationIgnored private var liveStream: LiveStreamPlayer?
     /// The model the player UI observes.
     private(set) var model: PlayerModel?
     /// The request behind the current (or last) playback: the item, its
@@ -110,33 +114,25 @@ final class PlaybackStage {
     /// after startup; nil when a newer start, stop or timeout replaced it.
     @discardableResult
     func start(
-        _ playback: PlaybackRequest, relativeTo window: NSWindow?, automaticStarts: Int = 0
+        _ playback: PlaybackRequest, relativeTo window: NSWindow?, automaticStarts: Int = 0,
+        channel: ChannelPlayback? = nil
     ) async -> PlayerModel? {
-        stop()
+        let shape = clear(for: channel)
         PlaybackTermination.shared.activeStage = self
         currentRequest = playback
         SubtitleAppearance.shared.apply(playback.subtitleAppearance)
 
-        let router = PlaybackEngineRouter()
+        let router = makeRouter()
         router.aetherEngine.watch = playback.watch
         router.aetherEngine.mixToStereo = playback.mixesOriginalToStereo
-        engines = router
-        playerLayer.videoGravity = .resizeAspect
-        // Match the display's scale, or the video is drawn at 1x on a Retina
-        // screen and looks soft.
-        playerLayer.contentsScale = NSScreen.main?.backingScaleFactor ?? 2
-        playerSurface = router.surface
-        aetherEngine = router.aetherEngine.engine
-        router.onSurfaceChange = { [weak self] surface in
-            self?.handleSurfaceChange(surface)
-        }
         let model = makeModel(for: playback)
+        model.channel = channel?.info
         model.stillWatching.automaticStarts = automaticStarts
         if case .playNext = playback.endOfMediaAction(playingNextDismissed: false) {
             model.hasAutomaticContinuation = true
         }
         let session = makeSession(for: playback, model: model, router: router)
-        if !session.isOffline {
+        if !session.isOffline, !playback.isBroadcast {
             session.onProgressSample = { [weak self] position, duration in
                 guard let self, let request = self.currentRequest else { return }
                 self.onPlaybackProgress?(request, position, duration)
@@ -146,6 +142,7 @@ final class PlaybackStage {
         session.onServerNotice = { [weak self] notice in self?.serverNotice = notice }
         session.onPausedTimeout = { [weak self, weak session] position, tracks in
             guard let self, self.session === session, let request = self.currentRequest else { return }
+            if let channel = self.channel { return channel.programPausedTooLong() }
             let offlineDownloadID = request.isOfflinePlayback
                 ? self.sourceResolver?.localDownload(forItemID: request.itemID)?.downloadID : nil
             self.stop()
@@ -157,9 +154,9 @@ final class PlaybackStage {
         session.volumeStore = volumeStore
         self.model = model
         self.session = session
-        mode = .full
-        hostWindow = window
-        beginEpisodeNavigation(for: playback, model: model)
+        mode = shape
+        hostWindow = window ?? hostWindow
+        if !playback.isBroadcast { beginEpisodeNavigation(for: playback, model: model) }
         configurePictureInPicture(for: model, router: router)
         observeScreenChanges(for: window)
         let task = Task { await session.begin(request: playback.startRequest) }
@@ -220,6 +217,7 @@ final class PlaybackStage {
         }
         model.onEnded = { [weak self] in
             guard let self else { return }
+            if let channel = self.channel { return channel.programEnded() }
             self.stateRevision &+= 1
             if let request = self.currentRequest {
                 guard self.model?.asksStillWatching != true else { return }
@@ -260,23 +258,6 @@ final class PlaybackStage {
         model?.episodeSpoilers = request.episodeSpoilers
     }
 
-    /// The viewer asked to play the announced "playing next" item now: a fresh
-    /// start for that item, with the rest of the continuation queue after it.
-    func advanceToPlayingNext(_ current: PlaybackRequest) {
-        guard let model, let next = model.playingNext?.id, next != current.itemID,
-              self.model === model, currentRequest?.itemID == current.itemID,
-              episodeTransitionTask == nil else {
-            if let model, self.model === model { model.restorePlayingNext() }
-            return
-        }
-        let remaining = Array(current.queue.dropFirst())
-        let queue = remaining.isEmpty ? [next] : remaining
-        beginEpisodeTransition(
-            to: next, from: current, model: model,
-            options: EpisodeTransitionOptions(
-                queue: queue, startPosition: 0, restoresPlayingNext: true))
-    }
-
     /// Reads the profile scope for the playing-next continuation (the shell
     /// hands the same scope provider the rest of playback uses).
     @ObservationIgnored var profileScope: (@MainActor () async -> ProfileScope?)?
@@ -298,6 +279,7 @@ final class PlaybackStage {
                 guard let self, let screen = self.hostWindow?.screen else { return }
                 self.playerLayer.contentsScale = screen.backingScaleFactor
                 self.session?.noteDisplayChanged(screen: screen)
+                self.channel?.outputChanged()
             }
         }
     }
@@ -372,6 +354,15 @@ final class PlaybackStage {
 
     /// Ends playback and clears the player.
     func stop() {
+        let watched = channel
+        channel = nil
+        tearDown()
+        watched?.stop()
+    }
+
+    private func tearDown() {
+        liveStream?.finish()
+        liveStream = nil
         episodeNavigationTask?.cancel()
         episodeNavigationTask = nil
         episodeTransitionTask?.cancel()
@@ -421,6 +412,64 @@ final class PlaybackStage {
 }
 
 extension PlaybackStage {
+    /// Makes room for the next picture. A channel's programmes follow one
+    /// another in the shape the viewer left the player in, and its live session
+    /// goes on between them; anything else ends what was playing.
+    private func clear(for next: ChannelPlayback?) -> PlaybackStageMode {
+        guard let next, next === channel else {
+            stop()
+            channel = next
+            return .full
+        }
+        let shape = mode == .hidden ? .full : mode
+        let window = hostWindow
+        tearDown()
+        hostWindow = window
+        return shape
+    }
+
+    private func makeRouter() -> PlaybackEngineRouter {
+        let router = PlaybackEngineRouter()
+        engines = router
+        playerLayer.videoGravity = .resizeAspect
+        // Match the display's scale, or the video is drawn at 1x on a Retina
+        // screen and looks soft.
+        playerLayer.contentsScale = NSScreen.main?.backingScaleFactor ?? 2
+        playerSurface = router.surface
+        aetherEngine = router.aetherEngine.engine
+        router.onSurfaceChange = { [weak self] surface in
+            self?.handleSurfaceChange(surface)
+        }
+        return router
+    }
+
+    /// Shows a channel that has no picture: one being opened, or one that says
+    /// why it shows nothing.
+    func present(_ model: PlayerModel, channel: ChannelPlayback) {
+        let shape = clear(for: channel)
+        PlaybackTermination.shared.activeStage = self
+        model.onStop = { [weak self] in self?.stop() }
+        self.model = model
+        mode = shape
+    }
+
+    /// Puts a live session's picture on the stage. The caller begins the player.
+    func startLive(model: PlayerModel, channel: ChannelPlayback, windowSeconds: Double) -> LiveStreamPlayer {
+        let shape = clear(for: channel)
+        PlaybackTermination.shared.activeStage = self
+        let router = makeRouter()
+        model.onStop = { [weak self] in self?.stop() }
+        let player = LiveStreamPlayer(
+            model: model, channel: channel.info, engine: router, volumeStore: volumeStore, windowSeconds: windowSeconds)
+        self.model = model
+        liveStream = player
+        mode = shape
+        hostWindow = hostWindow ?? NSApp.keyWindow
+        configurePictureInPicture(for: model, router: router)
+        observeScreenChanges(for: hostWindow)
+        return player
+    }
+
     /// Cover browsing while capabilities, preferences and the route are resolved.
     /// The model itself identifies this request if Stop or another Play wins.
     func prepare(

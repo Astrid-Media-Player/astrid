@@ -128,11 +128,12 @@ extension PlayerModel {
     enum PlayerMenu: String, Identifiable, Equatable {
         case subtitles
         case settings
+        case channels
         case browseSubtitles
         var id: String { rawValue }
 
         var isCompactMenu: Bool {
-            self == .subtitles || self == .settings
+            self != .browseSubtitles
         }
     }
 

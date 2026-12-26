@@ -80,7 +80,7 @@ final class AccountPreferencesModel {
     /// (tracks and appearance), then Player (controls and device behaviour on
     /// this Mac). Navigation, Content and Search cover browsing and discovery.
     static let shownCategories = [
-        "appearance", "playback", "audio", "subtitles", "player", "navigation", "catalog", "search"
+        "appearance", "playback", "audio", "subtitles", "player", "tv", "navigation", "catalog", "search"
     ]
     static let categoryTitles: [String: String] = [
         "appearance": "Appearance",
@@ -88,6 +88,7 @@ final class AccountPreferencesModel {
         "audio": "Audio",
         "subtitles": "Subtitles",
         "player": "Player",
+        "tv": "Live TV",
         "navigation": "Navigation",
         "catalog": "Content",
         "search": "Search"
@@ -136,6 +137,7 @@ final class AccountPreferencesModel {
             "player.dolby_vision_enabled", "player.dv_profile7_hdr10_fallback",
             "player.match_frame_rate", "player.seek_cache_enabled"
         ],
+        "tv": [LiveTVModel.timeZoneKey, LiveTVModel.liveBufferKey, LiveTVModel.screenLogosKey],
         "navigation": [
             "home.hide_watched_items",
             "ui.next_up_mode", "ui.next_up_new_releases_first"

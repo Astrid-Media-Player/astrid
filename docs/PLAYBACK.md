@@ -1612,6 +1612,7 @@ progress, recovery, the macOS interface and system controls.
 | Private-data AAC without an audio decoder | Reject a silent original and request server recovery | Check failure before autoplay and a playable replacement |
 | Other or unknown MTS/M2TS audio | Standalone AVFoundation fallback | Verify track selection and sound before migrating each codec |
 | HLS with selectable subtitle renditions | Standalone AVFoundation fallback | Verify off, switch, forced tracks and audio changes with exact rendition identity |
+| Live TV session | Aether remote HLS with `isLive` and a rewind window | Check H.264 and HEVC, rewind, go to live, captions, and recovery after a source drop |
 | Aether unavailable | Native-compatible plans only | Verify capability withdrawal, native startup and PiP |
 | Direct to HLS and back | Same session, one player active | Verify speed, mute, progress sequence, subtitle delay, recovery and stop |
 
@@ -1700,3 +1701,46 @@ restores the normal icon when playback ends or duration is unknown. With
 the app running and a profile selected, the Dock offers Search and Favourites.
 Opening either collapses full playback to the mini player. When idle, the
 first playable Continue Watching card uses the normal resume flow.
+
+## 20. Live TV channels
+
+The contract is `docs/tv-api.md` at Silo Server
+`2e56f6df4f84dc3ae25ef10fd17612e4acc4e96a`. `ChannelPlayback` keeps one channel
+on the stage and changes the picture beneath it, so a mini player stays mini
+from one programme or channel to the next.
+
+### Scheduled channels
+
+`ChannelTuner` asks `tune` what is on and asks again just after the slot ends,
+after a wake, and when the lineup changes. The answer starts an ordinary Silo
+playback with these differences:
+
+- `origin: "tv"`, `progress_persistence: "client"` and
+  `allow_alternate_versions: false`. The tuned `file_id` is never swapped.
+- The start position is worked out as the request is sent, since the channel
+  moves on while the other reads are answered.
+- Speed stays at 1. Watch history, resume, up next, remembered audio and
+  download progress are left alone.
+- A programme that comes on behind a pause waits for Play.
+
+### Live sessions
+
+`LiveSessionController` owns tuner and playlist channels.
+
+- Each press has a new `attempt_id`. The same one is sent again only when a
+  start got no answer. Going to another live channel names the session it
+  replaces and keeps it alive until the new one is ready.
+- A final refusal is shown once with what the viewer can do. A source that is
+  not answering is tried again no sooner than `Retry-After`, and gives up after
+  ten minutes.
+- HEVC is requested only when the server offers `live_hevc` and this Mac
+  decodes Main and Main 10 in hardware. HDR also needs a display that shows it.
+  A channel whose HEVC does not decode is asked for again without it.
+- Rewind covers `timeshift_window_seconds`. A paused session that ends rests
+  until the viewer presses Play.
+- Stopping, closing the window and quitting all delete the session.
+
+### Limits
+
+`avoid_credits` on a channel's on-screen logo is not applied: tune answers
+carry no credit markers. Live streams have no quality or audio track choice.

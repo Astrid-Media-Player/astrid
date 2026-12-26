@@ -5,7 +5,11 @@ import type {
   CollectionCardPayload,
   HomeSectionPayload,
   HomeState,
+  LiveTVFilter,
+  LiveTVHomeRow,
+  LiveTVHomeRows,
 } from "../../bridge/types";
+import { HomeLiveTVRows } from "../liveTV";
 import type { CommandState } from "../../hooks/useCommandState";
 import { PosterRow } from "../../components/media/PosterCard";
 import { LiveItems } from "../../components/media/LiveItems";
@@ -46,6 +50,10 @@ export function HomeScreen({
   onRefreshMetadata,
   removingIDs,
   openCollection,
+  liveTVRows,
+  onRefreshLiveTV,
+  openLiveTV,
+  onNotice,
 }: {
   /** The Home command state owned by the shell: the one `home.dismiss` and
    * `home.toggleCard` answers replace, so the rendered rows stay in lockstep
@@ -76,6 +84,11 @@ export function HomeScreen({
   removingIDs?: ReadonlySet<string>;
   /** Opens a collection card from a row of collections. */
   openCollection?: (target: { id: string; source: "user" | "library"; title: string }) => void;
+  /** What live TV has on now, in rows the server places among the sections. */
+  liveTVRows?: LiveTVHomeRows;
+  onRefreshLiveTV?: () => Promise<void>;
+  openLiveTV?: (filter: LiveTVFilter) => void;
+  onNotice?: (message: string, tone: "success" | "error") => void;
 }) {
   const pageRef = useRef<HTMLDivElement>(null);
   if (home.error && !home.data) {
@@ -95,6 +108,28 @@ export function HomeScreen({
   const featured = home.data.rows.find((row) => row.isFeatured);
   const rows = home.data.rows.filter((row) => !row.isFeatured);
   const mixedRows = rows.filter((row) => row.collections.length > 0 && row.items.length > 0);
+  // A row after a section this page does not show stands at the top.
+  const sectionIDs = new Set(home.data.rows.map((row) => row.id));
+  const liveTVAfter = (sectionID?: string): LiveTVHomeRow[] =>
+    (liveTVRows?.rows ?? []).filter((row) =>
+      sectionID === undefined ? !row.after || !sectionIDs.has(row.after) : row.after === sectionID,
+    );
+  const liveTVSlot = (sectionID?: string) => {
+    const placed = liveTVAfter(sectionID);
+    return placed.length === 0 ? null : (
+      <HomeLiveTVRows
+        key={`live-tv-${sectionID ?? "top"}`}
+        rows={placed}
+        clockOffsetMs={liveTVRows?.clockOffsetMs ?? 0}
+        onRefresh={onRefreshLiveTV}
+        openTitle={openTitle}
+        openLiveTV={openLiveTV}
+        onNotice={onNotice}
+      />
+    );
+  };
+  const liveTVIDs = (sectionID?: string) =>
+    liveTVAfter(sectionID).length === 0 ? [] : [`live-tv-${sectionID ?? "top"}`];
 
   return (
     <div className="astrid-page--scroll" ref={pageRef}>
@@ -102,8 +137,9 @@ export function HomeScreen({
         container={pageRef}
         ids={[
           "title",
-          ...(featured ? ["featured"] : []),
-          ...rows.map((row) => row.id),
+          ...liveTVIDs(),
+          ...(featured ? ["featured", ...liveTVIDs(featured.id)] : []),
+          ...rows.flatMap((row) => [row.id, ...liveTVIDs(row.id)]),
           ...mixedRows.map((row) => `${row.id}-collections`),
         ]}
         revision={home.liveRevision}
@@ -111,8 +147,10 @@ export function HomeScreen({
         arrivals={false}
       >
         <h2 className="astrid-page__title">{t("Home")}</h2>
+        {liveTVSlot()}
         {featured ? <HeroSection section={featured} onOpen={openTitle} onPlay={playCard} /> : null}
-        {rows.map((row) =>
+        {featured ? liveTVSlot(featured.id) : null}
+        {rows.flatMap((row) => [
           row.collections.length > 0 && row.items.length === 0 ? (
             <CollectionCardRow
               key={row.id}
@@ -150,7 +188,8 @@ export function HomeScreen({
               }
             />
           ),
-        )}
+          liveTVSlot(row.id),
+        ])}
         {mixedRows.map((row) => (
           <CollectionCardRow
             key={`${row.id}-collections`}

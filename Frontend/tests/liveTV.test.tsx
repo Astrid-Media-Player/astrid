@@ -1,0 +1,452 @@
+import { act, type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { BridgeProvider } from "../src/app/BridgeContext";
+import { BridgeClient } from "../src/bridge/client";
+import { createShim } from "../src/bridge/shim";
+import type {
+  LiveTVFilter,
+  LiveTVHomeRow,
+  LiveTVItem,
+  LiveTVLineup,
+  LiveTVPage,
+  LiveTVProgram,
+  LiveTVState,
+} from "../src/bridge/types";
+import { channelInitials } from "../src/features/liveTV/ChannelLogo";
+import { guideHours } from "../src/features/liveTV/GuideView";
+import { HomeLiveTVRows, LiveTVScreen } from "../src/features/liveTV";
+import {
+  dayLabel,
+  nextProgramChange,
+  sourceFilter,
+  sourceValue,
+  timeLeft,
+} from "../src/features/liveTV/liveTVText";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const MINUTE = 60_000;
+// A half-hour boundary, so the guide opens on it.
+const START = Date.UTC(2026, 0, 2, 18, 0);
+const NOW = START + 10 * MINUTE;
+
+const program = (id: string, change: Partial<LiveTVProgram> = {}): LiveTVProgram => ({
+  id,
+  title: `Programme ${id}`,
+  startMs: START,
+  endMs: START + 30 * MINUTE,
+  isNew: false,
+  isLiveBroadcast: false,
+  isUnlisted: false,
+  ...change,
+});
+
+const item = (id: string, change: Partial<LiveTVItem> = {}): LiveTVItem => ({
+  channel: {
+    id,
+    name: `Channel ${id}`,
+    number: id,
+    isLive: false,
+    isFavorite: false,
+    isPlayable: true,
+  },
+  now: program(`now-${id}`),
+  next: program(`next-${id}`, { startMs: START + 30 * MINUTE, endMs: START + 60 * MINUTE }),
+  ...change,
+});
+
+const page = (change: Partial<LiveTVPage> = {}): LiveTVPage => ({
+  offset: 0,
+  total: 2,
+  hasMore: false,
+  revision: "a",
+  isPartial: false,
+  clockOffsetMs: 0,
+  timeZone: "UTC",
+  ...change,
+});
+
+const lineup: LiveTVLineup = {
+  collections: [
+    { id: "c1", name: "House", channelCount: 3, isHidden: false },
+    { id: "c2", name: "Hidden", channelCount: 1, isHidden: true },
+  ],
+  groups: [{ name: "Sport", channelCount: 4 }],
+  clockOffsetMs: 0,
+  timeZone: "UTC",
+};
+
+const homeRow: LiveTVHomeRow = {
+  id: "r1",
+  title: "",
+  source: "favorites",
+  itemLimit: 20,
+  isOwn: false,
+  isHidden: false,
+  isAvailable: true,
+  items: [item("1")],
+};
+
+type Answers = Record<string, (payload: Record<string, unknown>) => unknown>;
+
+let root: Root;
+let container: HTMLDivElement;
+let sent: { command: string; payload: Record<string, unknown> }[];
+let receive: (message: never) => void;
+
+const text = () => document.body.textContent ?? "";
+const labelled = (label: string) =>
+  document.querySelector<HTMLElement>(`[aria-label="${label}"]`) as HTMLElement;
+const button = (name: string) =>
+  Array.from(document.querySelectorAll("button")).find(
+    (element) => element.textContent?.trim() === name,
+  ) as HTMLButtonElement;
+const settle = (ms = 0) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+const press = (element: HTMLElement) => act(async () => element.click());
+const emit = (event: string, payload: unknown) =>
+  act(async () => {
+    receive({ event, payload } as never);
+    await vi.advanceTimersByTimeAsync(0);
+  });
+const requests = (command: string) => sent.filter((request) => request.command === command);
+
+async function show(element: () => ReactNode, answers: Answers) {
+  const all: Answers = {
+    "tv.state": () => ({ availability: "available", playsLiveSources: true, hasHomeRows: true }),
+    "tv.lineup": () => lineup,
+    "tv.onNow": () => ({ items: [item("1"), item("2")], page: page() }),
+    ...answers,
+  };
+  const shim = createShim((request) => {
+    sent.push(request as never);
+    const answer = all[request.command];
+    queueMicrotask(() => {
+      try {
+        shim.receive({
+          id: request.id,
+          ok: true,
+          result: answer?.((request.payload ?? {}) as Record<string, unknown>) ?? {},
+        } as never);
+      } catch (error) {
+        shim.receive({
+          id: request.id,
+          ok: false,
+          error: { code: "internal_error", message: (error as Error).message },
+        } as never);
+      }
+    });
+  });
+  receive = shim.receive as never;
+  const client = new BridgeClient(shim.bridge);
+  await act(async () => root.render(<BridgeProvider bridge={client}>{element()}</BridgeProvider>));
+  await settle(1);
+}
+
+const screen =
+  (
+    props: { filter?: LiveTVFilter; onFilterChange?: (filter: LiveTVFilter) => void } & Partial<
+      Parameters<typeof LiveTVScreen>[0]
+    > = {},
+  ) =>
+  () => (
+    <LiveTVScreen homeSections={[]} openTitle={() => {}} onFilterChange={() => {}} {...props} />
+  );
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: NOW });
+  localStorage.clear();
+  sent = [];
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  container.remove();
+  vi.useRealTimers();
+});
+
+describe("Live TV words", () => {
+  it("says how long is left", () => {
+    expect(timeLeft(NOW + 1, NOW)).toBe("1 min left");
+    expect(timeLeft(NOW + 60 * MINUTE, NOW)).toBe("1 h left");
+    expect(timeLeft(NOW + 95 * MINUTE, NOW)).toBe("1 h 35 min left");
+    expect(timeLeft(NOW, NOW)).toBeUndefined();
+  });
+
+  it("names days in the viewer's zone", () => {
+    expect(dayLabel(NOW, NOW, "UTC")).toBe("Today");
+    // 18:10 in London is already tomorrow in Auckland.
+    expect(dayLabel(NOW + 6 * 60 * MINUTE, NOW, "Pacific/Auckland")).toBe("Today");
+    expect(dayLabel(NOW + 6 * 60 * MINUTE, NOW, "UTC")).toBe("Tomorrow");
+  });
+
+  it("marks a channel without a logo by its initials", () => {
+    expect(channelInitials("Movies Marathon")).toBe("MM");
+    expect(channelInitials("planet")).toBe("PL");
+    expect(channelInitials("BBC – Two")).toBe("BT");
+  });
+
+  it("turns the picker's one value into one filter and back", () => {
+    for (const value of ["all", "favorites", "collection:c1", "group:a:b"]) {
+      expect(sourceValue(sourceFilter(value))).toBe(value);
+    }
+  });
+
+  it("shows as many hours as the page can read", () => {
+    expect(guideHours(0)).toBe(3);
+    expect(guideHours(600)).toBe(1.5);
+    expect(guideHours(1040)).toBe(2.5);
+    expect(guideHours(9000)).toBe(6);
+  });
+
+  it("knows when the first programme on show ends", () => {
+    expect(
+      nextProgramChange([item("1"), item("2", { now: program("x", { endMs: NOW + 5 }) })]),
+    ).toBe(NOW + 5);
+    expect(nextProgramChange([])).toBeUndefined();
+  });
+});
+
+describe("Live TV page", () => {
+  it.each<[LiveTVState["availability"], string, boolean]>([
+    ["disabled", "turned off on this server", true],
+    ["notConfigured", "isn't set up on this server", true],
+    ["notAllowed", "no channels to watch", false],
+    ["unsupported", "doesn't offer Live TV", false],
+  ])("explains a server where it is %s", async (availability, words, canTurnOn) => {
+    const onOpenAdmin = vi.fn();
+    await show(screen({ onOpenAdmin }), {
+      "tv.state": () => ({ availability, playsLiveSources: false, hasHomeRows: false }),
+    });
+    expect(text()).toContain("Live TV isn't available right now");
+    expect(text()).toContain(words);
+    expect(Boolean(button("Open server admin"))).toBe(canTurnOn);
+    expect(requests("tv.onNow")).toHaveLength(0);
+  });
+
+  it("opens by itself when the server turns it on", async () => {
+    await show(screen(), {
+      "tv.state": () => ({ availability: "disabled", playsLiveSources: false, hasHomeRows: false }),
+    });
+    await emit("tv.stateChanged", {
+      availability: "available",
+      playsLiveSources: true,
+      hasHomeRows: true,
+    });
+    await settle(1);
+    expect(text()).toContain("Programme now-1");
+  });
+
+  it("shows what is on, and plays the channel within its list", async () => {
+    await show(screen({ filter: { group: "Sport" } }), {});
+    expect(text()).toContain("20 min left");
+    expect(text()).toContain("Next at 6:30 PM: Programme next-1");
+    await press(labelled("Watch Channel 1"));
+    expect(requests("tv.watch")[0]?.payload).toEqual({ group: "Sport", channelID: "1" });
+  });
+
+  it("never offers to play a channel this server can't", async () => {
+    const channel = { ...item("1").channel, isPlayable: false };
+    await show(screen(), {
+      "tv.onNow": () => ({ items: [{ channel }], page: page({ total: 1 }) }),
+    });
+    expect((labelled("Watch Channel 1") as HTMLButtonElement).disabled).toBe(true);
+    expect(text()).toContain("Can't be played on this server");
+    expect(text()).toContain("Nothing playing right now");
+  });
+
+  it("fills the heart at once and empties it again when the server refuses", async () => {
+    const onNotice = vi.fn();
+    let refuse = false;
+    await show(screen({ onNotice }), {
+      "tv.setFavorite": () => {
+        if (refuse) throw new Error("no");
+        return {};
+      },
+    });
+    await press(labelled("Add Channel 1 to Favourites"));
+    expect(labelled("Remove Channel 1 from Favourites")).toBeTruthy();
+    refuse = true;
+    await press(labelled("Add Channel 2 to Favourites"));
+    await settle();
+    expect(labelled("Add Channel 2 to Favourites")).toBeTruthy();
+    expect(onNotice).toHaveBeenCalledWith("The favourite could not be changed.", "error");
+  });
+
+  it("offers the channel watched last, but not over a search", async () => {
+    const answers = { "tv.lineup": () => ({ ...lineup, lastWatched: item("9") }) };
+    await show(screen(), answers);
+    expect(document.querySelector(".astrid-live-last")?.textContent).toContain("Channel 9");
+    await press(document.querySelector(".astrid-live-last") as HTMLElement);
+    expect(requests("tv.watch")[0]?.payload).toEqual({ channelID: "9" });
+    await show(screen({ filter: { search: "news" } }), answers);
+    expect(document.querySelector(".astrid-live-last")).toBeNull();
+  });
+
+  it("reads again as a programme ends and when the lineup changes", async () => {
+    await show(screen(), {});
+    expect(requests("tv.onNow")).toHaveLength(1);
+    await settle(20 * MINUTE + 2_000);
+    const afterEnd = requests("tv.onNow").length;
+    expect(afterEnd).toBeGreaterThan(1);
+    await emit("tv.changed", { lineupChanged: true });
+    expect(requests("tv.onNow").length).toBe(afterEnd + 1);
+  });
+
+  it("says when nothing matches, and leads back to every channel", async () => {
+    const onFilterChange = vi.fn();
+    await show(screen({ filter: { search: "zzz" }, onFilterChange }), {
+      "tv.onNow": () => ({ items: [], page: page({ total: 0 }) }),
+    });
+    expect(text()).toContain("No channels match");
+    await press(button("Show all channels"));
+    expect(onFilterChange).toHaveBeenCalledWith({});
+  });
+
+  it("keeps looking while the server is still searching", async () => {
+    await show(screen({ filter: { search: "new" } }), {
+      "tv.onNow": () => ({ items: [], page: page({ total: 0, isPartial: true }) }),
+    });
+    expect(text()).not.toContain("No channels match");
+    await settle(5_001);
+    expect(requests("tv.onNow").length).toBeGreaterThan(1);
+  });
+});
+
+describe("Live TV guide", () => {
+  const cells = [
+    { kind: "program", startMs: START, endMs: START + 30 * MINUTE, program: program("a") },
+    { kind: "block", startMs: START + 30 * MINUTE, endMs: START + 60 * MINUTE, count: 12 },
+    { kind: "unavailable", startMs: START + 60 * MINUTE, endMs: START + 180 * MINUTE },
+  ];
+  const answers: Answers = {
+    "tv.guide": ({ startMs, endMs }) => ({
+      startMs,
+      endMs,
+      rows: [
+        { channel: item("1").channel, cells },
+        { channel: item("2").channel, cells },
+      ],
+      page: page(),
+    }),
+    "tv.program": () => ({
+      program: program("a"),
+      genres: ["Drama"],
+      credits: [],
+      overview: "Story",
+    }),
+  };
+  const openGuide = async () => {
+    localStorage.setItem("astrid.liveTV.view", "guide");
+    await show(screen(), answers);
+  };
+  const cellNamed = (name: string) =>
+    Array.from(document.querySelectorAll<HTMLButtonElement>("[data-guide-cell]")).filter((cell) =>
+      cell.textContent?.includes(name),
+    );
+
+  it("opens at this half hour and marks only what is on", async () => {
+    await openGuide();
+    expect(requests("tv.guide")[0]?.payload.startMs).toBe(START);
+    const [on] = cellNamed("Programme a");
+    expect(on?.dataset.on).toBe("true");
+    // Ten of thirty minutes have been shown.
+    expect(Number.parseFloat(on?.style.getPropertyValue("--elapsed") ?? "")).toBeCloseTo(33.3, 0);
+    expect(cellNamed("12 short programmes")[0]?.dataset.on).toBeUndefined();
+    expect(cellNamed("Nothing scheduled")[0]?.disabled).toBe(true);
+  });
+
+  it("pages through time and comes back to now", async () => {
+    await openGuide();
+    await press(labelled("Later"));
+    await settle(1);
+    const later = requests("tv.guide").slice(-1)[0]?.payload.startMs as number;
+    expect(later).toBeGreaterThan(START);
+    await press(button("Now"));
+    await settle(1);
+    expect(requests("tv.guide").slice(-1)[0]?.payload.startMs).toBe(START);
+  });
+
+  it("moves between programmes with the arrow keys", async () => {
+    await openGuide();
+    const [first, below] = cellNamed("Programme a");
+    first?.focus();
+    const key = (name: string) =>
+      act(async () => {
+        document.activeElement?.dispatchEvent(
+          new KeyboardEvent("keydown", { key: name, bubbles: true }),
+        );
+      });
+    await key("ArrowRight");
+    expect(document.activeElement).toBe(cellNamed("12 short programmes")[0]);
+    await key("ArrowDown");
+    expect(document.activeElement).toBe(cellNamed("12 short programmes")[1]);
+    await key("ArrowLeft");
+    expect(document.activeElement).toBe(below);
+  });
+
+  it("opens a programme's details, and its channel from there", async () => {
+    await openGuide();
+    await press(cellNamed("Programme a")[0] as HTMLElement);
+    await settle(20);
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Story");
+    await press(button("Watch now"));
+    await settle(200);
+    expect(requests("tv.watch")[0]?.payload).toEqual({ channelID: "1" });
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+});
+
+describe("Live TV on Home", () => {
+  it("lists a row's channels and opens the page on them", async () => {
+    const openLiveTV = vi.fn();
+    await show(
+      () => (
+        <HomeLiveTVRows
+          rows={[homeRow]}
+          clockOffsetMs={0}
+          openLiveTV={openLiveTV}
+          openTitle={() => {}}
+        />
+      ),
+      {},
+    );
+    expect(text()).toContain("Favourite channels");
+    await press(button("See all"));
+    expect(openLiveTV).toHaveBeenCalledWith({ favoritesOnly: true });
+    await press(labelled("Watch Channel 1"));
+    expect(requests("tv.watch")[0]?.payload).toEqual({ favoritesOnly: true, channelID: "1" });
+  });
+
+  it("saves the rows over the ones they were read from", async () => {
+    await show(screen(), {
+      "tv.homeRows": () => ({ rows: [homeRow], clockOffsetMs: 0, etag: '"7"' }),
+    });
+    await press(labelled("Customise Live TV"));
+    await settle(20);
+    expect(button("Save").disabled).toBe(true);
+    await press(labelled("Show Favourite channels on Home"));
+    await press(button("Save"));
+    const { payload } = requests("tv.saveHomeRows")[0] ?? {};
+    expect(payload?.etag).toBe('"7"');
+    expect(payload?.rows).toEqual([expect.objectContaining({ id: "r1", isHidden: true })]);
+  });
+
+  it("hides a collection at once", async () => {
+    await show(screen(), {
+      "tv.homeRows": () => ({ rows: [], clockOffsetMs: 0, etag: '"7"' }),
+    });
+    await press(labelled("Customise Live TV"));
+    await settle(20);
+    await press(button("Collections"));
+    const toggle = Array.from(document.querySelectorAll<HTMLElement>('[role="switch"]'))[0];
+    await press(toggle as HTMLElement);
+    expect(requests("tv.setCollectionHidden")[0]?.payload).toEqual({
+      collectionID: "c1",
+      hidden: true,
+    });
+  });
+});

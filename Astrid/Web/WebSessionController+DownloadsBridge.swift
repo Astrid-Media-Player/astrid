@@ -334,7 +334,7 @@ extension WebSessionController {
         }
     }
 
-    private func optionalString(_ fields: [String: WebJSON], _ name: String) throws -> String? {
+    func optionalString(_ fields: [String: WebJSON], _ name: String) throws -> String? {
         guard let value = fields[name], value != .null else { return nil }
         guard let string = value.stringValue, !string.isEmpty else {
             throw WebBridgeError.invalidPayload("\"\(name)\" must be a non-empty string")
@@ -342,7 +342,7 @@ extension WebSessionController {
         return string
     }
 
-    private func optionalInt(_ fields: [String: WebJSON], _ name: String) throws -> Int? {
+    func optionalInt(_ fields: [String: WebJSON], _ name: String) throws -> Int? {
         guard let value = fields[name], value != .null else { return nil }
         switch value {
         case .number(let number):
@@ -360,7 +360,7 @@ extension WebSessionController {
         }
     }
 
-    private func optionalBool(_ fields: [String: WebJSON], _ name: String) throws -> Bool? {
+    func optionalBool(_ fields: [String: WebJSON], _ name: String) throws -> Bool? {
         guard let value = fields[name], value != .null else { return nil }
         guard let bool = value.boolValue() else {
             throw WebBridgeError.invalidPayload("\"\(name)\" must be a boolean")

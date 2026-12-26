@@ -157,6 +157,7 @@ describe("settings screen", () => {
       "audio",
       "subtitles",
       "player",
+      "tv",
       "downloads",
       "navigation",
       "catalog",

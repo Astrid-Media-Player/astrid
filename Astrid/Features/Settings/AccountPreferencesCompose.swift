@@ -191,7 +191,8 @@ extension AccountPreferencesModel {
         let typed = typedKind(for: definition, schema: schema, manifest: manifest, current: effective?.value)
         guard let (kind, manifestOptions) = typed else { return nil }
         var options = manifestOptions
-        var value = effective?.value ?? definition.defaultValue
+        var defaultValue = definition.defaultValue
+        var value = effective?.value ?? defaultValue
         if definition.key == "search.media_scope" {
             options = options.filter { SearchMediaScope.profileDefaults.contains($0.value) }
             guard !options.isEmpty else { return nil }
@@ -200,6 +201,13 @@ extension AccountPreferencesModel {
             }
         }
         let source = effective?.source ?? "default"
+        if definition.key == LiveTVModel.timeZoneKey {
+            // The server's default is UTC, which nobody chose: Astrid shows
+            // this Mac's zone until the viewer picks one.
+            defaultValue = .string("")
+            if source == "default" { value = defaultValue }
+            options = timeZoneOptions(current: value?.stringValue)
+        }
         let deviceChoice = ["ui.card_presentation", "ui.text_scale", "ui.text_weight", "ui.high_contrast"].contains(definition.key)
             || (definition.key == "ui.app_language" && source == "profile_device")
             || (definition.key == "ui.title_art" && source != "profile")
@@ -213,7 +221,7 @@ extension AccountPreferencesModel {
             kind: kind,
             options: options,
             value: PreferenceValue.display(value, key: definition.key),
-            defaultValue: PreferenceValue.display(definition.defaultValue, key: definition.key),
+            defaultValue: PreferenceValue.display(defaultValue, key: definition.key),
             isSet: deviceChoice ? source == writeScope : source != "default",
             source: source,
             writeScope: writeScope,
@@ -237,6 +245,7 @@ extension AccountPreferencesModel {
         if definition.key == "ui.card_presentation", schema.type == "object" {
             return ("enum", ["compact", "standard", "large"].map { PreferenceOption(value: $0, label: $0.capitalized) })
         }
+        if definition.key == LiveTVModel.timeZoneKey { return ("enum", []) }
         switch schema.type {
         case "boolean":
             // A nullable boolean is a three-state switch: unset (inherit the
@@ -258,6 +267,15 @@ extension AccountPreferencesModel {
             // settings surfaces for now.
             return nil
         }
+    }
+
+    /// Every zone this Mac knows, and the stored one when it is under a name
+    /// this Mac does not list. The empty value clears the setting.
+    private nonisolated static func timeZoneOptions(current: String?) -> [PreferenceOption] {
+        var names = TimeZone.knownTimeZoneIdentifiers
+        if let current, !current.isEmpty, !names.contains(current) { names.insert(current, at: 0) }
+        return [PreferenceOption(value: "", label: "Match this Mac")]
+            + names.map { PreferenceOption(value: $0, label: $0.replacingOccurrences(of: "_", with: " ")) }
     }
 
     /// The picker options for an `enum` setting: string options preferred,

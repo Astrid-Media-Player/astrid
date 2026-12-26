@@ -325,6 +325,25 @@ export const Commands = {
   searchMore: "search.more",
   searchSuggestions: "search.suggestions",
   calendarMonth: "calendar.month",
+
+  // Live TV
+  /** Whether the server offers the acting profile Live TV, and why not. */
+  liveTVState: "tv.state",
+  /** The profile's collections and groups, and the channel this Mac tuned last. */
+  liveTVLineup: "tv.lineup",
+  /** One page of what is on each channel now and next. */
+  liveTVOnNow: "tv.onNow",
+  /** One page of the guide over a window of at most six hours. */
+  liveTVGuide: "tv.guide",
+  /** Everything the server says about one programme. */
+  liveTVProgram: "tv.program",
+  /** Opens a channel in the native player. */
+  liveTVWatch: "tv.watch",
+  liveTVSetFavorite: "tv.setFavorite",
+  liveTVSetCollectionHidden: "tv.setCollectionHidden",
+  /** The On Now rows on Home, or with `editing` the profile's own arrangement. */
+  liveTVHomeRows: "tv.homeRows",
+  liveTVSaveHomeRows: "tv.saveHomeRows",
   searchFacets: "search.facets",
 
   // Playback (mirrors PlayerModel intents, PLAYBACK.md §4.1 / ARCHITECTURE.md §3)
@@ -451,6 +470,10 @@ export const Events = {
   downloadsLibraryChanged: "downloads.libraryChanged",
   /** An explicit quality replacement completed, failed or was cancelled. */
   downloadsQualityOutcome: "downloads.qualityOutcome",
+  /** Whether the acting profile has Live TV changed, or stopped being known. */
+  liveTVStateChanged: "tv.stateChanged",
+  /** The schedule, the lineup or a TV setting changed: open pages read again. */
+  liveTVChanged: "tv.changed",
 } as const;
 
 export type EventName = (typeof Events)[keyof typeof Events];
@@ -2713,4 +2736,153 @@ export interface CalendarEvent {
 
 export interface CalendarMonth {
   events: { date: string; items: CalendarEvent[] }[];
+}
+
+// ---------------------------------------------------------------------------
+// Live TV (mirrors Astrid/Web/WebLiveTVPayloads.swift). Instants are epoch
+// milliseconds on the server's clock.
+// ---------------------------------------------------------------------------
+
+export interface LiveTVState {
+  availability:
+    | "available"
+    | "disabled"
+    | "notConfigured"
+    | "notAllowed"
+    | "unsupported"
+    | "error"
+    | "unknown";
+  /** Tuner and playlist channels play too, not only scheduled ones. */
+  playsLiveSources: boolean;
+  hasHomeRows: boolean;
+  failure?: LoadFailurePayload;
+}
+
+export interface LiveTVChannel {
+  id: string;
+  /** What the viewer reads. Two channels can share one: key by `id`. */
+  number?: string;
+  name: string;
+  isLive: boolean;
+  group?: string;
+  color?: string;
+  logoURL?: string;
+  logoTone?: string;
+  isFavorite: boolean;
+  isPlayable: boolean;
+  /** The programme a search found this channel by, and when it starts if it is to come. */
+  matchTitle?: string;
+  matchStartMs?: number;
+}
+
+export interface LiveTVProgram {
+  id: string;
+  title: string;
+  /** The episode for a series, else genres and rating. */
+  detail?: string;
+  startMs: number;
+  endMs: number;
+  kind?: string;
+  isNew: boolean;
+  isLiveBroadcast: boolean;
+  rating?: string;
+  imageURL?: string;
+  mediaItemID?: string;
+  /** No guide says what is on: the title is the channel's own name. */
+  isUnlisted: boolean;
+}
+
+export interface LiveTVItem {
+  channel: LiveTVChannel;
+  now?: LiveTVProgram;
+  next?: LiveTVProgram;
+}
+
+/** Where a page stands in its list. Pages join only under one revision. */
+export interface LiveTVPage {
+  offset: number;
+  total: number;
+  hasMore: boolean;
+  revision: string;
+  /** The search ran before the server had read what is on: worth asking again. */
+  isPartial: boolean;
+  /** Server time minus this Mac's. */
+  clockOffsetMs: number;
+  timeZone: string;
+}
+
+export interface LiveTVOnNow {
+  items: LiveTVItem[];
+  page: LiveTVPage;
+}
+
+export interface LiveTVGuideCell {
+  kind: "program" | "block" | "unavailable";
+  startMs: number;
+  endMs: number;
+  program?: LiveTVProgram;
+  /** How many short programmes a block stands for. */
+  count?: number;
+}
+
+export interface LiveTVGuideRow {
+  channel: LiveTVChannel;
+  cells: LiveTVGuideCell[];
+}
+
+export interface LiveTVGuide {
+  rows: LiveTVGuideRow[];
+  startMs: number;
+  endMs: number;
+  page: LiveTVPage;
+}
+
+/** Which of the profile's channels a list keeps. The fields combine. */
+export interface LiveTVFilter {
+  collectionID?: string;
+  group?: string;
+  favoritesOnly?: boolean;
+  programKind?: string;
+  search?: string;
+}
+
+export interface LiveTVLineup {
+  collections: { id: string; name: string; channelCount: number; isHidden: boolean }[];
+  groups: { name: string; channelCount: number }[];
+  lastWatched?: LiveTVItem;
+  clockOffsetMs: number;
+  timeZone: string;
+}
+
+export interface LiveTVProgramDetail {
+  program: LiveTVProgram;
+  /** "S2 E5 · Landfall" for an episode. */
+  episode?: string;
+  overview?: string;
+  year?: number;
+  genres: string[];
+  starRating?: string;
+  credits: { role: string; name: string }[];
+}
+
+export interface LiveTVHomeRow {
+  /** Absent on a row the viewer has just added. */
+  id?: string;
+  title: string;
+  source: "favorites" | "collection" | "group";
+  collectionID?: string;
+  group?: string;
+  itemLimit: number;
+  /** The Home section it stands after; absent for the top. */
+  after?: string;
+  isOwn: boolean;
+  isHidden: boolean;
+  isAvailable: boolean;
+  items: LiveTVItem[];
+}
+
+export interface LiveTVHomeRows {
+  rows: LiveTVHomeRow[];
+  clockOffsetMs: number;
+  etag?: string;
 }

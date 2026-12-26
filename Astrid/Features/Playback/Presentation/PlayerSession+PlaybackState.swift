@@ -53,33 +53,18 @@ extension PlayerSession {
     /// Loads the remembered volume and mute state and applies it to the engine
     /// before any media is loaded, so the first playback is already at the
     /// viewer's level.
-    func restoreVolume() {
-        let saved = volumeStore.restored()
-        model.update(volume: saved.volume, isMuted: saved.isMuted)
-        engine.setVolume(model.effectiveVolume)
+    func restoreVolume() { volumeControls.restore() }
+
+    private var volumeControls: PlayerVolumeControls {
+        PlayerVolumeControls(model: model, engine: engine, store: volumeStore)
     }
 
     /// The viewer changed the volume. It takes effect on the active engine
     /// immediately and is remembered for the next launch.
-    func setVolume(_ volume: Double) {
-        let clamped = min(max(volume, 0), 1)
-        let muted = clamped == 0 ? model.isMuted : false
-        model.update(volume: clamped, isMuted: muted)
-        engine.setVolume(model.effectiveVolume)
-        volumeStore.save(volume: clamped, isMuted: muted)
-    }
+    func setVolume(_ volume: Double) { volumeControls.set(volume) }
 
     /// Mutes, or brings back the last level (full when it was zero).
-    func toggleMute() {
-        if model.effectiveVolume == 0 {
-            let restored = model.volume == 0 ? 1 : model.volume
-            model.update(volume: restored, isMuted: false)
-        } else {
-            model.update(volume: model.volume, isMuted: true)
-        }
-        engine.setVolume(model.effectiveVolume)
-        volumeStore.save(volume: model.volume, isMuted: model.isMuted)
-    }
+    func toggleMute() { volumeControls.toggleMute() }
 
     /// Keeps the chrome's "playing" state in step with the stage: the controls
     /// may hide only while playback is actually running.

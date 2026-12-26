@@ -29,6 +29,9 @@ nonisolated struct PlaybackStarter: Sendable {
     ///   - queue: the automatic-continuation queue chosen by
     ///     `PlaybackResolver`, in canonical episode order with `itemID` first.
     ///     Defaults to just `itemID`, so nothing plays after a film.
+    ///   - broadcast: what a TV channel has on air. The start plays exactly
+    ///     that file from where the channel is, and leaves no trace in the
+    ///     profile's watch history.
     func prepare(
         itemID: String,
         scope: ProfileScope,
@@ -38,7 +41,8 @@ nonisolated struct PlaybackStarter: Sendable {
         startPosition: Double? = nil,
         queue: [String]? = nil,
         tracks: TitleTrackChoice? = nil,
-        container: ModelContainer? = nil
+        container: ModelContainer? = nil,
+        broadcast: Broadcast? = nil
     ) async throws -> PlaybackRequest {
         let probe: PlaybackCapabilityProbe
         if let capabilitiesProbe {
@@ -54,9 +58,7 @@ nonisolated struct PlaybackStarter: Sendable {
             watch = try await client.watchState(itemID: itemID, scope: scope)
         }
         PlaybackLog.watchState(watch)
-        guard let version = watch.preferredVersion else {
-            throw PlaybackStartError.noVersions
-        }
+        guard let version = Self.version(of: watch, for: broadcast) else { throw PlaybackStartError.noVersions }
         guard let fileID = version.fileID else {
             // The server named a file Astrid cannot address: an identifier that
             // is not a positive integer cannot be sent as a start's `file_id`.
@@ -89,7 +91,7 @@ nonisolated struct PlaybackStarter: Sendable {
         let scopedProbe = probe.forVersions(watch.versions)
         let choice = tracks.flatMap { $0.fileID == fileID ? $0 : nil }
         var audio = choice?.audioSelection(in: version)
-        if audio == nil, let container {
+        if audio == nil, broadcast == nil, let container {
             audio = await MainActor.run {
                 EpisodeAudioStore(container: container, scope: scope, watch: watch)?.load(version)
                     .map { TrackSelection(id: nil, index: $0) }
@@ -98,12 +100,13 @@ nonisolated struct PlaybackStarter: Sendable {
         let startRequest = Self.startRequest(start: StartFacts(
             fileID: fileID, scope: scope, attemptID: attemptID, probe: scopedProbe,
             server: server, estimateKbps: connection.estimateKbps,
-            startPositionSeconds: startPosition,
-            qualityPreference: effective.preferredQuality, audio: audio))
+            // The channel moved on while the reads above were answered.
+            startPositionSeconds: broadcast?.livePosition() ?? startPosition,
+            qualityPreference: effective.preferredQuality, audio: audio, isBroadcast: broadcast != nil))
         var request = Self.playbackRequest(
             start: PlaybackFacts(
                 startRequest: startRequest, transport: transport, server: server,
-                scope: scope, watch: watch, itemID: itemID, queue: queue,
+                scope: scope, watch: watch, version: version, itemID: itemID, queue: queue,
                 artwork: artwork,
                 effective: effective, mixesOriginalToStereo: scopedProbe.mixesOriginalToStereo,
                 capabilityProbe: scopedProbe))
@@ -140,6 +143,13 @@ nonisolated struct PlaybackStarter: Sendable {
         let startPositionSeconds: Double?
         let qualityPreference: String?
         let audio: TrackSelection?
+        let isBroadcast: Bool
+    }
+
+    /// A channel plays the file it has on air. Another version is never swapped in.
+    private static func version(of watch: WatchState, for broadcast: Broadcast?) -> PlayableVersion? {
+        guard let broadcast else { return watch.preferredVersion }
+        return watch.versions.first { $0.fileID == broadcast.fileID }
     }
 
     private struct PlaybackFacts {
@@ -148,6 +158,7 @@ nonisolated struct PlaybackStarter: Sendable {
         let server: PlaybackCapabilities
         let scope: ProfileScope
         let watch: WatchState
+        let version: PlayableVersion
         let itemID: String
         let queue: [String]?
         let artwork: PlaybackArtwork?
@@ -171,7 +182,7 @@ nonisolated struct PlaybackStarter: Sendable {
             // point (§2.2). A plan's explicit start position is always sent:
             // `0` starts over, anything else resumes there.
             startPositionSeconds: facts.startPositionSeconds,
-            progressPersistence: .server,
+            progressPersistence: facts.isBroadcast ? .client : .server,
             audioTrack: facts.audio,
             subtitleTrack: nil,
             metered: nil,
@@ -180,7 +191,8 @@ nonisolated struct PlaybackStarter: Sendable {
             bandwidthEstimateKbps: buffering ? facts.estimateKbps : nil,
             bandwidthEstimateSource: buffering && facts.estimateKbps != nil ? .probe : nil,
             capabilities: facts.probe.capabilities(server: facts.server),
-            playbackContext: facts.probe.context(server: facts.server))
+            playbackContext: facts.probe.context(server: facts.server),
+            isBroadcast: facts.isBroadcast)
     }
 
     private static func playbackRequest(start facts: PlaybackFacts) -> PlaybackRequest {
@@ -201,15 +213,17 @@ nonisolated struct PlaybackStarter: Sendable {
             queue: continuation,
             backdropURL: facts.watch.playerBackdropURL,
             artwork: facts.artwork,
-            audioTracks: facts.watch.preferredVersion?.audioTracks ?? [],
-            effectiveAudioTrackIndex: facts.watch.preferredVersion?.effectiveAudioTrackIndex,
+            audioTracks: facts.version.audioTracks,
+            effectiveAudioTrackIndex: facts.version.effectiveAudioTrackIndex,
             preferredSubtitleLanguage: facts.watch.subtitleLanguage(fallback: facts.effective),
             initialSubtitlePreference: InitialSubtitlePreference(watch: facts.watch, settings: facts.effective),
             subtitleAppearance: facts.effective.subtitleAppearance,
             subtitleSyncSeconds: facts.effective.subtitleSyncSeconds,
             episodeSpoilers: facts.effective.episodeSpoilers,
-            autoPlayNext: facts.effective.autoPlayNext,
-            prompts: facts.effective.playbackPrompts,
+            // The schedule decides what follows on a channel, not the series.
+            autoPlayNext: facts.effective.autoPlayNext && !facts.startRequest.isBroadcast,
+            prompts: facts.startRequest.isBroadcast
+                ? facts.effective.playbackPrompts.withoutNextUp : facts.effective.playbackPrompts,
             skipIntervals: facts.effective.videoSkipIntervals,
             timeFormat: facts.effective.playerTimeFormat,
             transport: facts.transport,
@@ -218,6 +232,13 @@ nonisolated struct PlaybackStarter: Sendable {
             capabilityProbe: facts.capabilityProbe,
             mixesOriginalToStereo: facts.mixesOriginalToStereo)
     }
+}
+
+/// The file a TV channel has on air.
+nonisolated struct Broadcast: Sendable {
+    let fileID: Int
+    /// Seconds into the file where the channel is at the moment of the call.
+    let livePosition: @Sendable () -> Double
 }
 
 /// What starting playback needs from the network.
