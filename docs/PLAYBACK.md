@@ -255,6 +255,109 @@ Astrid does **not** negotiate `header_authenticated_media_v1` and does not send
 - **A playlist cannot widen scope.** The token authenticates only the session it
   names, so a rewritten URI that points elsewhere simply fails.
 
+### 2.10 Direct Connections on macOS
+
+**Keep regular transport on macOS 15.8.** Silo's [new default](https://github.com/Silo-Server/silo-server/commit/b2053c6489c9c4c9ea8455206b7581ce62ddc664)
+enables the server setting for installations without a saved value. A saved
+`false` still wins. Neither setting changes Astrid's playback requests.
+Direct play of an original file and Direct Connections are independent.
+The latter carries media over a confirmed UDP path using QUIC and HTTP/3.
+
+[Silo Direct v0.1.1](https://github.com/Silo-Server/silo-direct/blob/v0.1.1/Package.swift)
+requires macOS 26. Its [build script](https://github.com/Silo-Server/silo-direct/blob/v0.1.1/scripts/build-apple.sh)
+targets 26 for both arm64 and x86_64. A Swift availability check alone cannot
+make that binary a dependency of Astrid's 15.8 target. Request a compatible
+upstream build before adopting the package. Keep the deployment target and
+AetherEngine unchanged. URLSession's HTTP/3 support alone cannot perform
+peer discovery, signaling and route confirmation.
+
+A second blocker is media authentication. The [bundle's playback rules](https://github.com/Silo-Server/silo-direct/blob/v0.1.1/contract/v1.md)
+reject Direct plans with signed `st` or `token` query parameters.
+`PlaybackCapabilityProbe` excludes `header_authenticated_media_v1` (§2.9).
+Before enabling Direct, verify header authentication across originals, HLS,
+subtitles and regular fallback, including token refresh and redirects. The
+bundle requires `authorized_media_origins_v1` on regular starts as well.
+Keep the start's feature list unchanged across replans.
+
+Astrid omits `media_transport` on start and replan, which selects `regular`.
+`PlaybackContractDecoder` reads the returned field, but the player has no
+Direct engine to open a route. The synthetic offline plan in `OfflinePlayback`
+also uses `.direct` for local files. Keep offline playback outside any network
+routing decision.
+
+#### Conditions for adoption
+
+Follow the [Direct Connections client contract](https://github.com/Silo-Server/silo-server/blob/189807ced97a126e013d518b29c7524f2a819609/docs/direct-connections-api.md#client-contract)
+and [v2 OpenAPI](https://github.com/Silo-Server/silo-server/blob/189807ced97a126e013d518b29c7524f2a819609/contracts/api/v2/openapi.json).
+Start with Automatic mode. Keep control requests on the saved server address.
+
+1. **Discover.** Read `GET /api/v2/capabilities/direct-connections`
+   (`getDirectConnectionsCapability`, 200 `DirectConnectionsCapability`) with
+   the signed-in profile after login, profile changes, foregrounding and
+   capability invalidation. Revalidate by ETag. Require system-trusted HTTPS,
+   `state: available`, `allowed: true`, an exact supported `protocol_revision`
+   (currently the string `"1"`) and an available `api` host. API keys and
+   View as user sessions cannot enroll. Stay regular on older servers, unknown
+   states or revisions, a disabled setting, a stopped engine or a closed
+   replica gate. Respect `Retry-After` on 503 without delaying regular playback.
+2. **Enroll.** Use the login session, profile and `X-Silo-Device-Id` for
+   `POST /api/v2/direct-connections/enrollment` (`enrollDirectConnectionDevice`).
+   Send `DirectConnectionEnrollmentRequest` with a separate Keychain-backed
+   node key per server and account and `connection_path: automatic`. Pass the
+   200 `DirectConnectionEnrollment` ticket to the engine and renew halfway
+   to `expires_at`. Re-enroll on signaling `401 invalid_token`, replace the key
+   on `409 direct_node_key_conflict`, and surface `409 direct_device_limit`.
+   In `SessionCoordinator`, cancel renewal and withdraw with DELETE on the
+   same path (`withdrawDirectConnectionDevice`, idempotent 204) before
+   closing the engine and discarding credentials. If offline, finish local
+   sign-out and let the ten-minute lease expire.
+3. **Verify the route.** Match addresses by `server_id`. Peer endpoints,
+   node keys and the label `api` cannot identify a deployment. Use system
+   trust for `coordination_url`, preserving the saved path prefix for relative
+   coordination URLs. The engine uses only `Silo-Signaling-Ticket` for
+   registration, netmap and WebSocket signaling. Authenticate the Direct
+   media connection with the advertised SPKI SHA-256 `tls_pin`.
+4. **Negotiate.** Use the enrolled device ID on every start and replan.
+   Set `media_transport: direct` on `startPlayback` and
+   `replanPlayback` only for eligible remote playback with a live enrollment,
+   running engine and no active local route. Downloads always stay regular.
+   Follow the returned plan even when it differs from the request. A proxy
+   or an unconfirmed path can yield `regular`. For paired bandwidth probes,
+   request each transport in the query and return its own
+   `Silo-Connection-Receipt` as `connection_receipt`.
+5. **Open the returned plan.** The [bundle contract](https://github.com/Silo-Server/silo-direct/blob/v0.1.1/contract/v1.md)
+   needs the original plan JSON and current media authorization. Use the
+   returned loopback URLs for gateway playback without attaching credentials
+   or logging URLs. Only saved-base media goes through Direct, including
+   manifests, segments, progressive streams, subtitles and fonts. Strip the
+   reverse proxy prefix once at the gateway boundary. Keep API requests,
+   including header refresh, on the regular stack.
+6. **Recover.** On a lost path or Direct media HTTP 421, replan the current
+   session with `failure_recovery`, the failed plan ID and explicit
+   `media_transport: regular`. Preserve position and track choices. Open the
+   replacement only if the failed plan is still current. Retire the old
+   route after its reads drain. Avoid lowering the bandwidth estimate or
+   blacklisting the recipe for a path failure.
+
+#### Verification for [#40](https://github.com/Astrid-Media-Player/astrid/issues/40)
+
+- At Silo Server `189807ce`, a temporary Go test called
+  [readSettings](https://github.com/Silo-Server/silo-server/blob/189807ced97a126e013d518b29c7524f2a819609/internal/directconn/settings.go)
+  with an in-memory settings store. An empty store enabled Direct. Explicit
+  `false` disabled it and explicit `true` enabled it. Of the three published
+  [capability fixtures](https://github.com/Silo-Server/silo-server/tree/189807ced97a126e013d518b29c7524f2a819609/contracts/api/v2/fixtures)
+  (`available`, `api_key`, `disabled`), only `available` passed the document
+  checks in step 1.
+- Five Silo Direct v0.1.1 tests passed. The [plan tests](https://github.com/Silo-Server/silo-direct/blob/v0.1.1/internal/plan/plan_test.go)
+  confirmed signed-query rejection and regular pass-through. The
+  [conformance tests](https://github.com/Silo-Server/silo-direct/blob/v0.1.1/internal/conformance/conformance_test.go)
+  simulated path loss, a late replan and fallback during open. The reference
+  client requested regular recovery and reopened the media on path loss.
+- Astrid still needs a sandboxed playback test with a compatible bundle.
+  Verify blocked UDP, multiple API replicas, path loss during playback and
+  seek, renewal and sign-out. Check that regular fallback resumes at the
+  correct position with the selected tracks and a single progress stream.
+
 ## 3. Native playback engines
 
 ### 3.1 Routing
