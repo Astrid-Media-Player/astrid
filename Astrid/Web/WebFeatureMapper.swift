@@ -24,7 +24,7 @@ enum WebFeatureMapper {
         }
     }
 
-    static func card(_ card: CatalogCard, baseURL: URL? = nil) -> WebCatalogCard {
+    static func card(_ card: CatalogCard, baseURL: URL? = nil, allowsPlayback: Bool = true) -> WebCatalogCard {
         WebCatalogCard(
             id: card.id,
             kind: card.kind,
@@ -49,14 +49,14 @@ enum WebFeatureMapper {
             headline: card.headline,
             subtitle: card.subtitle,
             progress: card.progress,
-            isDirectlyPlayable: card.isDirectlyPlayable,
+            isDirectlyPlayable: allowsPlayback && card.isDirectlyPlayable,
             isSeries: card.isSeries,
             isTelevision: card.isTelevision,
-            isPlayable: card.isPlayable,
+            isPlayable: allowsPlayback && card.isPlayable,
             isWatched: card.isWatched,
             isInWatchlist: card.isInWatchlist,
             status: card.status,
-            playContentID: card.playContentID,
+            playContentID: allowsPlayback ? card.playContentID : nil,
             posterIsEpisodeStill: card.posterIsEpisodeStill,
             backdropIsEpisodeStill: card.backdropIsEpisodeStill,
             isInProgress: card.isInProgress,
@@ -192,6 +192,7 @@ enum WebFeatureMapper {
             seriesTitle: episode.seriesTitle,
             numbering: episode.numbering,
             runtimeLabel: episode.runtimeLabel,
+            hasReadableFile: episode.hasReadableFile,
             isPlayed: episode.isPlayed,
             isFavorite: isFavorite,
             inWatchlist: inWatchlist,

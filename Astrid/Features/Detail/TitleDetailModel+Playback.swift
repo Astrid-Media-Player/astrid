@@ -16,12 +16,15 @@ extension TitleDetailModel {
     // MARK: - Shared playback resolution
 
     /// What the primary Play button does for the open page (film, series or
-    /// episode). Nil only while a film's page has not loaded.
+    /// episode). A retained title can have metadata without a playable version.
     var playResolution: PlaybackResolution? {
         guard let detail else { return nil }
+        if detail.hasMediaFile == false, detail.kind == "movie" || detail.isEpisode {
+            return .unavailable(.noMediaFile)
+        }
         return PlaybackResolver.resolve(
             selected: selectedItem(for: detail),
-            episodes: episodes.map(\.candidate),
+            episodes: episodes.filter(\.hasReadableFile).map(\.candidate),
             seasons: seasons.map(\.candidate),
             seriesWatched: detail.isSeries && isSeriesWatched)
     }
@@ -32,7 +35,7 @@ extension TitleDetailModel {
     func playResolution(forSeason seasonNumber: Int) -> PlaybackResolution {
         PlaybackResolver.resolve(
             selected: .season(seriesID: itemID, seasonNumber: seasonNumber),
-            episodes: episodes.filter { $0.seasonNumber == seasonNumber }.map(\.candidate),
+            episodes: episodes.filter { $0.seasonNumber == seasonNumber && $0.hasReadableFile }.map(\.candidate),
             seasons: seasons.filter { $0.seasonNumber == seasonNumber }.map(\.candidate),
             seriesWatched: false)
     }
@@ -41,9 +44,12 @@ extension TitleDetailModel {
     /// decides — incomplete resumes, unwatched or completed starts fresh —
     /// and the choice is never redirected to another episode.
     func playResolution(forEpisode episodeID: String) -> PlaybackResolution {
-        PlaybackResolver.resolve(
+        guard episodes.contains(where: { $0.id == episodeID && $0.hasReadableFile }) else {
+            return .unavailable(.episodeNotFound)
+        }
+        return PlaybackResolver.resolve(
             selected: .episode(itemID: episodeID),
-            episodes: episodes.map(\.candidate),
+            episodes: episodes.filter(\.hasReadableFile).map(\.candidate),
             seasons: seasons.map(\.candidate),
             intent: .playSelectedEpisode(episodeID))
     }

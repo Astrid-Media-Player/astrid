@@ -183,6 +183,7 @@ nonisolated struct WebEpisodeSummary: Codable, Equatable, Sendable {
     let seriesTitle: String
     let numbering: String
     let runtimeLabel: String
+    let hasReadableFile: Bool
     let isPlayed: Bool
     /// Whether the episode is on the profile's favourites list.
     let isFavorite: Bool

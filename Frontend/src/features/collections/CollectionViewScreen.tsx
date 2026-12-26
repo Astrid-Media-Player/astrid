@@ -82,7 +82,7 @@ export function CollectionViewScreen({
   const appearance = useAppearance();
   const detail = useCommandState<CollectionDetailState>(
     Commands.collectionDetail,
-    { collectionID, source },
+    { collectionID, source, force: true },
     `${source}/${collectionID}`,
   );
   useTitleChangeRefresh(() => detail.refresh());

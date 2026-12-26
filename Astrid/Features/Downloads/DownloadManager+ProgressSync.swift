@@ -8,6 +8,21 @@
 import Foundation
 import SwiftData
 
+private nonisolated struct QueuedProgressEvent: Hashable {
+    let recordID: PersistentIdentifier
+    let queuedAt: Date
+    let item: DownloadProgressSyncItem
+
+    @MainActor
+    init(_ record: OfflineProgressRecord) {
+        recordID = record.persistentModelID
+        queuedAt = record.queuedAt
+        item = DownloadProgressSyncItem(
+            mediaItemID: record.mediaItemID, positionMs: record.positionMs,
+            durationMs: record.durationMs, updatedAt: record.updatedAt)
+    }
+}
+
 @MainActor
 extension DownloadManager {
         // MARK: - Offline progress
@@ -102,72 +117,88 @@ extension DownloadManager {
 
         func flushOfflineProgress() {
             guard !isRetired else { return }
-            guard saveContext() else { return }
-            let serverURL = serverURL
-            let profileID = profileID
-            let queued: [OfflineProgressRecord]
+            guard saveContext(), let count = pendingProgressRowCount() else { return }
+            pendingProgressCount = count
+            guard count > 0, progressTask == nil, serverAvailable() else { return }
+            lastProgressFlushAt = Date()
+            progressTask = Task { [weak self] in
+                await self?.runProgressFlush()
+                self?.progressTask = nil
+            }
+        }
+
+        private func pendingProgressRowCount() -> Int? {
             do {
-                queued = try modelContext.fetch(FetchDescriptor<OfflineProgressRecord>(
-                    predicate: #Predicate { $0.serverURL == serverURL && $0.profileID == profileID },
-                    sortBy: [SortDescriptor(\.queuedAt, order: .forward)])).filter(\.pending)
+                return try modelContext.fetchCount(pendingProgressDescriptor())
             } catch {
                 AstridPersistenceDiagnostics.recordReadFailure(
                     error, operation: "downloads.flushOfflineProgress",
                     storeURL: AstridPersistence.storeURL(for: modelContext.container))
-                return
-            }
-            pendingProgressCount = queued.count
-            guard !queued.isEmpty, progressTask == nil, serverAvailable() else { return }
-            lastProgressFlushAt = Date()
-            progressTask = Task { [weak self] in
-                let again = await self?.runProgressFlush(queued) ?? false
-                self?.progressTask = nil
-                if again { self?.flushOfflineProgress() }
+                return nil
             }
         }
 
-        /// Sends the snapshot captured when the flush began. A record that was
-        /// updated while the request was in flight stays pending and is sent in
-        /// the follow-up pass, so a newer position can never be discarded by an
-        /// older acknowledgement.
-        private func runProgressFlush(_ queued: [OfflineProgressRecord]) async -> Bool {
-            guard serverAvailable(), let scope = await scope() else { return false }
-            let items = queued.map {
-                DownloadProgressSyncItem(
-                    mediaItemID: $0.mediaItemID, positionMs: $0.positionMs,
-                    durationMs: $0.durationMs, updatedAt: $0.updatedAt)
-            }
-            let sentAt = Dictionary(
-                queued.map { ($0.mediaItemID, $0.updatedAt) }, uniquingKeysWith: { _, latest in latest })
+        private func pendingProgressDescriptor() -> FetchDescriptor<OfflineProgressRecord> {
+            let serverURL = serverURL
+            let profileID = profileID
+            return FetchDescriptor(
+                predicate: #Predicate { $0.serverURL == serverURL && $0.profileID == profileID && $0.pending },
+                sortBy: [SortDescriptor(\.queuedAt, order: .forward)])
+        }
+
+        private func pendingProgressRows() -> [OfflineProgressRecord]? {
             do {
-                let response = try await service.syncDownloadProgress(items, scope: scope)
-                let succeeded = Set(response.items.filter { $0.status == "success" }.map(\.mediaItemID))
-                let serverURL = serverURL
-                let profileID = profileID
-                let stored: [OfflineProgressRecord]
+                return try modelContext.fetch(pendingProgressDescriptor())
+            } catch {
+                AstridPersistenceDiagnostics.recordReadFailure(
+                    error, operation: "downloads.runProgressFlush",
+                    storeURL: AstridPersistence.storeURL(for: modelContext.container))
+                return nil
+            }
+        }
+
+        private func runProgressFlush() async {
+            guard var queued = pendingProgressRows() else { return }
+            // Each event gets one attempt per flush. A transient failure stays
+            // queued for the next trigger, while later batches can still drain.
+            var attempted: Set<QueuedProgressEvent> = []
+            while !Task.isCancelled, !isRetired, serverAvailable() {
+                let sent = Array(queued.lazy.map { QueuedProgressEvent($0) }
+                    .filter { !attempted.contains($0) }.prefix(100))
+                guard !sent.isEmpty, let scope = await scope(), scope.profileID == profileID,
+                      scope.baseURL.absoluteString == serverURL, !Task.isCancelled,
+                      !isRetired, serverAvailable() else { return }
+                attempted.formUnion(sent)
+                lastProgressFlushAt = Date()
+                let response: DownloadProgressSyncResponse
                 do {
-                    stored = try modelContext.fetch(FetchDescriptor<OfflineProgressRecord>(
-                        predicate: #Predicate { $0.serverURL == serverURL && $0.profileID == profileID }))
+                    response = try await service.syncDownloadProgress(sent.map(\.item), scope: scope)
                 } catch {
-                    AstridPersistenceDiagnostics.recordReadFailure(
-                        error, operation: "downloads.runProgressFlush",
-                        storeURL: AstridPersistence.storeURL(for: modelContext.container))
-                    return false
+                    // The queue stays for the next reconnect, foreground or sync.
+                    return
                 }
-                for record in stored where succeeded.contains(record.mediaItemID)
-                    && sentAt[record.mediaItemID] == record.updatedAt {
-                    record.pending = false
-                }
-                guard saveContext() else { return false }
-                let newCount = stored.filter(\.pending).count
-                if newCount != pendingProgressCount {
-                    pendingProgressCount = newCount
+                guard !Task.isCancelled, !isRetired, let current = pendingProgressRows() else { return }
+                applyProgressResults(response.items, sent: sent, current: current)
+                guard saveContext() else { return }
+                queued = current.filter(\.pending)
+                if queued.count != pendingProgressCount {
+                    pendingProgressCount = queued.count
                     notify()
                 }
-                return stored.contains(where: \.pending)
-            } catch {
-                // The queue stays for the next reconnect, foreground or sync.
-                return false
+            }
+        }
+
+        private func applyProgressResults(
+            _ results: [DownloadProgressSyncResult], sent: [QueuedProgressEvent], current: [OfflineProgressRecord]
+        ) {
+            let resultsByIndex = Dictionary(grouping: results, by: \.index)
+            let currentByID = Dictionary(uniqueKeysWithValues: current.map { ($0.persistentModelID, $0) })
+            for (index, event) in sent.enumerated() {
+                guard let matching = resultsByIndex[index], matching.count == 1, let result = matching.first,
+                      result.mediaItemID == event.item.mediaItemID, result.resolvesQueuedEvent,
+                      let record = currentByID[event.recordID], QueuedProgressEvent(record) == event else { continue }
+                // A rejected upload still leaves a resume point for local playback.
+                record.pending = false
             }
         }
 

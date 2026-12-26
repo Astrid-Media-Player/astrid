@@ -47,7 +47,7 @@ struct PlaybackSourceAgnosticTitleTests {
         try seedMovieDownload(harness)
         let movieJSON = #"""
         {"content_id":"movie:heat","type":"movie","title":"Heat","year":1995,
-         "genres":[],"status":"matched","cast":[],"crew":[],"versions":[],
+         "genres":[],"status":"matched","cast":[],"crew":[],"versions":[{"file_id":"42"}],
          "ratings":{},"subtitles":[],
          "user_state":{"played":false,"is_favorite":false,"in_watchlist":false}}
         """#

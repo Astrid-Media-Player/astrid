@@ -171,6 +171,51 @@ struct WebSessionControllerCardToggleTests {
         #expect(controller.browseModels["favorites"] != nil)
     }
 
+    @Test
+    func revisitingAPersonDropsCreditsAfterVisibilityChanges() async throws {
+        let controller = try makeController(reading: CardToggleHomeReading(layout: Self.layout))
+        let scope = try #require(await controller.homeModel?.scope())
+        let reading = PersonStub()
+        controller.personModels["person:1"] = PersonModel(
+            client: reading, personID: "person:1", knownName: "Al Pacino", scope: { scope })
+        let request: [String: WebJSON] = ["personID": .string("person:1")]
+        let visible = try await controller.handlePersonDetail(request)
+        #expect(visible.credits.map(\.title) == ["Heat"])
+        await reading.hidePerson()
+        let hidden = try await controller.handlePersonDetail(request)
+        #expect(hidden.person == nil)
+        #expect(hidden.credits.isEmpty)
+    }
+
+    @Test
+    func historyPagesOnlyOnContinuationAndRechecksVisibilityOnReturn() async throws {
+        let controller = try makeController(reading: CardToggleHomeReading(layout: Self.layout))
+        _ = try await controller.handleHomeLayout(nil)
+        let scope = try #require(await controller.homeModel?.scope())
+        let page = try JSONDecoder().decode(HistoryPage.self, from: BrowsingFixture.history)
+        let movie = try #require(String(data: BrowsingFixture.history, encoding: .utf8))
+            .replacingOccurrences(of: "series:heat", with: "movie:heat")
+            .replacingOccurrences(of: "episode:heat-s01e02", with: "movie:heat")
+            .replacingOccurrences(of: "series", with: "movie")
+        let older = try JSONDecoder().decode(HistoryPage.self, from: Data(movie.utf8))
+        let client = BrowsingStub(history: page, historyPages: [
+            "abc": HistoryPage(entries: older.entries, nextCursor: nil)
+        ])
+        controller.browseModels["history"] = BrowseGridModel(
+            client: client, kind: .history, scope: { scope }, posterWidth: { nil })
+        let request: [String: WebJSON] = ["kind": .string("history")]
+        let first = try await controller.handleBrowseGrid(request)
+        #expect(first.watchRecords["series:heat"]?.mediaItemID == "episode:heat-s01e02")
+        let next = try await controller.handleBrowseGrid(["kind": .string("history"), "more": .bool(true)])
+        #expect(next.items.map(\.id) == ["series:heat", "movie:heat"])
+        #expect(!next.hasMore)
+        #expect(next.items.allSatisfy { !$0.isPlayable && !$0.isDirectlyPlayable && $0.playContentID == nil })
+        await client.replaceHistory(HistoryPage(entries: [], nextCursor: nil))
+        let hidden = try await controller.handleBrowseGrid(request)
+        #expect(hidden.items.isEmpty)
+        #expect(hidden.watchRecords.isEmpty)
+    }
+
     /// `browse.grid` accepts the favourites kind and answers a
     /// `browse.state.v1` grid whose kind is "favorites".
     @Test

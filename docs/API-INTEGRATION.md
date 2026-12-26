@@ -88,6 +88,30 @@ origin requires fresh authentication even if the public deployment ID matches.
 Decode catalogue responses against official schemas and fixtures. Handle
 optional fields and use documented pagination, sorting and filters.
 
+### Retained watch history
+
+Silo Server [fb5683f](https://github.com/Silo-Server/silo-server/tree/fb5683fed5778c451aabc5714866ed70eba817e8)
+documents retention in `docs/catalog-api.md` (History ordering),
+`docs/architecture/missing-files.md` and `docs/progress-api.md`. These reads
+use a bearer token, `X-Profile-Id` and the profile token when required.
+
+- `listHistory` (`GET /api/v2/history`) returns a cursor-paged
+  `HistoryCollection`. Keep the server's movie or series card and its
+  `watch.media_item_id`, which can identify an episode. Follow the cursor
+  through empty or overlapping windows. Reopening History starts a new read.
+  The card has no reliable playable-file flag, so playback starts from the
+  detail page. History never supplies cards to active listings or progress.
+- `getCatalogItem` (`GET /api/v2/catalog/items/{id}`) returns a
+  `CatalogItemDetail`. Empty movie or episode `versions` and episodes with
+  no readable files cannot provide server playback. A local download has
+  its own availability. Recheck access on open and drop cached details on
+  refusal. Honour `missing_ids` from batches (§11v). Silo decides visibility
+  during file grace, after a library disappears and after History changes.
+  A progress row alone grants no access.
+
+See the v2 OpenAPI schemas and `list_history_ok.json`. Tests use variations
+of the published examples because the fixtures lack a removal sequence.
+
 ### Sidebar libraries
 
 Home uses `listUserLibraries` (`GET /api/v2/user/libraries`) with the bearer
@@ -501,7 +525,17 @@ row is `preparing`. For each row:
 - A realtime `download` event on `user_state` triggers a registry re-read.
 - Progress from local playback is queued per item in `OfflineProgressRecord` and
   reconciled with `syncProgress` when the server is reachable; the latest local
-  position is also the offline resume point.
+  position is also the offline resume point. Each `ProgressSyncInputBody`
+  carries up to 100 events for one server and profile. Match each
+  `ProgressSyncBatchResult` entry by request index and media ID, then verify
+  the stored row, queue time and sample still match. Success and the embedded
+  404 `Catalog item not found.` both stop uploads for that event. Keep the
+  local position in both cases. Leave transient and ambiguous results pending
+  for a later trigger. Never force a rejected write.
+  See Silo fb5683f, `docs/downloads-api.md` §7, `ProgressSyncFailure`,
+  `BulkItemFailure` and `sync_progress_ok.json`. The mixed failure example
+  uses the mapping in `internal/apiv2/progress.go`. Astrid does not use
+  progress snapshot bootstrap or profile export/import.
 - `downloads.pause` and `downloads.resume` drive the paused state;
   `downloads.pauseAll` / `downloads.resumeAll` pause or resume the whole
   queue while preserving the two-transfer concurrency cap, and

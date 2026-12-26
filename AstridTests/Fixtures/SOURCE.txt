@@ -8,3 +8,8 @@ PhoneRemoteTests uses synthetic inline SiloControl v2 frames based on
 https://github.com/Silo-Server/silo-apple/blob/5856f438efb98ce387884bc6404198d7efd22b84/iosApp/iosApp/Control/SiloControlProtocol.swift
 and the Android message types linked in docs/PLAYBACK.md. The server API
 fixture set does not cover the local phone connection.
+
+DownloadsContractTests uses an inline mixed progress sync response based on
+sync_progress_ok.json and the ProgressSyncFailure schema at Silo Server
+fb5683fed5778c451aabc5714866ed70eba817e8. The catalog denial comes from
+internal/apiv2/progress.go at the same revision.
