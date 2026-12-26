@@ -5,7 +5,7 @@
 //  Launching while the Silo server is unreachable: the controller remembers
 //  the profile the server was last watched as, offers it to the picker as the
 //  offline fallback, and the session reaches the Home stage (with the
-//  connection-interruption screen over it) instead of an empty profile picker.
+//  connection banner above it) instead of an empty profile picker.
 //
 
 import Foundation
@@ -159,7 +159,7 @@ struct WebSessionControllerOfflineLaunchTests {
         #expect(pickerState.stage == "selected", "the remembered profile is entered without a picker click")
 
         // The Home stage is built for that profile and availability watching
-        // starts (the connection-interruption screen will take over from here).
+        // starts (the connection banner covers it from here).
         #expect(controller.currentSnapshot().stage == .home)
         #expect(controller.homeModel?.profile == profile)
         #expect(controller.interruption.isWatchingAvailability)

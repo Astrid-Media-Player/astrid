@@ -175,21 +175,23 @@ struct PlaybackConnectionInterruptionTests {
         devicePlatform: "macOS", deviceOSVersion: "15.8",
         output: nil, deliveries: [:])
 
-    private static let startRequest = StartRequest(
+    private static let startRequest = startRequest(resumingAt: nil)
+    private static func startRequest(resumingAt position: Double?) -> StartRequest { StartRequest(
         installationID: "install-1",
         fileID: 42, profileID: "p", playbackAttemptID: "attempt-aaaaaaaa",
         clientFeatures: [], qualityPreference: nil, subtitleFidelityPreference: .compatible,
-        startPositionSeconds: nil, progressPersistence: .server,
+        startPositionSeconds: position, progressPersistence: .server,
         audioTrack: nil, subtitleTrack: nil, metered: nil,
         bandwidthEstimateKbps: nil, bandwidthEstimateSource: nil,
         capabilities: PlaybackConnectionInterruptionTests.capabilities,
-        playbackContext: PlaybackConnectionInterruptionTests.context)
+        playbackContext: PlaybackConnectionInterruptionTests.context) }
 
     /// Starts a session at source 500 (as if playback had progressed to there)
     /// with the viewer watching, so the model and coordinator hold the last
     /// confirmed position and the "wants to play" intent.
-    private func startWatching(at position: Double = 500) async -> SessionHarness {
-        let transport = ReacquireTransport()
+    func startWatching(
+        at position: Double = 500, transport: ReacquireTransport = ReacquireTransport()
+    ) async -> SessionHarness {
         let engine = SessionEngine()
         let harness = makeSession(transport: transport, engine: engine)
         let session = harness.session
@@ -239,6 +241,23 @@ struct PlaybackConnectionInterruptionTests {
         await resumed.session.report()
         #expect(transport.progress.first?.isPaused == false)
         #expect(transport.progress.first?.positionSeconds == 512.75)
+    }
+
+    @Test
+    func missedHeartbeatOnlyStartsRecoveryWhenMediaIsWaiting() async {
+        let harness = await startWatching()
+        defer { harness.session.finish() }
+        let failure = PlaybackTransportError.network(URLError(.networkConnectionLost))
+        for stage in [PlayerModel.Stage.playing, .paused] {
+            harness.model.update(stage: stage)
+            await harness.session.handleProgressFailure(failure)
+            #expect(harness.model.stage == stage)
+            #expect(!harness.session.reconnecting)
+        }
+        harness.model.update(stage: .rebuffering)
+        await harness.session.handleProgressFailure(failure)
+        #expect(harness.model.stage == .reconnecting)
+        harness.session.stopReconnectCycle()
     }
 
     @Test func bufferedDirectPlayStaysCoveredUntilTheClockMoves() async {
@@ -328,17 +347,9 @@ struct PlaybackConnectionInterruptionTests {
     @Test
     func reestablishmentUsesAFreshAttemptAtTheConfirmedPositionNeverFromTheBeginning() async {
         let transport = ReacquireTransport()
-        let engine = SessionEngine()
-        let harness = makeSession(transport: transport, engine: engine)
-        let (session, model, coordinator) = (harness.session, harness.model, harness.coordinator)
+        let harness = await startWatching(at: 500, transport: transport)
+        let session = harness.session
         defer { session.finish() }
-        let plan = ReacquireTransport.plan(position: 500)
-        _ = try? await coordinator.adopt(.playable(plan))
-        model.update(plan: plan)
-        model.update(positionSeconds: 500)
-        coordinator.notePlayerPosition(500)
-        model.update(wantsToPlay: true)
-        model.update(stage: .playing)
         session.originalRequest = Self.startRequest
 
         session.failConnectionLost()
@@ -358,17 +369,9 @@ struct PlaybackConnectionInterruptionTests {
     @Test
     func reestablishingWithoutALostStreamDoesNothing() async {
         let transport = ReacquireTransport()
-        let engine = SessionEngine()
-        let harness = makeSession(transport: transport, engine: engine)
-        let (session, model, coordinator) = (harness.session, harness.model, harness.coordinator)
+        let harness = await startWatching(at: 500, transport: transport)
+        let session = harness.session
         defer { session.finish() }
-        let plan = ReacquireTransport.plan(position: 500)
-        _ = try? await coordinator.adopt(.playable(plan))
-        model.update(plan: plan)
-        model.update(positionSeconds: 500)
-        coordinator.notePlayerPosition(500)
-        model.update(wantsToPlay: true)
-        model.update(stage: .playing)
         session.originalRequest = Self.startRequest
         // `playbackReacquired` is false: a valid stream is never re-acquired.
         #expect(!session.playbackReacquired)
@@ -380,17 +383,9 @@ struct PlaybackConnectionInterruptionTests {
     @Test
     func theRetryButtonItselfReacquiresAtTheConfirmedPosition() async {
         let transport = ReacquireTransport()
-        let engine = SessionEngine()
-        let harness = makeSession(transport: transport, engine: engine)
-        let (session, model, coordinator) = (harness.session, harness.model, harness.coordinator)
+        let harness = await startWatching(at: 420, transport: transport)
+        let session = harness.session
         defer { session.finish() }
-        let plan = ReacquireTransport.plan(position: 420)
-        _ = try? await coordinator.adopt(.playable(plan))
-        model.update(plan: plan)
-        model.update(positionSeconds: 420)
-        coordinator.notePlayerPosition(420)
-        model.update(wantsToPlay: true)
-        model.update(stage: .playing)
         session.originalRequest = Self.startRequest
 
         session.failConnectionLost()
@@ -401,19 +396,42 @@ struct PlaybackConnectionInterruptionTests {
     }
 
     @Test
+    func retryingAStartThatNeverPlayedKeepsTheOriginalResumePoint() async {
+        let transport = ReacquireTransport()
+        let session = makeSession(transport: transport, engine: SessionEngine()).session
+        defer { session.finish() }
+        session.originalRequest = Self.startRequest(resumingAt: 640)
+        session.failConnectionLost()
+        session.connectionRestored()
+        await waitUntil { transport.starts.count == 1 }
+        #expect(transport.starts.first?.startPositionSeconds == 640)
+    }
+
+    @Test
+    func aSecondOutageDuringRecoveryPreservesTheRetryPosition() async {
+        let transport = ReacquireTransport()
+        let harness = await startWatching(at: 640, transport: transport)
+        let session = harness.session
+        defer { session.finish() }
+        session.originalRequest = Self.startRequest
+        session.started = true
+        harness.coordinator.beginNewAttempt(attemptID: "retry")
+        await session.handleFreshAttemptFailure(
+            .network(URLError(.networkConnectionLost)), attemptID: "retry", sourcePosition: 640)
+        #expect(session.playbackReacquired)
+        #expect(harness.model.canRetry)
+        session.connectionRestored()
+        await waitUntil { transport.starts.count == 1 }
+        #expect(transport.starts.first?.startPositionSeconds == 640)
+        #expect(!session.playbackReacquired)
+    }
+
+    @Test
     func aRestoredConnectionReacquiresALostStreamAtTheConfirmedPosition() async {
         let transport = ReacquireTransport()
-        let engine = SessionEngine()
-        let harness = makeSession(transport: transport, engine: engine)
-        let (session, model, coordinator) = (harness.session, harness.model, harness.coordinator)
+        let harness = await startWatching(at: 640, transport: transport)
+        let session = harness.session
         defer { session.finish() }
-        let plan = ReacquireTransport.plan(position: 640)
-        _ = try? await coordinator.adopt(.playable(plan))
-        model.update(plan: plan)
-        model.update(positionSeconds: 640)
-        coordinator.notePlayerPosition(640)
-        model.update(wantsToPlay: true)
-        model.update(stage: .playing)
         session.originalRequest = Self.startRequest
 
         session.failConnectionLost()

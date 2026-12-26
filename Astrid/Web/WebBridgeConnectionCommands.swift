@@ -14,10 +14,6 @@ nonisolated extension WebBridgeCommands {
     static let connectCancel = "connection.cancel"
     static let connectPreview = "connection.preview"
     static let connectionCheck = "connection.check"
-    /// Manual "Retry Connection" from the connection-interruption screen.
+    /// Manual check from the connection banner.
     static let connectionRetry = "connection.retry"
-    /// The viewer chose the offline Downloads library from the
-    /// connection-interruption screen: the screen has gone and native
-    /// presentation may return even though the server is still unreachable.
-    static let connectionOpenDownloads = "connection.openDownloads"
 }

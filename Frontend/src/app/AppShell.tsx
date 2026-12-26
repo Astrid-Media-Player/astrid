@@ -11,9 +11,10 @@ import { useEffect, useState } from "react";
 import { Commands, Events } from "../bridge/types";
 import type { AppCommandName, AppCommandPayload, AppStateSnapshot } from "../bridge/types";
 import { useBridge } from "./BridgeContext";
+import { useServerUnavailable } from "../hooks/useServerUnavailable";
 import { useBridgeEvent } from "../hooks/useBridgeEvent";
 import { ConfirmDialog } from "../components/common/ConfirmDialog";
-import { ConnectionScreen, ConnectionInterruptionScreen } from "../features/connection";
+import { ConnectionScreen, ConnectionBanner } from "../features/connection";
 import { SignInScreen } from "../features/signin";
 import { ProfilePickerScreen } from "../features/profiles";
 import { HomeShell } from "../features/home";
@@ -22,6 +23,7 @@ import { t } from "../i18n";
 
 export function AppShell({ snapshot }: { snapshot: AppStateSnapshot }) {
   const bridge = useBridge();
+  const unavailable = useServerUnavailable(!!snapshot.interruption);
   const [managing, setManaging] = useState(false);
   useEffect(() => {
     if (snapshot.smoothScrolling) return installSmoothScrolling();
@@ -39,7 +41,7 @@ export function AppShell({ snapshot }: { snapshot: AppStateSnapshot }) {
       case "favorites":
       case "settings":
       case "switchProfile":
-        if (snapshot.stage === "home") {
+        if (snapshot.stage === "home" && (!unavailable || payload.command === "settings")) {
           setHomeCommand({ command: payload.command, nonce: Date.now() });
         }
         break;
@@ -58,17 +60,9 @@ export function AppShell({ snapshot }: { snapshot: AppStateSnapshot }) {
   return (
     <ServerManagerContext.Provider value={() => setManaging(true)}>
       <div className="astrid-shell">
-        <Stage snapshot={snapshot} homeCommand={homeCommand} />
+        {unavailable ? <ConnectionBanner /> : null}
+        <Stage snapshot={snapshot} homeCommand={homeCommand} unavailable={unavailable} />
         <PlaybackOverlay />
-        {/* The connection-interruption screen sits over the whole interface as
-          an overlay: the stage above (route, history, scroll positions, open
-          overlays) is never unmounted or replaced, so reconnection returns to
-          exactly the same place. */}
-        <ConnectionInterruptionScreen
-          key={snapshot.interruption ? "interrupted" : "connected"}
-          launching={snapshot.stage === "signIn" || snapshot.stage === "profilePicker"}
-          initialInterruption={snapshot.interruption}
-        />
         {confirmingSignOut && signedIn ? (
           <ConfirmDialog
             title={t("Sign out?")}
@@ -95,7 +89,9 @@ export type HomeCommand =
 function Stage({
   snapshot,
   homeCommand,
+  unavailable,
 }: {
+  unavailable: boolean;
   snapshot: AppStateSnapshot;
   homeCommand: HomeCommand;
 }) {
@@ -107,7 +103,7 @@ function Stage({
     case "profilePicker":
       return (
         <ProfilePickerScreen
-          interrupted={!!snapshot.interruption}
+          interrupted={unavailable}
           scopeServer={snapshot.server?.serverID ?? snapshot.server?.baseURL}
           scopeAccount={snapshot.account?.id ?? snapshot.account?.username}
         />
@@ -124,6 +120,7 @@ function Stage({
             snapshot.profile?.id,
           ])}
           snapshot={snapshot}
+          serverUnavailable={unavailable}
           menuCommand={homeCommand}
         />
       );

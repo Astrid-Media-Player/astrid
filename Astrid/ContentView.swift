@@ -93,13 +93,6 @@ private struct WebRootView: View {
         ZStack {
             WebAppView(controller: controller)
                 .ignoresSafeArea()
-            // The connection-interruption screen is the full-screen takeover
-            // of the hosted interface. While it is up an online player steps
-            // aside so the screen is not hidden beneath it; the playback
-            // session, stream and position are untouched and the player
-            // returns in its previous presentation on restoration. Local
-            // downloads are independent of Silo, and once the viewer opens
-            // the offline Downloads library, the player stays presentable.
             if controller.isPlayerPresentationVisible {
                 playerOverlay
                 if let browser = controller.titleSubtitleBrowser {
@@ -151,12 +144,12 @@ private struct WebRootView: View {
         case .hidden:
             EmptyView()
         case .full:
-            InWindowPlayer(stage: controller.playback, openItem: { controller.emitNavigation($0) })
+            InWindowPlayer(stage: controller.playback, openItem: { controller.openItemFromPlayer($0) })
                 .transition(.opacity)
         case .mini:
             // Picture in Picture: a large floating card in the bottom-right
             // corner over the browsing screen, like Plex's floating player.
-            InWindowPlayer(stage: controller.playback, openItem: { controller.emitNavigation($0) })
+            InWindowPlayer(stage: controller.playback, openItem: { controller.openItemFromPlayer($0) })
                 .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .bottomTrailing)))
         }
     }

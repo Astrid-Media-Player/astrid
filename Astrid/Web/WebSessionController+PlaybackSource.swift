@@ -25,6 +25,10 @@ extension WebSessionController {
         }
         resolver.scopeProvider = { [weak self] in await self?.scope() }
         playback.sourceResolver = resolver
+        playback.onServerUnreachable = { [weak self] in
+            guard let self, self.interruption.isWatchingAvailability else { return }
+            self.interruption.monitor?.observeUnreachableFailure()
+        }
         playback.onPlaybackProgress = { [weak self] request, position, duration in
             self?.mirrorPlaybackProgress(request: request, position: position, duration: duration)
         }

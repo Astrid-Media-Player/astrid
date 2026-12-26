@@ -100,12 +100,8 @@ export const Commands = {
   connectCancel: "connection.cancel",
   connectPreview: "connection.preview",
   connectionCheck: "connection.check",
-  /** Manual "Retry Connection" from the connection-interruption screen: uses
-   * the same recovery mechanism as automatic reconnection. */
+  /** Join the native monitor's recovery attempt. */
   connectionRetry: "connection.retry",
-  /** The viewer chose the offline Downloads library from the connection-
-   * interruption screen; native may present local playback again. */
-  connectionOpenDownloads: "connection.openDownloads",
 
   // Sign-in
   manageServers: "servers.manage",
@@ -438,9 +434,9 @@ export const Events = {
    * state: the menu's busy state and the completion/failure toast. */
   itemMetadataRefreshChanged: "metadata.itemRefreshChanged",
   /** The Silo server became unavailable while the app was in use: show the
-   * full-screen connection-interruption screen over the preserved interface. */
+   * connection banner and disable server actions. */
   connectionInterrupted: "connection.interrupted",
-  /** The connection was re-established: dismiss the interruption overlay and
+  /** The connection was re-established: dismiss the banner and
    * reconcile stale content. The underlying interface state is untouched. */
   connectionRestored: "connection.restored",
   /** The resolved interface language changed (the acting profile's

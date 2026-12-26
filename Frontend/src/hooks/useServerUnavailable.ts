@@ -1,6 +1,10 @@
-import { useEffect, useState } from "react";
+import { createContext, useEffect, useState } from "react";
 import { Events } from "../bridge/types";
 import { useBridgeEvent } from "./useBridgeEvent";
+
+/** Whether the page is inert because the server is unreachable. Menus render
+ * into document.body, outside the inert subtree, and cards mark themselves. */
+export const ServerActionsDisabled = createContext(false);
 
 /** Tracks whether native reports the bound server unavailable. Starts from the
  * app snapshot's interruption state and follows the shared connection events,

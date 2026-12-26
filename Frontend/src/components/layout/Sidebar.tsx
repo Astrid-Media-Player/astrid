@@ -11,6 +11,7 @@ export interface SidebarDestination {
   id: string;
   title: string;
   icon: IconName;
+  disabled?: boolean;
   /** A library action (scan, metadata refresh) is running for this row, or its
    * changes are arriving: draw the progress ring, turning, beside
    * the label. */
@@ -264,7 +265,7 @@ function SidebarGroupList({
       {title && !compact ? <div className="astrid-sidebar__heading">{title}</div> : null}
       {destinations.map((destination) => {
         const selected = destination.id === selectedID;
-        const menu = destinationMenu?.(destination);
+        const menu = destination.disabled ? undefined : destinationMenu?.(destination);
         const accessory = destinationAccessory?.(destination);
         const row = (
           <Tooltip
@@ -275,6 +276,7 @@ function SidebarGroupList({
               ref={registerRow(destination.id)}
               className="astrid-sidebar__row"
               icon={destination.icon}
+              disabled={destination.disabled}
               selected={selected}
               aria-label={compact ? destination.title : undefined}
               aria-current={selected ? "page" : undefined}

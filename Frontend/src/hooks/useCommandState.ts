@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { CommandName } from "../bridge/types";
+import { Events, type CommandName } from "../bridge/types";
 import { isBridgeError } from "../bridge/client";
 import { useBridge } from "../app/BridgeContext";
+import { useBridgeEvent } from "./useBridgeEvent";
 
 /** Whether a value is a plain JSON-style override object rather than an event
  * or other class instance a handler may receive as its first argument. */
@@ -249,6 +250,14 @@ export function useCommandState<T>(command: CommandName, payload?: unknown, key?
     void track(run());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [run, key]);
+
+  // A read the outage failed, or left hanging, runs again once the server is
+  // back. A loaded page is left to `useCatalogChangeRefresh`.
+  useBridgeEvent(Events.connectionRestored, () => {
+    const failed = (state.data as { loading?: unknown } | null | undefined)?.loading === "failed";
+    if (!state.settled) void reload();
+    else if (state.error || failed) void refresh();
+  });
 
   useEffect(() => {
     mounted.current = true;

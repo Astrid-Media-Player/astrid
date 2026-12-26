@@ -1,13 +1,14 @@
 import { Button } from "../common/Button";
 import { Tooltip } from "../common/Tooltip";
 import { CardSkeleton } from "./CardSkeleton";
-import { useCallback, useId, useRef } from "react";
+import { useCallback, useContext, useId, useRef } from "react";
 import type { ReactNode } from "react";
 import type { CatalogCardPayload } from "../../bridge/types";
 import { Icon } from "../common/Icon";
 import { HorizontalScroller } from "./HorizontalScroller";
 import { LiveItems } from "./LiveItems";
 import { ContextMenu, type ContextMenuItem, type ContextMenuProps } from "../menus/ContextMenu";
+import { ServerActionsDisabled } from "../../hooks/useServerUnavailable";
 import {
   PosterIndicators,
   QuickActions,
@@ -95,6 +96,7 @@ export function PosterCard({
   /** Handles an item selected from `extraMenuItems`. */
   onExtraMenuSelect?: (id: string) => void;
 }) {
+  const offline = useContext(ServerActionsDisabled);
   const watched = useWatchedAction(card);
   const flags = useCardFlags(card.id);
   const appearance = useAppearance();
@@ -173,7 +175,11 @@ export function PosterCard({
               <PosterFallback title={card.headline} />
             )}
             {landscape ? <span className="astrid-poster-card__scrim" aria-hidden="true" /> : null}
-            {metadataLoading ? (
+            {offline ? (
+              <span className="astrid-poster-card__offline" aria-hidden="true">
+                <Icon name="wifiSlash" size={18} />
+              </span>
+            ) : metadataLoading ? (
               // Decorative: the item's loading state is presentational, and the
               // card button keeps its own name for assistive tech.
               <span className="astrid-poster-card__processing" aria-hidden="true">

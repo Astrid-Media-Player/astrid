@@ -29,6 +29,8 @@ final class PlayerModel {
     var qualityPreference = "auto"
     /// Where the playhead is, in source time.
     var positionSeconds: Double = 0
+    /// Whether the server behind this stream is known to be down.
+    var isServerUnavailable = false
     /// The full runtime, when the server knows it.
     var durationSeconds: Double?
     /// Whether the viewer is watching, which decides whether recovery resumes.

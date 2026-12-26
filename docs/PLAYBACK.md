@@ -587,15 +587,23 @@ server remembers for the device and connection.
 
 ### 6.1a Connection-interruption presentation and re-acquisition
 
-While the Silo server is unavailable the hosted interface shows the
-connection-interruption overlay (API-INTEGRATION.md §11n) and the native
-`ConnectionAvailabilityMonitor` runs reconnection with backoff. The player
-session is not torn down by the outage:
+The banner belongs to the browsing interface (API-INTEGRATION.md §11n).
+It never hides the native player or changes its presentation.
 
-- **A valid stream** (playing from its buffer, or a paused stream whose
-  item is still held by the engine) keeps its plan, player and timeline. The
-  overlay covers the interface; restoration reveals the same player in the
-  same state at the same position.
+- **A valid stream** keeps its plan and timeline. A missed progress heartbeat
+  while playing or paused leaves the engine alone. A missed heartbeat during
+  buffering or rebuffering starts the existing reconnect cycle, once the
+  playback clock has stopped. A verified
+  restoration accelerates a waiting cycle without restarting a valid stream.
+- **An outage message** stays over the picture while the monitor reports the
+  server down. The player also watches its clock, and starts the reconnect
+  cycle two seconds after loaded video runs out. Engine stall events are not
+  enough: Aether reports a stall when its reader loses the link, while loaded
+  video still plays, and nothing further when that video runs out.
+- **A display move** that cannot reach the server keeps the current stream
+  unless playback is already waiting for media.
+- **A download** keeps playing from disk. Offline progress queues locally
+  until the native availability monitor confirms recovery.
 - **A stream the outage terminated** runs its ordinary reconnect cycle
   (§6). If the cycle outlasts its ~2 min budget the session ends in
   `failConnectionLost`: the model holds the last confirmed source position,
@@ -606,8 +614,10 @@ session is not torn down by the outage:
   at the last confirmed source position through the documented `start`
   path (new `playback_attempt_id`, `start_position_seconds` at the confirmed
   position, the same file/profile/negotiation) and adopts the plan at that
-  position — never from the beginning. The player's own **Retry** stays
-  available throughout.
+  position. If the new attempt also loses the connection, the player
+  offers **Retry** and remains eligible for the next verified restoration.
+  Both paths fall back to the saved timeline position after the old plan
+  has been cleared.
 
 ### 6.2 Connection speed (`connection_speed_v1`)
 

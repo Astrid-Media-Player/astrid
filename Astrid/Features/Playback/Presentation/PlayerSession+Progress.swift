@@ -64,14 +64,15 @@ extension PlayerSession {
     func handleProgressFailure(_ error: PlaybackTransportError) async {
         PlaybackLog.progressFailed(error)
         let action = coordinator.action(for: .transport(error))
+        if action == .reconnect { outage.onServerUnreachable?() }
         switch action {
         case .leave(let reason):
             await leave(reason: reason)
         case .reconnect:
             // A lost heartbeat while the stream still plays is not a failure:
             // the next beat retries the same sequence. If the player is
-            // already stalled or waiting, the media link is down too.
-            if model.stage == .buffering || model.stage == .rebuffering || model.stage == .paused {
+            // stalled, recover the media link. A paused item may still be valid.
+            if model.stage == .buffering || model.stage == .rebuffering, isClockStopped {
                 startReconnectCycle()
             }
         case .startNewAttempt(let position):

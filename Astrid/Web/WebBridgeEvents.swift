@@ -68,11 +68,11 @@ nonisolated enum WebBridgeEvents {
     /// state: the card menu's busy state and the completion/failure toast.
     static let itemMetadataRefreshChanged = "metadata.itemRefreshChanged"
     /// The Silo server became unavailable while the app was in use: the
-    /// frontend shows the full-screen connection-interruption screen over the
+    /// frontend shows the connection banner over the
     /// preserved interface.
     static let connectionInterrupted = "connection.interrupted"
     /// The connection was re-established: the frontend dismisses the
-    /// interruption screen and reconciles stale content.
+    /// banner and reconciles stale content.
     static let connectionRestored = "connection.restored"
     /// The resolved interface language changed (the acting profile's
     /// `ui.app_language` changed, or the profile/session changed): the hosted

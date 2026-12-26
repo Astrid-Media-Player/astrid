@@ -137,6 +137,27 @@ struct DisplayChangeReplanTests {
         #expect(harness.session.lastOutputChangeContext == nil)
     }
 
+    /// Buffered media keeps playing when a display move cannot reach the
+    /// server. Media already waiting on the link still reconnects.
+    @Test
+    func anUnreachableOutputRefreshOnlyReconnectsWaitingMedia() async {
+        let (harness, transport) = await startWatching()
+        defer { harness.session.finish() }
+        transport.replanError = .network(URLError(.notConnectedToInternet))
+        for stage in [PlayerModel.Stage.playing, .paused] {
+            harness.model.update(stage: stage)
+            harness.session.requestReplan(operation: .outputChange)
+            await harness.session.replanTask?.value
+            #expect(harness.model.stage == stage)
+            #expect(!harness.session.reconnecting)
+        }
+        harness.model.update(stage: .rebuffering)
+        harness.session.requestReplan(operation: .outputChange)
+        await harness.session.replanTask?.value
+        #expect(harness.session.reconnecting)
+        harness.session.stopReconnectCycle()
+    }
+
     @Test
     func pausedTimeoutDuringOutputRefreshClosesPlayback() async {
         let (harness, transport) = await startWatching()

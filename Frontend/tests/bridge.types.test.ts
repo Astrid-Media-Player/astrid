@@ -65,7 +65,6 @@ describe("command and event names", () => {
   it("names the connection-interruption command and events", () => {
     expect(Commands.connectionCheck).toBe("connection.check");
     expect(Commands.connectionRetry).toBe("connection.retry");
-    expect(Commands.connectionOpenDownloads).toBe("connection.openDownloads");
     expect(Events.connectionInterrupted).toBe("connection.interrupted");
     expect(Events.connectionRestored).toBe("connection.restored");
     expect(Events.artworkChanged).toBe("catalog.artworkChanged");

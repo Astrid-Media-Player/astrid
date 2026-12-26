@@ -323,9 +323,12 @@ extension PlayerSession {
         // (410) is still honoured: it leaves through the policy.
         if intent.operation == .outputChange {
             switch error {
-            case .sessionEnded, .sessionPausedTimeout, .unavailable, .network:
-                // 410: the session is gone. Unavailable/network: the link
-                // dropped; the reconnect cycle handles it below.
+            case .sessionEnded, .sessionPausedTimeout:
+                // 410: the session is gone.
+                break
+            case .unavailable where model.stage.showsActivity, .network where model.stage.showsActivity:
+                // The link dropped and the media is already waiting for it:
+                // the reconnect cycle handles it below.
                 break
             default:
                 lastOutputChangeContext = nil

@@ -3,7 +3,7 @@
 //  AstridTests
 //
 //  Launching while the Silo server is unreachable opens the remembered
-//  profile's Home (with the connection-interruption screen) instead of an
+//  profile's Home (with the connection banner) instead of an
 //  empty profile picker, and recovers the server's own profile list once the
 //  connection returns.
 //

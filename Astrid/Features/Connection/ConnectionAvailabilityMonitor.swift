@@ -13,7 +13,7 @@
 //
 //  - Automatic reconnection runs with backoff (1 s doubling to 15 s), and
 //    pauses while the app is in the background.
-//  - The manual "Retry Connection" action funnels through `retryNow()`, which
+//  - The manual "Check connection" action funnels through `retryNow()`, which
 //    shares the same in-flight guard and probe as the automatic loop, so a
 //    button press and the background loop can never run two attempts at once.
 //  - A successful check (automatic, manual, or triggered by an outage observed
@@ -72,7 +72,7 @@ final class ConnectionAvailabilityMonitor {
     private(set) var baseURL: URL?
 
     /// Whether the server was determined to be unavailable. While true the
-    /// hosted interface shows the connection-interruption screen.
+    /// hosted interface shows the connection banner.
     private(set) var isUnavailable = false
 
     /// Whether a reconnection attempt (automatic or manual) is in flight.
@@ -219,8 +219,8 @@ final class ConnectionAvailabilityMonitor {
 
     /// A screen or playback request observed the server as unreachable (a
     /// transport failure, not an HTTP refusal). The monitor confirms with one
-    /// probe before showing the interruption screen, so a single dropped
-    /// request cannot flash a full-screen overlay.
+    /// probe before showing the banner, so a single dropped
+    /// request cannot flash the banner.
     ///
     /// A confirmation already in flight (a health check, or an earlier
     /// observation) is joined rather than duplicated. When the outage is
@@ -235,7 +235,7 @@ final class ConnectionAvailabilityMonitor {
 
     // MARK: - Manual retry
 
-    /// The manual "Retry Connection" action. Runs the same single-flight
+    /// The manual "Check connection" action. Runs the same single-flight
     /// attempt as the automatic loop and answers whether the connection is
     /// back. A retry that arrives while an attempt is already running joins
     /// it instead of starting a second one.
@@ -285,6 +285,8 @@ final class ConnectionAvailabilityMonitor {
     /// Settings shares any live health probe without declaring an outage
     /// unless the monitor also observed a failed request.
     func checkNow(reportFailure: Bool = false) async -> Bool {
+        // A manual check in Settings joins the same recovery as the banner.
+        if isUnavailable, !reportFailure { return await retryNow() }
         guard isActive, !isUnavailable, !isAttempting else { return false }
         let task: Task<Bool, Never>
         if let healthProbeTask {

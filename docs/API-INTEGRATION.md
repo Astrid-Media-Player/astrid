@@ -758,9 +758,8 @@ constructs a playback plan from the stored manifest (local media URL, template
 duration, cached subtitle sidecars); `OfflinePlaybackTransport` supplies no
 server playback session, reads subtitle files from disk and queues progress
 samples instead of calling the playback API. Selection of cached subtitles is
-applied locally without a replan. The connection-interruption screen offers
-**Open Downloads** when the profile has a playable local download, so the
-library remains reachable while the server is down.
+applied locally without a replan. Downloads stays available in the sidebar
+during an outage, even when the profile normally hides it.
 
 Offline subtitle behaviour follows the `OfflineManifest` v3 layout:
 
@@ -1933,36 +1932,30 @@ answer.
 
 ## 11n. Connection interruption
 
-When the server at the bound address stops answering, the native
-`ConnectionAvailabilityMonitor` raises the outage once and the hosted
-`Frontend/src/features/connection/ConnectionInterruptionScreen` covers the
-interface as an overlay. The browsing stage, its route, history, scroll
-positions, open overlays and the native player are never unmounted or replaced,
-so the previous screen is preserved and restored automatically when the server
-returns.
+The native `ConnectionAvailabilityMonitor` confirms an outage before the
+session publishes `app.stateChanged` and `connection.interrupted`. The app
+snapshot also carries the interruption for a newly loaded web view.
 
-- **Events:** `connection.interrupted` when the server becomes unavailable
-  while the app is in use; `connection.restored` when it returns.
-- **Reconnection:** automatic probes with 1 s→15 s backoff while the screen is
-  up. The **Retry Connection** button sends `connection.retry`, which joins the
-  same single-flight attempt (no concurrent probes) and shows a loading state.
-- **Restoration:** `connection.restored` dismisses the overlay and the listings
-  re-read quietly to reconcile stale content (`useCatalogItemEvents`). A failed
-  retry keeps the overlay and every bit of preserved state; a repeated outage
-  replaces the previous one rather than stacking. A reconnect cycle still
-  waiting retries at once when the server is confirmed back.
-- **Player:** while the interruption screen is up `WebRootView` hides the player
-  surface so the screen is not hidden beneath it; the playback session, stream
-  and position are untouched and the player returns in its previous
-  presentation on restoration. A stream terminated by the outage is
-  re-acquired after restoration at the last confirmed position through a fresh
-  `playback.startItem` attempt (PLAYBACK.md §6.1a), never from the beginning.
+- **Browsing.** A single **Connection lost** banner appears above the current
+  stage. Server destinations, search and catalog actions are disabled.
+  The mounted page keeps its content, history and scroll position. Home,
+  Back, Settings and Downloads remain accessible. Downloads uses local files
+  even if the last capability response still says the server is available.
+- **Checks.** **Check connection** sends `connection.retry` and joins the
+  monitor's automatic probe. Automatic retries back off from 1 to 15 seconds
+  while active. Failed checks update the banner in place.
+- **Restoration.** A successful native check clears the snapshot interruption
+  and emits `connection.restored`. Catalog invalidation refreshes mounted
+  listings quietly, and pages whose read failed or never finished during
+  the outage are read again. Native code restarts realtime events, refreshes download
+  capabilities and flushes queued progress.
+- **Player.** The native surface stays mounted. Stream recovery runs only
+  when needed, as described in [Playback §6.1a](PLAYBACK.md#61a-connection-interruption-presentation-and-re-acquisition).
 - **Launch while unreachable:** availability checks start alongside restoration
-  of saved credentials. The interruption screen offers automatic and manual
+  of saved credentials. The banner offers automatic and manual
   retry. A pending or failed profile read resumes when the server returns.
   Only a successful list can offer profile creation. If the read fails before
-  the interruption arrives, a remembered, unlocked Home can be preserved
-  underneath it. PIN checks always require the server.
+  the interruption arrives, an unlocked remembered profile can open Home. PIN checks always require the server.
 - **Profile photos:** `profile.photo` accepts a household profile ID. Native
   code resolves the server-provided URL through the shared artwork pipeline
   (`ArtworkImagePipeline`) and returns a PNG thumbnail or null for the

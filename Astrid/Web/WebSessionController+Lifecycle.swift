@@ -43,8 +43,15 @@ extension WebSessionController {
         }
     }
 
-    /// The native player's header asked to open a title; forward it to the
-    /// frontend so it navigates.
+    /// The player asked to open its title's page. Title pages need the server,
+    /// so during an outage the player stays as it is.
+    func openItemFromPlayer(_ itemID: String) {
+        guard !isServerUnavailable else { return }
+        playback.minimise()
+        emitNavigation(itemID)
+    }
+
+    /// Asks the frontend to navigate to a title.
     func emitNavigation(_ itemID: String) {
         emitEvent(WebBridgeEvents.navigation, WebNavigation(itemID: itemID))
     }

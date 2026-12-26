@@ -39,7 +39,10 @@ extension PlayerSession {
     func reestablishAfterReconnection() {
         guard playbackReacquired else { return }
         clearChannelFailureIfReacquiring()
-        attemptTask = Task { await runFreshAttempt(at: coordinator.sourcePosition() ?? model.positionSeconds) }
+        // An unknown position stays unknown: the request falls back to the
+        // last position watched, or to the original resume point when the
+        // stream never started.
+        attemptTask = Task { await runFreshAttempt(at: coordinator.sourcePosition()) }
     }
 
     /// The connection came back after a connection interruption (reported by
@@ -51,6 +54,7 @@ extension PlayerSession {
     ///   instead of waiting out the next backoff step (up to 15 s).
     /// - A preserved stream (playing from its buffer, or paused) is untouched.
     func connectionRestored() {
+        outageEnded()
         if playbackReacquired {
             reestablishAfterReconnection()
         } else if reconnecting {
@@ -182,6 +186,10 @@ extension PlayerSession {
         switch coordinator.action(for: .transport(error)) {
         case .leave(let reason):
             await leave(reason: reason)
+        case .reconnect:
+            // The connection dropped again during acquisition. Keep the
+            // player eligible for the next verified restoration.
+            failConnectionLost()
         case .startNewAttempt(let position):
             // Only one fresh attempt is chained automatically; a second
             // refusal leaves with a notice rather than looping.

@@ -137,8 +137,9 @@ export function DownloadsScreen({
   const activity = useMemo(() => summarizeDownloadActivity(entries), [entries]);
   const spinning = useDelayedFlag(library.data?.isSyncing === true, 280);
   const offline =
-    (capability.error !== undefined || state?.reason === "error" || state?.reason === "unknown") &&
-    !noDownloads;
+    serverUnavailable ||
+    ((capability.error !== undefined || state?.reason === "error" || state?.reason === "unknown") &&
+      !noDownloads);
 
   const runLibraryCommand = (command: CommandName, payload: unknown) => {
     setActionError(null);
@@ -425,8 +426,9 @@ export function DownloadsScreen({
   const initialLoading =
     noDownloads &&
     ((library.data === undefined && library.error === undefined) ||
-      (state === undefined && capability.error === undefined && !capability.settled) ||
-      (state?.reason === "unknown" && capability.error === undefined));
+      (!serverUnavailable &&
+        capability.error === undefined &&
+        ((state === undefined && !capability.settled) || state?.reason === "unknown")));
 
   if (library.error && noDownloads) {
     return (
@@ -447,7 +449,7 @@ export function DownloadsScreen({
       </div>
     );
   }
-  if (capability.error && noDownloads && !initialLoading) {
+  if (!serverUnavailable && capability.error && noDownloads && !initialLoading) {
     return (
       <div className="astrid-page--scroll astrid-downloads">
         <DownloadsHeader
@@ -516,10 +518,10 @@ export function DownloadsScreen({
       : undefined;
   const notice =
     storageIssue ??
+    actionError ??
     (offline
       ? undefined
-      : (actionError ??
-        library.data?.error ??
+      : (library.data?.error ??
         (!serverAvailable && state ? unavailableDetail(state.reason) : undefined)));
   const removal = removalCopy(pendingRemoval, terminology);
   const detailOpenTitle = offline ? undefined : openTitle;
@@ -535,7 +537,7 @@ export function DownloadsScreen({
           controls={headerControls}
         />
       )}
-      {offline ? (
+      {offline && !serverUnavailable ? (
         <p className="astrid-downloads__offline-notice" role="status">
           <Icon name="wifiSlash" size={15} />
           <span>{t("Offline — showing downloads saved on this Mac.")}</span>
@@ -556,7 +558,7 @@ export function DownloadsScreen({
           onBack={() => setSelectedSeriesKey(null)}
           onPlay={play}
           onPlayServer={playFromServer}
-          serverUnavailable={serverUnavailable || offline}
+          serverUnavailable={offline}
           onReveal={reveal}
           onRemove={requestRemoveDownloads}
           hasQualityAlternatives={hasQualityAlternatives}
@@ -790,7 +792,7 @@ export function DownloadsScreen({
         </>
       )}
 
-      {qualityDialog ? (
+      {qualityDialog && !offline ? (
         <DownloadDialog
           mode="changeQuality"
           target={qualityDialog.target}

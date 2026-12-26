@@ -73,6 +73,44 @@ struct PlayerNoticeBar: View {
     }
 }
 
+/// Says the server is down for as long as it is, whether or not the controls
+/// are showing. A stream that has given up shows its own failure instead.
+struct PlayerOutageNotice: View {
+    let model: PlayerModel
+
+    var body: some View {
+        ZStack {
+            if let message = Self.message(for: model) {
+                HStack(spacing: 8) {
+                    PhosphorIcon(name: .warning)
+                        .frame(width: 16, height: 16)
+                        .foregroundStyle(AstridTokens.warning)
+                    Text(message)
+                        .font(AstridFont.primary(size: 13, weight: .medium))
+                        .foregroundStyle(AstridTokens.textPrimary)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(Capsule().fill(AstridTokens.surfaceOverlay))
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("player-outage-notice")
+                .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: model.isServerUnavailable)
+        .allowsHitTesting(false)
+    }
+
+    static func message(for model: PlayerModel) -> String? {
+        guard model.isServerUnavailable else { return nil }
+        switch model.stage {
+        case .failed, .ended: return nil
+        case .playing, .paused: return L10n.string("Connection lost. Playing the video already loaded.")
+        default: return L10n.string("Connection lost")
+        }
+    }
+}
+
 /// The state indicator shown over the picture while the player is not simply
 /// playing: connecting, preparing, buffering, seeking, rebuffering, or
 /// reconnecting. It never appears while paused, ended or failed so the picture
