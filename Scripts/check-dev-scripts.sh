@@ -298,6 +298,34 @@ else
   fail "test status and locks are scoped to the worktree"
 fi
 
+# Capture both test actions without using Xcode or the developer's test host.
+mkdir -p "$SCRATCH/test-bin"
+cat > "$SCRATCH/test-bin/xcodebuild" <<'EOF'
+#!/bin/bash
+for setting in "$@"; do
+  case "$setting" in
+    ASTRID_TEST_BUNDLE_SUFFIX=.tests.?*) echo "$setting" >> build/identities; exit 0 ;;
+  esac
+done
+exit 1
+EOF
+chmod +x "$SCRATCH/test-bin/xcodebuild"
+check_test_identity() {
+  local checkout="$1"
+  local PATH="$SCRATCH/test-bin:$PATH"
+  "$checkout/Scripts/test.sh" --list &&
+    "$checkout/Scripts/test.sh" --timeout 0 &&
+    [ "$(wc -l < "$checkout/build/identities")" -eq 2 ] &&
+    [ "$(sort -u "$checkout/build/identities" | wc -l)" -eq 1 ]
+}
+if check_test_identity "$REPO" > "$SCRATCH/first.log" 2>&1 &&
+   check_test_identity "$OTHER" > "$SCRATCH/second.log" 2>&1 &&
+   ! cmp -s "$REPO/build/identities" "$OTHER/build/identities"; then
+  pass "test enumeration and execution share a distinct identity per worktree"
+else
+  fail "test enumeration and execution share a distinct identity per worktree"
+fi
+
 # --- 6. recorded jobs and separately launched processes are stopped ----------
 
 mkdir -p "$SCRATCH/repo/Scripts" "$SCRATCH/repo/build/dev/pids"

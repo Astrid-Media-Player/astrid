@@ -35,7 +35,12 @@
 set -uo pipefail
 
 cd "$(dirname "$0")/.." || exit 1
-ROOT="$PWD"
+ROOT="$(pwd -P)"
+# Xcode launches the app as the test host, and tests write preferences. Give
+# each checkout its own stable Debug identity for test actions only, so runs do
+# not share preferences with each other or with the development app.
+checkout_id="$(printf '%s' "$ROOT" | /usr/bin/shasum -a 256 | cut -c1-16)" || exit 1
+TEST_IDENTITY="ASTRID_TEST_BUNDLE_SUFFIX=.tests.$checkout_id"
 
 PROJECT="Astrid.xcodeproj"
 SCHEME="Astrid"
@@ -200,6 +205,7 @@ enumerate_tests() {
         selector="$1"
     fi
     xcodebuild \
+        "$TEST_IDENTITY" \
         -project "$PROJECT" \
         -scheme "$SCHEME" \
         -destination "$DESTINATION" \
@@ -381,6 +387,7 @@ echo
 (
     exec 9>&-
     xcodebuild \
+        "$TEST_IDENTITY" \
         -project "$PROJECT" \
         -scheme "$SCHEME" \
         -destination "$DESTINATION" \

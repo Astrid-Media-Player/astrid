@@ -125,9 +125,11 @@ It prints the URL and passes the bound port to Astrid on launch and rebuild.
 Use `Scripts/start-dev.sh --port 5174` or set `ASTRID_WEB_DEV_SERVER_PORT` to
 require a particular port. An occupied override fails before the build.
 
-Builds and processes are separate per worktree. App data and Keychain access
-still use the same identity. Keep just one copy open during sign-in so macOS
-can route the redirect to the right app.
+[Native tests](docs/TESTING.md#14-running-tests-locally) can run concurrently
+in different worktrees through `Scripts/test.sh`. Regular development builds
+still share app data and Keychain access. Keep just one copy open during
+sign-in so macOS can route the redirect to the right app.
+
 Check `build/dev/` for build, Vite, watcher and app logs. A failed rebuild
 leaves the previous app running. Fix the error and save again.
 

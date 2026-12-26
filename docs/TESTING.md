@@ -155,8 +155,12 @@ Scripts/test.sh --wait                 # wait for an active run to finish
 ```
 
 Run the script directly without backgrounding or buffering its output.
-Each worktree has its own log, state and lock. A second run in the same
-worktree exits 3. Check `--status` and the log during quiet periods.
+You can run native tests in different worktrees at the same time. The runner
+derives a stable bundle ID suffix from the physical checkout path for both the
+Debug test host and test bundle, so runs do not share preferences with each
+other or with the development app. Each worktree has its own log, state and
+lock. A second run in the same worktree exits 3. Check `--status` and the log
+during quiet periods.
 The test host runs without a window, Dock icon or menu bar.
 Never restart a quiet run. Only exit 0 counts as a pass. A timeout or
 interruption leaves the run incomplete.
@@ -165,10 +169,12 @@ Read the failing assertion in the log, fix the cause and rerun the affected
 suite before running the full suite once. Report checks run, results,
 skipped checks and limitations.
 
-The same pipeline without the script (for example in CI-like environments):
+Direct Xcode runs and the fallback pipeline below use Astrid’s usual identity.
+Run those in isolation. Use `Scripts/test.sh` for concurrent worktrees.
 
 ```sh
 set -o pipefail
+mkdir -p build
 
 xcodebuild \
   -project Astrid.xcodeproj \
