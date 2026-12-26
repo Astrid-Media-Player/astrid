@@ -1452,9 +1452,7 @@ export function HomeShell({
                 aria-label={t("Edit Sidebar")}
                 disabled={!editKey}
                 onClick={() => setEditingKey(editKey)}
-              >
-                {sidebarCompact ? undefined : t("Edit Sidebar")}
-              </Button>
+              />
             }
             home={homeDestination}
             groups={sidebarGroups}

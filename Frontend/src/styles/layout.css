@@ -495,14 +495,23 @@
 
 .astrid-sidebar__footer {
   display: flex;
-  justify-content: center;
+  justify-content: flex-start;
   padding: var(--space-2);
-  border-top: 1px solid var(--separator);
 }
 
+.astrid-sidebar[data-compact] .astrid-sidebar__footer {
+  justify-content: center;
+}
+
+/* Quieter than the destinations above until hovered or focused. The width
+ * centres the glyph under the row icons (10px inset around an 18px icon). */
 .astrid-sidebar__footer .astrid-button {
-  width: 100%;
-  color: var(--text-secondary);
+  width: 38px;
+  color: var(--text-tertiary);
+}
+
+.astrid-sidebar__footer .astrid-button:focus-visible {
+  color: var(--text-primary);
 }
 
 .sidebar-editor > header,

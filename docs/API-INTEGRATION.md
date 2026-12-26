@@ -1264,7 +1264,7 @@ Contract fixtures: `get_library_job_ok.json`,
 
 ## 11h. Sidebar arrangement (pinning, order and hiding)
 
-Choose **Edit Sidebar** at the bottom of the sidebar to pin items below Home,
+Choose **Edit Sidebar** (the pencil in the bottom corner of the sidebar) to pin items below Home,
 reorder them, hide or restore them, or reset the layout. Choose **Done** to
 save or **Cancel** to discard changes. Right-click a row to pin or hide it
 immediately.
