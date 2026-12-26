@@ -25,6 +25,9 @@ protocol PlaybackEngine: AnyObject {
     /// Seeks to a player-timeline position. A seek requested before the item
     /// is ready is queued and applied as soon as it is.
     func seek(toPlayerPosition seconds: Double) async
+    /// Seeks for a skip button: the engine may land up to `tolerance` seconds
+    /// from the target when that saves decode work.
+    func seek(toPlayerPosition seconds: Double, tolerance: Double) async
     /// Requests playback to start; transport state arrives as events.
     func play()
     func pause()
@@ -65,6 +68,11 @@ protocol PlaybackEngine: AnyObject {
 extension PlaybackEngine {
     func prepareStart(at seconds: Double) async throws {
         if seconds > 0 { await seek(toPlayerPosition: seconds) }
+    }
+
+    /// Engines without a bounded tolerance seek as usual.
+    func seek(toPlayerPosition seconds: Double, tolerance: Double) async {
+        await seek(toPlayerPosition: seconds)
     }
 
     /// Engines that cannot measure media throughput report nothing, which the

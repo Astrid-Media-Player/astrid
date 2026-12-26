@@ -97,6 +97,7 @@ final class ReacquireTransport: PlaybackTransport, @unchecked Sendable {
 final class SessionEngine: PlaybackEngine {
     private(set) var loadedPlans: [PlaybackPlan] = []
     private(set) var seeks: [Double] = []
+    private(set) var tolerances: [Double] = []
     private(set) var playing = false
     private var handler: (@Sendable (PlaybackEngineEvent) -> Void)?
 
@@ -105,7 +106,12 @@ final class SessionEngine: PlaybackEngine {
     }
 
     func seek(toPlayerPosition seconds: Double) async {
+        await seek(toPlayerPosition: seconds, tolerance: 0)
+    }
+
+    func seek(toPlayerPosition seconds: Double, tolerance: Double) async {
         seeks.append(seconds)
+        tolerances.append(tolerance)
     }
 
     func play() { playing = true }

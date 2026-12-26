@@ -273,8 +273,8 @@ networking libraries.
 
 ### 10.1 AetherEngine (playback engine dependency)
 
-**AetherEngine** (`https://github.com/Silo-Server/AetherEngine`, pinned to the
-revision the official Silo Apple client uses) plays supported original files,
+**AetherEngine** (`https://github.com/Silo-Server/AetherEngine`, pinned to a
+published Silo tag, PLAYBACK.md §16.3) plays supported original files,
 including Matroska/WebM, AVI, WMV, FLV, Ogg, the QuickTime family and
 188-byte transport streams (PLAYBACK.md §16). LGPL-3.0 with the Apple DRM exception; the FFmpeg libraries
 are bundled as dynamic frameworks by `FFmpegBuild`, and the engine's `LICENSE`

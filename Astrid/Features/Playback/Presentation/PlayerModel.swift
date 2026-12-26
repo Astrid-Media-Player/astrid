@@ -152,6 +152,8 @@ final class PlayerModel {
     @ObservationIgnored var onPlay: () -> Void = {}
     @ObservationIgnored var onPause: () -> Void = {}
     @ObservationIgnored var onSeek: (Double) -> Void = { _ in }
+    /// A relative skip, already resolved to its source position.
+    @ObservationIgnored var onSkip: (Double) -> Void = { _ in }
     /// Navigates to the previous/next episode of the current season.
     @ObservationIgnored var onPreviousEpisode: () -> Void = {}
     @ObservationIgnored var onNextEpisode: () -> Void = {}
@@ -259,16 +261,19 @@ final class PlayerModel {
     /// Moves the playhead. The value is source time, which is what every other
     /// number the window shows is in (§5).
     func seek(toSourcePosition position: Double) {
+        onSeek(clampedToTitle(position))
+    }
+
+    func skip(by seconds: Double) {
+        onSkip(clampedToTitle(positionSeconds + seconds))
+    }
+
+    private func clampedToTitle(_ position: Double) -> Double {
         // The lower bound always holds: a position before the media starts is
         // never valid. The upper bound only exists when the server said how
         // long the title is.
         let lower = max(0, position)
-        let clamped = scrubbableDuration.map { min(lower, $0) } ?? lower
-        onSeek(clamped)
-    }
-
-    func skip(by seconds: Double) {
-        seek(toSourcePosition: positionSeconds + seconds)
+        return scrubbableDuration.map { min(lower, $0) } ?? lower
     }
 
     /// Turns subtitles off, or chooses a track. Off is an explicit choice: the

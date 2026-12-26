@@ -47,6 +47,25 @@ extension PlayerSession {
     /// keeps only the newest seek; the replan queue keeps only the newest
     /// intent), so repeated seeks never leave the player stuck.
     func seek(toSourcePosition position: Double) {
+        seek(toSourcePosition: position, tolerance: 0)
+    }
+
+    /// A skip button or arrow key. The viewer asked for "about ten seconds",
+    /// so the engine may land on a nearby picture that is quicker to show.
+    func skip(toSourcePosition position: Double) {
+        let tolerance = Self.skipTolerance(
+            from: model.positionSeconds, to: position, duration: model.scrubbableDuration)
+        seek(toSourcePosition: position, tolerance: tolerance)
+    }
+
+    /// At most a quarter of the distance, so a short skip still clearly moves,
+    /// and never over Aether's two-second cap. The start and end stay exact.
+    nonisolated static func skipTolerance(from origin: Double, to target: Double, duration: Double?) -> Double {
+        guard target > 0, duration.map({ target < $0 }) ?? true else { return 0 }
+        return min(2, abs(target - origin) / 4)
+    }
+
+    private func seek(toSourcePosition position: Double, tolerance: Double) {
         model.stillWatching.automaticStarts = 0
         guard let plan = coordinator.currentPlan else { return }
         let lower = max(0, position)
@@ -65,7 +84,7 @@ extension PlayerSession {
         if local {
             let playerPosition = plan.timeline.playerPosition(forSourcePosition: target)
             coordinator.savePositionForRecovery()
-            seekLocally(to: playerPosition, optimisticSource: target)
+            seekLocally(to: playerPosition, optimisticSource: target, tolerance: tolerance)
         } else if reconnecting {
             // A seek during an outage is applied to the plan the reconnect adopts.
             pendingSeekSourcePosition = target
@@ -74,7 +93,7 @@ extension PlayerSession {
         }
     }
 
-    func seekLocally(to playerPosition: Double, optimisticSource: Double) {
+    func seekLocally(to playerPosition: Double, optimisticSource: Double, tolerance: Double) {
         model.update(positionSeconds: optimisticSource)
         coordinator.notePlayerPosition(playerPosition)
         let engine = self.engine
@@ -82,7 +101,7 @@ extension PlayerSession {
             // Issued straight away on the main actor: AVFoundation and
             // AetherEngine both take the seek immediately and manage
             // superseded work inside the player.
-            await engine.seek(toPlayerPosition: playerPosition)
+            await engine.seek(toPlayerPosition: playerPosition, tolerance: tolerance)
         }
     }
 
