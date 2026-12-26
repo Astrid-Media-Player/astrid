@@ -294,10 +294,6 @@ dev_stop_job() {
 dev_stop_all_jobs() {
   local root="$1"
   local name pgid pid
-  local app executable
-  app="$(dev_app_path "$root")"
-  executable="$app/Contents/MacOS/Astrid"
-
   # Recorded process groups first (under the state lock so a concurrent start
   # cannot slip between the check and the signal; the stop itself may take a
   # few seconds, so the lock is only held for reading the id).
@@ -313,17 +309,17 @@ dev_stop_all_jobs() {
     [ "$pid" = "$$" ] && continue
     dev_stop_tree "$pid"
   done
-  for pid in $(pgrep -f "$root/Frontend/node_modules/.bin/vite" 2>/dev/null || true); do
+  # Treat the checkout path literally, including any regex metacharacters.
+  local cmd
+  for pid in $(pgrep -f 'Frontend/dev-server.mjs|node_modules/.bin/vite|bin/esbuild --service|Scripts/watch-swift.sh' 2>/dev/null || true); do
     [ "$pid" = "$$" ] && continue
-    dev_stop_tree "$pid"
-  done
-  for pid in $(pgrep -f "$root/Frontend/node_modules/@esbuild/.*/bin/esbuild --service" 2>/dev/null || true); do
-    [ "$pid" = "$$" ] && continue
-    dev_stop_tree "$pid"
-  done
-  for pid in $(pgrep -f "$root/Scripts/watch-swift.sh" 2>/dev/null || true); do
-    [ "$pid" = "$$" ] && continue
-    dev_stop_tree "$pid"
+    cmd="$(ps -ww -p "$pid" -o command= 2>/dev/null || true)"
+    case "$cmd" in
+      *" $root/Frontend/dev-server.mjs "*|\
+      *" $root/Frontend/node_modules/.bin/vite"|*" $root/Frontend/node_modules/.bin/vite "*|\
+      "$root/Frontend/node_modules/@esbuild/"*"/bin/esbuild --service"*|\
+      *" $root/Scripts/watch-swift.sh"|*" $root/Scripts/watch-swift.sh "*) dev_stop_tree "$pid" ;;
+    esac
   done
   return 0
 }
@@ -337,7 +333,7 @@ dev_app_pids() {
   local executable bundle_rel app
   app="$(dev_app_path "$root")"
   executable="$app/Contents/MacOS/Astrid"
-  bundle_rel="build/Local/Build/Products/Debug/Astrid.app/Contents/MacOS/Astrid"
+  bundle_rel="${executable#"$root"/}"
   local pgid pid seen=" " cmd
   pgid="$(dev_read_pid "$root" app)"
   if dev_group_alive "$pgid"; then
@@ -348,9 +344,11 @@ dev_app_pids() {
   # ("build/Local/.../Astrid" or "./build/Local/.../Astrid"), so an app
   # launched by hand with a relative path is still recognised as ours.
   for pid in $(pgrep -f "Astrid.app/Contents/MacOS/Astrid" 2>/dev/null || true); do
-    cmd="$(ps -p "$pid" -o command= 2>/dev/null || true)"
-    case "$cmd" in
-      *"$bundle_rel"*) ;;
+    cmd="$(ps -ww -p "$pid" -o command= 2>/dev/null || true)"
+    case "$cmd " in
+      "$executable "*) ;;
+      "$bundle_rel "*|"./$bundle_rel "*)
+        /usr/sbin/lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | grep -Fxq "n$root" || continue ;;
       *) continue ;;
     esac
     case "$seen" in
@@ -413,7 +411,7 @@ dev_describe_port() {
 # --- Vite dev server ---------------------------------------------------------
 
 # Starts the Vite dev server as its own job and waits until it accepts
-# requests. Sets DEV_VITE_PGID. On failure prints the reason, prints Vite's
+# requests. Sets DEV_VITE_PGID and DEV_VITE_PORT. On failure prints the reason, prints Vite's
 # log and returns 1 (nothing is left running).
 #   dev_start_vite <root> <port>
 dev_start_vite() {
@@ -433,18 +431,23 @@ dev_start_vite() {
     printf '  Install them with: (cd %s/Frontend && npm ci)\n' "$root" >&2
     return 1
   fi
-  if dev_port_in_use "$port"; then
+  if [ -n "$port" ] && dev_port_in_use "$port"; then
     dev_error "cannot start the Vite dev server."
     dev_describe_port "$port"
     return 1
   fi
 
+  local port_file
+  port_file="$(dev_state_dir "$root")/vite.port"
+  rm -f "$port_file" || return 1
   DEV_VITE_PGID="$(dev_start_job "$root" vite "$frontend" "$log" \
-    /usr/bin/env node "$vite_bin" --host 127.0.0.1 --port "$port" --strictPort)" || return 1
+    /usr/bin/env node "$frontend/dev-server.mjs" "$port_file" "$port")" || return 1
 
   local tries=0
   while [ "$tries" -lt 160 ]; do
-    if curl -fsS -o /dev/null "http://127.0.0.1:$port/" 2>/dev/null; then
+    if [ -s "$port_file" ] && read -r DEV_VITE_PORT < "$port_file" &&
+       [[ "$DEV_VITE_PORT" =~ ^[0-9]+$ ]] && dev_group_alive "$DEV_VITE_PGID" &&
+       curl -fsS --max-time 2 -o /dev/null "http://127.0.0.1:$DEV_VITE_PORT/" 2>/dev/null; then
       return 0
     fi
     if ! dev_group_alive "$DEV_VITE_PGID"; then
@@ -456,7 +459,7 @@ dev_start_vite() {
     sleep 0.25
     tries=$((tries + 1))
   done
-  dev_error "the Vite dev server did not answer on port $port within 40s."
+  dev_error "the Vite dev server did not answer within 40s."
   [ -s "$log" ] && sed 's/^/  /' "$log" >&2
   dev_stop_job "$root" vite 20
   return 1

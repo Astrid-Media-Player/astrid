@@ -84,9 +84,8 @@ export default defineConfig({
   ],
   server: {
     // Loopback only: the dev server is for the local WKWebView in development,
-    // never exposed to the network. `strictPort` makes the port deterministic
-    // for the app (`ASTRID_WEB_DEV_SERVER`, default 5173) — a second server
-    // fails to start rather than silently moving to another port.
+    // never exposed to the network. Standalone Vite uses a fixed port.
+    // dev-server.mjs allows fallback and reports the bound port to the launcher.
     host: "127.0.0.1",
     port: 5173,
     strictPort: true,

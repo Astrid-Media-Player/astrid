@@ -38,6 +38,7 @@ SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/astrid-check-dev-scripts.XXXXXX")"
 FAILURES=0
 
 cleanup() {
+  dev_stop_all_jobs "$SCRATCH/other checkout" 2>/dev/null || true
   dev_stop_all_jobs "$SCRATCH/repo" 2>/dev/null || true
   rm -rf "$SCRATCH"
 }
@@ -220,7 +221,11 @@ import socket, sys, time
 s = socket.socket()
 s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 s.bind(('127.0.0.1', 0))
-s.listen(1)
+while s.getsockname()[1] > 65530:
+    s.close()
+    s = socket.socket()
+    s.bind(('127.0.0.1', 0))
+s.listen(8)
 print(s.getsockname()[1], flush=True)
 time.sleep(30)
 " > "$SCRATCH/listener.port" 2>/dev/null &
@@ -242,8 +247,84 @@ case "$DEV_PORT_DESC" in
   *"Port $PORT is already in use"*ASTRID_WEB_DEV_SERVER_PORT*) pass "occupied port explanation names the port and the override" ;;
   *) fail "occupied port explanation names the port and the override" ;;
 esac
+# Give both servers the same occupied starting port. Each must report its
+# own listener, even if a previous session left a port file behind.
+OTHER="$SCRATCH/other checkout"
+for checkout in "$REPO" "$OTHER"; do
+  mkdir -p "$checkout/Frontend" "$checkout/Scripts/lib" "$checkout/build/dev"
+  cp "$ROOT/Scripts/lib/dev-setsid.c" "$checkout/Scripts/lib/"
+  cp "$ROOT/Frontend/dev-server.mjs" "$checkout/Frontend/"
+  ln -s "$ROOT/Frontend/node_modules" "$checkout/Frontend/node_modules"
+  printf 'export default { cacheDir: "../build/vite", server: { port: %s, strictPort: true } }\n' "$PORT" > "$checkout/Frontend/vite.config.mjs"
+  printf '%s\n' "$checkout" > "$checkout/Frontend/index.html"
+  printf '%s\n' "$PORT" > "$checkout/build/dev/vite.port"
+done
+if dev_start_vite "$REPO" "$PORT" 2>/dev/null; then
+  fail "an explicit occupied port is rejected"
+  dev_stop_job "$REPO" vite
+else
+  pass "an explicit occupied port is rejected"
+fi
+if dev_start_vite "$REPO" "" && dev_start_vite "$OTHER" ""; then
+  other_port="$DEV_VITE_PORT"
+  first_port="$(cat "$REPO/build/dev/vite.port")"
+  if [ "$first_port" != "$other_port" ] && [ "$first_port" != "$PORT" ] &&
+     curl -fsS --max-time 2 "http://127.0.0.1:$first_port/" | grep -F "$REPO" >/dev/null; then
+    pass "worktrees bind separate Vite ports"
+  else
+    fail "worktrees bind separate Vite ports"
+  fi
+  dev_stop_all_jobs "$REPO"
+  if curl -fsS --max-time 2 "http://127.0.0.1:$other_port/" | grep -F "$OTHER" >/dev/null; then
+    pass "cleanup leaves the other worktree's Vite server running"
+  else
+    fail "cleanup leaves the other worktree's Vite server running"
+  fi
+else
+  fail "two worktrees start with an occupied default port"
+fi
+dev_stop_job "$OTHER" vite
 kill "$listener" 2>/dev/null || true
 wait "$listener" 2>/dev/null || true
+
+# A locked test runner in one checkout must not affect status in another.
+for checkout in "$REPO" "$OTHER"; do
+  cp "$ROOT/Scripts/test.sh" "$checkout/Scripts/"
+done
+if lockf "$REPO/build/astrid-tests.lock" "$REPO/Scripts/test.sh" --status | grep -F "Test run is active" >/dev/null &&
+   lockf "$REPO/build/astrid-tests.lock" "$OTHER/Scripts/test.sh" --status | grep -F "No active test run" >/dev/null; then
+  pass "test status and locks are scoped to the worktree"
+else
+  fail "test status and locks are scoped to the worktree"
+fi
+
+# Capture both test actions without using Xcode or the developer's test host.
+mkdir -p "$SCRATCH/test-bin"
+cat > "$SCRATCH/test-bin/xcodebuild" <<'EOF'
+#!/bin/bash
+for setting in "$@"; do
+  case "$setting" in
+    ASTRID_TEST_BUNDLE_SUFFIX=.tests.?*) echo "$setting" >> build/identities; exit 0 ;;
+  esac
+done
+exit 1
+EOF
+chmod +x "$SCRATCH/test-bin/xcodebuild"
+check_test_identity() {
+  local checkout="$1"
+  local PATH="$SCRATCH/test-bin:$PATH"
+  "$checkout/Scripts/test.sh" --list &&
+    "$checkout/Scripts/test.sh" --timeout 0 &&
+    [ "$(wc -l < "$checkout/build/identities")" -eq 2 ] &&
+    [ "$(sort -u "$checkout/build/identities" | wc -l)" -eq 1 ]
+}
+if check_test_identity "$REPO" > "$SCRATCH/first.log" 2>&1 &&
+   check_test_identity "$OTHER" > "$SCRATCH/second.log" 2>&1 &&
+   ! cmp -s "$REPO/build/identities" "$OTHER/build/identities"; then
+  pass "test enumeration and execution share a distinct identity per worktree"
+else
+  fail "test enumeration and execution share a distinct identity per worktree"
+fi
 
 # --- 6. recorded jobs and separately launched processes are stopped ----------
 
@@ -268,6 +349,8 @@ if [ -x "$SETSID_BIN" ]; then
   else
     fail "separately launched debug-bundle-named process is running"
   fi
+  dev_stop_all_jobs "$OTHER"
+  check "cleanup leaves the other worktree's app running" dev_group_alive "$SEP_PGID"
   dev_stop_all_jobs "$REPO"
   if dev_group_alive "$SEP_PGID"; then
     fail "cleanup stops a separately launched development app process"

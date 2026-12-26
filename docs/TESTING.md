@@ -22,7 +22,7 @@ changing SwiftFormat tooling on macOS.
 | Swift source formatting | `Scripts/swiftformat.sh --lint` | macOS or Linux |
 | Formatter regression tests | `Scripts/check-swiftformat.sh` | macOS or Linux |
 | SwiftLint baseline | `Scripts/swiftlint.sh lint --strict` | macOS with SwiftLint 0.65.1 |
-| Launcher, lock and watcher | `Scripts/check-dev-scripts.sh` | macOS with Xcode |
+| Launcher, lock and watcher | `Scripts/check-dev-scripts.sh` | macOS with Xcode, Node.js and installed frontend dependencies |
 | Native tests | `Scripts/test.sh` | macOS with Xcode, foreground only |
 | Interface text audit | `node Scripts/lib/audit-raw-strings.mjs` | Node.js 22 as used in CI |
 | Persistence source audit | `Scripts/check-persistence.sh --source` | Python 3 |
@@ -142,7 +142,7 @@ Verify real playback manually against [Playback](PLAYBACK.md) §§9.4 and 19.
 
 Run the Swift tests with `Scripts/test.sh`. It runs `xcodebuild test` in the
 foreground, waits for the process to exit and reports the real exit status; it
-writes the complete output to `/tmp/astrid-tests.log` and prints a line-buffered
+writes the complete output to `build/astrid-tests.log` and prints a line-buffered
 progress stream as the run proceeds:
 
 ```sh
@@ -155,7 +155,12 @@ Scripts/test.sh --wait                 # wait for an active run to finish
 ```
 
 Run the script directly without backgrounding or buffering its output.
-A second run exits 3. Check `--status` and the log during quiet periods.
+You can run native tests in different worktrees at the same time. The runner
+derives a stable bundle ID suffix from the physical checkout path for both the
+Debug test host and test bundle, so runs do not share preferences with each
+other or with the development app. Each worktree has its own log, state and
+lock. A second run in the same worktree exits 3. Check `--status` and the log
+during quiet periods.
 The test host runs without a window, Dock icon or menu bar.
 Never restart a quiet run. Only exit 0 counts as a pass. A timeout or
 interruption leaves the run incomplete.
@@ -164,10 +169,12 @@ Read the failing assertion in the log, fix the cause and rerun the affected
 suite before running the full suite once. Report checks run, results,
 skipped checks and limitations.
 
-The same pipeline without the script (for example in CI-like environments):
+Direct Xcode runs and the fallback pipeline below use Astrid’s usual identity.
+Run those in isolation. Use `Scripts/test.sh` for concurrent worktrees.
 
 ```sh
 set -o pipefail
+mkdir -p build
 
 xcodebuild \
   -project Astrid.xcodeproj \
@@ -177,7 +184,7 @@ xcodebuild \
   test \
   -only-testing:AstridTests \
   CODE_SIGNING_ALLOWED=NO \
-  2>&1 | tee /tmp/astrid-tests.log | grep --line-buffered -E '(error:|Test Case|Test Suite|TEST (SUCCEEDED|FAILED)|Executed [0-9]+ tests|failed on)'
+  2>&1 | tee build/astrid-tests.log | grep --line-buffered -E '(error:|Test Case|Test Suite|TEST (SUCCEEDED|FAILED)|Executed [0-9]+ tests|failed on)'
 ```
 
 Keep `pipefail` enabled so build failures propagate. See the
