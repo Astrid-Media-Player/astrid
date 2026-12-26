@@ -8,13 +8,38 @@ import Observation
 
 @MainActor
 extension ProfilePickerModel {
-    /// Reads the preset profile photo catalog the editor offers, when it has
-    /// not been read yet. A failure simply leaves the catalog empty: the
-    /// editor still offers name, child flag and PIN.
-    func loadProfilePhotoCatalog() async {
-        guard profilePhotoCatalog == nil, let credentials = await credentials() else { return }
-        profilePhotoCatalog = try? await client.profilePhotoCatalog(
-            managerCredentials(accessToken: credentials.accessToken))
+    /// Reads the catalog once for the editor, or again after a signed image
+    /// returns 404. A transient failure keeps any existing catalog.
+    func loadProfilePhotoCatalog(force: Bool = false) async {
+        guard farmProfilePhotosSupported else { return }
+        if let profilePhotoCatalogTask {
+            await profilePhotoCatalogTask.value
+            return
+        }
+        guard force || profilePhotoCatalog == nil else { return }
+        let task = Task {
+            guard let credentials = await credentials(), !Task.isCancelled else { return }
+            let manager = managerCredentials(accessToken: credentials.accessToken)
+            let client = client
+            let catalog = try? await ProfilePhotoCatalog.read { try await client.profilePhotoCatalog(manager) }
+            if let catalog, !Task.isCancelled {
+                profilePhotoCatalog = catalog
+            }
+        }
+        profilePhotoCatalogTask = task
+        await task.value
+        if profilePhotoCatalogTask == task { profilePhotoCatalogTask = nil }
+    }
+
+    func applyProfileList(_ list: AccountProfileList) {
+        farmProfilePhotosSupported = list.farmProfilePhotosSupported
+        if !farmProfilePhotosSupported {
+            profilePhotoCatalogTask?.cancel()
+            profilePhotoCatalogTask = nil
+            profilePhotoCatalog = nil
+        }
+        maxProfiles = list.maxProfiles
+        profiles = list.profiles
     }
 
     /// Applies a partial profile edit (`updateProfile`) and refreshes the
@@ -55,7 +80,7 @@ extension ProfilePickerModel {
             if let index = profiles.firstIndex(where: { $0.id == profile.id }) {
                 profiles[index] = profile.replacing(
                     name: record.name, profilePhotoURL: record.resolvedProfilePhotoURL(against: baseURL),
-                    hasPIN: record.hasPIN, isChild: record.isChild)
+                    hasPIN: record.hasPIN, isChild: record.isChild, isUpload: record.avatarSource == "upload")
             }
             await reloadProfiles(credentials)
             // A changed PIN ends the tokens minted for the old one; forget a
@@ -144,8 +169,7 @@ extension ProfilePickerModel {
     /// if the read fails (the write already succeeded).
     func reloadProfiles(_ credentials: ProfileCredentials) async {
         if let list = try? await client.profiles(credentials) {
-            profiles = list.profiles
-            maxProfiles = list.maxProfiles
+            applyProfileList(list)
         }
     }
 

@@ -17,6 +17,7 @@ nonisolated struct AccountProfile: Identifiable, Equatable, Sendable {
     /// `avatar_url`, a URI reference relative to the server base (for example
     /// `/profile-avatars/farm-cow.png`), or absent when there is none to fetch.
     let avatarURL: URL?
+    let isUpload: Bool
     /// `has_pin`: whether entering the profile needs its PIN.
     let hasPIN: Bool
     /// `is_child`: a child profile, shown under parental controls.
@@ -30,11 +31,12 @@ nonisolated struct AccountProfile: Identifiable, Equatable, Sendable {
 
     init(
         id: String, name: String, avatarURL: URL?, hasPIN: Bool, isChild: Bool, isPrimary: Bool,
-        maxPlaybackQuality: String? = nil
+        maxPlaybackQuality: String? = nil, isUpload: Bool = false
     ) {
         self.id = id
         self.name = name
         self.avatarURL = avatarURL
+        self.isUpload = isUpload
         self.hasPIN = hasPIN
         self.isChild = isChild
         self.isPrimary = isPrimary
@@ -46,10 +48,12 @@ nonisolated struct AccountProfile: Identifiable, Equatable, Sendable {
 
     /// A copy with the same identity and the given editable details, used
     /// when the server confirms a change made on the Settings page.
-    func replacing(name: String, profilePhotoURL: URL?, hasPIN: Bool, isChild: Bool) -> AccountProfile {
+    func replacing(
+        name: String, profilePhotoURL: URL?, hasPIN: Bool, isChild: Bool, isUpload: Bool = false
+    ) -> AccountProfile {
         AccountProfile(
             id: id, name: name, avatarURL: profilePhotoURL, hasPIN: hasPIN, isChild: isChild,
-            isPrimary: isPrimary, maxPlaybackQuality: maxPlaybackQuality
+            isPrimary: isPrimary, maxPlaybackQuality: maxPlaybackQuality, isUpload: isUpload
         )
     }
 }
@@ -63,7 +67,10 @@ nonisolated struct AccountProfileList: Equatable, Sendable {
     /// check.
     let maxProfiles: Int?
 
-    init(profiles: [AccountProfile], maxProfiles: Int? = nil) {
+    let farmProfilePhotosSupported: Bool
+
+    init(profiles: [AccountProfile], maxProfiles: Int? = nil, farmProfilePhotosSupported: Bool = false) {
+        self.farmProfilePhotosSupported = farmProfilePhotosSupported
         self.profiles = profiles
         self.maxProfiles = maxProfiles
     }
@@ -74,6 +81,7 @@ extension AccountProfile: Decodable {
         case id
         case name
         case avatarURL = "avatar_url"
+        case avatarSource = "avatar_source"
         case hasPIN = "has_pin"
         case isChild = "is_child"
         case isPrimary = "is_primary"
@@ -84,6 +92,7 @@ extension AccountProfile: Decodable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(String.self, forKey: .id)
         name = try container.decode(String.self, forKey: .name)
+        isUpload = try container.decodeIfPresent(String.self, forKey: .avatarSource) == "upload"
         avatarURL = AccountProfile.profilePhotoURL(from: try container.decodeIfPresent(String.self, forKey: .avatarURL))
         // Members the contract always sends; absent only if a build omits them,
         // where the safe reading is "no PIN", "not a child", "not primary".
@@ -112,10 +121,18 @@ extension AccountProfile: Decodable {
         let raw = avatarURL.scheme == "silo-avatar"
             ? String(avatarURL.absoluteString.dropFirst("silo-avatar:".count))
             : avatarURL.absoluteString
-        switch ArtworkURLResolver.resolve(raw, against: baseURL) {
-        case .success(let resolved): return resolved.url
-        case .failure: return nil
+        return Self.resolvedPhoto(raw, source: isUpload ? "upload" : "preset", against: baseURL)
+    }
+
+    static func resolvedPhoto(_ raw: String?, source: String, against baseURL: URL) -> URL? {
+        guard let raw, !raw.isEmpty else { return nil }
+        // Uploads can use direct object storage. Presets always belong to Silo.
+        if source == "upload", case .success(let resolved) = ArtworkURLResolver.resolve(raw, against: baseURL),
+           !resolved.wasRelative, !ArtworkURLResolver.isSignedPreset(resolved.url),
+           resolved.url.user == nil, resolved.url.password == nil {
+            return resolved.url
         }
+        return ArtworkURLResolver.profilePhotoURL(raw, against: baseURL)
     }
 }
 
@@ -123,10 +140,12 @@ extension AccountProfileList: Decodable {
     private enum CodingKeys: String, CodingKey {
         case items
         case maxProfiles = "max_profiles"
+        case farmProfilePhotosSupported = "farm_avatars_supported"
     }
 
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        farmProfilePhotosSupported = try container.decodeIfPresent(Bool.self, forKey: .farmProfilePhotosSupported) ?? false
         profiles = try container.decode([AccountProfile].self, forKey: .items)
         maxProfiles = try container.decodeIfPresent(Int.self, forKey: .maxProfiles)
     }

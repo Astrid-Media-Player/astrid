@@ -37,14 +37,8 @@ final class WebArtworkSchemeHandler: NSObject, WKURLSchemeHandler {
                 self.finish(id, task: urlSchemeTask, error: URLError(.badURL))
                 return
             }
-            let server = await self.controller?.artworkServerContext()
             do {
-                let image = try await self.pipeline.load(ArtworkImageRequest(
-                    rawURL: parsed.resolvedURL.absoluteString,
-                    kind: parsed.kind,
-                    mediaID: parsed.mediaID,
-                    server: server
-                ))
+                let image = try await self.load(parsed)
                 try Task.checkCancellation()
                 self.finish(id, task: urlSchemeTask, image: image)
             } catch {
@@ -52,6 +46,22 @@ final class WebArtworkSchemeHandler: NSObject, WKURLSchemeHandler {
             }
         }
         tasks[id] = task
+    }
+
+    func load(_ parsed: ArtworkImageScheme.Request) async throws -> ArtworkImageData {
+        let server = await controller?.artworkServerContext()
+        do {
+            return try await pipeline.load(ArtworkImageRequest(
+                url: parsed.resolvedURL, kind: parsed.kind, mediaID: parsed.mediaID, server: server))
+        } catch ArtworkImageError.httpStatus(404) {
+            try Task.checkCancellation()
+            guard let fresh = await controller?.refreshedPresetURL(for: parsed.resolvedURL),
+                  let server, ArtworkURLResolver.isSameServer(fresh, as: server.baseURL)
+            else { throw ArtworkImageError.httpStatus(404) }
+            try Task.checkCancellation()
+            return try await pipeline.load(ArtworkImageRequest(
+                url: fresh, kind: .presetAvatar, server: ArtworkServerContext(baseURL: server.baseURL)))
+        }
     }
 
     func webView(_ webView: WKWebView, stop urlSchemeTask: WKURLSchemeTask) {

@@ -78,7 +78,7 @@ extension ArtworkImagePipeline {
             originalURL: ArtworkDiagnostics.redactedURL(state.raw),
             resolvedURL: ArtworkDiagnostics.redactedURL(state.resolved.string),
             serverOrigin: state.request.server?.origin,
-            cache: "miss",
+            cache: image.cache.rawValue,
             dispatched: true,
             completed: true,
             redirects: state.redirects.isEmpty ? nil : ArtworkDiagnostics.redactedURLs(state.redirects),

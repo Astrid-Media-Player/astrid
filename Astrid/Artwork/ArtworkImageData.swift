@@ -26,15 +26,16 @@ nonisolated struct ArtworkImageData: Equatable, Sendable {
     let isVector: Bool
     let resolvedURL: URL
     let cache: ArtworkCacheSource
+    var etag: String?
 
     var cacheHit: Bool { cache != .miss }
     var byteCount: Int { data.count }
 
-    func withCache(_ cache: ArtworkCacheSource) -> ArtworkImageData {
+    func withCache(_ cache: ArtworkCacheSource, resolvedURL: URL? = nil) -> ArtworkImageData {
         ArtworkImageData(
             data: data, mimeType: mimeType, pixelWidth: pixelWidth,
             pixelHeight: pixelHeight, isVector: isVector,
-            resolvedURL: resolvedURL, cache: cache
+            resolvedURL: resolvedURL ?? self.resolvedURL, cache: cache, etag: etag
         )
     }
 }

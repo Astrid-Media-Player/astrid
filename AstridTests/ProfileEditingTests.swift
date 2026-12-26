@@ -128,18 +128,52 @@ struct ProfileEditingTests {
     }
 
     @Test
-    func theProfilePhotoCatalogIsReadOnceForTheEditor() async {
+    func theProfilePhotoCatalogIsReadOnceUnlessAnImageNeedsFreshLinks() async {
         let stub = ProfileStub(profiles: [primary, kid])
+        stub.farmProfilePhotosSupported = true
+        let model = await makeModel(stub)
+
+        await model.loadProfilePhotoCatalog()
+        await model.loadProfilePhotoCatalog()
+
+        #expect(model.profilePhotoCatalog == stub.catalog)
+        #expect(stub.catalogReads == 1)
+
         stub.catalog = ProfilePhotoCatalog(categories: [
             ProfilePhotoCategory(id: "animals", label: "Animals", presets: [
                 ProfilePhotoPreset(id: "farm-cow", label: "Cow", url: "/profile-avatars/farm-cow.png")
             ])
         ])
+        await model.loadProfilePhotoCatalog(force: true)
+
+        #expect(model.profilePhotoCatalog?.categories.first?.presets.first?.id == "farm-cow")
+        #expect(stub.catalogReads == 2)
+    }
+
+    @Test
+    func theProfilePhotoCatalogIsSkippedWithoutTheFarmAvatarCapability() async {
+        let stub = ProfileStub(profiles: [primary, kid])
+        let model = await makeModel(stub)
+
+        await model.loadProfilePhotoCatalog(force: true)
+
+        #expect(model.profilePhotoCatalog == nil)
+        #expect(stub.catalogReads == 0)
+    }
+
+    @Test
+    func aCapableServerWithoutTheCatalogUsesTheOriginalPresets() async {
+        let stub = ProfileStub(profiles: [primary, kid])
+        stub.farmProfilePhotosSupported = true
+        stub.catalogFailure = .malformedProblem(statusCode: 404)
         let model = await makeModel(stub)
 
         await model.loadProfilePhotoCatalog()
 
-        #expect(model.profilePhotoCatalog?.categories.first?.presets.first?.id == "farm-cow")
+        let presets = model.profilePhotoCatalog?.categories.flatMap(\.presets)
+        #expect(presets?.count == 40)
+        #expect(presets?.first?.url == "/profile-avatars/farm-cow.png")
+        #expect(presets?.last?.url == "/profile-avatars/farm-loader.png")
     }
 
     /// The picker payload carries the editor's catalog and the in-flight

@@ -379,3 +379,55 @@ nonisolated struct ProfileListStub: ProfileListing {
         AccountProfile(id: "p-new", name: name, avatarURL: nil, hasPIN: false, isChild: isChild, isPrimary: false)
     }
 }
+
+extension WebSessionControllerProfileHomeTests {
+    @Test
+    func expiredPresetRefreshesByProfileOrCatalogIDAndRetriesOnce() async throws {
+        let pixel = try #require(Data(base64Encoded:
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+        let expired = SiloStubResponse(status: 404, headers: ["Cache-Control": "no-store"])
+        let png = SiloStubResponse(status: 200, headers: ["Content-Type": "image/png"], body: pixel)
+        let stub = SiloStubHost([expired, png, expired, png])
+        let base = stub.baseURL.appending(path: "silo")
+        let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer {
+            stub.tearDown()
+            try? FileManager.default.removeItem(at: root)
+        }
+        let old = "/api/v2/profile-avatars/farm-cow.5d41402abc4b2a76b9719d911017c592.png?exp=1&sig=old"
+        let new = "/api/v2/profile-avatars/farm-cow.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png?exp=2&sig=new"
+        func profile(_ path: String) throws -> AccountProfile {
+            let json = #"{"id":"p-owner","name":"Laura","avatar_source":"preset","avatar_url":"\#(path)"}"#
+            return try JSONDecoder().decode(AccountProfile.self, from: Data(json.utf8))
+        }
+        func catalog(_ path: String) -> ProfilePhotoCatalog {
+            ProfilePhotoCatalog(categories: [
+                ProfilePhotoCategory(id: "animals", label: "Animals", presets: [
+                    ProfilePhotoPreset(id: "farm-cow", label: "Cow", url: "/profile-avatars/farm-cow.png", imageURL: path)
+                ])
+            ])
+        }
+        let client = try ProfileStub(profiles: [profile(new)])
+        client.catalog = catalog(new)
+        let model = ProfilePickerModel(
+            client: client, baseURL: base, accountName: "laura", accessToken: { "secret" }, endSession: { _ in })
+        model.applyProfileList(try AccountProfileList(profiles: [profile(old)], farmProfilePhotosSupported: true))
+        model.profilePhotoCatalog = catalog(old)
+        model.photoCache = ProfilePhotoCache(server: base, root: root, session: SiloStubProtocol.session())
+        let controller = try WebSessionController(modelContext: ModelContext(Self.makeContainer()), openExternal: { _ in })
+        controller.profileModel = model
+        let result = try await controller.handleProfilePhoto(["profileID": .string("p-owner")])
+        guard case .string(let data) = result else {
+            Issue.record("Expected a decoded profile photo")
+            return
+        }
+        #expect(data.hasPrefix("data:image/png;base64,"))
+        let pipeline = ArtworkImagePipeline(session: SiloStubProtocol.session(), cacheRoot: root.appending(path: "catalog"))
+        let handler = WebArtworkSchemeHandler(controller: controller, pipeline: pipeline)
+        let url = try #require(URL(string: base.absoluteString + old))
+        let image = try await handler.load(.init(resolvedURL: url, kind: .unknown, mediaID: nil))
+        #expect(image.data == pixel)
+        #expect(stub.captured.map(\.url.absoluteString) == [old, new, old, new].map { base.absoluteString + $0 })
+        #expect(stub.captured.allSatisfy { $0.header("Authorization") == nil })
+    }
+}

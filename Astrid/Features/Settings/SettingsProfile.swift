@@ -13,28 +13,6 @@ import Foundation
 
 // MARK: - Wire shapes
 
-/// One preset profile photo from `getAvatarCatalog` (the API's `AvatarPreset`).
-nonisolated struct ProfilePhotoPreset: Decodable, Equatable, Sendable, Identifiable {
-    /// Stable preset ID (`farm-cow`); saved on a profile as `preset:farm-cow`.
-    let id: String
-    /// Localized accessible name.
-    let label: String
-    /// Server-relative PNG path (`/profile-avatars/farm-cow.png`).
-    let url: String
-}
-
-/// One category of preset profile photos (the API's `AvatarCategory`).
-nonisolated struct ProfilePhotoCategory: Decodable, Equatable, Sendable, Identifiable {
-    let id: String
-    let label: String
-    let presets: [ProfilePhotoPreset]
-}
-
-/// `getAvatarCatalog`: the preset profile photos grouped by category.
-nonisolated struct ProfilePhotoCatalog: Decodable, Equatable, Sendable {
-    let categories: [ProfilePhotoCategory]
-}
-
 /// The profile members the Settings page shows and edits, from `Profile`
 /// (`listProfiles`, `updateProfile`, `uploadProfileAvatar`). The members keep
 /// the API's `avatar` names (`avatar`, `avatar_source`, `avatar_url`).
@@ -118,11 +96,7 @@ nonisolated struct ProfileRecord: Decodable, Equatable, Sendable {
 
     /// The profile photo path as an absolute URL against the saved server.
     func resolvedProfilePhotoURL(against baseURL: URL) -> URL? {
-        guard let avatarURL, !avatarURL.isEmpty else { return nil }
-        switch ArtworkURLResolver.resolve(avatarURL, against: baseURL) {
-        case .success(let resolved): return resolved.url
-        case .failure: return nil
-        }
+        AccountProfile.resolvedPhoto(avatarURL, source: avatarSource, against: baseURL)
     }
 }
 
@@ -149,7 +123,7 @@ nonisolated struct ProfileCollection: Decodable, Equatable, Sendable {
     }
 
     init(
-        items: [ProfileRecord], profilePhotoUploadEnabled: Bool = false, farmProfilePhotosSupported: Bool = true,
+        items: [ProfileRecord], profilePhotoUploadEnabled: Bool = false, farmProfilePhotosSupported: Bool = false,
         maxAdvisoryAgeSupported: Bool = false, requireAdvisoryAgeSupported: Bool = false,
         requestsAllowedSupported: Bool = false
     ) {
@@ -167,7 +141,7 @@ nonisolated struct ProfileCollection: Decodable, Equatable, Sendable {
         profilePhotoUploadEnabled =
             try container.decodeIfPresent(Bool.self, forKey: .profilePhotoUploadEnabled) ?? false
         farmProfilePhotosSupported =
-            try container.decodeIfPresent(Bool.self, forKey: .farmProfilePhotosSupported) ?? true
+            try container.decodeIfPresent(Bool.self, forKey: .farmProfilePhotosSupported) ?? false
         maxAdvisoryAgeSupported =
             try container.decodeIfPresent(Bool.self, forKey: .maxAdvisoryAgeSupported) ?? false
         requireAdvisoryAgeSupported =

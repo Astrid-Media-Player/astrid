@@ -1396,6 +1396,24 @@ revision 35 and `contracts/api/v2/openapi.json`).
   `allowed_library_ids` (the primary profile cannot be limited). The library
   choices come from `listUserLibraries` (`GET /api/v2/user/libraries`) and are
   offered only for a non-primary profile.
+- **Preset profile photos** — [Silo’s image contract](https://github.com/Silo-Server/silo-server/blob/f4dd217/docs/images-api.md#profile-avatars)
+  and [v2 OpenAPI](https://github.com/Silo-Server/silo-server/blob/f4dd217/contracts/api/v2/openapi.json)
+  define two authenticated, unpaginated reads. `listProfiles` (GET
+  `/api/v2/profiles`, `ProfileCollection`) supplies `avatar_url` and gates
+  the picker with `farm_avatars_supported`. When true, `getAvatarCatalog`
+  (GET `/api/v2/profiles/avatar-catalog`, `AvatarCatalog`, optional `locale`)
+  supplies ordered presets. Prefer `image_url`, falling back to `url` when
+  absent. A catalog 404 selects the original 40 IDs. Writes keep `preset:<id>`.
+  The committed `list_profiles_ok.json` and `get_avatar_catalog_ok.json`
+  fixtures still show legacy URLs. The signed example comes from `AvatarPreset`.
+
+  `getPresetAvatar` (GET `/api/v2/profile-avatars/{id}.{revision}.png`)
+  takes `exp` and `sig` without session headers. Resolve against the saved
+  server including its proxy prefix. Cache a 200 PNG by server and revision
+  path. A conditional `If-None-Match` read can reuse bytes on 304. On a
+  404 (`no-store`), read the profile or catalog again and retry once with
+  a changed URL. Uploaded images can still use direct storage as shown
+  in `upload_profile_avatar_ok.json`.
 - **Settings sections** — the profile-scoped settings from the settings
   contract (`getSettingsContract`, `getEffectiveSettings`,
   `updateSettingValue` / `deleteSettingValue` at `scope=profile`), grouped into

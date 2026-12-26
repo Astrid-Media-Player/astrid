@@ -286,7 +286,8 @@ extension WebSessionController {
               case .selected(let active) = profileModel.stage, active.id == record.id else { return }
         let profilePhotoURL = record.resolvedProfilePhotoURL(against: profileModel.baseURL)
         let changed = profileModel.updateActingProfile(
-            name: record.name, profilePhotoURL: profilePhotoURL, hasPIN: record.hasPIN, isChild: record.isChild
+            name: record.name, profilePhotoURL: profilePhotoURL, hasPIN: record.hasPIN, isChild: record.isChild,
+            isUpload: record.avatarSource == "upload"
         )
         if changed {
             if case .selected(let updated) = profileModel.stage {
@@ -432,9 +433,8 @@ extension WebSessionController {
     static func settingsProfile(
         _ profile: ProfileRecord, model: AccountPreferencesModel? = nil
     ) -> WebSettingsProfile {
-        let avatarURL = profile.avatarURL.flatMap { raw -> String? in
-            guard let base = model?.preferences?.server.baseURL else { return raw }
-            return resolvedProfilePhotoPath(raw, baseURL: base)
+        let avatarURL = (model?.preferences?.server.baseURL).flatMap { address in
+            URL(string: address).flatMap { profile.resolvedProfilePhotoURL(against: $0)?.absoluteString }
         }
         return WebSettingsProfile(
             id: profile.id, name: profile.name, hasPIN: profile.hasPIN, isChild: profile.isChild,
@@ -453,8 +453,8 @@ extension WebSessionController {
     /// A server-relative profile photo path resolved to an absolute URL against
     /// the saved server base, so the web view can load it.
     static func resolvedProfilePhotoPath(_ path: String, baseURL: String?) -> String {
-        guard let baseURL, let base = URL(string: baseURL) else { return path }
-        return ArtworkURLResolver.displayString(path, against: base) ?? path
+        guard let baseURL, let base = URL(string: baseURL) else { return "" }
+        return ArtworkURLResolver.profilePhotoURL(path, against: base)?.absoluteString ?? ""
     }
 }
 
