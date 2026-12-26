@@ -621,10 +621,11 @@
   overflow: hidden;
 }
 
-/* Span both columns so artwork and poster glow continue behind the rounded
- * sidebar without a vertical seam at the content edge. The height is
- * the measured header/cast block so it starts as a header and stops just
- * below the cast, fading out into the page. */
+/* Span both columns so the artwork continues behind the rounded sidebar
+ * without a vertical seam at the content edge. The height is the measured
+ * header/cast block so it starts as a header and stops just below the cast,
+ * fading out into the page. The poster glow fills the window instead, see
+ * posterGlow.css. */
 .astrid-shell-backdrop {
   grid-column: 1 / -1;
   grid-row: 1 / -1;

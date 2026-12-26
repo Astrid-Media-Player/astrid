@@ -16,7 +16,9 @@ export function preferenceDetail(item: Pick<PreferenceItemPayload, "key" | "deta
       "Ease vertical scrolling on this Mac. Please be aware that if Reduce Motion is on it will turn this effect off.",
     );
   if (item.key === "astrid.posterGlow")
-    return t("Replace title backgrounds with a glow that matches the poster on this Mac.");
+    return t(
+      "Fill the window with a glow that matches the poster when viewing a title on this Mac.",
+    );
   if (item.key === "astrid.defaultLibraryTab")
     return t("Choose which tab opens when entering a library.");
   return item.detail ? t(item.detail) : item.detail;

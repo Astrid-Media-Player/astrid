@@ -1,24 +1,46 @@
-/* Blend the whole poster at a small size before enlarging it. The radial
- * mask keeps the glow strongest around the poster and fades into the page. */
+/* Fill the whole window with the poster's colours, behind the toolbar, sidebar
+ * and scrolling page. The poster is blurred at a tenth of its painted size and
+ * then enlarged. It overhangs the window by twice the blur radius so the
+ * blur's transparent edges stay out of sight. */
 .astrid-shell-backdrop[data-glow] {
+  --glow-scale: 10;
+  --glow-blur: 12cqw;
+  --glow-overhang: calc(var(--glow-blur) * 2);
+
   container-type: size;
-  mask-image: radial-gradient(ellipse 90% 80% at 24% 24%, black 15%, transparent 95%);
+  height: 100%;
+  border-radius: 0;
 }
 
 .astrid-shell-backdrop[data-glow] img {
-  width: 10%;
-  height: 10%;
+  inset: auto;
+  top: calc(var(--glow-overhang) * -1);
+  left: calc(var(--glow-overhang) * -1);
+  width: calc((100cqw + var(--glow-overhang) * 2) / var(--glow-scale));
+  height: calc((100cqh + var(--glow-overhang) * 2) / var(--glow-scale));
+  max-width: none;
   object-fit: fill;
   mask-image: none;
-  filter: blur(2cqw) saturate(1.65);
+  filter: blur(calc(var(--glow-blur) / var(--glow-scale))) saturate(1.6);
   transform-origin: top left;
-  transform: scale(10);
+  transform: scale(var(--glow-scale));
 }
 
 .astrid-shell-backdrop[data-glow] img[data-loaded] {
-  opacity: 0.62;
+  opacity: 0.5;
 }
 
 .astrid-shell-backdrop[data-glow] img[data-leaving] {
   opacity: 0;
+}
+
+/* Text can sit anywhere over the glow, so darken all of it evenly. */
+.astrid-shell-backdrop[data-glow] .astrid-shell-backdrop__scrim {
+  background: rgba(0, 0, 0, 0.85);
+}
+
+/* Let the glow tint the toolbar and sidebar instead of stopping at them. */
+.astrid-main:has(> .astrid-shell-backdrop[data-glow]) > .astrid-toolbar,
+.astrid-main:has(> .astrid-shell-backdrop[data-glow]) > .astrid-sidebar {
+  background: color-mix(in srgb, var(--bg-toolbar) 50%, transparent);
 }
