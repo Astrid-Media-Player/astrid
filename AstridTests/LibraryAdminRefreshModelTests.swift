@@ -14,6 +14,24 @@ import Testing
 extension LibraryAdminModelTests {
     // MARK: Refresh
 
+    @Test(arguments: [true, false])
+    func resetDiscardsAnInFlightPollEvenWhenTheClientIgnoresCancellation(forbidden: Bool) async throws {
+        let client = LibraryAdminStub(jobResults: forbidden ? [.failure(problem(403))] : [])
+        let gate = SuspendedRead()
+        await client.holdJobRead(gate)
+        let model = makeModel(client)
+        _ = await model.refreshMetadata("1")
+        let poll = try #require(model.pollTasks["1"])
+        await gate.waitForRead()
+        model.reset()
+        await gate.release()
+        await poll.value
+
+        #expect(model.snapshot().libraries.isEmpty)
+        #expect(model.pollTasks.isEmpty)
+        #expect(await client.jobCalls.count == 1)
+    }
+
     @Test
     func aRefreshQueuesQuickModeAndMonitorsTheJobToCompletion() async {
         let client = LibraryAdminStub(

@@ -98,8 +98,7 @@ struct LibraryTabsTests {
 
     @Test
     func theLibraryGridRequestsTheLibrarysMediaType() async throws {
-        let sent = try await WireRecorder.capture { scope in
-            let client = HomeClient(session: WireRecorder.session())
+        let sent = try await WireRecorder.capture { client, scope in
             _ = try? await client.catalogPage(
                 LibraryCatalogPageRequest(
                     source: .library(libraryID: "7", kind: .tvShows), limit: 60
@@ -107,7 +106,7 @@ struct LibraryTabsTests {
                 scope
             )
         }
-        let url = try #require(sent?.url)
+        let url = sent.url
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         let fields = Dictionary(uniqueKeysWithValues: items.map { ($0.name, $0.value ?? "") })
         #expect(url.path == "/api/v2/catalog")
@@ -120,8 +119,7 @@ struct LibraryTabsTests {
 
     @Test
     func aCollectionsGridRequestsTheCollectionSource() async throws {
-        let sent = try await WireRecorder.capture { scope in
-            let client = HomeClient(session: WireRecorder.session())
+        let sent = try await WireRecorder.capture { client, scope in
             _ = try? await client.catalogPage(
                 LibraryCatalogPageRequest(
                     source: .collection(collectionID: "c-1", source: "user"), limit: 60
@@ -129,7 +127,7 @@ struct LibraryTabsTests {
                 scope
             )
         }
-        let url = try #require(sent?.url)
+        let url = sent.url
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         let fields = Dictionary(uniqueKeysWithValues: items.map { ($0.name, $0.value ?? "") })
         #expect(fields["source"] == "user_collection")
@@ -138,8 +136,7 @@ struct LibraryTabsTests {
 
     @Test
     func theLibraryGridSendsTheGenreFilterToTheServer() async throws {
-        let sent = try await WireRecorder.capture { scope in
-            let client = HomeClient(session: WireRecorder.session())
+        let sent = try await WireRecorder.capture { client, scope in
             _ = try? await client.catalogPage(
                 LibraryCatalogPageRequest(
                     source: .library(libraryID: "7", kind: .movies),
@@ -149,7 +146,7 @@ struct LibraryTabsTests {
                 scope
             )
         }
-        let url = try #require(sent?.url)
+        let url = sent.url
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         let fields = Dictionary(uniqueKeysWithValues: items.map { ($0.name, $0.value ?? "") })
         #expect(url.path == "/api/v2/catalog")
@@ -160,13 +157,19 @@ struct LibraryTabsTests {
 
     @Test
     func catalogFilterOptionsRequestsTheLibraryScopeAndDecodesTheFixture() async throws {
-        let sent = try await WireRecorder.capture { scope in
-            let client = HomeClient(session: WireRecorder.session())
-            _ = try? await client.catalogFilterOptions(
-                libraryID: "7", kind: .tvShows, scope
-            )
+        // Mirrors contracts/api/v2/fixtures/get_catalog_filters_ok.json. The
+        // technical member is ignored because the picker only reads genres.
+        let fixture = #"""
+        {"genres": ["Crime"], "studios": [], "networks": [], "countries": [],
+         "original_languages": [], "content_ratings": [], "authors": ["Frank Herbert"],
+         "narrators": [], "series": [],
+         "technical": {"resolutions": ["2160p"], "audio_languages": [], "subtitle_languages": ["en"]}}
+        """#
+        let sent = try await WireRecorder.capture(response: .json(200, fixture)) { client, scope in
+            let options = try await client.catalogFilterOptions(libraryID: "7", kind: .tvShows, scope)
+            #expect(options.genres == ["Crime"])
         }
-        let url = try #require(sent?.url)
+        let url = sent.url
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         let fields = Dictionary(uniqueKeysWithValues: items.map { ($0.name, $0.value ?? "") })
         #expect(url.path == "/api/v2/catalog/filters")
@@ -175,16 +178,6 @@ struct LibraryTabsTests {
         #expect(fields["type"] == "series")
         #expect(fields["skip_technical"] == "true")
 
-        // Mirrors contracts/api/v2/fixtures/get_catalog_filters_ok.json; the
-        // technical member is ignored because the picker only reads genres.
-        let fixture = #"""
-        {"genres": ["Crime"], "studios": [], "networks": [], "countries": [],
-         "original_languages": [], "content_ratings": [], "authors": ["Frank Herbert"],
-         "narrators": [], "series": [],
-         "technical": {"resolutions": ["2160p"], "audio_languages": [], "subtitle_languages": ["en"]}}
-        """#
-        let options = try JSONDecoder().decode(CatalogFilterOptions.self, from: Data(fixture.utf8))
-        #expect(options.genres == ["Crime"])
         #expect(try JSONDecoder().decode(CatalogFilterOptions.self, from: Data("{}".utf8)).genres.isEmpty)
     }
 

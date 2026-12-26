@@ -80,7 +80,9 @@ extension LibraryAdminModel {
                 return
             }
             if Task.isCancelled { return }
-            guard let scope = await scope() else {
+            let resolvedScope = await scope()
+            guard !Task.isCancelled else { return }
+            guard let scope = resolvedScope else {
                 let message = LoadFailure(kind: .signedOut).message
                 setRefresh(libraryID, .failed(message))
                 return
@@ -120,6 +122,7 @@ extension LibraryAdminModel {
     ) async -> PollOutcome {
         do {
             let result = try await client.libraryJob(jobID: jobID, ifNoneMatch: etag, scope)
+            guard !Task.isCancelled else { return .stop }
             etag = result.etag ?? etag
             if let job = result.job {
                 apply(job: job, libraryID: libraryID)
@@ -128,6 +131,7 @@ extension LibraryAdminModel {
             delaySeconds = max(result.retryAfter ?? Self.defaultPollSeconds, Self.minimumPollSeconds)
             return .continuePolling
         } catch let error as SiloAPIError where Self.isForbidden(error) || Self.isNotFound(error) {
+            guard !Task.isCancelled else { return .stop }
             // The job is hidden or gone (the administrator role or profile
             // changed, or the job was pruned). Stop polling; the state no
             // longer claims the refresh is running.
@@ -138,7 +142,7 @@ extension LibraryAdminModel {
         } catch is CancellationError {
             return .stop
         } catch {
-            return .failure
+            return Task.isCancelled ? .stop : .failure
         }
     }
 

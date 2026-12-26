@@ -1,3 +1,4 @@
+import { App } from "../src/app/App";
 import { afterEach, describe, expect, it } from "vitest";
 import { createRoot } from "react-dom/client";
 import { act } from "react";
@@ -102,7 +103,6 @@ describe("live language change", () => {
     };
     const emitMessage = (event: string, payload: unknown) => emit(event, payload);
 
-    const { App } = await import("../src/app/App");
     const container = document.createElement("div");
     document.body.appendChild(container);
     const root = createRoot(container);

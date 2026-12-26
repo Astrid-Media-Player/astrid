@@ -42,19 +42,17 @@ struct MetadataEditClientTests {
 
     @Test
     func metadataEditIsAPatchToTheAdminItemRoute() async throws {
-        let sent = try await WireRecorder.capture { scope in
-            let client = HomeClient(session: WireRecorder.session())
+        let request = try await WireRecorder.capture { client, scope in
             var body = MetadataEditBody()
             body.title = .value("Heat")
             body.ratingImdb = .clear
             _ = try? await client.updateMetadata(itemID: "movie:heat-1995", body: body, scope)
         }
-        let request = try #require(sent)
-        #expect(request.httpMethod == "PATCH")
-        #expect(request.url?.path == "/api/v2/admin/items/movie:heat-1995/metadata")
-        #expect(request.value(forHTTPHeaderField: "Content-Type") == "application/json")
-        #expect(request.value(forHTTPHeaderField: "X-Profile-Id") == "p-owner")
-        let payload = try #require(WireBody.payload(request))
+        #expect(request.method == "PATCH")
+        #expect(request.url.path == "/api/v2/admin/items/movie:heat-1995/metadata")
+        #expect(request.header("Content-Type") == "application/json")
+        #expect(request.header("X-Profile-Id") == "p-owner")
+        let payload = try #require(request.bodyJSON)
         #expect(payload["title"] as? String == "Heat")
         #expect(payload["rating_imdb"] is NSNull)
         #expect(payload["overview"] == nil)
@@ -62,54 +60,49 @@ struct MetadataEditClientTests {
 
     @Test
     func refreshIsAPostWithModeAndLibrary() async throws {
-        let sent = try await WireRecorder.capture { scope in
-            let client = HomeClient(session: WireRecorder.session())
+        let request = try await WireRecorder.capture { client, scope in
             _ = try? await client.refreshMetadata(
                 itemID: "series:sev",
                 body: MetadataRefreshBody(libraryID: "3", mode: .reset),
                 scope
             )
         }
-        let request = try #require(sent)
-        #expect(request.httpMethod == "POST")
-        #expect(request.url?.path == "/api/v2/admin/items/series:sev/refresh-metadata")
-        let payload = try #require(WireBody.payload(request))
+        #expect(request.method == "POST")
+        #expect(request.url.path == "/api/v2/admin/items/series:sev/refresh-metadata")
+        let payload = try #require(request.bodyJSON)
         #expect(payload["mode"] as? String == "reset")
         #expect(payload["library_id"] as? String == "3")
     }
 
     @Test
     func matchSearchApplyAndHintsUseTheirRoutes() async throws {
-        let search = try await WireRecorder.capture { scope in
-            let client = HomeClient(session: WireRecorder.session())
+        let search = try await WireRecorder.capture { client, scope in
             _ = try? await client.searchMatches(
                 itemID: "movie:x", body: ItemMatchSearchBody(title: "Heat", year: 1995, limit: 50), scope
             )
         }
-        #expect(search?.httpMethod == "POST")
-        #expect(search?.url?.path == "/api/v2/admin/items/movie:x/match/search")
-        let searchBody = try #require(search.flatMap(WireBody.payload))
+        #expect(search.method == "POST")
+        #expect(search.url.path == "/api/v2/admin/items/movie:x/match/search")
+        let searchBody = try #require(search.bodyJSON)
         #expect(searchBody["title"] as? String == "Heat")
         #expect(searchBody["year"] as? Int == 1995)
 
-        let apply = try await WireRecorder.capture { scope in
-            let client = HomeClient(session: WireRecorder.session())
+        let apply = try await WireRecorder.capture { client, scope in
             _ = try? await client.applyMatch(
                 itemID: "local-1", body: ApplyMatchBody(providerIDs: ["tmdb": "949"], libraryID: nil), scope
             )
         }
-        #expect(apply?.httpMethod == "POST")
-        #expect(apply?.url?.path == "/api/v2/admin/items/local-1/match/apply")
-        let applyBody = try #require(apply.flatMap(WireBody.payload))
+        #expect(apply.method == "POST")
+        #expect(apply.url.path == "/api/v2/admin/items/local-1/match/apply")
+        let applyBody = try #require(apply.bodyJSON)
         #expect((applyBody["provider_ids"] as? [String: String])?["tmdb"] == "949")
 
-        let hints = try await WireRecorder.capture { scope in
-            let client = HomeClient(session: WireRecorder.session())
+        let hints = try await WireRecorder.capture { client, scope in
             _ = try? await client.matchHints(itemID: "movie:x", libraryID: "2", scope)
         }
-        #expect(hints?.httpMethod == "GET")
-        #expect(hints?.url?.path == "/api/v2/admin/items/movie:x/match/hints")
-        let components = URLComponents(url: try #require(hints?.url), resolvingAgainstBaseURL: false)
+        #expect(hints.method == "GET")
+        #expect(hints.url.path == "/api/v2/admin/items/movie:x/match/hints")
+        let components = URLComponents(url: hints.url, resolvingAgainstBaseURL: false)
         #expect(components?.queryItems?.first(where: { $0.name == "library_id" })?.value == "2")
     }
 
@@ -308,26 +301,6 @@ struct MetadataEditModelTests {
         // The draft survives: clearing feedback is not a revert.
         #expect(model.draft.title == "Heat Remastered")
         #expect(model.detail?.title == "Heat Remastered")
-    }
-}
-
-/// Reads a captured request's JSON body: `URLSession` hands a URLProtocol
-/// the body as a stream rather than `httpBody`.
-enum WireBody {
-    static func payload(_ request: URLRequest) -> [String: Any]? {
-        var data = request.httpBody ?? Data()
-        if data.isEmpty, let stream = request.httpBodyStream {
-            stream.open()
-            defer { stream.close() }
-            var buffer = [UInt8](repeating: 0, count: 4096)
-            while stream.hasBytesAvailable {
-                let count = stream.read(&buffer, maxLength: buffer.count)
-                if count <= 0 { break }
-                data.append(buffer, count: count)
-            }
-        }
-        guard !data.isEmpty else { return nil }
-        return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
     }
 }
 

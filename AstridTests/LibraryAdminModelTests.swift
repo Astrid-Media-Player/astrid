@@ -109,8 +109,15 @@ actor LibraryAdminStub: LibraryAdminClientProtocol {
         return try nextRefresh().get()
     }
 
+    private var jobGate: SuspendedRead?
+
+    func holdJobRead(_ gate: SuspendedRead) {
+        jobGate = gate
+    }
+
     func libraryJob(jobID: String, ifNoneMatch: String?, _ scope: ProfileScope) async throws -> LibraryJobPollResult {
         jobCalls.append((jobID, ifNoneMatch))
+        await jobGate?.pause()
         return try nextJob().get()
     }
 

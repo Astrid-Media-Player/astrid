@@ -93,15 +93,18 @@ struct DownloadsCapabilityTests {
     /// request goes to the documented path with the profile header.
     @Test
     func theClientReadsTheCapabilityForTheActingProfile() async throws {
-        let sent = try await WireRecorder.capture { scope in
-            let client = HomeClient(session: WireRecorder.session())
-            _ = try? await client.downloadCapability(scope)
+        let response = SiloStubResponse(
+            status: 200, headers: ["Content-Type": "application/json"], body: officialCapabilityFixture
+        )
+        let request = try await WireRecorder.capture(response: response) { client, scope in
+            let capability = try await client.downloadCapability(scope)
+            #expect(capability.allowed == true)
+            #expect(capability.qualityPresets == ["original", "10mbps", "2mbps"])
         }
-        let request = try #require(sent)
-        #expect(request.httpMethod == "GET")
-        #expect(request.url?.path == "/api/v2/capabilities/downloads")
-        #expect(request.value(forHTTPHeaderField: "X-Profile-Id") == "p-owner")
-        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer token")
+        #expect(request.method == "GET")
+        #expect(request.url.path == "/api/v2/capabilities/downloads")
+        #expect(request.header("X-Profile-Id") == "p-owner")
+        #expect(request.header("Authorization") == "Bearer token")
     }
 }
 

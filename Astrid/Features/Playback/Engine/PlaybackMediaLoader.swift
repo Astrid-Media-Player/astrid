@@ -17,16 +17,6 @@ import OSLog
 /// per-request credential handling are correct and will be needed if spike S-1
 /// finds a way to make the custom-scheme path play.
 ///
-/// Astrid negotiates `header_authenticated_media_v1`, whose URLs are relative
-/// and credential-free: every request — the manifest, each HLS segment, each
-/// byte range of an original file — must carry the normal `Authorization`
-/// header. AVPlayer fetches those itself and does not offer a header hook, so
-/// the plan's URL is opened on a private scheme and this loader answers each
-/// request over URLSession with the account credential and the profile header.
-///
-/// Verified against real AVPlayer requests before it was adopted
-/// (PLAYBACK.md §3.3).
-///
 /// The loader also keeps the credential's scope bounded: only the documented
 /// media route families are admitted, so a playlist cannot point the credential
 /// somewhere else (protocol §4.1).
@@ -123,6 +113,9 @@ nonisolated final class PlaybackMediaLoader: NSObject, AVAssetResourceLoaderDele
                 throw PlaybackMediaError.refusedURL(components.string ?? "")
             }
         } else {
+            guard components.host == nil, components.port == nil else {
+                throw PlaybackMediaError.refusedURL(components.string ?? "")
+            }
             resolved.scheme = base.scheme
             resolved.host = base.host
             resolved.port = base.port
@@ -161,15 +154,44 @@ nonisolated final class PlaybackMediaLoader: NSObject, AVAssetResourceLoaderDele
         _ resourceLoader: AVAssetResourceLoader,
         shouldWaitForLoadingOfRequestedResource loadingRequest: AVAssetResourceLoadingRequest
     ) -> Bool {
-        guard let loaderURL = loadingRequest.request.url,
-              let realURL = realURL(for: loaderURL) else {
-            loadingRequest.finishLoading(with: PlaybackMediaError.refusedURL(
-                loadingRequest.request.url?.absoluteString ?? ""))
+        guard let loaderURL = loadingRequest.request.url else {
+            loadingRequest.finishLoading(with: PlaybackMediaError.refusedURL(""))
             return true
         }
+        let range = loadingRequest.dataRequest.map {
+            (offset: $0.requestedOffset, length: $0.requestedLength)
+        }
+        do {
+            try load(from: loaderURL, range: range) { result in
+                switch result {
+                case .success(let response):
+                    Self.finish(loadingRequest, data: response.data, http: response.http)
+                case .failure(let error):
+                    loadingRequest.finishLoading(with: error)
+                }
+            }
+        } catch {
+            loadingRequest.finishLoading(with: error)
+        }
+        return true
+    }
+
+    struct MediaResponse: Sendable {
+        let data: Data
+        let http: HTTPURLResponse
+    }
+
+    /// Sends one scoped request and reports its transport result to the resource loader.
+    func load(
+        from loaderURL: URL,
+        range: (offset: Int64, length: Int)? = nil,
+        completion: @escaping @Sendable (Result<MediaResponse, any Error>) -> Void
+    ) throws {
+        guard let realURL = realURL(for: loaderURL) else {
+            throw PlaybackMediaError.refusedURL(loaderURL.absoluteString)
+        }
         guard let current = credentials() else {
-            loadingRequest.finishLoading(with: PlaybackMediaError.noCredential)
-            return true
+            throw PlaybackMediaError.noCredential
         }
 
         var request = URLRequest(url: realURL)
@@ -183,10 +205,9 @@ nonisolated final class PlaybackMediaLoader: NSObject, AVAssetResourceLoaderDele
         // a small range, and answering that with the whole file leaves the item
         // unable to prepare. A request for everything from here to the end has
         // no bound, so no Range is sent and the server ranges its own response.
-        if let dataRequest = loadingRequest.dataRequest,
-           dataRequest.requestedLength > 0 {
-            let offset = max(0, dataRequest.requestedOffset)
-            let end = offset + Int64(dataRequest.requestedLength) - 1
+        if let range, range.length > 0 {
+            let offset = max(0, range.offset)
+            let end = offset + Int64(range.length) - 1
             request.setValue("bytes=\(offset)-\(end)", forHTTPHeaderField: "Range")
         }
 
@@ -202,41 +223,38 @@ nonisolated final class PlaybackMediaLoader: NSObject, AVAssetResourceLoaderDele
             operationName: "getMedia"
         )
         let task = session.dataTask(with: request) { data, response, error in
-            Self.finish(loadingRequest, data: data, response: response, error: error, exchange: exchange)
+            if let error {
+                exchange.completeTransportFailure(error)
+                completion(.failure(error))
+                return
+            }
+            guard let http = response as? HTTPURLResponse, let data else {
+                exchange.completeTransportFailure(URLError(.badServerResponse))
+                completion(.failure(PlaybackMediaError.noResponse))
+                return
+            }
+            let contentType = http.value(forHTTPHeaderField: "Content-Type")
+            if (200..<300).contains(http.statusCode) {
+                exchange.complete(status: http.statusCode, body: data, contentType: contentType)
+            } else {
+                let problem = try? JSONDecoder().decode(SiloProblem.self, from: data)
+                exchange.completeHTTPFailure(
+                    status: http.statusCode, body: data, problem: problem, contentType: contentType
+                )
+            }
+            completion(.success(MediaResponse(data: data, http: http)))
         }
         task.resume()
-        return true
     }
 
-    /// Records the exchange and completes the AVFoundation loading request.
+    /// Completes the AVFoundation loading request with the media response.
     private static func finish(
         _ loadingRequest: AVAssetResourceLoadingRequest,
-        data: Data?,
-        response: URLResponse?,
-        error: Error?,
-        exchange: SiloDiagnosticExchange
+        data: Data,
+        http: HTTPURLResponse
     ) {
-        if let error {
-            exchange.completeTransportFailure(error)
-            loadingRequest.finishLoading(with: error)
-            return
-        }
-        guard let http = response as? HTTPURLResponse, let data else {
-            exchange.completeTransportFailure(URLError(.badServerResponse))
-            loadingRequest.finishLoading(with: PlaybackMediaError.noResponse)
-            return
-        }
-        let contentType = http.value(forHTTPHeaderField: "Content-Type")
-        if (200..<300).contains(http.statusCode) {
-            exchange.complete(status: http.statusCode, body: data, contentType: contentType)
-        } else {
-            let problem = try? JSONDecoder().decode(SiloProblem.self, from: data)
-            exchange.completeHTTPFailure(
-                status: http.statusCode, body: data, problem: problem, contentType: contentType
-            )
-        }
         if let info = loadingRequest.contentInformationRequest {
-            info.contentType = contentType
+            info.contentType = http.value(forHTTPHeaderField: "Content-Type")
             info.isByteRangeAccessSupported = true
             if let length = Int64(http.value(forHTTPHeaderField: "Content-Length") ?? "") {
                 info.contentLength = Self.fullLength(from: http, contentLength: length)
@@ -282,7 +300,7 @@ nonisolated final class PlaybackMediaLoader: NSObject, AVAssetResourceLoaderDele
             return nil
         }
         components.scheme = serverBaseURL.scheme
-        return components.url
+        return try? scopeComponents(components)?.url
     }
 
     /// A ranged response reports its own length, but the player needs the whole

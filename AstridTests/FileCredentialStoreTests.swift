@@ -160,37 +160,14 @@ private nonisolated struct UnwritableStore: CredentialStoring {
 // Only tests write fixtures in the legacy on-disk format.
 private extension FileCredentialStore {
     func save(_ credentials: StoredCredentials, for serverKey: String) throws {
-        try createDirectoryIfNeeded()
-        let data = try JSONEncoder().encode(credentials)
+        try FileManager.default.createDirectory(
+            at: directory,
+            withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700]
+        )
         let url = fileURL(for: serverKey)
-        // Written to a temporary neighbour first and then renamed, so a crash
-        // mid-write never leaves a half-written session behind.
-        let temporary = url.appendingPathExtension("writing")
-        do {
-            try data.write(to: temporary, options: [.atomic, .completeFileProtection])
-            try setOwnerOnlyPermissions(temporary)
-            _ = try FileManager.default.replaceItemAt(url, withItemAt: temporary)
-            try setOwnerOnlyPermissions(url)
-        } catch {
-            try? FileManager.default.removeItem(at: temporary)
-            throw CredentialStoreError.unwritable
-        }
-    }
-
-    private func createDirectoryIfNeeded() throws {
-        do {
-            try FileManager.default.createDirectory(
-                at: directory,
-                withIntermediateDirectories: true,
-                attributes: [.posixPermissions: 0o700]
-            )
-        } catch {
-            throw CredentialStoreError.unwritable
-        }
-    }
-
-    /// Owner read and write only.
-    private func setOwnerOnlyPermissions(_ url: URL) throws {
+        let data = try JSONEncoder().encode(credentials)
+        try data.write(to: url, options: .atomic)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
     }
 }

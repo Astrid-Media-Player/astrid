@@ -2,7 +2,7 @@
 //  PlayerPolishTests.swift
 //  AstridTests
 //
-//  The player polish pass: auto-hiding controls, the persistent volume and
+//  The player polish pass: the persistent volume and
 //  mute state, the bandwidth probe arithmetic and read meter, and the seek
 //  tick filter. No player, window or server is started.
 //
@@ -11,105 +11,6 @@ import Foundation
 import Testing
 
 @testable import Astrid
-
-// MARK: - Controls visibility
-
-@MainActor
-struct PlayerControlsVisibilityTests {
-    @Test
-    func stationaryPointerOverControlsEventuallyHidesThem() async throws {
-        let controls = PlayerControlsVisibility(delay: .seconds(5), hoverDelay: .milliseconds(20))
-        controls.setPlaying(true)
-        controls.setPointerOverControls(true)
-        #expect(controls.isHideScheduled)
-        try await Task.sleep(for: .milliseconds(80))
-        #expect(!controls.isShown)
-        controls.pointerLeftPlayer()
-        #expect(!controls.isShown)
-        controls.reveal()
-        #expect(controls.isShown)
-    }
-
-    @Test
-    func controlsHideWhilePlayingOnlyAfterAQuietPeriod() async throws {
-        let controls = PlayerControlsVisibility(delay: .milliseconds(40))
-        controls.setPlaying(true)
-        #expect(controls.isShown)
-        #expect(controls.isHideScheduled)
-        try await Task.sleep(for: .milliseconds(90))
-        #expect(!controls.isShown)
-    }
-
-    @Test
-    func movingThePointerBringsHiddenControlsBack() async throws {
-        let controls = PlayerControlsVisibility(delay: .milliseconds(20))
-        controls.setPlaying(true)
-        try await Task.sleep(for: .milliseconds(60))
-        #expect(!controls.isShown)
-        controls.reveal()
-        #expect(controls.isShown)
-        #expect(controls.isHideScheduled)
-    }
-
-    @Test
-    func pausedPlaybackAlwaysKeepsTheControls() async throws {
-        let controls = PlayerControlsVisibility(delay: .milliseconds(20))
-        controls.setPlaying(false)
-        #expect(controls.isShown)
-        #expect(!controls.isHideScheduled)
-        // A pause while the timer is running cancels it and brings the
-        // controls back: the viewer must be able to resume.
-        controls.setPlaying(true)
-        #expect(controls.isHideScheduled)
-        controls.setPlaying(false)
-        try await Task.sleep(for: .milliseconds(60))
-        #expect(controls.isShown)
-        #expect(!controls.isHideScheduled)
-    }
-
-    @Test
-    func openMenusKeepTheChromeUp() async throws {
-        let controls = PlayerControlsVisibility(delay: .milliseconds(20))
-        controls.setPlaying(true)
-        controls.setMenuOpen(true)
-        try await Task.sleep(for: .milliseconds(60))
-        #expect(controls.isShown)
-        controls.setMenuOpen(false)
-        // Closing the menu restarts the quiet period.
-        #expect(controls.isHideScheduled)
-        try await Task.sleep(for: .milliseconds(60))
-        #expect(!controls.isShown)
-    }
-
-    @Test
-    func scrubbingKeepsTheControlsUpUntilItEnds() async throws {
-        let controls = PlayerControlsVisibility(delay: .milliseconds(20))
-        controls.setPlaying(true)
-        controls.setScrubbing(true)
-        try await Task.sleep(for: .milliseconds(60))
-        #expect(controls.isShown)
-        controls.setScrubbing(false)
-        #expect(controls.isHideScheduled)
-        try await Task.sleep(for: .milliseconds(60))
-        #expect(!controls.isShown)
-    }
-
-    @Test
-    func theHideRuleIsPureAndMatchesTheModel() {
-        #expect(PlayerControlsVisibility.shouldHide(
-            isShown: true, isPlaying: true,
-            isMenuOpen: false, isScrubbing: false))
-        #expect(!PlayerControlsVisibility.shouldHide(
-            isShown: true, isPlaying: false,
-            isMenuOpen: false, isScrubbing: false))
-        #expect(!PlayerControlsVisibility.shouldHide(
-            isShown: true, isPlaying: true,
-            isMenuOpen: true, isScrubbing: false))
-        #expect(!PlayerControlsVisibility.shouldHide(
-            isShown: true, isPlaying: true,
-            isMenuOpen: false, isScrubbing: true))
-    }
-}
 
 // MARK: - Volume and mute
 

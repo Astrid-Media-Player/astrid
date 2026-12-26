@@ -195,14 +195,12 @@ struct AccountSettingsContractTests {
 
     @Test
     func changingThePasswordPostsTheDocumentedBody() async throws {
-        let sent = try await WireRecorder.capture { scope in
-            let client = HomeClient(session: WireRecorder.session())
+        let request = try await WireRecorder.capture { client, scope in
             try? await client.changePassword(current: "old-pw", new: "New-password1", signOutOthers: true, scope)
         }
-        let request = try #require(sent)
-        #expect(request.httpMethod == "POST")
-        #expect(request.url?.path == "/api/v2/account/password")
-        let payload = try #require(SettingsBody.payload(request))
+        #expect(request.method == "POST")
+        #expect(request.url.path == "/api/v2/account/password")
+        let payload = try #require(request.bodyJSON)
         #expect(payload["current_password"] as? String == "old-pw")
         #expect(payload["new_password"] as? String == "New-password1")
         #expect(payload["sign_out_other_sessions"] as? Bool == true)
@@ -210,129 +208,108 @@ struct AccountSettingsContractTests {
 
     @Test
     func omittingSignOutOtherSessionsLeavesItOutOfTheBody() async throws {
-        let sent = try await WireRecorder.capture { scope in
-            let client = HomeClient(session: WireRecorder.session())
+        let request = try await WireRecorder.capture { client, scope in
             try? await client.changePassword(current: "old-pw", new: "New-password1", signOutOthers: nil, scope)
         }
-        let request = try #require(sent)
-        let payload = try #require(SettingsBody.payload(request))
+        let payload = try #require(request.bodyJSON)
         #expect(payload["sign_out_other_sessions"] == nil)
     }
 
     @Test
     func addingAFirstPasswordPostsTheNewPassword() async throws {
-        let sent = try await WireRecorder.capture { scope in
-            let client = HomeClient(session: WireRecorder.session())
+        let request = try await WireRecorder.capture { client, scope in
             try? await client.addAccountPassword("first-password", scope)
         }
-        let request = try #require(sent)
-        #expect(request.httpMethod == "POST")
-        #expect(request.url?.path == "/api/v2/account/password/add")
-        let payload = try #require(SettingsBody.payload(request))
+        #expect(request.method == "POST")
+        #expect(request.url.path == "/api/v2/account/password/add")
+        let payload = try #require(request.bodyJSON)
         #expect(payload["new_password"] as? String == "first-password")
     }
 
     @Test
     func listingSessionsCarriesTheLimitAndCursor() async throws {
-        let sent = try await WireRecorder.capture { scope in
-            let client = HomeClient(session: WireRecorder.session())
+        let request = try await WireRecorder.capture { client, scope in
             _ = try? await client.loginSessions(cursor: "abc123", limit: 50, scope)
         }
-        let request = try #require(sent)
-        #expect(request.url?.path == "/api/v2/auth/sessions")
-        let query = URLComponents(url: try #require(request.url), resolvingAgainstBaseURL: false)?.queryItems ?? []
+        #expect(request.url.path == "/api/v2/auth/sessions")
+        let query = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         #expect(query.first(where: { $0.name == "limit" })?.value == "50")
         #expect(query.first(where: { $0.name == "cursor" })?.value == "abc123")
     }
 
     @Test
     func revokingASessionDeletesTheDocumentedPath() async throws {
-        let sent = try await WireRecorder.capture { scope in
-            let client = HomeClient(session: WireRecorder.session())
+        let request = try await WireRecorder.capture { client, scope in
             try? await client.revokeLoginSession(id: "s3", scope)
         }
-        let request = try #require(sent)
-        #expect(request.httpMethod == "DELETE")
-        #expect(request.url?.path == "/api/v2/auth/sessions/s3")
+        #expect(request.method == "DELETE")
+        #expect(request.url.path == "/api/v2/auth/sessions/s3")
     }
 
     @Test
     func unlinkingAnIdentityDeletesTheDocumentedPath() async throws {
-        let sent = try await WireRecorder.capture { scope in
-            let client = HomeClient(session: WireRecorder.session())
+        let request = try await WireRecorder.capture { client, scope in
             try? await client.unlinkAccountIdentity(id: "4", scope)
         }
-        let request = try #require(sent)
-        #expect(request.httpMethod == "DELETE")
-        #expect(request.url?.path == "/api/v2/account/identities/4")
+        #expect(request.method == "DELETE")
+        #expect(request.url.path == "/api/v2/account/identities/4")
     }
 
     @Test
     func renamingADevicePatchesItsCustomName() async throws {
-        let sent = try await WireRecorder.capture { scope in
-            let client = HomeClient(session: WireRecorder.session())
+        let request = try await WireRecorder.capture { client, scope in
             _ = try? await client.renameSettingsDevice(deviceID: "astrid-1111", customName: "Desk Mac", scope)
         }
-        let request = try #require(sent)
-        #expect(request.httpMethod == "PATCH")
-        #expect(request.url?.path == "/api/v2/devices/astrid-1111")
-        let payload = try #require(SettingsBody.payload(request))
+        #expect(request.method == "PATCH")
+        #expect(request.url.path == "/api/v2/devices/astrid-1111")
+        let payload = try #require(request.bodyJSON)
         #expect(payload["custom_name"] as? String == "Desk Mac")
     }
 
     @Test
     func clearingADeviceNameSendsNull() async throws {
-        let sent = try await WireRecorder.capture { scope in
-            let client = HomeClient(session: WireRecorder.session())
+        let request = try await WireRecorder.capture { client, scope in
             _ = try? await client.renameSettingsDevice(deviceID: "astrid-1111", customName: nil, scope)
         }
-        let request = try #require(sent)
-        let payload = try #require(SettingsBody.payload(request))
+        let payload = try #require(request.bodyJSON)
         #expect(payload["custom_name"] is NSNull)
     }
 
     @Test
     func forgettingADeviceDeletesItsRoute() async throws {
-        let sent = try await WireRecorder.capture { scope in
-            let client = HomeClient(session: WireRecorder.session())
+        let request = try await WireRecorder.capture { client, scope in
             try? await client.forgetSettingsDevice(deviceID: "astrid-1111", scope)
         }
-        let request = try #require(sent)
-        #expect(request.httpMethod == "DELETE")
-        #expect(request.url?.path == "/api/v2/devices/astrid-1111")
+        #expect(request.method == "DELETE")
+        #expect(request.url.path == "/api/v2/devices/astrid-1111")
     }
 
     @Test
     func clearingDeviceSettingsDeletesTheSettingsRoute() async throws {
-        let sent = try await WireRecorder.capture { scope in
-            let client = HomeClient(session: WireRecorder.session())
+        let request = try await WireRecorder.capture { client, scope in
             try? await client.clearSettingsDeviceSettings(deviceID: "astrid-1111", scope)
         }
-        let request = try #require(sent)
-        #expect(request.httpMethod == "DELETE")
-        #expect(request.url?.path == "/api/v2/devices/astrid-1111/settings")
+        #expect(request.method == "DELETE")
+        #expect(request.url.path == "/api/v2/devices/astrid-1111/settings")
     }
 
     @Test
     func appKeysOperationsUseTheDocumentedRoutes() async throws {
-        let sent = try await WireRecorder.capture { scope in
-            let client = HomeClient(session: WireRecorder.session())
+        let sent = try await WireRecorder.capture { client, scope in
             _ = try? await client.appKeySessionAccess(scope)
         }
-        #expect(sent?.url?.path == "/api/v2/auth/keys/session")
+        #expect(sent.url.path == "/api/v2/auth/keys/session")
 
-        let listSent = try await WireRecorder.capture { scope in
-            let client = HomeClient(session: WireRecorder.session())
+        let listSent = try await WireRecorder.capture { client, scope in
             _ = try? await client.appKeys(scope)
         }
-        #expect(listSent?.url?.path == "/api/v2/auth/keys")
+        #expect(listSent.url.path == "/api/v2/auth/keys")
 
-        let revokeSent = try await WireRecorder.capture { scope in
-            let client = HomeClient(session: WireRecorder.session())
+        let revokeSent = try await WireRecorder.capture { client, scope in
             try? await client.revokeAppKey(id: "key-1", scope)
         }
-        #expect(revokeSent?.httpMethod == "DELETE")
-        #expect(revokeSent?.url?.path == "/api/v2/auth/keys/devices/key-1")
+        #expect(revokeSent.method == "DELETE")
+        #expect(revokeSent.url.path == "/api/v2/auth/keys/devices/key-1")
     }
 
     @Test

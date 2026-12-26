@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { renderToStaticMarkup } from "react-dom/server";
 import { createRoot } from "react-dom/client";
 import { act } from "react";
 import { EpisodeRow } from "../src/features/detail/TitleDetailScreen";
@@ -33,11 +32,22 @@ function episode(overrides: Partial<TitleDetailState["episodesBySeason"][string]
 
 const noop = () => {};
 
+function renderRowMarkup(element: React.ReactElement): string {
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  try {
+    act(() => root.render(element));
+    return container.innerHTML;
+  } finally {
+    act(() => root.unmount());
+  }
+}
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 describe("EpisodeRow", () => {
   it("labels the thumbnail for playback and the title for episode details", () => {
-    const html = renderToStaticMarkup(
+    const html = renderRowMarkup(
       <EpisodeRow episode={episode()} onOpen={noop} onPlay={noop} onToggleWatched={noop} />,
     );
     expect(html).toMatch(
@@ -50,7 +60,7 @@ describe("EpisodeRow", () => {
   });
 
   it("shows an empty check when unwatched and a filled green check when watched", () => {
-    const unwatched = renderToStaticMarkup(
+    const unwatched = renderRowMarkup(
       <EpisodeRow episode={episode()} onOpen={noop} onPlay={noop} onToggleWatched={noop} />,
     );
     expect(unwatched).toContain('data-watched="false"');
@@ -58,7 +68,7 @@ describe("EpisodeRow", () => {
     expect(unwatched).toContain('data-tooltip="Not watched yet"');
     expect(unwatched).not.toContain("astrid-episode__still-progress");
 
-    const watched = renderToStaticMarkup(
+    const watched = renderRowMarkup(
       <EpisodeRow
         episode={episode({ isPlayed: true })}
         onOpen={noop}
@@ -101,7 +111,7 @@ describe("EpisodeRow", () => {
   });
 
   it("offers an ellipsis menu trigger for the episode", () => {
-    const html = renderToStaticMarkup(
+    const html = renderRowMarkup(
       <EpisodeRow episode={episode()} onOpen={noop} onPlay={noop} onToggleWatched={noop} />,
     );
     expect(html).toContain("astrid-episode__more");
@@ -111,7 +121,7 @@ describe("EpisodeRow", () => {
   });
 
   it("hides the progress bar once the episode is watched", () => {
-    const html = renderToStaticMarkup(
+    const html = renderRowMarkup(
       <EpisodeRow
         episode={episode({
           isPlayed: true,
@@ -132,7 +142,7 @@ describe("EpisodeRow", () => {
   });
 
   it("draws a progress bar for a partially watched episode", () => {
-    const html = renderToStaticMarkup(
+    const html = renderRowMarkup(
       <EpisodeRow
         episode={episode({
           progress: {
@@ -150,7 +160,7 @@ describe("EpisodeRow", () => {
       />,
     );
     expect(html).toContain("astrid-episode__still-progress");
-    expect(html).toContain("width:22%");
+    expect(html).toMatch(/width:\s*22%/);
   });
 
   it("hides an unwatched episode's still and description when the profile asks", () => {
@@ -158,7 +168,7 @@ describe("EpisodeRow", () => {
       "catalog.hide_unwatched_episode_images": true,
       "catalog.hide_unwatched_episode_overviews": true,
     };
-    const html = renderToStaticMarkup(
+    const html = renderRowMarkup(
       <AppearanceContext.Provider value={appearance}>
         <EpisodeRow
           episode={episode({ stillIsEpisodeStill: true })}
@@ -177,7 +187,7 @@ describe("EpisodeRow", () => {
       "catalog.hide_unwatched_episode_images": true,
       "catalog.hide_unwatched_episode_overviews": true,
     };
-    const started = renderToStaticMarkup(
+    const started = renderRowMarkup(
       <AppearanceContext.Provider value={appearance}>
         <EpisodeRow
           episode={episode({
@@ -197,7 +207,7 @@ describe("EpisodeRow", () => {
     );
     expect(started).not.toContain("astrid-spoiler-image");
     expect(started).toContain("The first one.");
-    const seriesArtwork = renderToStaticMarkup(
+    const seriesArtwork = renderRowMarkup(
       <AppearanceContext.Provider value={appearance}>
         <EpisodeRow
           episode={episode({ stillIsEpisodeStill: false })}
@@ -545,7 +555,7 @@ describe("EpisodeRow playback source menu", () => {
 });
 
 it("renders the inline download control for available and downloaded states", () => {
-  const downloadable = renderToStaticMarkup(
+  const downloadable = renderRowMarkup(
     <EpisodeRow
       episode={episode()}
       onOpen={noop}
@@ -577,7 +587,7 @@ it("renders the inline download control for available and downloaded states", ()
     pendingDelete: false,
     retrying: false,
   };
-  const downloaded = renderToStaticMarkup(
+  const downloaded = renderRowMarkup(
     <EpisodeRow
       episode={episode()}
       onOpen={noop}

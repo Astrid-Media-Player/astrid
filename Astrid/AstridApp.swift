@@ -25,7 +25,7 @@ struct AstridApp: App {
         // The acting profile's stored preference is re-read with the profile.
         startup = MainActor.assumeIsolated {
             _ = AppLanguageEnvironment.shared
-            return AstridPersistence.open()
+            return AstridPersistence.openForLaunch()
         }
     }
 
@@ -108,4 +108,11 @@ struct AstridApp: App {
     /// Silo Server's website, the server Astrid connects to.
     static let siloServerWebsiteURL =
         URL(string: "https://siloserver.org/") ?? URL(fileURLWithPath: "/")
+}
+
+extension ProcessInfo {
+    /// Hosted tests must not open the user's database or start Sparkle.
+    nonisolated var isRunningAstridTests: Bool {
+        environment["XCTestConfigurationFilePath"] != nil || NSClassFromString("XCTestCase") != nil
+    }
 }

@@ -1,7 +1,6 @@
 import { describe, expect, it, afterEach } from "vitest";
 import { createRoot } from "react-dom/client";
 import { act } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { BridgeProvider } from "../src/app/BridgeContext";
 import { BridgeClient } from "../src/bridge/client";
 import { createShim } from "../src/bridge/shim";
@@ -240,10 +239,26 @@ describe("PosterCard Refresh Metadata menu item", () => {
   });
 
   it("omits Refresh Metadata when no callback is offered (the permission guard)", () => {
-    const html = renderToStaticMarkup(
-      <PosterCard card={card()} onOpen={() => {}} onEditMetadata={() => {}} />,
-    );
-    expect(html).not.toContain(t("Refresh Metadata"));
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    try {
+      act(() => {
+        root.render(<PosterCard card={card()} onOpen={() => {}} onEditMetadata={() => {}} />);
+      });
+      const trigger = container.querySelector(".astrid-poster-card__open")!;
+      act(() => {
+        trigger.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+      });
+      const labels = Array.from(
+        document.querySelectorAll(".astrid-context-menu [role='menuitem']"),
+        (item) => item.textContent,
+      );
+      expect(labels).toContain(t("Edit Metadata…"));
+      expect(labels).not.toContain(t("Refresh Metadata"));
+    } finally {
+      act(() => root.unmount());
+    }
   });
 });
 
@@ -696,19 +711,26 @@ describe("Refresh Metadata on title, season and episode menus", () => {
     expect(item).toBeTruthy();
     act(() => item!.click());
     expect(refreshed).toEqual(["episode:s01e01", "S1 E1 · Pilot"]);
+    // Reopen the menu without the refresh callback. The regular actions still appear.
+    act(() => {
+      root.render(
+        <EpisodeRow
+          episode={episode}
+          onOpen={() => {}}
+          onPlay={() => {}}
+          onToggleWatched={() => {}}
+        />,
+      );
+    });
+    act(() => container.querySelector<HTMLButtonElement>(".astrid-episode__more")!.click());
+    const labels = Array.from(
+      document.querySelectorAll(".astrid-context-menu [role='menuitem']"),
+      (item) => item.textContent,
+    );
+    expect(labels).toContain(t("Mark episode watched"));
+    expect(labels).not.toContain(t("Refresh Metadata"));
     act(() => root.unmount());
     document.body.innerHTML = "";
-
-    // Without the callback (not permitted) the menu does not offer it.
-    const denied = renderToStaticMarkup(
-      <EpisodeRow
-        episode={episode}
-        onOpen={() => {}}
-        onPlay={() => {}}
-        onToggleWatched={() => {}}
-      />,
-    );
-    expect(denied).not.toContain(t("Refresh Metadata"));
   });
 
   it("adds Refresh Metadata to a season's context menu when permitted", () => {

@@ -7,13 +7,23 @@
 
 import XCTest
 
+@testable import Astrid
+
 // Performance tests remain on XCTest because Swift Testing does not provide
 // performance measurement. See TESTING.md.
 final class AstridPerformanceTests: XCTestCase {
 
-    func testPerformanceExample() throws {
+    func testDecodeDeviceApproval() throws {
+        let data = try SiloContractFixture.deviceApproval.data()
+        let decoder = JSONDecoder()
         measure {
-            // Put the code you want to measure the time of here.
+            do {
+                for _ in 0..<100 {
+                    _ = try decoder.decode(DevicePoll.self, from: data)
+                }
+            } catch {
+                XCTFail("Could not decode the device approval fixture: \(error)")
+            }
         }
     }
 }

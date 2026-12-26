@@ -42,8 +42,6 @@ final class SearchModel {
     /// or `hybrid`) and whether semantic ranking was used, from the server's
     /// `search_diagnostics`.
     private(set) var diagnostics: SearchDiagnostics?
-    /// Facet values for the current scope and facet query (genre suggestions).
-    private(set) var facetValues: [SearchFacetValue] = []
     /// The genre filter applied to the current search, if any.
     private(set) var genreFilter: String?
 
@@ -151,7 +149,13 @@ final class SearchModel {
         isLoadingMore = false
         diagnostics = nil
         loading = .loading
-        guard let profileScope = await scopeProvider() else {
+        await loadResults(query: trimmed, generation: current)
+    }
+
+    private func loadResults(query trimmed: String, generation current: Int) async {
+        let resolvedScope = await scopeProvider()
+        guard current == generation else { return }
+        guard let profileScope = resolvedScope else {
             loading = .failed(LoadFailure(kind: .signedOut))
             return
         }
@@ -193,9 +197,9 @@ final class SearchModel {
 
     /// Reads facet values for the current scope: genres matching `facetQuery`
     /// (or the most common genres when empty), for filter suggestions.
-    func loadGenreFacets(matching facetQuery: String, scope requested: SearchMediaScope? = nil) async {
+    func loadGenreFacets(matching facetQuery: String, scope requested: SearchMediaScope? = nil) async -> [SearchFacetValue] {
         await loadCapabilitiesIfNeeded()
-        guard let profileScope = await scopeProvider() else { return }
+        guard let profileScope = await scopeProvider() else { return [] }
         do {
             let facets = try await client.facetValues(
                 profileScope,
@@ -204,10 +208,10 @@ final class SearchModel {
                 query: facetQuery,
                 limit: Self.facetLimit
             )
-            facetValues = facets.values
+            return facets.values
         } catch {
             // A facet read failing leaves the filter bar empty, not the page.
-            facetValues = []
+            return []
         }
     }
 

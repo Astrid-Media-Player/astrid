@@ -1222,12 +1222,21 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   max-width: 100%;
 }
 
+.astrid-poster-card__artwork {
+  position: relative;
+  width: 100%;
+  flex: 0 0 auto;
+  transition: transform var(--motion-slow);
+}
+
+.astrid-poster-card__artwork:hover,
+.astrid-poster-card__artwork:has(> .astrid-poster-card__open:focus-visible) {
+  transform: translateY(-4px) scale(1.02);
+}
+
 .astrid-poster-card__open {
   display: block;
   width: 100%;
-  /* A fixed poster box so every card in a row has the same width/height no
-   * matter what artwork or caption its item carries. */
-  flex: 0 0 auto;
   border: none;
   background: transparent;
   padding: 0;
@@ -1246,14 +1255,11 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   /* The media box is the sole size authority: a portrait/backdrop mix inside
    * must never change the card's footprint. */
   contain: layout paint;
-  transition:
-    transform var(--motion-slow),
-    box-shadow var(--motion-slow);
+  transition: box-shadow var(--motion-slow);
 }
 
-.astrid-poster-card__open:hover .astrid-poster-card__media,
+.astrid-poster-card__artwork:hover .astrid-poster-card__media,
 .astrid-poster-card__open:focus-visible .astrid-poster-card__media {
-  transform: translateY(-4px) scale(1.02);
   box-shadow:
     0 18px 36px rgba(0, 0, 0, 0.52),
     0 4px 10px rgba(0, 0, 0, 0.36);
@@ -1493,7 +1499,7 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
 /* Every poster card in a row is the same fixed size: a wide photo must not
  * stretch its card. */
 .astrid-row__item .astrid-poster-card,
-.astrid-row__item .astrid-poster-card__open,
+.astrid-row__item .astrid-poster-card__artwork,
 .astrid-row__item .astrid-poster-card__media {
   width: var(--poster-width, 160px);
   max-width: var(--poster-width, 160px);
@@ -1509,7 +1515,7 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
 }
 
 .astrid-row[data-layout="landscape"] .astrid-row__item .astrid-poster-card,
-.astrid-row[data-layout="landscape"] .astrid-row__item .astrid-poster-card__open,
+.astrid-row[data-layout="landscape"] .astrid-row__item .astrid-poster-card__artwork,
 .astrid-row[data-layout="landscape"] .astrid-row__item .astrid-poster-card__media {
   width: 296px;
   max-width: 296px;
@@ -4186,7 +4192,6 @@ button.astrid-detail__upcoming:focus-visible {
     transform var(--motion-fast);
 }
 
-.astrid-poster-card__open:hover .astrid-poster-card__play,
 .astrid-poster-card:hover .astrid-poster-card__play,
 .astrid-poster-card__play:focus-visible {
   opacity: 1;
@@ -11140,7 +11145,7 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   padding: var(--space-3) 0;
 }
 
-.astrid-download-library--list .astrid-poster-card__open {
+.astrid-download-library--list .astrid-poster-card__artwork {
   grid-column: 1;
   grid-row: 1 / span 2;
   width: var(--download-list-artwork);

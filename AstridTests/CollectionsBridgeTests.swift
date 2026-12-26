@@ -186,18 +186,16 @@ struct CollectionsClientWireTests {
     /// `If-Match` with the record's ETag and the profile's headers.
     @Test
     func updateSendsPatchIfMatchAndProfileHeaders() async throws {
-        let sent = try await WireRecorder.capture { scope in
-            let client = HomeClient(session: WireRecorder.session())
+        let request = try await WireRecorder.capture { client, scope in
             var body = PersonalCollectionUpdate()
             body.name = "Sunny days"
             _ = try? await client.update(id: "c1", body: body, ifMatch: "\"etag-1\"", scope)
         }
-        let request = try #require(sent)
-        #expect(request.httpMethod == "PATCH")
-        #expect(request.url?.path == "/api/v2/collections/c1")
-        #expect(request.value(forHTTPHeaderField: "If-Match") == "\"etag-1\"")
-        #expect(request.value(forHTTPHeaderField: "X-Profile-Id") == "p-owner")
-        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer token")
+        #expect(request.method == "PATCH")
+        #expect(request.url.path == "/api/v2/collections/c1")
+        #expect(request.header("If-Match") == "\"etag-1\"")
+        #expect(request.header("X-Profile-Id") == "p-owner")
+        #expect(request.header("Authorization") == "Bearer token")
     }
 
     /// `addCollectionItem` is a PUT to the item path with a `position` body
@@ -220,39 +218,33 @@ struct CollectionsClientWireTests {
 
     @Test
     func deleteSendsDeleteWithIfMatch() async throws {
-        let sent = try await WireRecorder.capture { scope in
-            let client = HomeClient(session: WireRecorder.session())
+        let request = try await WireRecorder.capture { client, scope in
             try? await client.delete(id: "c1", ifMatch: "\"etag-2\"", scope)
         }
-        let request = try #require(sent)
-        #expect(request.httpMethod == "DELETE")
-        #expect(request.url?.path == "/api/v2/collections/c1")
-        #expect(request.value(forHTTPHeaderField: "If-Match") == "\"etag-2\"")
+        #expect(request.method == "DELETE")
+        #expect(request.url.path == "/api/v2/collections/c1")
+        #expect(request.header("If-Match") == "\"etag-2\"")
     }
 
     @Test
     func listReadsTheCollectionsPathWithContainsItem() async throws {
-        let sent = try await WireRecorder.capture { scope in
-            let client = HomeClient(session: WireRecorder.session())
+        let request = try await WireRecorder.capture { client, scope in
             _ = try? await client.list(containsItem: "movie:heat-1995", scope)
         }
-        let request = try #require(sent)
-        #expect(request.httpMethod == "GET")
-        #expect(request.url?.path == "/api/v2/collections")
-        #expect(request.url?.query?.contains("contains_item=movie:heat-1995") == true
-            || request.url?.query?.contains("contains_item=movie%3Aheat-1995") == true)
+        #expect(request.method == "GET")
+        #expect(request.url.path == "/api/v2/collections")
+        #expect(request.url.query?.contains("contains_item=movie:heat-1995") == true
+            || request.url.query?.contains("contains_item=movie%3Aheat-1995") == true)
     }
 
     @Test
     func itemsReadUsesTheCatalogCollectionSource() async throws {
-        let sent = try await WireRecorder.capture { scope in
-            let client = HomeClient(session: WireRecorder.session())
+        let request = try await WireRecorder.capture { client, scope in
             _ = try? await client.catalogItems(
                 CollectionCatalogQuery(source: "user", collectionID: "c1", cursor: nil, limit: 60, posterWidth: nil), scope)
         }
-        let request = try #require(sent)
-        #expect(request.url?.path == "/api/v2/catalog")
-        let query = request.url?.query ?? ""
+        #expect(request.url.path == "/api/v2/catalog")
+        let query = request.url.query ?? ""
         #expect(query.contains("source=user_collection"))
         #expect(query.contains("collection_id=c1"))
         #expect(query.contains("limit=60"))
@@ -260,14 +252,12 @@ struct CollectionsClientWireTests {
 
     @Test
     func itemCollectionsReadsTheTitleCollectionsPath() async throws {
-        let sent = try await WireRecorder.capture { scope in
-            let client = HomeClient(session: WireRecorder.session())
+        let request = try await WireRecorder.capture { client, scope in
             _ = try? await client.itemCollections(itemID: "movie:heat-1995", scope)
         }
-        let request = try #require(sent)
-        #expect(request.httpMethod == "GET")
-        #expect(request.url?.path == "/api/v2/catalog/items/movie:heat-1995/collections"
-            || request.url?.path == "/api/v2/catalog/items/movie%3Aheat-1995/collections")
+        #expect(request.method == "GET")
+        #expect(request.url.path == "/api/v2/catalog/items/movie:heat-1995/collections"
+            || request.url.path == "/api/v2/catalog/items/movie%3Aheat-1995/collections")
     }
 }
 

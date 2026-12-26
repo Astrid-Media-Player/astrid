@@ -105,9 +105,9 @@ final class SiloStubProtocol: URLProtocol, @unchecked Sendable {
         return URLSession(configuration: configuration)
     }
 
-    override static func canInit(with request: URLRequest) -> Bool {
-        request.url?.host?.hasSuffix(".test") == true
-    }
+    // This protocol is only installed in injected test sessions. Catch every
+    // request so an unexpected destination fails in startLoading.
+    override static func canInit(with request: URLRequest) -> Bool { true }
 
     override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
@@ -165,7 +165,7 @@ struct SiloStubHost: Sendable {
     let baseURL: URL
 
     init(_ responses: [SiloStubResponse]) {
-        host = "stub-\(UUID().uuidString.prefix(8).lowercased()).test"
+        host = "stub-\(UUID().uuidString.lowercased()).test"
         baseURL = URL(string: "http://\(host):8090")!
         SiloStubRegistry.shared.register(host, responses)
     }

@@ -456,16 +456,18 @@ describe("CollectionDetailScreen", () => {
     const cards = overlay.querySelectorAll(
       ".astrid-collection-detail__titles-grid .astrid-collection-title",
     );
-    expect(cards.length).toBeGreaterThan(0);
-    for (const card of Array.from(cards)) {
-      expect(card.querySelector("button.astrid-collection-title__open")).toBeNull();
-      expect(card.querySelector(".astrid-collection-title__open")?.tagName).not.toBe("BUTTON");
-      // Only the move/remove action buttons remain inside a card.
-      const buttons = Array.from(card.querySelectorAll("button"));
-      expect(buttons.every((button) => button.closest(".astrid-collection-title__actions"))).toBe(
-        true,
-      );
-    }
+    expect(cards).toHaveLength(1);
+    const card = cards[0]!;
+    expect(card.querySelector("div.astrid-collection-title__open")?.textContent).toContain("Heat");
+    const buttons = Array.from(card.querySelectorAll("button"));
+    expect(buttons.map((button) => button.getAttribute("aria-label"))).toEqual([
+      t("Move earlier"),
+      t("Move later"),
+      t("Remove {title} from the collection", { title: "Heat" }),
+    ]);
+    expect(buttons.every((button) => button.closest(".astrid-collection-title__actions"))).toBe(
+      true,
+    );
     await unmount();
   });
 

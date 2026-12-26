@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createRoot } from "react-dom/client";
 import { act } from "react";
 import type { AccountSecurityState, PreferencesState } from "../src/bridge/types";
@@ -12,9 +12,15 @@ import { SettingsOverlay, SettingsPanel } from "../src/features/settings";
 // content pane whose section follows the selected navigation item.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-/** Waits past the close transition timer the overlay runs before unmounting. */
-function waitForClose(): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, 300));
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+/** Advances past the close transition before the caller unmounts the overlay. */
+async function finishClose() {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(300);
+  });
 }
 
 function state(): PreferencesState {
@@ -195,11 +201,12 @@ describe("SettingsOverlay", () => {
   });
 
   it("closes on Escape after the close animation", async () => {
+    vi.useFakeTimers();
     let closed = false;
     const container = document.createElement("div");
     document.body.appendChild(container);
     const root = createRoot(container);
-    act(() => {
+    await act(async () => {
       root.render(
         <BridgeProvider bridge={stubBridge()}>
           <SettingsOverlay
@@ -218,18 +225,19 @@ describe("SettingsOverlay", () => {
     expect(overlay?.hasAttribute("data-closing")).toBe(true);
     expect(overlay?.hasAttribute("data-open")).toBe(false);
     expect(closed).toBe(false);
-    await waitForClose();
+    await finishClose();
     expect(closed).toBe(true);
     act(() => root.unmount());
     document.body.innerHTML = "";
   });
 
   it("closes when the backdrop is clicked, but not when the dialog is clicked", async () => {
+    vi.useFakeTimers();
     let closed = false;
     const container = document.createElement("div");
     document.body.appendChild(container);
     const root = createRoot(container);
-    act(() => {
+    await act(async () => {
       root.render(
         <BridgeProvider bridge={stubBridge()}>
           <SettingsOverlay
@@ -254,13 +262,14 @@ describe("SettingsOverlay", () => {
     });
     expect(overlay.hasAttribute("data-closing")).toBe(true);
     expect(closed).toBe(false);
-    await waitForClose();
+    await finishClose();
     expect(closed).toBe(true);
     act(() => root.unmount());
     document.body.innerHTML = "";
   });
 
   it("does not close while a write is pending, then closes once it settles", async () => {
+    vi.useFakeTimers();
     let closed = false;
     let releaseWrite: (() => void) | undefined;
     const bridge = new BridgeClient({
@@ -317,7 +326,7 @@ describe("SettingsOverlay", () => {
       overlay.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
     });
     expect(overlay.hasAttribute("data-closing")).toBe(true);
-    await waitForClose();
+    await finishClose();
     expect(closed).toBe(true);
     act(() => root.unmount());
     document.body.innerHTML = "";

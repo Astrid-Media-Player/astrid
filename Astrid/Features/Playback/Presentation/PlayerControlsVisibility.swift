@@ -20,6 +20,9 @@ final class PlayerControlsVisibility {
     /// Quiet time before the controls fade while playing.
     static let autoHideDelay: Duration = .milliseconds(500)
 
+    typealias CancelTimer = @MainActor () -> Void
+    typealias ScheduleTimer = @MainActor (Duration, @escaping @MainActor () -> Void) -> CancelTimer
+
     /// Whether the chrome is shown.
     private(set) var isShown = true
     /// Allow extra time to click when the pointer stops over a control.
@@ -32,18 +35,23 @@ final class PlayerControlsVisibility {
     /// controls hide. Paused, ended or failed playback keeps them.
     private(set) var isPlaying = false
 
-    @ObservationIgnored private var hideTask: Task<Void, Never>?
+    @ObservationIgnored private var cancelTimer: CancelTimer?
     @ObservationIgnored private let delay: Duration
     @ObservationIgnored private let hoverDelay: Duration
+    @ObservationIgnored private let scheduleTimer: ScheduleTimer
 
-    init(delay: Duration = PlayerControlsVisibility.autoHideDelay,
-         hoverDelay: Duration = .milliseconds(1500)) {
+    init(
+        delay: Duration = PlayerControlsVisibility.autoHideDelay,
+        hoverDelay: Duration = .milliseconds(1500),
+        scheduleTimer: @escaping ScheduleTimer = PlayerControlsVisibility.scheduleTask
+    ) {
         self.hoverDelay = hoverDelay
         self.delay = delay
+        self.scheduleTimer = scheduleTimer
     }
 
     /// Whether the hide timer is armed.
-    var isHideScheduled: Bool { hideTask != nil }
+    var isHideScheduled: Bool { cancelTimer != nil }
 
     /// Whether the controls may hide right now: playing, and the viewer is
     /// not holding a menu or scrub open.
@@ -106,23 +114,32 @@ final class PlayerControlsVisibility {
         cancelHide()
         guard canHide else { return }
         let quietPeriod = isPointerOverControls ? hoverDelay : delay
-        hideTask = Task { [weak self] in
-            try? await Task.sleep(for: quietPeriod)
-            guard !Task.isCancelled else { return }
+        cancelTimer = scheduleTimer(quietPeriod) { [weak self] in
             self?.hideIfAllowed()
         }
     }
 
+    private static func scheduleTask(
+        after delay: Duration, action: @escaping @MainActor () -> Void
+    ) -> CancelTimer {
+        let task = Task {
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled else { return }
+            action()
+        }
+        return { task.cancel() }
+    }
+
     private func hideIfAllowed() {
-        hideTask = nil
+        cancelTimer = nil
         // A pause, menu or drag may have interrupted the quiet period.
         guard canHide else { return }
         isShown = false
     }
 
     private func cancelHide() {
-        hideTask?.cancel()
-        hideTask = nil
+        cancelTimer?()
+        cancelTimer = nil
     }
 
     /// Hover changes the delay, never eligibility.

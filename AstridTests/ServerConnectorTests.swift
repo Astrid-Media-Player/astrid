@@ -148,14 +148,17 @@ struct ServerConnectorTests {
 
     @Test
     func cancellationDuringAProbeIsNotReportedAsAFailedAddress() async throws {
-        let probe = CancellingProbe()
+        let probe = await CancellingProbe()
         let address = try #require(URL(string: "https://silo.test"))
-        do {
-            _ = try await ServerConnector(probe: probe).connect(candidates: [address])
-            Issue.record("Connecting after a cancellation should throw")
-        } catch {
-            #expect(error as? ServerConnectionError == .cancelled)
+        let fallback = try #require(URL(string: "https://fallback.test"))
+        let task = Task {
+            await ServerConnector(probe: probe).attempt(candidates: [address, fallback])
         }
+        let outcome = await task.value
+        #expect(outcome.stopped)
+        #expect(outcome.failures.isEmpty)
+        #expect(outcome.verified == nil)
+        #expect(await probe.requestedURLs == [address])
     }
 
     /// One candidate answer cannot say which address answered. The attempt
@@ -188,8 +191,12 @@ struct ServerConnectorTests {
 
 /// A probe that cancels the running task on its first operation, the way a
 /// person dismissing the screen does while a request is on the network.
-nonisolated struct CancellingProbe: SiloProbing {
-    nonisolated func checkAPICompatibility(baseURL: URL) async throws -> APISupport {
+@MainActor
+final class CancellingProbe: SiloProbing {
+    private(set) var requestedURLs: [URL] = []
+
+    func checkAPICompatibility(baseURL: URL) async throws -> APISupport {
+        requestedURLs.append(baseURL)
         withUnsafeCurrentTask { $0?.cancel() }
         throw SiloAPIError.network(URLError(.cancelled))
     }

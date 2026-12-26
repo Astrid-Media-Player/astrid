@@ -130,9 +130,9 @@ struct PlaybackContractDecodingTests {
         planRoot["source"] = source
         root["playback_plan"] = planRoot
 
-        let decoded = try PlaybackContractDecoder.decodeDecision(
-            try JSONSerialization.data(withJSONObject: root))
-        #expect(decoded.plan?.sourceDurationSeconds == nil)
+        let plan = try #require(PlaybackContractDecoder.decodeDecision(
+            try JSONSerialization.data(withJSONObject: root)).plan)
+        #expect(plan.sourceDurationSeconds == nil)
     }
 
     // MARK: - Delivery and stream (§4, §4.2)

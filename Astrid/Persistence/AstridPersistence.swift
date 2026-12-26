@@ -168,6 +168,12 @@ enum AstridPersistence {
         return context
     }
 
+    static func openForLaunch() -> AstridPersistenceStartup {
+        guard ProcessInfo.processInfo.isRunningAstridTests else { return open() }
+        let memory = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        return open(configurations: [memory], storeURL: nil)
+    }
+
     static func open(storeURL: URL? = nil) -> AstridPersistenceStartup {
         let configuration = configuration(storeURL: storeURL)
         return open(configurations: [configuration], storeURL: configuration.url)

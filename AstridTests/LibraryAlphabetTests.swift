@@ -20,8 +20,7 @@ struct LibraryAlphabetTests {
 
     @Test
     func theLibraryGridSendsSortFilterAndSeekForAJump() async throws {
-        let sent = try await WireRecorder.capture { scope in
-            let client = HomeClient(session: WireRecorder.session())
+        let sent = try await WireRecorder.capture { client, scope in
             _ = try? await client.catalogPage(
                 LibraryCatalogPageRequest(
                     source: .library(libraryID: "7", kind: .movies),
@@ -33,7 +32,7 @@ struct LibraryAlphabetTests {
                 scope
             )
         }
-        let url = try #require(sent?.url)
+        let url = sent.url
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         let fields = Dictionary(uniqueKeysWithValues: items.map { ($0.name, $0.value ?? "") })
         #expect(url.path == "/api/v2/catalog")
@@ -56,8 +55,7 @@ struct LibraryAlphabetTests {
 
     @Test
     func catalogLetterIndexPostsTheLibraryFiltersAndOrder() async throws {
-        let sent = try await WireRecorder.capture { scope in
-            let client = HomeClient(session: WireRecorder.session())
+        let request = try await WireRecorder.capture { client, scope in
             _ = try? await client.catalogLetterIndex(
                 libraryID: "7",
                 kind: .tvShows,
@@ -66,10 +64,9 @@ struct LibraryAlphabetTests {
                 scope
             )
         }
-        let request = try #require(sent)
-        #expect(request.httpMethod == "POST")
-        #expect(request.url?.path == "/api/v2/catalog/letters")
-        let body = try #require(WireBody.payload(request))
+        #expect(request.method == "POST")
+        #expect(request.url.path == "/api/v2/catalog/letters")
+        let body = try #require(request.bodyJSON)
         #expect(body["library_id"] as? String == "7")
         #expect(body["type"] as? String == "series")
         #expect(body["match"] as? String == "all")

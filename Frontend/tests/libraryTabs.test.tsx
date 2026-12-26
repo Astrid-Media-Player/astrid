@@ -1,3 +1,9 @@
+import { createRoot } from "react-dom/client";
+import { act } from "react";
+import { BridgeClient } from "../src/bridge/client";
+import { BridgeProvider } from "../src/app/BridgeContext";
+import { LibraryScreen } from "../src/features/home/LibraryScreen";
+import { createShim } from "../src/bridge/shim";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Commands } from "../src/bridge/types";
@@ -39,12 +45,6 @@ describe("library tabs", () => {
 
   it("paints the sidebar's library name while the library page request is in flight", async () => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-    const { createRoot } = await import("react-dom/client");
-    const { act } = await import("react");
-    const { BridgeClient } = await import("../src/bridge/client");
-    const { BridgeProvider } = await import("../src/app/BridgeContext");
-    const { LibraryScreen } = await import("../src/features/home/LibraryScreen");
-    const { createShim } = await import("../src/bridge/shim");
     const shim = createShim(() => {});
     const client = new BridgeClient(shim.bridge);
     const container = document.createElement("div");

@@ -73,24 +73,23 @@ struct SearchTests {
 
     @Test
     func titleSearchIsAGetToCatalogWithQueryAndScope() async throws {
-        let sent = try await WireRecorder.capture { scope in
-            let client = HomeClient(session: WireRecorder.session())
+        let sent = try await WireRecorder.capture { client, scope in
             _ = try? await client.searchTitles(
                 scope,
                 SearchRequest(query: "heat", mediaScope: "video_with_episodes", cursor: "c2", limit: 60,
                               posterWidth: 300))
         }
-        let url = try #require(sent?.url)
+        let url = sent.url
         let components = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
         let query = Dictionary(uniqueKeysWithValues: (components.queryItems ?? []).map { ($0.name, $0.value ?? "") })
         #expect(components.path == "/api/v2/catalog")
-        #expect(sent?.httpMethod == "GET")
+        #expect(sent.method == "GET")
         #expect(query["q"] == "heat")
         #expect(query["type"] == "video_with_episodes")
         #expect(query["cursor"] == "c2")
         #expect(query["limit"] == "60")
         #expect(query["poster_width"] == "300")
-        #expect(sent?.value(forHTTPHeaderField: "X-Profile-Id") == "p-owner")
+        #expect(sent.header("X-Profile-Id") == "p-owner")
     }
 }
 
@@ -114,6 +113,47 @@ struct SearchModelTests {
 
     private func model(_ client: SearchStub) -> SearchModel {
         SearchModel(client: client, scope: { self.scope() }, posterWidth: { nil })
+    }
+
+    @Test
+    func aLateMissingScopeCannotFailANewerSearch() async {
+        let client = SearchStub()
+        client.titles = SearchPage(items: [card("new")], nextCursor: nil, total: 1, totalExact: true)
+        let gate = SuspendedRead()
+        var holdNext = false
+        let search = SearchModel(client: client, scope: {
+            if holdNext {
+                holdNext = false
+                await gate.pause()
+                return nil
+            }
+            return self.scope()
+        }, posterWidth: { nil })
+        await search.loadCapabilitiesIfNeeded()
+        holdNext = true
+        let old = Task { await search.search(query: "old") }
+        await gate.waitForRead()
+        await search.search(query: "new")
+        await gate.release()
+        await old.value
+
+        #expect(search.query == "new")
+        #expect(search.items.map(\.id) == ["new"])
+        #expect(search.loading == .loaded)
+    }
+
+    @Test
+    func overlappingFacetReadsReturnOnlyTheirOwnValues() async {
+        let client = SearchStub()
+        let gate = SuspendedRead()
+        client.facetGate = gate
+        let search = model(client)
+        let old = Task { await search.loadGenreFacets(matching: "old") }
+        await gate.waitForRead()
+        let latest = await search.loadGenreFacets(matching: "new")
+        await gate.release()
+        #expect(await old.value.map(\.value) == ["old"])
+        #expect(latest.map(\.value) == ["new"])
     }
 
     @Test
@@ -254,6 +294,15 @@ private final class SearchStub: SearchReading, @unchecked Sendable {
     private(set) var requests: [SearchRequest] = []
     private(set) var peopleScopes: [String?] = []
     private var firstPageRead = false
+
+    var facetGate: SuspendedRead?
+
+    func facetValues(
+        _ scope: ProfileScope, facet: String, mediaScope: String?, query: String, limit: Int
+    ) async throws -> SearchFacets {
+        if query == "old" { await facetGate?.pause() }
+        return SearchFacets(values: [SearchFacetValue(value: query, count: 1)])
+    }
 
     func capabilities(_ scope: ProfileScope) async throws -> SearchCapabilities {
         capabilities
