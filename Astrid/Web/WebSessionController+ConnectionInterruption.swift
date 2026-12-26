@@ -207,6 +207,7 @@ extension WebSessionController: ConnectionAvailabilityDelegate {
         // unreachable; restoration starts it again with the rest of the session.
         realtimeEvents?.reset()
         playback.session?.connectionLost()
+        playback.channel?.connectionLost()
         emitSnapshotIfChanged()
         emitEvent(WebBridgeEvents.connectionInterrupted, currentInterruption)
     }
@@ -232,8 +233,8 @@ extension WebSessionController: ConnectionAvailabilityDelegate {
         // a reconnect cycle still waiting retries at once, and a preserved
         // stream (still playing or paused) is left untouched.
         playback.session?.connectionRestored()
-        playback.channel?.recheck()
-        refreshLiveTVCapability()
+        playback.channel?.connectionRestored()
+        liveTVMayHaveMoved()
         // A remembered profile entered while the server was down has a
         // placeholder list; read the server's own list now so switching
         // profile offers the household's profiles again.

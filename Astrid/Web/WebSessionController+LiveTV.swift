@@ -24,6 +24,7 @@ extension WebSessionController {
         model.onAvailability = { [weak self] availability in
             self?.emitEvent(WebBridgeEvents.liveTVStateChanged, WebLiveTVState(availability))
         }
+        model.onUnreachable = { [weak self] in self?.noteUnreachableFailure($0) }
         liveTVModel = model
         return model
     }
@@ -39,6 +40,14 @@ extension WebSessionController {
     func refreshLiveTVCapability() {
         guard let model = makeLiveTVModelIfNeeded(), !isServerUnavailable else { return }
         Task { await model.refreshCapability() }
+    }
+
+    /// The server is back, or the Mac woke: what is on has moved on, and no
+    /// event said so. The open lists read again.
+    func liveTVMayHaveMoved() {
+        guard liveTVModel != nil else { return }
+        refreshLiveTVCapability()
+        emitEvent(WebBridgeEvents.liveTVChanged, WebLiveTVChanged(lineupChanged: false))
     }
 
     func handleTVEvent(_ event: TVRealtimeEvent) {
@@ -222,7 +231,7 @@ extension WebSessionController {
             return playback.expand()
         }
         let channel = ChannelPlayback(
-            channelID: channelID, filter: filter, stage: playback, client: HomeClient(),
+            channelID: channelID, filter: filter, stage: playback, client: model.client,
             scope: { [weak self] in await self?.scope() },
             capability: { [weak model] in model?.capability })
         channel.onTuned = { [weak model] in model?.remember(channelID: $0) }
@@ -280,9 +289,15 @@ extension WebSessionController {
             case "group": filter.group = row.group
             default: continue
             }
-            // One row that cannot be read leaves the others on the page.
-            guard let page = try? await model.onNow(filter, offset: 0, limit: min(Self.onNowLimit, row.itemLimit)),
-                  !page.items.isEmpty else { continue }
+            let page: TVOnNowPage
+            do {
+                page = try await model.onNow(filter, offset: 0, limit: min(Self.onNowLimit, row.itemLimit))
+            } catch where !SiloTransportFailure.isUnreachable(error) {
+                // One row that cannot be read leaves the others on the page. A
+                // server that is gone says nothing about any of them.
+                continue
+            }
+            guard !page.items.isEmpty else { continue }
             offset = Self.clockOffset(page.serverTime)
             filled.append(WebLiveTVHomeRow(row, items: page.items.map { WebLiveTVItem($0, baseURL: baseURL) }))
         }

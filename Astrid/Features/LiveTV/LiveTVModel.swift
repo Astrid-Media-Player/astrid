@@ -10,6 +10,9 @@
 
 import Foundation
 
+/// Everything Live TV asks of the server, for browsing and for playing.
+typealias LiveTVClient = PlaybackStarting & PreferencesReading & TVServing
+
 @MainActor
 final class LiveTVModel {
     enum Availability: Equatable {
@@ -45,13 +48,16 @@ final class LiveTVModel {
     private var summaries: [String: TVProgramSummary] = [:]
     var onAvailability: ((Availability) -> Void)?
 
-    let client: any TVServing & PreferencesReading
+    /// The server did not answer: the connection monitor confirms it.
+    var onUnreachable: ((any Error) -> Void)?
+
+    let client: any LiveTVClient
     private let scope: @MainActor () async -> ProfileScope?
     private var etag: String?
     private var capabilityRead: Task<Void, Never>?
     private var isRetired = false
 
-    init(client: any TVServing & PreferencesReading, scope: @escaping @MainActor () async -> ProfileScope?) {
+    init(client: any LiveTVClient, scope: @escaping @MainActor () async -> ProfileScope?) {
         self.client = client
         self.scope = scope
     }
@@ -67,6 +73,7 @@ final class LiveTVModel {
         isRetired = true
         capabilityRead?.cancel()
         onAvailability = nil
+        onUnreachable = nil
     }
 
     // MARK: - Capability and settings
@@ -102,7 +109,10 @@ final class LiveTVModel {
         } catch SiloAPIError.malformedProblem(statusCode: 404) {
             return .unsupported
         } catch {
-            return .failed(LoadFailure.describe(error))
+            onUnreachable?(error)
+            // What the server said last stands until it says otherwise: a read
+            // that failed in passing takes no page away.
+            return capability == nil ? .failed(LoadFailure.describe(error)) : nil
         }
     }
 

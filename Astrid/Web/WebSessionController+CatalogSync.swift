@@ -193,6 +193,7 @@ extension WebSessionController {
         guard homeModel != nil else { return }
         realtimeEvents?.reconnect()
         playback.channel?.recheck()
+        liveTVMayHaveMoved()
         reconcileUnwatchedCatalog()
     }
 

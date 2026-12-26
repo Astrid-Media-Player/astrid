@@ -68,23 +68,31 @@ extension ChannelPlayback {
         return .measured(PlaybackCapabilityProbe.forThisMac(screen: stage?.hostWindow?.screen ?? NSScreen.main))
     }
 
+    private func noting<Value: Sendable>(_ request: () async throws -> Value) async throws -> Value {
+        do { return try await request() } catch {
+            noteFailure(error)
+            throw error
+        }
+    }
+
     func liveService() -> LiveSessionController.Service {
         LiveSessionController.Service(
             start: { [weak self] channelID, start in
                 guard let self, let scope = await self.scope() else { throw CancellationError() }
                 self.owner.scope = scope
-                return try await self.client.startTVLiveSession(channelID: channelID, start, scope)
+                return try await self.noting { try await self.client.startTVLiveSession(channelID: channelID, start, scope) }
             },
             read: { [weak self] id in
                 guard let self, let scope = await self.scope() else { throw CancellationError() }
-                return try await self.client.tvLiveSession(id, scope)
+                return try await self.noting { try await self.client.tvLiveSession(id, scope) }
             },
             heartbeat: { [weak self] id, paused, stalls in
                 guard let self, let scope = await self.scope() else { throw CancellationError() }
                 let reports = self.capability()?.liveStallReports == true
-                return try await self.client.heartbeatTVLiveSession(id, TVLiveHeartbeat(
+                let beat = TVLiveHeartbeat(
                     isPaused: paused, stallCount: reports ? stalls.count : nil,
-                    stalledMilliseconds: reports ? stalls.milliseconds : nil), scope)
+                    stalledMilliseconds: reports ? stalls.milliseconds : nil)
+                return try await self.noting { try await self.client.heartbeatTVLiveSession(id, beat, scope) }
             },
             // Runs after the player is gone too, so it holds what it needs.
             stop: { [client, owner] id in

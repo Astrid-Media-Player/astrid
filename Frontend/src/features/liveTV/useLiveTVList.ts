@@ -46,10 +46,16 @@ export function useLiveTVList<Row, Answer extends { page: LiveTVPage }>({
   const latest = useRef({ data: state.data, query, listKey });
   latest.current = { data: state.data, query, listKey };
   const running = useRef<Promise<void> | undefined>(undefined);
+  const again = useRef(false);
 
   /** Reads as many rows again as are on show. */
   const refresh = useCallback((): Promise<void> => {
-    if (running.current) return running.current;
+    // What this call was told about may be newer than the answer on its way, or
+    // that read may be stuck on a server that has since come back.
+    if (running.current) {
+      again.current = true;
+      return running.current;
+    }
     const from = latest.current;
     if (!from.data) return Promise.resolve();
     const wanted = Math.max(pageSize, rowsOf(from.data).length);
@@ -80,11 +86,17 @@ export function useLiveTVList<Row, Answer extends { page: LiveTVPage }>({
       .finally(() => {
         running.current = undefined;
         setRefreshing(false);
+        if (!again.current) return;
+        again.current = false;
+        return refreshAgain.current();
       });
     running.current = read;
     return read;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bridge, command, pageSize, field]);
+
+  const refreshAgain = useRef(refresh);
+  refreshAgain.current = refresh;
 
   useBridgeEvent(Events.liveTVChanged, () => void refresh());
 

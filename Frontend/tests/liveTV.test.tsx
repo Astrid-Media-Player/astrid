@@ -309,6 +309,64 @@ describe("Live TV page", () => {
     expect(requests("tv.onNow").length).toBe(afterEnd + 1);
   });
 
+  describe("when the connection stops", () => {
+    const lost = { list: false };
+    const answers: Answers = {
+      "tv.onNow": () => {
+        if (lost.list) throw new Error("The server can't be reached");
+        return { items: [item("1")], page: page({ total: 1 }) };
+      },
+    };
+    beforeEach(() => {
+      lost.list = false;
+    });
+
+    it("keeps the channels on show and brings them up to date afterwards", async () => {
+      await show(screen(), answers);
+      lost.list = true;
+      await emit("tv.changed", { lineupChanged: false });
+      expect(text()).toContain("Programme now-1");
+      expect(text()).not.toContain("Unable to load the channels");
+      lost.list = false;
+      const before = requests("tv.onNow").length;
+      await emit("tv.changed", { lineupChanged: false });
+      expect(requests("tv.onNow").length).toBe(before + 1);
+    });
+
+    it("reads a page that never loaded once the server is back", async () => {
+      lost.list = true;
+      await show(screen(), answers);
+      expect(text()).toContain("Unable to load the channels");
+      lost.list = false;
+      await emit("connection.restored", { playbackReacquired: false });
+      await settle(1);
+      expect(text()).toContain("Programme now-1");
+    });
+
+    it("reads again when told to during a read that is stuck", async () => {
+      let release: (() => void) | undefined;
+      await show(screen(), answers);
+      // The shim answers at once, so the read is held back here instead.
+      const send = BridgeClient.prototype.send;
+      const held = vi.spyOn(BridgeClient.prototype, "send").mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            release = () => reject(new Error("timed out"));
+          }) as never,
+      );
+      await emit("tv.changed", { lineupChanged: false });
+      await emit("tv.changed", { lineupChanged: false });
+      const before = requests("tv.onNow").length;
+      await act(async () => {
+        release?.();
+        await vi.advanceTimersByTimeAsync(1);
+      });
+      expect(requests("tv.onNow").length).toBe(before + 1);
+      held.mockRestore();
+      expect(BridgeClient.prototype.send).toBe(send);
+    });
+  });
+
   it("says when nothing matches, and leads back to every channel", async () => {
     const onFilterChange = vi.fn();
     await show(screen({ filter: { search: "zzz" }, onFilterChange }), {

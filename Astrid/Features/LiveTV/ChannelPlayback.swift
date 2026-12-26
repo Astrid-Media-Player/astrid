@@ -50,6 +50,7 @@ final class ChannelPlayback {
     /// A programme that came on while the viewer had the last one paused.
     var waitingForPlay = false
     var isStopped = false
+    var isServerUnavailable = false
     let owner = SessionOwner()
     var sessionCapabilities: TVClientCapabilities?
     var artworkServer: ArtworkServerContext?
@@ -96,6 +97,7 @@ final class ChannelPlayback {
         })
         self.tuner = tuner
         tuner.onState = { [weak self] in self?.apply($0) }
+        tuner.onFailure = { [weak self] in self?.noteFailure($0) }
         tuner.start()
     }
 
@@ -158,6 +160,24 @@ final class ChannelPlayback {
         tuner?.recheck()
         live.connectionRestored()
         refreshInfo()
+    }
+
+    /// The monitor confirmed the server is down. A live stream plays on until
+    /// what it loaded runs out; the player says why nothing else happens.
+    func connectionLost() {
+        isServerUnavailable = true
+        stage?.model?.isServerUnavailable = true
+    }
+
+    func connectionRestored() {
+        isServerUnavailable = false
+        stage?.model?.isServerUnavailable = false
+        recheck()
+    }
+
+    /// A request got no answer. The monitor finds out whether the server is gone.
+    func noteFailure(_ error: any Error) {
+        if SiloTransportFailure.isUnreachable(error) { stage?.onServerUnreachable?() }
     }
 
     /// The window moved to a display that shows something else.
@@ -278,6 +298,7 @@ final class ChannelPlayback {
             title: info.now?.title ?? info.name, subtitle: info.now?.detail, itemID: info.id,
             backdropURL: backdrop, artworkServer: artworkServer)
         model.channel = info
+        model.isServerUnavailable = isServerUnavailable
         return model
     }
 

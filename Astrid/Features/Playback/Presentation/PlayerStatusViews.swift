@@ -103,6 +103,8 @@ struct PlayerOutageNotice: View {
 
     static func message(for model: PlayerModel) -> String? {
         guard model.isServerUnavailable else { return nil }
+        // A channel that says why it has no picture has no video loaded either.
+        if model.channel?.message != nil { return L10n.string("Connection lost") }
         switch model.stage {
         case .failed, .ended: return nil
         case .playing, .paused: return L10n.string("Connection lost. Playing the video already loaded.")

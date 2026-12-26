@@ -1740,6 +1740,20 @@ playback with these differences:
   until the viewer presses Play.
 - Stopping, closing the window and quitting all delete the session.
 
+### When the connection stops
+
+- A tune, start or heartbeat without an answer asks the connection monitor to
+  check the server. The player then shows the same notice as for any title.
+- A scheduled programme follows [§6.1a](#61a-connection-interruption-presentation-and-re-acquisition).
+  A live stream plays what it has loaded, then reads its session again with
+  growing waits.
+- Once the server is back the channel is tuned at once. A programme that ended
+  meanwhile gives way to the one on now. A live session Silo ended for want of
+  a heartbeat (45 seconds) is replaced by a new one at live.
+- Live TV pages, Home rows and search keep what they show. A failed read never
+  counts as Live TV being turned off. Open lists read again when the connection
+  returns or the Mac wakes.
+
 ### Limits
 
 `avoid_credits` on a channel's on-screen logo is not applied: tune answers
