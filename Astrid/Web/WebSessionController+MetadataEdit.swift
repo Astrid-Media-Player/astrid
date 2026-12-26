@@ -112,7 +112,7 @@ extension WebSessionController {
         let kind = model.detail?.kind ?? ""
         let slots = ImageSlot.slots(forKind: kind).map(\.rawValue)
         let loading: WebLoadingState = switch model.imagesLoading {
-        case .idle: model.imageChoices.isEmpty && model.imagesError == nil ? .idle : .loaded
+        case .idle: .idle
         case .loading: .loading
         case .loaded: .loaded
         case .failed: .failed

@@ -67,6 +67,55 @@ struct MetadataImagesTests {
     }
 
     @Test
+    func anEmptyAnswerIsLoadedRatherThanUnread() async {
+        let model = MetadataEditModel(itemID: "movie:heat", client: ImageEditStub(), scope: { self.scope() })
+        await model.load()
+        #expect(model.imagesLoading == .idle)
+        await model.loadImages()
+        #expect(model.imageChoices.isEmpty)
+        #expect(model.imagesLoading == .loaded)
+    }
+
+    @Test
+    func aSecondImageReadJoinsTheOneInFlight() async {
+        let stub = ImageEditStub()
+        stub.imagePages = [
+            ItemImagesPage(items: [
+                ItemImageChoice(providerID: "tmdb", url: "http://img/a.jpg", originalURL: "/a.jpg", type: "poster")
+            ])
+        ]
+        let model = MetadataEditModel(itemID: "movie:heat", client: stub, scope: { self.scope() })
+        await model.load()
+        async let first: Void = model.loadImages()
+        async let second: Void = model.loadImages()
+        _ = await (first, second)
+        #expect(stub.imageReads == 1)
+        #expect(model.imageChoices.count == 1)
+        #expect(model.imagesLoading == .loaded)
+    }
+
+    @Test
+    func aFailedLaterPageIsAFailureNotAnEmptyList() async {
+        let stub = ImageEditStub()
+        stub.imagePages = [
+            ItemImagesPage(
+                items: [
+                    ItemImageChoice(providerID: "tmdb", url: "http://img/a.jpg", originalURL: "/a.jpg", type: "poster")
+                ],
+                nextCursor: "c2")
+        ]
+        stub.failsAfterPages = true
+        let model = MetadataEditModel(itemID: "movie:heat", client: stub, scope: { self.scope() })
+        await model.load()
+        await model.loadImages()
+        #expect(model.imagesError != nil)
+        guard case .failed = model.imagesLoading else {
+            Issue.record("Expected a failed image read")
+            return
+        }
+    }
+
+    @Test
     func applyingAndUploadingAnImageRecordsTheSlot() async {
         let stub = ImageEditStub()
         let choice = ItemImageChoice(
@@ -131,6 +180,8 @@ struct MetadataImagesTests {
 private final class ImageEditStub: MetadataEditClientProtocol, @unchecked Sendable {
     var imagePages: [ItemImagesPage] = []
     private var imagePageIndex = 0
+    var imageReads = 0
+    var failsAfterPages = false
     var lastAppliedImage: ApplyItemImageBody?
     var lastUpload: ItemImageUpload?
     var lastSearchBody: ItemMatchSearchBody?
@@ -157,11 +208,13 @@ private final class ImageEditStub: MetadataEditClientProtocol, @unchecked Sendab
     func itemImages(
         itemID: String, cursor: String?, limit: Int, _ scope: ProfileScope
     ) async throws -> ItemImagesPage {
+        imageReads += 1
         if imagePageIndex < imagePages.count {
             let page = imagePages[imagePageIndex]
             imagePageIndex += 1
             return page
         }
+        if failsAfterPages { throw URLError(.timedOut) }
         return ItemImagesPage(items: [])
     }
     func applyItemImage(

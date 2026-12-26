@@ -43,11 +43,16 @@ export function ImagesTab({
   state,
   setState,
   adopt,
+  reading,
+  reload,
 }: {
   state: MetadataEditState;
   /** Local optimistic patch (e.g. the applying flag) while a call is in flight. */
   setState: (update: (current: MetadataEditState | null) => MetadataEditState | null) => void;
   adopt: (next: MetadataEditState) => void;
+  /** The image choices are being read. */
+  reading: boolean;
+  reload: () => void;
 }) {
   const bridge = useBridge();
   const images = state.images;
@@ -56,6 +61,14 @@ export function ImagesTab({
   const fileInput = useRef<HTMLInputElement>(null);
   const [localError, setLocalError] = useState<string | undefined>(undefined);
   const pending = images.isApplying;
+  // Both buttons disable while either runs; only the one pressed shows progress.
+  const [action, setAction] = useState<"apply" | "upload" | undefined>(undefined);
+  const applying = pending && action === "apply";
+  const uploading = pending && action === "upload";
+  // An empty list means "no artwork" only once the server has answered.
+  const awaitingChoices =
+    images.choices.length === 0 &&
+    (reading || images.loading === "idle" || images.loading === "loading");
 
   // Native sends the metadata state back; bridge failures arrive as typed
   // errors. Either way the person sees what is going on and why it failed.
@@ -99,6 +112,7 @@ export function ImagesTab({
     const current = images.choices.find((choice) => choice.originalURL === images.selectedURL);
     if (!current || pending) return;
     setLocalError(undefined);
+    setAction("apply");
     setApplying(true);
     void bridge
       .send<MetadataEditState>(Commands.metadataImagesApply, {
@@ -153,6 +167,7 @@ export function ImagesTab({
       return;
     }
     setLocalError(undefined);
+    setAction("upload");
     setApplying(true);
     const reader = new FileReader();
     reader.onload = () => {
@@ -234,13 +249,14 @@ export function ImagesTab({
           <Button
             type="button"
             size="sm"
+            aria-busy={uploading || undefined}
             disabled={pending}
             onClick={() => fileInput.current?.click()}
           >
             <Icon
-              name={pending ? "spinner" : "upload"}
+              name={uploading ? "spinner" : "upload"}
               size={13}
-              className={pending ? "astrid-spin" : undefined}
+              className={uploading ? "astrid-spin" : undefined}
             />
             {t("Upload")}
           </Button>
@@ -256,12 +272,12 @@ export function ImagesTab({
               type="button"
               size="sm"
               variant="primary"
-              aria-busy={pending || undefined}
+              aria-busy={applying || undefined}
               disabled={pending}
               onClick={apply}
             >
-              {pending ? <Icon name="spinner" size={13} className="astrid-spin" /> : null}
-              {pending ? t("Applying…") : t(slotLabels.apply)}
+              {applying ? <Icon name="spinner" size={13} className="astrid-spin" /> : null}
+              {applying ? t("Applying…") : t(slotLabels.apply)}
             </Button>
           ) : null}
         </div>
@@ -326,7 +342,7 @@ export function ImagesTab({
         </div>
       ) : null}
 
-      {images.loading === "loading" ? (
+      {awaitingChoices ? (
         <div
           className="astrid-metadata-images__grid"
           role="status"
@@ -341,6 +357,13 @@ export function ImagesTab({
             />
           ))}
         </div>
+      ) : images.choices.length === 0 && images.loading === "failed" ? (
+        <StateView
+          compact
+          icon="warningCircle"
+          title={t("Images could not be loaded.")}
+          retry={reload}
+        />
       ) : images.choices.length === 0 ? (
         <StateView
           compact

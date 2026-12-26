@@ -159,7 +159,11 @@ final class MetadataEditModel {
     private(set) var appliedContentID: String?
 
     // Images tab (`MetadataEditModel+Images.swift`).
+    /// `.idle` until the first read; `.loaded` afterwards, even when the item
+    /// has no choices, so "not read yet" never looks like "nothing found".
     internal(set) var imagesLoading: Loading = .idle
+    /// The read in flight, which later callers join.
+    internal(set) var imagesLoad: Task<Void, Never>?
     internal(set) var imageChoices: [ItemImageChoice] = []
     internal(set) var imageCurrent = CurrentItemImages()
     internal(set) var imageProviderErrors: [String: String] = [:]
@@ -427,6 +431,7 @@ final class MetadataEditModel {
         draft = MetadataEditDraft(detail: refreshed)
         if kindChanged {
             imageSlot = Self.validSlot(imageSlot, kind: refreshed.kind)
+            imagesLoading = .idle
             imageChoices = []
             imageCurrent = CurrentItemImages()
             imageProviderErrors = [:]

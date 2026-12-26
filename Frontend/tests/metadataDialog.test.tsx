@@ -451,6 +451,88 @@ describe("MetadataEditDialog", () => {
     harness.cleanup();
   });
 
+  const emptyMessage = "No images available.";
+  const skeletons = () => document.querySelectorAll(".astrid-metadata-images .astrid-skeleton");
+  const unread = () => editState({ images: images({ loading: "idle", choices: [] }) });
+
+  it("shows no empty message until the image read answers", async () => {
+    let answer: ((result: unknown) => void) | undefined;
+    const harness = mountDialog(({ request, respond }) => {
+      if (request.command === "metadata.images") answer = respond;
+      else respond(unread());
+      return true;
+    });
+    await harness.render();
+    await openTab("images");
+    expect(skeletons().length).toBeGreaterThan(0);
+    expect(document.body.textContent).not.toContain(emptyMessage);
+
+    await act(async () => answer!(editState({ images: images({ choices: [] }) })));
+    await flush();
+    expect(skeletons()).toHaveLength(0);
+    expect(document.body.textContent).toContain(emptyMessage);
+    harness.cleanup();
+  });
+
+  it("reports a failed image read and retries it", async () => {
+    let attempts = 0;
+    const harness = mountDialog(({ request, respond, fail }) => {
+      if (request.command !== "metadata.images") respond(unread());
+      else if (++attempts === 1) fail("Silo is unavailable.");
+      else respond(editState());
+      return true;
+    });
+    await harness.render();
+    await openTab("images");
+    expect(document.body.textContent).toContain("Images could not be loaded.");
+    expect(document.body.textContent).toContain("Silo is unavailable.");
+    expect(document.body.textContent).not.toContain(emptyMessage);
+    await click(button("Try again"));
+    expect(document.querySelectorAll('[role="option"]')).toHaveLength(1);
+    harness.cleanup();
+  });
+
+  it("shows progress only on the image button that was pressed", async () => {
+    const selected = editState({
+      images: images({ selectedURL: "http://img/a-original.jpg" }),
+    });
+    const harness = mountDialog(({ request, respond }) => {
+      if (!/images(Apply|Upload)$/.test(request.command)) respond(selected);
+      return true;
+    });
+    await harness.render();
+    await openTab("images");
+    await click(button("Apply Poster"));
+    expect(button("Applying…")?.querySelector(".astrid-spin")).toBeTruthy();
+    expect(button("Upload")?.disabled).toBe(true);
+    expect(button("Upload")?.querySelector(".astrid-spin")).toBeNull();
+    harness.cleanup();
+  });
+
+  it("keeps the apply button still while an image uploads", async () => {
+    const selected = editState({
+      images: images({ selectedURL: "http://img/a-original.jpg" }),
+    });
+    const harness = mountDialog(({ request, respond }) => {
+      if (!/images(Apply|Upload)$/.test(request.command)) respond(selected);
+      return true;
+    });
+    await harness.render();
+    await openTab("images");
+    const input = document.querySelector<HTMLInputElement>(
+      ".astrid-metadata-images input[type=file]",
+    )!;
+    const file = new File([new Uint8Array([1])], "pic.png", { type: "image/png" });
+    Object.defineProperty(input, "files", { value: [file], configurable: true });
+    await act(async () => {
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(button("Upload")?.querySelector(".astrid-spin")).toBeTruthy();
+    expect(button("Apply Poster")?.disabled).toBe(true);
+    expect(button("Apply Poster")?.querySelector(".astrid-spin")).toBeNull();
+    harness.cleanup();
+  });
+
   it("keeps unsaved typing when the Images tab loads", async () => {
     const harness = mountDialog(() => false);
     await harness.render();

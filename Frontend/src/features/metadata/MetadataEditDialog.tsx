@@ -106,6 +106,7 @@ export function MetadataEditDialog({
   const [lockChanges, setLockChanges] = useState<ReadonlyMap<number, boolean>>(NO_LOCK_CHANGES);
   const refreshState = useItemRefreshState(itemID);
   const [busy, setBusy] = useState(false);
+  const [imagesPending, setImagesPending] = useState(false);
   const [saveAndClose, setSaveAndClose] = useState(false);
   // Enter animation: mount hidden, then flip to open on the next frame so the
   // sheet scales/fades in like the Settings modal.
@@ -181,14 +182,32 @@ export function MetadataEditDialog({
     if (payload?.itemID === itemID && payload.contentID) onMoved?.(payload.contentID);
   });
 
-  // Opening the Images tab reads the item's image choices (every page).
-  useEffect(() => {
-    if (tab !== "images" || !itemID) return;
-    bridge
+  const imagesRequest = useRef(0);
+  const loadImages = useCallback(() => {
+    const request = ++imagesRequest.current;
+    setImagesPending(true);
+    void bridge
       .send<MetadataEditState>(Commands.metadataImages, { itemID })
       .then((next) => adopt(next))
-      .catch(() => {});
-  }, [bridge, itemID, tab, adopt]);
+      .catch((error: unknown) => {
+        const message = bridgeErrorMessage(error, t("The metadata request failed."));
+        setState((current) =>
+          current
+            ? { ...current, images: { ...current.images, loading: "failed", error: message } }
+            : current,
+        );
+      })
+      .finally(() => {
+        if (request === imagesRequest.current) setImagesPending(false);
+      });
+  }, [bridge, itemID, adopt]);
+
+  // Opening the Images tab reads the item's image choices (every page). The
+  // item's kind decides the slots, so this waits for the item itself.
+  const itemKind = state?.item?.kind;
+  useEffect(() => {
+    if (tab === "images" && itemKind !== undefined) loadImages();
+  }, [tab, itemKind, loadImages]);
 
   // A success/error notice belongs to the action that raised it. Switching
   // tabs drops it (and tells native so it does not follow the person to the
@@ -455,7 +474,13 @@ export function MetadataEditDialog({
                   )}
                 />
               ) : isImages && state ? (
-                <ImagesTab state={state} setState={setState} adopt={adopt} />
+                <ImagesTab
+                  state={state}
+                  setState={setState}
+                  adopt={adopt}
+                  reading={imagesPending}
+                  reload={loadImages}
+                />
               ) : isRefresh && item ? (
                 <RefreshTab
                   item={item}
