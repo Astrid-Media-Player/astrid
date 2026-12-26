@@ -238,6 +238,34 @@ struct CollectionsClientWireTests {
     }
 
     @Test
+    func serverCollectionCountsAndTitlesFollowTheActingProfile() async throws {
+        func list(count: Int) -> SiloStubResponse {
+            .json(200, """
+            {"libraries":[{"library_id":"1","library_name":"Movies","total_count":1,
+              "collections":[{"id":"c1","library_id":"1","source":"library","title":"Oscar Winners","item_count":\(count)}]}]}
+            """)
+        }
+        let host = SiloStubHost([
+            list(count: 0), .json(200, #"{"items":[],"total":0,"total_exact":true}"#),
+            list(count: 1), .json(200, """
+            {"items":[{"content_id":"movie:heat-1995","type":"movie","title":"Heat","year":1995}],"total":1,"total_exact":true}
+            """)
+        ])
+        defer { host.tearDown() }
+        let client = HomeClient(session: SiloStubProtocol.session(), diagnostics: SiloDiagnostics())
+        let query = CollectionCatalogQuery(source: "library", collectionID: "c1", cursor: nil, limit: 60, posterWidth: nil)
+        for (profileID, expectedIDs) in [("p1", []), ("p2", ["movie:heat-1995"])] {
+            let scope = ProfileScope(baseURL: host.baseURL, accessToken: "token", profileID: profileID, profileToken: nil)
+            let cards = try await client.serverCollections(scope)
+            let page = try await client.catalogItems(query, scope)
+            #expect(cards.libraries.first?.collections.first?.itemCount == expectedIDs.count)
+            #expect(page.items.map(\.id) == expectedIDs)
+        }
+        #expect(host.captured.map { $0.header("X-Profile-Id") } == ["p1", "p1", "p2", "p2"])
+        #expect(host.captured.filter { $0.url.query?.contains("source=library_collection") == true }.count == 2)
+    }
+
+    @Test
     func itemsReadUsesTheCatalogCollectionSource() async throws {
         let request = try await WireRecorder.capture { client, scope in
             _ = try? await client.catalogItems(

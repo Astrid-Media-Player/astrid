@@ -62,6 +62,24 @@ struct CollectionsControllerTests {
     }
 
     @Test
+    func watchedChangesDropServerMembershipAndCountsButKeepPersonalDrafts() throws {
+        let controller = try makeController(store: StubCollectionStore())
+        let personal = controller.collectionEditor(source: "user", collectionID: "c1")
+        let server = controller.collectionEditor(source: "library", collectionID: "c1")
+        let list = controller.currentCollectionsModel()
+
+        controller.watchedDidChange(itemID: "movie:heat-1995")
+
+        #expect(controller.currentCollectionsModel() !== list)
+        #expect(controller.collectionEditor(source: "library", collectionID: "c1") !== server)
+        #expect(controller.collectionEditor(source: "user", collectionID: "c1") === personal)
+
+        controller.clearPageCaches()
+        #expect(controller.collectionsModel == nil)
+        #expect(controller.collectionEditors.isEmpty)
+    }
+
+    @Test
     func updateSavesTheFrontendDraftAndAnswersTheFreshRecord() async throws {
         let record = PersonalCollection(
             id: "c1", profileID: "p-owner", creatorProfileID: "p-owner", name: "Rainy days",

@@ -1,3 +1,5 @@
+import { usePlaybackChangeRefresh } from "../../hooks/usePlaybackSurfaceRefresh";
+import { useTitleChangeRefresh } from "../../hooks/useTitleChangeRefresh";
 import { useCommandState } from "../../hooks/useCommandState";
 import { Commands } from "../../bridge/types";
 import type { CollectionsState } from "../../bridge/types";
@@ -10,6 +12,8 @@ import type { CollectionsState } from "../../bridge/types";
  */
 export function useCollections(key?: unknown) {
   const command = useCommandState<CollectionsState>(Commands.collectionsList, {}, key);
+  useTitleChangeRefresh(() => command.refresh());
+  usePlaybackChangeRefresh(() => command.refresh());
   return {
     state: command.data,
     error: command.error,

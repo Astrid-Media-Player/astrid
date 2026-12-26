@@ -466,6 +466,8 @@ function CollectionsTab({
     { libraryID },
     libraryID,
   );
+  useTitleChangeRefresh(() => collections.refresh());
+  usePlaybackChangeRefresh(() => collections.refresh());
   const capabilities = useCommandState<CollectionCapabilitiesPayload>(
     Commands.collectionsCapabilities,
     {},

@@ -896,7 +896,13 @@ Operations called:
 - Server collections: `listServerCollections` (grouped by library) and the
   library page's existing `getLibraryCollections` tab; a server collection's
   page lists its titles through `listCatalogItems` with
-  `source=library_collection`.
+  `source=library_collection`. Silo [filters watched titles](https://github.com/Silo-Server/silo-server/blob/189807ced97a126e013d518b29c7524f2a819609/docs/catalog-api.md#server-collections-that-hide-watched-titles)
+  per profile when configured by the administrator. Use the returned cards,
+  counts and order unchanged, including short smart collections. Only Silo
+  decides when a series is fully watched. After watch changes, discard the
+  server collection pages and counts while retaining personal drafts.
+  Astrid follows `page.next_cursor` on the catalog route even across empty
+  pages. It does not call `getLibraryCollectionItems` or require a viewer flag.
 - Title page "Also in": `listCatalogItemCollections`
   (`GET /api/v2/catalog/items/{id}/collections`), with `preview_items` shown
   when one collection holds the title. Home rows of collections

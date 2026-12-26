@@ -81,6 +81,10 @@ extension WebSessionController {
         forYouModel = nil
         catalogGridModels = [:]
         libraryCollectionsModels = [:]
+        // Silo can hide watched titles from any server collection, including
+        // its card count. Keep personal editors and their unsaved drafts.
+        collectionsModel = nil
+        collectionEditors = collectionEditors.filter { $0.value.isPersonal }
         libraryFilterOptions = [:]
         for model in titleModels.values where model !== updatedTitle {
             Task { await model.refreshPlaybackState() }
