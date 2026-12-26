@@ -195,29 +195,6 @@ export function CollectionSheetNav({
   );
 }
 
-/** The sheet content's header: a section title, a description and an action slot. */
-export function CollectionSheetHeader({
-  title,
-  description,
-  actions,
-}: {
-  title: string;
-  description?: string;
-  actions?: ReactNode;
-}) {
-  return (
-    <header className="astrid-settings__header astrid-collection-content__header">
-      <div className="astrid-settings__heading">
-        <div className="astrid-settings__heading-text">
-          <h3 className="astrid-settings__section-title">{title}</h3>
-          {description ? <p className="astrid-settings__section-desc">{description}</p> : null}
-        </div>
-      </div>
-      {actions ? <div className="astrid-collection-content__header-actions">{actions}</div> : null}
-    </header>
-  );
-}
-
 /** The sheet content's inner scroll wrapper (Settings' content geometry). */
 export function CollectionSheetContent({ children }: { children: ReactNode }) {
   return (

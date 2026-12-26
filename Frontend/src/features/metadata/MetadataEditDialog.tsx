@@ -11,6 +11,8 @@
 //
 // Layout: a fixed-size card that never grows past the window — the header,
 // tab strip and footer stay put while only the body scrolls.
+import { Button } from "../../components/common/Button";
+import { SheetHeader } from "../../components/common/SheetHeader";
 import { SidebarRow } from "../../components/layout/SidebarRow";
 import { Tooltip } from "../../components/common/Tooltip";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -25,7 +27,7 @@ import { Icon, type IconName } from "../../components/common/Icon";
 import { Skeleton } from "../../components/common/Skeleton";
 import { Input, Select, TextArea } from "../../components/forms/Input";
 import { t } from "../../i18n";
-import { StateView } from "../home/HomeScreen";
+import { StateView } from "../../components/common/StateView";
 import {
   metadataTabs,
   type MetadataFieldKey,
@@ -329,18 +331,10 @@ export function MetadataEditDialog({
 
         <div className="astrid-settings__content astrid-metadata-content">
           <div className="astrid-settings__content-inner astrid-metadata-content__inner">
-            <header className="astrid-settings__header">
-              <div className="astrid-settings__heading">
-                <div className="astrid-settings__heading-text">
-                  <h3 className="astrid-settings__section-title">
-                    {activeTab ? t(activeTab.label) : t("Edit Metadata")}
-                  </h3>
-                  {activeTab ? (
-                    <p className="astrid-settings__section-desc">{t(activeTab.description)}</p>
-                  ) : null}
-                </div>
-              </div>
-            </header>
+            <SheetHeader
+              title={activeTab ? t(activeTab.label) : t("Edit Metadata")}
+              description={activeTab ? t(activeTab.description) : undefined}
+            />
 
             {state?.errorMessage ? (
               <div className="astrid-metadata-dialog__notice" data-tone="error" role="alert">
@@ -444,51 +438,39 @@ export function MetadataEditDialog({
                             <option value="reset">{t("Reset to Provider")}</option>
                           ) : null}
                         </Select>
-                        <button
+                        <Button
                           type="button"
-                          className="astrid-button"
-                          data-variant={refreshMode === "reset" ? "destructive" : "default"}
+                          variant={refreshMode === "reset" ? "destructive" : "default"}
                           disabled={busy || state?.refreshing !== undefined}
                           onClick={refresh}
                         >
                           {state?.refreshing ? t("Refreshing…") : t("Refresh")}
-                        </button>
+                        </Button>
                       </div>
                     </section>
                   ) : null}
                   <span className="astrid-metadata-dialog__spacer" />
-                  <button type="button" className="astrid-button" onClick={onClose} disabled={busy}>
+                  <Button type="button" onClick={onClose} disabled={busy}>
                     {t("Close")}
-                  </button>
+                  </Button>
                 </>
               ) : (
                 <>
                   <span className="astrid-metadata-dialog__spacer" />
-                  <button
-                    type="button"
-                    className="astrid-button"
-                    onClick={onClose}
-                    disabled={isSaving}
-                  >
+                  <Button type="button" onClick={onClose} disabled={isSaving}>
                     {t("Close")}
-                  </button>
-                  <button
-                    type="button"
-                    className="astrid-button"
-                    disabled={isSaving || !dirty}
-                    onClick={() => save(false)}
-                  >
+                  </Button>
+                  <Button type="button" disabled={isSaving || !dirty} onClick={() => save(false)}>
                     {isSaving && !saveAndClose ? t("Saving…") : t("Save changes")}
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
-                    className="astrid-button"
-                    data-variant="primary"
+                    variant="primary"
                     disabled={isSaving || !dirty}
                     onClick={() => save(true)}
                   >
                     {isSaving && saveAndClose ? t("Saving…") : t("Save changes and close")}
-                  </button>
+                  </Button>
                 </>
               )}
             </footer>

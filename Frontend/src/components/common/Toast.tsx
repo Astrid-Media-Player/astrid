@@ -1,3 +1,4 @@
+import { Button } from "./Button";
 import { Tooltip } from "./Tooltip";
 import { useCallback, useEffect, useState } from "react";
 import type { ReactNode } from "react";
@@ -74,16 +75,16 @@ export function Toast({
       </span>
       <span className="astrid-toast__message">{message}</span>
       {actionLabel && onAction ? (
-        <button
-          className="astrid-button astrid-toast__action"
-          data-size="sm"
+        <Button
+          className="astrid-toast__action"
+          size="sm"
           onClick={() => {
             onAction();
             leave();
           }}
         >
           {actionLabel}
-        </button>
+        </Button>
       ) : null}
       {onDismiss ? (
         <Tooltip label={t("Dismiss")}>

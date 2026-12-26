@@ -359,13 +359,9 @@ export function ProfilePickerScreen({
         ) : null}
 
         {requestFailed || state?.listLoadFailed ? (
-          <button
-            className="astrid-button"
-            data-variant="primary"
-            onClick={() => setRequest((value) => value + 1)}
-          >
+          <Button variant="primary" onClick={() => setRequest((value) => value + 1)}>
             {t("Try again")}
-          </button>
+          </Button>
         ) : null}
 
         {stage === "choosing" && !needsList ? (
@@ -441,23 +437,21 @@ export function ProfilePickerScreen({
                   }
                 }}
               />
-              <button
+              <Button
                 type="submit"
-                className="astrid-button"
-                data-variant="primary"
+                variant="primary"
                 disabled={pin.length !== pinLength || state?.isCheckingPIN === true}
               >
                 {state?.isCheckingPIN ? t("Checking…") : t("Continue")}
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
-                className="astrid-button"
-                data-variant="subtle"
+                variant="subtle"
                 onClick={cancelPIN}
                 disabled={state?.isCheckingPIN === true}
               >
                 {t("Cancel")}
-              </button>
+              </Button>
             </div>
             {state?.pinRejected ? (
               <span
@@ -476,21 +470,12 @@ export function ProfilePickerScreen({
           className="astrid-form__actions astrid-profile-screen__signout"
           style={{ justifyContent: "center" }}
         >
-          <button
-            type="button"
-            className="astrid-button"
-            data-variant="subtle"
-            onClick={() => manageServers()}
-          >
+          <Button type="button" variant="subtle" onClick={() => manageServers()}>
             {t("Manage servers…")}
-          </button>
-          <button
-            className="astrid-button"
-            data-variant="subtle"
-            onClick={() => setConfirmingSignOut(true)}
-          >
+          </Button>
+          <Button variant="subtle" onClick={() => setConfirmingSignOut(true)}>
             {t("Sign out")}
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -878,22 +863,22 @@ export function NewProfileDialog({
             </p>
           ) : null}
           <div className="astrid-confirm__actions">
-            <button
+            <Button
               type="button"
-              className="astrid-button astrid-confirm__button"
+              className="astrid-confirm__button"
               onClick={onCancel}
               disabled={busy}
             >
               {t("Cancel")}
-            </button>
-            <button
+            </Button>
+            <Button
               type="submit"
-              className="astrid-button astrid-confirm__button"
-              data-variant="primary"
+              className="astrid-confirm__button"
+              variant="primary"
               disabled={busy || trimmed.length === 0}
             >
               {busy ? t("Creating…") : t("Create profile")}
-            </button>
+            </Button>
           </div>
         </form>
       </div>
@@ -1039,16 +1024,15 @@ export function EditProfileDialog({
             {profile.hasPIN && clearPIN ? (
               <div className="astrid-edit-profile__pin-clearing">
                 <span>{t("The PIN will be removed.")}</span>
-                <button
+                <Button
                   type="button"
-                  className="astrid-button"
-                  data-size="sm"
-                  data-variant="subtle"
+                  size="sm"
+                  variant="subtle"
                   disabled={busy}
                   onClick={toggleClearPIN}
                 >
                   {t("Cancel")}
-                </button>
+                </Button>
               </div>
             ) : (
               <div className="astrid-edit-profile__pin-row">
@@ -1064,11 +1048,10 @@ export function EditProfileDialog({
                   onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 8))}
                 />
                 {profile.hasPIN ? (
-                  <button
+                  <Button
                     type="button"
-                    className="astrid-button"
-                    data-size="sm"
-                    data-variant="subtle"
+                    size="sm"
+                    variant="subtle"
                     disabled={busy}
                     onClick={() => {
                       setPin("");
@@ -1076,7 +1059,7 @@ export function EditProfileDialog({
                     }}
                   >
                     {t("Remove PIN")}
-                  </button>
+                  </Button>
                 ) : null}
               </div>
             )}
@@ -1120,22 +1103,22 @@ export function EditProfileDialog({
           ) : null}
 
           <div className="astrid-confirm__actions">
-            <button
+            <Button
               type="button"
-              className="astrid-button astrid-confirm__button"
+              className="astrid-confirm__button"
               onClick={onCancel}
               disabled={busy}
             >
               {t("Cancel")}
-            </button>
-            <button
+            </Button>
+            <Button
               type="submit"
-              className="astrid-button astrid-confirm__button"
-              data-variant="primary"
+              className="astrid-confirm__button"
+              variant="primary"
               disabled={!canSave || busy}
             >
               {busy ? t("Saving…") : t("Save changes")}
-            </button>
+            </Button>
           </div>
         </form>
       </div>
@@ -1243,22 +1226,22 @@ export function ManagerPINDialog({
             </span>
           ) : null}
           <div className="astrid-confirm__actions">
-            <button
+            <Button
               type="button"
-              className="astrid-button astrid-confirm__button"
+              className="astrid-confirm__button"
               onClick={onCancel}
               disabled={busy}
             >
               {t("Cancel")}
-            </button>
-            <button
+            </Button>
+            <Button
               type="submit"
-              className="astrid-button astrid-confirm__button"
-              data-variant="primary"
+              className="astrid-confirm__button"
+              variant="primary"
               disabled={pin.length !== length || busy}
             >
               {busy ? t("Checking…") : t("Continue")}
-            </button>
+            </Button>
           </div>
         </form>
       </div>

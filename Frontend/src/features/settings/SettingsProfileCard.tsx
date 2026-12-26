@@ -1,3 +1,4 @@
+import { Button } from "../../components/common/Button";
 import { ProfileImage } from "../../components/media/ProfileImage";
 // The Account section's editable profile card: display name, profile photo
 // (preset picker, upload with crop, remove), child profile flag and PIN. Each
@@ -190,17 +191,17 @@ export function SettingsProfileCard({
             <div className="astrid-settings-photo__actions">
               {uploadEnabled ? (
                 <>
-                  <button
+                  <Button
                     type="button"
-                    className="astrid-button astrid-settings-photo__primary"
-                    data-size="sm"
-                    data-variant="primary"
+                    className="astrid-settings-photo__primary"
+                    size="sm"
+                    variant="primary"
                     disabled={busyNow}
                     onClick={() => fileInput.current?.click()}
                   >
                     <Icon name={hasPhoto ? "crop" : "upload"} size={16} />
                     {hasPhoto ? t("Change photo…") : t("Upload photo…")}
-                  </button>
+                  </Button>
                   <input
                     ref={fileInput}
                     type="file"
@@ -216,27 +217,27 @@ export function SettingsProfileCard({
                 </>
               ) : null}
               {totalPresets > 0 ? (
-                <button
+                <Button
                   type="button"
-                  className="astrid-button astrid-button--subtle-dark"
-                  data-size="sm"
+                  className="astrid-button--subtle-dark"
+                  size="sm"
                   disabled={busyNow}
                   aria-expanded={pickerOpen}
                   onClick={() => setPickerOpen((open) => !open)}
                 >
                   {t("Choose preset photo")}
-                </button>
+                </Button>
               ) : null}
               {hasPhoto ? (
-                <button
+                <Button
                   type="button"
-                  className="astrid-button astrid-button--subtle-dark astrid-settings-photo__remove"
-                  data-size="sm"
+                  className="astrid-button--subtle-dark astrid-settings-photo__remove"
+                  size="sm"
                   disabled={busyNow}
                   onClick={() => setConfirmingRemovePhoto(true)}
                 >
                   {t("Remove photo")}
-                </button>
+                </Button>
               ) : null}
             </div>
           </div>
@@ -408,26 +409,26 @@ export function SettingsProfileCard({
                   }}
                 />
                 {pin.trim() ? (
-                  <button
+                  <Button
                     type="button"
-                    className="astrid-button astrid-button--subtle-dark"
-                    data-size="sm"
+                    className="astrid-button--subtle-dark"
+                    size="sm"
                     disabled={busyNow}
                     onClick={commitPIN}
                   >
                     {t("Save PIN")}
-                  </button>
+                  </Button>
                 ) : null}
                 {profile.hasPIN ? (
-                  <button
+                  <Button
                     type="button"
-                    className="astrid-button astrid-button--subtle-dark"
-                    data-size="sm"
+                    className="astrid-button--subtle-dark"
+                    size="sm"
                     disabled={busyNow}
                     onClick={() => setConfirmingRemovePIN(true)}
                   >
                     {t("Remove PIN")}
-                  </button>
+                  </Button>
                 ) : null}
               </div>
             )}

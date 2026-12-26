@@ -1,3 +1,4 @@
+import { Button } from "../../components/common/Button";
 import { ArtworkImage } from "../../components/media/ArtworkImage";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -16,7 +17,7 @@ import { ConfirmDialog } from "../../components/common/ConfirmDialog";
 import { ContextMenu } from "../../components/menus/ContextMenu";
 import { PosterGridSkeleton } from "../home/PageSkeletons";
 import { Toast, ToastRegion } from "../../components/common/Toast";
-import { StateView } from "../home/HomeScreen";
+import { StateView } from "../../components/common/StateView";
 import { t } from "../../i18n";
 import { useCollections } from "./useCollections";
 import { NewCollectionFlow } from "./NewCollectionFlow";
@@ -399,15 +400,14 @@ export function CollectionsScreen({ openCollection }: CollectionsScreenProps) {
           <h2 className="astrid-page__title">{t("Collections")}</h2>
         </div>
         {state?.capabilities?.canCreate !== false && hasCollections ? (
-          <button
+          <Button
             type="button"
-            className="astrid-button"
-            data-variant="primary"
+            variant="primary"
             onClick={() => setPickerOpen(true)}
             disabled={state?.capabilities?.available === false}
           >
             {t("New collection")}
-          </button>
+          </Button>
         ) : null}
       </header>
 

@@ -1,3 +1,4 @@
+import { Button } from "../../components/common/Button";
 import { useEffect, useMemo, useState } from "react";
 import { Commands, Events } from "../../bridge/types";
 import type {
@@ -197,18 +198,15 @@ function StorageDownloadRow({
       </span>
       <span className="astrid-storage-row__size">{formatBytes(entry.fileSize)}</span>
       {status ? <span className="astrid-storage-row__status">{status}</span> : null}
-      <button
+      <Button
         type="button"
-        className="astrid-button"
-        data-size="sm"
-        data-icon-only="true"
+        size="sm"
+        icon="trash"
         aria-label={t("Remove {title} download", { title: label })}
         title={t("Remove download")}
         disabled={busy}
         onClick={onRemove}
-      >
-        <Icon name="trash" size={14} />
-      </button>
+      />
     </div>
   );
 }
@@ -439,41 +437,38 @@ export function DownloadsStorageSettings() {
               <Icon name="finder" size={14} />
               {t("Show in Finder")}
             </button>
-            <button
+            <Button
               type="button"
-              className="astrid-button"
-              data-size="sm"
+              size="sm"
               disabled={changingDirectory || migrationRunning}
               onClick={chooseDirectory}
             >
               <Icon name="folder" size={14} />
               {t("Change Folder…")}
-            </button>
+            </Button>
             {!isDefaultDirectory ? (
-              <button
+              <Button
                 type="button"
-                className="astrid-button"
-                data-size="sm"
+                size="sm"
                 disabled={changingDirectory || migrationRunning}
                 onClick={resetDirectory}
               >
                 {t("Reset to Default")}
-              </button>
+              </Button>
             ) : null}
           </div>
         </div>
         <div className="astrid-storage-summary__actions">
-          <button
+          <Button
             type="button"
-            className="astrid-button"
-            data-size="sm"
-            data-variant="destructive"
+            size="sm"
+            variant="destructive"
             disabled={entries.length === 0 || removing || migrationRunning}
             onClick={() => setPendingRemoval({ all: true, ids: [] })}
           >
             <Icon name="trash" size={14} />
             {t("Remove all downloads")}
-          </button>
+          </Button>
         </div>
       </div>
 

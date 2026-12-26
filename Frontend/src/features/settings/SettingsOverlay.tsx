@@ -5,6 +5,8 @@
 //
 // Settings are written to the server as soon as they change (no save button);
 // a refused write reverts the control and says why.
+import { Button } from "../../components/common/Button";
+import { SheetHeader } from "../../components/common/SheetHeader";
 import { Slider } from "../../components/forms/Slider";
 import { SidebarRow } from "../../components/layout/SidebarRow";
 import { Tooltip } from "../../components/common/Tooltip";
@@ -35,7 +37,7 @@ import { useFocusTrap } from "../../hooks/useFocusTrap";
 import { Checkbox } from "../../components/common/Checkbox";
 import { Switch } from "../../components/common/Switch";
 import { SegmentedControl } from "../../components/common/SegmentedControl";
-import { StateView } from "../home/HomeScreen";
+import { StateView } from "../../components/common/StateView";
 import { formatCount, isShippedLocale, languageName, t } from "../../i18n";
 import {
   isAdvancedPreference,
@@ -587,14 +589,7 @@ export function SettingsPanel({
       >
         <div className="astrid-settings__content-inner">
           {active && (
-            <header className="astrid-settings__header">
-              <div className="astrid-settings__heading">
-                <div className="astrid-settings__heading-text">
-                  <h2 className="astrid-settings__section-title">{t(active.label)}</h2>
-                  <p className="astrid-settings__section-desc">{t(active.description)}</p>
-                </div>
-              </div>
-            </header>
+            <SheetHeader heading="h2" title={t(active.label)} description={t(active.description)} />
           )}
 
           {/* Keep local volume above the floating mini player, even while
@@ -1039,17 +1034,17 @@ function ServerConnectionCheck() {
 
   return (
     <div className="astrid-server-check">
-      <button
+      <Button
         type="button"
-        className="astrid-button astrid-button--subtle-dark"
-        data-size="sm"
+        className="astrid-button--subtle-dark"
+        size="sm"
         disabled={checking}
         aria-busy={checking}
         onClick={checkConnection}
       >
         {checking && <Icon name="spinner" size={13} className="astrid-spin" />}
         {checking ? t("Checking…") : t("Check connection")}
-      </button>
+      </Button>
       <span className="astrid-server-check__result" role="status" data-status={status}>
         {(status === "success" || status === "failed") && (
           <>
@@ -1882,14 +1877,9 @@ function PhoneRemoteCard() {
         />
         {remote.data?.connected && (
           <SettingsRow label={t("Phone connected")}>
-            <button
-              type="button"
-              className="astrid-button"
-              disabled={saving}
-              onClick={() => void update()}
-            >
+            <Button type="button" disabled={saving} onClick={() => void update()}>
               {t("Disconnect phone")}
-            </button>
+            </Button>
           </SettingsRow>
         )}
       </div>

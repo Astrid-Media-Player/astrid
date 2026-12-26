@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { createItemStore } from "./itemStore";
 
 /**
  * Per-item metadata-processing state for poster cards, keyed by Silo's
@@ -23,32 +23,21 @@ import { useSyncExternalStore } from "react";
  * any reason always reads the current per-item state. Cards without a
  * pending status, and every card the store has no entry for, are untouched.
  */
-let metadataUpdated: ReadonlySet<string> = new Set();
-const listeners = new Set<() => void>();
-
-function notify(): void {
-  for (const listener of listeners) listener();
-}
+const metadataUpdated = createItemStore<true>();
 
 /** Records that Silo reported `metadata_updated` for one item. */
 export function markItemMetadataUpdated(contentID: string): void {
-  if (metadataUpdated.has(contentID)) return;
-  const next = new Set(metadataUpdated);
-  next.add(contentID);
-  metadataUpdated = next;
-  notify();
+  metadataUpdated.set(contentID, true);
 }
 
 /** Clears the per-item completion records (sign-out, profile change, tests). */
 export function resetItemProcessing(): void {
-  if (metadataUpdated.size === 0) return;
-  metadataUpdated = new Set();
-  notify();
+  metadataUpdated.clear();
 }
 
 /** Whether Silo's realtime channel reported this item's metadata updated. */
 export function isItemMetadataUpdated(contentID: string): boolean {
-  return metadataUpdated.has(contentID);
+  return metadataUpdated.get(contentID) === true;
 }
 
 /**
@@ -59,15 +48,11 @@ export function isItemMetadataUpdated(contentID: string): boolean {
  * operation state.
  */
 export function isItemMetadataLoading(contentID: string, status: string | undefined): boolean {
-  if (status?.toLowerCase() !== "pending") return false;
-  return !metadataUpdated.has(contentID);
+  return isPending(status) && !isItemMetadataUpdated(contentID);
 }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
+function isPending(status: string | undefined) {
+  return status?.toLowerCase() === "pending";
 }
 
 /**
@@ -77,6 +62,7 @@ function subscribe(listener: () => void): () => void {
  * the grid never rerenders.
  */
 export function useItemMetadataLoading(contentID: string, status: string | undefined): boolean {
-  const read = () => isItemMetadataLoading(contentID, status);
-  return useSyncExternalStore(subscribe, read, read);
+  const pending = isPending(status);
+  const updated = metadataUpdated.useItem(pending ? contentID : undefined);
+  return pending && !updated;
 }

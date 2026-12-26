@@ -1,3 +1,4 @@
+import { Button } from "../../components/common/Button";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { DownloadRecord, PendingDownloadRegistration } from "../../bridge/types";
@@ -305,17 +306,16 @@ export function DownloadActivityButton({
               )}
 
               <footer className="astrid-activity-popover__footer">
-                <button
+                <Button
                   type="button"
-                  className="astrid-button"
-                  data-size="sm"
+                  size="sm"
                   onClick={() => {
                     setOpen(false);
                     onViewDownloads();
                   }}
                 >
                   {t("View Downloads")}
-                </button>
+                </Button>
               </footer>
             </div>,
             document.body,

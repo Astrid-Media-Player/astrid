@@ -1,3 +1,4 @@
+import { Button } from "../../components/common/Button";
 import { useEffect, useRef, useState } from "react";
 import { Commands, Events } from "../../bridge/types";
 import type { ConnectionState, ConnectionTransport } from "../../bridge/types";
@@ -193,31 +194,19 @@ export function ConnectionScreen({
               {state?.isConnecting || submitting ? (
                 <>
                   <span className="astrid-screen__subtitle">{t("Connecting…")}</span>
-                  <button className="astrid-button" onClick={cancel}>
-                    {t("Cancel")}
-                  </button>
+                  <Button onClick={cancel}>{t("Cancel")}</Button>
                 </>
               ) : (
-                <button
-                  className="astrid-button"
-                  data-variant="primary"
-                  onClick={connect}
-                  disabled={address.trim().length === 0}
-                >
+                <Button variant="primary" onClick={connect} disabled={address.trim().length === 0}>
                   {t("Connect")}
-                </button>
+                </Button>
               )}
             </div>
 
             {!embedded && state?.hasSavedServers && !state.isConnecting ? (
-              <button
-                type="button"
-                className="astrid-button"
-                data-variant="subtle"
-                onClick={() => manageServers()}
-              >
+              <Button type="button" variant="subtle" onClick={() => manageServers()}>
                 {t("Manage servers…")}
-              </button>
+              </Button>
             ) : null}
             {state?.errorMessage && state.attempts.length > 1 ? (
               <AttemptList state={state} />

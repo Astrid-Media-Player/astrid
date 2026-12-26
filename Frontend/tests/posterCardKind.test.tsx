@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PosterCard, PosterGrid } from "../src/components/media/PosterCard";
-import { SeriesCountsContext } from "../src/components/media/SeriesCounts";
+import { mergeSeriesCounts, resetSeriesCounts } from "../src/components/media/SeriesCounts";
 import type { CatalogCardPayload } from "../src/bridge/types";
 
 function card(overrides: Partial<CatalogCardPayload> = {}): CatalogCardPayload {
@@ -29,12 +29,21 @@ const noop = () => {};
 // title ("TV show" / "Film"), and a show card still keeps its season count or
 // episode line underneath.
 describe("History card kind", () => {
+  afterEach(resetSeriesCounts);
   it("names a show as a TV show and a film as a film", () => {
     const show = renderToStaticMarkup(<PosterCard card={card()} onOpen={noop} kindLabel />);
     expect(show).toContain('class="astrid-poster-card__kind">TV show<');
     const film = renderToStaticMarkup(
       <PosterCard
-        card={card({ id: "movie:heat", kind: "movie", title: "Heat", headline: "Heat", isSeries: false, isTelevision: false, subtitle: "1995" })}
+        card={card({
+          id: "movie:heat",
+          kind: "movie",
+          title: "Heat",
+          headline: "Heat",
+          isSeries: false,
+          isTelevision: false,
+          subtitle: "1995",
+        })}
         onOpen={noop}
         kindLabel
       />,
@@ -44,18 +53,29 @@ describe("History card kind", () => {
   });
 
   it("keeps the season count under the kind for a show with counts", () => {
-    const html = renderToStaticMarkup(
-      <SeriesCountsContext.Provider value={{ "series:seveneves": { seasonCount: 2, episodeCount: 19 } }}>
-        <PosterCard card={card()} onOpen={noop} kindLabel />
-      </SeriesCountsContext.Provider>,
-    );
+    mergeSeriesCounts({ "series:seveneves": { seasonCount: 2, episodeCount: 19 } });
+    const html = renderToStaticMarkup(<PosterCard card={card()} onOpen={noop} kindLabel />);
     expect(html).toContain("TV show");
     expect(html).toContain('<span class="astrid-poster-card__subtitle">2 seasons</span>');
   });
 
   it("keeps the episode line under the kind for an episode card", () => {
     const html = renderToStaticMarkup(
-      <PosterCard card={card({ id: "episode:1", kind: "episode", title: "Pilot", seriesTitle: "Severance", seriesID: "series:sev", headline: "Severance", subtitle: "S1 E1 · Pilot", isSeries: false, isDirectlyPlayable: true })} onOpen={noop} kindLabel />,
+      <PosterCard
+        card={card({
+          id: "episode:1",
+          kind: "episode",
+          title: "Pilot",
+          seriesTitle: "Severance",
+          seriesID: "series:sev",
+          headline: "Severance",
+          subtitle: "S1 E1 · Pilot",
+          isSeries: false,
+          isDirectlyPlayable: true,
+        })}
+        onOpen={noop}
+        kindLabel
+      />,
     );
     expect(html).toContain("TV show");
     expect(html).toContain("S1 E1 · Pilot");
@@ -63,7 +83,11 @@ describe("History card kind", () => {
 
   it("names the kind from isTelevision when present, even without isSeries", () => {
     const html = renderToStaticMarkup(
-      <PosterCard card={card({ id: "series:x", kind: "series", isSeries: false, isTelevision: true })} onOpen={noop} kindLabel />,
+      <PosterCard
+        card={card({ id: "series:x", kind: "series", isSeries: false, isTelevision: true })}
+        onOpen={noop}
+        kindLabel
+      />,
     );
     expect(html).toContain("TV show");
   });

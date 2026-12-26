@@ -1,3 +1,4 @@
+import { Button } from "../../components/common/Button";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Skeleton } from "../../components/common/Skeleton";
 import { ConfirmDialog } from "../../components/common/ConfirmDialog";
@@ -23,7 +24,7 @@ import { Icon } from "../../components/common/Icon";
 import { SegmentedControl } from "../../components/common/SegmentedControl";
 import { CardSkeleton } from "../../components/media/CardSkeleton";
 import { PosterFallback } from "../../components/media/PosterCard";
-import { StateView } from "../home/HomeScreen";
+import { StateView } from "../../components/common/StateView";
 import { formatDate, t } from "../../i18n";
 import {
   formatBytes,
@@ -579,17 +580,16 @@ export function DownloadsScreen({
                       <span className="astrid-download-card__title">{title}</span>
                       <span>{message}</span>
                     </div>
-                    <button
+                    <Button
                       type="button"
-                      className="astrid-button"
-                      data-size="sm"
+                      size="sm"
                       aria-label={t("Cancel request for {title}", { title })}
                       onClick={() =>
                         runLibraryCommand(Commands.downloadsDelete, { downloadID: id })
                       }
                     >
                       {t("Cancel")}
-                    </button>
+                    </Button>
                   </li>
                 ))}
               </ul>
@@ -613,31 +613,29 @@ export function DownloadsScreen({
                   <div className="astrid-downloads__queue-actions">
                     {pausableActive.length > 0 ? (
                       <Tooltip label={t("Pause all downloads")}>
-                        <button
+                        <Button
                           type="button"
-                          className="astrid-button"
-                          data-size="sm"
+                          size="sm"
                           aria-label={t("Pause all downloads")}
                           onClick={() => runLibraryCommand(Commands.downloadsPauseAll, {})}
                         >
                           <Icon name="pause" size={14} />
                           {t("Pause all downloads")}
-                        </button>
+                        </Button>
                       </Tooltip>
                     ) : null}
                     {resumableActive.length > 0 ? (
                       <Tooltip label={t("Resume all downloads")}>
-                        <button
+                        <Button
                           type="button"
-                          className="astrid-button"
-                          data-size="sm"
+                          size="sm"
                           disabled={offline}
                           aria-label={t("Resume all downloads")}
                           onClick={() => runLibraryCommand(Commands.downloadsResumeAll, {})}
                         >
                           <Icon name="play" size={14} />
                           {t("Resume all downloads")}
-                        </button>
+                        </Button>
                       </Tooltip>
                     ) : null}
                   </div>
@@ -1446,42 +1444,35 @@ function DownloadGroupCard({
 
         <div className="astrid-download-card__actions">
           {firstPlayable ? (
-            <button
+            <Button
               type="button"
-              className="astrid-button"
-              data-variant="primary"
-              data-size="sm"
+              variant="primary"
+              size="sm"
               onClick={() => onPlay(firstPlayable.downloadID)}
             >
               <Icon name="play" size={15} weight="fill" />
               {t("Play Download")}
-            </button>
+            </Button>
           ) : null}
           {section === "completed" && activeReplacementIDs.length > 0 ? (
-            <button
+            <Button
               type="button"
-              className="astrid-button"
-              data-size="sm"
+              size="sm"
               disabled={offline}
               onClick={() => onCancelQualityChange(activeReplacementIDs)}
             >
               <Icon name="close" size={14} />
               {t("Cancel Quality Change")}
-            </button>
+            </Button>
           ) : null}
           {section === "completed" && single ? (
-            <Tooltip label={t("Remove download")}>
-              <button
-                type="button"
-                className="astrid-button"
-                data-size="sm"
-                data-icon-only="true"
-                aria-label={t("Remove download")}
-                onClick={() => requestRemoveEntries(entries)}
-              >
-                <Icon name="trash" size={15} />
-              </button>
-            </Tooltip>
+            <Button
+              type="button"
+              size="sm"
+              icon="trash"
+              aria-label={t("Remove download")}
+              onClick={() => requestRemoveEntries(entries)}
+            />
           ) : null}
           {section === "active" && single ? (
             <ActiveSingleActions
@@ -1497,61 +1488,56 @@ function DownloadGroupCard({
           {section === "active" && !single ? (
             <>
               {downloadingIds.length > 0 ? (
-                <button
+                <Button
                   type="button"
-                  className="astrid-button"
-                  data-size="sm"
+                  size="sm"
                   aria-label={t("Pause all episodes")}
                   onClick={() => onPauseMany(downloadingIds)}
                 >
                   <Icon name="pause" size={14} />
                   {t("Pause all")}
-                </button>
+                </Button>
               ) : null}
               {pausedIds.length > 0 ? (
-                <button
+                <Button
                   type="button"
-                  className="astrid-button"
-                  data-size="sm"
+                  size="sm"
                   disabled={offline}
                   aria-label={t("Resume all episodes")}
                   onClick={() => onResumeMany(pausedIds)}
                 >
                   <Icon name="play" size={14} />
                   {t("Resume all")}
-                </button>
+                </Button>
               ) : null}
               {failedIds.length > 0 ? (
-                <button
+                <Button
                   type="button"
-                  className="astrid-button"
-                  data-size="sm"
+                  size="sm"
                   disabled={offline}
                   aria-label={t("Retry failed episodes")}
                   onClick={() => onRetryMany(failedIds)}
                 >
                   <Icon name="refresh" size={14} />
                   {t("Retry failed")}
-                </button>
+                </Button>
               ) : null}
               {missingIds.length > 0 ? (
-                <button
+                <Button
                   type="button"
-                  className="astrid-button"
-                  data-size="sm"
+                  size="sm"
                   disabled={offline}
                   aria-label={t("Download missing episodes")}
                   onClick={() => onRetryMany(missingIds)}
                 >
                   <Icon name="download" size={14} />
                   {t("Download again")}
-                </button>
+                </Button>
               ) : null}
-              <button
+              <Button
                 type="button"
-                className="astrid-button"
-                data-size="sm"
-                data-variant="destructive"
+                size="sm"
+                variant="destructive"
                 aria-label={
                   allFailed || allMissing ? t("Remove all episodes") : t("Cancel all episodes")
                 }
@@ -1559,34 +1545,29 @@ function DownloadGroupCard({
               >
                 <Icon name="trash" size={14} />
                 {allFailed || allMissing ? t("Remove all") : t("Cancel all")}
-              </button>
+              </Button>
             </>
           ) : null}
           {entries.length > 1 ? (
-            <button
+            <Button
               type="button"
-              className="astrid-button astrid-download-card__disclosure"
-              data-size="sm"
+              className="astrid-download-card__disclosure"
+              size="sm"
               aria-expanded={expanded}
               onClick={() => setExpanded((value) => !value)}
             >
               <Icon name="chevronRight" size={14} />
               {expanded ? t("Hide episodes") : t("Show episodes")}
-            </button>
+            </Button>
           ) : null}
           <ContextMenu trigger="trigger" items={menuItems} onSelect={onMenuSelect}>
-            <Tooltip label={t("Download options")}>
-              <button
-                type="button"
-                className="astrid-button"
-                data-size="sm"
-                data-icon-only="true"
-                aria-haspopup="menu"
-                aria-label={t("Download options")}
-              >
-                <Icon name="moreVertical" size={16} />
-              </button>
-            </Tooltip>
+            <Button
+              type="button"
+              size="sm"
+              icon="moreVertical"
+              aria-haspopup="menu"
+              aria-label={t("Download options")}
+            />
           </ContextMenu>
         </div>
       </div>
@@ -1605,11 +1586,10 @@ function DownloadGroupCard({
               />
               <span>{t("Select all")}</span>
             </label>
-            <button
+            <Button
               type="button"
-              className="astrid-button"
-              data-size="sm"
-              data-variant={
+              size="sm"
+              variant={
                 selectedEntries.some((entry) => !entry.isPlayable) ? "destructive" : "default"
               }
               disabled={selectedEntries.length === 0}
@@ -1621,7 +1601,7 @@ function DownloadGroupCard({
                   ? t("Remove selected")
                   : t("Cancel selected")
                 : t("Remove selected")}
-            </button>
+            </Button>
           </div>
           {group.isShow ? (
             seasonSections.map((seasonSection) => (
@@ -1730,98 +1710,56 @@ function ActiveSingleActions({
   if (record.phase === "downloading") {
     return (
       <>
-        <button type="button" className="astrid-button" data-size="sm" onClick={onPause}>
+        <Button type="button" size="sm" onClick={onPause}>
           <Icon name="pause" size={14} />
           {t("Pause")}
-        </button>
-        <button
-          type="button"
-          className="astrid-button"
-          data-size="sm"
-          data-variant="destructive"
-          onClick={onCancel}
-        >
+        </Button>
+        <Button type="button" size="sm" variant="destructive" onClick={onCancel}>
           <Icon name="close" size={14} />
           {t("Cancel")}
-        </button>
+        </Button>
       </>
     );
   }
   if (record.phase === "paused") {
     return (
       <>
-        <button
-          type="button"
-          className="astrid-button"
-          data-size="sm"
-          disabled={offline}
-          onClick={onResume}
-        >
+        <Button type="button" size="sm" disabled={offline} onClick={onResume}>
           <Icon name="play" size={14} />
           {t("Resume")}
-        </button>
-        <button
-          type="button"
-          className="astrid-button"
-          data-size="sm"
-          data-variant="destructive"
-          onClick={onCancel}
-        >
+        </Button>
+        <Button type="button" size="sm" variant="destructive" onClick={onCancel}>
           <Icon name="close" size={14} />
           {t("Cancel")}
-        </button>
+        </Button>
       </>
     );
   }
   if (record.phase === "missing") {
     return (
       <>
-        <button
-          type="button"
-          className="astrid-button"
-          data-size="sm"
-          disabled={offline}
-          onClick={onRetry}
-        >
+        <Button type="button" size="sm" disabled={offline} onClick={onRetry}>
           <Icon name="download" size={14} />
           {t("Download again")}
-        </button>
-        <button
-          type="button"
-          className="astrid-button"
-          data-size="sm"
-          data-variant="destructive"
-          onClick={onCancel}
-        >
+        </Button>
+        <Button type="button" size="sm" variant="destructive" onClick={onCancel}>
           <Icon name="trash" size={14} />
           {t("Remove")}
-        </button>
+        </Button>
       </>
     );
   }
   if (record.phase === "failed" || record.retrying) {
     return (
       <>
-        <button
-          type="button"
-          className="astrid-button"
-          data-size="sm"
-          disabled={offline}
-          onClick={onRetry}
-        >
+        <Button type="button" size="sm" disabled={offline} onClick={onRetry}>
           <Icon name="refresh" size={14} />
           {record.retrying ? t("Retry now") : t("Retry")}
-        </button>
-        <button
-          type="button"
-          className="astrid-button"
-          data-size="sm"
-          data-variant="destructive"
-          onClick={onCancel}
-        >
+        </Button>
+        <Button type="button" size="sm" variant="destructive" onClick={onCancel}>
           <Icon name="trash" size={14} />
           {record.retrying ? t("Cancel") : t("Remove")}
-        </button>
+        </Button>
       </>
     );
   }
@@ -1830,21 +1768,15 @@ function ActiveSingleActions({
       {record.phase === "waiting" &&
       !record.errorMessage &&
       (record.queuePosition === undefined || record.queuePosition > 1) ? (
-        <button type="button" className="astrid-button" data-size="sm" onClick={onPrioritize}>
+        <Button type="button" size="sm" onClick={onPrioritize}>
           <Icon name="arrowUp" size={14} />
           {t("Download next")}
-        </button>
+        </Button>
       ) : null}
-      <button
-        type="button"
-        className="astrid-button"
-        data-size="sm"
-        data-variant="destructive"
-        onClick={onCancel}
-      >
+      <Button type="button" size="sm" variant="destructive" onClick={onCancel}>
         <Icon name="close" size={14} />
         {t("Cancel")}
-      </button>
+      </Button>
     </>
   );
 }
@@ -2396,119 +2328,68 @@ function DownloadEpisodeRow({
       </div>
       <div className="astrid-download-episode__actions">
         {record.isPlayable ? (
-          <Tooltip label={t("Play Download")}>
-            <button
-              type="button"
-              className="astrid-button"
-              data-size="sm"
-              data-icon-only="true"
-              aria-label={t("Play Download")}
-              onClick={onPlay}
-            >
-              <Icon name="play" size={14} weight="fill" />
-            </button>
-          </Tooltip>
+          <Button
+            type="button"
+            size="sm"
+            icon="play"
+            iconWeight="fill"
+            aria-label={t("Play Download")}
+            onClick={onPlay}
+          />
         ) : null}
         {record.phase === "downloading" ? (
-          <Tooltip label={t("Pause")}>
-            <button
-              type="button"
-              className="astrid-button"
-              data-size="sm"
-              data-icon-only="true"
-              aria-label={t("Pause")}
-              onClick={onPause}
-            >
-              <Icon name="pause" size={14} />
-            </button>
-          </Tooltip>
+          <Button type="button" size="sm" icon="pause" aria-label={t("Pause")} onClick={onPause} />
         ) : null}
         {record.phase === "paused" && !offline ? (
-          <Tooltip label={t("Resume")}>
-            <button
-              type="button"
-              className="astrid-button"
-              data-size="sm"
-              data-icon-only="true"
-              aria-label={t("Resume")}
-              onClick={onResume}
-            >
-              <Icon name="play" size={14} />
-            </button>
-          </Tooltip>
+          <Button type="button" size="sm" icon="play" aria-label={t("Resume")} onClick={onResume} />
         ) : null}
         {record.phase === "waiting" &&
         !record.pendingDelete &&
         !record.errorMessage &&
         (record.queuePosition === undefined || record.queuePosition > 1) ? (
-          <Tooltip label={t("Download next")}>
-            <button
-              type="button"
-              className="astrid-button"
-              data-size="sm"
-              data-icon-only="true"
-              aria-label={t("Download next")}
-              onClick={onPrioritize}
-            >
-              <Icon name="arrowUp" size={14} />
-            </button>
-          </Tooltip>
+          <Button
+            type="button"
+            size="sm"
+            icon="arrowUp"
+            aria-label={t("Download next")}
+            onClick={onPrioritize}
+          />
         ) : null}
         {(record.phase === "failed" || record.retrying) && !offline ? (
-          <Tooltip label={t("Retry")}>
-            <button
-              type="button"
-              className="astrid-button"
-              data-size="sm"
-              data-icon-only="true"
-              aria-label={t("Retry")}
-              onClick={onRetry}
-            >
-              <Icon name="refresh" size={14} />
-            </button>
-          </Tooltip>
+          <Button
+            type="button"
+            size="sm"
+            icon="refresh"
+            aria-label={t("Retry")}
+            onClick={onRetry}
+          />
         ) : null}
         {replacementActive && !offline && onCancelQualityChange ? (
-          <Tooltip label={t("Cancel Quality Change")}>
-            <button
-              type="button"
-              className="astrid-button"
-              data-size="sm"
-              data-icon-only="true"
-              aria-label={t("Cancel Quality Change")}
-              onClick={onCancelQualityChange}
-            >
-              <Icon name="close" size={14} />
-            </button>
-          </Tooltip>
+          <Button
+            type="button"
+            size="sm"
+            icon="close"
+            aria-label={t("Cancel Quality Change")}
+            onClick={onCancelQualityChange}
+          />
         ) : null}
         {record.phase === "missing" && !offline ? (
-          <Tooltip label={t("Download again")}>
-            <button
-              type="button"
-              className="astrid-button"
-              data-size="sm"
-              data-icon-only="true"
-              aria-label={t("Download again")}
-              onClick={onRetry}
-            >
-              <Icon name="download" size={14} />
-            </button>
-          </Tooltip>
+          <Button
+            type="button"
+            size="sm"
+            icon="download"
+            aria-label={t("Download again")}
+            onClick={onRetry}
+          />
         ) : null}
         <ContextMenu trigger="trigger" items={menuItems} onSelect={onMenuSelect}>
-          <Tooltip label={t("Episode options")}>
-            <button
-              type="button"
-              className="astrid-button"
-              data-size="sm"
-              data-icon-only="true"
-              aria-haspopup="menu"
-              aria-label={t("Episode options")}
-            >
-              <Icon name="moreVertical" size={14} />
-            </button>
-          </Tooltip>
+          <Button
+            type="button"
+            size="sm"
+            icon="moreVertical"
+            aria-haspopup="menu"
+            aria-label={t("Episode options")}
+          />
         </ContextMenu>
       </div>
     </li>
@@ -2555,26 +2436,16 @@ function SubscriptionRow({
           </p>
         </div>
         <div className="astrid-download-card__actions">
-          <button
-            type="button"
-            className="astrid-button"
-            data-size="sm"
-            disabled={offline}
-            onClick={onToggle}
-          >
+          <Button type="button" size="sm" disabled={offline} onClick={onToggle}>
             {subscription.active ? t("Pause") : t("Resume")}
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
-            className="astrid-button"
-            data-size="sm"
-            data-icon-only="true"
+            size="sm"
+            icon="trash"
             aria-label={t("Delete monitor")}
-            title={t("Delete monitor")}
             onClick={onDelete}
-          >
-            <Icon name="trash" size={14} />
-          </button>
+          />
         </div>
       </div>
     </li>

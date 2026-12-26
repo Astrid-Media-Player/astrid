@@ -173,6 +173,10 @@ img {
   justify-content: center;
 }
 
+.astrid-button[data-icon-only="true"][data-size="lg"] {
+  width: 44px;
+}
+
 /* Both halves retain the standard button surface and outer corners. */
 .astrid-split-button {
   display: inline-flex;

@@ -1,3 +1,4 @@
+import { Button } from "../../components/common/Button";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { isSearchableSelectTarget } from "../../components/forms/selectNavigation";
@@ -177,24 +178,18 @@ function ResumePromptDialog({
           </span>
         </div>
         <div className="astrid-dialog__actions">
-          <button
-            type="button"
-            className="astrid-button"
-            onClick={() => requestClose(onStartOver)}
-            disabled={closing}
-          >
+          <Button type="button" onClick={() => requestClose(onStartOver)} disabled={closing}>
             {t("Start over")}
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
-            className="astrid-button"
-            data-variant="primary"
+            variant="primary"
             onClick={() => requestClose(onResume)}
             disabled={closing}
             autoFocus
           >
             {t("Resume")}
-          </button>
+          </Button>
         </div>
       </div>
     </div>

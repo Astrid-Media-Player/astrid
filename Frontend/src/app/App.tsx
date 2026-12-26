@@ -2,6 +2,7 @@
 // renders the real session state the native side reports. The first concrete
 // screens are migrated by the next strand; this root owns only boot, the
 // bridge-missing error state, and the state-driven shell.
+import { Button } from "../components/common/Button";
 import { Component, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { BridgeProvider, resolveBridge, useBridge } from "./BridgeContext";
@@ -151,14 +152,9 @@ export function ProblemState({
       <h1 className="astrid-problem__title">{title}</h1>
       {detail ? <p className="astrid-problem__detail">{detail}</p> : null}
       {onRetry ? (
-        <button
-          type="button"
-          className="astrid-button astrid-problem__retry"
-          data-variant="primary"
-          onClick={onRetry}
-        >
+        <Button type="button" className="astrid-problem__retry" variant="primary" onClick={onRetry}>
           {t("Try again")}
-        </button>
+        </Button>
       ) : null}
     </div>
   );

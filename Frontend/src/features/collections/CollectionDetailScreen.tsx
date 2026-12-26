@@ -1,3 +1,5 @@
+import { Button } from "../../components/common/Button";
+import { SheetHeader } from "../../components/common/SheetHeader";
 import { PageContinuation } from "../../components/common/PageContinuation";
 import { Tooltip } from "../../components/common/Tooltip";
 import { GridSkeleton } from "../../components/media/CardSkeleton";
@@ -28,7 +30,7 @@ import { Input, Select, TextArea } from "../../components/forms/Input";
 import { SwitchRow } from "../../components/common/SwitchRow";
 import { useCommandState } from "../../hooks/useCommandState";
 import { useTitleChangeRefresh } from "../../hooks/useTitleChangeRefresh";
-import { StateView } from "../home/HomeScreen";
+import { StateView } from "../../components/common/StateView";
 import { formatInstant, t } from "../../i18n";
 import { DisplayFilterEditor, SmartRulesEditor } from "./SmartRulesEditor";
 import { CollectionPlaceholder } from "./CollectionPlaceholder";
@@ -40,7 +42,6 @@ import {
   CollectionSheet,
   CollectionSheetContent,
   CollectionSheetFooter,
-  CollectionSheetHeader,
   CollectionSheetNav,
   type CollectionSheetNavItem,
 } from "./CollectionSheet";
@@ -307,7 +308,7 @@ export function CollectionDetailScreen({
   if (detail.error) {
     return shell(
       <CollectionSheetContent>
-        <CollectionSheetHeader title={displayTitle} />
+        <SheetHeader title={displayTitle} />
         <StateView
           icon="warningCircle"
           title={t("Unable to load this collection")}
@@ -320,7 +321,7 @@ export function CollectionDetailScreen({
   if (!state) {
     return shell(
       <CollectionSheetContent>
-        <CollectionSheetHeader title={displayTitle} />
+        <SheetHeader title={displayTitle} />
         {detail.loading ? <CollectionDetailSkeleton /> : null}
       </CollectionSheetContent>,
     );
@@ -328,7 +329,7 @@ export function CollectionDetailScreen({
   if (state.loading === "failed" && state.failure) {
     return shell(
       <CollectionSheetContent>
-        <CollectionSheetHeader title={displayTitle} />
+        <SheetHeader title={displayTitle} />
         <StateView
           icon="warningCircle"
           title={t("Unable to load this collection")}
@@ -668,10 +669,10 @@ export function CollectionDetailScreen({
           <p className="astrid-collection-detail__hint">{collection.lastSyncMessage}</p>
         ) : null}
         <div className="astrid-form__actions astrid-collection-detail__sync-action">
-          <button type="button" className="astrid-button" onClick={sync} disabled={busy}>
+          <Button type="button" onClick={sync} disabled={busy}>
             <Icon name="refresh" size={15} />
             {busy ? t("Syncing…") : t("Sync now")}
-          </button>
+          </Button>
         </div>
         <CollectionFieldGroup legend={t("Sync")}>
           <CollectionField>
@@ -744,19 +745,14 @@ export function CollectionDetailScreen({
                 }}
               />
               <div className="astrid-collection-detail__artwork-buttons">
-                <button
-                  type="button"
-                  className="astrid-button"
-                  onClick={() => fileInput.current?.click()}
-                  disabled={busy}
-                >
+                <Button type="button" onClick={() => fileInput.current?.click()} disabled={busy}>
                   <Icon name="upload" size={15} />
                   {busy
                     ? t("Uploading…")
                     : hasCustomPoster
                       ? t("Upload new poster")
                       : t("Upload poster")}
-                </button>
+                </Button>
                 {hasCustomPoster ? (
                   <Tooltip label={t("Remove poster")}>
                     <button
@@ -783,34 +779,27 @@ export function CollectionDetailScreen({
       {canEdit ? (
         <>
           <span className="astrid-metadata-dialog__spacer" />
-          <button type="button" className="astrid-button" onClick={onBack} disabled={busy}>
+          <Button type="button" onClick={onBack} disabled={busy}>
             {t("Close")}
-          </button>
-          <button
-            type="button"
-            className="astrid-button"
-            data-variant="primary"
-            disabled={busy || !dirty}
-            onClick={save}
-          >
+          </Button>
+          <Button type="button" variant="primary" disabled={busy || !dirty} onClick={save}>
             {busy ? t("Saving…") : t("Save changes")}
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
-            className="astrid-button"
-            data-variant="destructive"
+            variant="destructive"
             onClick={() => setConfirmDelete(true)}
             disabled={busy}
           >
             {t("Delete collection")}
-          </button>
+          </Button>
         </>
       ) : (
         <>
           <span className="astrid-metadata-dialog__summary" />
-          <button type="button" className="astrid-button" onClick={onBack} disabled={busy}>
+          <Button type="button" onClick={onBack} disabled={busy}>
             {t("Close")}
-          </button>
+          </Button>
         </>
       )}
     </CollectionSheetFooter>
@@ -820,7 +809,7 @@ export function CollectionDetailScreen({
     <>
       {shell(
         <CollectionSheetContent>
-          <CollectionSheetHeader
+          <SheetHeader
             title={sectionTitle[activeSection]}
             description={sectionDescription[activeSection]}
           />
@@ -834,14 +823,9 @@ export function CollectionDetailScreen({
                   "Reload the collection to take the server's version, then reapply your changes.",
                 )}
               </span>
-              <button
-                type="button"
-                className="astrid-button"
-                data-size="sm"
-                onClick={() => void reload()}
-              >
+              <Button type="button" size="sm" onClick={() => void reload()}>
                 {t("Reload")}
-              </button>
+              </Button>
             </div>
           ) : null}
 
@@ -1073,15 +1057,9 @@ function SearchResultRow({
         <strong>{result.title}</strong>
         {result.subtitle ? <small>{result.subtitle}</small> : null}
       </span>
-      <button
-        type="button"
-        className="astrid-button"
-        data-size="sm"
-        onClick={onAdd}
-        disabled={busy}
-      >
+      <Button type="button" size="sm" onClick={onAdd} disabled={busy}>
         {t("Add")}
-      </button>
+      </Button>
     </li>
   );
 }

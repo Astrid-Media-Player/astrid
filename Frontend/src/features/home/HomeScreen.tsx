@@ -10,16 +10,17 @@ import type { CommandState } from "../../hooks/useCommandState";
 import { PosterRow } from "../../components/media/PosterCard";
 import { LiveItems } from "../../components/media/LiveItems";
 import { ArtworkImage } from "../../components/media/ArtworkImage";
-import { useArtworkImage } from "../../components/media/ArtworkUpdates";
+import { useCardArtwork } from "../../components/media/ArtworkUpdates";
 import { useAppearance } from "../../appearance";
 import {
   SPOILER_IMAGE_CLASS,
   cardEpisodeWatchState,
   episodeSpoilerPrefs,
-  hidesEpisodeImage,
   hidesEpisodeOverview,
 } from "../../episodeSpoilers";
-import { Icon, type IconName } from "../../components/common/Icon";
+import { StateView } from "../../components/common/StateView";
+import { Button } from "../../components/common/Button";
+import { Icon } from "../../components/common/Icon";
 import { Skeleton } from "../../components/common/Skeleton";
 import { t } from "../../i18n";
 import { rowTitle } from "./sectionTitle";
@@ -248,15 +249,10 @@ function HeroSection({
         ) : null}
         {canPlay ? (
           <div className="astrid-hero__actions">
-            <button
-              type="button"
-              className="astrid-button"
-              data-variant="primary"
-              onClick={() => onPlay?.(first)}
-            >
+            <Button type="button" variant="primary" onClick={() => onPlay?.(first)}>
               <Icon name="play" size={16} weight="fill" />
               {t("Play")}
-            </button>
+            </Button>
           </div>
         ) : null}
       </div>
@@ -268,23 +264,14 @@ function HeroSection({
  * A confirmed artwork change for that item swaps it here in place. */
 function HeroArtwork({ card }: { card: CatalogCardPayload }) {
   const appearance = useAppearance();
-  const backdrop = useArtworkImage(card.id, "backdrop", card.backdropURL);
-  const poster = useArtworkImage(card.id, "poster", card.posterURL);
-  const image = backdrop.src !== undefined ? backdrop : poster;
+  const image = useCardArtwork(card, true, appearance);
   if (!image.src) return null;
-  const hideStill =
-    card.kind === "episode" &&
-    hidesEpisodeImage(
-      episodeSpoilerPrefs(appearance),
-      cardEpisodeWatchState(card),
-      backdrop.src !== undefined ? card.backdropIsEpisodeStill : card.posterIsEpisodeStill,
-    );
   return (
     <ArtworkImage
-      className={hideStill ? `astrid-hero__art ${SPOILER_IMAGE_CLASS}` : "astrid-hero__art"}
+      className={image.hideStill ? `astrid-hero__art ${SPOILER_IMAGE_CLASS}` : "astrid-hero__art"}
       src={image.src}
       imageKey={image.key}
-      kind={backdrop.src !== undefined ? "backdrop" : "poster"}
+      kind={image.kind}
       mediaID={card.id}
       alt=""
       draggable={false}
@@ -318,77 +305,6 @@ export function HomeSkeleton() {
       <RowSkeleton titleWidth={155} />
       <RowSkeleton titleWidth={175} />
       <RowSkeleton titleWidth={140} />
-    </div>
-  );
-}
-
-/**
- * A full-area empty, unavailable or failure state.
- *
- * The pattern is deliberately spare: one standalone outline glyph, a short
- * title, a sentence that says what happened and what to expect, and a single
- * clear primary action (the retry when a failure is recoverable, or the one
- * step that moves the user on). A secondary text button is offered only where
- * a natural "go elsewhere" exists alongside the primary. No icon container,
- * no illustration chrome, no decorative gradients.
- */
-export function StateView({
-  icon,
-  title,
-  detail,
-  retry,
-  retryLabel,
-  action,
-  secondary,
-  compact = false,
-}: {
-  icon: IconName;
-  title: string;
-  detail?: string;
-  /** Recoverable failure: one primary "Try again" button. */
-  retry?: () => void;
-  /** Overrides the retry button's label where a more specific verb fits. */
-  retryLabel?: string;
-  /** The one primary action for an empty state (e.g. "Search titles"). */
-  action?: { label: string; onClick: () => void };
-  /** An optional quiet second path (e.g. "Browse libraries"). */
-  secondary?: { label: string; onClick: () => void };
-  /** Tighter layout for dialog-sized slots. */
-  compact?: boolean;
-}) {
-  const primary =
-    action ?? (retry ? { label: retryLabel ?? t("Try again"), onClick: retry } : undefined);
-  return (
-    <div className="astrid-state" data-compact={compact || undefined}>
-      <span className="astrid-state__glyph" aria-hidden="true">
-        <Icon name={icon} size={compact ? 24 : 32} />
-      </span>
-      <span className="astrid-state__title">{title}</span>
-      {detail ? <span className="astrid-state__detail">{detail}</span> : null}
-      {primary || secondary ? (
-        <div className="astrid-state__actions">
-          {primary ? (
-            <button
-              type="button"
-              className="astrid-button"
-              data-variant="primary"
-              onClick={primary.onClick}
-            >
-              {primary.label}
-            </button>
-          ) : null}
-          {secondary ? (
-            <button
-              type="button"
-              className="astrid-button"
-              data-variant="subtle"
-              onClick={secondary.onClick}
-            >
-              {secondary.label}
-            </button>
-          ) : null}
-        </div>
-      ) : null}
     </div>
   );
 }

@@ -55,6 +55,7 @@ nonisolated struct ArtworkMemoryEntry: Sendable {
 }
 
 nonisolated struct ArtworkPendingRequest: Sendable {
+    let id: UUID
     let task: Task<ArtworkImageData, Error>
     var waiters: Set<UUID>
 }

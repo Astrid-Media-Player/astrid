@@ -4,6 +4,7 @@
 // profile photo on the server. "Use photo" rasterises the frame to a 512×512
 // JPEG and hands the file to the caller; Cancel/backdrop/Escape close without
 // upload.
+import { Button } from "../../components/common/Button";
 import { Slider } from "../../components/forms/Slider";
 import { Tooltip } from "../../components/common/Tooltip";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -406,11 +407,11 @@ export function ProfilePhotoCropDialog({
               <Icon name="plus" size={14} />
             </button>
           </Tooltip>
-          <button
+          <Button
             type="button"
-            className="astrid-button astrid-crop__reset"
-            data-size="sm"
-            data-variant="subtle"
+            className="astrid-crop__reset"
+            size="sm"
+            variant="subtle"
             disabled={
               disabled ||
               (crop.zoom === PROFILE_PHOTO_MIN_ZOOM && crop.offsetX === 0 && crop.offsetY === 0)
@@ -418,7 +419,7 @@ export function ProfilePhotoCropDialog({
             onClick={() => setCrop({ zoom: PROFILE_PHOTO_MIN_ZOOM, offsetX: 0, offsetY: 0 })}
           >
             {t("Reset")}
-          </button>
+          </Button>
         </div>
 
         {error ? (
@@ -429,24 +430,24 @@ export function ProfilePhotoCropDialog({
         ) : null}
 
         <div className="astrid-crop__actions">
-          <button
+          <Button
             type="button"
-            className="astrid-button astrid-crop__button"
+            className="astrid-crop__button"
             disabled={disabled}
             onClick={() => requestClose(onCancel)}
           >
             {t("Cancel")}
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
-            className="astrid-button astrid-crop__button"
-            data-variant="primary"
+            className="astrid-crop__button"
+            variant="primary"
             disabled={disabled}
             autoFocus
             onClick={() => void confirm()}
           >
             {busy || rendering ? t("Saving…") : t("Use photo")}
-          </button>
+          </Button>
         </div>
       </div>
     </div>

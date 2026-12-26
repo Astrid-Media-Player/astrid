@@ -3,12 +3,11 @@
 // season count comes from the library season list (the card itself carries no
 // counts), fetched natively through `catalog.seriesCounts` and cached here for
 // the session.
-import { createContext, useContext, useEffect, useState, useSyncExternalStore } from "react";
-import type { ReactNode } from "react";
+import { useEffect, useSyncExternalStore } from "react";
+import { createItemStore } from "./itemStore";
 import type { CatalogCardPayload } from "../../bridge/types";
 import { useBridge } from "../../app/BridgeContext";
-import { useBridgeEvent } from "../../hooks/useBridgeEvent";
-import { Commands, Events } from "../../bridge/types";
+import { Commands } from "../../bridge/types";
 import { t } from "../../i18n";
 
 export interface SeriesCounts {
@@ -20,7 +19,7 @@ type CountsMap = Record<string, SeriesCounts>;
 
 /** Module-level cache with subscribers, so every card showing a series updates
  * once its counts land, without reloading the page. */
-const counts: CountsMap = {};
+const counts = createItemStore<SeriesCounts>();
 const listeners = new Set<() => void>();
 const requested = new Set<string>();
 let generation = 0;
@@ -46,41 +45,27 @@ function notify() {
 
 /** The cached counts for a series, if known. */
 export function cachedSeriesCounts(seriesID: string): SeriesCounts | undefined {
-  return counts[seriesID];
+  return counts.get(seriesID);
 }
 
 /** Stores counts answered by the bridge (exported for tests). */
 export function mergeSeriesCounts(next: CountsMap): void {
-  let changed = false;
   for (const [id, value] of Object.entries(next)) {
-    const existing = counts[id];
+    const existing = counts.get(id);
     if (
       !existing ||
       existing.seasonCount !== value.seasonCount ||
       existing.episodeCount !== value.episodeCount
     ) {
-      counts[id] = value;
-      changed = true;
+      counts.set(id, value);
     }
   }
-  if (changed) notify();
 }
 
 /** Clears the cache (for tests and a profile change). */
 export function resetSeriesCounts(): void {
-  for (const key of Object.keys(counts)) delete counts[key];
+  counts.clear();
   invalidateSeriesCounts();
-}
-
-/** Provides the live counts map to cards; subscribes to the store. */
-export function SeriesCountsProvider({ children }: { children?: ReactNode }) {
-  useBridgeEvent(Events.seriesInvalidated, invalidateSeriesCounts);
-  const [map, setMap] = useState<CountsMap>(() => ({ ...counts }));
-  useEffect(() => {
-    const listener = () => setMap({ ...counts });
-    return subscribe(listener);
-  }, []);
-  return <SeriesCountsContext.Provider value={map}>{children}</SeriesCountsContext.Provider>;
 }
 
 /** Fetch each series once per catalog revision, shared across all mounted rows. */
@@ -113,20 +98,15 @@ export function useSeriesCounts(cards: CatalogCardPayload[]): void {
   }, [bridge, cards, revision]);
 }
 
-/** The context's counts (a plain map, updated by the provider's subscription). */
-export const SeriesCountsContext = createContext<CountsMap>({});
-
 /** The known season count of a series card, when the counts have landed. */
-export function useSeriesSeasonCount(card: CatalogCardPayload): number | undefined {
-  const map = useContext(SeriesCountsContext);
-  if (card.kind !== "series") return undefined;
-  const value = map[card.id] ?? counts[card.id];
+function useSeriesSeasonCount(card: CatalogCardPayload): number | undefined {
+  const value = counts.useItem(card.kind === "series" ? card.id : undefined);
   if (!value || value.seasonCount <= 0) return undefined;
   return value.seasonCount;
 }
 
 /** "1 season" / "N seasons". */
-export function formatSeasonCount(seasonCount: number): string {
+function formatSeasonCount(seasonCount: number): string {
   return t(seasonCount === 1 ? "1 season" : "{count} seasons", { count: seasonCount });
 }
 

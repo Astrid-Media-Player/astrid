@@ -1,3 +1,4 @@
+import { Button } from "../common/Button";
 import type { ReactNode } from "react";
 import { t } from "../../i18n";
 
@@ -33,14 +34,9 @@ export function Carousel<T>({
           <h2 className="astrid-carousel__title">{title}</h2>
           {count !== undefined ? <span className="astrid-carousel__count">{count}</span> : null}
           {onSeeAll ? (
-            <button
-              className="astrid-button"
-              data-variant="subtle"
-              data-size="sm"
-              onClick={onSeeAll}
-            >
+            <Button variant="subtle" size="sm" onClick={onSeeAll}>
               {t("See all")}
-            </button>
+            </Button>
           ) : null}
         </header>
       ) : null}
