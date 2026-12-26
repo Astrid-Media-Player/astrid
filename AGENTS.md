@@ -183,6 +183,8 @@ compiler warnings. Justify any force unwrap or unchecked concurrency annotation.
    Report a blocker if the script is unavailable.
    For live development use `Scripts/start-dev.sh`. Never start Vite,
    xcodebuild or Astrid by hand alongside it.
+   When a change needs a real Silo, use `Scripts/silo-server.sh` as described in
+   [Local Silo server](docs/TESTING.md#local-silo-server).
 3. For frontend changes run `npm ci` in `Frontend/` before running
    `npm run typecheck`, `npm test` and `npm run build`. Commit regenerated
    `Frontend/dist/` with the source.

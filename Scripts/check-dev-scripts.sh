@@ -15,7 +15,9 @@
 #   - the shared build lock serialises concurrent builders;
 #   - an occupied port is detected and described;
 #   - dev_stop_all_jobs stops recorded jobs and separately launched processes
-#     found by path.
+#     found by path;
+#   - the local Silo server script reports a stopped server, rejects bad input
+#     and never signals a process it did not start.
 #
 # Exit status 0 when every check passes, 1 otherwise.
 #
@@ -276,6 +278,37 @@ if [ -x "$SETSID_BIN" ]; then
 else
   fail "setsid binary for cleanup check"
 fi
+
+# --- 7. local Silo server script ---------------------------------------------
+
+# Uses an empty state directory, so it never builds, starts or stops a server.
+SILO_HOME="$SCRATCH/silo"
+silo() { ASTRID_SILO_HOME="$SILO_HOME" "$ROOT/Scripts/silo-server.sh" "$@" >/dev/null 2>&1; }
+silo_exits() {
+  local expected="$1" actual=0
+  shift
+  silo "$@" || actual=$?
+  [ "$actual" -eq "$expected" ]
+}
+check "silo-server prints its help" silo --help
+check "silo-server status exits 3 when nothing is running" silo_exits 3 status
+check "silo-server rejects an unknown command" silo_exits 2 unknown
+check "silo-server api fails when nothing is running" silo_exits 1 api GET /libraries
+check "silo-server stop succeeds when nothing is running" silo stop
+( export ASTRID_SILO_PORT=99999; silo_exits 1 start ) \
+  && pass "silo-server rejects an invalid port" || fail "silo-server rejects an invalid port"
+( export ASTRID_SILO_REVISION=main; silo_exits 1 start ) \
+  && pass "silo-server rejects a revision that is not a commit" || fail "silo-server rejects a revision that is not a commit"
+# A recorded pid can outlive its server and be reused by another process.
+/bin/sleep 30 &
+bystander=$!
+mkdir -p "$SILO_HOME/old/data"
+echo "$bystander" > "$SILO_HOME/old/data/silo.pid"
+echo "$bystander" > "$SILO_HOME/old/data/redis.pid"
+silo stop
+check "silo-server stop leaves an unrelated process with a reused pid alone" kill -0 "$bystander"
+kill "$bystander" 2>/dev/null || true
+wait "$bystander" 2>/dev/null || true
 
 printf '\n'
 if [ "$FAILURES" -eq 0 ]; then

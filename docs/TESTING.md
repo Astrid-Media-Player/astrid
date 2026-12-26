@@ -53,8 +53,8 @@ tree still needs its own lint pass.
   Record provenance in `AstridTests/Fixtures/SOURCE.txt`. Cover required,
   optional, missing, unknown, nullable and malformed fields, pagination,
   authentication failures and documented errors. Update fixtures with contracts.
-- If a live server is essential, use a dedicated test instance, account and
-  media. Never depend on production. Report unavailable features explicitly.
+- If a live server is essential, use the [local Silo server](#local-silo-server).
+  Never depend on production. Report unavailable features explicitly.
 - Test SwiftData relationships, updates, deletion, server isolation and cache
   invalidation in memory. Verify migrations and reopening with controlled
   on-disk stores from previous schemas. `SchemaMigrationGuardTests` locks the
@@ -83,6 +83,44 @@ tree still needs its own lint pass.
   copy of that same Debug app. The release workflow repeats the launch checks
   on the signed Release build before packaging.
 - Use Instruments for manual launch, artwork and playback profiling.
+
+## Local Silo server
+
+`Scripts/silo-server.sh` runs a disposable Silo for checks that need a real
+server, such as live events, scans, metadata refreshes and playback. Automated
+tests must not depend on it.
+
+```sh
+brew install go postgresql@18 pgvector redis vips pkgconf ffmpeg
+Scripts/silo-server.sh start    # prints the URL, accounts and password
+Scripts/silo-server.sh api POST /scan '{"library_id":"1"}'
+Scripts/silo-server.sh api --as viewer GET /catalog
+Scripts/silo-server.sh stop
+```
+
+The first start needs a network connection and compiles Silo, which can take
+over ten minutes on a busy Mac. An interrupted build picks up from Go's cache.
+Later starts take seconds and keep their data. `start` is safe to repeat and
+returns once the libraries are scanned. Agents should run the first start in
+the background.
+
+- Sign in to Astrid with the printed URL, `http://127.0.0.1:18090` by default,
+  as `admin` or as the regular user `viewer`. `status` prints them again.
+- The Movies and Shows libraries hold generated clips in H.264 and HEVC, some
+  with several audio and subtitle tracks. Add files to the printed media folder
+  to test others.
+- `api` sends one `/api/v2` request and exits nonzero on an HTTP error.
+- `reset` deletes the accounts, libraries and watch history. The next start
+  creates them again.
+- All checkouts share one server and its data. Check `status` before you stop or
+  reset it, in case another session is using it.
+- Silo listens on every network interface and has no setting to change that.
+  Stop it when you finish.
+
+The script pins a Silo commit in `PINNED_REVISION`. Bump it when Astrid needs
+newer server behaviour, or set `ASTRID_SILO_REVISION` to try one. Each commit
+has its own build and data under `~/.cache/astrid/silo`. Delete the folders of
+commits you no longer use while the server is stopped.
 
 ## Manual interface checks
 
