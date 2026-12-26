@@ -1157,8 +1157,9 @@ The official Silo Apple client plays its original-file route through
 AetherEngine (`ApplePlaybackV3Capabilities` / `AppleDecodeCapabilities`), which
 demuxes with FFmpeg and decodes with VideoToolbox, presenting through AVPlayer
 on its loopback route and an `AVSampleBufferDisplayLayer` on its software route.
-Astrid now bundles the same engine (pinned to the official client's revision
-`0ec76b86b802787c6afa4ad9efeb1bd38849eddd`, `Package.resolved` committed; LGPL
+Astrid now bundles the same engine (pinned to the published tag
+`7.82.0-silo.1`, revision `03732330b8d8a1b1d423316b7d271ad32cb68498`,
+`Package.resolved` committed; LGPL
 3.0 with the Apple DRM exception, dynamic FFmpeg frameworks from FFmpegBuild).
 
 **Routing.** `PlaybackEngineRouter` fronts two engines:
@@ -1398,6 +1399,12 @@ adopted:
   `.seeking` is no longer a `showsActivity` wait, so the play/pause button
   stays usable during a seek. A newer seek supersedes an older one in the
   engine and the replan queue; paused seeks stay paused, playing seeks resume.
+- Skip buttons and arrow keys pass Aether a tolerance of a quarter of the
+  distance, up to two seconds, so a skip in a long GOP needs less decoding.
+  The landing event reports the real position. Scrubbing, remote seeks and
+  skips to the start or end stay exact. Aether's software route ignores the
+  tolerance. Two loopback runs on a ten-second GOP cut the median seek from
+  135 and 143 ms to 102 and 99 ms.
 
 ### 17.6 Resume prompt
 
@@ -1517,6 +1524,15 @@ created for a future episode. The loopback window is 15 segments with a
 between starts, so cache retention across stops remains disabled. A stalled
 seek can still land, but a newer seek invalidates that late result.
 
+Aether `7.82.0-silo.1` adds opt-in startup calls. Astrid leaves these off:
+
+| API | Decision |
+|---|---|
+| `LoadOptions.sourceIdentity` | Unset. Silo publishes a file ID and size but no revision or content hash, and the scanner keeps the ID when the file at a path is replaced. A same-size replacement would reuse the old seek index. Nothing is cached, so sign-out has no index to discard. |
+| `LoadOptions.trailingIndexPrefetchBytes` | Unset. In a loopback test with 80 ms response latency and a 316 KB index, 3 MiB saved one request and about 25 ms on an unlimited link. On a shared 20 Mbit/s link it raised the median first frame from 0.99 s to 2.15 s; 512 KiB took 1.06 s. |
+| `AetherEngine.preconnect(to:)` | Not called. A plan can name a proxy node, so the media origin is unknown until the plan arrives, and the contract documents no cheap endpoint for the unauthenticated requests. |
+| `AetherEngine.readAheadLimitSeconds` | Unset pending [#49](https://github.com/Astrid-Media-Player/astrid/issues/49). |
+
 ### Local playback settings
 
 Aether playback offers a 6 dB dialogue boost and audio delay in 100 ms
@@ -1569,7 +1585,7 @@ server URLs, user data and credentials before sharing.
 
 ### Reproducing the M2TS audio exception
 
-Confirmed on macOS arm64 with Aether `0ec76b86` and FFmpegBuild 4.1.4.
+Confirmed on macOS arm64 with Aether `7.82.0-silo.1` and FFmpegBuild 4.1.4.
 Create a synthetic clip in an empty temporary directory using FFmpeg with
 libx264. The test tone makes an audio loss easy to hear at low volume.
 

@@ -467,15 +467,15 @@ final class AetherPlaybackEngine: PlaybackEngine {
         guard current == generation else { throw CancellationError() }
     }
 
-    func seek(toPlayerPosition seconds: Double) async {
+    func seek(toPlayerPosition seconds: Double, tolerance: Double) async {
         guard let engine, loadedStartPosition != nil else { return }
         let target = max(0, seconds)
         // The engine publishes the seek's lifecycle on `seekEvents`: `.began`
         // becomes `.seeking`, `.landed` becomes `.position` + `.seeked`, and a
         // superseded or stalled seek never claims a landing. The engine's
         // `seek(to:)` returns when the seek lands, stalls or is superseded;
-        // the events carry the result.
-        await engine.seek(to: target)
+        // the events carry the result, including where a tolerant seek landed.
+        await engine.seek(to: target, tolerance: tolerance)
     }
 
     func play() {

@@ -136,7 +136,7 @@ struct PlayerControlsTests {
     func skippingMovesByTheInterval() {
         let model = PlayerModel(title: "T", subtitle: nil)
         var requested: [Double] = []
-        model.onSeek = { requested.append($0) }
+        model.onSkip = { requested.append($0) }
         model.update(plan: Self.plan(duration: 100))
         model.update(positionSeconds: 50)
 
@@ -149,7 +149,7 @@ struct PlayerControlsTests {
     func skipBackUsesTheConfiguredSiloIntervalAndClampsAtTheStart() {
         let model = PlayerModel(title: "T", subtitle: nil)
         var requested: [Double] = []
-        model.onSeek = { requested.append($0) }
+        model.onSkip = { requested.append($0) }
         model.update(plan: Self.plan(duration: 100))
         model.update(skipIntervals: PlaybackSkipIntervals(backSeconds: 30, forwardSeconds: 45))
         #expect(model.skipBackLabel == "Back 30 seconds")

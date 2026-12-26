@@ -160,6 +160,11 @@ extension PlayerSession {
         nowPlaying.onSeek = { [weak self] in self?.seek(toSourcePosition: $0) }
     }
 
+    private func connectSeekControls() {
+        model.onSeek = { [weak self] in self?.seek(toSourcePosition: $0) }
+        model.onSkip = { [weak self] in self?.skip(toSourcePosition: $0) }
+    }
+
     func publishNowPlaying(duration: Double?) {
         nowPlaying.start(
             title: model.title, subtitle: model.subtitle, duration: duration,
@@ -187,7 +192,7 @@ extension PlayerSession {
         // coordinator, so the window never touches either.
         model.onPlay = { [weak self] in self?.play() }
         model.onPause = { [weak self] in self?.pause() }
-        model.onSeek = { [weak self] in self?.seek(toSourcePosition: $0) }
+        connectSeekControls()
         model.onSelectSubtitle = { [weak self] in self?.select(subtitle: $0) }
         model.onSubtitleDelayChange = { [weak self] in self?.setSubtitleDelay($0) }
         // The subtitle browser is built from the live plan (its media file)
