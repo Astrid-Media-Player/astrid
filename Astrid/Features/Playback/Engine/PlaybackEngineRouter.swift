@@ -132,6 +132,10 @@ final class PlaybackEngineRouter: PlaybackEngine {
         await activeEngine.seek(toPlayerPosition: seconds)
     }
 
+    func seek(toPlayerPosition seconds: Double, tolerance: Double) async {
+        await activeEngine.seek(toPlayerPosition: seconds, tolerance: tolerance)
+    }
+
     func play() {
         // The protocol's engine methods are main-actor synchronous for
         // play/pause. Both concrete engines are main-actor types, so calling
