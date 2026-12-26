@@ -93,3 +93,17 @@ nonisolated struct WebCatalogChangedPayload: Codable, Equatable, Sendable {
         libraryIDs = change.libraryIDs?.sorted()
     }
 }
+
+/// `catalog.activity`: the libraries whose changes are still arriving. Empty
+/// once events stop.
+nonisolated struct WebCatalogActivityPayload: Codable, Equatable, Sendable {
+    static let schemaVersion = "catalog.activity.v1"
+
+    let schema: String
+    let libraryIDs: [String]
+
+    init(libraryIDs: Set<String>) {
+        schema = Self.schemaVersion
+        self.libraryIDs = libraryIDs.sorted()
+    }
+}

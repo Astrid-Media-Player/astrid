@@ -134,7 +134,9 @@ Primary, subtle and destructive styling do not determine icon use.
 
 Sidebar destinations and menu rows can use a consistent leading symbol to
 identify the destination or command. A trailing external-link indicator
-can accompany a menu destination. Artwork, provider logos and temporary
+can accompany a menu destination. Work in progress on a sidebar row, such as
+downloads or a library being scanned or updated, always shows the trailing
+`CircularProgress` ring, turning when the amount is unknown. Artwork, provider logos and temporary
 progress spinners convey content or state and stay separate from action icons.
 
 Use `Button icon` for a leading glyph or place an inline `Icon` in reading

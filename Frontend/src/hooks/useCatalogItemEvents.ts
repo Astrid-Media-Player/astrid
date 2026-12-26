@@ -1,6 +1,10 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { Events } from "../bridge/types";
-import type { CatalogChangedPayload, CatalogItemChangedPayload } from "../bridge/types";
+import type {
+  CatalogActivityPayload,
+  CatalogChangedPayload,
+  CatalogItemChangedPayload,
+} from "../bridge/types";
 import { useBridgeEvent } from "./useBridgeEvent";
 import { markItemMetadataUpdated } from "../components/media/ItemProcessing";
 
@@ -35,4 +39,13 @@ export function useCatalogChangeRefresh(refresh: () => unknown, libraryID?: stri
     if (changed && libraryID !== undefined && !changed.includes(libraryID)) return;
     void refreshRef.current();
   });
+}
+
+/** The ids of the libraries whose changes are still arriving from Silo. */
+export function useUpdatingLibraries(): readonly string[] {
+  const [libraryIDs, setLibraryIDs] = useState<readonly string[]>([]);
+  useBridgeEvent<CatalogActivityPayload | undefined>(Events.catalogActivity, (payload) =>
+    setLibraryIDs(payload?.libraryIDs ?? []),
+  );
+  return libraryIDs;
 }

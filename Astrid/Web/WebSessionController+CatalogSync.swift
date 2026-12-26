@@ -65,9 +65,12 @@ extension WebSessionController {
     /// Something on the server's catalog changed, or may have.
     func catalogDidChange(_ change: CatalogChange) {
         guard homeModel != nil else { return }
-        let changes = catalogSync.changes ?? CatalogChangeCoalescer { [weak self] change, pass in
-            self?.applyCatalogChange(change, pass: pass)
-        }
+        let changes = catalogSync.changes ?? CatalogChangeCoalescer(
+            deliver: { [weak self] in self?.applyCatalogChange($0, pass: $1) },
+            report: { [weak self] in
+                self?.emitEvent(WebBridgeEvents.catalogActivity, WebCatalogActivityPayload(libraryIDs: $0))
+            }
+        )
         catalogSync.changes = changes
         changes.note(change)
     }

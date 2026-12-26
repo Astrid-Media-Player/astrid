@@ -278,6 +278,23 @@ struct WebSessionControllerCatalogSyncTests {
         #expect(home.layouts == layouts + 1)
     }
 
+    @Test
+    func aChangingLibraryIsReportedToTheSidebar() async throws {
+        let controller = try await makeController(films: ChangingCatalog(["a"]))
+        var activity: [WebJSON?] = []
+        controller.emit = { event, payload in
+            if event == WebBridgeEvents.catalogActivity { activity.append(payload) }
+        }
+        controller.catalogDidChange(CatalogChange(libraryID: "1", itemID: "b"))
+        await waitUntilAsync { activity.count == 1 }
+        #expect(activity.last??.objectValue?["schema"]?.stringValue == "catalog.activity.v1")
+        #expect(activity.last??.objectValue?["libraryIDs"] == .array([.string("1")]))
+
+        // Leaving the profile stops the spinner.
+        controller.catalogSync.reset()
+        #expect(activity.last??.objectValue?["libraryIDs"] == .array([]))
+    }
+
     // MARK: - Home
 
     @Test

@@ -1202,6 +1202,12 @@ once it is complete. Pages that are not on show are read when they are opened.
 A read that fails leaves the page as it was and is tried again at the next
 change. A 401, 403 or 404 clears it, because the profile has lost access.
 
+**Sidebar.** `catalog.activity` lists the libraries whose events are still
+arriving, and the sidebar shows a spinner beside each for every profile. It
+clears once a window passes without an event for that library: 2 seconds, or 10
+during a long scan. Reconnects and later re-reads show no spinner. Regular
+profiles receive no scan progress, so they see it only once changes arrive.
+
 **Server caches.** Silo rebuilds its cached "Recently Added" rows at most once
 every 30 seconds after a scan, and answers the read that starts a rebuild with
 the old rows (`internal/sections/resolvedlistcache.go`). Home and library rows

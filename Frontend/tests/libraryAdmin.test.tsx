@@ -233,7 +233,9 @@ describe("library sidebar context menu management actions", () => {
       },
     });
     // The sidebar row shows the subtlest active indicator while scanning.
-    expect(harness.container.querySelector(".astrid-sidebar__busy svg.astrid-spin")).not.toBeNull();
+    expect(
+      harness.container.querySelector(".astrid-sidebar__progress svg[data-indeterminate]"),
+    ).not.toBeNull();
     await harness.openLibraryMenu("Movies");
     // The scan item is disabled and says what is running; a press sends nothing.
     const scanItem = harness
@@ -519,6 +521,24 @@ describe("event-driven media discovery, independent of any Astrid action", () =>
       harness.receive({ event: "catalog.changed", payload: { schema: "catalog.changed.v1" } });
     });
     expect(homeReads).toBeGreaterThan(readsAfterMount);
+
+    // An ordinary profile sees which library the changes are arriving for.
+    const busyRows = () =>
+      Array.from(harness.container.querySelectorAll(".astrid-sidebar__row"))
+        .filter((row) => row.querySelector(".astrid-sidebar__progress svg[data-indeterminate]"))
+        .map((row) => row.querySelector(".astrid-sidebar__label")?.textContent);
+    const activity = (libraryIDs: string[]) =>
+      act(async () => {
+        harness.receive({
+          event: "catalog.activity",
+          payload: { schema: "catalog.activity.v1", libraryIDs },
+        });
+      });
+    expect(busyRows()).toEqual([]);
+    await activity(["1"]);
+    expect(busyRows()).toEqual(["Movies"]);
+    await activity([]);
+    expect(busyRows()).toEqual([]);
 
     // No admin state or admin action was involved.
     expect(harness.posts.some((request) => request.command === "libraryAdmin.state")).toBe(false);

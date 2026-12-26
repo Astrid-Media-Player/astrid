@@ -589,24 +589,6 @@
   opacity: 1;
 }
 
-/* Library management: a restrained spinner at the trailing edge of a library
- * row while a scan or metadata refresh is running. It sits after the flexing
- * label so the text ellipsis leaves room for it. */
-.astrid-sidebar__busy {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  margin-left: auto;
-  width: 16px;
-  height: 16px;
-  color: var(--text-tertiary);
-}
-
-.astrid-sidebar__row[data-selected] .astrid-sidebar__busy {
-  color: var(--accent);
-}
-
 /* --- Carousel / horizontal row --- */
 .astrid-carousel {
   display: flex;
@@ -854,7 +836,9 @@ button.sidebar-editor__item svg:first-child,
 }
 
 .astrid-sidebar[data-compact] .astrid-sidebar__accessory {
-  right: 5px;
+  top: -3px;
+  right: -3px;
+  align-items: flex-start;
 }
 
 /* The clickable download activity ring at the trailing edge of the Downloads
@@ -900,16 +884,32 @@ button.sidebar-editor__item svg:first-child,
   }
 }
 
-/* A subtle download progress ring at the trailing edge of the Downloads row. */
+/* The activity ring at the trailing edge of a row: downloads, and a library
+ * being scanned, refreshed or updated. It follows the flexing label, so the
+ * text ellipsis leaves room for it. */
 .astrid-sidebar__progress {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
   margin-left: auto;
+  /* Lines the ring up with the Downloads row's, which sits in a button. */
+  margin-right: -2px;
   width: 16px;
   height: 16px;
   color: var(--text-secondary);
+}
+
+/* The rail centres each icon, so the ring moves to the row's corner. */
+.astrid-sidebar[data-compact] .astrid-sidebar__row {
+  position: relative;
+}
+
+.astrid-sidebar[data-compact] .astrid-sidebar__progress {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  margin: 0;
 }
 
 .astrid-sidebar__row[data-selected] .astrid-sidebar__progress {

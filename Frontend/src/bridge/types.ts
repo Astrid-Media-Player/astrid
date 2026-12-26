@@ -431,6 +431,8 @@ export const Events = {
   /** The server's catalog moved, or may have while events were missed: screens
    * showing the affected libraries re-read their page quietly. */
   catalogChanged: "catalog.changed",
+  /** The libraries whose changes are still arriving, for the sidebar spinner. */
+  catalogActivity: "catalog.activity",
   /** Catalog changes settled. Re-read mounted series from the library. */
   seriesInvalidated: "catalog.seriesInvalidated",
   /** One item's per-item metadata refresh (`metadata.itemRefresh`) changed
@@ -1420,6 +1422,13 @@ export interface CatalogChangedPayload {
   schema: "catalog.changed.v1";
   /** The libraries that changed; absent when any may have. */
   libraryIDs?: string[];
+}
+
+/** `catalog.activity`: the libraries whose changes are still arriving. */
+export interface CatalogActivityPayload {
+  schema: "catalog.activity.v1";
+  /** Empty once events stop. */
+  libraryIDs: string[];
 }
 
 /** The answer to `libraryAdmin.scan` / `refresh` / `cancel`. */

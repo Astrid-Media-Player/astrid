@@ -183,6 +183,47 @@ struct CatalogChangeCoalescerTests {
         #expect(clock.waits.count == 6)
     }
 
+    /// The sidebar spins beside a library only while its events keep coming.
+    @Test
+    func activityFollowsTheLibrariesStillChanging() async {
+        var reports: [Set<String>] = []
+        let clock = clock
+        let coalescer = CatalogChangeCoalescer(
+            sleep: { try await clock.sleep($0) }, deliver: { _, _ in }, report: { reports.append($0) })
+        defer { coalescer.reset() }
+        coalescer.note(CatalogChange(libraryID: "1", itemID: "a"))
+        // Naming no library says nothing about which one is busy.
+        coalescer.note(.everything)
+        await waitUntilAsync { clock.waits.count == 1 }
+        #expect(reports.isEmpty)
+        await clock.step()
+        #expect(reports == [["1"]])
+
+        coalescer.note(CatalogChange(libraryID: "2", itemID: "b"))
+        await clock.step()
+        #expect(reports == [["1"], ["2"]])
+        await clock.step()
+        #expect(reports == [["1"], ["2"], []])
+
+        // The settled passes are Astrid catching up, not the server changing.
+        for _ in CatalogChangeCoalescer.settleDelays { await clock.step() }
+        #expect(reports.count == 3)
+    }
+
+    @Test
+    func aReconnectAloneShowsNoActivity() async {
+        var reports: [Set<String>] = []
+        let clock = clock
+        let coalescer = CatalogChangeCoalescer(
+            sleep: { try await clock.sleep($0) }, deliver: { _, _ in }, report: { reports.append($0) })
+        coalescer.note(.everything)
+        await waitUntilAsync { clock.waits.count == 1 }
+        await clock.step()
+        await clock.step()
+        coalescer.reset()
+        #expect(reports.isEmpty)
+    }
+
     @Test
     func resetDropsWhatWasQueued() async {
         coalescer.note(.everything)

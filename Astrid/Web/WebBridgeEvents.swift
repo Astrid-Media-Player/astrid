@@ -60,6 +60,9 @@ nonisolated enum WebBridgeEvents {
     /// The server's catalog moved, or may have while events were missed:
     /// screens showing the affected libraries re-read their page quietly.
     static let catalogChanged = "catalog.changed"
+    /// The libraries whose changes are still arriving: the sidebar shows an
+    /// activity spinner beside each.
+    static let catalogActivity = "catalog.activity"
     static let seriesInvalidated = "catalog.seriesInvalidated"
     /// One item's per-item metadata refresh (`metadata.itemRefresh`) changed
     /// state: the card menu's busy state and the completion/failure toast.

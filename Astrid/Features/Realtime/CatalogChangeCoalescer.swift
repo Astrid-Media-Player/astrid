@@ -38,6 +38,15 @@ final class CatalogChangeCoalescer {
 
     private let sleep: @Sendable (Duration) async throws -> Void
     private let deliver: @MainActor (CatalogChange, Pass) -> Void
+    /// Reports the libraries that events are still arriving for, whenever they
+    /// change, for an activity indicator.
+    private let report: @MainActor (Set<String>) -> Void
+    private var active: Set<String> = [] {
+        didSet { if active != oldValue { report(active) } }
+    }
+    /// The libraries named since the last delivery. Kept apart from `pending`,
+    /// which forgets them once it holds a change that names none.
+    private var named: Set<String> = []
     private var pending: CatalogChange?
     /// Everything delivered since the last settled pass finished.
     private var unsettled: CatalogChange?
@@ -46,10 +55,12 @@ final class CatalogChangeCoalescer {
 
     init(
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
-        deliver: @escaping @MainActor (CatalogChange, Pass) -> Void
+        deliver: @escaping @MainActor (CatalogChange, Pass) -> Void,
+        report: @escaping @MainActor (Set<String>) -> Void = { _ in }
     ) {
         self.sleep = sleep
         self.deliver = deliver
+        self.report = report
     }
 
     deinit {
@@ -59,6 +70,7 @@ final class CatalogChangeCoalescer {
 
     func note(_ change: CatalogChange) {
         pending = pending?.union(change) ?? change
+        named.formUnion(change.libraryIDs ?? [])
         settleTask?.cancel()
         settleTask = nil
         guard burstTask == nil else { return }
@@ -73,6 +85,8 @@ final class CatalogChangeCoalescer {
         settleTask = nil
         pending = nil
         unsettled = nil
+        named = []
+        active = []
     }
 
     private func runBurst() async {
@@ -82,6 +96,8 @@ final class CatalogChangeCoalescer {
             while let change = pending {
                 try Task.checkCancellation()
                 pending = nil
+                active = named
+                named = []
                 unsettled = unsettled?.union(change) ?? change
                 deliver(change, .changed)
                 round += 1
@@ -93,6 +109,7 @@ final class CatalogChangeCoalescer {
             return
         }
         burstTask = nil
+        active = []
         settleTask = Task { [weak self] in await self?.runSettle() }
     }
 
