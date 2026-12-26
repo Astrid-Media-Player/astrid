@@ -51,6 +51,8 @@ struct PlaybackRequestEncodingTests {
         #expect(capabilities["video_evidence"] as? String == "platform_attested")
         let context = try #require(body["client_playback_context"] as? [String: Any])
         #expect(context["protocol_version"] as? Int == 3)
+        #expect(context["app_version"] as? String == Self.context.appVersion)
+        #expect(context["app_build"] as? String == Self.context.appBuild)
     }
 
     /// A start whose body the decoder can also read back is self-consistent;
@@ -455,7 +457,7 @@ extension PlaybackRequestEncodingTests {
     static let context = ClientPlaybackContext(
         formFactor: "desktop",
         appVersion: "1.0",
-        appBuild: "1",
+        appBuild: "007-beta",
         devicePlatform: "macOS",
         deviceOSVersion: "15.8",
         output: nil,

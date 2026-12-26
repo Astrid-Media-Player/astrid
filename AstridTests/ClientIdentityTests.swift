@@ -52,6 +52,10 @@ struct ClientIdentityTests {
             #expect(libraries.isEmpty)
         }
         #expect(request.header("X-Silo-Client") == "Astrid")
+        let version = try #require(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
+        let build = try #require(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String)
+        #expect(request.header("X-Silo-Client-Version") == version)
+        #expect(request.header("X-Silo-Client-Build") == build)
         #expect(request.header("X-Silo-Client-Family") == "desktop")
         #expect(request.header("User-Agent")?.hasPrefix("Astrid/") == true)
     }
