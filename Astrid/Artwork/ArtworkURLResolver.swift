@@ -204,6 +204,29 @@ nonisolated enum ArtworkURLResolver {
         return path == prefix || path.hasPrefix(prefix + "/")
     }
 
+    /// Profile pictures must stay inside the configured server's origin and
+    /// reverse-proxy prefix. Keep the original query for signed routes.
+    static func profilePhotoURL(_ raw: String, against baseURL: URL) -> URL? {
+        guard case .success(let resolved) = resolve(raw, against: baseURL),
+              isSameServer(resolved.url, as: baseURL),
+              let components = URLComponents(url: resolved.url, resolvingAgainstBaseURL: false),
+              components.user == nil, components.password == nil, components.fragment == nil,
+              components.percentEncodedPath.split(separator: "/").allSatisfy(isSafeProfilePhotoSegment)
+        else { return nil }
+        return resolved.url
+    }
+
+    /// Classify by route even when the signature is absent or invalid.
+    static func isSignedPreset(_ url: URL) -> Bool {
+        ("/" + url.path(percentEncoded: false)).contains("/api/v2/profile-avatars/")
+    }
+
+    private static func isSafeProfilePhotoSegment(_ segment: Substring) -> Bool {
+        guard let decoded = segment.removingPercentEncoding else { return false }
+        return decoded != "." && decoded != ".." && !decoded.contains("/")
+            && !decoded.contains("\\") && !decoded.contains("%")
+    }
+
     /// The server's path prefix (for example `/silo` in
     /// `https://example.com/silo`), or an empty string at the root.
     static func basePath(of baseURL: URL) -> String {

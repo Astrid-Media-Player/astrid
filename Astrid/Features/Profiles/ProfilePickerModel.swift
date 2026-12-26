@@ -37,8 +37,10 @@ final class ProfilePickerModel {
     var isCreatingProfile = false
     /// True while a profile is being edited or deleted.
     var isUpdatingProfile = false
-    /// The preset profile photos the server offers for the editor, read once.
+    /// The server's preset profile photos, refreshed if a signed image expires.
     var profilePhotoCatalog: ProfilePhotoCatalog?
+    var farmProfilePhotosSupported = false
+    @ObservationIgnored var profilePhotoCatalogTask: Task<Void, Never>?
 
     /// The profile whose PIN is being entered, and what has been typed.
     var unlocking: String?
@@ -114,10 +116,12 @@ final class ProfilePickerModel {
     /// that reads the acting profile sees the change. Returns whether the
     /// profile changed.
     @discardableResult
-    func updateActingProfile(name: String, profilePhotoURL: URL?, hasPIN: Bool, isChild: Bool) -> Bool {
+    func updateActingProfile(
+        name: String, profilePhotoURL: URL?, hasPIN: Bool, isChild: Bool, isUpload: Bool = false
+    ) -> Bool {
         guard case .selected(let selected) = stage else { return false }
         let updated = selected.replacing(
-            name: name, profilePhotoURL: profilePhotoURL, hasPIN: hasPIN, isChild: isChild)
+            name: name, profilePhotoURL: profilePhotoURL, hasPIN: hasPIN, isChild: isChild, isUpload: isUpload)
         guard updated != selected else { return false }
         profiles = profiles.map { $0.id == updated.id ? updated : $0 }
         stage = .selected(updated)
@@ -234,8 +238,7 @@ final class ProfilePickerModel {
         }
         do {
             let list = try await client.profiles(credentials)
-            profiles = list.profiles
-            maxProfiles = list.maxProfiles
+            applyProfileList(list)
             stage = .choosing
             if profiles.isEmpty {
                 errorMessage = L10n.string("This account has no profiles yet.")
@@ -269,8 +272,7 @@ final class ProfilePickerModel {
         guard let credentials = await credentials() else { return }
         if let list = try? await client.profiles(credentials), profiles == original {
             serverUnreachable = false
-            profiles = list.profiles
-            maxProfiles = list.maxProfiles
+            applyProfileList(list)
             guard case .selected(let previous) = stage else { return }
             guard let current = profiles.first(where: { $0.id == previous.id }) else {
                 stage = .choosing
@@ -403,12 +405,10 @@ final class ProfilePickerModel {
                 name: name, isChild: isChild, credentials: managerCredentials(accessToken: credentials.accessToken)
             )
             if let list = try? await client.profiles(credentials) {
-                profiles = list.profiles
-                maxProfiles = list.maxProfiles
+                applyProfileList(list)
             } else {
                 let list = try await client.profiles(credentials)
-                profiles = list.profiles
-                maxProfiles = list.maxProfiles
+                applyProfileList(list)
             }
             return true
         } catch {

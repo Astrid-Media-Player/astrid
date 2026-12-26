@@ -49,13 +49,8 @@ extension ArtworkImagePipeline {
         )
     }
 
-    func diskHit(
-        cacheKey: String,
-        resolved: ArtworkURLResolver.Resolved,
-        request: ArtworkImageRequest
-    ) -> ArtworkImageData? {
-        let serverIdentity = request.server?.identity ?? "external"
-        let paths = diskPaths(serverIdentity: serverIdentity, resolvedString: resolved.string)
+    func diskHit(_ state: ArtworkFetchState) -> ArtworkImageData? {
+        let paths = diskPaths(serverIdentity: state.serverIdentity, resolvedString: state.cacheReference)
         guard let data = try? Data(contentsOf: paths.data),
               let metadataData = try? Data(contentsOf: paths.metadata),
               let metadata = try? JSONDecoder().decode(ArtworkDiskMetadata.self, from: metadataData),
@@ -70,23 +65,18 @@ extension ArtworkImagePipeline {
             data: data, mimeType: decoded.mimeType,
             pixelWidth: decoded.pixelWidth ?? metadata.pixelWidth,
             pixelHeight: decoded.pixelHeight ?? metadata.pixelHeight,
-            isVector: decoded.isVector, resolvedURL: resolved.url, cache: .diskHit)
-        storeMemory(cacheKey: cacheKey, image: image)
+            isVector: decoded.isVector, resolvedURL: state.resolved.url, cache: .diskHit, etag: metadata.etag)
+        storeMemory(cacheKey: state.cacheKey, image: image)
         return image
     }
 
-    func storeDisk(
-        _ image: ArtworkImageData,
-        resolvedString: String,
-        request: ArtworkImageRequest
-    ) {
-        let serverIdentity = request.server?.identity ?? "external"
-        let paths = diskPaths(serverIdentity: serverIdentity, resolvedString: resolvedString)
+    func storeDisk(_ image: ArtworkImageData, state: ArtworkFetchState) {
+        let paths = diskPaths(serverIdentity: state.serverIdentity, resolvedString: state.cacheReference)
         let directory = paths.data.deletingLastPathComponent()
         let metadata = ArtworkDiskMetadata(
             mimeType: image.mimeType, pixelWidth: image.pixelWidth,
             pixelHeight: image.pixelHeight, isVector: image.isVector,
-            byteCount: image.byteCount)
+            byteCount: image.byteCount, etag: image.etag)
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try image.data.write(to: paths.data, options: .atomic)

@@ -264,6 +264,36 @@ struct SettingsProfileWriteTests {
     }
 
     @Test
+    func theProfilePhotoCatalogIsSkippedWithoutTheFarmAvatarCapability() async {
+        let stub = ProfileSettingsStub(profile: record())
+        stub.farmProfilePhotosSupported = false
+        let model = AccountPreferencesModel(client: stub, scope: { self.scope() })
+
+        await model.load()
+
+        #expect(!model.farmProfilePhotosSupported)
+        #expect(model.profilePhotoCatalog == nil)
+        #expect(model.profilePhotoUploadEnabled)
+        #expect(stub.catalogReads == 0)
+    }
+
+    @Test
+    func aMissingProfilePhotoCatalogFallsBackOnCapableServers() async {
+        let stub = ProfileSettingsStub(profile: record())
+        stub.catalogFailure = .problem(SiloProblem(
+            type: "https://siloserver.org/docs/api/v2/problems/not_found",
+            title: "Not found", status: 404, detail: "", instance: ""
+        ))
+        let model = AccountPreferencesModel(client: stub, scope: { self.scope() })
+
+        await model.load()
+
+        #expect(model.farmProfilePhotosSupported)
+        #expect(model.profilePhotoCatalog?.categories.flatMap(\.presets).count == 40)
+        #expect(stub.catalogReads == 1)
+    }
+
+    @Test
     func clearingThePinSendsNull() async {
         let stub = ProfileSettingsStub(profile: ProfileRecord(
             id: "p1", name: "Laura", hasPIN: true, isChild: false, isPrimary: true,
@@ -309,6 +339,9 @@ final class ProfileSettingsStub: PreferencesReading, SettingsProfileReading, @un
     var updateFailure: Error?
     var uploadedFilename: String?
     var definitions: [SettingsManifestDefinition] = []
+    var farmProfilePhotosSupported = true
+    var catalogFailure: SiloAPIError?
+    private(set) var catalogReads = 0
 
     init(profile: ProfileRecord) {
         self.profile = profile
@@ -335,10 +368,13 @@ final class ProfileSettingsStub: PreferencesReading, SettingsProfileReading, @un
         ServerBranding(serverName: "Silo", loginSubtitle: "")
     }
     func profileCollection(_ scope: ProfileScope) async throws -> ProfileCollection {
-        ProfileCollection(items: [profile], profilePhotoUploadEnabled: true, farmProfilePhotosSupported: true)
+        ProfileCollection(
+            items: [profile], profilePhotoUploadEnabled: true, farmProfilePhotosSupported: farmProfilePhotosSupported)
     }
     func profilePhotoCatalog(_ scope: ProfileScope) async throws -> ProfilePhotoCatalog {
-        ProfilePhotoCatalog(categories: [])
+        catalogReads += 1
+        if let catalogFailure { throw catalogFailure }
+        return ProfilePhotoCatalog(categories: [])
     }
     func updateProfile(profileID: String, body: ProfileUpdateBody, _ scope: ProfileScope) async throws -> ProfileRecord {
         lastUpdate = body

@@ -29,6 +29,7 @@ nonisolated struct RememberedProfileStore: Sendable {
         let id: String
         let name: String
         let avatarURL: String?
+        let isUpload: Bool?
         let hasPIN: Bool
         let isChild: Bool
         let isPrimary: Bool
@@ -43,7 +44,12 @@ nonisolated struct RememberedProfileStore: Sendable {
         let stored = Stored(
             id: profile.id,
             name: profile.name,
-            avatarURL: profile.avatarURL?.absoluteString,
+            avatarURL: profile.avatarURL.map { url in
+                // Offline thumbnails need the revision, never the temporary signature.
+                guard ArtworkURLResolver.isSignedPreset(url) else { return url.absoluteString }
+                return String(url.absoluteString.prefix { $0 != "?" })
+            },
+            isUpload: profile.isUpload,
             hasPIN: profile.hasPIN,
             isChild: profile.isChild,
             isPrimary: profile.isPrimary)
@@ -61,7 +67,7 @@ nonisolated struct RememberedProfileStore: Sendable {
             avatarURL: Self.decodeAvatar(stored.avatarURL),
             hasPIN: stored.hasPIN,
             isChild: stored.isChild,
-            isPrimary: stored.isPrimary)
+            isPrimary: stored.isPrimary, isUpload: stored.isUpload ?? false)
     }
 
     /// Forgets the remembered profile for a server (sign-out).

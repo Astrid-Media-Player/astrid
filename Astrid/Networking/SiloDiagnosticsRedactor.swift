@@ -106,6 +106,7 @@ nonisolated enum SiloRedactor {
         let baseAndQuery = splitQuery(withoutFragment)
         let base = stripUserInfo(baseAndQuery.base)
         guard let query = baseAndQuery.query else { return base }
+        if let url = URL(string: base), ArtworkURLResolver.isSignedPreset(url) { return base }
         let redactedQuery = query.split(separator: "&", omittingEmptySubsequences: false).map { pair -> String in
             let parts = pair.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
             let rawName = String(parts[0])
@@ -181,6 +182,9 @@ nonisolated enum SiloRedactor {
         }
         if let array = value as? [Any] {
             return array.map { redact($0, inRequest: inRequest) }
+        }
+        if let string = value as? String, string.contains("/profile-avatars/"), string.contains("?") {
+            return redactedURL(string)
         }
         return value
     }

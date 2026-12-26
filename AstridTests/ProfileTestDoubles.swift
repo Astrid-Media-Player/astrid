@@ -81,6 +81,7 @@ final class ProfileStub: ProfileListing, @unchecked Sendable {
     var verifyPINValid: Bool
     var createFailure: Error?
     var nextCreatedID = "p-new"
+    var farmProfilePhotosSupported = false
 
     init(profiles: [AccountProfile]? = nil, pinValid: Bool = true, maxProfiles: Int? = nil) {
         listed = profiles ?? [Self.lockedChild]
@@ -90,7 +91,8 @@ final class ProfileStub: ProfileListing, @unchecked Sendable {
     }
 
     func profiles(_ credentials: ProfileCredentials) async throws -> AccountProfileList {
-        AccountProfileList(profiles: listed, maxProfiles: maxProfiles)
+        AccountProfileList(
+            profiles: listed, maxProfiles: maxProfiles, farmProfilePhotosSupported: farmProfilePhotosSupported)
     }
 
     func createProfile(
@@ -127,9 +129,13 @@ final class ProfileStub: ProfileListing, @unchecked Sendable {
     var updateFailure: Error?
     var deleteFailure: Error?
     var catalog = ProfilePhotoCatalog(categories: [])
+    var catalogFailure: SiloAPIError?
+    private(set) var catalogReads = 0
 
     func profilePhotoCatalog(_ credentials: ProfileCredentials) async throws -> ProfilePhotoCatalog {
-        catalog
+        catalogReads += 1
+        if let catalogFailure { throw catalogFailure }
+        return catalog
     }
 
     func updateProfile(

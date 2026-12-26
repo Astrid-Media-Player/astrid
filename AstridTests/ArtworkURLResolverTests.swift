@@ -62,6 +62,26 @@ struct ArtworkURLResolverTests {
     }
 
     @Test
+    func profilePresetResolutionKeepsTheQueryInsideTheConfiguredServer() throws {
+        let raw = "/api/v2/profile-avatars/farm-cow.5d41402abc4b2a76b9719d911017c592.png?exp=1767225600&sig=abc%2Bdef"
+        let expected = "https://example.com/silo" + raw
+        let resolved = try #require(ArtworkURLResolver.profilePhotoURL(raw, against: proxied))
+        #expect(resolved.absoluteString == expected)
+        #expect(ArtworkURLResolver.isSignedPreset(resolved))
+        #expect(ArtworkURLResolver.profilePhotoURL(expected, against: proxied) == resolved)
+
+        for origin in [
+            "https://example.com",
+            "https://example.com:8443/silo",
+            "https://another.example.com/silo",
+            "https://user@example.com/silo",
+            "https://example.com/silo/%2e%2e"
+        ] {
+            #expect(ArtworkURLResolver.profilePhotoURL(origin + raw, against: proxied) == nil)
+        }
+    }
+
+    @Test
     func httpAndHTTPSOriginsArePreserved() throws {
         #expect(try ArtworkURLResolver.resolve("/profile-avatars/farm-cow.png", against: local).get().string
             == "http://192.168.1.5:8090/profile-avatars/farm-cow.png")

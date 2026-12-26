@@ -112,57 +112,58 @@ actor ArtworkImagePipeline {
             recordResolutionFailure(error, raw: raw, request: request, started: started)
             throw ArtworkImageError.resolution(error)
         case .success(let resolved):
-            let serverIdentity = request.server?.identity ?? "external"
-            let cacheKey = "\(serverIdentity)|\(resolved.string)"
-            if cachePolicy == .normal, let hit = memoryHit(cacheKey) {
-                recordCacheHit(hit, raw: raw, resolved: resolved.string, request: request, started: started)
-                return hit
+            let state = ArtworkFetchState(request: request, resolved: resolved, raw: raw, started: started)
+            if state.isSignedPreset || request.kind == .presetAvatar {
+                guard let baseURL = request.server?.baseURL,
+                      ArtworkURLResolver.profilePhotoURL(resolved.string, against: baseURL) != nil
+                else {
+                    recordResolutionFailure(.invalidURL, raw: raw, request: request, started: started)
+                    throw ArtworkImageError.resolution(.invalidURL)
+                }
             }
-            if cachePolicy == .normal,
-               let hit = diskHit(cacheKey: cacheKey, resolved: resolved, request: request) {
-                recordCacheHit(hit, raw: raw, resolved: resolved.string, request: request, started: started)
-                return hit
+            let cached: ArtworkImageData? = if cachePolicy == .normal || state.isSignedPreset {
+                memoryHit(state.cacheKey)?.withCache(.memoryHit, resolvedURL: resolved.url) ?? diskHit(state)
+            } else {
+                nil
             }
-            return try await fetchDeduplicated(
-                request: request, resolved: resolved, raw: raw,
-                cacheKey: cacheKey, started: started)
+            if cachePolicy == .normal, let cached {
+                recordCacheHit(cached, raw: raw, resolved: resolved.string, request: request, started: started)
+                return cached
+            }
+            return try await fetchDeduplicated(state: state, cached: cached)
         }
     }
 
     private func fetchDeduplicated(
-        request: ArtworkImageRequest,
-        resolved: ArtworkURLResolver.Resolved,
-        raw: String,
-        cacheKey: String,
-        started: ContinuousClock.Instant
+        state: ArtworkFetchState,
+        cached: ArtworkImageData?
     ) async throws -> ArtworkImageData {
+        let pendingKey = state.pendingKey
         let waiter = UUID()
         let task: Task<ArtworkImageData, Error>
-        if var entry = pending[cacheKey] {
+        if var entry = pending[pendingKey] {
             entry.waiters.insert(waiter)
-            pending[cacheKey] = entry
+            pending[pendingKey] = entry
             task = entry.task
         } else {
             let newTask = Task<ArtworkImageData, Error> { [weak self] in
                 guard let self else { throw ArtworkImageError.cancelled }
                 do {
-                    let result = try await self.fetchNetwork(
-                        request: request, resolved: resolved, raw: raw,
-                        cacheKey: cacheKey, started: started)
-                    await self.finishPending(cacheKey)
+                    let result = try await self.fetchNetwork(state: state, cached: cached)
+                    await self.finishPending(pendingKey)
                     return result
                 } catch {
-                    await self.finishPending(cacheKey)
+                    await self.finishPending(pendingKey)
                     throw error
                 }
             }
-            pending[cacheKey] = ArtworkPendingRequest(task: newTask, waiters: [waiter])
+            pending[pendingKey] = ArtworkPendingRequest(task: newTask, waiters: [waiter])
             task = newTask
         }
         return try await withTaskCancellationHandler {
             try await task.value
         } onCancel: {
-            Task { await self.cancelWaiter(key: cacheKey, waiter: waiter) }
+            Task { await self.cancelWaiter(key: pendingKey, waiter: waiter) }
         }
     }
 

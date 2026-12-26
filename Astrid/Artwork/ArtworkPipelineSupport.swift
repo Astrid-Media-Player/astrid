@@ -20,8 +20,8 @@ nonisolated struct ArtworkFetchState: Sendable {
     let request: ArtworkImageRequest
     let raw: String
     let resolved: ArtworkURLResolver.Resolved
-    let cacheKey: String
     let started: ContinuousClock.Instant
+    let isSignedPreset: Bool
     var currentURL: URL
     var redirects: [String] = []
     var credentials = ArtworkCredentialState.none
@@ -30,16 +30,23 @@ nonisolated struct ArtworkFetchState: Sendable {
         request: ArtworkImageRequest,
         resolved: ArtworkURLResolver.Resolved,
         raw: String,
-        cacheKey: String,
         started: ContinuousClock.Instant
     ) {
         self.request = request
         self.resolved = resolved
         self.raw = raw
-        self.cacheKey = cacheKey
         self.started = started
+        isSignedPreset = ArtworkURLResolver.isSignedPreset(resolved.url)
         currentURL = resolved.url
     }
+
+    var serverIdentity: String { request.server?.identity ?? "external" }
+    var cacheReference: String { isSignedPreset ? resolved.url.path(percentEncoded: true) : resolved.string }
+    var cacheKey: String { "\(serverIdentity)|\(cacheReference)" }
+
+    /// A fresh URL must be able to load while an expired URL for the same
+    /// revision is still in flight.
+    var pendingKey: String { isSignedPreset ? "\(serverIdentity)|\(resolved.string)" : cacheKey }
 }
 
 nonisolated struct ArtworkMemoryEntry: Sendable {
@@ -58,4 +65,5 @@ nonisolated struct ArtworkDiskMetadata: Codable, Sendable {
     let pixelHeight: Int?
     let isVector: Bool
     let byteCount: Int
+    let etag: String?
 }

@@ -59,6 +59,106 @@ private func artworkTestURL(_ string: String) -> URL {
 }
 
 struct ArtworkNetworkBehaviorTests {
+    private let presetPath = "/api/v2/profile-avatars/farm-cow.5d41402abc4b2a76b9719d911017c592.png"
+    private let presetETag = "\"5d41402abc4b2a76b9719d911017c592\""
+
+    @Test
+    func signedPresetUsesRevisionCacheAndRevalidatesWithETag() async throws {
+        let host = SiloStubHost([
+            SiloStubResponse(
+                status: 200, headers: ["Content-Type": "image/png", "ETag": presetETag],
+                body: ArtworkTestFixtures.png),
+            SiloStubResponse(status: 304, headers: ["ETag": presetETag])
+        ])
+        let root = URL.temporaryDirectory.appending(path: "artwork-signed-preset-\(UUID().uuidString)")
+        defer {
+            host.tearDown()
+            try? FileManager.default.removeItem(at: root)
+        }
+        let diagnostics = SiloDiagnostics()
+        let pipeline = ArtworkImagePipeline(
+            session: SiloStubProtocol.session(), diagnostics: diagnostics, cacheRoot: root)
+        let base = host.baseURL.appending(path: "silo")
+        let server = ArtworkServerContext(baseURL: base, accessToken: "access", profileID: "profile", profileToken: "pin")
+        let firstPath = presetPath + "?exp=1767225600&sig=abc%2Bdef"
+        let first = ArtworkImageRequest(rawURL: firstPath, server: server)
+        let next = ArtworkImageRequest(rawURL: presetPath + "?exp=1767484800&sig=renewed", server: server)
+
+        let original = try await pipeline.load(first)
+        let captured = try #require(host.captured.first)
+        #expect(captured.url.absoluteString == base.absoluteString + firstPath)
+        #expect(captured.header("Authorization") == nil)
+        #expect(captured.header("X-Profile-Token") == nil)
+        #expect(captured.header("X-Profile-Id") == nil)
+        #expect(captured.header("Cookie") == nil)
+        let record = try #require(diagnostics.snapshot().last)
+        #expect(record.artwork?.resolvedURL == base.absoluteString + presetPath)
+        #expect(record.artwork?.originalURL == presetPath)
+
+        let memory = try await pipeline.load(next)
+        #expect(memory.cache == .memoryHit)
+        #expect(memory.resolvedURL.query() == "exp=1767484800&sig=renewed")
+        await pipeline.clearMemoryCache()
+        let disk = try await pipeline.load(next)
+        #expect(disk.cache == .diskHit)
+        #expect(disk.data == original.data)
+        #expect(host.captured.count == 1)
+
+        await pipeline.clearMemoryCache()
+        let revalidated = try await pipeline.load(next, cachePolicy: .refresh)
+        #expect(revalidated.data == original.data)
+        #expect(host.captured.count == 2)
+        #expect(host.captured.last?.header("If-None-Match") == presetETag)
+        #expect(host.captured.last?.url.query() == "exp=1767484800&sig=renewed")
+    }
+
+    @Test
+    func signedPresetDoesNotCacheA404AndCanLoadWithTheNextLink() async throws {
+        let host = SiloStubHost([
+            SiloStubResponse(status: 404, headers: ["Cache-Control": "no-store"]),
+            SiloStubResponse(status: 200, headers: ["Content-Type": "image/png"], body: ArtworkTestFixtures.png)
+        ])
+        let root = URL.temporaryDirectory.appending(path: "artwork-preset-renewal-\(UUID().uuidString)")
+        defer {
+            host.tearDown()
+            try? FileManager.default.removeItem(at: root)
+        }
+        let pipeline = ArtworkImagePipeline(
+            session: SiloStubProtocol.session(), diagnostics: SiloDiagnostics(), cacheRoot: root)
+        let server = ArtworkServerContext(baseURL: host.baseURL)
+        await #expect(throws: ArtworkImageError.httpStatus(404)) {
+            _ = try await pipeline.load(ArtworkImageRequest(rawURL: presetPath + "?exp=1&sig=expired", server: server))
+        }
+        let renewed = try await pipeline.load(ArtworkImageRequest(
+            rawURL: presetPath + "?exp=1767484800&sig=renewed", server: server))
+        #expect(renewed.data == ArtworkTestFixtures.png)
+        #expect(host.captured.count == 2)
+    }
+
+    @Test
+    func signedPresetRejectsForeignURLsAndRedirects() async throws {
+        let foreign = SiloStubHost([])
+        let target = foreign.baseURL.absoluteString + presetPath + "?exp=1767225600&sig=foreign"
+        let host = SiloStubHost([SiloStubResponse(status: 302, headers: ["Location": target])])
+        let root = URL.temporaryDirectory.appending(path: "artwork-preset-redirect-\(UUID().uuidString)")
+        defer {
+            foreign.tearDown()
+            host.tearDown()
+            try? FileManager.default.removeItem(at: root)
+        }
+        let pipeline = ArtworkImagePipeline(
+            session: SiloStubProtocol.session(), diagnostics: SiloDiagnostics(), cacheRoot: root)
+        let server = ArtworkServerContext(baseURL: host.baseURL)
+        await #expect(throws: ArtworkImageError.resolution(.invalidURL)) {
+            _ = try await pipeline.load(ArtworkImageRequest(rawURL: target, server: server))
+        }
+        await #expect(throws: ArtworkImageError.httpStatus(302)) {
+            _ = try await pipeline.load(ArtworkImageRequest(rawURL: presetPath + "?exp=1767225600&sig=abc", server: server))
+        }
+        #expect(host.captured.count == 1)
+        #expect(foreign.captured.isEmpty)
+    }
+
     @Test
     func cancellingALoadCancelsTheRequestAndRecordsCancellation() async throws {
         let configuration = URLSessionConfiguration.ephemeral

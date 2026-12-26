@@ -42,7 +42,7 @@ final class AccountPreferencesModel {
     private(set) var profilePhotoCatalog: ProfilePhotoCatalog?
     /// Whether the server accepts profile photo uploads and preset references.
     private(set) var profilePhotoUploadEnabled = false
-    private(set) var farmProfilePhotosSupported = true
+    private(set) var farmProfilePhotosSupported = false
     /// Whether profile writes accept the advisory-age and request limits
     /// (`max_advisory_age_supported`, `require_advisory_age_supported`,
     /// `requests_allowed_supported` on `listProfiles`).
@@ -230,15 +230,15 @@ final class AccountPreferencesModel {
             async let infoRead: SystemInfo? = try? await client.systemInfo(scope)
             let profileReader = client as? any SettingsProfileReading
             async let brandingRead: ServerBranding? = try? await profileReader?.branding(scope)
-            async let collectionRead: ProfileCollection? = try? await profileReader?.profileCollection(scope)
-            async let catalogRead: ProfilePhotoCatalog? = try? await profileReader?.profilePhotoCatalog(scope)
+            async let photoSettingsRead = Self.readProfilePhotoSettings(profileReader, scope: scope)
             async let requestsRead: RequestsStatus? = try? await client.requestsStatus(scope)
             async let librariesRead: UserLibraryCollection? = try? await client.userLibraries(scope)
             let themeReader = client as? any ThemeSongReading
             async let capabilitiesRead: ThemeSongsCapability? = try? await themeReader?.themeSongsCapability(scope)
             let (account, manifest, effective, info) = try await (accountRead, manifestRead, effectiveRead, infoRead)
-            let (brandingValue, collection, catalog, requestsStatus, libraries, themeCapability) =
-                await (brandingRead, collectionRead, catalogRead, requestsRead, librariesRead, capabilitiesRead)
+            let (brandingValue, photoSettings, requestsStatus, libraries, themeCapability) =
+                await (brandingRead, photoSettingsRead, requestsRead, librariesRead, capabilitiesRead)
+            let (collection, catalog) = photoSettings
             let context = detailsProvider()
             branding = brandingValue
             themeSongsCapability = themeCapability
@@ -246,13 +246,13 @@ final class AccountPreferencesModel {
                 profile = collection.items.first { $0.id == context?.profileID } ?? collection.items.first
                 profilePhotoUploadEnabled = collection.profilePhotoUploadEnabled
                 farmProfilePhotosSupported = collection.farmProfilePhotosSupported
+                profilePhotoCatalog = catalog
                 maxAdvisoryAgeSupported = collection.maxAdvisoryAgeSupported
                 requireAdvisoryAgeSupported = collection.requireAdvisoryAgeSupported
                 requestsAllowedSupported = collection.requestsAllowedSupported
             } else if profile == nil {
                 profile = nil
             }
-            profilePhotoCatalog = catalog
             preferences = Self.compose(
                 account: account, manifest: manifest, effective: effective,
                 info: info, context: context, branding: brandingValue,
@@ -273,6 +273,15 @@ final class AccountPreferencesModel {
                 loading = .failed(failure)
             }
         }
+    }
+
+    private nonisolated static func readProfilePhotoSettings(
+        _ reader: (any SettingsProfileReading)?, scope: ProfileScope
+    ) async -> (ProfileCollection?, ProfilePhotoCatalog?) {
+        guard let reader, let collection = try? await reader.profileCollection(scope) else { return (nil, nil) }
+        guard collection.farmProfilePhotosSupported else { return (collection, nil) }
+        let catalog = try? await ProfilePhotoCatalog.read { try await reader.profilePhotoCatalog(scope) }
+        return (collection, catalog)
     }
 
     /// Writes one setting to the server and applies the answer in place. The
