@@ -22,6 +22,8 @@ final class PlayerModel {
     /// a Silo playback session. Offline playback hides server-only actions
     /// such as subtitle provider browsing.
     var isOfflinePlayback = false
+    /// The TV channel this plays on, when it is not a title of its own.
+    var channel: PlayerChannel?
     /// The viewer's current quality preference: `auto` or a rung label from
     /// the plan's menu. Kept separately from the plan's `active_quality` so
     /// Auto stays selected while the server names the rung it actually
@@ -275,7 +277,8 @@ final class PlayerModel {
         // never valid. The upper bound only exists when the server said how
         // long the title is.
         let lower = max(0, position)
-        return scrubbableDuration.map { min(lower, $0) } ?? lower
+        // A channel can be paused and rewound, but never run ahead of what is on.
+        return [scrubbableDuration, channel?.livePosition?()].compactMap { $0 }.reduce(lower, min)
     }
 
     /// Turns subtitles off, or chooses a track. Off is an explicit choice: the

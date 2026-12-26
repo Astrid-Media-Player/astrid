@@ -238,6 +238,23 @@ export function formatCount(value: number): string {
   return Math.round(value).toLocaleString(activeLocale);
 }
 
+/** The clock the profile's time format asks for; undefined leaves it to the locale. */
+function preferredHourCycle(): "h23" | "h12" | undefined {
+  const format =
+    typeof document === "undefined" ? undefined : document.documentElement.dataset.timeFormat;
+  return format === "24h" ? "h23" : format === "12h" ? "h12" : undefined;
+}
+
+/** Formats the time of day of an epoch instant in a named time zone. */
+export function formatClock(ms: number, timeZone?: string): string {
+  return new Date(ms).toLocaleTimeString(activeLocale, {
+    hour: "numeric",
+    minute: "2-digit",
+    hourCycle: preferredHourCycle(),
+    timeZone,
+  });
+}
+
 /** Formats an ISO 8601 instant in the active locale, falling back to the raw
  * text when it is not a date. */
 export function formatInstant(raw: string | undefined | null): string {
@@ -245,8 +262,7 @@ export function formatInstant(raw: string | undefined | null): string {
   const date = new Date(raw);
   if (Number.isNaN(date.getTime())) return raw;
   const prefs = typeof document === "undefined" ? undefined : document.documentElement.dataset;
-  const hourCycle =
-    prefs?.timeFormat === "24h" ? "h23" : prefs?.timeFormat === "12h" ? "h12" : undefined;
+  const hourCycle = preferredHourCycle();
   if (prefs?.dateFormat && prefs.dateFormat !== "auto") {
     const local = [
       date.getFullYear(),

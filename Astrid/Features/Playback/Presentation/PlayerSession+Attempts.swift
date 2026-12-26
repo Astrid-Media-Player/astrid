@@ -155,7 +155,8 @@ extension PlayerSession {
             bandwidthEstimateKbps: original.bandwidthEstimateKbps,
             bandwidthEstimateSource: original.bandwidthEstimateSource,
             capabilities: capabilities,
-            playbackContext: playbackContext)
+            playbackContext: playbackContext,
+            isBroadcast: original.isBroadcast)
     }
 
     /// Re-reads the server advertisement before a fresh attempt. A restart or

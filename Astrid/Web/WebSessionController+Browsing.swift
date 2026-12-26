@@ -387,10 +387,10 @@ extension WebSessionController {
         switch command {
         case WebBridgeCommands.playbackPlay:
             _ = try Self.validateObject(payload, allowed: [])
-            playback.session?.play()
+            playback.model?.onPlay()
         case WebBridgeCommands.playbackPause:
             _ = try Self.validateObject(payload, allowed: [])
-            playback.session?.pause()
+            playback.model?.onPause()
         case WebBridgeCommands.playbackToggle:
             _ = try Self.validateObject(payload, allowed: [])
             playback.model?.togglePlayback()

@@ -18,6 +18,8 @@ import type {
   LibrarySortPayload,
   MetadataCapabilities,
   NavigationPayload,
+  LiveTVFilter,
+  LiveTVHomeRows,
   TitleChangedPayload,
   SearchScope,
 } from "../../bridge/types";
@@ -66,6 +68,7 @@ import { CalendarScreen } from "./CalendarScreen";
 import type { CalendarTarget } from "./calendar";
 import { SearchField } from "../search/SearchField";
 import { SearchScreen } from "../search/SearchScreen";
+import { LiveTVScreen } from "../liveTV";
 import { DownloadsScreen } from "../downloads/DownloadsScreen";
 import { DownloadActivityButton } from "../downloads/DownloadActivityButton";
 import { summarizeDownloadActivity } from "../downloads/downloadActivity";
@@ -105,6 +108,7 @@ type SidebarId =
   | "favorites"
   | "calendar"
   | "history"
+  | "liveTV"
   | "downloads"
   | `library:${string}`;
 
@@ -121,6 +125,8 @@ export type Route =
       libraryID?: string;
       /** An upcoming episode to select and highlight in the calendar. */
       calendarTarget?: CalendarTarget;
+      /** Which channels the Live TV page shows. */
+      liveTVFilter?: LiveTVFilter;
     }
   | {
       kind: "title";
@@ -156,6 +162,8 @@ function secondaryDestinations(): SidebarDestination[] {
     { id: "favorites", title: t("Favourites"), icon: "heart" },
     { id: "calendar", title: t("Calendar"), icon: "calendar" },
     { id: "history", title: t("History"), icon: "history" },
+    // Always offered, like Downloads: the page says why there is nothing to watch.
+    { id: "liveTV", title: t("Live TV"), icon: "liveTV" },
     // Always offered: the page itself reports whether Silo enables downloads
     // for this profile, so the destination never disappears when they are off.
     { id: "downloads", title: t("Downloads"), icon: "download" },
@@ -515,6 +523,10 @@ export function HomeShell({
   // Whether this account may curate metadata (administrator or the
   // `metadata_curation` permission): the card menu offers "Edit Metadata…"
   // only then. The capabilities are re-read when the profile changes.
+  // The On Now rows the server places among the Home sections.
+  const liveTVRows = useCommandState<LiveTVHomeRows>(Commands.liveTVHomeRows, {}, profileID);
+  useBridgeEvent(Events.liveTVChanged, () => void liveTVRows.sync());
+  useBridgeEvent(Events.liveTVStateChanged, () => void liveTVRows.sync());
   const metadataCaps = useCommandState<MetadataCapabilities>(
     Commands.metadataCapabilities,
     {},
@@ -1527,6 +1539,13 @@ export function HomeShell({
                     onRefreshMetadata={refreshMetadataAction}
                     onRefreshItemMetadata={refreshItemMetadataAction}
                     terminology={downloadTerms}
+                    liveTV={{
+                      rows: liveTVRows.data,
+                      refresh: liveTVRows.sync,
+                      onOpenAdmin: actingAdmin
+                        ? () => void bridge.send(Commands.openAdmin, {}).catch(() => {})
+                        : undefined,
+                    }}
                     removingIDs={removingIDs}
                     onTitleLoaded={setSidebarTitle}
                     onBackdrop={showBackdrop}
@@ -1774,6 +1793,7 @@ function RouteView({
   onRefreshMetadata,
   onRefreshItemMetadata,
   terminology,
+  liveTV,
   removingIDs,
   onTitleLoaded,
   onBackdrop,
@@ -1814,6 +1834,11 @@ function RouteView({
   onRefreshMetadata?: (card: CatalogCardPayload) => void;
   onRefreshItemMetadata?: (itemID: string, title: string) => void;
   terminology: DownloadTerminology;
+  liveTV: {
+    rows?: LiveTVHomeRows;
+    refresh: () => Promise<void>;
+    onOpenAdmin?: () => void;
+  };
   removingIDs: ReadonlySet<string>;
   onTitleLoaded: (title: SidebarTitle) => void;
   onBackdrop: (
@@ -1987,6 +2012,12 @@ function RouteView({
               onMatch={onMatch}
               onRefreshMetadata={onRefreshMetadata}
               removingIDs={removingIDs}
+              liveTVRows={liveTV.rows}
+              onRefreshLiveTV={liveTV.refresh}
+              onNotice={onNotice}
+              openLiveTV={(filter) =>
+                setRoute({ kind: "section", sidebar: "liveTV", liveTVFilter: filter })
+              }
             />
           );
         case "collections":
@@ -2065,6 +2096,17 @@ function RouteView({
               onMatch={onMatch}
               onRefreshMetadata={onRefreshMetadata}
               onBrowseLibraries={browseLibraries}
+            />
+          );
+        case "liveTV":
+          return (
+            <LiveTVScreen
+              filter={route.liveTVFilter}
+              onFilterChange={(filter) => setRoute({ ...route, liveTVFilter: filter })}
+              homeSections={home.data?.rows ?? []}
+              openTitle={openTitle}
+              onNotice={onNotice}
+              onOpenAdmin={liveTV.onOpenAdmin}
             />
           );
         case "downloads":

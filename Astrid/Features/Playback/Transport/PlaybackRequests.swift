@@ -41,6 +41,9 @@ nonisolated struct StartRequest: Equatable, Sendable {
     let bandwidthEstimateSource: BandwidthEstimateSource?
     let capabilities: ClientCapabilities
     let playbackContext: ClientPlaybackContext
+    /// The start plays what a TV channel has on air (`origin: "tv"`). The play
+    /// stays on the tuned file, whose length the schedule was built from.
+    var isBroadcast = false
 }
 
 nonisolated enum ProgressPersistence: String, Sendable {
@@ -95,6 +98,10 @@ nonisolated extension StartRequest {
         if let metered { body["metered"] = metered }
         if let bandwidthEstimateKbps { body["bandwidth_estimate_kbps"] = bandwidthEstimateKbps }
         if let bandwidthEstimateSource { body["bandwidth_estimate_source"] = bandwidthEstimateSource.rawValue }
+        if isBroadcast {
+            body["origin"] = "tv"
+            body["allow_alternate_versions"] = false
+        }
         return body
     }
 

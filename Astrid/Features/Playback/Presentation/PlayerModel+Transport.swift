@@ -15,6 +15,14 @@ extension PlayerModel {
         nextEpisode != nil && !isChangingEpisode
     }
 
+    /// What the scrubber covers: the whole title, or a live channel's rewind
+    /// window. Nil when there is nothing to scrub.
+    var scrubbableRange: ClosedRange<Double>? {
+        if let duration = scrubbableDuration, duration > 0 { return 0...duration }
+        guard let window = channel?.window, window.canRewind else { return nil }
+        return window.start...window.end
+    }
+
     /// The Skip Back label/tooltip for the configured interval.
     var skipBackLabel: String {
         L10n.string("Back {seconds} seconds", arguments: ["seconds": Self.skipSecondsText(skipBackSeconds)])

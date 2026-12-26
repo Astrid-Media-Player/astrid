@@ -10,6 +10,7 @@ import {
   ArrowDown,
   ArrowUp,
   BookmarkSimple,
+  Broadcast,
   CalendarBlank,
   CaretDown,
   CaretLeft,
@@ -104,6 +105,7 @@ export type IconName =
   | "history"
   | "movies"
   | "tv"
+  | "liveTV"
   | "library"
   | "collection"
   | "search"
@@ -210,6 +212,7 @@ const ICONS: Record<Exclude<IconName, "finder">, PhosphorIcon> = {
   history: ClockCounterClockwise,
   movies: FilmReel,
   tv: TelevisionSimple,
+  liveTV: Broadcast,
   library: Stack,
   collection: StackPlus,
   search: MagnifyingGlass,

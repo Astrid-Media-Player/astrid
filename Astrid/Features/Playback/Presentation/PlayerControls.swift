@@ -41,7 +41,7 @@ struct PlayerControls: View {
     /// browsing `WKWebView` never loses first responder to the player.
     @FocusState private var isFocused: Bool
 
-    private var controls: PlayerControlsVisibility { model.controls }
+    var controls: PlayerControlsVisibility { model.controls }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -132,11 +132,11 @@ struct PlayerControls: View {
             return .handled
         }
         .onKeyPress(.pageUp) {
-            model.skip(by: 60)
+            if let channel = model.channel { switchChannel(channel.nextChannel) } else { model.skip(by: 60) }
             return .handled
         }
         .onKeyPress(.pageDown) {
-            model.skip(by: -60)
+            if let channel = model.channel { switchChannel(channel.previousChannel) } else { model.skip(by: -60) }
             return .handled
         }
         // Take keyboard focus when the player appears, so the shortcuts fire
@@ -154,7 +154,7 @@ struct PlayerControls: View {
 
     private var controlBar: some View {
         VStack(spacing: 2) {
-            timeline
+            if !showsChannelMessage { timeline }
             // One row when the window is wide enough; the controls wrap onto a
             // second row when it is not. `ViewThatFits` prefers the full row and
             // falls back to the wrapped rows only when the full row overflows.
@@ -185,18 +185,24 @@ struct PlayerControls: View {
     }
 
     /// The title / episode block at the far left of the bottom bar.
+    @ViewBuilder
     private var nowPlayingDetails: some View {
-        PlayerNowPlayingDetails(model: model, onOpenItem: onOpenItem)
+        if let channel = model.channel {
+            PlayerChannelDetails(model: model, channel: channel)
+        } else {
+            PlayerNowPlayingDetails(model: model, onOpenItem: onOpenItem)
+        }
     }
 
     /// The primary transport, always one centred group in this order:
-    /// previous episode, skip back, play/pause, next episode, stop.
+    /// previous episode, skip back, play/pause, next episode, stop. On a TV
+    /// channel the outer pair changes channel instead.
     private var transportControls: some View {
         HStack(spacing: 12) {
-            previousEpisodeButton
+            if let channel = model.channel { previousChannelButton(channel) } else { previousEpisodeButton }
             skipBackButton
-            playButton
-            nextEpisodeButton
+            playButton.playerControlDisabled(showsChannelMessage)
+            if let channel = model.channel { nextChannelButton(channel) } else { nextEpisodeButton }
             stopButton
         }
     }
@@ -222,9 +228,15 @@ struct PlayerControls: View {
     private var secondaryControls: some View {
         HStack(spacing: 12) {
             if model.canRetry { retryButton }
+            if let channel = model.channel {
+                if channel.message == nil { PlayerLiveButton(model: model, channel: channel) }
+                favouriteButton(channel)
+                menuButton(.channels, icon: .listBullets, label: L10n.string("Channels"))
+            }
             volumeControl
-            subtitleMenu
-            settingsMenu
+            if hasSubtitleMenu { subtitleMenu }
+            // A live session has one picture, one sound and one speed.
+            if model.channel?.isLive != true, !showsChannelMessage { settingsMenu }
         }
     }
 
@@ -290,7 +302,7 @@ struct PlayerControls: View {
         }
     }
 
-    private func episodeButton(
+    func episodeButton(
         _ icon: PhosphorIcon.Name,
         label: String,
         identifier: String,
@@ -323,7 +335,7 @@ struct PlayerControls: View {
                 .contentShape(.rect)
         }
         .buttonStyle(PlayerIconButtonStyle())
-        .disabled(model.scrubbableDuration == nil)
+        .disabled(model.scrubbableRange == nil)
         .help(model.skipBackLabel)
         .accessibilityLabel(model.skipBackLabel)
         .accessibilityIdentifier("player-skip-back-button")
@@ -367,34 +379,27 @@ struct PlayerControls: View {
     /// The subtitles trigger: opens the subtitles dialog (an Astrid dialog over
     /// the picture, not a native popover).
     private var subtitleMenu: some View {
-        Button {
-            openMenu(.subtitles)
-        } label: {
-            PhosphorIcon(name: .subtitles)
-                .frame(width: 26, height: 26)
-                .frame(width: 44, height: 44)
-                .contentShape(.rect)
-        }
-        .buttonStyle(PlayerIconButtonStyle())
-        .help(L10n.string("Subtitles"))
-        .accessibilityLabel(L10n.string("Subtitles"))
-        .accessibilityIdentifier("player-subtitle-menu")
+        menuButton(.subtitles, icon: .subtitles, label: L10n.string("Subtitles"))
     }
 
     /// The settings trigger: one dialog with Quality, Audio and Speed sections.
     private var settingsMenu: some View {
+        menuButton(.settings, icon: .gearSix, label: L10n.string("Settings"))
+    }
+
+    func menuButton(_ menu: PlayerModel.PlayerMenu, icon: PhosphorIcon.Name, label: String) -> some View {
         Button {
-            openMenu(.settings)
+            openMenu(menu)
         } label: {
-            PhosphorIcon(name: .gearSix)
+            PhosphorIcon(name: icon)
                 .frame(width: 26, height: 26)
                 .frame(width: 44, height: 44)
                 .contentShape(.rect)
         }
         .buttonStyle(PlayerIconButtonStyle())
-        .help(L10n.string("Settings"))
-        .accessibilityLabel(L10n.string("Settings"))
-        .accessibilityIdentifier("player-settings-menu")
+        .help(label)
+        .accessibilityLabel(label)
+        .accessibilityIdentifier("player-\(menu == .subtitles ? "subtitle" : menu.rawValue)-menu")
     }
 
     private func openMenu(_ menu: PlayerModel.PlayerMenu) {

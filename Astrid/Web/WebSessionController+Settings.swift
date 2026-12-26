@@ -202,6 +202,7 @@ extension WebSessionController {
         if key == AppLanguageModel.key {
             adoptAppLanguage(from: model)
         }
+        liveTVPreferenceDidChange(key)
         if EpisodeSpoilerSettings.keys.contains(key) { adoptEpisodeSpoilers(from: model) }
         if [ThemeMusicPreferences.enabledKey, ThemeMusicPreferences.loopKey].contains(key) {
             await themeMusicPreferencesDidChange()

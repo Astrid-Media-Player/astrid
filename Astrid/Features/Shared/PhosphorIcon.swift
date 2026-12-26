@@ -46,6 +46,8 @@ struct PhosphorIcon: View {
         case gearSix
         case spinnerGap
         case check
+        case heart
+        case heartFill
     }
 
     let name: Name

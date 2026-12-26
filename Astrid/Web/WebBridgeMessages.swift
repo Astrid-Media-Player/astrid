@@ -445,7 +445,9 @@ nonisolated enum WebBridgeCommands {
     static let pending: Set<String> = []
 
     /// Commands with a working handler in the session controller.
-    static let implemented: Set<String> = [
+    static let implemented = browsing.union(liveTV)
+
+    private static let browsing: Set<String> = [
         ready, getState, getFullScreen, toggleFullScreen, openExternal, openAdmin, adminActivity,
         libraryAdminState, libraryAdminScan, libraryAdminRefresh, libraryAdminCancel,
         connect, connectCancel, connectPreview, connectionCheck, connectionRetry,

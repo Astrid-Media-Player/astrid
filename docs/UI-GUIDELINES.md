@@ -156,6 +156,7 @@ without the icon and that no tooltip repeats another.
 | Element | Use it for | Component / class |
 |---|---|---|
 | **Poster card** | Titles in grids/rows (posters 2:3). Right-click context menu carries the card actions. | `PosterCard`, `PosterGrid`, `PosterRow` |
+| **Channel** | A TV channel: its logo, or its initials on the colour the server names, then number and name. The picture above is what is on now. Native views use `PlayerChannelBadge`. | `ChannelLogo`, `ChannelName`, `LiveTVCard` |
 | **Collection card** | A collection poster + name + count (Collections wall, Library Collections tab, Home collections row). | `.astrid-collection-card` |
 | **Header / toolbar actions** | Page-level actions belong to the page header; a tab's action belongs to the tab panel. Do not show a create button twice — an empty view offers its one action from the empty state (`StateView action`), and the header/toolbar button is hidden until there is content. | page header, `.astrid-library__collections-toolbar` |
 | **Filter pills / tabs** | Peer views of one page (library tabs, Collections wall All / Mine / Shared / Server). A small pill group, selected one raised; for 2–4 peer values inside a form use the segmented control (§2). | `.astrid-library__tabs`, `.astrid-collections__filters` |

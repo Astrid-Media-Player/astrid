@@ -1,0 +1,592 @@
+/* Live TV: the On Now cards share the poster card's landscape geometry; only
+ * the guide's grid, the channel plates and the dialog are its own. */
+.astrid-live {
+  gap: var(--space-6);
+}
+
+.astrid-live__header,
+.astrid-live__section-head,
+.astrid-guide__controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+}
+
+/* One line that gives way evenly. It drops below the title as a whole, so no
+ * control is ever left on a line of its own. */
+.astrid-live__tools {
+  display: flex;
+  flex: 1 1 540px;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.astrid-live__tools .astrid-search-field {
+  flex: 1 1 270px;
+  min-width: 0;
+  max-width: 270px;
+}
+
+/* A select fills what holds it, so the toolbar sizes its holder. */
+.astrid-live__select {
+  flex: 0 1 190px;
+  min-width: 0;
+}
+.astrid-guide__controls .astrid-live__select {
+  flex-shrink: 0;
+}
+
+.astrid-live__section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.astrid-live__count {
+  font-size: var(--text-caption);
+  color: var(--text-secondary);
+}
+.astrid-live__section-head .astrid-live__count {
+  margin-left: auto;
+}
+
+/* --- Last watched --- */
+.astrid-live-last {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  align-self: flex-start;
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 10px var(--space-5) 10px 10px;
+  border: none;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--text-subheadline);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--motion-fast);
+}
+.astrid-live-last:hover:enabled {
+  background: var(--surface-hover);
+}
+.astrid-live-last > svg {
+  flex: none;
+}
+.astrid-live-last__text {
+  display: grid;
+  min-width: 0;
+  font-weight: var(--weight-medium);
+}
+.astrid-live-last__caption {
+  font-size: var(--text-caption2);
+  font-weight: var(--weight-regular);
+  color: var(--text-secondary);
+}
+.astrid-live-last__now {
+  min-width: 0;
+  margin-left: var(--space-6);
+  overflow: hidden;
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.astrid-live-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--space-6) var(--space-5);
+}
+
+/* --- Channel names and logos --- */
+.astrid-channel-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.astrid-channel-name__number {
+  margin-right: 0.6em;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-medium);
+}
+
+.astrid-channel-logo {
+  --channel-hue: var(--surface-active);
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  overflow: hidden;
+  width: 56px;
+  height: 36px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--channel-hue) 70%, var(--surface-raised));
+  color: var(--text-primary);
+}
+.astrid-channel-logo[data-color="red"] {
+  --channel-hue: var(--channel-red);
+}
+.astrid-channel-logo[data-color="orange"] {
+  --channel-hue: var(--channel-orange);
+}
+.astrid-channel-logo[data-color="amber"] {
+  --channel-hue: var(--channel-amber);
+}
+.astrid-channel-logo[data-color="green"] {
+  --channel-hue: var(--channel-green);
+}
+.astrid-channel-logo[data-color="teal"] {
+  --channel-hue: var(--channel-teal);
+}
+.astrid-channel-logo[data-color="cyan"] {
+  --channel-hue: var(--channel-cyan);
+}
+.astrid-channel-logo[data-color="blue"] {
+  --channel-hue: var(--channel-blue);
+}
+.astrid-channel-logo[data-color="indigo"] {
+  --channel-hue: var(--channel-indigo);
+}
+.astrid-channel-logo[data-color="purple"] {
+  --channel-hue: var(--channel-purple);
+}
+.astrid-channel-logo[data-color="pink"] {
+  --channel-hue: var(--channel-pink);
+}
+.astrid-channel-logo[data-color="slate"] {
+  --channel-hue: var(--channel-slate);
+}
+/* On a card the picture is already the plate. */
+.astrid-live-card__plate .astrid-channel-logo:not([data-color]) {
+  background: none;
+}
+/* Dark art needs a light plate. Light art reads on the dark one. */
+.astrid-channel-logo[data-tone="dark"] {
+  background: var(--text-primary);
+}
+.astrid-channel-logo[data-size="lg"] {
+  width: 108px;
+  height: 68px;
+  border-radius: var(--radius-md);
+}
+.astrid-channel-logo img {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 5px;
+  object-fit: contain;
+}
+.astrid-channel-logo__monogram {
+  max-width: 100%;
+  padding: 0 4px;
+  overflow: hidden;
+  font-size: var(--text-caption);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.astrid-channel-logo[data-size="lg"] .astrid-channel-logo__monogram {
+  font-size: var(--text-title2);
+}
+
+/* --- On Now cards --- */
+.astrid-live-card .astrid-poster-card__media {
+  display: block;
+}
+.astrid-live-card__plate {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--surface-raised);
+}
+.astrid-live-card__plate[data-empty] {
+  opacity: 0.55;
+}
+/* The card's own image rule is for artwork that fills it, not for a logo. */
+.astrid-live-card .astrid-channel-logo img {
+  object-fit: contain;
+}
+.astrid-live-card__play {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--accent-contrast);
+  opacity: 0;
+  transition: opacity var(--motion);
+}
+.astrid-live-card .astrid-poster-card__open:is(:hover, :focus-visible) .astrid-live-card__play {
+  opacity: 1;
+}
+.astrid-live-card .astrid-poster-card__open:disabled {
+  cursor: default;
+}
+.astrid-live-card__left,
+.astrid-live-card__note {
+  position: absolute;
+  bottom: 12px;
+  left: 10px;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--player-overlay);
+  font-size: var(--text-caption2);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+.astrid-live-card__left strong {
+  margin-right: 6px;
+  font-weight: var(--weight-semibold);
+  color: var(--accent-text);
+}
+/* The logo sits beside what is on, so a glance down a column finds a channel. */
+.astrid-live-card__about {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin-top: 10px;
+}
+.astrid-live-card__text {
+  flex: 1;
+  min-width: 0;
+}
+.astrid-live-card__text--loading {
+  display: grid;
+  gap: var(--space-2);
+}
+.astrid-live-card .astrid-poster-card__title {
+  margin-top: 0;
+}
+.astrid-live-card .astrid-poster-card__subtitle {
+  margin-top: 2px;
+  color: var(--text-secondary);
+}
+.astrid-live-card__favorite {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--player-overlay);
+  color: var(--text-primary);
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity var(--motion),
+    color var(--motion-fast);
+}
+.astrid-live-card__favorite[data-on] {
+  color: var(--accent-text);
+}
+.astrid-live-card__artwork:hover .astrid-live-card__favorite,
+.astrid-live-card .astrid-poster-card__artwork:hover .astrid-live-card__favorite,
+.astrid-live-card__favorite:is(:focus-visible, [data-on]) {
+  opacity: 1;
+}
+.astrid-live-card .astrid-poster-card__title:disabled {
+  color: var(--text-secondary);
+  cursor: default;
+}
+.astrid-live-card .astrid-poster-card__subtitle:empty {
+  display: none;
+}
+
+/* --- Guide --- */
+.astrid-guide {
+  --guide-channel: 240px;
+  --guide-row: 64px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: opacity var(--motion);
+}
+.astrid-guide[data-busy] {
+  opacity: 0.55;
+}
+.astrid-guide__row,
+.astrid-guide__ruler {
+  display: grid;
+  grid-template-columns: var(--guide-channel) minmax(0, 1fr);
+  gap: 4px;
+}
+.astrid-guide__ruler {
+  position: sticky;
+  /* Above the page's own padding, so rows never show over it. */
+  top: calc(-1 * var(--space-4));
+  z-index: 3;
+  padding: var(--space-2) 0;
+  background: var(--bg);
+}
+.astrid-guide__ruler .astrid-guide__track {
+  height: 22px;
+}
+.astrid-guide__mark {
+  position: absolute;
+  bottom: 0;
+  padding-left: 10px;
+  border-left: 1px solid var(--border-strong);
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+.astrid-guide__channel {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: var(--guide-row);
+  padding: 0 var(--space-3);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--motion-fast);
+}
+.astrid-guide__channel:is(button):hover:enabled {
+  background: var(--surface-hover);
+}
+.astrid-guide__channel:disabled {
+  color: var(--text-tertiary);
+  cursor: default;
+}
+.astrid-guide__channel > svg {
+  flex: none;
+  margin-left: auto;
+  color: var(--accent-text);
+}
+.astrid-guide__channel-number {
+  flex: none;
+  min-width: 1.8em;
+  font-size: var(--text-subheadline);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+.astrid-guide__channel-name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: var(--text-subheadline);
+  font-weight: var(--weight-medium);
+  line-height: 1.3;
+}
+.astrid-guide__track {
+  position: relative;
+  min-width: 0;
+  height: var(--guide-row);
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+}
+.astrid-guide__cell-slot {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  box-sizing: border-box;
+  padding-right: 3px;
+}
+.astrid-guide__cell {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 0 10px;
+  overflow: hidden;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--motion-fast);
+}
+.astrid-guide__cell:hover:enabled {
+  background: var(--surface-hover);
+}
+.astrid-guide__cell:focus-visible {
+  outline-offset: -2px;
+}
+/* What has been shown is filled in up to the now line, which the cell draws
+ * itself so that it runs behind the title and never through it. */
+.astrid-guide__cell[data-on] {
+  background:
+    linear-gradient(
+      to right,
+      var(--accent-soft) calc(var(--elapsed) - 2px),
+      var(--accent) calc(var(--elapsed) - 2px) var(--elapsed),
+      transparent var(--elapsed)
+    ),
+    color-mix(in srgb, var(--accent) 16%, var(--surface));
+}
+.astrid-guide__cell[data-on]:hover:enabled {
+  filter: brightness(1.15);
+}
+.astrid-guide__cell[data-past],
+.astrid-guide__cell[data-unlisted] {
+  color: var(--text-secondary);
+}
+.astrid-guide__cell[data-kind="unavailable"] {
+  background: var(--surface-inset);
+  cursor: default;
+}
+.astrid-guide__title,
+.astrid-guide__detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.astrid-guide__title {
+  font-size: var(--text-subheadline);
+  font-weight: var(--weight-medium);
+}
+.astrid-guide__detail {
+  font-size: var(--text-caption2);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+.astrid-guide__detail:empty {
+  display: none;
+}
+.astrid-guide__now {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+.astrid-guide__now-tag {
+  position: absolute;
+  bottom: 0;
+  width: 8px;
+  height: 8px;
+  margin-left: -3px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+@media (max-width: 900px) {
+  .astrid-guide {
+    --guide-channel: 180px;
+  }
+}
+
+/* --- Programme details --- */
+.astrid-dialog.astrid-live-program {
+  box-sizing: border-box;
+  width: min(520px, calc(100vw - 32px));
+  max-width: none;
+  max-height: calc(100vh - 64px);
+  overflow-y: auto;
+}
+.astrid-live-program__art {
+  position: relative;
+  flex: none;
+  margin: calc(-1 * var(--space-6)) calc(-1 * var(--space-6)) 0;
+  aspect-ratio: 16 / 9;
+  background: var(--surface-inset);
+}
+.astrid-live-program__art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.astrid-live-program__channel {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-subheadline);
+  color: var(--text-secondary);
+}
+.astrid-live-program__heading {
+  display: grid;
+  gap: var(--space-1);
+}
+.astrid-live-program__heading p,
+.astrid-live-program__overview {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-subheadline);
+}
+.astrid-live-program__overview {
+  line-height: var(--leading-normal);
+  overflow-wrap: anywhere;
+}
+.astrid-live-program__progress {
+  flex: none;
+  height: 4px;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--surface-active);
+}
+.astrid-live-program__progress span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.astrid-live-program__credits {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-caption);
+}
+.astrid-live-program__credits div {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  gap: var(--space-3);
+}
+.astrid-live-program__credits dt {
+  color: var(--text-tertiary);
+}
+.astrid-live-program__credits dd {
+  margin: 0;
+}
+
+/* --- Customise sheet --- */
+.astrid-live-sheet__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.astrid-live-sheet__row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.astrid-live-sheet__row[data-muted] .astrid-switch-row__title {
+  color: var(--text-secondary);
+}
+.astrid-live-sheet__row-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.astrid-live-sheet__row-head .astrid-switch-row__text {
+  flex: 1;
+  min-width: 0;
+}

@@ -1,0 +1,219 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import {
+  Commands,
+  type LiveTVChannel,
+  type LiveTVProgram,
+  type LiveTVProgramDetail,
+} from "../../bridge/types";
+import { Button } from "../../components/common/Button";
+import { Icon } from "../../components/common/Icon";
+import { SkeletonText } from "../../components/common/Skeleton";
+import { Tooltip } from "../../components/common/Tooltip";
+import { ArtworkImage } from "../../components/media/ArtworkImage";
+import { useCommandState } from "../../hooks/useCommandState";
+import { useFocusTrap } from "../../hooks/useFocusTrap";
+import { t } from "../../i18n";
+import { ChannelLogo, ChannelName } from "./ChannelLogo";
+import { dayLabel, progressThrough, timeLeft, timeRange } from "./liveTVText";
+
+/** Matches the `[data-closing]` transition of `.astrid-dialog`. */
+const CLOSE_ANIMATION_MS = 180;
+
+function creditRole(role: string): string {
+  const roles: Record<string, string> = {
+    director: t("Director"),
+    actor: t("Cast"),
+    guest: t("Guest"),
+    writer: t("Writer"),
+    presenter: t("Presenter"),
+    producer: t("Producer"),
+    commentator: t("Commentator"),
+    composer: t("Composer"),
+    editor: t("Editor"),
+    adapter: t("Adapted by"),
+  };
+  return roles[role] ?? role;
+}
+
+/** What a programme is, when it is on, and the way to watch it. */
+export function ProgramDialog({
+  channel,
+  program,
+  nowMs,
+  timeZone,
+  onWatch,
+  onOpenTitle,
+  onClose,
+}: {
+  channel: LiveTVChannel;
+  program: LiveTVProgram;
+  nowMs: number;
+  timeZone?: string;
+  onWatch: () => void;
+  onOpenTitle: (itemID: string) => void;
+  onClose: () => void;
+}) {
+  const detail = useCommandState<LiveTVProgramDetail>(Commands.liveTVProgram, {
+    programID: program.id,
+  });
+  const [open, setOpen] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(dialogRef);
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => setOpen(true));
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(timer.current);
+    };
+  }, []);
+  /** Plays the way out, then leaves. */
+  const leave = useCallback(
+    (then?: () => void) => {
+      if (timer.current !== undefined) return;
+      setClosing(true);
+      timer.current = window.setTimeout(() => {
+        onClose();
+        then?.();
+      }, CLOSE_ANIMATION_MS);
+    },
+    [onClose],
+  );
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      leave();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [leave]);
+
+  const { data } = detail;
+  const shown = data?.program ?? program;
+  const isOn = shown.startMs <= nowMs && nowMs < shown.endMs;
+  const facts = [
+    data?.year ? String(data.year) : undefined,
+    ...(data?.genres ?? []).slice(0, 3),
+    shown.rating,
+    data?.starRating,
+  ].filter(Boolean);
+  const when = [
+    dayLabel(shown.startMs, nowMs, timeZone),
+    timeRange(shown.startMs, shown.endMs, timeZone),
+  ].join(", ");
+  const credits = new Map<string, string[]>();
+  for (const credit of data?.credits ?? []) {
+    const role = creditRole(credit.role);
+    credits.set(role, [...(credits.get(role) ?? []), credit.name]);
+  }
+  const mediaItemID = shown.mediaItemID;
+  return createPortal(
+    <div
+      className="astrid-dialog-backdrop"
+      role="presentation"
+      data-open={(open && !closing) || undefined}
+      data-closing={closing || undefined}
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) leave();
+      }}
+    >
+      <div
+        ref={dialogRef}
+        className="astrid-dialog astrid-live-program"
+        role="dialog"
+        aria-modal="true"
+        aria-label={shown.title}
+      >
+        {shown.imageURL ? (
+          <div className="astrid-live-program__art">
+            <ArtworkImage
+              src={shown.imageURL}
+              alt=""
+              draggable={false}
+              kind="backdrop"
+              mediaID={mediaItemID ?? shown.id}
+            />
+          </div>
+        ) : null}
+        <Tooltip label={t("Close")}>
+          <button
+            type="button"
+            className="astrid-settings__close astrid-dialog__close"
+            aria-label={t("Close")}
+            onClick={() => leave()}
+          >
+            <Icon name="close" size={15} />
+          </button>
+        </Tooltip>
+        <div className="astrid-live-program__channel">
+          <ChannelLogo channel={channel} size="sm" />
+          <ChannelName channel={channel} />
+        </div>
+        <div className="astrid-live-program__heading">
+          <h2 className="astrid-dialog__title">{shown.title}</h2>
+          {data?.episode ? <p>{data.episode}</p> : null}
+          <p>
+            {[when, isOn ? timeLeft(shown.endMs, nowMs) : undefined].filter(Boolean).join(" · ")}
+          </p>
+          {facts.length > 0 ? <p>{facts.join(" · ")}</p> : null}
+        </div>
+        {isOn ? (
+          <div
+            className="astrid-live-program__progress"
+            role="progressbar"
+            aria-label={t("Programme progress")}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(progressThrough(shown.startMs, shown.endMs, nowMs) * 100)}
+          >
+            <span
+              style={{ width: `${progressThrough(shown.startMs, shown.endMs, nowMs) * 100}%` }}
+            />
+          </div>
+        ) : null}
+        {data ? (
+          <>
+            {data.overview ? (
+              <p className="astrid-live-program__overview">{data.overview}</p>
+            ) : null}
+            {credits.size > 0 ? (
+              <dl className="astrid-live-program__credits">
+                {Array.from(credits, ([role, names]) => (
+                  <div key={role}>
+                    <dt>{role}</dt>
+                    <dd>{names.join(", ")}</dd>
+                  </div>
+                ))}
+              </dl>
+            ) : null}
+          </>
+        ) : detail.loading ? (
+          <div role="status" aria-label={t("Loading programme")}>
+            <SkeletonText lines={3} />
+          </div>
+        ) : null}
+        <div className="astrid-dialog__actions">
+          {mediaItemID ? (
+            <Button type="button" onClick={() => leave(() => onOpenTitle(mediaItemID))}>
+              {t("View title")}
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            variant="primary"
+            icon="play"
+            iconWeight="fill"
+            disabled={!channel.isPlayable}
+            onClick={() => leave(onWatch)}
+          >
+            {isOn ? t("Watch now") : t("Watch channel")}
+          </Button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}

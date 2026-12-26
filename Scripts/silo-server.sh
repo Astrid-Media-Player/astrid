@@ -33,7 +33,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 source "$ROOT/Scripts/lib/dev-lib.sh"
 
 # The Silo Server commit under test. Bump it to test against newer behaviour.
-PINNED_REVISION=189807ced97a126e013d518b29c7524f2a819609
+PINNED_REVISION=2e56f6df4f84dc3ae25ef10fd17612e4acc4e96a
 REPOSITORY=https://github.com/Silo-Server/silo-server.git
 PACKAGES=(go postgresql@18 pgvector redis vips pkgconf ffmpeg)
 

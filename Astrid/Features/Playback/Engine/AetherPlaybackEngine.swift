@@ -51,21 +51,21 @@ final class AetherPlaybackEngine: PlaybackEngine {
     private var handler: (@Sendable (PlaybackEngineEvent) -> Void)?
     private var cancellables: Set<AnyCancellable> = []
     private var hasShownFirstFrame = false
-    private var failedForCurrentLoad = false
-    private var lastEmittedPosition: Double = -1
+    var failedForCurrentLoad = false
+    var lastEmittedPosition: Double = -1
     /// The start position the current load was issued with, so the coordinator's
     /// follow-up seek to the same place does not restart the pipeline.
-    private var loadedStartPosition: Double?
+    var loadedStartPosition: Double?
     /// What the engine's reader received from the Silo origin, for the plan's
     /// measured throughput (`throughput_kbps`, `observed_throughput_kbps`,
     /// `headroom_kbps`) and the clean window's headroom.
-    private var readMeter = UpstreamReadMeter()
+    var readMeter = UpstreamReadMeter()
     private var interfaceCounter = InterfaceReceiveCounter()
     var onStartupProgress: ((Double?) -> Void)?
 
     /// A stalled seek can land minutes later. Keep its identity until
     /// another seek supersedes it or the matching frame actually lands.
-    private var activeSeekID: UInt64?
+    var activeSeekID: UInt64?
     var decoderDiagnostics: [String: String] {
         guard let engine else { return [:] }
         var values: [String: String] = [:]
@@ -91,7 +91,7 @@ final class AetherPlaybackEngine: PlaybackEngine {
         self.handler = handler
     }
 
-    private func emit(_ event: PlaybackEngineEvent) {
+    func emit(_ event: PlaybackEngineEvent) {
         PlaybackLog.engineEvent(event)
         lock.lock()
         let handler = self.handler
@@ -103,9 +103,14 @@ final class AetherPlaybackEngine: PlaybackEngine {
         handler?(event)
     }
 
-    private var hasShownFrame: Bool {
+    var hasShownFrame: Bool {
         lock.lock(); defer { lock.unlock() }
         return hasShownFirstFrame
+    }
+
+    func forgetFirstFrame() {
+        lock.lock(); defer { lock.unlock() }
+        hasShownFirstFrame = false
     }
 
     /// Wires AetherEngine's published state to the event vocabulary.
@@ -114,7 +119,7 @@ final class AetherPlaybackEngine: PlaybackEngine {
     /// outlives titles; events for a load that has been superseded are dropped
     /// by checking that our `loadedStartPosition` is still set and by the
     /// `Generation` counter.
-    private var generation: UInt64 = 0
+    var generation: UInt64 = 0
 
     private func subscribe() {
         guard let engine else { return }
@@ -331,23 +336,7 @@ final class AetherPlaybackEngine: PlaybackEngine {
         guard let engine else {
             throw EngineLoadError.itemFailed(L10n.string("The Aether playback engine is unavailable."))
         }
-        // A previous load is superseded, not stopped abruptly mid-flight: the
-        // engine cancels the older `load()` with CancellationError.
-        generation &+= 1
-        let loadGeneration = generation
-        delayTask?.cancel()
-        resetPictureFit()
-        onSettings?(nil)
-        embeddedIndex = nil
-        loadedStartPosition = nil
-        failedForCurrentLoad = false
-        lock.lock()
-        hasShownFirstFrame = false
-        lock.unlock()
-        lastEmittedPosition = -1
-        activeSeekID = nil
-        readMeter = UpstreamReadMeter()
-        emit(.preparing)
+        let loadGeneration = beginLoad()
 
         var options = LoadOptions()
         if plan.delivery.isHLS {
@@ -520,7 +509,7 @@ final class AetherPlaybackEngine: PlaybackEngine {
         return true
     }
 
-    private(set) var embeddedIndex: Int?
+    var embeddedIndex: Int?
 
     func clearEmbeddedSubtitle() {
         guard embeddedIndex != nil else { return }

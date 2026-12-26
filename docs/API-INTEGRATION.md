@@ -2612,6 +2612,48 @@ Implementation: `Astrid/Features/Shared/EpisodeSpoilers.swift`,
 `Frontend/tests/episodeSpoilers.test.ts`,
 `Frontend/tests/posterCard.test.tsx`, `Frontend/tests/episodeRow.test.tsx`.
 
+## 11x. Live TV
+
+Inspected at Silo Server `2e56f6df4f84dc3ae25ef10fd17612e4acc4e96a`:
+`docs/tv-api.md`, the `TV*` schemas in `contracts/api/v2/openapi.json` and the
+`tv_*.json` fixtures. Playback of a channel is in PLAYBACK.md §20.
+
+| Operation | Used for |
+|---|---|
+| `GET /tv/capabilities` | Availability, live support, HEVC, stall reports, Home rows |
+| `GET /tv/on-now`, `GET /tv/guide` | The Live TV page, Home rows, the player's channel list |
+| `GET /tv/programs/{id}` | Programme details |
+| `GET /tv/collections`, `GET /tv/groups` | The channel picker and the customise sheet |
+| `PUT` and `DELETE /tv/favorites/{id}` | Favourite channels |
+| `PUT` and `DELETE /tv/hidden-collections/{id}` | Collections hidden from the profile |
+| `GET` and `PUT /tv/home-rows` | On Now rows on Home, saved with `If-Match` |
+| `POST /tv/channels/{id}/tune` | What a scheduled channel has on air |
+| `/tv/channels/{id}/session`, `/tv/sessions/{id}` | Live sessions |
+
+- **Availability.** The sidebar always lists Live TV, like Downloads. The page
+  says why when the server has it turned off, not set up, closed to the profile
+  or not at all (`404` or `501`). The capability is read again with its ETag on
+  a `tv` event, a wake, a reconnect and each visit.
+- **Lists.** Pages use `offset`. They join only while `lineup_revision` is the
+  same. When it moves, everything on show is read again and replaced at once.
+  A guide window is at most six hours. A page the server cuts short in time is
+  completed from where it stopped.
+- **Time.** Instants cross the bridge as epoch milliseconds with the server's
+  clock offset. The guide shows this Mac's time zone until the viewer picks
+  one, because the server's default `UTC` says nothing about where they are.
+- **Settings.** `tv.timezone`, `tv.on_screen_logos` and
+  `tv.live_buffer_seconds` are in Settings → Live TV. The buffer is offered only
+  when the capability carries `live_buffer_default_seconds`. `tv.last_channel` is
+  written for the device after a channel plays.
+- **Events.** The `tv` channel of the events socket refreshes the lists on a
+  lineup, guide or collection change. `tv.session_ended` reaches the player.
+  The lists also refresh when a programme ends, so a missed event is not lost.
+- **Unknown values.** Unknown members, statuses and refusal codes never fail a
+  decode. A guide cell of an unknown status reads as nothing scheduled.
+
+`master_url` carries a bearer grant in its path. Diagnostics redact it, and
+the player accepts it only below `/api/v2/tv/live/` on the profile's own server.
+
 ## 12. Source inspection
 
 Use public server source only to clarify the published contract. Never depend

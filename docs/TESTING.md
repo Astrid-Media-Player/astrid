@@ -110,6 +110,9 @@ the background.
   with several audio and subtitle tracks. Add files to the printed media folder
   to test others.
 - `api` sends one `/api/v2` request and exits nonzero on an HTTP error.
+- Live TV starts turned off. Turn it on with `PATCH /admin/tv/settings`, then
+  add scheduled channels in the admin panel. Tuner and playlist channels also
+  need a source, such as the synthetic one in Silo's own repository.
 - `reset` deletes the accounts, libraries and watch history. The next start
   creates them again.
 - All checkouts share one server and its data. Check `status` before you stop or

@@ -22,8 +22,10 @@ struct PlayerTimelineView: View {
 
     var body: some View {
         VStack(spacing: 4) {
-            if let duration = model.scrubbableDuration, duration > 0 {
-                scrubber(duration: duration)
+            if let range = model.scrubbableRange {
+                scrubber(range: range)
+            } else if let now = model.channel?.now {
+                programmeProgress(now)
             } else {
                 // The server did not say how long the title is. A movable thumb
                 // would imply a length nobody knows, so the bar stays empty.
@@ -33,7 +35,11 @@ struct PlayerTimelineView: View {
                     .accessibilityLabel(L10n.string("Seeking is unavailable"))
             }
             HStack(alignment: .firstTextBaseline) {
-                Text(PlayerControls.clock(scrubbing ?? model.positionSeconds))
+                if model.channel?.isLive == true {
+                    Text(liveLabel)
+                } else {
+                    Text(PlayerControls.clock(scrubbing ?? model.positionSeconds))
+                }
                 Spacer()
                 if let duration = model.scrubbableDuration {
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
@@ -59,11 +65,39 @@ struct PlayerTimelineView: View {
         }
     }
 
-    private func scrubber(duration: Double) -> some View {
+    /// How far through the programme a channel with no rewind is. Nothing to drag.
+    private func programmeProgress(_ slot: PlayerChannel.Slot) -> some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let length = max(1, slot.end.timeIntervalSince(slot.start))
+            let progress = min(max(context.date.timeIntervalSince(slot.start) / length, 0), 1)
+            GeometryReader { geometry in
+                Capsule().fill(AstridTokens.scrubberTrack)
+                    .overlay(alignment: .leading) {
+                        Capsule().fill(AstridTokens.accent).frame(width: geometry.size.width * progress)
+                    }
+            }
+            .frame(height: 4)
+            .accessibilityElement()
+            .accessibilityLabel(L10n.string("Programme progress"))
+            .accessibilityValue(progress.formatted(.percent.precision(.fractionLength(0))))
+        }
+        .frame(height: 16)
+    }
+
+    private var liveLabel: String {
+        guard let channel = model.channel, let window = channel.window else { return L10n.string("Live") }
+        let behind = scrubbing.map { window.end - $0 } ?? window.behind
+        if scrubbing == nil, window.isAtEdge { return L10n.string("Live") }
+        return PlayerControls.remaining(position: 0, duration: behind)
+    }
+
+    private func scrubber(range: ClosedRange<Double>) -> some View {
         GeometryReader { geometry in
             let width = geometry.size.width
             let position = scrubbing ?? model.positionSeconds
-            let progress = min(max(position / duration, 0), 1)
+            let length = range.upperBound - range.lowerBound
+            let fraction = { (value: Double) in min(max((value - range.lowerBound) / length, 0), 1) }
+            let progress = fraction(position)
             let thumbDiameter: CGFloat = isHovered || scrubbing != nil ? 14 : 10
 
             ZStack(alignment: .leading) {
@@ -74,8 +108,8 @@ struct PlayerTimelineView: View {
                 // The buffered range ahead of the playhead, when the engine
                 // reports a depth.
                 if let ahead = model.bufferedAheadSeconds, ahead > 0 {
-                    let startFraction = min(max(model.positionSeconds / duration, 0), 1)
-                    let endFraction = min(max((model.positionSeconds + ahead) / duration, 0), 1)
+                    let startFraction = fraction(model.positionSeconds)
+                    let endFraction = fraction(model.positionSeconds + ahead)
                     Capsule()
                         .fill(AstridTokens.scrubberBuffered)
                         .frame(width: max(0, width * (endFraction - startFraction)), height: 4)
@@ -94,7 +128,7 @@ struct PlayerTimelineView: View {
             }
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
-            .gesture(scrubGesture(duration: duration, width: width))
+            .gesture(scrubGesture(range: range, width: width))
             .onHover { over in
                 withAnimation(.easeInOut(duration: 0.12)) { isHovered = over }
             }
@@ -111,19 +145,19 @@ struct PlayerTimelineView: View {
         return min(max(width * progress - diameter / 2, 0), width - diameter)
     }
 
-    private func scrubGesture(duration: Double, width: CGFloat) -> some Gesture {
+    private func scrubGesture(range: ClosedRange<Double>, width: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
                 guard width > 0 else { return }
                 let fraction = min(max(value.location.x / width, 0), 1)
-                scrubbing = fraction * duration
+                scrubbing = range.lowerBound + fraction * (range.upperBound - range.lowerBound)
                 controls.setScrubbing(true)
                 controls.reveal()
             }
             .onEnded { value in
                 guard width > 0 else { return }
                 let fraction = min(max(value.location.x / width, 0), 1)
-                let target = fraction * duration
+                let target = range.lowerBound + fraction * (range.upperBound - range.lowerBound)
                 scrubbing = nil
                 controls.setScrubbing(false)
                 model.seek(toSourcePosition: target)

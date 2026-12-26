@@ -59,6 +59,9 @@ final class RealtimeEventsModel {
     /// The server offers this session no events socket. Nothing reconnects
     /// until `reset()`, so the listener must find changes another way.
     @ObservationIgnored var onUnavailable: (@MainActor () -> Void)?
+    /// A `tv` frame: the profile's schedule or lineup changed, or one of its
+    /// live sessions ended.
+    @ObservationIgnored var onTVEvent: (@MainActor (TVRealtimeEvent) -> Void)?
     /// The active scans snapshot sent when the `scans` subscription begins.
     @ObservationIgnored var onScanSnapshot: (@MainActor ([ScanRunEvent]) -> Void)?
     /// One `scan.*` status change on the `scans` channel.
@@ -202,23 +205,27 @@ final class RealtimeEventsModel {
                 let missed = missedEvents
                 missedEvents = false
                 onConnected?(missed)
-            case .snapshot(let runs):
-                onScanSnapshot?(runs)
-            case .event(let run):
-                onScanEvent?(run)
-            case .catalogItemChanged(let change):
-                onCatalogItemChanged?(change)
-            case .catalogChanged(let change):
-                onCatalogChanged?(change)
-            case .userStateChanged(let change):
-                onUserStateChanged?(change)
-            case .downloadEvent(let event):
-                onDownloadEvent?(event)
             case .ended(let reason):
                 end = reason
+            default:
+                forward(update)
             }
         }
         return (end, wasLive)
+    }
+
+    /// Hands one channel's frame to whoever listens for it.
+    private func forward(_ update: ScanRealtimeUpdate) {
+        switch update {
+        case .snapshot(let runs): onScanSnapshot?(runs)
+        case .event(let run): onScanEvent?(run)
+        case .catalogItemChanged(let change): onCatalogItemChanged?(change)
+        case .catalogChanged(let change): onCatalogChanged?(change)
+        case .userStateChanged(let change): onUserStateChanged?(change)
+        case .downloadEvent(let event): onDownloadEvent?(event)
+        case .tvEvent(let event): onTVEvent?(event)
+        case .subscribed, .ended: break
+        }
     }
 
     /// What a refused ticket means: a session without permission, or a server

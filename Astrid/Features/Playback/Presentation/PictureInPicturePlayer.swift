@@ -97,6 +97,14 @@ struct PictureInPicturePlayer: View {
                 )
                 .zIndex(0.5)
             }
+            if let message = model.channel?.message {
+                Text(message.title)
+                    .font(AstridFont.primary(size: 14, weight: .medium))
+                    .foregroundStyle(AstridTokens.textPrimary)
+                    .multilineTextAlignment(.center)
+                    .padding(20)
+                    .zIndex(1)
+            }
             if model.isOverlaySubtitleActive, let frame = model.pgsFrame {
                 PGSOverlay(frame: frame, aspect: model.pictureAspect, bottomInset: 0)
                     .zIndex(1)
