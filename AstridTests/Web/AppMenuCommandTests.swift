@@ -105,6 +105,14 @@ struct AppMenuCommandTests {
         #expect(AstridApp.siloServerWebsiteURL.absoluteString == "https://siloserver.org/")
     }
 
+    /// What's New opens the release tagged for the given version.
+    @Test
+    func releaseNotesURLPointsToTheVersionTag() {
+        #expect(
+            AstridApp.releaseNotesURL(version: "0.5.0").absoluteString
+                == "https://github.com/Astrid-Media-Player/astrid/releases/tag/v0.5.0")
+    }
+
     /// The command payload round-trips with the documented wire shape.
     @Test
     func appCommandPayloadRoundTripsWithCamelCaseKeys() throws {

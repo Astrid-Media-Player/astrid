@@ -87,6 +87,9 @@ struct AstridApp: App {
                 Button(L10n.string("Astrid Help")) {
                     _ = NSWorkspace.shared.open(Self.astridHelpURL)
                 }
+                Button(L10n.string("What’s New in Astrid")) {
+                    _ = NSWorkspace.shared.open(Self.releaseNotesURL(version: SiloClientIdentity.version))
+                }
                 Button(L10n.string("Silo Server Website")) {
                     _ = NSWorkspace.shared.open(Self.siloServerWebsiteURL)
                 }
@@ -105,6 +108,12 @@ struct AstridApp: App {
     /// Astrid's Help destination: the project's GitHub repository.
     static let astridHelpURL =
         URL(string: "https://github.com/Astrid-Media-Player/astrid") ?? URL(fileURLWithPath: "/")
+
+    /// The GitHub release page for a version of Astrid. The release workflow
+    /// only publishes tags that match the app's marketing version.
+    static func releaseNotesURL(version: String) -> URL {
+        astridHelpURL.appending(path: "releases/tag/v\(version)")
+    }
 
     /// Silo Server's website, the server Astrid connects to.
     static let siloServerWebsiteURL =
