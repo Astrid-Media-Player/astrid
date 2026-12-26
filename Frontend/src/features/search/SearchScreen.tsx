@@ -24,7 +24,7 @@ import { PosterCard } from "../../components/media/PosterCard";
 import { useSeriesCounts } from "../../components/media/SeriesCounts";
 import { Icon } from "../../components/common/Icon";
 import { Skeleton } from "../../components/common/Skeleton";
-import { StateView } from "../home/HomeScreen";
+import { StateView } from "../../components/common/StateView";
 import { t } from "../../i18n";
 
 export function SearchScreen({

@@ -149,34 +149,25 @@ export function SignInScreen({ server }: { server?: ServerSummary }) {
                     />
                   </div>
                 </div>
-                <button
-                  disabled={busy || !username.trim()}
-                  className="astrid-button"
-                  data-variant="primary"
-                >
+                <Button disabled={busy || !username.trim()} variant="primary">
                   {t("Sign in")}
-                </button>
+                </Button>
               </form>
             ) : null}
             {providers.map((provider) => (
-              <button
+              <Button
                 key={provider.id}
                 disabled={busy}
-                className="astrid-button"
-                data-variant={state.passwordLoginAvailable ? "secondary" : "primary"}
+                variant={state.passwordLoginAvailable ? "default" : "primary"}
                 onClick={() => void submit({ providerID: provider.id })}
               >
                 {t("Continue with {provider}", { provider: provider.displayName })}
-              </button>
+              </Button>
             ))}
             {state.deviceAvailable ? (
-              <button
-                disabled={busy}
-                className="astrid-button"
-                onClick={() => void submit({ method: "device" })}
-              >
+              <Button disabled={busy} onClick={() => void submit({ method: "device" })}>
                 {t("Sign in with a device code")}
-              </button>
+              </Button>
             ) : null}
           </div>
         ) : state?.stage === "waiting" ? (
@@ -207,28 +198,17 @@ export function SignInScreen({ server }: { server?: ServerSummary }) {
                   : t("Finish signing in in your browser.")}
               </p>
             )}
-            <button className="astrid-button" onClick={() => void submit(null)}>
-              {t("Cancel")}
-            </button>
+            <Button onClick={() => void submit(null)}>{t("Cancel")}</Button>
           </div>
         ) : null}
         {failed || (empty && state?.stage === "ready") ? (
-          <button
-            className="astrid-button"
-            disabled={busy}
-            onClick={() => void submit({ method: "retry" })}
-          >
+          <Button disabled={busy} onClick={() => void submit({ method: "retry" })}>
             {t("Try again")}
-          </button>
+          </Button>
         ) : null}
-        <button
-          type="button"
-          className="astrid-button"
-          data-variant="subtle"
-          onClick={() => manageServers()}
-        >
+        <Button type="button" variant="subtle" onClick={() => manageServers()}>
           {t("Manage servers…")}
-        </button>
+        </Button>
       </div>
     </div>
   );

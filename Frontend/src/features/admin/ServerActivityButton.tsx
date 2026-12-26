@@ -1,3 +1,4 @@
+import { Button } from "../../components/common/Button";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Commands } from "../../bridge/types";
@@ -369,14 +370,9 @@ export function ServerActivityButton({ openTitle }: { openTitle: (itemID: string
               )}
 
               <footer className="astrid-activity-popover__footer">
-                <button
-                  type="button"
-                  className="astrid-button"
-                  data-size="sm"
-                  onClick={() => void refresh()}
-                >
+                <Button type="button" size="sm" onClick={() => void refresh()}>
                   {t("Refresh")}
-                </button>
+                </Button>
               </footer>
             </div>,
             document.body,

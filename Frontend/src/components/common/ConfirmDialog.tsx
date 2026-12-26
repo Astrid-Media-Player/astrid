@@ -4,6 +4,7 @@
 // is) on the right. Used for Sign out and any other destructive confirmation.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { Button } from "./Button";
 import { Icon, type IconName } from "./Icon";
 import { isSearchableSelectTarget } from "../forms/selectNavigation";
 import { useFocusTrap } from "../../hooks/useFocusTrap";
@@ -122,24 +123,24 @@ export function ConfirmDialog({
         <h2 className="astrid-confirm__title">{title}</h2>
         {message ? <p className="astrid-confirm__message">{message}</p> : null}
         <div className="astrid-confirm__actions">
-          <button
+          <Button
             type="button"
-            className="astrid-button astrid-confirm__button"
+            className="astrid-confirm__button"
             onClick={() => requestClose(onCancel)}
             disabled={busy}
             autoFocus
           >
             {cancelLabel ?? t("Cancel")}
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
-            className="astrid-button astrid-confirm__button"
-            data-variant={destructive ? "destructive" : "primary"}
+            className="astrid-confirm__button"
+            variant={destructive ? "destructive" : "primary"}
             onClick={() => requestClose(onConfirm)}
             disabled={busy}
           >
             {confirmLabel}
-          </button>
+          </Button>
         </div>
       </div>
     </div>,

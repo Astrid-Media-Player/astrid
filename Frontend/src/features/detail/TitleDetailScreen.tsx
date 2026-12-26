@@ -40,7 +40,7 @@ import { HorizontalScroller } from "../../components/media/HorizontalScroller";
 import { ConfirmDialog } from "../../components/common/ConfirmDialog";
 import { Icon, type IconName } from "../../components/common/Icon";
 import { ContextMenu } from "../../components/menus/ContextMenu";
-import { StateView } from "../home/HomeScreen";
+import { StateView } from "../../components/common/StateView";
 import { Skeleton } from "../../components/common/Skeleton";
 import { Toast, ToastRegion } from "../../components/common/Toast";
 import { formatCount, formatDate, t } from "../../i18n";
@@ -1196,7 +1196,7 @@ export function TitleDetailScreen({
               )}
             </div>
 
-            <div className="astrid-form__row astrid-detail__actions">
+            <div className="astrid-detail__actions">
               {detail.playLabel || detail.isSeries || primaryOfflineDownloadID ? (
                 <Button
                   variant="primary"
@@ -1225,48 +1225,29 @@ export function TitleDetailScreen({
               {detail.playUnavailableReason && !primaryOfflineDownloadID ? (
                 <span className="astrid-note">{detail.playUnavailableReason}</span>
               ) : null}
-              <Tooltip
-                label={
+              <Button
+                type="button"
+                size="lg"
+                icon="watchlist"
+                iconWeight={detail.viewerState.inWatchlist ? "fill" : "regular"}
+                onClick={() => setWatchlist(!detail.viewerState.inWatchlist)}
+                aria-label={
                   detail.viewerState.inWatchlist
                     ? t("Remove from Watchlist")
                     : t("Add to Watchlist")
                 }
-              >
-                <button
-                  type="button"
-                  className="astrid-button"
-                  data-icon-only="true"
-                  data-size="lg"
-                  onClick={() => setWatchlist(!detail.viewerState.inWatchlist)}
-                  aria-label={
-                    detail.viewerState.inWatchlist
-                      ? t("Remove from Watchlist")
-                      : t("Add to Watchlist")
-                  }
-                >
-                  <Icon
-                    name="watchlist"
-                    size={20}
-                    weight={detail.viewerState.inWatchlist ? "fill" : "regular"}
-                  />
-                </button>
-              </Tooltip>
-              <Tooltip label={detail.isFullyWatched ? t("Mark unwatched") : t("Mark watched")}>
-                <button
-                  type="button"
-                  className="astrid-button"
-                  data-icon-only="true"
-                  data-size="lg"
-                  onClick={() => {
-                    const value = !detail.isFullyWatched;
-                    if (detail.isSeries) setPendingWatched(value);
-                    else setWatched(value);
-                  }}
-                  aria-label={detail.isFullyWatched ? t("Mark unwatched") : t("Mark watched")}
-                >
-                  <Icon name={detail.isFullyWatched ? "watched" : "check"} size={20} />
-                </button>
-              </Tooltip>
+              />
+              <Button
+                type="button"
+                size="lg"
+                icon={detail.isFullyWatched ? "watched" : "check"}
+                onClick={() => {
+                  const value = !detail.isFullyWatched;
+                  if (detail.isSeries) setPendingWatched(value);
+                  else setWatched(value);
+                }}
+                aria-label={detail.isFullyWatched ? t("Mark unwatched") : t("Mark watched")}
+              />
               <DownloadActionButton
                 record={detail.kind === "movie" || detail.isEpisode ? primaryRecord : undefined}
                 control={primaryDownloadControl}
@@ -1275,18 +1256,13 @@ export function TitleDetailScreen({
                 size="lg"
               />
               {onEditItemMetadata ? (
-                <Tooltip label={t("Edit Metadata…")}>
-                  <button
-                    type="button"
-                    className="astrid-button"
-                    data-icon-only="true"
-                    data-size="lg"
-                    onClick={() => onEditItemMetadata(detail.id)}
-                    aria-label={t("Edit Metadata…")}
-                  >
-                    <Icon name="pencil" size={20} />
-                  </button>
-                </Tooltip>
+                <Button
+                  type="button"
+                  size="lg"
+                  icon="pencil"
+                  onClick={() => onEditItemMetadata(detail.id)}
+                  aria-label={t("Edit Metadata…")}
+                />
               ) : null}
               <ContextMenu
                 trigger="trigger"
@@ -1389,18 +1365,13 @@ export function TitleDetailScreen({
                   if (id.startsWith("monitor:")) startMonitor(id.slice("monitor:".length));
                 }}
               >
-                <Tooltip label={t("Title options")}>
-                  <button
-                    type="button"
-                    className="astrid-button"
-                    data-icon-only="true"
-                    data-size="lg"
-                    aria-haspopup="menu"
-                    aria-label={t("Title options")}
-                  >
-                    <Icon name="moreVertical" size={20} />
-                  </button>
-                </Tooltip>
+                <Button
+                  type="button"
+                  size="lg"
+                  icon="moreVertical"
+                  aria-haspopup="menu"
+                  aria-label={t("Title options")}
+                />
               </ContextMenu>
             </div>
 
@@ -1638,11 +1609,11 @@ export function TitleDetailSkeleton() {
               <Skeleton width={54} height={14} radius={4} />
               <Skeleton width={72} height={14} radius={4} />
             </div>
-            <div className="astrid-form__row">
-              <Skeleton width={34} height={34} radius={8} />
-              <Skeleton width={34} height={34} radius={8} />
-              <Skeleton width={34} height={34} radius={8} />
-              <Skeleton width={34} height={34} radius={8} />
+            <div className="astrid-detail__actions">
+              <Skeleton width={116} height={44} />
+              <Skeleton width={44} height={44} />
+              <Skeleton width={44} height={44} />
+              <Skeleton width={44} height={44} />
             </div>
             <Skeleton width="72%" height={14} radius={4} />
             <Skeleton width="60%" height={14} radius={4} />
@@ -2659,21 +2630,18 @@ export function EpisodeRow({
             if (id === "removeDownload") onRemoveDownload?.();
           }}
         >
-          <Tooltip label={t("Episode options")}>
-            <button
-              type="button"
-              className="astrid-button astrid-episode__more"
-              data-size="sm"
-              data-icon-only="true"
-              aria-haspopup="menu"
-              aria-label={t("Options for {numbering}: {title}", {
-                numbering: episode.numbering,
-                title: episode.title,
-              })}
-            >
-              <Icon name="moreVertical" size={16} />
-            </button>
-          </Tooltip>
+          <Button
+            type="button"
+            size="sm"
+            icon="moreVertical"
+            title={t("Episode options")}
+            className="astrid-episode__more"
+            aria-haspopup="menu"
+            aria-label={t("Options for {numbering}: {title}", {
+              numbering: episode.numbering,
+              title: episode.title,
+            })}
+          />
         </ContextMenu>
       </div>
     </div>

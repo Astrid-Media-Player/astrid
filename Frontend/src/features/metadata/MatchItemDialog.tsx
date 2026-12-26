@@ -12,6 +12,7 @@
 //
 // Outcome feedback: the dialog reports each search/apply outcome to the shell
 // (`onOutcome`), which raises a toast that outlives the dialog closing.
+import { Button } from "../../components/common/Button";
 import { Tooltip } from "../../components/common/Tooltip";
 import { ArtworkImage } from "../../components/media/ArtworkImage";
 import { Skeleton } from "../../components/common/Skeleton";
@@ -24,7 +25,7 @@ import type { MetadataEditState, MetadataItemPayload } from "../../bridge/types"
 import { useBridge } from "../../app/BridgeContext";
 import { Icon } from "../../components/common/Icon";
 import { Input } from "../../components/forms/Input";
-import { StateView } from "../home/HomeScreen";
+import { StateView } from "../../components/common/StateView";
 import { formatCount, t } from "../../i18n";
 
 /** The outcome the dialog reports to the shell as a toast. */
@@ -364,15 +365,10 @@ export function MatchItemDialog({
                       />
                     </div>
                   )}
-                  <button
-                    type="submit"
-                    className="astrid-button"
-                    data-variant="primary"
-                    disabled={matchBusy}
-                  >
+                  <Button type="submit" variant="primary" disabled={matchBusy}>
                     <Icon name="search" size={16} />
                     {matchPhase === "searching" ? t("Searching…") : t("Search")}
-                  </button>
+                  </Button>
                 </form>
 
                 <div className="astrid-match__results">
@@ -477,18 +473,17 @@ export function MatchItemDialog({
           </div>
 
           <footer className="astrid-match__footer">
-            <button type="button" className="astrid-button" onClick={onClose} disabled={matchBusy}>
+            <Button type="button" onClick={onClose} disabled={matchBusy}>
               {t("Cancel")}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              className="astrid-button"
-              data-variant="primary"
+              variant="primary"
               disabled={!selectedID || matchBusy}
               onClick={apply}
             >
               {matchPhase === "applying" ? t("Applying…") : t("Apply")}
-            </button>
+            </Button>
           </footer>
         </div>
       </div>

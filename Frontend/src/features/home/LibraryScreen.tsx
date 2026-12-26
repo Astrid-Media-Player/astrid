@@ -1,3 +1,4 @@
+import { Button } from "../../components/common/Button";
 import { PageContinuation } from "../../components/common/PageContinuation";
 import { ArtworkImage } from "../../components/media/ArtworkImage";
 import { useEffect, useRef, useState } from "react";
@@ -18,7 +19,7 @@ import { useTitleChangeRefresh } from "../../hooks/useTitleChangeRefresh";
 import { usePlaybackChangeRefresh } from "../../hooks/usePlaybackSurfaceRefresh";
 import { PosterGrid, PosterRow } from "../../components/media/PosterCard";
 import { Toast, ToastRegion } from "../../components/common/Toast";
-import { StateView } from "./HomeScreen";
+import { StateView } from "../../components/common/StateView";
 import { LibrarySkeleton, PosterGridSkeleton } from "./PageSkeletons";
 import { NewCollectionFlow } from "../collections";
 import { CollectionPlaceholder } from "../collections/CollectionPlaceholder";
@@ -517,14 +518,9 @@ function CollectionsTab({
         <>
           <div className="astrid-library__collections-toolbar">
             {canCreate ? (
-              <button
-                type="button"
-                className="astrid-button"
-                data-variant="primary"
-                onClick={() => setFlowOpen(true)}
-              >
+              <Button type="button" variant="primary" onClick={() => setFlowOpen(true)}>
                 {t("New collection")}
-              </button>
+              </Button>
             ) : null}
           </div>
           {state.groups.map((group) => (

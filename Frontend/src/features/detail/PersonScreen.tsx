@@ -8,7 +8,7 @@ import { useCommandState } from "../../hooks/useCommandState";
 import { useTitleChangeRefresh } from "../../hooks/useTitleChangeRefresh";
 import { usePlaybackChangeRefresh } from "../../hooks/usePlaybackSurfaceRefresh";
 import { PosterGrid } from "../../components/media/PosterCard";
-import { StateView } from "../home/HomeScreen";
+import { StateView } from "../../components/common/StateView";
 import { Skeleton, SkeletonText } from "../../components/common/Skeleton";
 import { Icon } from "../../components/common/Icon";
 import { Tooltip } from "../../components/common/Tooltip";

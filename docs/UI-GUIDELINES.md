@@ -39,7 +39,7 @@ Structure (all three sheets share it, so new sheets should too):
     ├── .astrid-settings__sidebar (heading block + `.astrid-settings__nav` with sliding `.astrid-settings__pill`)
     └── .astrid-settings__content
         ├── inner scroll column (`astrid-settings__content-inner` / `astrid-collection-content__layout`)
-        │   ├── header: `.astrid-settings__header` → `__section-title` + `__section-desc`
+        │   ├── header: `SheetHeader` (title, optional description and actions)
         │   ├── body: grouped fieldsets or rows
         │   └── footer: `CollectionSheetFooter` / `.astrid-metadata-dialog__footer`
 ```
@@ -163,7 +163,7 @@ without the icon and that no tooltip repeats another.
 | **Facts list** | Read-only key/value facts (sync status: source, last sync, next sync). | `.astrid-collection-detail__facts` (`dl`) |
 | **Notice / banner** | Inline problem or status inside a sheet (conflict banner, error, success). Tone via `data-tone="error" \| "warning" \| "success"`. | `.astrid-collection-notice`, `.astrid-metadata-dialog__notice` |
 | **Toast** | Transient confirmation after an action ("Added to collection", "Synced…"). Auto-dismisses; never carries the only copy of an error. | `Toast`, `ToastRegion` |
-| **StateView** | Full empty / error / unavailable state: one glyph, a short title, a sentence and at most one primary action (e.g. Retry, or "New collection"). | `StateView` from `HomeScreen` |
+| **StateView** | Full empty / error / unavailable state: one glyph, a short title, a sentence and at most one primary action (e.g. Retry, or "New collection"). | `StateView` from `components/common` |
 | **Skeleton** | Loading placeholder that mirrors the loaded layout's geometry (grid cards, rows), shown only after a short delay so fast answers never flash. | `Skeleton`, `PageSkeletons`, `CollectionsSkeleton` |
 | **Menu / context menu** | Secondary actions on an item (collection card ⋯ menu: open, sync, share, delete; right-click on poster cards). | `ContextMenu`, `.astrid-menu`, `.astrid-account-menu__item` |
 | **Empty states** | Say what the view is for and offer the single next step. Never a dead end. | `StateView` |

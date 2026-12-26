@@ -146,18 +146,19 @@ actor ArtworkImagePipeline {
             pending[pendingKey] = entry
             task = entry.task
         } else {
+            let requestID = UUID()
             let newTask = Task<ArtworkImageData, Error> { [weak self] in
                 guard let self else { throw ArtworkImageError.cancelled }
                 do {
                     let result = try await self.fetchNetwork(state: state, cached: cached)
-                    await self.finishPending(pendingKey)
+                    await self.finishPending(pendingKey, requestID: requestID)
                     return result
                 } catch {
-                    await self.finishPending(pendingKey)
+                    await self.finishPending(pendingKey, requestID: requestID)
                     throw error
                 }
             }
-            pending[pendingKey] = ArtworkPendingRequest(task: newTask, waiters: [waiter])
+            pending[pendingKey] = ArtworkPendingRequest(id: requestID, task: newTask, waiters: [waiter])
             task = newTask
         }
         return try await withTaskCancellationHandler {
@@ -167,7 +168,9 @@ actor ArtworkImagePipeline {
         }
     }
 
-    private func finishPending(_ key: String) {
+    func finishPending(_ key: String, requestID: UUID) {
+        // The last waiter can cancel and a replacement can start before the old task unwinds.
+        guard pending[key]?.id == requestID else { return }
         pending.removeValue(forKey: key)
     }
 

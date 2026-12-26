@@ -2,7 +2,7 @@ import { Tooltip } from "./Tooltip";
 import { forwardRef } from "react";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { ContextMenu, type ContextMenuProps } from "../menus/ContextMenu";
-import { Icon, type IconName } from "./Icon";
+import { Icon, type IconName, type IconProps } from "./Icon";
 
 export type ButtonVariant = "default" | "primary" | "subtle" | "destructive";
 export type ButtonSize = "sm" | "md" | "lg";
@@ -12,6 +12,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   size?: ButtonSize;
   /** Leading icon by semantic name. */
   icon?: IconName;
+  iconWeight?: IconProps["weight"];
   children?: ReactNode;
   /** Adds a separate menu trigger. Supply a localized label for the chevron. */
   menu?: Pick<ContextMenuProps, "items" | "onSelect" | "itemDetail"> & { label: string };
@@ -19,7 +20,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 /** The forwarded ref and native button attributes belong to the main action. */
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { variant = "default", size = "md", icon, className, children, menu, title, ...rest },
+  { variant = "default", size = "md", icon, iconWeight, className, children, menu, title, ...rest },
   ref,
 ) {
   const iconOnly = icon !== undefined && (children === undefined || children === null);
@@ -33,7 +34,9 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       data-icon-only={iconOnly || undefined}
       {...rest}
     >
-      {icon ? <Icon name={icon} size={size === "sm" ? 16 : size === "lg" ? 20 : 18} /> : null}
+      {icon ? (
+        <Icon name={icon} weight={iconWeight} size={size === "sm" ? 16 : size === "lg" ? 20 : 18} />
+      ) : null}
       {children}
     </button>
   );

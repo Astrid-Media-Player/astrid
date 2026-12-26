@@ -1,3 +1,4 @@
+import { Button } from "../common/Button";
 import { Tooltip } from "../common/Tooltip";
 import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
@@ -58,16 +59,15 @@ export function Dropdown({ trigger, items, onSelect, label }: DropdownProps) {
   return (
     <div className="astrid-dropdown" ref={rootRef}>
       <Tooltip label={label}>
-        <button
+        <Button
           id={buttonId}
-          className="astrid-button"
           aria-haspopup="menu"
           aria-expanded={open}
           aria-label={label}
           onClick={() => setOpen((value) => !value)}
         >
           {trigger}
-        </button>
+        </Button>
       </Tooltip>
       {open ? (
         <div className="astrid-menu" role="menu" aria-labelledby={buttonId}>
@@ -87,7 +87,9 @@ export function Dropdown({ trigger, items, onSelect, label }: DropdownProps) {
               {item.icon ? <Icon name={item.icon} size={16} /> : null}
               <span style={{ flex: 1 }}>
                 {item.label}
-                {item.detail ? <span className="astrid-menu-item__detail">{item.detail}</span> : null}
+                {item.detail ? (
+                  <span className="astrid-menu-item__detail">{item.detail}</span>
+                ) : null}
               </span>
               {item.selected ? <Icon name="check" size={16} /> : null}
             </button>

@@ -2,6 +2,7 @@
 // episode's still) from the providers and local artwork the server offers, or
 // upload a local image. Selections apply immediately on the server — not by
 // the dialog's Save button — like Silo's image picker.
+import { Button } from "../../components/common/Button";
 import { ArtworkImage } from "../../components/media/ArtworkImage";
 import { useRef, useState } from "react";
 import type { ChangeEvent } from "react";
@@ -10,7 +11,7 @@ import type { ItemImagePayload, MetadataEditState } from "../../bridge/types";
 import { useBridge } from "../../app/BridgeContext";
 import { Icon } from "../../components/common/Icon";
 import { t } from "../../i18n";
-import { StateView } from "../home/HomeScreen";
+import { StateView } from "../../components/common/StateView";
 
 const UPLOAD_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
@@ -230,10 +231,9 @@ export function ImagesTab({
               {t("Textless")}
             </button>
           ) : null}
-          <button
+          <Button
             type="button"
-            className="astrid-button"
-            data-size="sm"
+            size="sm"
             disabled={pending}
             onClick={() => fileInput.current?.click()}
           >
@@ -243,7 +243,7 @@ export function ImagesTab({
               className={pending ? "astrid-spin" : undefined}
             />
             {t("Upload")}
-          </button>
+          </Button>
           <input
             ref={fileInput}
             type="file"
@@ -252,18 +252,17 @@ export function ImagesTab({
             onChange={upload}
           />
           {selected ? (
-            <button
+            <Button
               type="button"
-              className="astrid-button"
-              data-size="sm"
-              data-variant="primary"
+              size="sm"
+              variant="primary"
               aria-busy={pending || undefined}
               disabled={pending}
               onClick={apply}
             >
               {pending ? <Icon name="spinner" size={13} className="astrid-spin" /> : null}
               {pending ? t("Applying…") : t(slotLabels.apply)}
-            </button>
+            </Button>
           ) : null}
         </div>
       </div>

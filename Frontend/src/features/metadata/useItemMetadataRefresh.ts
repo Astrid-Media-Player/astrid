@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createItemStore } from "../../components/media/itemStore";
 import { Commands, Events } from "../../bridge/types";
 import type {
   ItemMetadataRefreshPayload,
@@ -20,19 +21,14 @@ import { t } from "../../i18n";
 // `metadata.itemRefreshChanged` event.
 // ---------------------------------------------------------------------------
 
-let refreshStates: Readonly<Record<string, ItemMetadataRefreshStatePayload>> = {};
-const refreshListeners = new Set<() => void>();
-
-function notifyRefreshListeners(): void {
-  for (const listener of refreshListeners) listener();
-}
+const refreshStates = createItemStore<ItemMetadataRefreshStatePayload>();
 
 /** Records one item's refresh state (from a bridge answer or event). */
 export function recordItemRefreshState(
   itemID: string,
   state: ItemMetadataRefreshStatePayload,
 ): void {
-  const previous = refreshStates[itemID];
+  const previous = refreshStates.get(itemID);
   if (
     previous &&
     previous.phase === state.phase &&
@@ -43,34 +39,27 @@ export function recordItemRefreshState(
   ) {
     return;
   }
-  refreshStates = { ...refreshStates, [itemID]: state };
-  notifyRefreshListeners();
+  refreshStates.set(itemID, state);
 }
 
 /** The item's current refresh state, if any. */
 export function itemRefreshState(itemID: string): ItemMetadataRefreshStatePayload | undefined {
-  return refreshStates[itemID];
+  return refreshStates.get(itemID);
 }
 
 /** Whether a refresh of this item is starting or running. */
 export function isItemRefreshing(itemID: string): boolean {
-  const state = refreshStates[itemID];
+  return refreshBusy(itemRefreshState(itemID));
+}
+
+function refreshBusy(state: ItemMetadataRefreshStatePayload | undefined): boolean {
   if (!state) return false;
   return state.phase === "starting" || state.phase === "running" || state.isBusy;
 }
 
 /** Clears every per-item refresh record (sign-out, profile change, tests). */
 export function resetItemRefreshStates(): void {
-  if (Object.keys(refreshStates).length === 0) return;
-  refreshStates = {};
-  notifyRefreshListeners();
-}
-
-function subscribeRefresh(listener: () => void): () => void {
-  refreshListeners.add(listener);
-  return () => {
-    refreshListeners.delete(listener);
-  };
+  refreshStates.clear();
 }
 
 /**
@@ -81,16 +70,12 @@ function subscribeRefresh(listener: () => void): () => void {
 export function useItemRefreshState(
   itemID: string | undefined,
 ): ItemMetadataRefreshStatePayload | undefined {
-  const read = () => (itemID ? refreshStates[itemID] : undefined);
-  const state = useSyncExternalStore(subscribeRefresh, read, read);
-  return state;
+  return refreshStates.useItem(itemID);
 }
 
 /** Whether the item's refresh menu item is busy (submitted or running). */
 export function useItemRefreshBusy(itemID: string | undefined): boolean {
-  const state = useItemRefreshState(itemID);
-  if (!state) return false;
-  return state.phase === "starting" || state.phase === "running" || state.isBusy;
+  return refreshBusy(useItemRefreshState(itemID));
 }
 
 /**

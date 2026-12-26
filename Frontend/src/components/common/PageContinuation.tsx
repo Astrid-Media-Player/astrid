@@ -1,3 +1,4 @@
+import { Button } from "./Button";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { t } from "../../i18n";
 
@@ -58,9 +59,9 @@ export function PageContinuation({
       role="status"
     >
       {status === "retry" ? (
-        <button type="button" className="astrid-button" onClick={request}>
+        <Button type="button" onClick={request}>
           {t("Try again")}
-        </button>
+        </Button>
       ) : status === "loading" ? (
         direction === "before" ? (
           t("Loading earlier…")

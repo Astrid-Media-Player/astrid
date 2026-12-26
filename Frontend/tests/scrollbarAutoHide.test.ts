@@ -16,7 +16,17 @@ function makeScroller(): HTMLDivElement {
   Object.defineProperty(el, "clientHeight", { configurable: true, value: 320 });
   Object.defineProperty(el, "scrollHeight", { configurable: true, value: 3000 });
   el.getBoundingClientRect = () =>
-    ({ left: 0, top: 0, right: 420, bottom: 320, width: 420, height: 320, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+    ({
+      left: 0,
+      top: 0,
+      right: 420,
+      bottom: 320,
+      width: 420,
+      height: 320,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    }) as DOMRect;
   return el;
 }
 
@@ -60,15 +70,34 @@ describe("scrollbar auto-hide", () => {
     const scroller = makeScroller();
     const teardown = installScrollbarAutoHide(document, 500);
     // Track band is the rightmost 9px of the scroller's box: x in [411, 420].
-    document.elementFromPoint = () => scroller;
+    const hitTest = vi.fn(() => scroller);
+    document.elementFromPoint = hitTest;
+    document.dispatchEvent(new MouseEvent("mousemove", { clientX: 200, clientY: 100 }));
 
     document.dispatchEvent(new MouseEvent("mousemove", { clientX: 415, clientY: 100 }));
+    vi.advanceTimersToNextFrame();
+    expect(hitTest).toHaveBeenCalledTimes(1);
+    expect(hitTest).toHaveBeenCalledWith(415, 100);
     expect(scroller.hasAttribute("data-scrolling")).toBe(true);
 
     // Leaving the track (pointer moves over the content) fades the bar.
     document.dispatchEvent(new MouseEvent("mousemove", { clientX: 200, clientY: 100 }));
+    vi.advanceTimersToNextFrame();
     expect(scroller.hasAttribute("data-scrolling")).toBe(false);
     teardown();
+  });
+
+  it("cancels pending track measurements on pointer exit and teardown", () => {
+    const teardown = installScrollbarAutoHide(document);
+    const hitTest = vi.fn(() => null);
+    document.elementFromPoint = hitTest;
+    document.dispatchEvent(new MouseEvent("mousemove"));
+    document.dispatchEvent(new MouseEvent("mouseleave"));
+    vi.advanceTimersToNextFrame();
+    document.dispatchEvent(new MouseEvent("mousemove"));
+    teardown();
+    vi.advanceTimersToNextFrame();
+    expect(hitTest).not.toHaveBeenCalled();
   });
 
   it("only treats the scrollbar gutter as the track", () => {

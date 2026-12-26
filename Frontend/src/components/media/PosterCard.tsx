@@ -1,3 +1,4 @@
+import { Button } from "../common/Button";
 import { Tooltip } from "../common/Tooltip";
 import { CardSkeleton } from "./CardSkeleton";
 import { useCallback, useId, useRef } from "react";
@@ -15,22 +16,12 @@ import {
 } from "./PosterAppearance";
 import { useCardFlags } from "./CardFlags";
 import { ArtworkImage } from "./ArtworkImage";
-import { useArtworkImage } from "./ArtworkUpdates";
+import { useCardArtwork } from "./ArtworkUpdates";
 import { useItemMetadataLoading } from "./ItemProcessing";
 import { useItemRefreshBusy } from "../../features/metadata/useItemMetadataRefresh";
 import { useAppearance } from "../../appearance";
-import {
-  SPOILER_IMAGE_CLASS,
-  cardEpisodeWatchState,
-  episodeSpoilerPrefs,
-  hidesEpisodeImage,
-} from "../../episodeSpoilers";
-import {
-  useSeriesCounts,
-  useSeriesSeasonCount,
-  useSeriesSubtitle,
-  formatSeasonCount,
-} from "./SeriesCounts";
+import { SPOILER_IMAGE_CLASS } from "../../episodeSpoilers";
+import { useSeriesCounts, useSeriesSubtitle } from "./SeriesCounts";
 import { t } from "../../i18n";
 
 export { rowScrollEdges } from "./HorizontalScroller";
@@ -120,9 +111,7 @@ export function PosterCard({
   const metadataLoading = useItemMetadataLoading(card.id, card.status);
   // A series card says how many seasons it has under its title ("2 seasons");
   // films and other cards keep the server's subtitle (usually the year).
-  const seriesSeasonCount = useSeriesSeasonCount(card);
-  const seriesSubtitle = useSeriesSubtitle(card);
-  const subtitle = seriesSubtitle ?? card.subtitle;
+  const subtitle = useSeriesSubtitle(card) ?? card.subtitle;
   // The kind under the title: a show (a series, or a season/episode of one)
   // is "TV show", anything else in these grids is a film. The bridge sends
   // `isTelevision`; the kind fields are the fallback for older payloads.
@@ -130,10 +119,6 @@ export function PosterCard({
     card.isTelevision ??
     (card.isSeries || card.kind === "series" || card.kind === "season" || card.kind === "episode");
   const kindText = kindLabel ? (isTelevision ? t("TV show") : t("Film")) : undefined;
-  const seasonText =
-    kindLabel && isTelevision && seriesSeasonCount !== undefined
-      ? formatSeasonCount(seriesSeasonCount)
-      : undefined;
   // An episode card names two things: the show on the headline/poster and
   // the episode itself on the line underneath. Each name opens its own page:
   // the show's headline (and poster) opens the series, and the episode line
@@ -141,28 +126,7 @@ export function PosterCard({
   const isEpisode = card.kind === "episode";
   const seriesID = isEpisode && card.seriesID ? card.seriesID : undefined;
   const primaryID = seriesID ?? card.id;
-  // A confirmed artwork change for this card's item (its own `poster_url` /
-  // `backdrop_url`, keyed by the card's content id) swaps the image here in
-  // place; other items are untouched. A landscape card leads with the backdrop
-  // (falling back to the poster); a poster card draws the poster.
-  const posterImage = useArtworkImage(card.id, "poster", card.posterURL);
-  const backdropImage = useArtworkImage(card.id, "backdrop", card.backdropURL);
-  const landscapeImage = backdropImage.src !== undefined ? backdropImage : posterImage;
-  // A specific episode's still is hidden (blurred) until the profile has
-  // started that episode. Pick the provenance of the image actually drawn:
-  // landscape cards prefer the backdrop and fall back to the poster.
-  const displayedIsEpisodeStill = landscape
-    ? backdropImage.src !== undefined
-      ? card.backdropIsEpisodeStill
-      : card.posterIsEpisodeStill
-    : card.posterIsEpisodeStill;
-  const hideStill =
-    isEpisode &&
-    hidesEpisodeImage(
-      episodeSpoilerPrefs(appearance),
-      cardEpisodeWatchState(card),
-      displayedIsEpisodeStill,
-    );
+  const image = useCardArtwork(card, landscape, appearance);
   const handleOpen = useCallback(() => onOpen(primaryID), [primaryID, onOpen]);
   const handleOpenEpisode = useCallback(() => onOpen(card.id), [card.id, onOpen]);
   const handlePlay = useCallback(
@@ -192,31 +156,18 @@ export function PosterCard({
           aria-describedby={contentRatingDescription ? contentRatingDescriptionID : undefined}
         >
           <div className="astrid-poster-card__media">
-            {landscape && landscapeImage.src ? (
+            {image.src ? (
               <ArtworkImage
-                src={landscapeImage.src}
-                imageKey={landscapeImage.key}
-                kind={landscape ? "backdrop" : "poster"}
+                src={image.src}
+                imageKey={image.key}
+                kind={image.kind}
                 mediaID={card.id}
-                className={hideStill ? SPOILER_IMAGE_CLASS : undefined}
+                className={image.hideStill ? SPOILER_IMAGE_CLASS : undefined}
                 alt=""
                 loading="lazy"
                 draggable={false}
-                width={320}
-                height={180}
-              />
-            ) : posterImage.src ? (
-              <ArtworkImage
-                src={posterImage.src}
-                imageKey={posterImage.key}
-                kind="poster"
-                mediaID={card.id}
-                className={hideStill ? SPOILER_IMAGE_CLASS : undefined}
-                alt=""
-                loading="lazy"
-                draggable={false}
-                width={150}
-                height={225}
+                width={landscape ? 320 : 150}
+                height={landscape ? 180 : 225}
               />
             ) : (
               <PosterFallback title={card.headline} />
@@ -265,9 +216,7 @@ export function PosterCard({
         {card.headline}
       </button>
       {kindText ? <span className="astrid-poster-card__kind">{kindText}</span> : null}
-      {seriesID && seasonText ? (
-        <span className="astrid-poster-card__subtitle">{seasonText}</span>
-      ) : subtitle ? (
+      {subtitle ? (
         seriesID ? (
           <button
             type="button"
@@ -508,9 +457,9 @@ export function PosterRow({
         <h2 className="astrid-row__title">{title}</h2>
         {count !== undefined ? <span className="astrid-carousel__count">{count}</span> : null}
         {onSeeAll ? (
-          <button className="astrid-button" data-variant="subtle" data-size="sm" onClick={onSeeAll}>
+          <Button variant="subtle" size="sm" onClick={onSeeAll}>
             {t("See all")}
-          </button>
+          </Button>
         ) : null}
       </header>
       <HorizontalScroller

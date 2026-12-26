@@ -1,3 +1,4 @@
+import { Button } from "../../components/common/Button";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { DownloadQualityChoice } from "../../bridge/types";
@@ -369,19 +370,18 @@ export function DownloadDialog({
             </p>
           ) : null}
           <div className="astrid-download-dialog__actions">
-            <button type="button" className="astrid-button" disabled={busy} onClick={onClose}>
+            <Button type="button" disabled={busy} onClick={onClose}>
               {t("Cancel")}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              className="astrid-button"
-              data-variant="primary"
+              variant="primary"
               disabled={busy || !quality || !selectedChoice?.available}
               onClick={submit}
               autoFocus
             >
               {busy ? (isChangeQuality ? t("Changing…") : t("Starting…")) : confirmLabel}
-            </button>
+            </Button>
           </div>
         </footer>
       </div>

@@ -1,3 +1,4 @@
+import { Button } from "../../components/common/Button";
 import { useRef, useState } from "react";
 import { Commands, Events } from "../../bridge/types";
 import type {
@@ -164,33 +165,28 @@ export function ConnectionInterruptionScreen({
           </div>
 
           {interrupted.hasLocalDownloads ? (
-            <button
+            <Button
               type="button"
-              className="astrid-button astrid-connection-interruption__downloads"
+              className="astrid-connection-interruption__downloads"
               onClick={openDownloads}
             >
               {t("Open Downloads")}
-            </button>
+            </Button>
           ) : null}
-          <button
+          <Button
             type="button"
-            className="astrid-button astrid-connection-interruption__retry"
-            data-variant="primary"
+            className="astrid-connection-interruption__retry"
+            variant="primary"
             data-testid="connection-interruption-retry"
             disabled={attempting}
             aria-busy={attempting || undefined}
             onClick={retry}
           >
             {t("Try again")}
-          </button>
-          <button
-            type="button"
-            className="astrid-button"
-            data-variant="subtle"
-            onClick={() => manageServers()}
-          >
+          </Button>
+          <Button type="button" variant="subtle" onClick={() => manageServers()}>
             {t("Manage servers…")}
-          </button>
+          </Button>
         </div>
       </div>
     </div>

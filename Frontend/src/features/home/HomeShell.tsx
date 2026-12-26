@@ -92,7 +92,7 @@ import {
   type SidebarLayoutScope,
 } from "../../utils/sidebarLayout";
 import { CardFlagsContext, type CardFlagOverrides } from "../../components/media/CardFlags";
-import { SeriesCountsProvider } from "../../components/media/SeriesCounts";
+import { invalidateSeriesCounts, resetSeriesCounts } from "../../components/media/SeriesCounts";
 import { t } from "../../i18n";
 
 type SidebarId =
@@ -466,11 +466,14 @@ export function HomeShell({
   // item's fresh poster/backdrop/still URL(s) apply to every mounted
   // representation of that item in place, without re-reading any listing.
   useArtworkChangedEvents();
-  // Leaving this profile's shell forgets the per-item completion records.
+  useBridgeEvent(Events.seriesInvalidated, invalidateSeriesCounts);
+  // Discard per-item snapshots and outstanding series reads when leaving the profile.
   useEffect(
     () => () => {
+      resetItemRefreshStates();
       resetItemProcessing();
       resetArtworkUpdates();
+      resetSeriesCounts();
     },
     [],
   );
@@ -522,8 +525,6 @@ export function HomeShell({
     profileID,
   );
   const canEditMetadata = metadataCaps.data?.canCurate === true;
-  // Leaving this profile's shell forgets the per-item refresh state too.
-  useEffect(() => () => resetItemRefreshStates(), []);
   const [editingMetadataID, setEditingMetadataID] = useState<string | undefined>(undefined);
   const [matchingItemID, setMatchingItemID] = useState<string | undefined>(undefined);
   const [confirmingSignOut, setConfirmingSignOut] = useState(false);
@@ -1448,9 +1449,9 @@ export function HomeShell({
               <span className="astrid-connection-notice__title">{home.data.failure.title}</span>
               <span className="astrid-connection-notice__message">{home.data.failure.message}</span>
               {home.data.failure.canRetry ? (
-                <button className="astrid-button" data-size="sm" onClick={() => home.reload()}>
+                <Button size="sm" onClick={() => home.reload()}>
                   {t("Try again")}
-                </button>
+                </Button>
               ) : null}
             </div>
           ) : null}
@@ -1460,46 +1461,44 @@ export function HomeShell({
               whenever the page changes, without remounting on search typing. */}
             <div key={routeKey(route)} className="astrid-page__transition">
               <CardFlagsContext.Provider value={cardFlags}>
-                <SeriesCountsProvider>
-                  <RouteView
-                    route={route}
-                    setRoute={(next) => navigate(next)}
-                    goBack={goBack}
-                    onNotice={(message, tone) => setNotice({ message, tone })}
-                    clearSearch={clearSearch}
-                    openSidebar={openSidebar}
-                    firstLibraryDestination={firstLibraryDestination}
-                    home={home}
-                    openTitle={openTitle}
-                    openCollection={openCollection}
-                    openSection={openSection}
-                    playCard={playCard}
-                    removeFromContinueWatching={removeFromContinueWatching}
-                    playFromBeginning={playFromBeginning}
-                    toggleFavorite={toggleFavorite}
-                    toggleWatchlist={toggleWatchlist}
-                    onWatchlistChanged={watchlistChanged}
-                    onFavoriteChanged={favoriteChanged}
-                    onEditMetadata={editMetadataAction}
-                    onMatch={matchItemAction}
-                    onEditItemMetadata={editItemMetadataAction}
-                    onMatchItem={matchItemByIDAction}
-                    onRefreshMetadata={refreshMetadataAction}
-                    onRefreshItemMetadata={refreshItemMetadataAction}
-                    terminology={downloadTerms}
-                    removingIDs={removingIDs}
-                    onTitleLoaded={setSidebarTitle}
-                    onBackdrop={showBackdrop}
-                    serverUnavailable={snapshot.interruption != null}
-                    search={{
-                      query: searchLocation?.query ?? "",
-                      scope: searchLocation?.scope ?? searchScope,
-                      genre: route.kind === "search" ? route.genre : undefined,
-                      onScopeChange: (scope) => submitSearch(searchLocation?.query ?? "", scope),
-                      onGenreChange: setSearchGenre,
-                    }}
-                  />
-                </SeriesCountsProvider>
+                <RouteView
+                  route={route}
+                  setRoute={(next) => navigate(next)}
+                  goBack={goBack}
+                  onNotice={(message, tone) => setNotice({ message, tone })}
+                  clearSearch={clearSearch}
+                  openSidebar={openSidebar}
+                  firstLibraryDestination={firstLibraryDestination}
+                  home={home}
+                  openTitle={openTitle}
+                  openCollection={openCollection}
+                  openSection={openSection}
+                  playCard={playCard}
+                  removeFromContinueWatching={removeFromContinueWatching}
+                  playFromBeginning={playFromBeginning}
+                  toggleFavorite={toggleFavorite}
+                  toggleWatchlist={toggleWatchlist}
+                  onWatchlistChanged={watchlistChanged}
+                  onFavoriteChanged={favoriteChanged}
+                  onEditMetadata={editMetadataAction}
+                  onMatch={matchItemAction}
+                  onEditItemMetadata={editItemMetadataAction}
+                  onMatchItem={matchItemByIDAction}
+                  onRefreshMetadata={refreshMetadataAction}
+                  onRefreshItemMetadata={refreshItemMetadataAction}
+                  terminology={downloadTerms}
+                  removingIDs={removingIDs}
+                  onTitleLoaded={setSidebarTitle}
+                  onBackdrop={showBackdrop}
+                  serverUnavailable={snapshot.interruption != null}
+                  search={{
+                    query: searchLocation?.query ?? "",
+                    scope: searchLocation?.scope ?? searchScope,
+                    genre: route.kind === "search" ? route.genre : undefined,
+                    onScopeChange: (scope) => submitSearch(searchLocation?.query ?? "", scope),
+                    onGenreChange: setSearchGenre,
+                  }}
+                />
               </CardFlagsContext.Provider>
             </div>
           </main>

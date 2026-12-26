@@ -4,7 +4,6 @@ import { PosterCard } from "../src/components/media/PosterCard";
 import { Commands } from "../src/bridge/types";
 import type { CatalogCardPayload } from "../src/bridge/types";
 import {
-  SeriesCountsContext,
   cachedSeriesCounts,
   invalidateSeriesCounts,
   loadSeriesCounts,
@@ -73,26 +72,28 @@ describe("series card subtitles", () => {
     expect(cachedSeriesCounts("series:severance")?.seasonCount).toBe(7);
   });
 
+  it("discards counts and ignores late replies after leaving a profile", async () => {
+    const id = "series:severance";
+    const counts = { [id]: { seasonCount: 2, episodeCount: 19 } };
+    mergeSeriesCounts(counts);
+    const pending = loadSeriesCounts([card()], async () => ({ counts }));
+    resetSeriesCounts();
+    await pending;
+    expect(cachedSeriesCounts(id)).toBeUndefined();
+    await loadSeriesCounts([card()], async () => ({ counts }));
+    expect(cachedSeriesCounts(id)).toEqual(counts[id]);
+  });
+
   it("names the catalog.seriesCounts command", () => {
     expect(Commands.seriesCounts).toBe("catalog.seriesCounts");
   });
 
   it("shows 1 season / N seasons for series cards from the cached counts", () => {
     mergeSeriesCounts({ "series:severance": { seasonCount: 2, episodeCount: 19 } });
-    const html = renderToStaticMarkup(
-      <SeriesCountsContext.Provider
-        value={{ "series:severance": { seasonCount: 2, episodeCount: 19 } }}
-      >
-        <Subtitle value={card()} />
-      </SeriesCountsContext.Provider>,
-    );
+    const html = renderToStaticMarkup(<Subtitle value={card()} />);
     expect(html).toContain("2 seasons");
     mergeSeriesCounts({ "series:one": { seasonCount: 1, episodeCount: 8 } });
-    const one = renderToStaticMarkup(
-      <SeriesCountsContext.Provider value={{ "series:one": { seasonCount: 1, episodeCount: 8 } }}>
-        <Subtitle value={card({ id: "series:one" })} />
-      </SeriesCountsContext.Provider>,
-    );
+    const one = renderToStaticMarkup(<Subtitle value={card({ id: "series:one" })} />);
     expect(one).toContain("1 season");
     expect(t("{count} seasons", { count: 2 })).toBe("2 seasons");
     expect(t("1 season")).toBe("1 season");

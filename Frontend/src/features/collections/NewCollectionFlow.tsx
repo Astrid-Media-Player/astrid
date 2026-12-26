@@ -2,6 +2,7 @@
 // a sidebar listing the three collection kinds (Manual, Smart, Synced list)
 // beside the form for the chosen kind, with the sheet's grouped fields and
 // footer action bar. Creating opens the new collection's editor.
+import { SheetHeader } from "../../components/common/SheetHeader";
 import { useEffect, useRef, useState } from "react";
 import { Commands } from "../../bridge/types";
 import type {
@@ -28,7 +29,6 @@ import {
   CollectionSheet,
   CollectionSheetContent,
   CollectionSheetFooter,
-  CollectionSheetHeader,
   CollectionSheetNav,
 } from "./CollectionSheet";
 import type { CollectionOpenTarget } from "./CollectionsScreen";
@@ -334,7 +334,7 @@ export function NewCollectionFlow({
       }
     >
       <CollectionSheetContent>
-        <CollectionSheetHeader title={heading} description={activeKind.detail} />
+        <SheetHeader title={heading} description={activeKind.detail} />
 
         {error ? (
           <div className="astrid-collection-notice" data-tone="error" role="alert">

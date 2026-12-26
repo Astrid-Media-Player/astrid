@@ -28,7 +28,11 @@ export function isPointerOnTrack(el: Element, pointerX: number, pointerY: number
  * first — a page and a dialog inside it can both keep their bar up. */
 export function scrollableAncestors(target: Element, doc: Document): Element[] {
   const scrollers: Element[] = [];
-  for (let node: Element | null = target; node && node !== doc.documentElement; node = node.parentElement) {
+  for (
+    let node: Element | null = target;
+    node && node !== doc.documentElement;
+    node = node.parentElement
+  ) {
     if (canScrollVertically(node)) scrollers.push(node);
   }
   return scrollers;
@@ -40,7 +44,10 @@ export function scrollableAncestors(target: Element, doc: Document): Element[] {
  * a scroller, or resting the pointer on its scrollbar track sets
  * `data-scrolling`, and the attribute is removed once the gesture settles.
  * Returns a teardown that removes the listeners, timers and attributes. */
-export function installScrollbarAutoHide(doc: Document = document, idleMs = SCROLLBAR_IDLE_MS): () => void {
+export function installScrollbarAutoHide(
+  doc: Document = document,
+  idleMs = SCROLLBAR_IDLE_MS,
+): () => void {
   const win = doc.defaultView;
   if (!win) return () => {};
   const timers = new Map<Element, number>();
@@ -86,8 +93,13 @@ export function installScrollbarAutoHide(doc: Document = document, idleMs = SCRO
 
   // The pointer resting on a scrollbar track is the reader reaching for the
   // thumb: keep that bar up while the pointer is there, and fade the others.
-  const onPointerMove = (event: MouseEvent): void => {
-    const { clientX, clientY } = event;
+  // Hit testing and reading ancestor geometry can force layout. Only the
+  // last pointer position before paint matters for the scrollbar.
+  let pointerFrame: number | undefined;
+  let clientX = 0;
+  let clientY = 0;
+  const updateTrack = (): void => {
+    pointerFrame = undefined;
     const under = doc.elementFromPoint(clientX, clientY);
     const resting = under
       ? scrollableAncestors(under, doc).filter((el) => isPointerOnTrack(el, clientX, clientY))
@@ -98,7 +110,15 @@ export function installScrollbarAutoHide(doc: Document = document, idleMs = SCRO
     for (const el of resting) touch(el);
   };
 
+  const onPointerMove = (event: MouseEvent): void => {
+    clientX = event.clientX;
+    clientY = event.clientY;
+    pointerFrame ??= win.requestAnimationFrame(updateTrack);
+  };
+
   const onPointerGone = (): void => {
+    if (pointerFrame !== undefined) win.cancelAnimationFrame(pointerFrame);
+    pointerFrame = undefined;
     for (const el of Array.from(timers.keys())) release(el);
   };
 
@@ -112,6 +132,6 @@ export function installScrollbarAutoHide(doc: Document = document, idleMs = SCRO
     doc.removeEventListener("wheel", onWheel, { capture: true });
     doc.removeEventListener("mousemove", onPointerMove);
     doc.removeEventListener("mouseleave", onPointerGone);
-    for (const el of Array.from(timers.keys())) release(el);
+    onPointerGone();
   };
 }

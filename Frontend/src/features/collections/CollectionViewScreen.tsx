@@ -1,3 +1,4 @@
+import { Button } from "../../components/common/Button";
 import { PageContinuation } from "../../components/common/PageContinuation";
 import { Tooltip } from "../../components/common/Tooltip";
 import { GridSkeleton } from "../../components/media/CardSkeleton";
@@ -27,7 +28,7 @@ import { useCommandState } from "../../hooks/useCommandState";
 import { useLiveRefresh } from "../../hooks/useLiveRefresh";
 import { useTitleChangeRefresh } from "../../hooks/useTitleChangeRefresh";
 import { usePlaybackChangeRefresh } from "../../hooks/usePlaybackSurfaceRefresh";
-import { StateView } from "../home/HomeScreen";
+import { StateView } from "../../components/common/StateView";
 import { t } from "../../i18n";
 import { CollectionPlaceholder } from "./CollectionPlaceholder";
 import { KIND_ICONS, kindOf } from "./collectionKind";
@@ -462,15 +463,14 @@ export function CollectionViewScreen({
                       <strong>{result.title}</strong>
                       {result.subtitle ? <small>{result.subtitle}</small> : null}
                     </span>
-                    <button
+                    <Button
                       type="button"
-                      className="astrid-button"
-                      data-size="sm"
+                      size="sm"
                       onClick={() => addItem(result.itemID)}
                       disabled={busy}
                     >
                       {t("Add")}
-                    </button>
+                    </Button>
                   </li>
                 );
               })}

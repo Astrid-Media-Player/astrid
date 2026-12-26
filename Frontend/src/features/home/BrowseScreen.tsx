@@ -6,7 +6,7 @@ import { useCatalogChangeRefresh } from "../../hooks/useCatalogItemEvents";
 import { useTitleChangeRefresh } from "../../hooks/useTitleChangeRefresh";
 import { usePlaybackChangeRefresh } from "../../hooks/usePlaybackSurfaceRefresh";
 import { PosterGrid } from "../../components/media/PosterCard";
-import { StateView } from "./HomeScreen";
+import { StateView } from "../../components/common/StateView";
 import { PosterGridSkeleton } from "./PageSkeletons";
 import { t } from "../../i18n";
 

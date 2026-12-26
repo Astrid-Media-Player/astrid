@@ -59,6 +59,17 @@ private func artworkTestURL(_ string: String) -> URL {
 }
 
 struct ArtworkNetworkBehaviorTests {
+    @Test
+    func lateCompletionPreservesReplacementRequest() async {
+        let pipeline = ArtworkImagePipeline()
+        let replacement = UUID()
+        await pipeline.installPendingRequest(id: replacement)
+        await pipeline.finishPending("poster", requestID: UUID())
+        #expect(await pipeline.pending["poster"]?.id == replacement)
+        await pipeline.finishPending("poster", requestID: replacement)
+        #expect(await pipeline.pending.isEmpty)
+    }
+
     private let presetPath = "/api/v2/profile-avatars/farm-cow.5d41402abc4b2a76b9719d911017c592.png"
     private let presetETag = "\"5d41402abc4b2a76b9719d911017c592\""
 
@@ -298,4 +309,11 @@ struct ArtworkNetworkBehaviorTests {
         #expect(record.artwork?.redirects?.first?.contains("sig=<redacted>") == true)
     }
 
+}
+
+private extension ArtworkImagePipeline {
+    func installPendingRequest(id: UUID) {
+        pending["poster"] = ArtworkPendingRequest(
+            id: id, task: Task { throw ArtworkImageError.cancelled }, waiters: [UUID()])
+    }
 }
