@@ -618,7 +618,7 @@ export function SettingsAppKeysCard({
         <ConfirmDialog
           title={t("Revoke this key?")}
           message={t("The key stops working and anything signed in with it is signed out.")}
-          icon="linkBreak"
+          icon="key"
           destructive
           cancelLabel={t("Cancel")}
           confirmLabel={t("Revoke")}
@@ -823,7 +823,7 @@ export function SettingsDevicesCard({
           message={t(
             "The settings it saved for this profile are cleared and the device will be removed from the list.",
           )}
-          icon="settings"
+          icon="devices"
           destructive
           cancelLabel={t("Cancel")}
           confirmLabel={t("Forget")}

@@ -136,7 +136,7 @@ export function settingsSections(state?: PreferencesState | null): SectionSpec[]
       id: "player",
       label: "Player",
       description: "Playback controls and device behaviour on this Mac.",
-      icon: "settings",
+      icon: "player",
       group: "profile",
       category: "player",
     },
@@ -152,7 +152,7 @@ export function settingsSections(state?: PreferencesState | null): SectionSpec[]
       id: "navigation",
       label: "Navigation",
       description: "Change how Home and rows appear for your profile.",
-      icon: "list",
+      icon: "sidebar",
       group: "profile",
       category: "navigation",
     },
@@ -176,14 +176,14 @@ export function settingsSections(state?: PreferencesState | null): SectionSpec[]
       id: "devices",
       label: "Devices",
       description: "Devices that have saved settings for this profile.",
-      icon: "tv",
+      icon: "devices",
       group: "profile",
     },
     {
       id: "updates",
       label: "Updates",
       description: "Keep Astrid up to date on this Mac.",
-      icon: "download",
+      icon: "refresh",
       group: "profile",
     },
     // Account: shared by every household profile on the login account.
@@ -191,7 +191,7 @@ export function settingsSections(state?: PreferencesState | null): SectionSpec[]
       id: "account",
       label: "Account",
       description: "Details about your Silo server account.",
-      icon: "user",
+      icon: "account",
       group: "account",
     },
     {
@@ -211,7 +211,7 @@ export function settingsSections(state?: PreferencesState | null): SectionSpec[]
       description: summary
         ? "The Silo server you’re connected to."
         : "The connected server and information about it.",
-      icon: "globe",
+      icon: "servers",
       group: "server",
     });
   }
@@ -917,7 +917,7 @@ function AccountSection({
   if (!account) {
     return (
       <StateView
-        icon="user"
+        icon="account"
         title={t("Account details are unavailable.")}
         detail={t("Your server did not report any profile preferences at this time.")}
       />
@@ -991,7 +991,7 @@ function ProfileSection({
   if (!state.profile) {
     return (
       <StateView
-        icon="user"
+        icon="profile"
         title={t("Profile details are currently unavailable.")}
         detail={t("Your server did not report any profile preferences at this time.")}
       />
@@ -1048,7 +1048,7 @@ function ServerConnectionCheck() {
       <span className="astrid-server-check__result" role="status" data-status={status}>
         {(status === "success" || status === "failed") && (
           <>
-            <Icon name={status === "success" ? "checkCircle" : "xCircle"} size={16} weight="bold" />
+            <Icon name={status === "success" ? "checkCircle" : "xCircle"} size={16} />
             {t(
               status === "success" ? "Connected to Silo." : "Couldn’t connect to Silo. Try again.",
             )}
@@ -1064,7 +1064,7 @@ function ServerDetails({ server }: { server?: SettingsServerPayload }) {
   if (!server || !server.baseURL) {
     return (
       <StateView
-        icon="globe"
+        icon="servers"
         title={t("Server details are unavailable.")}
         detail={t("Your server did not report any profile preferences at this time.")}
       />
