@@ -76,6 +76,8 @@ nonisolated struct ChannelMessage: Equatable, Sendable {
     var canRetry = false
     /// Astrid keeps trying by itself, so a spinner sits beside the words.
     var isWaiting = false
+    /// Stands above the words when nothing is on its way.
+    var icon = PhosphorIcon.Name.warningCircle
     /// The channel that was playing before a refused change.
     var returnsTo: ReturnChannel?
 
@@ -202,6 +204,6 @@ extension ChannelMessage {
     static var pausedTooLong: ChannelMessage {
         ChannelMessage(
             title: L10n.string("The channel was paused for too long"),
-            detail: L10n.string("Try again to pick it up where it is now."), canRetry: true)
+            detail: L10n.string("Try again to pick it up where it is now."), canRetry: true, icon: .pauseFill)
     }
 }

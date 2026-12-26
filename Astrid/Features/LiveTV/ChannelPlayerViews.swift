@@ -140,7 +140,7 @@ struct PlayerChannelMessage: View {
             if message.isWaiting {
                 PhosphorSpinner(size: 26).foregroundStyle(AstridTokens.textSecondary)
             } else {
-                PhosphorIcon(name: .warningCircle)
+                PhosphorIcon(name: message.icon)
                     .frame(width: 30, height: 30)
                     .foregroundStyle(AstridTokens.textSecondary)
             }

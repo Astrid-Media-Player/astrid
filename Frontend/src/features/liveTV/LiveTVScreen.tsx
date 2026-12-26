@@ -187,7 +187,7 @@ function LiveTVChannels({
           </div>
           <Button
             type="button"
-            icon="player"
+            icon="pencil"
             aria-label={t("Customise Live TV")}
             disabled={!lineup.data}
             onClick={() => setCustomising(true)}

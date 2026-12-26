@@ -58,6 +58,7 @@ export function ProgramDialog({
     programID: program.id,
   });
   const [open, setOpen] = useState(false);
+  const [failedURL, setFailedURL] = useState<string>();
   const [closing, setClosing] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -127,7 +128,7 @@ export function ProgramDialog({
         aria-modal="true"
         aria-label={shown.title}
       >
-        {shown.imageURL ? (
+        {shown.imageURL && shown.imageURL !== failedURL ? (
           <div className="astrid-live-program__art">
             <ArtworkImage
               src={shown.imageURL}
@@ -135,6 +136,7 @@ export function ProgramDialog({
               draggable={false}
               kind="backdrop"
               mediaID={mediaItemID ?? shown.id}
+              onError={() => setFailedURL(shown.imageURL)}
             />
           </div>
         ) : null}

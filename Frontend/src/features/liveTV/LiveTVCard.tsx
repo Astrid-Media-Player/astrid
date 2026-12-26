@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { LiveTVItem } from "../../bridge/types";
 import { Icon } from "../../components/common/Icon";
 import { Tooltip } from "../../components/common/Tooltip";
@@ -92,6 +93,8 @@ export function LiveTVCard({
 }) {
   const { channel, now } = item;
   const left = now && !now.isUnlisted ? timeLeft(now.endMs, nowMs) : undefined;
+  // Without its picture a card shows the channel's mark, which is underneath.
+  const [failedURL, setFailedURL] = useState<string>();
   const badge = now && programBadge(now);
   const title = now ? programTitle(now) : t("Nothing playing right now");
   const menu = channelMenu(item);
@@ -110,7 +113,7 @@ export function LiveTVCard({
               <span className="astrid-live-card__plate" data-empty={!now || undefined}>
                 <ChannelLogo channel={channel} size="lg" />
               </span>
-              {now?.imageURL ? (
+              {now?.imageURL && now.imageURL !== failedURL ? (
                 <ArtworkImage
                   src={now.imageURL}
                   alt=""
@@ -118,6 +121,7 @@ export function LiveTVCard({
                   draggable={false}
                   kind="backdrop"
                   mediaID={now.mediaItemID ?? now.id}
+                  onError={() => setFailedURL(now.imageURL)}
                 />
               ) : null}
               <span className="astrid-poster-card__scrim" aria-hidden="true" />

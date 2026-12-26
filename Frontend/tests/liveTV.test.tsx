@@ -248,6 +248,17 @@ describe("Live TV page", () => {
     expect(requests("tv.watch")[0]?.payload).toEqual({ group: "Sport", channelID: "1" });
   });
 
+  it("shows the channel's mark when a programme's picture can't load", async () => {
+    const now = program("a", { imageURL: "https://silo.test/a.webp" });
+    await show(screen(), {
+      "tv.onNow": () => ({ items: [item("1", { now })], page: page({ total: 1 }) }),
+    });
+    const picture = document.querySelector(".astrid-live-card__plate + img") as HTMLImageElement;
+    await act(async () => void picture.dispatchEvent(new Event("error")));
+    expect(document.querySelector(".astrid-live-card img")).toBeNull();
+    expect(document.querySelector(".astrid-live-card__plate")?.textContent).toBe("C1");
+  });
+
   it("never offers to play a channel this server can't", async () => {
     const channel = { ...item("1").channel, isPlayable: false };
     await show(screen(), {

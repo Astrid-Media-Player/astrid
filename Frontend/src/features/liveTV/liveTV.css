@@ -269,29 +269,27 @@
   margin-top: 2px;
   color: var(--text-secondary);
 }
+/* The poster card's favourite button, kept in sight once it is on. */
 .astrid-live-card__favorite {
   position: absolute;
-  top: 8px;
-  right: 8px;
+  top: 6px;
+  right: 6px;
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
-  padding: 0;
+  width: 28px;
+  height: 28px;
+  padding: 3px 6px;
   border: none;
-  border-radius: 50%;
-  background: var(--player-overlay);
-  color: var(--text-primary);
+  border-radius: var(--radius-sm);
+  background: rgb(0 0 0 / 82%);
+  color: white;
   cursor: pointer;
   opacity: 0;
-  transition:
-    opacity var(--motion),
-    color var(--motion-fast);
+  transition: opacity var(--motion);
 }
-.astrid-live-card__favorite[data-on] {
-  color: var(--accent-text);
+.astrid-live-card__favorite:is(:hover, [data-on]) {
+  background: var(--accent);
 }
-.astrid-live-card__artwork:hover .astrid-live-card__favorite,
 .astrid-live-card .astrid-poster-card__artwork:hover .astrid-live-card__favorite,
 .astrid-live-card__favorite:is(:focus-visible, [data-on]) {
   opacity: 1;
