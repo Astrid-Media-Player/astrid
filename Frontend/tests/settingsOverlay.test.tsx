@@ -356,6 +356,9 @@ describe("SettingsOverlay", () => {
     // the account sections follow it.
     const items = Array.from(document.querySelectorAll(".astrid-settings__nav-item"));
     expect(items).toHaveLength(15);
+    const glyphs = items.map((item) => item.querySelector("svg")?.innerHTML);
+    expect(glyphs.every(Boolean)).toBe(true);
+    expect(new Set(glyphs).size).toBe(items.length);
     expect(items.map((item) => item.textContent)).not.toContain("Sidebar");
     expect(items[0]?.getAttribute("data-selected")).toBe("true");
     expect(items[0]?.getAttribute("aria-current")).toBe("page");

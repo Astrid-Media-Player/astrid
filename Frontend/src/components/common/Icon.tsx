@@ -19,6 +19,7 @@ import {
   CheckCircle,
   ClockCounterClockwise,
   Crop,
+  Devices,
   DotsSixVertical,
   DotsThree,
   ArrowSquareOut,
@@ -34,11 +35,13 @@ import {
   Heart,
   MapPin,
   House,
+  IdentificationCard,
   Image,
   type Icon as PhosphorIcon,
   Info,
   List,
   ListMagnifyingGlass,
+  SlidersHorizontal,
   SidebarSimple,
   LockSimple,
   Key,
@@ -105,6 +108,7 @@ export type IconName =
   | "search"
   | "settings"
   // Player transport
+  | "player"
   | "play"
   | "pause"
   | "stop"
@@ -133,12 +137,14 @@ export type IconName =
   | "spinner"
   | "wifiSlash"
   // Account / profile
+  | "account"
   | "user"
   | "profile"
   | "lock"
   | "key"
   | "link"
   | "linkBreak"
+  | "devices"
   | "laptop"
   | "phone"
   | "tablet"
@@ -207,6 +213,7 @@ const ICONS: Record<Exclude<IconName, "finder">, PhosphorIcon> = {
   search: MagnifyingGlass,
   settings: GearSix,
 
+  player: SlidersHorizontal,
   play: Play,
   pause: Pause,
   stop: X,
@@ -235,12 +242,14 @@ const ICONS: Record<Exclude<IconName, "finder">, PhosphorIcon> = {
   spinner: SpinnerGap,
   wifiSlash: WifiSlash,
 
+  account: IdentificationCard,
   user: User,
   profile: UserCircle,
   lock: LockSimple,
   key: Key,
   link: LinkSimple,
   linkBreak: LinkSimpleBreak,
+  devices: Devices,
   laptop: Laptop,
   phone: DeviceMobile,
   tablet: DeviceTablet,
