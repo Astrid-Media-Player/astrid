@@ -31,6 +31,10 @@ final class MainWindowDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillFinishLaunching(_ notification: Notification) {
+        if ProcessInfo.processInfo.isRunningAstridTests {
+            // No Dock icon or menu bar, so nobody can quit a test run by hand.
+            NSApp.setActivationPolicy(.accessory)
+        }
         // macOS registers an app's URL types when it launches it, so the first
         // launch on a machine cannot receive the redirect. Checked before the
         // app reports that it is running.
@@ -50,6 +54,8 @@ final class MainWindowDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         updates.start()
+        // Hosted tests have no main window, and theirs must not be zoomed.
+        guard !ProcessInfo.processInfo.isRunningAstridTests else { return }
         // The window exists a moment after the app finishes launching. Poll
         // briefly rather than racing SwiftUI's own window setup.
         DispatchQueue.main.async { [weak self] in
@@ -59,8 +65,8 @@ final class MainWindowDelegate: NSObject, NSApplicationDelegate {
 
     /// Waits for the main window, then applies the rules to it once.
     ///
-    /// The wait is bounded. A host that never presents a titled window (the
-    /// hosted test runner, for one) otherwise keeps a timer alive forever.
+    /// The wait is bounded, so a launch that never presents a titled window
+    /// does not keep a timer alive forever.
     private func pollForMainWindow(attemptsLeft: Int) {
         guard attemptsLeft > 0 else { return }
         if applyWindowRules() { return }
