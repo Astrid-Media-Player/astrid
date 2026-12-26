@@ -104,6 +104,8 @@ nonisolated enum PlaybackTransportError: Error, Equatable {
     case mediaUnavailable
     /// The route or its file cannot play. `retryable` says whether retrying helps.
     case refused(reason: String, message: String?, retryable: Bool)
+    /// A decision request the server explicitly asked us to replay.
+    case dependencyUnavailable(retryAfter: Int)
     /// Temporary: a store or dependency outage, rate limiting.
     case unavailable
     /// The network could not carry the request.
@@ -115,16 +117,6 @@ extension PlaybackTransportError {
     var isCancellation: Bool {
         if case .network(let error) = self { return error.code == .cancelled }
         return false
-    }
-
-    /// Whether a start may be retried with the identical body: only when the
-    /// response was not received (a transport failure or a transient
-    /// unavailable answer). A refusal or a session answer ends the attempt.
-    var isTransientForStart: Bool {
-        switch self {
-        case .network, .unavailable: true
-        default: false
-        }
     }
 }
 
@@ -383,8 +375,10 @@ nonisolated final class PlaybackAPIClient: PlaybackTransport, @unchecked Sendabl
         return url
     }
 
-    /// Status and problem type only; the text goes to the log (§2, §11).
-    static func mapFailure(status: Int, body: Data, isStart: Bool = false) -> PlaybackTransportError {
+    /// Use the status, problem type and retry delay. Keep the text in the log.
+    static func mapFailure(
+        status: Int, body: Data, isStart: Bool = false, retryAfter: Int? = nil
+    ) -> PlaybackTransportError {
         let problem = try? JSONDecoder().decode(SiloProblem.self, from: body)
         let code = problem?.code ?? ""
         switch status {
@@ -415,10 +409,14 @@ nonisolated final class PlaybackAPIClient: PlaybackTransport, @unchecked Sendabl
             let reason = problem?.explanation ?? ""
             return .validation(message: reason.isEmpty ? L10n.string("Request refused.") : reason)
         case 408, 429, 503:
+            if status == 503, let retryAfter, retryAfter >= 0, let problem, problem.isSiloContractProblem,
+               problem.status == status, code == "dependency_unavailable" {
+                return .dependencyUnavailable(retryAfter: retryAfter)
+            }
             return .unavailable
         default:
-            // A store outage during replan is `500`, never `404`, so it must read
-            // as retryable rather than as the session having vanished (§2.3).
+            // Older servers may report a store outage as 500. Keep the
+            // existing recovery path without assuming the session vanished.
             return (500..<600).contains(status) ? .unavailable : .sessionGone
         }
     }

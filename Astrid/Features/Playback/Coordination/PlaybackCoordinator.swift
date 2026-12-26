@@ -183,18 +183,21 @@ nonisolated final class PlaybackCoordinator: @unchecked Sendable {
             let decision: PlaybackDecision
             do {
                 decision = try await transport.start(request)
-            } catch let error as PlaybackTransportError where !error.isCancellation && error.isTransientForStart {
-                guard missed < 2 else { throw error }
-                try await sleep(.seconds(PlaybackRecoveryPolicy.backoffSeconds(attempt: missed)))
+            } catch let error as PlaybackTransportError {
+                guard let delay = error.decisionRetryDelay(after: missed, isStart: true) else { throw error }
+                try await sleep(delay)
+                guard attemptID == request.playbackAttemptID else { throw CancellationError() }
                 missed += 1
                 continue
             }
             try Task.checkCancellation()
+            guard attemptID == request.playbackAttemptID else { throw CancellationError() }
             guard case .unavailable(let terminal) = decision,
                   terminal.isRetryable, terminal.reason == "transcode_start_failed",
                   refusals < delays.count else { return decision }
             PlaybackLog.terminal(terminal)
             try await sleep(.seconds(delays[refusals]))
+            guard attemptID == request.playbackAttemptID else { throw CancellationError() }
             refusals += 1
             request.playbackAttemptID = UUID().uuidString
         }

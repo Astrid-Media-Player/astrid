@@ -51,7 +51,7 @@ extension PlaybackAPIClient {
         if let body {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             do {
-                request.httpBody = try JSONSerialization.data(withJSONObject: body)
+                request.httpBody = try JSONSerialization.data(withJSONObject: body, options: .sortedKeys)
             } catch {
                 throw diagnostics.serializationFailure(
                     method: method, url: url, context: diagnosticContext,
@@ -98,7 +98,10 @@ extension PlaybackAPIClient {
             PlaybackLog.refusal(
                 method, path: path, status: diagnostic.status,
                 problemType: problem?.type, detail: problem?.explanation)
-            throw Self.mapFailure(status: diagnostic.status, body: diagnostic.data, isStart: isStart)
+            let decision = isStart || operationName == "replanPlayback"
+            throw Self.mapFailure(
+                status: diagnostic.status, body: diagnostic.data, isStart: isStart,
+                retryAfter: decision ? diagnostic.retryAfter : nil)
         }
         if !expectsBody {
             diagnostic.exchange.complete(
@@ -121,4 +124,27 @@ extension PlaybackAPIClient {
         }
     }
 
+}
+
+extension PlaybackTransport {
+    /// Retry inside the in-flight replan so the old plan keeps playing and
+    /// neither the request ID nor the sampled playback position changes.
+    func replanWithRetry(
+        _ request: ReplanRequest,
+        sleep: @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    ) async throws -> PlaybackDecision {
+        var retries = 0
+        while true {
+            try Task.checkCancellation()
+            do {
+                let decision = try await replan(request)
+                try Task.checkCancellation()
+                return decision
+            } catch let error as PlaybackTransportError {
+                guard let delay = error.decisionRetryDelay(after: retries, isStart: false) else { throw error }
+                try await sleep(delay)
+                retries += 1
+            }
+        }
+    }
 }

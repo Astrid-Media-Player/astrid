@@ -187,10 +187,9 @@ extension PlayerSession: SubtitleBrowseActing {
     func requestActivationReplan(
         _ request: ReplanRequest
     ) async -> SubtitleOperationResult<PlaybackDecision> {
-        let transport = self.transport
         do {
             let decision = try await SubtitleOperationTimeout.run(seconds: Self.activationTimeoutSeconds) {
-                try await transport.replan(request)
+                try await self.requestReplanDecision(request)
             }
             return .success(decision)
         } catch is SubtitleOperationTimeout.TimedOut {

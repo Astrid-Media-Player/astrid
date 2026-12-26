@@ -128,8 +128,13 @@ extension PlayerSession {
             playbackContext: playbackContext)
         PlaybackLog.reconnectAttempt(reconnectAttempts, operation: operation, position: position)
         do {
-            let decision = try await transport.replan(request)
+            let decision = try await requestReplanDecision(request)
             return await handleReconnectDecision(decision)
+        } catch is CancellationError {
+            return .stop
+        } catch PlaybackTransportError.dependencyUnavailable {
+            failConnectionLost()
+            return .stop
         } catch let error as PlaybackTransportError {
             return await handleReconnectError(error)
         } catch {
