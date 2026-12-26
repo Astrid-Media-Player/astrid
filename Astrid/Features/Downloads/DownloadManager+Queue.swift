@@ -32,7 +32,8 @@ extension DownloadManager {
         }
     }
 
-    func cancelTransfer(_ downloadID: String) {
+    func cancelTransfer(_ downloadID: String, preserveWait: Bool = false) {
+        if !preserveWait { removeWait(downloadID) }
         transferTasks[downloadID]?.cancel()
         retryTasks.removeValue(forKey: downloadID)?.cancel()
         retryAttempts.removeValue(forKey: downloadID)
@@ -52,7 +53,7 @@ extension DownloadManager {
     func startTransferTask(_ downloadID: String) {
         guard !isRetired, serverAvailable(), transferTasks[downloadID] == nil else { return }
         guard let record = storedRecord(downloadID),
-              record.phase == .waiting, record.serverStatus != "preparing" else { return }
+              waits[downloadID] == nil, record.phase == .waiting, record.serverStatus != "preparing" else { return }
         transferTasks[downloadID] = Task { [weak self] in
             await self?.runTransfer(downloadID)
             guard let self else { return }
@@ -67,7 +68,7 @@ extension DownloadManager {
     /// priority first, then creation order.
     func orderedQueue() -> [OfflineDownloadRecord] {
         records
-            .filter { $0.phase == .waiting && $0.serverStatus != "preparing" }
+            .filter { waits[$0.downloadID] == nil && $0.phase == .waiting && $0.serverStatus != "preparing" }
             .sorted { left, right in
                 let leftPriority = queuePriorities[left.downloadID] ?? Int.max
                 let rightPriority = queuePriorities[right.downloadID] ?? Int.max
@@ -150,7 +151,7 @@ extension DownloadManager {
                 || record.phase == .downloading
                 || (record.phase == .failed && isRetrying(record.downloadID))
             guard pausable else { continue }
-            cancelTransfer(record.downloadID)
+            cancelTransfer(record.downloadID, preserveWait: true)
             record.phase = .paused
             record.errorMessage = nil
             record.updatedAt = Date()
@@ -187,7 +188,7 @@ extension DownloadManager {
         guard !record.isPlayable, !record.pendingDelete,
               record.phase == .waiting || record.phase == .preparing || record.phase == .downloading
         else { return }
-        cancelTransfer(downloadID)
+        cancelTransfer(downloadID, preserveWait: true)
         record.phase = .paused
         record.errorMessage = nil
         record.updatedAt = Date()

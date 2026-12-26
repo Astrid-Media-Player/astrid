@@ -93,6 +93,33 @@ afterEach(() => {
 });
 
 describe("Download activity popover", () => {
+  it("shows a download request waiting for the server even before a registry row exists", async () => {
+    const rendered = await renderElement(
+      <DownloadActivityButton
+        entries={[]}
+        pendingRegistrations={[
+          {
+            id: "registration:heat",
+            title: "Heat",
+            message: "Your account has reached its download limit.",
+          },
+        ]}
+        onViewDownloads={() => undefined}
+      />,
+    );
+    const trigger = rendered.container.querySelector<HTMLButtonElement>(
+      ".astrid-download-activity__trigger",
+    );
+    expect(trigger).not.toBeNull();
+    await act(async () => trigger?.click());
+    const dialog = document.querySelector('[role="dialog"]');
+    expect(dialog?.textContent).toContain("1 queued");
+    expect(dialog?.textContent).toContain("Heat");
+    expect(dialog?.textContent).toContain("Your account has reached its download limit.");
+    expect(dialog?.querySelector("[role='progressbar']")).toBeNull();
+    await rendered.unmount();
+  });
+
   it("opens from the sidebar ring with queue counts, titles and individual progress", async () => {
     const entries = [record(), queuedEpisode, pausedEpisode];
     const viewed: number[] = [];

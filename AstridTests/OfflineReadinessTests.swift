@@ -70,7 +70,7 @@ private func offlineManifest(
 private func makeOfflineFixtureManager(root: URL, scope: ProfileScope) throws -> (DownloadManager, ModelContainer) {
     let container = try ModelContainer(
         for: OfflineDownloadRecord.self, OfflineProgressRecord.self, DownloadSubscriptionRecord.self,
-        DownloadQueuePriorityRecord.self, DownloadReplacementRecord.self,
+        DownloadQueuePriorityRecord.self, DownloadReplacementRecord.self, DownloadWaitRecord.self,
         configurations: ModelConfiguration(isStoredInMemoryOnly: true))
     let manager = DownloadManager(
         serverURL: scope.baseURL.absoluteString, profileID: "p1",
@@ -319,7 +319,7 @@ struct OfflineReadinessTests {
         let container = try ModelContainer(
             for: SavedServer.self, OfflineDownloadRecord.self, OfflineProgressRecord.self,
             DownloadSubscriptionRecord.self, DownloadQueuePriorityRecord.self,
-            DownloadReplacementRecord.self, DownloadStoragePreference.self,
+            DownloadReplacementRecord.self, DownloadWaitRecord.self, DownloadStoragePreference.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let service = ScriptedDownloadService()
         service.setListSnapshot([])
@@ -391,7 +391,7 @@ struct OfflineReadinessTests {
         let container = try ModelContainer(
             for: SavedServer.self, OfflineDownloadRecord.self, OfflineProgressRecord.self,
             DownloadSubscriptionRecord.self, DownloadQueuePriorityRecord.self,
-            DownloadReplacementRecord.self, DownloadStoragePreference.self,
+            DownloadReplacementRecord.self, DownloadWaitRecord.self, DownloadStoragePreference.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let controller = WebSessionController(
             modelContext: ModelContext(container), openExternal: { _ in })
@@ -425,7 +425,7 @@ struct OfflineReadinessTests {
         let container = try ModelContainer(
             for: SavedServer.self, OfflineDownloadRecord.self, OfflineProgressRecord.self,
             DownloadSubscriptionRecord.self, DownloadQueuePriorityRecord.self,
-            DownloadReplacementRecord.self, DownloadStoragePreference.self,
+            DownloadReplacementRecord.self, DownloadWaitRecord.self, DownloadStoragePreference.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let controller = makeOfflineController(container: container, scope: scope)
         defer { controller.stop() }

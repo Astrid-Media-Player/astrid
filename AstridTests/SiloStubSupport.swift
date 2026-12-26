@@ -21,6 +21,8 @@ struct SiloStubResponse: Sendable {
     var body: Data = Data()
     /// When set, URLSession is failed with this transport error instead.
     var transportError: URLError?
+    /// Leaves the body unfinished until the test drops the connection.
+    var interruption: SiloStubInterruption?
 
     static func json(_ status: Int, _ text: String, contentType: String = "application/json") -> SiloStubResponse {
         SiloStubResponse(status: status, headers: ["Content-Type": contentType], body: Data(text.utf8))
@@ -35,6 +37,34 @@ struct SiloStubResponse: Sendable {
     }
 
     static let noContent = SiloStubResponse(status: 204)
+}
+
+/// Drops a stubbed connection on demand. URLSession discards data it has not
+/// delivered when a protocol fails, so the test decides when the prefix arrived.
+final class SiloStubInterruption: @unchecked Sendable {
+    private let lock = NSLock()
+    private var isDropped = false
+    private var onDrop: (@Sendable () -> Void)?
+
+    func drop() {
+        lock.lock()
+        isDropped = true
+        let action = onDrop
+        onDrop = nil
+        lock.unlock()
+        action?()
+    }
+
+    fileprivate func whenDropped(_ action: @escaping @Sendable () -> Void) {
+        lock.lock()
+        guard isDropped else {
+            onDrop = action
+            lock.unlock()
+            return
+        }
+        lock.unlock()
+        action()
+    }
 }
 
 /// A request as it reached the wire, with its body read from either
@@ -137,7 +167,13 @@ final class SiloStubProtocol: URLProtocol, @unchecked Sendable {
         if !response.body.isEmpty {
             client?.urlProtocol(self, didLoad: response.body)
         }
-        client?.urlProtocolDidFinishLoading(self)
+        if let interruption = response.interruption {
+            interruption.whenDropped { [self] in
+                client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
+            }
+        } else {
+            client?.urlProtocolDidFinishLoading(self)
+        }
     }
 
     override func stopLoading() {}

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { DownloadRecord } from "../../bridge/types";
+import type { DownloadRecord, PendingDownloadRegistration } from "../../bridge/types";
 import { CircularProgress } from "../../components/common/CircularProgress";
 import { Icon } from "../../components/common/Icon";
 import { Tooltip } from "../../components/common/Tooltip";
@@ -91,7 +91,8 @@ function DownloadActivityRow({ record }: { record: DownloadRecord }) {
       : record.phase === "downloading" || record.phase === "paused" || record.retrying
         ? record.fileSize > 0
         : false;
-  const animatedIndeterminate = indeterminate && record.phase !== "paused";
+  const waitMessage = record.phase === "waiting" ? record.errorMessage : undefined;
+  const animatedIndeterminate = indeterminate && record.phase !== "paused" && !waitMessage;
   const detail = episodeDetail(record);
   const rawTitle = record.title.trim();
   const title =
@@ -127,6 +128,7 @@ function DownloadActivityRow({ record }: { record: DownloadRecord }) {
           {detail ? <span className="astrid-activity-row__detail">{detail}</span> : null}
           <span className="astrid-activity-row__state">{status}</span>
         </span>
+        {waitMessage ? <span className="astrid-activity-row__state">{waitMessage}</span> : null}
         <div
           className="astrid-download-card__progress astrid-download-card__progress--small astrid-download-activity-row__progress"
           data-indeterminate={animatedIndeterminate || undefined}
@@ -136,7 +138,9 @@ function DownloadActivityRow({ record }: { record: DownloadRecord }) {
           aria-valuemax={100}
           aria-valuenow={knownPercent ? percent : undefined}
           aria-valuetext={
-            knownPercent ? t("{percent}% · {status}", { percent: String(percent), status }) : status
+            knownPercent
+              ? t("{percent}% · {status}", { percent: String(percent), status })
+              : (waitMessage ?? status)
           }
         >
           <span style={{ width: `${barWidth}%` }} />
@@ -155,10 +159,12 @@ function DownloadActivityRow({ record }: { record: DownloadRecord }) {
  */
 export function DownloadActivityButton({
   entries,
+  pendingRegistrations = [],
   activityLabel: activityLabelProp,
   onViewDownloads,
 }: {
   entries: readonly DownloadRecord[];
+  pendingRegistrations?: readonly PendingDownloadRegistration[];
   activityLabel?: string;
   onViewDownloads: () => void;
 }) {
@@ -171,13 +177,15 @@ export function DownloadActivityButton({
   const activeCount = liveEntries.filter(
     (record) => !isQueuedDownload(record) && !isPausedDownload(record),
   ).length;
-  const queuedCount = liveEntries.filter(isQueuedDownload).length;
+  const queuedCount = liveEntries.filter(isQueuedDownload).length + pendingRegistrations.length;
   const pausedCount = liveEntries.filter(isPausedDownload).length;
   const activityLabel =
     activityLabelProp ??
-    (summary.activeCount === 1
+    (summary.activeCount + pendingRegistrations.length === 1
       ? t("1 active download")
-      : t("{count} active downloads", { count: String(summary.activeCount) }));
+      : t("{count} active downloads", {
+          count: String(summary.activeCount + pendingRegistrations.length),
+        }));
   const counts = [
     countLabel(activeCount, "1 active", "{count} active"),
     countLabel(queuedCount, "1 queued", "{count} queued"),
@@ -227,7 +235,8 @@ export function DownloadActivityButton({
     };
   }, [open]);
 
-  if (liveEntries.length === 0 && !open) return null;
+  const hasActivity = liveEntries.length > 0 || pendingRegistrations.length > 0;
+  if (!hasActivity && !open) return null;
 
   return (
     <span className="astrid-download-activity">
@@ -270,7 +279,7 @@ export function DownloadActivityButton({
                 <span className="astrid-download-activity__counts">{counts}</span>
               </header>
 
-              {liveEntries.length === 0 ? (
+              {!hasActivity ? (
                 <div className="astrid-activity-popover__quiet">
                   <Icon name="download" size={20} className="astrid-activity-popover__quiet-icon" />
                   <p className="astrid-activity-popover__empty">{t("No active downloads.")}</p>
@@ -282,6 +291,15 @@ export function DownloadActivityButton({
                 <ul className="astrid-activity-list astrid-activity-popover__body">
                   {liveEntries.map((record) => (
                     <DownloadActivityRow key={record.downloadID} record={record} />
+                  ))}
+                  {pendingRegistrations.map(({ id, title, message }) => (
+                    <li className="astrid-activity-row astrid-download-activity-row" key={id}>
+                      <Icon name="download" size={13} className="astrid-activity-row__icon" />
+                      <div className="astrid-activity-row__text">
+                        <span className="astrid-activity-row__title">{title}</span>
+                        <span className="astrid-activity-row__state">{message}</span>
+                      </div>
+                    </li>
                   ))}
                 </ul>
               )}

@@ -75,7 +75,7 @@ struct OfflinePlaybackPresentationTests {
         let container = try ModelContainer(
             for: SavedServer.self, OfflineDownloadRecord.self, OfflineProgressRecord.self,
             DownloadSubscriptionRecord.self, DownloadQueuePriorityRecord.self,
-            DownloadReplacementRecord.self, DownloadStoragePreference.self,
+            DownloadReplacementRecord.self, DownloadWaitRecord.self, DownloadStoragePreference.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let controller = WebSessionController(
             modelContext: ModelContext(container), openExternal: { _ in })

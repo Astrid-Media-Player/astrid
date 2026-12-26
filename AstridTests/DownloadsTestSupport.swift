@@ -30,13 +30,14 @@ func makeTestDownloadManager(
     service: ScriptedDownloadService,
     transfer: any DownloadFileTransferring = ScriptedFileTransfer(),
     capability: DownloadCapability = managerCapability(),
+    isReachable: @escaping @MainActor () -> Bool = { true },
     autoRetry: Bool = false,
     maxConcurrentTransfers: Int = 2,
     availableDiskBytesProvider: (@MainActor () -> Int64?)? = nil
 ) throws -> DownloadManager {
     let container = try ModelContainer(
         for: OfflineDownloadRecord.self, OfflineProgressRecord.self, DownloadSubscriptionRecord.self,
-            DownloadQueuePriorityRecord.self, DownloadReplacementRecord.self,
+            DownloadQueuePriorityRecord.self, DownloadReplacementRecord.self, DownloadWaitRecord.self,
         configurations: ModelConfiguration(isStoredInMemoryOnly: true))
     let scope = ProfileScope(
         baseURL: URL(string: "http://a.test:8090")!, accessToken: "token",
@@ -45,7 +46,7 @@ func makeTestDownloadManager(
         serverURL: scope.baseURL.absoluteString, profileID: "p1",
         modelContext: ModelContext(container),
         scope: { scope },
-        capability: { DownloadPolicy(capability: capability) },
+        capability: { isReachable() ? DownloadPolicy(capability: capability) : nil },
         service: service,
         fileTransfer: transfer,
         store: OfflineDownloadStore(root: root),
@@ -96,6 +97,8 @@ final class ScriptedDownloadService: DownloadService, @unchecked Sendable {
     var preparedEntries: [String: DownloadEntry] = [:]
     var listError: SiloAPIError?
     var createError: SiloAPIError?
+    var createLimitAtRequest: Int?
+    var prepareLimit: DownloadRateLimit?
     var deleteError: SiloAPIError?
     var manifestError: SiloAPIError?
     var assetError: SiloAPIError?
@@ -162,6 +165,7 @@ final class ScriptedDownloadService: DownloadService, @unchecked Sendable {
     ) async throws -> DownloadCreateResponse {
         createRequests.append((body, cursor))
         if let createDelay { try await Task.sleep(for: createDelay) }
+        if createRequests.count == createLimitAtRequest { throw DownloadRateLimit(seconds: 3600) }
         if let createError { throw createError }
         guard !createPages.isEmpty else { return DownloadCreateResponse(items: []) }
         return createPages.removeFirst()
@@ -195,6 +199,7 @@ final class ScriptedDownloadService: DownloadService, @unchecked Sendable {
 
     func prepareDownload(id: String, scope: ProfileScope) async throws -> DownloadEntry {
         prepared.append(id)
+        if let prepareLimit { throw prepareLimit }
         if let entry = preparedEntries[id] { return entry }
         throw SiloAPIError.problem(SiloProblem(
             type: "https://siloserver.org/docs/api/v2/problems/conflict",
@@ -275,6 +280,7 @@ final class ScriptedDownloadService: DownloadService, @unchecked Sendable {
 }
 
 final class ScriptedFileTransfer: DownloadFileTransferring, @unchecked Sendable {
+    var limits: [String: DownloadRateLimit] = [:]
     private var bodies: [String: Data] = [:]
     private var errors: [String: [SiloAPIError]] = [:]
     private var extensionName: String? = "mp4"
@@ -301,6 +307,7 @@ final class ScriptedFileTransfer: DownloadFileTransferring, @unchecked Sendable 
         let manager = FileManager.default
         let existing = Int64((try? partialURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
         callLog.append((downloadID, existing))
+        if let refusal = limits.removeValue(forKey: downloadID) { throw refusal }
         var queued = errors[downloadID] ?? []
         let nextError = queued.isEmpty ? nil : queued.removeFirst()
         if !queued.isEmpty || nextError != nil { errors[downloadID] = queued }

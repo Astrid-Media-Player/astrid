@@ -15,6 +15,7 @@ extension DownloadManager {
     private func loadLocalRows() throws {
         let serverURL = serverURL
         let profileID = profileID
+        try loadWaits()
         records = try modelContext.fetch(FetchDescriptor<OfflineDownloadRecord>(
             predicate: #Predicate { $0.serverURL == serverURL && $0.profileID == profileID },
             sortBy: [SortDescriptor(\.updatedAt, order: .reverse)]))
@@ -64,6 +65,7 @@ extension DownloadManager {
         } catch {
             return
         }
+        scheduleWaits()
         startReplacementWorkIfNeeded()
     }
 

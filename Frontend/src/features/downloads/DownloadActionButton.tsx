@@ -94,6 +94,15 @@ export function downloadControlForRecord(record: DownloadRecord): DownloadContro
       return { state: "preparing", progress, indeterminate, label, tooltip: label };
     }
     case "waiting": {
+      if (record.errorMessage) {
+        return {
+          state: "queued",
+          progress,
+          indeterminate: false,
+          label: record.errorMessage,
+          tooltip: record.errorMessage,
+        };
+      }
       const label =
         record.queuePosition === 1
           ? t("Queued · Next")
@@ -178,12 +187,14 @@ export function combinedDownloadControl(
   const downloading = active.filter((record) => record.phase === "downloading");
   const preparing = active.filter((record) => record.phase === "preparing");
   const paused = active.filter((record) => record.phase === "paused");
+  const waiting = active.find((record) => record.phase === "waiting" && record.errorMessage);
   const progress = summary.aggregateProgress;
   if (
     failed.length > 0 &&
     downloading.length === 0 &&
     preparing.length === 0 &&
-    retrying.length === 0
+    retrying.length === 0 &&
+    !waiting
   ) {
     return {
       state: "failed",
@@ -223,6 +234,7 @@ export function combinedDownloadControl(
       tooltip: t("Interrupted — retrying automatically…"),
     };
   }
+  if (waiting) return downloadControlForRecord(waiting);
   if (paused.length > 0) {
     return {
       state: "paused",

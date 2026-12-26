@@ -25,7 +25,7 @@ extension DownloadManager {
     /// Requests a replacement quality for a completed local download.
     func changeQuality(downloadID: String, to quality: String) async throws {
         let record = try validatedQualityChangeTarget(downloadID, quality: quality)
-        guard pendingQualityChangeIDs.insert(downloadID).inserted else {
+        guard queuedQuality(downloadID) == nil, pendingQualityChangeIDs.insert(downloadID).inserted else {
             throw DownloadActionFailure(
                 message: L10n.string("A quality change is already in progress for this download."))
         }
@@ -51,6 +51,12 @@ extension DownloadManager {
             else {
                 throw DownloadActionFailure(
                     message: lastError ?? L10n.string("Could not save the local download library."))
+            }
+        } catch let limit as DownloadRateLimit {
+            guard !isRetired, enqueueWait(
+                .quality(id: downloadID, title: record.title, quality: quality, revision: guardRevision),
+                limit: limit) else {
+                throw DownloadActionFailure(message: lastError ?? L10n.string("Could not save the local download library."))
             }
         } catch let failure as DownloadActionFailure {
             throw failure
@@ -104,6 +110,7 @@ extension DownloadManager {
     /// Cancels an active replacement, removes staging and keeps the original.
     func cancelQualityChange(_ downloadID: String) async {
         guard let row = replacementRecords[downloadID], row.phase.isActive else { return }
+        removeWait(downloadID)
         let task = replacementTasks.removeValue(forKey: downloadID)
         task?.cancel()
         await task?.value
@@ -286,7 +293,7 @@ extension DownloadManager {
         let downloadID = record.downloadID
         guard !isRetired, isStorageAvailable,
               replacementRecords[downloadID]?.phase == .downloading,
-              replacementTasks[downloadID] == nil else { return }
+              waits[downloadID] == nil, replacementTasks[downloadID] == nil else { return }
         if let row = replacementRecords[downloadID], row.stagingID == nil {
             row.stagingID = UUID().uuidString.lowercased()
             guard saveContext() else {
@@ -350,6 +357,9 @@ extension DownloadManager {
             return
         } catch {
             guard !Task.isCancelled else { return }
+            if let limit = error as? DownloadRateLimit {
+                if enqueueWait(.replacement, limit: limit, key: downloadID) { return }
+            }
             failReplacement(job.row, message: replacementFailureMessage(error))
         }
     }

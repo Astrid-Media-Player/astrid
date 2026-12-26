@@ -140,7 +140,7 @@ struct DownloadProgressSyncTests {
         let scope = ProfileScope(baseURL: baseURL, accessToken: "token", profileID: "p2", profileToken: nil)
         let container = try ModelContainer(
             for: OfflineDownloadRecord.self, OfflineProgressRecord.self, DownloadSubscriptionRecord.self,
-            DownloadQueuePriorityRecord.self, DownloadReplacementRecord.self,
+            DownloadQueuePriorityRecord.self, DownloadReplacementRecord.self, DownloadWaitRecord.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let manager = DownloadManager(
             serverURL: baseURL.absoluteString, profileID: "p1",

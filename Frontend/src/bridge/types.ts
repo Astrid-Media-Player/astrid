@@ -1935,6 +1935,7 @@ export interface DownloadCreateRequest {
 export interface DownloadCreateResult {
   created: number;
   skipped: number;
+  queued?: boolean;
 }
 
 export interface DownloadDeleteRequest {
@@ -2029,10 +2030,17 @@ export interface DownloadSubscriptionPayload {
   active: boolean;
 }
 
+export interface PendingDownloadRegistration {
+  id: string;
+  title: string;
+  message: string;
+}
+
 /** `downloads.library` and `downloads.libraryChanged`. */
 export interface DownloadsLibraryState {
   schema: "downloads.library.v1";
   entries: DownloadRecord[];
+  pendingRegistrations?: PendingDownloadRegistration[];
   subscriptions: DownloadSubscriptionPayload[];
   totalBytes: number;
   profileBytes: number;

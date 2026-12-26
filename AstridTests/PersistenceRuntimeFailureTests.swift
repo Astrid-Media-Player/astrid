@@ -115,7 +115,7 @@ struct PersistenceRuntimeFailureTests {
         let schema = Schema([
             OfflineDownloadRecord.self, OfflineProgressRecord.self,
             DownloadSubscriptionRecord.self, DownloadQueuePriorityRecord.self,
-            DownloadReplacementRecord.self
+            DownloadReplacementRecord.self, DownloadWaitRecord.self
         ])
         let firstConfiguration = ModelConfiguration(schema: schema, url: storeURL)
         let firstContainer = try ModelContainer(

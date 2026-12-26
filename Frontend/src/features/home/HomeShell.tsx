@@ -999,18 +999,23 @@ export function HomeShell({
       : undefined,
   }));
   const downloadActivity = summarizeDownloadActivity(downloadsLibrary.data?.entries ?? []);
+  const pendingRegistrations = downloadsLibrary.data?.pendingRegistrations;
+  const downloadCount = downloadActivity.activeCount + (pendingRegistrations?.length ?? 0);
   const secondary = secondaryDestinations().map((destination) => {
-    if (destination.id !== "downloads" || downloadActivity.activeCount === 0) return destination;
+    if (destination.id !== "downloads" || downloadCount === 0) return destination;
     const percent = Math.round(downloadActivity.aggregateProgress * 100);
     const countLabel =
-      downloadActivity.activeCount === 1
+      downloadCount === 1
         ? t("1 active download")
-        : t("{count} active downloads", { count: String(downloadActivity.activeCount) });
+        : t("{count} active downloads", { count: String(downloadCount) });
     return {
       ...destination,
       progress: downloadActivity.aggregateProgress,
       progressIndeterminate: downloadActivity.indeterminate,
-      activityLabel: downloadActivity.indeterminate ? countLabel : `${countLabel} · ${percent}%`,
+      activityLabel:
+        downloadActivity.indeterminate || downloadActivity.activeCount === 0
+          ? countLabel
+          : `${countLabel} · ${percent}%`,
     };
   });
   // The profile's sidebar arrangement (pins, order, hidden items). The server
@@ -1407,9 +1412,10 @@ export function HomeShell({
             compact={sidebarCompact}
             destinationMenu={sidebarDestinationMenu}
             destinationAccessory={(destination) =>
-              destination.id === "downloads" && downloadActivity.activeCount > 0 ? (
+              destination.id === "downloads" && downloadCount > 0 ? (
                 <DownloadActivityButton
                   entries={downloadsLibrary.data?.entries ?? []}
+                  pendingRegistrations={pendingRegistrations}
                   activityLabel={destination.activityLabel}
                   onViewDownloads={() => selectSidebar("downloads")}
                 />

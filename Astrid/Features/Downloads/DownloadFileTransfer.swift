@@ -7,6 +7,7 @@
 //  are only ever sent to the configured server.
 //
 
+import Darwin
 import Foundation
 
 /// What a completed media transfer produced.
@@ -74,14 +75,16 @@ final class DownloadFileClient: DownloadFileTransferring, @unchecked Sendable {
         request.httpMethod = "GET"
         Self.applyHeaders(&request, scope: scope)
         let existing = Self.fileSize(partialURL)
+        let validator = existing > 0 ? DownloadPartialValidator.read(from: partialURL) : nil
         if existing > 0 {
             request.setValue("bytes=\(existing)-", forHTTPHeaderField: "Range")
+            request.setValue(validator?.value, forHTTPHeaderField: "If-Range")
         }
         let exchange = diagnostics.begin(
             request: request, operation: nil,
             context: .profile(scope, client: "downloads"), operationName: "downloadFile")
         let transfer = TransferState(
-            partialURL: partialURL, existingBytes: existing, exchange: exchange,
+            partialURL: partialURL, existingBytes: existing, validator: validator, exchange: exchange,
             onProgress: onProgress)
         let delegate = DownloadTransferDelegate(state: transfer)
         let task = session.dataTask(with: request)
@@ -121,6 +124,7 @@ final class DownloadFileClient: DownloadFileTransferring, @unchecked Sendable {
 private final class TransferState: @unchecked Sendable {
     let partialURL: URL
     let existingBytes: Int64
+    let validator: DownloadPartialValidator?
     let exchange: SiloDiagnosticExchange
     let onProgress: @Sendable (Int64, Int64?) -> Void
     let lock = NSLock()
@@ -130,6 +134,7 @@ private final class TransferState: @unchecked Sendable {
     var handle: FileHandle?
     var written: Int64 = 0
     var total: Int64?
+    var responseEnd: Int64?
     var status = 0
     var contentType: String?
     var suggestedExtension: String?
@@ -138,11 +143,13 @@ private final class TransferState: @unchecked Sendable {
     var finished = false
 
     init(
-        partialURL: URL, existingBytes: Int64, exchange: SiloDiagnosticExchange,
+        partialURL: URL, existingBytes: Int64, validator: DownloadPartialValidator?,
+        exchange: SiloDiagnosticExchange,
         onProgress: @escaping @Sendable (Int64, Int64?) -> Void
     ) {
         self.partialURL = partialURL
         self.existingBytes = existingBytes
+        self.validator = validator
         self.exchange = exchange
         self.onProgress = onProgress
     }
@@ -182,45 +189,46 @@ private final class DownloadTransferDelegate: NSObject, URLSessionDataDelegate, 
             completionHandler(.cancel)
             return
         }
+        if let limit = DownloadRateLimit.from(
+            status: http.statusCode, retryAfter: http.value(forHTTPHeaderField: "Retry-After")
+        ) {
+            state.exchange.completeHTTPFailure(
+                status: http.statusCode, body: Data(), problem: nil,
+                contentType: http.value(forHTTPHeaderField: "Content-Type"))
+            completionHandler(.cancel)
+            finish(error: limit)
+            return
+        }
         state.lock.lock()
         state.status = http.statusCode
         state.contentType = http.value(forHTTPHeaderField: "Content-Type")
         state.suggestedExtension = Self.fileExtension(from: http.value(forHTTPHeaderField: "Content-Disposition"))
         let status = http.statusCode
         let contentLength = http.value(forHTTPHeaderField: "Content-Length").flatMap { Int64($0) }
-        if (200..<300).contains(status) {
-            let range = Self.range(from: http.value(forHTTPHeaderField: "Content-Range"))
-            if status == 206, let range, range.start != state.existingBytes {
-                state.lock.unlock()
-                completionHandler(.cancel)
-                self.finish(error: DownloadFileTransferError.invalidRange)
-                return
-            }
-            if status == 206, let total = range?.total {
-                state.total = total
-            } else if let contentLength {
-                state.total = status == 206 ? state.existingBytes + contentLength : contentLength
-            }
-            let manager = FileManager.default
-            try? manager.createDirectory(
-                at: state.partialURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            if !manager.fileExists(atPath: state.partialURL.path) {
-                manager.createFile(atPath: state.partialURL.path, contents: nil)
+        if Self.isMediaResponse(status) {
+            if status == 206 {
+                guard let range = Self.range(from: http.value(forHTTPHeaderField: "Content-Range")),
+                      range.start == state.existingBytes,
+                      contentLength.map({ $0 == range.end - range.start + 1 }) ?? true,
+                      state.validator?.matches(http) ?? true
+                else {
+                    state.lock.unlock()
+                    completionHandler(.cancel)
+                    finish(error: DownloadFileTransferError.invalidRange)
+                    return
+                }
+                state.total = range.total
+                state.responseEnd = range.end + 1
+            } else {
+                state.total = contentLength
+                state.responseEnd = contentLength
             }
             do {
-                let handle = try FileHandle(forWritingTo: state.partialURL)
-                if status == 206, state.existingBytes > 0 {
-                    try handle.seekToEnd()
-                    state.written = state.existingBytes
-                } else {
-                    try handle.truncate(atOffset: 0)
-                    state.written = 0
-                }
-                state.handle = handle
+                try openPartialFile(http)
             } catch {
                 state.lock.unlock()
                 completionHandler(.cancel)
-                self.finish(error: DownloadFileTransferError.localFile)
+                finish(error: DownloadFileTransferError.localFile)
                 return
             }
             let total = state.total
@@ -234,14 +242,42 @@ private final class DownloadTransferDelegate: NSObject, URLSessionDataDelegate, 
         completionHandler(.allow)
     }
 
+    /// Called under the transfer lock after validating the response headers.
+    private func openPartialFile(_ response: HTTPURLResponse) throws {
+        let manager = FileManager.default
+        try manager.createDirectory(
+            at: state.partialURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if !manager.fileExists(atPath: state.partialURL.path) {
+            manager.createFile(atPath: state.partialURL.path, contents: nil)
+        }
+        let handle = try FileHandle(forWritingTo: state.partialURL)
+        let appends = response.statusCode == 206 && state.existingBytes > 0
+        if appends {
+            try handle.seekToEnd()
+            state.written = state.existingBytes
+        } else {
+            try handle.truncate(atOffset: 0)
+            state.written = 0
+        }
+        let validator = DownloadPartialValidator(response) ?? (appends ? state.validator : nil)
+        DownloadPartialValidator.write(validator, to: handle.fileDescriptor)
+        state.handle = handle
+    }
+
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
         state.lock.lock()
         let status = state.status
-        if !(200..<300).contains(status) {
+        if !Self.isMediaResponse(status) {
             if state.problemBody.count < 64 * 1024 {
                 state.problemBody.append(data.prefix(64 * 1024 - state.problemBody.count))
             }
             state.lock.unlock()
+            return
+        }
+        if let end = state.responseEnd, Int64(data.count) > end - state.written {
+            state.lock.unlock()
+            dataTask.cancel()
+            finish(error: DownloadFileTransferError.invalidRange)
             return
         }
         do {
@@ -290,11 +326,13 @@ private final class DownloadTransferDelegate: NSObject, URLSessionDataDelegate, 
             }
             return
         }
-        if !(200..<300).contains(status) {
+        if !Self.isMediaResponse(status) {
             let problem = try? JSONDecoder().decode(SiloProblem.self, from: problemBody)
             state.exchange.completeHTTPFailure(
                 status: status, body: problemBody, problem: problem, contentType: contentType)
-            if let problem, problem.status == status {
+            if status == 416, state.existingBytes > 0 {
+                finish(error: DownloadFileTransferError.invalidRange)
+            } else if let problem, problem.status == status {
                 finish(error: SiloAPIError.problem(problem))
             } else {
                 finish(error: SiloAPIError.malformedProblem(statusCode: status))
@@ -338,14 +376,20 @@ private final class DownloadTransferDelegate: NSObject, URLSessionDataDelegate, 
         continuation?.resume(returning: result)
     }
 
-    private static func range(from value: String?) -> (start: Int64, total: Int64?)? {
+    private static func isMediaResponse(_ status: Int) -> Bool {
+        status == 200 || status == 206
+    }
+
+    private static func range(from value: String?) -> DownloadContentRange? {
         guard let value, value.hasPrefix("bytes ") else { return nil }
         let spec = value.dropFirst("bytes ".count)
         let parts = spec.split(separator: "/", maxSplits: 1)
         let bounds = parts.first?.split(separator: "-", maxSplits: 1) ?? []
-        guard let start = bounds.first.flatMap({ Int64($0) }) else { return nil }
-        let total = parts.count > 1 ? Int64(parts[1]) : nil
-        return (start, total)
+        guard parts.count == 2, bounds.count == 2,
+              let start = Int64(bounds[0]), let end = Int64(bounds[1]), let total = Int64(parts[1]),
+              start >= 0, end >= start, total > end
+        else { return nil }
+        return DownloadContentRange(start: start, end: end, total: total)
     }
 
     private static func fileExtension(from disposition: String?) -> String? {
@@ -367,5 +411,71 @@ private final class DownloadTransferDelegate: NSObject, URLSessionDataDelegate, 
             return nil
         }
         return ext
+    }
+}
+
+/// The parsed `Content-Range` of a partial response; `end` is inclusive.
+nonisolated private struct DownloadContentRange {
+    let start: Int64
+    let end: Int64
+    let total: Int64
+}
+
+/// Stores the HTTP validator with its partial bytes so moving or deleting the
+/// file also moves or deletes its validator. Some download volumes do not
+/// support extended attributes, so the metadata is best effort.
+nonisolated private struct DownloadPartialValidator {
+    private static let attribute = "lewislarsen.Astrid.download-validator"
+    private static let maximumLength = 1024
+
+    let value: String
+
+    private var header: String {
+        value.hasPrefix("\"") ? "ETag" : "Last-Modified"
+    }
+
+    init?(_ response: HTTPURLResponse) {
+        if let tag = response.value(forHTTPHeaderField: "ETag"),
+           tag.hasPrefix("\""), tag.hasSuffix("\""), let validator = Self(value: tag) {
+            self = validator
+        } else if let modified = response.value(forHTTPHeaderField: "Last-Modified"),
+                  let validator = Self(value: modified) {
+            self = validator
+        } else {
+            return nil
+        }
+    }
+
+    private init?(value: String) {
+        guard !value.isEmpty, value.utf8.count <= Self.maximumLength,
+              !value.utf8.contains(where: { $0 == 0 || $0 == 10 || $0 == 13 })
+        else { return nil }
+        self.value = value
+    }
+
+    func matches(_ response: HTTPURLResponse) -> Bool {
+        response.value(forHTTPHeaderField: header).map { $0 == value } ?? true
+    }
+
+    static func read(from url: URL) -> Self? {
+        var bytes = [UInt8](repeating: 0, count: maximumLength)
+        let count = url.withUnsafeFileSystemRepresentation { path in
+            guard let path else { return -1 }
+            return bytes.withUnsafeMutableBytes { buffer in
+                getxattr(path, attribute, buffer.baseAddress, buffer.count, 0, 0)
+            }
+        }
+        guard count > 0, let validator = String(bytes: bytes.prefix(count), encoding: .utf8) else { return nil }
+        return Self(value: validator)
+    }
+
+    static func write(_ validator: Self?, to fileDescriptor: Int32) {
+        if let validator {
+            let result = Data(validator.value.utf8).withUnsafeBytes { (buffer: UnsafeRawBufferPointer) in
+                fsetxattr(fileDescriptor, attribute, buffer.baseAddress, buffer.count, 0, 0)
+            }
+            if result == 0 { return }
+        }
+        _ = fremovexattr(fileDescriptor, attribute, 0)
     }
 }

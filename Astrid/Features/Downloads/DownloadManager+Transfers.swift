@@ -87,23 +87,29 @@ extension DownloadManager {
             }
         }
         guard !Task.isCancelled else { return }
-        if let expected = manifest.integrity.expectedBytes, expected > 0, result.totalBytes != expected {
-            try? FileManager.default.removeItem(at: partial)
-            throw DownloadFileTransferError.incomplete(
-                expected: expected, written: result.totalBytes)
-        }
-        if let expectedHash = store.normalizedSHA256(manifest.integrity.mediaFileHash) {
-            guard store.sha256Hex(of: partial) == expectedHash else {
-                store.removePartialIfPresent(
-                    serverURL: serverURL, profileID: profileID, downloadID: downloadID)
-                throw DownloadFileTransferError.corrupted
-            }
-        }
+        try verifyTransfer(result, manifest: manifest, partial: partial)
         guard let finished = try completeLocalTransfer(downloadID, manifest: manifest, result: result)
         else { return }
         await reportStatus(finished, status: "completed", scope: scope)
         saveContext()
         notify()
+    }
+
+    /// A short file keeps its bytes for a range resume; an oversized or
+    /// corrupted one starts again.
+    private func verifyTransfer(
+        _ result: DownloadFileResult, manifest: DownloadManifest, partial: URL
+    ) throws {
+        if let expected = manifest.integrity.expectedBytes, expected > 0, result.totalBytes != expected {
+            if result.totalBytes > expected { try? FileManager.default.removeItem(at: partial) }
+            throw DownloadFileTransferError.incomplete(
+                expected: expected, written: result.totalBytes)
+        }
+        if let expectedHash = store.normalizedSHA256(manifest.integrity.mediaFileHash),
+           store.sha256Hex(of: partial) != expectedHash {
+            try? FileManager.default.removeItem(at: partial)
+            throw DownloadFileTransferError.corrupted
+        }
     }
 
     private func requireDiskSpace(
@@ -288,33 +294,54 @@ extension DownloadManager {
         }
     }
 
+    func prepareAgain(_ record: OfflineDownloadRecord) async {
+        guard let scope = await scope() else {
+            record.phase = .failed
+            record.errorMessage = L10n.string("The server needs to prepare this download again.")
+            saveContext()
+            notify()
+            return
+        }
+        do {
+            let entry = try await service.prepareDownload(id: record.downloadID, scope: scope)
+            record.apply(entry)
+            record.phase = entry.status == "preparing" ? .preparing : .waiting
+            record.errorMessage = nil
+            startPreparingPollIfNeeded()
+            _ = saveContext()
+            notify()
+        } catch let limit as DownloadRateLimit {
+            waitForLimit(limit, record: record, prepare: true)
+        } catch {
+            record.phase = .failed
+            record.errorMessage = Self.message(for: error, context: .transfer)
+            saveContext()
+            notify()
+            if Self.isAutoRetryable(error) {
+                scheduleAutomaticRetry(record.downloadID)
+            }
+        }
+    }
+
+    private func waitForLimit(_ limit: DownloadRateLimit, record: OfflineDownloadRecord, prepare: Bool) {
+        guard !Task.isCancelled, !isRetired, !record.pendingDelete, record.phase != .paused else { return }
+        record.phase = .waiting
+        record.errorMessage = nil
+        if !enqueueWait(.file(prepare: prepare), limit: limit, key: record.downloadID) {
+            record.phase = .failed
+            record.errorMessage = lastError
+            notify()
+        }
+    }
+
     private func applyTransferFailure(_ error: Error, to record: OfflineDownloadRecord) async {
+        if let limit = error as? DownloadRateLimit {
+            waitForLimit(limit, record: record, prepare: false)
+            return
+        }
         if case SiloAPIError.problem(let problem) = error,
            problem.status == 409, problem.code == "prepared_file_expired" {
-            guard let scope = await scope() else {
-                record.phase = .failed
-                record.errorMessage = L10n.string("The server needs to prepare this download again.")
-                saveContext()
-                notify()
-                return
-            }
-            do {
-                let entry = try await service.prepareDownload(id: record.downloadID, scope: scope)
-                record.apply(entry)
-                record.phase = entry.status == "preparing" ? .preparing : .waiting
-                record.errorMessage = nil
-                startPreparingPollIfNeeded()
-                _ = saveContext()
-                notify()
-            } catch {
-                record.phase = .failed
-                record.errorMessage = Self.message(for: error, context: .transfer)
-                saveContext()
-                notify()
-                if Self.isAutoRetryable(error) {
-                    scheduleAutomaticRetry(record.downloadID)
-                }
-            }
+            await prepareAgain(record)
             return
         }
         if case SiloAPIError.problem(let problem) = error, problem.status == 409 {

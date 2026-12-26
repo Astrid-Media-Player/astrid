@@ -43,7 +43,7 @@ struct SchemaMigrationGuardTests {
             SavedServer.self, SubtitleDelay.self, EpisodeAudio.self, PhoneRemotePreference.self,
             DockProgressPreference.self, OfflineDownloadRecord.self, OfflineProgressRecord.self,
             DownloadSubscriptionRecord.self, DownloadQueuePriorityRecord.self,
-            DownloadStoragePreference.self, DownloadReplacementRecord.self
+            DownloadStoragePreference.self, DownloadReplacementRecord.self, DownloadWaitRecord.self
         ]
         let liveSchema = Schema(liveModels, version: current.version)
 
@@ -91,7 +91,8 @@ struct SchemaMigrationGuardTests {
         5: "1671e549ec4ead2e",
         6: "1508207b241ab795",
         7: "d45bd2c1e6f4e64b",
-        8: "9950e139525f4a5e"
+        8: "9950e139525f4a5e",
+        9: "bff071a92424f027"
     ]
 
     private func schemaFingerprint(_ schema: Schema) -> String {

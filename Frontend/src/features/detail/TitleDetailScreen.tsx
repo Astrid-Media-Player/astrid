@@ -519,7 +519,13 @@ export function TitleDetailScreen({
       target.kind === "season" ||
       target.seasonNumber !== undefined ||
       target.seasons !== undefined;
-    const startedMessage = isBatch ? t("Added to downloads") : t("Download started");
+    const startedMessage = result.queued
+      ? t("Waiting for the server. Manage this request in Downloads.")
+      : result.created === 0
+        ? t("No downloads were added.")
+        : isBatch
+          ? t("Added to downloads")
+          : t("Download started");
     setToast({
       kind: "success",
       message:

@@ -16,6 +16,14 @@ nonisolated struct DownloadActionFailure: Error, Equatable, Sendable {
 nonisolated struct DownloadCreateOutcome: Equatable, Sendable {
     let items: [DownloadEntry]
     let skipped: [DownloadSkipped]
+    var queued = false
+}
+
+extension DownloadCreateCommand {
+    var createKey: String {
+        contentID + "|" + (episodeID ?? "") + "|" + (seasonNumber.map(String.init) ?? "")
+            + "|" + (series ? "batch" : "single") + "|" + quality
+    }
 }
 
 @MainActor
@@ -24,10 +32,8 @@ extension DownloadManager {
     /// the bounded batch response. Creation is never replayed automatically:
     /// after an uncertain answer the registry is re-read instead.
     func createDownload(_ command: DownloadCreateCommand) async throws -> DownloadCreateOutcome {
-        let createKey = command.contentID + "|" + (command.episodeID ?? "") + "|"
-            + (command.seasonNumber.map(String.init) ?? "") + "|"
-            + (command.series ? "batch" : "single") + "|" + command.quality
-        guard pendingCreateKeys.insert(createKey).inserted else {
+        let createKey = command.createKey
+        guard !hasQueuedCreate(command), pendingCreateKeys.insert(createKey).inserted else {
             throw DownloadActionFailure(message: L10n.string("This download is already being added."))
         }
         defer { pendingCreateKeys.remove(createKey) }
@@ -39,23 +45,18 @@ extension DownloadManager {
         }
     }
 
-    private func createOnServer(
-        _ command: DownloadCreateCommand, reDownloaded: [DownloadEntry]
+    func createOnServer(
+        _ command: DownloadCreateCommand, reDownloaded: [DownloadEntry],
+        batchID: String? = nil, cursor initialCursor: String? = nil
     ) async throws -> DownloadCreateOutcome {
         let policy = try await validatedCreatePolicy(command)
         guard let scope = await scope() else {
             throw DownloadActionFailure(message: L10n.string("Sign in again to download."))
         }
-        let body = DownloadCreateRequest(
-            contentID: command.contentID, episodeID: command.episodeID,
-            mediaFileID: command.mediaFileID, quality: command.quality,
-            series: command.series ? true : nil, seasonNumber: command.seasonNumber,
-            batchID: command.series ? UUID().uuidString.lowercased() : nil,
-            expectedRevision: command.series ? nil : 0,
-            expectedDownloadID: nil, caps: deviceCaps())
+        let body = createRequest(command, batchID: batchID)
         var items: [DownloadEntry] = []
         var skipped: [DownloadSkipped] = []
-        var cursor: String?
+        var cursor = initialCursor
         var seenCursors = Set<String>()
         do {
             repeat {
@@ -82,10 +83,16 @@ extension DownloadManager {
             }
             reloadLocal()
             notify()
-            let combined = reDownloaded + items.filter { item in
-                !reDownloaded.contains(where: { $0.id == item.id })
-            }
+            let reusedIDs = Set(reDownloaded.map(\.id))
+            let combined = reDownloaded + items.filter { !reusedIDs.contains($0.id) }
             return DownloadCreateOutcome(items: combined, skipped: skipped)
+        } catch let limit as DownloadRateLimit {
+            guard !isRetired, enqueueWait(.create(command, batchID: body.batchID, cursor: cursor), limit: limit) else {
+                throw DownloadActionFailure(message: lastError ?? L10n.string("Could not save the local download library."))
+            }
+            startPendingTransfers()
+            startPreparingPollIfNeeded()
+            return DownloadCreateOutcome(items: reDownloaded + items, skipped: skipped, queued: true)
         } catch let failure as DownloadActionFailure {
             saveContext()
             sync()
@@ -191,6 +198,16 @@ extension DownloadManager {
         }
     }
 
+    private func createRequest(_ command: DownloadCreateCommand, batchID: String?) -> DownloadCreateRequest {
+        DownloadCreateRequest(
+            contentID: command.contentID, episodeID: command.episodeID,
+            mediaFileID: command.mediaFileID, quality: command.quality,
+            series: command.series ? true : nil, seasonNumber: command.seasonNumber,
+            batchID: command.series ? (batchID ?? UUID().uuidString.lowercased()) : nil,
+            expectedRevision: command.series ? nil : 0,
+            expectedDownloadID: nil, caps: deviceCaps())
+    }
+
     private func validatedCreatePolicy(_ command: DownloadCreateCommand) async throws -> DownloadPolicy {
         guard !isRetired else { throw DownloadActionFailure(message: L10n.string("Downloads are no longer active.")) }
         guard let policy = await capability(), policy.refusal == nil else {
@@ -265,7 +282,14 @@ extension DownloadManager {
     /// download entry. This never deletes the library title or media item:
     /// the only server operation is `DELETE /downloads/{id}`.
     func deleteDownload(_ downloadID: String) async {
+        if !isRetired, waits[downloadID]?.operation?.title != nil {
+            removeWait(downloadID)
+            saveContext()
+            notify()
+            return
+        }
         guard let record = storedRecord(downloadID), !isRetired else { return }
+        if let pending = queuedQuality(downloadID) { removeWait(pending.key) }
         cancelTransfer(downloadID)
         let replacement = replacementRecords[downloadID]
         clearReplacementState(for: record, removeStaging: false)

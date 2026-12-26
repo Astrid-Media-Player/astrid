@@ -479,6 +479,56 @@ describe("DownloadsScreen", () => {
     await unmount();
   });
 
+  it("shows and cancels a pending registration in an otherwise empty library", async () => {
+    const { container, commands, unmount } = await renderWith(
+      availableState,
+      {
+        ...emptyLibrary,
+        pendingRegistrations: [
+          {
+            id: "registration:heat",
+            title: "Heat",
+            message: "Your account has reached its download limit. Astrid will try again.",
+          },
+        ],
+      },
+      { [Commands.downloadsDelete]: () => emptyLibrary },
+    );
+    expect(container.textContent).not.toContain(t("No downloads yet"));
+    expect(container.textContent).toContain(t("Waiting for the server"));
+    expect(container.textContent).toContain("Your account has reached its download limit.");
+    const cancel = container.querySelector<HTMLButtonElement>(
+      `button[aria-label="${t("Cancel request for {title}", { title: "Heat" })}"]`,
+    );
+    expect(cancel).not.toBeNull();
+    await act(async () => cancel?.click());
+    expect(commands).toContainEqual({
+      command: Commands.downloadsDelete,
+      payload: { downloadID: "registration:heat" },
+    });
+    expect(container.textContent).toContain(t("No downloads yet"));
+    await unmount();
+  });
+
+  it("describes why a transfer is waiting and preserves the displayed byte count", async () => {
+    const { container, unmount } = await renderWith(availableState, {
+      ...emptyLibrary,
+      entries: [
+        record({
+          phase: "waiting",
+          isPlayable: false,
+          bytesDownloaded: 250,
+          errorMessage: "Your account has reached its download limit.",
+        }),
+      ],
+    });
+    expect(container.textContent).toContain("Your account has reached its download limit.");
+    expect(container.textContent).toContain("250 B / 1000 B");
+    expect(container.textContent).not.toContain(t("Download next"));
+    expect(container.textContent).toContain(t("Cancel"));
+    await unmount();
+  });
+
   it("shows a list skeleton until initial reads complete without flashing the empty state", async () => {
     const pending = await renderPending();
     const skeleton = pending.container.querySelector(".astrid-downloads__skeleton");
