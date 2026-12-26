@@ -94,6 +94,9 @@ export function DownloadsScreen({
   const state = capability.data;
   const entries = library.data?.entries ?? [];
   const subscriptions = library.data?.subscriptions ?? [];
+  const pendingRegistrations = library.data?.pendingRegistrations ?? [];
+  const noDownloads =
+    entries.length === 0 && subscriptions.length === 0 && pendingRegistrations.length === 0;
   useBridgeEvent<DownloadsCapabilityState>(Events.downloadsCapabilityChanged, capability.replace);
   useBridgeEvent<DownloadsLibraryState>(Events.downloadsLibraryChanged, library.replace);
 
@@ -134,7 +137,7 @@ export function DownloadsScreen({
   const spinning = useDelayedFlag(library.data?.isSyncing === true, 280);
   const offline =
     (capability.error !== undefined || state?.reason === "error" || state?.reason === "unknown") &&
-    (entries.length > 0 || subscriptions.length > 0);
+    !noDownloads;
 
   const runLibraryCommand = (command: CommandName, payload: unknown) => {
     setActionError(null);
@@ -415,7 +418,6 @@ export function DownloadsScreen({
       </>
     ) : null;
 
-  const noDownloads = entries.length === 0 && subscriptions.length === 0;
   // The initial skeleton is driven by whether the two authoritative reads
   // have data yet, not by transient pending flags during later refreshes.
   // A settled empty result is the only thing that may draw the empty state.
@@ -481,14 +483,14 @@ export function DownloadsScreen({
   }
 
   const serverAvailable = state?.availability === "available";
-  if (entries.length === 0 && subscriptions.length === 0 && !serverAvailable && !offline) {
+  if (noDownloads && !serverAvailable && !offline) {
     return (
       <div className="astrid-page--scroll astrid-downloads">
         <DownloadsHeader
           activity={activity}
           state={library.data}
           spinning={false}
-          hasEntries={entries.length > 0 || subscriptions.length > 0}
+          hasEntries={!noDownloads}
           controls={headerControls}
         />
         <StateView
@@ -528,7 +530,7 @@ export function DownloadsScreen({
           activity={activity}
           state={library.data}
           spinning={spinning}
-          hasEntries={entries.length > 0 || subscriptions.length > 0}
+          hasEntries={!noDownloads}
           controls={headerControls}
         />
       )}
@@ -562,6 +564,38 @@ export function DownloadsScreen({
         />
       ) : (
         <>
+          {pendingRegistrations.length > 0 ? (
+            <section
+              className="astrid-downloads__section"
+              aria-labelledby="astrid-downloads-waiting"
+            >
+              <h3 className="astrid-downloads__heading" id="astrid-downloads-waiting">
+                {t("Waiting for the server")}
+              </h3>
+              <ul className="astrid-download-cards">
+                {pendingRegistrations.map(({ id, title, message }) => (
+                  <li className="astrid-downloads__notice astrid-downloads__registration" key={id}>
+                    <div>
+                      <span className="astrid-download-card__title">{title}</span>
+                      <span>{message}</span>
+                    </div>
+                    <button
+                      type="button"
+                      className="astrid-button"
+                      data-size="sm"
+                      aria-label={t("Cancel request for {title}", { title })}
+                      onClick={() =>
+                        runLibraryCommand(Commands.downloadsDelete, { downloadID: id })
+                      }
+                    >
+                      {t("Cancel")}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
           {activeGroups.length > 0 ? (
             <section
               className="astrid-downloads__section"
@@ -746,7 +780,7 @@ export function DownloadsScreen({
             </section>
           ) : null}
 
-          {entries.length === 0 && subscriptions.length === 0 && (serverAvailable || offline) ? (
+          {noDownloads && (serverAvailable || offline) ? (
             <div className="astrid-downloads__empty">
               <StateView
                 icon="download"
@@ -987,6 +1021,8 @@ function DownloadReplacementStatus({
   if (active.length > 0) {
     const first = active[0]?.replacement;
     if (!first) return null;
+    const waitMessage = active.find((entry) => entry.replacement?.errorMessage)?.replacement
+      ?.errorMessage;
     const progressValues = active
       .map((entry) => entry.replacement && replacementProgress(entry.replacement))
       .filter((value): value is number => typeof value === "number");
@@ -1010,6 +1046,7 @@ function DownloadReplacementStatus({
             </span>
           ) : null}
         </span>
+        {waitMessage ? <span>{waitMessage}</span> : null}
         <div
           className="astrid-download-card__progress astrid-download-card__progress--small"
           role="progressbar"
@@ -1147,6 +1184,7 @@ function DownloadGroupCard({
     (entry) =>
       entry.phase === "waiting" &&
       !entry.pendingDelete &&
+      !entry.errorMessage &&
       (entry.queuePosition === undefined || entry.queuePosition > 1),
   );
   const prioritizableIds = prioritizableEntries.map((entry) => entry.downloadID);
@@ -1790,6 +1828,7 @@ function ActiveSingleActions({
   return (
     <>
       {record.phase === "waiting" &&
+      !record.errorMessage &&
       (record.queuePosition === undefined || record.queuePosition > 1) ? (
         <button type="button" className="astrid-button" data-size="sm" onClick={onPrioritize}>
           <Icon name="arrowUp" size={14} />
@@ -2012,6 +2051,9 @@ function DownloadStatusSummary({
     summary.phase === "downloading"
   ) {
     const preparingRecord = entries.find((entry) => entry.phase === "preparing");
+    const waitMessage = entries.find(
+      (entry) => entry.phase === "waiting" && entry.errorMessage,
+    )?.errorMessage;
     const label = single
       ? recordStatusLabel(single, summary.percent)
       : summary.phase === "preparing"
@@ -2025,8 +2067,9 @@ function DownloadStatusSummary({
               count: String(summary.downloadingCount || summary.activeCount),
               percent: String(summary.percent),
             })
-          : t("Queued — waiting to download…");
+          : (waitMessage ?? t("Queued — waiting to download…"));
     const detailParts = [
+      waitMessage !== label ? waitMessage : undefined,
       summary.totalSize > 0
         ? `${formatBytes(summary.totalBytes)} / ${formatBytes(summary.totalSize)}`
         : undefined,
@@ -2060,7 +2103,7 @@ function DownloadStatusSummary({
           >
             <span
               style={{
-                width: `${summary.phase === "waiting" ? 30 : summary.percent}%`,
+                width: `${summary.phase === "waiting" && !waitMessage ? 30 : summary.percent}%`,
               }}
             />
           </div>
@@ -2116,6 +2159,7 @@ function preparationDetail(record: DownloadRecord, includeProgress = true): stri
 }
 
 function queuedStatusLabel(record: DownloadRecord): string {
+  if (record.errorMessage) return record.errorMessage;
   if (record.queuePosition === 1) return t("Queued · Next");
   if (record.queuePosition !== undefined && record.queuePosition > 1) {
     return t("Queued · position {position}", {
@@ -2395,6 +2439,7 @@ function DownloadEpisodeRow({
         ) : null}
         {record.phase === "waiting" &&
         !record.pendingDelete &&
+        !record.errorMessage &&
         (record.queuePosition === undefined || record.queuePosition > 1) ? (
           <Tooltip label={t("Download next")}>
             <button

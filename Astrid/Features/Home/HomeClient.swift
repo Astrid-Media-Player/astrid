@@ -223,12 +223,14 @@ final class HomeClient: HomeReading, @unchecked Sendable {
     /// The caller sets the method, content type and body; the session headers
     /// and profile headers are applied here, over the app's request rules.
     func sendJSONRequest<Value: Decodable>(
-        _ request: URLRequest, scope: ProfileScope, decoding: Value.Type, operationName: String? = nil
+        _ request: URLRequest, scope: ProfileScope, decoding: Value.Type, operationName: String? = nil,
+        mapHTTPFailure: ((Int, String?) -> (any Error)?)? = nil
     ) async throws -> Value {
         var request = request
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
         applyProfileHeaders(&request, scope: scope)
-        return try await send(request, decoding: Value.self, scope: scope, operationName: operationName)
+        return try await respondKeepingHeaders(
+            request, decoding: Value.self, scope: scope, operationName: operationName,
+            mapHTTPFailure: mapHTTPFailure).value
     }
 
     /// A request carrying the client's headers and the profile's.
@@ -267,12 +269,17 @@ final class HomeClient: HomeReading, @unchecked Sendable {
         _ request: URLRequest,
         scope: ProfileScope,
         operationName: String?,
-        decodesBody: Bool
+        decodesBody: Bool,
+        mapHTTPFailure: ((Int, String?) -> (any Error)?)? = nil
     ) async throws -> SiloDiagnosticHTTPResponse {
         let response = try await diagnostics.send(
             request, session: session, context: .profile(scope), operationName: operationName
         )
         guard (200..<300).contains(response.status) else {
+            if let failure = mapHTTPFailure?(response.status, response.retryAfterRaw) {
+                diagnostics.completeHTTPFailure(response)
+                throw failure
+            }
             throw diagnostics.httpFailureError(for: response)
         }
         if !decodesBody {
@@ -306,9 +313,11 @@ final class HomeClient: HomeReading, @unchecked Sendable {
     /// beside it: the strong validator (`ETag`), the `Location` of an accepted
     /// job and its `Retry-After`.
     func respondKeepingHeaders<Value: Decodable>(
-        _ request: URLRequest, decoding: Value.Type, scope: ProfileScope, operationName: String? = nil
+        _ request: URLRequest, decoding: Value.Type, scope: ProfileScope, operationName: String? = nil,
+        mapHTTPFailure: ((Int, String?) -> (any Error)?)? = nil
     ) async throws -> HomeJSONResponse<Value> {
-        let response = try await perform(request, scope: scope, operationName: operationName, decodesBody: true)
+        let response = try await perform(
+            request, scope: scope, operationName: operationName, decodesBody: true, mapHTTPFailure: mapHTTPFailure)
         do {
             let value = try JSONDecoder().decode(Value.self, from: response.data)
             response.exchange.complete(status: response.status, body: response.data, contentType: response.contentType)

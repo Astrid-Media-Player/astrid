@@ -42,7 +42,7 @@ extension WebSessionController {
         }
         do {
             let outcome = try await manager.createDownload(command)
-            return WebDownloadCreateResult(created: outcome.items.count, skipped: outcome.skipped.count)
+            return WebDownloadCreateResult(created: outcome.items.count, skipped: outcome.skipped.count, queued: outcome.queued)
         } catch let failure as DownloadActionFailure {
             throw WebBridgeError(.internalError, failure.message)
         } catch {

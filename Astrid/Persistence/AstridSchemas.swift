@@ -15,7 +15,7 @@
 //  3. Register the schema and its migration stage in `AstridMigration`, point
 //     `AstridPersistence` at the new current schema, and update the live model
 //     typealiases to the new snapshots.
-//  4. Extend `PersistenceStartupTests` with populated fixtures for the new
+//  4. Extend `PersistenceMigrationTests` with populated fixtures for the new
 //     previous schema and update the schema fingerprint guard.
 //
 
@@ -88,15 +88,23 @@ enum AstridSchemaV8: VersionedSchema {
     }
 }
 
+enum AstridSchemaV9: VersionedSchema {
+    static let versionIdentifier = Schema.Version(9, 0, 0)
+    static var models: [any PersistentModel.Type] {
+        AstridSchemaV8.models + [AstridSchemaV9DownloadWaitRecord.DownloadWaitRecord.self]
+    }
+}
+
 /// The schema version the live app opens and migrates to. Advance this alias
 /// together with the migration plan and the live model typealiases.
-typealias AstridCurrentSchema = AstridSchemaV8
+typealias AstridCurrentSchema = AstridSchemaV9
 
 enum AstridMigration: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
         [
             AstridSchemaV1.self, AstridSchemaV2.self, AstridSchemaV3.self, AstridSchemaV4.self,
-            AstridSchemaV5.self, AstridSchemaV6.self, AstridSchemaV7.self, AstridSchemaV8.self
+            AstridSchemaV5.self, AstridSchemaV6.self, AstridSchemaV7.self, AstridSchemaV8.self,
+            AstridSchemaV9.self
         ]
     }
 
@@ -108,7 +116,8 @@ enum AstridMigration: SchemaMigrationPlan {
             .lightweight(fromVersion: AstridSchemaV4.self, toVersion: AstridSchemaV5.self),
             .lightweight(fromVersion: AstridSchemaV5.self, toVersion: AstridSchemaV6.self),
             .lightweight(fromVersion: AstridSchemaV6.self, toVersion: AstridSchemaV7.self),
-            .lightweight(fromVersion: AstridSchemaV7.self, toVersion: AstridSchemaV8.self)
+            .lightweight(fromVersion: AstridSchemaV7.self, toVersion: AstridSchemaV8.self),
+            .lightweight(fromVersion: AstridSchemaV8.self, toVersion: AstridSchemaV9.self)
         ]
     }
 }

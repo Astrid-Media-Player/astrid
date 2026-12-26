@@ -379,6 +379,23 @@ the server's `quality_presets` filtered by the acting profile and the item's
 catalog source resolution, excludes the currently downloaded quality, and
 shows the current quality plus estimated sizes for alternatives.
 
+### Download limits
+
+Create, prepare and file requests can answer `429` with `Retry-After` (30
+seconds for the concurrent cap, 3600 for the period quota). `DownloadRateLimit`
+recognises the status and header alone, because a proxy may send plain text.
+The refused operation is saved as a `DownloadWaitRecord` for its server and
+profile and retried only once that time has passed, including after a relaunch
+or wake. A refused batch keeps its `batch_id` and cursor, so accepted pages are
+not sent again. The wait is removed before the request is retried, so a lost
+response is reconciled from the registry and never replayed.
+
+A refusal leaves partial bytes untouched. Resumes send `Range`, with `If-Range`
+when the first response supplied a strong `ETag` or `Last-Modified`.
+
+Astrid uses managed downloads only. It does not use direct-download links,
+ephemeral registrations or `HEAD` probes.
+
 ### Who decides what
 
 `DownloadPolicy` (`Astrid/Features/Downloads/`) is the only code that interprets

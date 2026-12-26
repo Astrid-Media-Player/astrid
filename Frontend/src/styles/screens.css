@@ -6378,6 +6378,25 @@ button.astrid-detail__upcoming:focus-visible {
   font-size: var(--text-subheadline);
 }
 
+.astrid-downloads__registration {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.astrid-downloads__registration + .astrid-downloads__registration {
+  margin-top: var(--space-2);
+}
+
+.astrid-downloads__registration > div {
+  min-width: 0;
+}
+
+.astrid-downloads__registration .astrid-download-card__title {
+  cursor: auto;
+}
+
 .astrid-collection-card {
   display: flex;
   flex-direction: column;

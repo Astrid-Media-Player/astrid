@@ -161,7 +161,7 @@ nonisolated struct WebDownloadReplacement: Codable, Equatable, Sendable {
     let preparationRemainingSeconds: Int?
     let errorMessage: String?
 
-    init?(_ record: OfflineDownloadRecord, _ replacement: DownloadReplacementRecord) {
+    init?(_ record: OfflineDownloadRecord, _ replacement: DownloadReplacementRecord, waitReason: String? = nil) {
         let phase = replacement.phase
         let snapshot = replacement.snapshot
         quality = replacement.quality
@@ -182,7 +182,7 @@ nonisolated struct WebDownloadReplacement: Codable, Equatable, Sendable {
         preparationQueuePosition = snapshot?.preparationQueuePosition
         preparationProgress = snapshot?.preparationProgress
         preparationRemainingSeconds = snapshot?.preparationRemainingSeconds
-        errorMessage = replacement.errorMessage
+        errorMessage = waitReason ?? replacement.errorMessage
     }
 }
 
@@ -229,7 +229,7 @@ nonisolated struct WebDownloadRecord: Codable, Equatable, Sendable {
     init(
         _ record: OfflineDownloadRecord, retrying: Bool = false,
         metrics: DownloadTransferMetrics? = nil, queuePosition: Int? = nil,
-        replacement: DownloadReplacementRecord? = nil
+        replacement: DownloadReplacementRecord? = nil, waitReason: String? = nil
     ) {
         downloadID = record.downloadID
         contentID = record.contentID
@@ -252,7 +252,7 @@ nonisolated struct WebDownloadRecord: Codable, Equatable, Sendable {
         createdAt = record.createdAt
         updatedAt = DownloadManager.timestamp(record.updatedAt)
         completedAt = record.completedAt
-        errorMessage = record.errorMessage
+        errorMessage = phase == "waiting" ? waitReason ?? record.errorMessage : record.errorMessage
         isPlayable = record.isPlayable
         pendingDelete = record.pendingDelete
         self.retrying = retrying
@@ -276,7 +276,7 @@ nonisolated struct WebDownloadRecord: Codable, Equatable, Sendable {
         preparationProgress = record.preparationProgress
         preparationRemainingSeconds = record.preparationRemainingSeconds
         self.queuePosition = queuePosition
-        self.replacement = replacement.flatMap { WebDownloadReplacement(record, $0) }
+        self.replacement = replacement.flatMap { WebDownloadReplacement(record, $0, waitReason: waitReason) }
     }
 }
 
@@ -313,6 +313,13 @@ nonisolated struct WebDownloadsLibraryState: Codable, Equatable, Sendable {
     static let schemaVersion = "downloads.library.v1"
 
     let schema: String
+    struct PendingRegistration: Codable, Equatable, Sendable {
+        let id: String
+        let title: String
+        let message: String
+    }
+
+    let pendingRegistrations: [PendingRegistration]
     let entries: [WebDownloadRecord]
     let subscriptions: [WebDownloadSubscription]
     let totalBytes: Int64
@@ -340,13 +347,18 @@ nonisolated struct WebDownloadsLibraryState: Codable, Equatable, Sendable {
         migration: WebDownloadDirectoryMigration? = nil
     ) {
         schema = Self.schemaVersion
+        pendingRegistrations = manager.waits.values.sorted { $0.retryAt < $1.retryAt }.compactMap { wait in
+            guard let title = wait.operation?.title else { return nil }
+            return PendingRegistration(id: wait.key, title: title, message: wait.reason)
+        }
         let positions = manager.queuePositions()
         entries = manager.records.map { record in
             WebDownloadRecord(
                 record, retrying: manager.isRetrying(record.downloadID),
                 metrics: manager.transferMetrics(for: record.downloadID),
                 queuePosition: positions[record.downloadID],
-                replacement: manager.replacementRecords[record.downloadID])
+                replacement: manager.replacementRecords[record.downloadID],
+                waitReason: manager.waits[record.downloadID]?.reason)
         }
         subscriptions = manager.subscriptions.map(WebDownloadSubscription.init)
         totalBytes = manager.totalLocalBytes()
@@ -400,6 +412,7 @@ nonisolated struct WebDownloadQualityOutcome: Codable, Equatable, Sendable {
 nonisolated struct WebDownloadCreateResult: Codable, Equatable, Sendable {
     let created: Int
     let skipped: Int
+    var queued = false
 }
 
 /// The latest state of a folder migration shown in Settings.

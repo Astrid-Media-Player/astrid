@@ -70,7 +70,7 @@ private func offlineManifest(
 private func makeOfflineFixtureManager(root: URL, scope: ProfileScope) throws -> (DownloadManager, ModelContainer) {
     let container = try ModelContainer(
         for: OfflineDownloadRecord.self, OfflineProgressRecord.self, DownloadSubscriptionRecord.self,
-        DownloadQueuePriorityRecord.self, DownloadReplacementRecord.self,
+        DownloadQueuePriorityRecord.self, DownloadReplacementRecord.self, DownloadWaitRecord.self,
         configurations: ModelConfiguration(isStoredInMemoryOnly: true))
     let manager = DownloadManager(
         serverURL: scope.baseURL.absoluteString, profileID: "p1",
@@ -145,6 +145,24 @@ private final class OfflineReadinessProbe: ConnectionProbing, @unchecked Sendabl
         let value = reachable
         lock.unlock()
         if !value { throw SiloAPIError.network(URLError(.cannotConnectToHost)) }
+    }
+}
+
+/// Counts the monitor's pauses; the first follows its initial health check.
+private final class OfflineReadinessSleepCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var sleeps = 0
+
+    var sleepCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return sleeps
+    }
+
+    func recordSleep() {
+        lock.lock()
+        sleeps += 1
+        lock.unlock()
     }
 }
 
@@ -319,7 +337,7 @@ struct OfflineReadinessTests {
         let container = try ModelContainer(
             for: SavedServer.self, OfflineDownloadRecord.self, OfflineProgressRecord.self,
             DownloadSubscriptionRecord.self, DownloadQueuePriorityRecord.self,
-            DownloadReplacementRecord.self, DownloadStoragePreference.self,
+            DownloadReplacementRecord.self, DownloadWaitRecord.self, DownloadStoragePreference.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let service = ScriptedDownloadService()
         service.setListSnapshot([])
@@ -391,7 +409,7 @@ struct OfflineReadinessTests {
         let container = try ModelContainer(
             for: SavedServer.self, OfflineDownloadRecord.self, OfflineProgressRecord.self,
             DownloadSubscriptionRecord.self, DownloadQueuePriorityRecord.self,
-            DownloadReplacementRecord.self, DownloadStoragePreference.self,
+            DownloadReplacementRecord.self, DownloadWaitRecord.self, DownloadStoragePreference.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let controller = WebSessionController(
             modelContext: ModelContext(container), openExternal: { _ in })
@@ -425,7 +443,7 @@ struct OfflineReadinessTests {
         let container = try ModelContainer(
             for: SavedServer.self, OfflineDownloadRecord.self, OfflineProgressRecord.self,
             DownloadSubscriptionRecord.self, DownloadQueuePriorityRecord.self,
-            DownloadReplacementRecord.self, DownloadStoragePreference.self,
+            DownloadReplacementRecord.self, DownloadWaitRecord.self, DownloadStoragePreference.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let controller = makeOfflineController(container: container, scope: scope)
         defer { controller.stop() }
@@ -434,14 +452,21 @@ struct OfflineReadinessTests {
         let realtime = OfflineReadinessRealtimeStub()
         controller.realtimeClient = realtime
         let probe = OfflineReadinessProbe(reachable: true)
+        let healthLoop = OfflineReadinessSleepCounter()
         let monitor = ConnectionAvailabilityMonitor(
             probe: probe,
-            sleep: { _ in try await Task.sleep(for: .seconds(3600)) })
+            sleep: { _ in
+                healthLoop.recordSleep()
+                try await Task.sleep(for: .seconds(3600))
+            })
         controller.interruption.monitor = monitor
         monitor.delegate = controller
         controller.startWatchingAvailability()
         controller.startRealtimeEventsIfNeeded()
-        await waitUntil { realtime.openCount == 1 }
+        // The first health check must settle before the outage: an observed
+        // failure joins a check in flight, which may have already seen the server.
+        await waitUntil { realtime.openCount == 1 && healthLoop.sleepCount == 1 }
+        #expect(healthLoop.sleepCount == 1)
 
         probe.setReachable(false)
         monitor.observeUnreachableFailure()

@@ -13,7 +13,7 @@ import SwiftData
 
 /// What the title page knows about the item being downloaded, before its
 /// manifest arrives.
-nonisolated struct DownloadItemFacts: Equatable, Sendable {
+nonisolated struct DownloadItemFacts: Codable, Equatable, Sendable {
     let title: String
     let subtitle: String?
     let kind: String
@@ -25,7 +25,7 @@ nonisolated struct DownloadItemFacts: Equatable, Sendable {
 /// One creation request from the bridge, already validated from the loaded
 /// title model. Batch requests carry the loaded model's per-episode facts so
 /// every queued row has its own title and numbering before its manifest exists.
-nonisolated struct DownloadCreateCommand: Equatable, Sendable {
+nonisolated struct DownloadCreateCommand: Codable, Equatable, Sendable {
     let contentID: String
     let episodeID: String?
     let mediaFileID: String?
@@ -113,6 +113,8 @@ final class DownloadManager {
     var subscriptionSyncTask: Task<Void, Never>?
     var lastProgressNotify: [String: Date] = [:]
     var lastRecordRevision: [String: Int] = [:]
+    var waits: [String: DownloadWaitRecord] = [:]
+    var waitTasks: [String: Task<Void, Never>] = [:]
     var retryTasks: [String: Task<Void, Never>] = [:]
     var retryAttempts: [String: Int] = [:]
 
@@ -239,7 +241,7 @@ final class DownloadManager {
     /// Folder migration is refused until these settle so files cannot move
     /// out from under an active write.
     var hasActiveDownloadWork: Bool {
-        if !transferTasks.isEmpty || !replacementTasks.isEmpty { return true }
+        if !waits.isEmpty || !transferTasks.isEmpty || !replacementTasks.isEmpty { return true }
         if replacementRecords.values.contains(where: { $0.phase.isActive }) { return true }
         return records.contains { record in
             guard !record.isPlayable, !record.pendingDelete else { return false }
@@ -358,6 +360,8 @@ final class DownloadManager {
         progressSaveTask = nil
         for task in transferTasks.values { task.cancel() }
         transferTasks.removeAll()
+        for task in waitTasks.values { task.cancel() }
+        waitTasks.removeAll()
         for task in retryTasks.values { task.cancel() }
         retryTasks.removeAll()
         retryAttempts.removeAll()

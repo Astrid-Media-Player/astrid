@@ -76,7 +76,7 @@ struct DownloadsOfflinePlaybackTests {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let container = try ModelContainer(
             for: OfflineDownloadRecord.self, OfflineProgressRecord.self, DownloadSubscriptionRecord.self,
-            DownloadQueuePriorityRecord.self, DownloadReplacementRecord.self,
+            DownloadQueuePriorityRecord.self, DownloadReplacementRecord.self, DownloadWaitRecord.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let manager = DownloadManager(
             serverURL: scope.baseURL.absoluteString, profileID: "p1",
@@ -105,7 +105,7 @@ struct DownloadsOfflinePlaybackTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let container = try ModelContainer(
             for: OfflineDownloadRecord.self, OfflineProgressRecord.self, DownloadSubscriptionRecord.self,
-            DownloadQueuePriorityRecord.self, DownloadReplacementRecord.self,
+            DownloadQueuePriorityRecord.self, DownloadReplacementRecord.self, DownloadWaitRecord.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let scope = ProfileScope(
             baseURL: URL(string: "http://a.test:8090")!, accessToken: "token",
@@ -262,7 +262,7 @@ struct DownloadsOfflinePlaybackTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let container = try ModelContainer(
             for: OfflineDownloadRecord.self, OfflineProgressRecord.self, DownloadSubscriptionRecord.self,
-            DownloadQueuePriorityRecord.self, DownloadReplacementRecord.self,
+            DownloadQueuePriorityRecord.self, DownloadReplacementRecord.self, DownloadWaitRecord.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let scope = ProfileScope(
             baseURL: URL(string: "http://a.test:8090")!, accessToken: "token",

@@ -153,7 +153,7 @@ struct DownloadQueueControlTests {
             profileID: "p1", profileToken: nil)
         let container = try ModelContainer(
             for: OfflineDownloadRecord.self, OfflineProgressRecord.self, DownloadSubscriptionRecord.self,
-            DownloadQueuePriorityRecord.self, DownloadReplacementRecord.self,
+            DownloadQueuePriorityRecord.self, DownloadReplacementRecord.self, DownloadWaitRecord.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let manager = DownloadManager(
             serverURL: scope.baseURL.absoluteString, profileID: "p1",
@@ -199,7 +199,7 @@ struct DownloadQueueControlTests {
         }
         let container = try ModelContainer(
             for: OfflineDownloadRecord.self, OfflineProgressRecord.self, DownloadSubscriptionRecord.self,
-            DownloadQueuePriorityRecord.self, DownloadReplacementRecord.self,
+            DownloadQueuePriorityRecord.self, DownloadReplacementRecord.self, DownloadWaitRecord.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let manager = DownloadManager(
             serverURL: scope.baseURL.absoluteString, profileID: "p1",

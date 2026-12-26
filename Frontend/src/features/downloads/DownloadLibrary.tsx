@@ -172,6 +172,9 @@ function replacementMetadata(
   if (active.length > 0) {
     const first = active[0]?.replacement;
     if (!first) return undefined;
+    const waitMessage = active.find((entry) => entry.replacement?.errorMessage)?.replacement
+      ?.errorMessage;
+    if (waitMessage) return waitMessage;
     const progresses = active
       .map((entry) => replacementProgress(entry))
       .filter((value): value is number => typeof value === "number");

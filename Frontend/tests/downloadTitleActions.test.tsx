@@ -607,6 +607,32 @@ describe("Title page download actions", () => {
     await act(async () => root.unmount());
   });
 
+  it("describes a deferred request without claiming the download started", async () => {
+    const { container, root } = await mount(
+      episodeDetail(),
+      emptyLibrary,
+      {
+        ...eligibility,
+        qualities: [{ preset: "original" }],
+        qualityChoices: [{ preset: "original", available: true }],
+        availableQualities: [{ preset: "original" }],
+      },
+      [],
+      downloadTerminology(),
+      { [Commands.downloadsCreate]: { created: 0, skipped: 0, queued: true } },
+    );
+    const button = container.querySelector<HTMLButtonElement>(
+      `.astrid-detail__actions button[aria-label="${t("Download…")}"]`,
+    );
+    expect(button).not.toBeNull();
+    await act(async () => button?.click());
+    expect(document.body.textContent).toContain(
+      t("Waiting for the server. Manage this request in Downloads."),
+    );
+    expect(document.body.textContent).not.toContain(t("Download started"));
+    await act(async () => root.unmount());
+  });
+
   it("plays the downloaded copy from the main Play button when one is available", async () => {
     const detail = episodeDetail();
     const { container, root, requests } = await mount(detail, {

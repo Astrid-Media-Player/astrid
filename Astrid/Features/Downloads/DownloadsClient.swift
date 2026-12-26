@@ -63,7 +63,8 @@ extension HomeClient: DownloadService {
         request.httpBody = try diagnostics.encodeBody(
             body, method: "POST", url: url, context: .profile(scope), operationName: "createDownloads")
         return try await sendJSONRequest(
-            request, scope: scope, decoding: DownloadCreateResponse.self, operationName: "createDownloads")
+            request, scope: scope, decoding: DownloadCreateResponse.self, operationName: "createDownloads",
+            mapHTTPFailure: DownloadRateLimit.from(status:retryAfter:))
     }
 
     func reportDownloadStatus(
@@ -104,7 +105,8 @@ extension HomeClient: DownloadService {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         return try await sendJSONRequest(
-            request, scope: scope, decoding: DownloadEntry.self, operationName: "prepareDownloadAgain")
+            request, scope: scope, decoding: DownloadEntry.self, operationName: "prepareDownloadAgain",
+            mapHTTPFailure: DownloadRateLimit.from(status:retryAfter:))
     }
 
     func fetchDownloadAsset(path: String, scope: ProfileScope) async throws -> Data {
