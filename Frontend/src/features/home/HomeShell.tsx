@@ -20,6 +20,7 @@ import type {
   NavigationPayload,
   LiveTVFilter,
   LiveTVHomeRows,
+  LiveTVState,
   TitleChangedPayload,
   SearchScope,
 } from "../../bridge/types";
@@ -526,7 +527,12 @@ export function HomeShell({
   // The On Now rows the server places among the Home sections.
   const liveTVRows = useCommandState<LiveTVHomeRows>(Commands.liveTVHomeRows, {}, profileID);
   useBridgeEvent(Events.liveTVChanged, () => void liveTVRows.sync());
-  useBridgeEvent(Events.liveTVStateChanged, () => void liveTVRows.sync());
+  const liveTVState = useCommandState<LiveTVState>(Commands.liveTVState, undefined, profileID);
+  useBridgeEvent<LiveTVState>(Events.liveTVStateChanged, (state) => {
+    liveTVState.replace(state);
+    void liveTVRows.sync();
+  });
+  const hasLiveTV = liveTVState.data?.availability === "available";
   const metadataCaps = useCommandState<MetadataCapabilities>(
     Commands.metadataCapabilities,
     {},
@@ -1286,6 +1292,8 @@ export function HomeShell({
                 searchScope === "video" && !scopeOverride ? "video_with_episodes" : searchScope
               }
               movies={home.data?.libraries.find((library) => library.kind === "movies")?.name}
+              hasLiveTV={hasLiveTV}
+              onNotice={(message, tone) => setNotice({ message, tone })}
               onSubmit={submitSearch}
               onClear={() => {
                 setSearchText("");
@@ -1540,6 +1548,7 @@ export function HomeShell({
                     onRefreshItemMetadata={refreshItemMetadataAction}
                     terminology={downloadTerms}
                     liveTV={{
+                      hasChannels: hasLiveTV,
                       rows: liveTVRows.data,
                       refresh: liveTVRows.sync,
                       onOpenAdmin: actingAdmin
@@ -1835,6 +1844,7 @@ function RouteView({
   onRefreshItemMetadata?: (itemID: string, title: string) => void;
   terminology: DownloadTerminology;
   liveTV: {
+    hasChannels: boolean;
     rows?: LiveTVHomeRows;
     refresh: () => Promise<void>;
     onOpenAdmin?: () => void;
@@ -1861,6 +1871,8 @@ function RouteView({
   const browseLibraries = firstLibraryDestination
     ? () => openSidebar(firstLibraryDestination)
     : undefined;
+  const openLiveTV = (filter: LiveTVFilter) =>
+    setRoute({ kind: "section", sidebar: "liveTV", liveTVFilter: filter });
   switch (route.kind) {
     case "collection":
       // The collection's own page shows its titles; "Edit collection" opens
@@ -1967,6 +1979,9 @@ function RouteView({
           query={search.query}
           scope={search.scope}
           genre={search.genre}
+          hasLiveTV={liveTV.hasChannels}
+          openLiveTV={openLiveTV}
+          onNotice={onNotice}
           onScopeChange={search.onScopeChange}
           onGenreChange={search.onGenreChange}
           onClearSearch={clearSearch}
@@ -2015,9 +2030,7 @@ function RouteView({
               liveTVRows={liveTV.rows}
               onRefreshLiveTV={liveTV.refresh}
               onNotice={onNotice}
-              openLiveTV={(filter) =>
-                setRoute({ kind: "section", sidebar: "liveTV", liveTVFilter: filter })
-              }
+              openLiveTV={openLiveTV}
             />
           );
         case "collections":

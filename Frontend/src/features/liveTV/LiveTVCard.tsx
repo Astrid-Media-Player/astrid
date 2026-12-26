@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { LiveTVItem } from "../../bridge/types";
+import type { LiveTVChannel, LiveTVItem } from "../../bridge/types";
 import { Icon } from "../../components/common/Icon";
 import { Tooltip } from "../../components/common/Tooltip";
 import { ArtworkImage } from "../../components/media/ArtworkImage";
@@ -193,16 +193,21 @@ export function LiveTVCard({
   );
 }
 
-/** The search hit that is not on yet, else what follows this programme. */
+/** What a search found this channel by, when it was not its own name. */
+export function matchText(channel: LiveTVChannel, timeZone?: string): string | undefined {
+  if (!channel.matchTitle) return undefined;
+  return channel.matchStartMs
+    ? t("{title} at {time}", {
+        title: channel.matchTitle,
+        time: formatClock(channel.matchStartMs, timeZone),
+      })
+    : t("On now: {title}", { title: channel.matchTitle });
+}
+
+/** What the search found, else what follows this programme. */
 function upNext({ channel, next }: LiveTVItem, timeZone?: string): string | undefined {
-  if (channel.matchTitle) {
-    return channel.matchStartMs
-      ? t("{title} at {time}", {
-          title: channel.matchTitle,
-          time: formatClock(channel.matchStartMs, timeZone),
-        })
-      : t("On now: {title}", { title: channel.matchTitle });
-  }
+  const match = matchText(channel, timeZone);
+  if (match) return match;
   return (
     next &&
     t("Next at {time}: {title}", {

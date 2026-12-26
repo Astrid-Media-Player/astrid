@@ -277,6 +277,7 @@ describe("settings search", () => {
     const data = preferences();
     expect(searchSettings(data, "Subtitles")[0]?.preferences?.items).toHaveLength(2);
     expect(searchSettings(data, "no-such-preference")).toEqual([]);
+    expect(searchSettings(data, "live tv")[0]?.id).toBe("tv");
     expect(searchSettings(data, "  ").map((result) => result.id)).toEqual(
       settingsSections(data).map((spec) => spec.id),
     );

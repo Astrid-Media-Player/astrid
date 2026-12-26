@@ -1,4 +1,4 @@
-import { act, type ReactNode } from "react";
+import { act, createRef, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BridgeProvider } from "../src/app/BridgeContext";
@@ -15,7 +15,9 @@ import type {
 } from "../src/bridge/types";
 import { channelInitials } from "../src/features/liveTV/ChannelLogo";
 import { guideHours } from "../src/features/liveTV/GuideView";
-import { HomeLiveTVRows, LiveTVScreen } from "../src/features/liveTV";
+import { HomeLiveTVRows, LiveTVScreen, searchesLiveTV } from "../src/features/liveTV";
+import { SearchField } from "../src/features/search/SearchField";
+import { SearchScreen } from "../src/features/search/SearchScreen";
 import {
   dayLabel,
   nextProgramChange,
@@ -459,5 +461,149 @@ describe("Live TV on Home", () => {
       collectionID: "c1",
       hidden: true,
     });
+  });
+});
+
+describe("Live TV in Astrid's search", () => {
+  const catalogue = {
+    schema: "search.state.v1",
+    query: "planet",
+    scope: "video_with_episodes",
+    loading: "loaded",
+    items: [],
+    people: [],
+    total: 0,
+    totalExact: true,
+    hasMore: false,
+    isLoadingMore: false,
+    semanticUsed: false,
+    offersFacets: false,
+  };
+  const answers: Answers = {
+    "search.query": () => catalogue,
+    "search.suggestions": () => ({
+      scopes: [],
+      scopesAvailable: false,
+      topResults: [],
+      people: [],
+    }),
+    "search.facets": () => ({ values: [] }),
+  };
+  const found = (change: Partial<LiveTVPage> = {}) => ({
+    items: [
+      item("1", {
+        channel: {
+          ...item("1").channel,
+          matchTitle: "Planet Earth",
+          matchStartMs: START + 60 * MINUTE,
+        },
+      }),
+    ],
+    page: page({ total: 1, ...change }),
+  });
+  const noop = () => {};
+  const results =
+    (props: Partial<Parameters<typeof SearchScreen>[0]> = {}) =>
+    () => (
+      <SearchScreen
+        query="planet"
+        hasLiveTV
+        onScopeChange={noop}
+        openTitle={noop}
+        openPerson={noop}
+        playCard={noop}
+        {...props}
+      />
+    );
+  const quick =
+    (hasLiveTV = true) =>
+    () => (
+      <SearchField
+        input={createRef<HTMLInputElement>() as never}
+        value="planet"
+        hasLiveTV={hasLiveTV}
+        onChange={noop}
+        onClear={noop}
+        onSubmit={noop}
+        scope="video_with_episodes"
+        openTitle={noop}
+        openPerson={noop}
+        playCard={noop}
+      />
+    );
+  const openQuick = async () => {
+    await act(async () => document.querySelector("input")?.focus());
+    await settle(300);
+  };
+
+  it("leaves channels out of a search kept to films, series, episodes or a genre", () => {
+    expect(searchesLiveTV("video_with_episodes")).toBe(true);
+    expect(searchesLiveTV("all")).toBe(true);
+    expect(searchesLiveTV("movie")).toBe(false);
+    expect(searchesLiveTV("all", "Drama")).toBe(false);
+  });
+
+  it("shows channels when the catalogue has nothing, and plays from every channel", async () => {
+    await show(results(), { ...answers, "tv.onNow": () => found() });
+    await settle(1);
+    expect(requests("tv.onNow")[0]?.payload.search).toBe("planet");
+    expect(text()).toContain("Planet Earth at 7:00 PM");
+    expect(text()).not.toContain("No results");
+    expect(text()).not.toContain("0 results");
+    await press(labelled("Watch Channel 1"));
+    expect(requests("tv.watch")[0]?.payload).toEqual({ channelID: "1" });
+  });
+
+  it("leads to the rest on the Live TV page", async () => {
+    const openLiveTV = vi.fn();
+    await show(results({ openLiveTV }), { ...answers, "tv.onNow": () => found({ total: 9 }) });
+    await settle(1);
+    await press(button("See all"));
+    expect(openLiveTV).toHaveBeenCalledWith({ search: "planet" });
+  });
+
+  it("says there is nothing only once Live TV has finished looking", async () => {
+    let isPartial = true;
+    await show(results(), {
+      ...answers,
+      "tv.onNow": () => ({ items: [], page: page({ total: 0, isPartial }) }),
+    });
+    await settle(1);
+    expect(text()).not.toContain("No results");
+    isPartial = false;
+    await settle(5_001);
+    expect(text()).toContain("No results");
+  });
+
+  it("still answers when Live TV cannot, and never asks where there is none", async () => {
+    const fails = () => {
+      throw new Error("down");
+    };
+    await show(results(), { ...answers, "tv.onNow": fails });
+    await settle(1);
+    expect(text()).toContain("No results");
+    sent = [];
+    await show(results({ hasLiveTV: false }), answers);
+    expect(requests("tv.onNow")).toHaveLength(0);
+  });
+
+  it("offers a few channels in the quick results", async () => {
+    await show(quick(), { ...answers, "tv.onNow": () => found() });
+    await openQuick();
+    expect(requests("tv.onNow")[0]?.payload).toMatchObject({ search: "planet", limit: 3 });
+    const row = document.querySelector<HTMLElement>(".quick-row button");
+    expect(row?.textContent).toContain("Planet Earth at 7:00 PM");
+    await press(row as HTMLElement);
+    expect(requests("tv.watch")[0]?.payload).toEqual({ channelID: "1" });
+    expect(document.querySelector("#quick-search")?.hasAttribute("data-open")).toBe(false);
+  });
+
+  it("names channels in the search box only where there are some", async () => {
+    await show(quick(), answers);
+    expect(document.querySelector("input")?.placeholder).toBe(
+      "Search titles, people and channels…",
+    );
+    await show(quick(false), answers);
+    expect(document.querySelector("input")?.placeholder).toBe("Search titles and people…");
   });
 });

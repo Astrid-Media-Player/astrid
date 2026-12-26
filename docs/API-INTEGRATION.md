@@ -2638,6 +2638,10 @@ Inspected at Silo Server `2e56f6df4f84dc3ae25ef10fd17612e4acc4e96a`:
   same. When it moves, everything on show is read again and replaced at once.
   A guide window is at most six hours. A page the server cuts short in time is
   completed from where it stopped.
+- **Search.** Astrid's own search asks `on-now` with `q` beside the catalogue,
+  so it finds channels by name, number and what is on now or soon. It is left
+  out where there is no Live TV and when the search is kept to films, series,
+  episodes or a genre. A failed channel search never hides catalogue results.
 - **Time.** Instants cross the bridge as epoch milliseconds with the server's
   clock offset. The guide shows this Mac's time zone until the viewer picks
   one, because the server's default `UTC` says nothing about where they are.

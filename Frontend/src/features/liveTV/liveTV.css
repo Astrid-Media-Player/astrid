@@ -197,6 +197,12 @@
   font-size: var(--text-title2);
 }
 
+/* A quick result's logo leads the row, as a title's poster does. */
+.quick-row > button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
 /* --- On Now cards --- */
 .astrid-live-card .astrid-poster-card__media {
   display: block;
