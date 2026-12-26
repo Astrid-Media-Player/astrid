@@ -12,6 +12,68 @@ licensing, security, performance, size and macOS 15.8 compatibility.
 Keep secrets, signing material and personal media out of Git. Telemetry
 and analytics require explicit approval. Respect Silo’s branding and licences.
 
+## Reuse and duplication
+
+Astrid follows DRY (Don't Repeat Yourself): each rule, value or behaviour has
+one owner, and other code uses that owner. This section is the canonical
+guidance for code, styling, tests and documentation.
+
+### Before adding code
+
+1. Search for an existing component, hook, utility, service, model or token
+   that does the job. Search by behaviour as well as by name.
+2. Use it as it is, or extend it when the new case is the same concept. Do not
+   build a second system for substantially the same purpose.
+3. Add something new only when nothing fits, and put it with its owner below.
+
+| Kind | Owner |
+|---|---|
+| Business rules, server state and application state | Swift, in the [layer that owns it](docs/ARCHITECTURE.md#1-application-layers) |
+| Silo requests, errors and diagnostics | `Astrid/Networking/` |
+| Bridge messages and payload types | The two files in the [bridge contract](docs/ARCHITECTURE.md#3-bridge) |
+| React components, hooks and helpers | `Frontend/src/components/`, `hooks/` and `utils/` |
+| Shared native views and styles | `Astrid/Features/Shared/` |
+| Colours, type, spacing and radii | `Frontend/src/styles/tokens.css` |
+| Choice of control, container and icon | [UI guidelines](docs/UI-GUIDELINES.md) |
+| Test stubs, doubles and fixtures | The `*Support.swift` and `*TestDoubles.swift` files and `Fixtures/` in `AstridTests/` |
+
+Name a constant or configuration value once, beside the code that owns it.
+Derive state from its source instead of storing a second copy that needs
+syncing.
+
+### Across Swift and React
+
+Swift evaluates business rules and sends the result over the bridge. React
+formats and displays it. If a screen needs a new decision, add a field to the
+payload instead of recreating the rule in TypeScript.
+
+Some values have to exist in both languages. Bridge payloads are declared on
+both sides, and `AstridTokens.swift` mirrors `tokens.css` for native views.
+Change both sides together. For any new mirror, name the source in a comment
+and explain in the pull request why one copy will not do.
+
+### When to consolidate
+
+Consolidate code when the copies express the same rule and must change
+together. Leave similar code separate when it serves different concepts or
+is likely to change for different reasons. DRY is about duplicated knowledge,
+not matching lines.
+
+Do not add an abstraction for a single caller or a hypothetical future one.
+If sharing code needs mode flags or extra layers that make callers harder to
+follow, keep the copies. Splitting a large view or injecting a dependency for
+tests is still fine with one caller.
+
+When you replace an implementation, move its callers and delete the old code,
+styles and tests in the same change. Consolidate duplicates your change
+touches. Report unrelated ones instead of widening the pull request.
+
+### Documentation
+
+Keep each rule in one document and link to it from the others. A summary may
+state the rule in a sentence, but the detail stays with its owner. Fix
+links when you rename a heading.
+
 ## Local development
 
 Run commands from the repository root. For the full suite use macOS,
@@ -48,7 +110,7 @@ through symlinks.
 - `Scripts/run.sh` builds and launches the signed Debug app with bundled assets.
   Use an Apple Development signature for sign-in to avoid repeated Keychain prompts.
 - `Scripts/build-app.sh` builds Debug into `build/Local` under the shared build lock.
-- For [live editing](README.md#development), let `Scripts/start-dev.sh` own Vite,
+- For live editing, let `Scripts/start-dev.sh` own Vite,
   Xcode builds and the app. Never start another copy alongside it. Use
   `--no-launch` to skip launching or `ASTRID_WATCH_DEBOUNCE_MS` to adjust
   the delay before rebuilding (default 600 ms).
@@ -128,7 +190,8 @@ including tooltips and accessibility labels. Use `L10n.string("Cancel")` in
 Swift and `t("Cancel")` in React. Keep values out of the source text so that
 a translation can reorder them. For example, use `t("Track {number}", { number })`
 or `L10n.string("Track {number}", arguments: ["number": String(number)])`.
-Use the locale-aware formatters for dates, times and counts. Keep server
+Use the locale-aware formatters for dates, times and counts: `L10nFormat` in
+Swift, and `formatDate`, `formatInstant` and `formatCount` in React. Keep server
 identifiers separate from the wording shown to users.
 
 Run `node Scripts/lib/audit-raw-strings.mjs` from the repository root before
@@ -178,7 +241,6 @@ Disclose AI use in every pull request with the template's fields, or write
 ## Releases
 
 Follow the [versioning policy](AGENTS.md#versioning) for version bumps,
-build numbers and annotated Git tags.
+build numbers, annotated Git tags and release authorisation.
 
 Releases are built, signed and packaged automatically by GitHub Actions.
-A version bump does not authorise publishing a release.
