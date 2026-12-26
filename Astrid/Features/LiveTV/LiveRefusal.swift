@@ -74,7 +74,7 @@ nonisolated struct ChannelMessage: Equatable, Sendable {
     let detail: String
     /// Whether another try by the viewer can help.
     var canRetry = false
-    /// Astrid keeps trying by itself, so a spinner sits beside the words.
+    /// Astrid is trying again by itself, so a spinner sits above the words.
     var isWaiting = false
     /// Stands above the words when nothing is on its way.
     var icon = PhosphorIcon.Name.warningCircle
@@ -91,20 +91,20 @@ extension ChannelMessage {
     static func refused(_ refusal: LiveRefusal) -> ChannelMessage {
         switch refusal {
         case .streamLimit(let limit) where limit != .conversionOff:
-            ChannelMessage(title: L10n.string("No stream is free"), detail: limitDetail(limit), canRetry: true)
+            ChannelMessage(title: L10n.string("No streams available"), detail: limitDetail(limit), canRetry: true)
         case .notFound: unavailableChannel
         case .stoppedByAdministrator: ended("stopped_by_admin")
         case .repeatingClip: ended("repeating_clip")
         case .unavailable(let retryAt):
             ChannelMessage(
-                title: L10n.string("The channel isn't answering"),
+                title: L10n.string("Can't reach this channel"),
                 detail: retryAt == nil
-                    ? L10n.string("Astrid has stopped trying. Try again later.")
+                    ? L10n.string("Astrid has been trying for 10 minutes. Try again later.")
                     : L10n.string("Trying again in a moment."),
                 canRetry: true, isWaiting: retryAt != nil)
         case .unreachable:
             ChannelMessage(
-                title: L10n.string("The server can't be reached"),
+                title: L10n.string("Can't reach your server"),
                 detail: L10n.string("Check your connection, then try again."), canRetry: true)
         case .streamLimit, .unsupported, .sourceRefused, .denied, .disabled, .failed: cannotPlay(refusal)
         }
@@ -116,38 +116,38 @@ extension ChannelMessage {
         return switch refusal {
         case .streamLimit:
             ChannelMessage(title: title, detail: L10n.string(
-                "It has to be converted to play here, and that is turned off for your account or this server."))
+                "Your server would need to convert it first, and that's turned off."))
         case .unsupported:
-            ChannelMessage(title: title, detail: L10n.string("Its stream is in a format this server cannot play."))
+            ChannelMessage(title: title, detail: L10n.string("Your server doesn't support its format."))
         case .sourceRefused:
             ChannelMessage(title: title, detail: L10n.string(
-                "The server can't connect to its source until an administrator changes it."))
+                "Your server isn't allowed to connect to its source. Your server admin can change that."))
         case .denied:
             ChannelMessage(
-                title: title, detail: L10n.string("Your account isn't allowed to start it right now."), canRetry: true)
+                title: title, detail: L10n.string("Your account doesn't have permission to watch it right now."), canRetry: true)
         case .disabled:
             ChannelMessage(
                 title: L10n.string("Live channels aren't available"),
-                detail: L10n.string("They are turned off on this server."))
+                detail: L10n.string("They're turned off on your server."))
         default:
             ChannelMessage(
                 title: L10n.string("The channel didn't start"),
-                detail: L10n.string("Something went wrong while opening it."), canRetry: true)
+                detail: L10n.string("Your server didn't give a reason."), canRetry: true)
         }
     }
 
     private static func limitDetail(_ limit: LiveRefusal.Limit) -> String {
         switch limit {
         case .source:
-            L10n.string("This channel's source is playing as many channels as it can. Try again when someone stops watching.")
+            L10n.string("This channel's source has reached its limit. Try again when someone else stops watching.")
         case .server:
-            L10n.string("The server is playing as many live channels as it can. Try again when someone stops watching.")
+            L10n.string("Your server has reached its limit for live channels. Try again when someone else stops watching.")
         case .account:
-            L10n.string("Your account has reached its stream limit. Stop a stream on another device, then try again.")
+            L10n.string("Your account has reached its stream limit. Stop watching on another device, then try again.")
         case .conversionLimit, .conversionTooSlow:
-            L10n.string("This channel has to be converted to play here, and the server is at its limit. Try again later.")
+            L10n.string("Your server has to convert this channel and is too busy right now. Try again later.")
         case .conversionOff, .unknown:
-            L10n.string("Try again when someone stops watching.")
+            L10n.string("Try again when someone else stops watching.")
         }
     }
 
@@ -156,17 +156,18 @@ extension ChannelMessage {
         if ["access_changed", "profile_changed", "signed_out"].contains(reason) {
             return ChannelMessage(
                 title: L10n.string("The channel stopped"),
-                detail: L10n.string("This profile can no longer watch this channel or what is on it now."))
+                detail: L10n.string("This profile can't watch it any more."))
         }
         let detail = switch reason {
-        case "source_changed": L10n.string("An administrator changed this channel.")
-        case "stopped_by_admin": L10n.string("An administrator stopped this stream. You can tune in again.")
-        case "outranked": L10n.string("The live stream limit was reached. Try again later.")
+        case "source_changed": L10n.string("Your server admin changed this channel.")
+        case "stopped_by_admin": L10n.string("Your server admin stopped it.")
+        case "outranked": L10n.string("The limit for live streams was reached. Try again later.")
         case "repeating_clip":
-            L10n.string("Its source is sending a repeating clip, which usually means the account behind it has expired or is at its limit.")
-        case "replaced": L10n.string("This player started another channel.")
-        case "expired": L10n.string("It stopped after no sign of anyone watching.")
-        default: L10n.string("The channel was interrupted and didn't come back.")
+            L10n.string(
+                "Its source keeps repeating the same clip. Its account has usually expired or reached its limit.")
+        case "replaced": L10n.string("Another channel was started in this player.")
+        case "expired": L10n.string("Your server lost contact with Astrid.")
+        default: L10n.string("The stream cut out and didn't come back.")
         }
         return ChannelMessage(title: L10n.string("The channel stopped"), detail: detail, canRetry: true)
     }
@@ -174,36 +175,36 @@ extension ChannelMessage {
     static var unavailableChannel: ChannelMessage {
         ChannelMessage(
             title: L10n.string("This channel isn't available"),
-            detail: L10n.string("It may have been removed, or it isn't part of this profile's channels."))
+            detail: L10n.string("It may have been removed, or this profile may not have access."))
     }
 
     static var nothingPlaying: ChannelMessage {
         ChannelMessage(
-            title: L10n.string("Nothing playing right now"),
-            detail: L10n.string("The channel starts by itself when something comes on."), isWaiting: true)
+            title: L10n.string("Nothing on right now"),
+            detail: L10n.string("Astrid will start playing when something comes on."), icon: .info)
     }
 
     static var betweenPrograms: ChannelMessage {
         ChannelMessage(
-            title: L10n.string("Nothing playing right now"),
-            detail: L10n.string("The next programme starts soon."), isWaiting: true)
+            title: L10n.string("Nothing on right now"),
+            detail: L10n.string("The next programme starts soon."), icon: .info)
     }
 
     static var programFailed: ChannelMessage {
         ChannelMessage(
-            title: L10n.string("This programme can't be played right now"),
-            detail: L10n.string("The channel continues with the next programme."), canRetry: true, isWaiting: true)
+            title: L10n.string("Can't play this programme"),
+            detail: L10n.string("Astrid will keep trying until the next one starts."), canRetry: true, isWaiting: true)
     }
 
     static var retrying: ChannelMessage {
         ChannelMessage(
-            title: L10n.string("Can't reach the channel"),
+            title: L10n.string("Can't reach this channel"),
             detail: L10n.string("Trying again in a moment."), canRetry: true, isWaiting: true)
     }
 
     static var pausedTooLong: ChannelMessage {
         ChannelMessage(
             title: L10n.string("The channel was paused for too long"),
-            detail: L10n.string("Try again to pick it up where it is now."), canRetry: true, icon: .pauseFill)
+            detail: L10n.string("Try again to rejoin it live."), canRetry: true, icon: .pauseFill)
     }
 }

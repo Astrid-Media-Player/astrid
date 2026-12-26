@@ -173,8 +173,8 @@ afterEach(() => {
 describe("Live TV words", () => {
   it("says how long is left", () => {
     expect(timeLeft(NOW + 1, NOW)).toBe("1 min left");
-    expect(timeLeft(NOW + 60 * MINUTE, NOW)).toBe("1 h left");
-    expect(timeLeft(NOW + 95 * MINUTE, NOW)).toBe("1 h 35 min left");
+    expect(timeLeft(NOW + 60 * MINUTE, NOW)).toBe("1h left");
+    expect(timeLeft(NOW + 95 * MINUTE, NOW)).toBe("1h 35m left");
     expect(timeLeft(NOW, NOW)).toBeUndefined();
   });
 
@@ -214,19 +214,40 @@ describe("Live TV words", () => {
 
 describe("Live TV page", () => {
   it.each<[LiveTVState["availability"], string, boolean]>([
-    ["disabled", "turned off on this server", true],
-    ["notConfigured", "isn't set up on this server", true],
-    ["notAllowed", "no channels to watch", false],
-    ["unsupported", "doesn't offer Live TV", false],
+    ["disabled", "Live TV is turned off", true],
+    ["notConfigured", "isn't set up yet", true],
+    ["notAllowed", "No channels for this profile", true],
+    ["unsupported", "doesn't have Live TV", false],
   ])("explains a server where it is %s", async (availability, words, canTurnOn) => {
     const onOpenAdmin = vi.fn();
     await show(screen({ onOpenAdmin }), {
       "tv.state": () => ({ availability, playsLiveSources: false, hasHomeRows: false }),
     });
-    expect(text()).toContain("Live TV isn't available right now");
     expect(text()).toContain(words);
     expect(Boolean(button("Open server admin"))).toBe(canTurnOn);
     expect(requests("tv.onNow")).toHaveLength(0);
+  });
+
+  it("tells an admin what to do and everyone else who to ask", async () => {
+    const answers: Answers = { "tv.state": () => ({ availability: "disabled" }) };
+    await show(screen({ onOpenAdmin: () => {} }), answers);
+    expect(text()).toContain("Turn it on in the server admin");
+    await show(screen({ onOpenAdmin: undefined }), answers);
+    expect(text()).toContain("Your server admin can turn it on.");
+  });
+
+  it("holds the shape of the view that is coming", async () => {
+    localStorage.setItem("astrid.liveTV.view", "guide");
+    await show(screen({ filter: { search: "new" } }), {
+      "tv.guide": () => ({
+        startMs: START,
+        endMs: START + 60 * MINUTE,
+        rows: [],
+        page: page({ total: 0, isPartial: true }),
+      }),
+    });
+    expect(labelled("Loading guide")).toBeTruthy();
+    expect(document.querySelectorAll(".astrid-guide__row").length).toBeGreaterThan(5);
   });
 
   it("opens by itself when the server turns it on", async () => {
@@ -267,8 +288,8 @@ describe("Live TV page", () => {
       "tv.onNow": () => ({ items: [{ channel }], page: page({ total: 1 }) }),
     });
     expect((labelled("Watch Channel 1") as HTMLButtonElement).disabled).toBe(true);
-    expect(text()).toContain("Can't be played on this server");
-    expect(text()).toContain("Nothing playing right now");
+    expect(text()).toContain("Your server can't play this");
+    expect(text()).toContain("Nothing on right now");
   });
 
   it("fills the heart at once and empties it again when the server refuses", async () => {
@@ -286,7 +307,7 @@ describe("Live TV page", () => {
     await press(labelled("Add Channel 2 to Favourites"));
     await settle();
     expect(labelled("Add Channel 2 to Favourites")).toBeTruthy();
-    expect(onNotice).toHaveBeenCalledWith("The favourite could not be changed.", "error");
+    expect(onNotice).toHaveBeenCalledWith("Couldn't update your favourites.", "error");
   });
 
   it("offers the channel watched last, but not over a search", async () => {
@@ -326,7 +347,7 @@ describe("Live TV page", () => {
       lost.list = true;
       await emit("tv.changed", { lineupChanged: false });
       expect(text()).toContain("Programme now-1");
-      expect(text()).not.toContain("Unable to load the channels");
+      expect(text()).not.toContain("Unable to load channels");
       lost.list = false;
       const before = requests("tv.onNow").length;
       await emit("tv.changed", { lineupChanged: false });
@@ -336,7 +357,7 @@ describe("Live TV page", () => {
     it("reads a page that never loaded once the server is back", async () => {
       lost.list = true;
       await show(screen(), answers);
-      expect(text()).toContain("Unable to load the channels");
+      expect(text()).toContain("Unable to load channels");
       lost.list = false;
       await emit("connection.restored", { playbackReacquired: false });
       await settle(1);

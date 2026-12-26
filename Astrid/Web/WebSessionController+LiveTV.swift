@@ -316,7 +316,7 @@ extension WebSessionController {
             try await model.reading { try await model.client.replaceTVHomeRows(body, etag: etag, $0) }
         } catch SiloAPIError.problem(let problem) where problem.status == 412 {
             throw WebBridgeError(
-                .internalError, L10n.string("The rows were changed somewhere else. Here they are as they are now."))
+                .internalError, L10n.string("Your Home rows were changed on another device. This is the latest version."))
         }
         await model.refreshCapability()
         emitEvent(WebBridgeEvents.liveTVChanged, WebLiveTVChanged(lineupChanged: false))

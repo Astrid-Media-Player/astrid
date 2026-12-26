@@ -137,7 +137,7 @@ struct WebSessionControllerLiveTVTests {
                 command: "tv.saveHomeRows", payload: ["etag": .string("\"7\""), "rows": .array([])])
             #expect(Bool(false), "saved over someone else's change")
         } catch let error as WebBridgeError {
-            #expect(error.message.contains("changed somewhere else"))
+            #expect(error.message.contains("changed on another device"))
         }
     }
 

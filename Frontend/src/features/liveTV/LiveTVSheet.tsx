@@ -104,7 +104,7 @@ export function LiveTVSheet({
       onSaved(t("Home rows saved"));
       onClose();
     } catch (failure) {
-      setError(isBridgeError(failure) ? failure.message : t("The rows could not be saved."));
+      setError(isBridgeError(failure) ? failure.message : t("Couldn't save your Home rows."));
       // Someone else's change is what the next save has to be made over.
       await saved.refresh();
     } finally {
@@ -117,7 +117,7 @@ export function LiveTVSheet({
     setError(undefined);
     bridge.send(Commands.liveTVSetCollectionHidden, { collectionID, hidden: next }).catch(() => {
       setHidden((current) => ({ ...current, [collectionID]: !next }));
-      setError(t("The collection could not be changed."));
+      setError(t("Couldn't update the collection."));
     });
   };
 
@@ -152,7 +152,7 @@ export function LiveTVSheet({
             disabled={!changed || busy}
             onClick={() => void save()}
           >
-            {t("Save")}
+            {busy ? t("Saving…") : t("Save")}
           </Button>
         </CollectionSheetFooter>
       }
@@ -168,7 +168,7 @@ export function LiveTVSheet({
             <SheetHeader
               title={t("Collections")}
               description={t(
-                "Turn a collection off to take its channels out of your lists. Your favourite channels stay.",
+                "Turn a collection off to hide its channels. Your favourites always stay.",
               )}
             />
             {lineup.collections.length === 0 ? (
@@ -191,7 +191,7 @@ export function LiveTVSheet({
           <>
             <SheetHeader
               title={t("Home rows")}
-              description={t("Show what is on now among the rows of your Home page.")}
+              description={t("See what's on now from your Home page.")}
             />
             {saved.error ? (
               <StateView
@@ -203,7 +203,7 @@ export function LiveTVSheet({
               />
             ) : rows === undefined ? (
               <div role="status" aria-label={t("Loading Home rows")}>
-                <Skeleton height={92} />
+                <Skeleton height={148} radius={14} />
               </div>
             ) : (
               <>
@@ -283,7 +283,7 @@ function HomeRowEditor({
           <span className="astrid-switch-row__title">{title}</span>
           <span className="astrid-switch-row__detail">
             {!row.isAvailable
-              ? t("Its channels aren't available right now")
+              ? t("These channels aren't available right now")
               : row.isOwn
                 ? t("Added by you")
                 : t("Added by your server admin")}
@@ -345,7 +345,7 @@ function HomeRowEditor({
           onChange={(event) => onChange({ after: event.target.value || undefined })}
         >
           <option value="">{t("Top of Home")}</option>
-          {isElsewhere ? <option value={row.after}>{t("Where it is now")}</option> : null}
+          {isElsewhere ? <option value={row.after}>{t("Keep its current place")}</option> : null}
           {sections.map((item) => (
             <option key={item.id} value={item.id}>
               {t("After {title}", { title: rowTitle(item) })}

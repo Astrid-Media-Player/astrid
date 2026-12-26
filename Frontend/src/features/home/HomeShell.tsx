@@ -557,6 +557,15 @@ export function HomeShell({
   const splashShownAt = useRef(Date.now());
   const homeReady = home.data !== undefined;
   const homeFailed = !homeReady && home.error !== undefined;
+  // Live TV rows can stand at the top of Home, so they get a moment to arrive
+  // before the page is uncovered instead of pushing it down afterwards.
+  const [liveTVLate, setLiveTVLate] = useState(false);
+  useEffect(() => {
+    if (!homeReady) return;
+    const timer = window.setTimeout(() => setLiveTVLate(true), 1_500);
+    return () => window.clearTimeout(timer);
+  }, [homeReady]);
+  const liveTVReady = liveTVRows.settled || liveTVLate;
   useEffect(() => {
     // A pending Home read must never cover the banner or local Downloads.
     if (serverUnavailable) {
@@ -568,6 +577,7 @@ export function HomeShell({
       return () => window.clearTimeout(done);
     }
     if (splash === "gone" || (!homeReady && !homeFailed)) return;
+    if (homeReady && !liveTVReady) return;
     if (homeFailed || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
       setSplash("gone");
       return;
@@ -575,7 +585,7 @@ export function HomeShell({
     const wait = Math.max(0, 700 - (Date.now() - splashShownAt.current));
     const leave = window.setTimeout(() => setSplash("leaving"), wait);
     return () => window.clearTimeout(leave);
-  }, [splash, homeReady, homeFailed, serverUnavailable]);
+  }, [splash, homeReady, homeFailed, liveTVReady, serverUnavailable]);
 
   // A title's backdrop is a header wash painted at the shell level, behind the
   // toolbar and the title's header/cast block, rather than page content. The

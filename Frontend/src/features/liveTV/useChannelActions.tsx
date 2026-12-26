@@ -46,7 +46,7 @@ export function useChannelActions({
       .then(() => window.setTimeout(() => forget(channelID), SETTLED_MS))
       .catch(() => {
         forget(channelID);
-        onNotice?.(t("The favourite could not be changed."), "error");
+        onNotice?.(t("Couldn't update your favourites."), "error");
       });
   };
 
@@ -57,7 +57,7 @@ export function useChannelActions({
         .send(Commands.liveTVWatch, { ...filter, channelID })
         .catch((error: unknown) =>
           onNotice?.(
-            isBridgeError(error) ? error.message : t("The channel could not be opened."),
+            isBridgeError(error) ? error.message : t("Couldn't open the channel."),
             "error",
           ),
         );

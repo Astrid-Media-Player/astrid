@@ -25,8 +25,8 @@ export function timeLeft(endMs: number, nowMs: number): string | undefined {
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
   return rest === 0
-    ? t("{hours} h left", { hours })
-    : t("{hours} h {minutes} min left", { hours, minutes: rest });
+    ? t("{hours}h left", { hours })
+    : t("{hours}h {minutes}m left", { hours, minutes: rest });
 }
 
 export function progressThrough(startMs: number, endMs: number, nowMs: number): number {
@@ -86,8 +86,8 @@ export function cellTitle(cell: LiveTVGuideCell): string {
 /** The kinds the server names, in the order the filter lists them. */
 export function programKinds(): { value: string; label: string }[] {
   return [
-    { value: "movie", label: t("Films") },
-    { value: "series", label: t("Series") },
+    { value: "movie", label: t("Movies") },
+    { value: "series", label: t("TV shows") },
     { value: "sports", label: t("Sport") },
     { value: "news", label: t("News") },
     { value: "documentary", label: t("Documentaries") },
@@ -114,21 +114,42 @@ export function sourceFilter(
   return {};
 }
 
-export function unavailableDetail(availability: LiveTVState["availability"] | undefined): string {
+/** Why there is nothing to watch, and what the person reading can do about it. */
+export function unavailableText(
+  availability: LiveTVState["availability"] | undefined,
+  isAdmin: boolean,
+): { title: string; detail: string } {
   switch (availability) {
     case "disabled":
-      return t(
-        "Live TV is turned off on this server. If you'd expect to watch it, ask your server admin to enable it for you.",
-      );
+      return {
+        title: t("Live TV is turned off"),
+        detail: isAdmin
+          ? t("Turn it on in the server admin to watch channels here.")
+          : t("Your server admin can turn it on."),
+      };
     case "notConfigured":
-      return t("Live TV isn't set up on this server. Ask your server admin to add channels.");
+      return {
+        title: t("Live TV isn't set up yet"),
+        detail: isAdmin
+          ? t("Add some channels in the server admin to watch them here.")
+          : t("Your server admin needs to add some channels first."),
+      };
     case "notAllowed":
-      return t("Live TV is turned on for this server, but this profile has no channels to watch.");
+      return {
+        title: t("No channels for this profile"),
+        detail: isAdmin
+          ? t("You can give it access in the server admin.")
+          : t("Your server admin can give it access."),
+      };
     case "unsupported":
-      return t("This server doesn't offer Live TV. Update your server to watch channels here.");
+      return {
+        title: t("Your server doesn't have Live TV"),
+        detail: t("Update Silo on your server to watch channels here."),
+      };
     default:
-      return t(
-        "Astrid couldn't check whether Live TV is available on this server. Check that the server is reachable, then try again.",
-      );
+      return {
+        title: t("Unable to load Live TV"),
+        detail: t("Check that your server is running, then try again."),
+      };
   }
 }

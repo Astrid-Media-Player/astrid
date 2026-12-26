@@ -96,7 +96,7 @@ export function LiveTVCard({
   // Without its picture a card shows the channel's mark, which is underneath.
   const [failedURL, setFailedURL] = useState<string>();
   const badge = now && programBadge(now);
-  const title = now ? programTitle(now) : t("Nothing playing right now");
+  const title = now ? programTitle(now) : t("Nothing on right now");
   const menu = channelMenu(item);
   return (
     <div className="astrid-poster-card astrid-live-card" data-layout="landscape">
@@ -130,9 +130,7 @@ export function LiveTVCard({
                   <Icon name="play" size={22} weight="fill" />
                 </span>
               ) : (
-                <span className="astrid-live-card__note">
-                  {t("Can't be played on this server")}
-                </span>
+                <span className="astrid-live-card__note">{t("Your server can't play this")}</span>
               )}
               {left ? (
                 <span className="astrid-live-card__left">

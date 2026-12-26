@@ -13,10 +13,8 @@ import {
   type LiveTVState,
 } from "../../bridge/types";
 import { Button } from "../../components/common/Button";
-import { CircularProgress } from "../../components/common/CircularProgress";
 import { Icon } from "../../components/common/Icon";
 import { SegmentedControl } from "../../components/common/SegmentedControl";
-import { Skeleton } from "../../components/common/Skeleton";
 import { StateView } from "../../components/common/StateView";
 import { Tooltip } from "../../components/common/Tooltip";
 import { Select } from "../../components/forms/Input";
@@ -40,7 +38,7 @@ import {
   programKinds,
   sourceFilter,
   sourceValue,
-  unavailableDetail,
+  unavailableText,
 } from "./liveTVText";
 import { OnNowSkeleton, OnNowView } from "./OnNowView";
 import { type LiveTVNotice, useChannelActions } from "./useChannelActions";
@@ -51,6 +49,12 @@ const HOUR_MS = 60 * 60_000;
 const SEARCH_DELAY_MS = 280;
 const ON_NOW_PAGE = 48;
 const GUIDE_PAGE = 30;
+const VIEW_KEY = "astrid.liveTV.view";
+const VIEWS: [string, ...string[]] = ["onNow", "guide"];
+
+function ViewSkeleton({ view }: { view: string }) {
+  return view === "guide" ? <GuideSkeleton /> : <OnNowSkeleton />;
+}
 
 /**
  * The Live TV page: what is on every channel now, or the guide. Native reads
@@ -77,6 +81,7 @@ export function LiveTVScreen({
   const state = useCommandState<LiveTVState>(Commands.liveTVState);
   useBridgeEvent<LiveTVState>(Events.liveTVStateChanged, state.replace);
   const availability = state.data?.availability;
+  const [view] = useStoredChoice(VIEW_KEY, VIEWS);
 
   if (availability === "available") {
     return (
@@ -90,8 +95,9 @@ export function LiveTVScreen({
     );
   }
   const isKnown = availability !== undefined || state.error !== undefined;
+  const reason = unavailableText(availability, onOpenAdmin !== undefined);
   const canRetry = availability === "error" || availability === "unknown" || !availability;
-  const canTurnOn = availability === "disabled" || availability === "notConfigured";
+  const canTurnOn = ["disabled", "notConfigured", "notAllowed"].includes(availability ?? "");
   return (
     <div className="astrid-page--scroll astrid-live">
       <header className="astrid-live__header">
@@ -100,8 +106,8 @@ export function LiveTVScreen({
       {isKnown ? (
         <StateView
           icon="liveTV"
-          title={t("Live TV isn't available right now")}
-          detail={unavailableDetail(availability)}
+          title={reason.title}
+          detail={reason.detail}
           retry={canRetry ? () => void state.reload() : undefined}
           action={
             canTurnOn && onOpenAdmin
@@ -110,7 +116,7 @@ export function LiveTVScreen({
           }
         />
       ) : state.loading ? (
-        <OnNowSkeleton />
+        <ViewSkeleton view={view} />
       ) : null}
     </div>
   );
@@ -128,7 +134,7 @@ function LiveTVChannels({
   onNotice?: LiveTVNotice;
 }) {
   const pageRef = useRef<HTMLDivElement>(null);
-  const [view, setView] = useStoredChoice("astrid.liveTV.view", ["onNow", "guide"]);
+  const [view, setView] = useStoredChoice(VIEW_KEY, VIEWS);
   const lineup = useCommandState<LiveTVLineup>(Commands.liveTVLineup);
   useBridgeEvent(Events.liveTVChanged, () => void lineup.sync());
   const [customising, setCustomising] = useState(false);
@@ -337,7 +343,7 @@ function OnNowPage({
     return <ListError message={list.error.message} retry={() => void list.reload()} />;
   if (!page) return list.loading ? <OnNowSkeleton /> : null;
   if (list.rows.length === 0) {
-    return <NoChannels query={query} isPartial={page.isPartial} clear={clear} />;
+    return <NoChannels query={query} isPartial={page.isPartial} clear={clear} view="onNow" />;
   }
   return (
     <section className="astrid-live__section" aria-label={t("On now")}>
@@ -440,9 +446,7 @@ function GuidePage({
               ))}
             </Select>
           </div>
-          {isBusy ? (
-            <CircularProgress value={0} size={16} indeterminate label={t("Loading guide")} />
-          ) : null}
+          {isBusy ? <Busy label={t("Loading guide")} /> : null}
         </div>
         {page ? <ChannelCount total={page.total} isPartial={page.isPartial} /> : null}
       </div>
@@ -453,7 +457,7 @@ function GuidePage({
           <GuideSkeleton />
         ) : null
       ) : list.rows.length === 0 ? (
-        <NoChannels query={query} isPartial={guide.page.isPartial} clear={clear} />
+        <NoChannels query={query} isPartial={guide.page.isPartial} clear={clear} view="guide" />
       ) : (
         <GuideView
           guide={{ ...guide, rows: guide.rows.map(withFavorite) }}
@@ -479,14 +483,27 @@ function dayIndex(days: number[], ms: number, timeZone?: string): number {
   return days.findIndex((day) => dayOf(day, timeZone) === dayOf(ms, timeZone));
 }
 
+function Busy({ label }: { label: string }) {
+  return (
+    <span className="astrid-live__busy" role="status" aria-label={label}>
+      <Icon name="spinner" size={14} className="astrid-spin" />
+    </span>
+  );
+}
+
 function ChannelCount({ total, isPartial }: { total: number; isPartial: boolean }) {
   return (
     <span className="astrid-live__count" role="status">
-      {isPartial
-        ? t("Still searching…")
-        : total === 1
-          ? t("1 channel")
-          : t("{count} channels", { count: total })}
+      {isPartial ? (
+        <>
+          <Icon name="spinner" size={13} className="astrid-spin" />
+          {t("Still searching…")}
+        </>
+      ) : total === 1 ? (
+        t("1 channel")
+      ) : (
+        t("{count} channels", { count: total })
+      )}
     </span>
   );
 }
@@ -495,7 +512,7 @@ function ListError({ message, retry }: { message: string; retry: () => void }) {
   return (
     <StateView
       icon="warningCircle"
-      title={t("Unable to load the channels")}
+      title={t("Unable to load channels")}
       detail={message}
       retry={retry}
     />
@@ -506,24 +523,20 @@ function NoChannels({
   query,
   isPartial,
   clear,
+  view,
 }: {
   query: LiveTVFilter;
   isPartial: boolean;
+  view: string;
   clear: () => void;
 }) {
-  if (isPartial) {
-    return (
-      <div role="status" aria-label={t("Still searching…")}>
-        <Skeleton height={48} />
-      </div>
-    );
-  }
+  if (isPartial) return <ViewSkeleton view={view} />;
   if (query.favoritesOnly && !query.search && !query.programKind) {
     return (
       <StateView
         icon="heart"
         title={t("No favourite channels yet")}
-        detail={t("Press the heart on a channel to keep it here.")}
+        detail={t("Click the heart on a channel to add it here.")}
         action={{ label: t("Show all channels"), onClick: clear }}
       />
     );
@@ -533,14 +546,14 @@ function NoChannels({
     <StateView
       icon="search"
       title={t("No channels match")}
-      detail={t("Try another search, or show every channel.")}
+      detail={t("Try a different search, or clear the filters.")}
       action={{ label: t("Show all channels"), onClick: clear }}
     />
   ) : (
     <StateView
       icon="liveTV"
       title={t("No channels yet")}
-      detail={t("Channels your server admin adds will appear here.")}
+      detail={t("They'll show up here once your server admin adds some.")}
     />
   );
 }

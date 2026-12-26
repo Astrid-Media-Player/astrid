@@ -334,6 +334,7 @@ function QueryView({
   return (
     <LiveTVSearch query={query} limit={CHANNEL_RESULTS} enabled={searchesChannels}>
       {(matches) => {
+        if (matches.isDue) return <SearchSkeleton />;
         if (isEmpty && matches.items.length === 0) {
           return matches.settled ? nothing : <SearchSkeleton />;
         }

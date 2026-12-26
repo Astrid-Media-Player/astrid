@@ -1,6 +1,6 @@
 // What Astrid's own search finds on Live TV: channels by name or number, and by
 // what is on them now or comes on within the day.
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import {
   Commands,
   type LiveTVFilter,
@@ -27,9 +27,14 @@ export interface LiveTVMatches {
   total: number;
   /** The server has said all it can: nothing found means nothing there. */
   settled: boolean;
+  /** The first answer is due any moment. Results wait for it, so none jump. */
+  isDue?: boolean;
   clockOffsetMs?: number;
   timeZone?: string;
 }
+
+/** Longer than this and the catalogue's results are shown without it. */
+const FIRST_ANSWER_MS = 600;
 
 const NOTHING: LiveTVMatches = { items: [], total: 0, settled: true };
 
@@ -54,8 +59,16 @@ function EnabledSearch({ query, limit, children }: SearchProps) {
     isMoving: true,
     nextChangeMs: ({ items }) => nextProgramChange(items),
   });
+  const [isLate, setIsLate] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setIsLate(true), FIRST_ANSWER_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
   const page = list.data?.page;
-  if (!page) return children({ ...NOTHING, settled: list.error !== undefined });
+  if (!page) {
+    const settled = list.error !== undefined;
+    return children({ ...NOTHING, settled, isDue: !settled && !isLate });
+  }
   return children({
     items: list.rows,
     total: page.total,
@@ -156,9 +169,9 @@ export function LiveTVQuickRows({
               </strong>
               <small>
                 {!channel.isPlayable
-                  ? t("Can't be played on this server")
+                  ? t("Your server can't play this")
                   : (matchText(channel, matches.timeZone) ??
-                    (now ? programTitle(now) : t("Nothing playing right now")))}
+                    (now ? programTitle(now) : t("Nothing on right now")))}
               </small>
             </span>
           </button>

@@ -322,7 +322,7 @@ function Preview({
         {liveTV}
       </>
     );
-  if (!data) return <SearchingStatus />;
+  if (!data || channels.isDue) return <SearchingStatus />;
   if (!data.items.length && !data.people.length) {
     if (hasChannels) return liveTV;
     return channels.settled ? <p role="status">{t("No results found")}</p> : <SearchingStatus />;
