@@ -52,19 +52,12 @@ final class AppUpdates: AutomaticUpdatePreference {
     /// has automatic checks enabled. Sparkle handles the scheduled checks and
     /// presents any available update through its standard user driver.
     func start() {
-        guard !hasStarted, !Self.isRunningTests else { return }
+        guard !hasStarted, !ProcessInfo.processInfo.isRunningAstridTests else { return }
         hasStarted = true
         controller.startUpdater()
         if updater.automaticallyChecksForUpdates {
             updater.checkForUpdatesInBackground()
         }
-    }
-
-    /// Unit and integration tests run inside the app host; they must not start
-    /// Sparkle or contact the update feed.
-    private static var isRunningTests: Bool {
-        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
-            || NSClassFromString("XCTestCase") != nil
     }
 }
 

@@ -335,11 +335,11 @@ struct PlaybackCapabilityProbeTests {
 
     /// Without the preference, `max_channels` is omitted so the server assumes
     /// the device accepts whatever channel count the source carries.
-    @Test
-    func noDownmixOmitsMaxChannels() {
-        let deliveries = Self.probe.deliveries(server: Self.server)
-        #expect(deliveries["original_http"]?.maxChannels == nil)
-        #expect(deliveries["hls"]?.maxChannels == nil)
+    @Test(arguments: ["original_http", "hls", "progressive"])
+    func noDownmixOmitsMaxChannels(_ name: String) throws {
+        let delivery = try #require(Self.probe.deliveries(server: Self.server)[name])
+        #expect(delivery.maxChannels == nil)
+        #expect(delivery.encoded()["max_channels"] == nil)
     }
 
     // MARK: - Client features

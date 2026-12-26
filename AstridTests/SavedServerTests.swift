@@ -50,17 +50,28 @@ struct SavedServerTests {
     @Test
     func aServerThatLaterGainsAnIdentityKeepsItsOneRecord() async throws {
         let context = try makeContext()
+        let url = try #require(URL(string: "http://10.10.0.2:8090"))
+        let address = try #require(ServerAddress(url))
+        let original = SavedServer(verified: VerifiedServer(address: address, needsSetup: false, serverID: nil))
+        original.lastProfileID = "remembered"
+        context.insert(original)
+        try context.save()
+        let originalID = original.persistentModelID
+
         let model = ServerConnectionModel(
             connector: ServerConnector(probe: StubSiloProbe(identity: "gained-later"))
         )
-        model.input.address = "10.10.0.2"
+        model.input.address = "10.10.0.2:8090"
         model.input.transport = .http
         model.connect(modelContext: context)
         await model.waitForConnection()
-        #expect(try context.fetch(FetchDescriptor<SavedServer>()).first?.serverID == "gained-later")
 
-        let servers = try context.fetch(FetchDescriptor<SavedServer>())
-        #expect(servers.first?.deploymentKey == "gained-later")
+        let servers = try ModelContext(context.container).fetch(FetchDescriptor<SavedServer>())
+        #expect(servers.count == 1)
+        let updated = try #require(servers.first)
+        #expect(updated.persistentModelID == originalID)
+        #expect(updated.deploymentKey == "gained-later")
+        #expect(updated.lastProfileID == "remembered")
     }
 
     private func makeContext() throws -> ModelContext {

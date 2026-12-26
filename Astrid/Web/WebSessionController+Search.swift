@@ -109,9 +109,9 @@ extension WebSessionController {
         let scope = try Self.searchScope(fields["scope"]?.stringValue)
         let query = fields["query"]?.stringValue ?? ""
         let model = try requireSearchModel()
-        await model.loadGenreFacets(matching: query, scope: scope)
+        let values = await model.loadGenreFacets(matching: query, scope: scope)
         return WebSearchFacets(
-            values: model.facetValues.map { WebSearchFacetValue(value: $0.value, count: $0.count) }
+            values: values.map { WebSearchFacetValue(value: $0.value, count: $0.count) }
         )
     }
 

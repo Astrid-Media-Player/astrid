@@ -12,23 +12,55 @@ import Testing
 @testable import Astrid
 
 struct SiloContractDecodingTests {
-    @Test
-    func serverIdentityFixtureCarriesTheDeploymentIdentity() throws {
-        let document = try document(.serverIdentityOK)
-        #expect(document["server_id"] as? String == "3f2a9d5e-6b1c-4c7e-9a0d-2f4b8c1e7a35")
+    private func discoveryClient() -> SiloAPIClient {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [SiloStubProtocol.self]
+        return SiloAPIClient(diagnostics: SiloDiagnostics(), configuration: configuration)
     }
 
     @Test
-    func systemInfoFixtureReportsAPIMajorTwo() throws {
-        let document = try document(.systemInfoOK)
-        #expect(document["api_major"] as? Int == 2)
-        #expect(document["links"] is [String: Any])
+    func discoveryReadsThePublishedFixturesWithoutCredentials() async throws {
+        let fixtures: [SiloContractFixture] = [.systemInfoOK, .setupStatusOK, .serverIdentityOK]
+        let host = try SiloStubHost(fixtures.map {
+            .json(200, try #require(String(bytes: $0.data(), encoding: .utf8)))
+        })
+        defer { host.tearDown() }
+        let client = discoveryClient()
+        #expect(try await client.checkAPICompatibility(baseURL: host.baseURL) == .supported)
+        #expect(try await client.fetchSetupStatus(baseURL: host.baseURL) == false)
+        #expect(try await client.fetchServerIdentity(baseURL: host.baseURL) == "3f2a9d5e-6b1c-4c7e-9a0d-2f4b8c1e7a35")
+        #expect(host.captured.map { $0.url.path } == [
+            "/api/v2/system/info", "/api/v2/system/setup", "/api/v2/system/identity"
+        ])
+        for request in host.captured {
+            #expect(request.method == "GET")
+            #expect(request.header("Authorization") == nil)
+            #expect(request.header("X-Profile-Token") == nil)
+        }
     }
 
     @Test
-    func setupStatusFixtureSaysSetupIsNotNeeded() throws {
-        let document = try document(.setupStatusOK)
-        #expect(document["needs_setup"] as? Bool == false)
+    func discoveryRejectsMalformedSuccessBodiesAndHTMLFailures() async {
+        let host = SiloStubHost([
+            .json(200, "[]"),
+            .json(200, #"{"needs_setup":1}"#),
+            .json(200, #"{"server_id":""}"#),
+            .json(502, "<html>Bad gateway</html>", contentType: "text/html")
+        ])
+        defer { host.tearDown() }
+        let client = discoveryClient()
+        await #expect(throws: SiloAPIError.undecodableResponse(.systemInfo)) {
+            try await client.checkAPICompatibility(baseURL: host.baseURL)
+        }
+        await #expect(throws: SiloAPIError.undecodableResponse(.setupStatus)) {
+            try await client.fetchSetupStatus(baseURL: host.baseURL)
+        }
+        await #expect(throws: SiloAPIError.undecodableResponse(.serverIdentity)) {
+            try await client.fetchServerIdentity(baseURL: host.baseURL)
+        }
+        await #expect(throws: SiloAPIError.malformedProblem(statusCode: 502)) {
+            try await client.fetchServerIdentity(baseURL: host.baseURL)
+        }
     }
 
     @Test
@@ -44,20 +76,15 @@ struct SiloContractDecodingTests {
     }
 
     @Test
-    func anHTMLErrorPageIsNotMistakenForASiloProblem() {
+    func aGenericProblemIsNotMistakenForASiloProblem() {
         let problem = SiloProblem(type: "about:blank", title: "Not Found", status: 404, detail: "", instance: "")
         #expect(!problem.isSiloContractProblem)
     }
 
     @Test
     func aProblemMissingRequiredMembersIsMalformed() throws {
-        let data = try Data("{\"status\": 404}".utf8)
+        let data = Data("{\"status\": 404}".utf8)
         let decode: () throws -> SiloProblem = { try JSONDecoder().decode(SiloProblem.self, from: data) }
         #expect(throws: DecodingError.self) { try decode() }
-    }
-
-    private func document(_ fixture: SiloContractFixture) throws -> [String: Any] {
-        let object = try JSONSerialization.jsonObject(with: try fixture.data())
-        return try #require(object as? [String: Any])
     }
 }

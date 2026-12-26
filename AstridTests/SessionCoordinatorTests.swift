@@ -239,6 +239,45 @@ struct SessionCoordinatorTests {
         #expect(store.saved[key] == nil)
     }
 
+    @Test(arguments: ["getHomeLayout", "getCurrentUser"])
+    func aRejectedRequestReplaysAtMostOnceWithOnlyTheBearerChanged(operation: String) async throws {
+        let body = try SiloContractFixture.authenticationRequired.data()
+        let refusal = SiloStubResponse.problem(401, try #require(String(bytes: body, encoding: .utf8)))
+        let host = SiloStubHost([refusal, refusal])
+        let session = SiloStubProtocol.session()
+        let client = SessionStub()
+        let coordinator = SessionCoordinator(
+            client: client, store: StubCredentialStore(), serverKey: host.baseURL.absoluteString,
+            baseURL: host.baseURL, tokens: .init(accessToken: "held", refreshToken: "renew", expiresIn: 3600),
+            account: nil)
+        defer {
+            coordinator.detach()
+            session.invalidateAndCancel()
+            host.tearDown()
+        }
+        let path = operation == "getCurrentUser" ? "api/v2/account/me" : "api/v2/home/layout"
+        var request = URLRequest(url: host.baseURL.appending(path: path))
+        request.setValue("Bearer held", forHTTPHeaderField: "Authorization")
+        request.setValue("p-owner", forHTTPHeaderField: "X-Profile-Id")
+        let diagnostics = SiloDiagnostics()
+        let reply = try await diagnostics.send(
+            request, session: session, context: .init(baseURL: host.baseURL, profileID: "p-owner", hasAccessToken: true),
+            operationName: operation)
+        #expect(reply.status == 401)
+        _ = diagnostics.completeHTTPFailure(reply)
+        let canReplay = operation != "getCurrentUser"
+        #expect(client.refreshedWith == (canReplay ? ["renew"] : []))
+        let requests = host.captured
+        let expected = canReplay ? ["Bearer held", "Bearer new-access"] : ["Bearer held"]
+        #expect(requests.compactMap { $0.header("Authorization") } == expected)
+        #expect(requests.count == expected.count)
+        for sent in requests {
+            #expect(sent.url == request.url)
+            #expect(sent.method == "GET")
+            #expect(sent.header("X-Profile-Id") == "p-owner")
+        }
+    }
+
     private static func problem(_ status: Int, _ code: String) -> SiloProblem {
         SiloProblem(
             type: "https://siloserver.org/docs/api/v2/problems/\(code)",

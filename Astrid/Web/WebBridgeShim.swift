@@ -15,8 +15,8 @@ enum WebBridgeShim {
     static let source = """
     (function () {
       var __astridSeq = 0;
-      var __astridPending = {};
-      var __astridListeners = {};
+      var __astridPending = Object.create(null);
+      var __astridListeners = new Map();
 
       function __astridNextId() {
         __astridSeq += 1;
@@ -26,9 +26,10 @@ enum WebBridgeShim {
       window.__astridReceive = function (message) {
         if (!message || typeof message !== "object") { return; }
         if ("event" in message) {
-          var handlers = __astridListeners[message.event];
+          var handlers = __astridListeners.get(message.event);
           if (handlers) {
-            for (var i = 0; i < handlers.length; i += 1) { handlers[i](message.payload); }
+            // A one-shot listener can unsubscribe while this event is being delivered.
+            for (const handler of [...handlers]) { handler(message.payload); }
           }
           return;
         }
@@ -79,13 +80,11 @@ enum WebBridgeShim {
           });
         },
         on: function (event, handler) {
-          if (!__astridListeners[event]) { __astridListeners[event] = []; }
-          __astridListeners[event].push(handler);
+          if (!__astridListeners.has(event)) { __astridListeners.set(event, new Set()); }
+          const handlers = __astridListeners.get(event);
+          handlers.add(handler);
           return function () {
-            var list = __astridListeners[event];
-            if (!list) { return; }
-            var index = list.indexOf(handler);
-            if (index >= 0) { list.splice(index, 1); }
+            handlers.delete(handler);
           };
         }
       };

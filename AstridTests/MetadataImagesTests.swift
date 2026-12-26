@@ -106,26 +106,24 @@ struct MetadataImagesTests {
 
     @Test
     func imageRoutesAndUploadUseTheDocumentedRequests() async throws {
-        let sent = try await WireRecorder.capture { scope in
-            let client = HomeClient(session: WireRecorder.session())
+        let sent = try await WireRecorder.capture { client, scope in
             _ = try? await client.itemImages(itemID: "movie:heat", cursor: nil, limit: 200, scope)
         }
-        #expect(sent?.httpMethod == "GET")
-        #expect(sent?.url?.path == "/api/v2/admin/items/movie:heat/images")
-        let items = URLComponents(url: try #require(sent?.url), resolvingAgainstBaseURL: false)?.queryItems ?? []
+        #expect(sent.method == "GET")
+        #expect(sent.url.path == "/api/v2/admin/items/movie:heat/images")
+        let items = URLComponents(url: sent.url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         #expect(items.first(where: { $0.name == "limit" })?.value == "200")
 
-        let upload = try await WireRecorder.capture { scope in
-            let client = HomeClient(session: WireRecorder.session())
+        let upload = try await WireRecorder.capture { client, scope in
             _ = try? await client.uploadItemImage(
                 itemID: "season:1",
                 upload: ItemImageUpload(type: "poster", data: Data([1, 2]), filename: "a.png", contentType: "image/png"),
                 scope
             )
         }
-        #expect(upload?.httpMethod == "POST")
-        #expect(upload?.url?.path == "/api/v2/admin/items/season:1/images/upload")
-        #expect(upload?.value(forHTTPHeaderField: "Content-Type")?.hasPrefix("multipart/form-data") == true)
+        #expect(upload.method == "POST")
+        #expect(upload.url.path == "/api/v2/admin/items/season:1/images/upload")
+        #expect(upload.header("Content-Type")?.hasPrefix("multipart/form-data") == true)
     }
 }
 

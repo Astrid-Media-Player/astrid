@@ -207,16 +207,14 @@ struct SettingsAdditionsTests {
         // The effective values resolve `profile_device` overrides against the
         // install's stable device, and the server refuses an effective read
         // without the device header when a definition permits a device override.
-        let sent = try await WireRecorder.capture { scope in
-            let client = HomeClient(session: WireRecorder.session())
+        let request = try await WireRecorder.capture { client, scope in
             _ = try? await client.effectiveSettings(scope)
         }
-        let request = try #require(sent)
-        #expect(request.url?.path == "/api/v2/settings/values/effective")
-        #expect(request.value(forHTTPHeaderField: "X-Profile-Id") == "p-owner")
-        #expect(request.value(forHTTPHeaderField: "X-Silo-Device-Id") == PlaybackDeviceIdentity.id)
-        #expect(request.value(forHTTPHeaderField: "X-Silo-Device-Platform") == "macOS")
-        #expect(request.value(forHTTPHeaderField: "X-Silo-Client-Family") == "desktop")
+        #expect(request.url.path == "/api/v2/settings/values/effective")
+        #expect(request.header("X-Profile-Id") == "p-owner")
+        #expect(request.header("X-Silo-Device-Id") == PlaybackDeviceIdentity.id)
+        #expect(request.header("X-Silo-Device-Platform") == "macOS")
+        #expect(request.header("X-Silo-Client-Family") == "desktop")
     }
 
     @Test

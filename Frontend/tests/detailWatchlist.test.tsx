@@ -1,11 +1,16 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createRoot } from "react-dom/client";
 import { act } from "react";
 import { BridgeProvider } from "../src/app/BridgeContext";
 import { BridgeClient } from "../src/bridge/client";
 import { createShim } from "../src/bridge/shim";
 import { Commands } from "../src/bridge/types";
-import type { BridgeRequest, TitleDetailPayload, TitleDetailState } from "../src/bridge/types";
+import type {
+  BridgeRequest,
+  CalendarMonth,
+  TitleDetailPayload,
+  TitleDetailState,
+} from "../src/bridge/types";
 import { TitleDetailScreen } from "../src/features/detail/TitleDetailScreen";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -152,6 +157,65 @@ describe("Title detail series playback", () => {
     expect(container.textContent).toContain(reason);
     await act(async () => root.unmount());
   });
+});
+
+it("keeps the upcoming episode and overview independently mounted for the same series", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2026, 0, 9, 12));
+  const errors = vi.spyOn(console, "error");
+  const itemID = "series:severance";
+  const overview = "Employees divide their work and personal memories.";
+  try {
+    const { container, root, posts, receive } = await mountWith(
+      state({
+        itemID,
+        detail: detail({
+          id: itemID,
+          title: "Severance",
+          kind: "series",
+          isSeries: true,
+          overview,
+        }),
+      }),
+    );
+    try {
+      const request = posts.find((post) => post.command === Commands.calendarMonth);
+      expect(request?.payload).toMatchObject({ month: "2026-01" });
+      const result: CalendarMonth = {
+        events: [
+          {
+            date: "2026-01-10",
+            items: [
+              {
+                type: "episode",
+                title: "Severance",
+                content_id: "episode:severance-s02e01",
+                series_id: itemID,
+                season_number: 2,
+                episode_number: 1,
+                watched: false,
+                badges: [],
+                air_at: "2026-01-10T02:00:00.000Z",
+              },
+            ],
+          },
+        ],
+      };
+      await act(async () => {
+        receive({ id: request!.id, ok: true, result });
+      });
+      expect(container.querySelector(".astrid-detail__upcoming")?.textContent).toContain("S2 E1");
+      expect(container.querySelector(".astrid-detail__overview")?.textContent).toBe(overview);
+      expect(errors.mock.calls.some(([message]) => String(message).includes("same key"))).toBe(
+        false,
+      );
+    } finally {
+      await act(async () => root.unmount());
+    }
+  } finally {
+    errors.mockRestore();
+    vi.useRealTimers();
+  }
 });
 
 describe("Title detail watchlist action", () => {

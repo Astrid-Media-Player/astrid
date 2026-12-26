@@ -46,6 +46,28 @@ describe("bridge shim", () => {
     expect(seen).toEqual([{ stage: "connection" }]);
   });
 
+  it("delivers an event to all existing listeners when a one-shot listener unsubscribes", async () => {
+    const { client, receive } = harness();
+    const once = client.once(Events.snapshot);
+    const seen: unknown[] = [];
+    const persistent = (value: unknown) => seen.push(value);
+    client.on(Events.snapshot, persistent);
+    receive({ event: Events.snapshot, payload: 1 });
+    receive({ event: Events.snapshot, payload: 2 });
+    await expect(once).resolves.toBe(1);
+    expect(seen).toEqual([1, 2]);
+  });
+
+  it("routes reversed replies by id and ignores duplicate replies", async () => {
+    const { client, receive, posts } = harness();
+    const a = client.send(Commands.ready);
+    const b = client.send(Commands.getState);
+    receive({ id: posts[1]!.id, ok: true, result: "second" });
+    receive({ id: posts[1]!.id, ok: true, result: "duplicate" });
+    receive({ id: posts[0]!.id, ok: true, result: "first" });
+    await expect(Promise.all([a, b])).resolves.toEqual(["first", "second"]);
+  });
+
   it("ignores responses for unknown ids", () => {
     const { receive } = harness();
     expect(() => receive({ id: "missing", ok: true, result: 1 })).not.toThrow();
@@ -94,9 +116,18 @@ describe("bridge shim", () => {
   it("scopes title track choices to the selected file", () => {
     const { posts, client } = harness();
     void client.send(Commands.titleTracks, { itemID: "movie", browseFileID: "42" });
-    const selection = { itemID: "movie", target: "primary", fileID: "42", audio: "1", subtitle: "off" };
+    const selection = {
+      itemID: "movie",
+      target: "primary",
+      fileID: "42",
+      audio: "1",
+      subtitle: "off",
+    };
     void client.send(Commands.titlePlay, selection);
-    expect(posts[0]).toMatchObject({ command: "title.tracks", payload: { itemID: "movie", browseFileID: "42" } });
+    expect(posts[0]).toMatchObject({
+      command: "title.tracks",
+      payload: { itemID: "movie", browseFileID: "42" },
+    });
     expect(posts[1]!.payload).toEqual(selection);
   });
 

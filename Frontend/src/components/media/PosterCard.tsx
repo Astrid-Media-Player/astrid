@@ -182,65 +182,67 @@ export function PosterCard({
       data-layout={landscape ? "landscape" : undefined}
       data-metadata-loading={metadataLoading || undefined}
     >
-      <button
-        type="button"
-        className="astrid-poster-card__open"
-        onClick={handleOpen}
-        aria-label={card.headline}
-        aria-describedby={contentRatingDescription ? contentRatingDescriptionID : undefined}
-      >
-        <div className="astrid-poster-card__media">
-          {landscape && landscapeImage.src ? (
-            <ArtworkImage
-              src={landscapeImage.src}
-              imageKey={landscapeImage.key}
-              kind={landscape ? "backdrop" : "poster"}
-              mediaID={card.id}
-              className={hideStill ? SPOILER_IMAGE_CLASS : undefined}
-              alt=""
-              loading="lazy"
-              draggable={false}
-              width={320}
-              height={180}
-            />
-          ) : posterImage.src ? (
-            <ArtworkImage
-              src={posterImage.src}
-              imageKey={posterImage.key}
-              kind="poster"
-              mediaID={card.id}
-              className={hideStill ? SPOILER_IMAGE_CLASS : undefined}
-              alt=""
-              loading="lazy"
-              draggable={false}
-              width={150}
-              height={225}
-            />
-          ) : (
-            <PosterFallback title={card.headline} />
-          )}
-          {landscape ? <span className="astrid-poster-card__scrim" aria-hidden="true" /> : null}
-          {metadataLoading ? (
-            // Decorative: the item's loading state is presentational, and the
-            // card button keeps its own name for assistive tech.
-            <span className="astrid-poster-card__processing" aria-hidden="true">
-              <Icon name="refresh" size={14} className="astrid-poster-card__processing-spinner" />
-            </span>
-          ) : null}
-          {hasResumePoint ? (
-            <div className="astrid-poster-card__progress">
-              <span style={{ width: `${Math.round(progress * 100)}%` }} />
-            </div>
-          ) : null}
-          {card.isWatched ? (
-            <span className="astrid-watched-badge">
-              <Icon name="watched" size={18} label={t("Watched")} />
-            </span>
-          ) : null}
-          {!landscape ? <PosterIndicators card={card} /> : null}
-          {onPlay ? <PlayBadge onClick={handlePlay} /> : null}
-        </div>
-      </button>
+      <div className="astrid-poster-card__artwork">
+        <button
+          type="button"
+          className="astrid-poster-card__open"
+          onClick={handleOpen}
+          aria-label={card.headline}
+          aria-describedby={contentRatingDescription ? contentRatingDescriptionID : undefined}
+        >
+          <div className="astrid-poster-card__media">
+            {landscape && landscapeImage.src ? (
+              <ArtworkImage
+                src={landscapeImage.src}
+                imageKey={landscapeImage.key}
+                kind={landscape ? "backdrop" : "poster"}
+                mediaID={card.id}
+                className={hideStill ? SPOILER_IMAGE_CLASS : undefined}
+                alt=""
+                loading="lazy"
+                draggable={false}
+                width={320}
+                height={180}
+              />
+            ) : posterImage.src ? (
+              <ArtworkImage
+                src={posterImage.src}
+                imageKey={posterImage.key}
+                kind="poster"
+                mediaID={card.id}
+                className={hideStill ? SPOILER_IMAGE_CLASS : undefined}
+                alt=""
+                loading="lazy"
+                draggable={false}
+                width={150}
+                height={225}
+              />
+            ) : (
+              <PosterFallback title={card.headline} />
+            )}
+            {landscape ? <span className="astrid-poster-card__scrim" aria-hidden="true" /> : null}
+            {metadataLoading ? (
+              // Decorative: the item's loading state is presentational, and the
+              // card button keeps its own name for assistive tech.
+              <span className="astrid-poster-card__processing" aria-hidden="true">
+                <Icon name="refresh" size={14} className="astrid-poster-card__processing-spinner" />
+              </span>
+            ) : null}
+            {hasResumePoint ? (
+              <div className="astrid-poster-card__progress">
+                <span style={{ width: `${Math.round(progress * 100)}%` }} />
+              </div>
+            ) : null}
+            {card.isWatched ? (
+              <span className="astrid-watched-badge">
+                <Icon name="watched" size={18} label={t("Watched")} />
+              </span>
+            ) : null}
+            {!landscape ? <PosterIndicators card={card} /> : null}
+          </div>
+        </button>
+        {onPlay ? <PlayBadge onClick={handlePlay} /> : null}
+      </div>
       {contentRatingDescription ? (
         <span id={contentRatingDescriptionID} className="astrid-visually-hidden">
           {contentRatingDescription}
@@ -393,13 +395,13 @@ export function PosterCard({
   }
   if (extraMenuItems?.length) items.push(...extraMenuItems);
   if (items.length === 0) return body;
-  // Only the poster itself or the title opens the card's menu.
+  // The poster, its play control and the title open the card’s menu.
   return (
     <ContextMenu
       openOnSelector={
         contextMenuOnCard
           ? undefined
-          : ".astrid-poster-card__open, .astrid-poster-card__title, .astrid-poster-card__subtitle--link"
+          : ".astrid-poster-card__artwork, .astrid-poster-card__title, .astrid-poster-card__subtitle--link"
       }
       items={items}
       onSelect={(id) => {
@@ -428,7 +430,12 @@ export function PosterFallback({ title }: { title: string }) {
 function PlayBadge({ onClick }: { onClick: (e: React.MouseEvent) => void }) {
   return (
     <Tooltip label={t("Play")}>
-      <button className="astrid-poster-card__play" onClick={onClick} aria-label={t("Play")}>
+      <button
+        type="button"
+        className="astrid-poster-card__play"
+        onClick={onClick}
+        aria-label={t("Play")}
+      >
         <Icon name="play" size={18} weight="fill" />
       </button>
     </Tooltip>

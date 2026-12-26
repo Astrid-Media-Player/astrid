@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PosterCard } from "../src/components/media/PosterCard";
 import { AppearanceContext, type Appearance } from "../src/appearance";
@@ -38,6 +40,43 @@ const noop = () => {};
 // episode on the line underneath. The headline opens the show; the episode
 // line opens that episode's own page.
 describe("PosterCard", () => {
+  it.each([false, true])("keeps separate Play and Open controls (landscape=%s)", (landscape) => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    const item = card();
+    const onOpen = vi.fn();
+    const onPlay = vi.fn();
+    try {
+      act(() => {
+        root.render(
+          <PosterCard card={item} landscape={landscape} onOpen={onOpen} onPlay={onPlay} />,
+        );
+      });
+      const open = container.querySelector<HTMLButtonElement>(
+        'button[aria-label="For All Mankind"]',
+      )!;
+      const play = container.querySelector<HTMLButtonElement>('button[aria-label="Play"]')!;
+      expect(open).toBeInstanceOf(HTMLButtonElement);
+      expect(play).toBeInstanceOf(HTMLButtonElement);
+      expect(open.parentElement).toBe(play.parentElement);
+
+      act(() => play.click());
+      expect(onPlay).toHaveBeenCalledOnce();
+      expect(onPlay).toHaveBeenCalledWith(item);
+      expect(onOpen).not.toHaveBeenCalled();
+
+      act(() => open.click());
+      expect(onOpen).toHaveBeenCalledOnce();
+      expect(onOpen).toHaveBeenCalledWith(item.seriesID);
+      expect(onPlay).toHaveBeenCalledOnce();
+    } finally {
+      act(() => root.unmount());
+      container.remove();
+      vi.unstubAllGlobals();
+    }
+  });
   it("makes the episode line a button of its own", () => {
     const html = renderToStaticMarkup(<PosterCard card={card()} onOpen={noop} />);
     expect(html).toContain("astrid-poster-card__subtitle--link");

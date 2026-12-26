@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createRoot } from "react-dom/client";
 import { act } from "react";
 import { Commands } from "../src/bridge/types";
@@ -12,23 +12,30 @@ import { NewProfileDialog, NewProfileTile } from "../src/features/profiles/Profi
 // real root rather than with the server renderer.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-function render(element: React.ReactElement): HTMLDivElement {
+const mountedRoots = new Map<ReturnType<typeof createRoot>, HTMLElement>();
+
+function render(element: React.ReactElement) {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
+  mountedRoots.set(root, container);
   act(() => {
     root.render(element);
   });
-  return container;
 }
 
 function bodyText(): string {
   return document.body.innerHTML;
 }
 
-function cleanup() {
-  document.body.innerHTML = "";
-}
+afterEach(() => {
+  act(() => {
+    for (const root of mountedRoots.keys()) root.unmount();
+  });
+  for (const container of mountedRoots.values()) container.remove();
+  mountedRoots.clear();
+  vi.useRealTimers();
+});
 
 describe("ConfirmDialog", () => {
   it("puts Cancel on the left and the destructive action on the right", () => {
@@ -52,16 +59,22 @@ describe("ConfirmDialog", () => {
     expect(confirm).toBeGreaterThan(cancel);
     expect(html.match(/astrid-confirm__button/g)?.length).toBe(2);
     expect(html).toContain('data-variant="destructive"');
-    cleanup();
   });
 
   it("animates in: mounts hidden then flips data-open on the next frame", async () => {
     const container = document.createElement("div");
     document.body.appendChild(container);
     const root = createRoot(container);
+    mountedRoots.set(root, container);
     await act(async () => {
       root.render(
-        <ConfirmDialog title="Delete?" confirmLabel="Delete" destructive onCancel={() => {}} onConfirm={() => {}} />,
+        <ConfirmDialog
+          title="Delete?"
+          confirmLabel="Delete"
+          destructive
+          onCancel={() => {}}
+          onConfirm={() => {}}
+        />,
       );
     });
     const backdrop = document.querySelector(".astrid-dialog-backdrop");
@@ -72,25 +85,34 @@ describe("ConfirmDialog", () => {
       await new Promise((resolve) => window.requestAnimationFrame(() => resolve(undefined)));
     });
     expect(backdrop?.hasAttribute("data-open")).toBe(true);
-    await act(async () => root.unmount());
-    cleanup();
   });
 
   it("uses a primary button for a non-destructive confirmation", () => {
     render(
-      <ConfirmDialog title="Continue?" confirmLabel="Continue" onCancel={() => {}} onConfirm={() => {}} />,
+      <ConfirmDialog
+        title="Continue?"
+        confirmLabel="Continue"
+        onCancel={() => {}}
+        onConfirm={() => {}}
+      />,
     );
     const html = bodyText();
     expect(html).toContain('data-variant="primary"');
     expect(html).not.toContain('data-variant="destructive"');
-    cleanup();
   });
 
   it("calls onCancel when Escape is pressed, after the exit transition", async () => {
     vi.useFakeTimers();
     let cancelled = false;
     render(
-      <ConfirmDialog title="Sign out?" confirmLabel="Sign out" onCancel={() => { cancelled = true; }} onConfirm={() => {}} />,
+      <ConfirmDialog
+        title="Sign out?"
+        confirmLabel="Sign out"
+        onCancel={() => {
+          cancelled = true;
+        }}
+        onConfirm={() => {}}
+      />,
     );
     await act(async () => {
       vi.advanceTimersByTime(20);
@@ -107,8 +129,6 @@ describe("ConfirmDialog", () => {
       vi.advanceTimersByTime(300);
     });
     expect(cancelled).toBe(true);
-    vi.useRealTimers();
-    cleanup();
   });
 });
 
@@ -124,7 +144,6 @@ describe("New profile", () => {
     expect(html).toContain("astrid-profile-photo--new");
     expect(html).toContain("Add profile");
     expect(html).not.toContain("<svg");
-    cleanup();
   });
 
   it("asks for a name and whether the profile is a child", () => {
@@ -135,6 +154,5 @@ describe("New profile", () => {
     expect(html).toContain("Child profile");
     expect(html).toContain('role="switch"');
     expect(html).toContain("Create profile");
-    cleanup();
   });
 });

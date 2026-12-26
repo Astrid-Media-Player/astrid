@@ -7,6 +7,14 @@ import Testing
 @MainActor
 struct PersistenceStartupTests {
     @Test
+    func hostedLaunchUsesOnlyAnInMemoryStore() throws {
+        let startup = AstridPersistence.openForLaunch()
+        let container = try #require(startup.container)
+        #expect(!container.configurations.isEmpty)
+        #expect(container.configurations.allSatisfy { $0.isStoredInMemoryOnly })
+    }
+
+    @Test
     func freshStoreOpensAndReopensWithoutDataLoss() throws {
         let directory = try PersistenceTestSupport.makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

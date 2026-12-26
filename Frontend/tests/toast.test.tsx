@@ -27,7 +27,7 @@ describe("ToastRegion", () => {
     expect(region?.parentElement).toBe(document.body);
     expect(app.querySelector(".astrid-toast-region")).toBeNull();
     expect(region?.querySelector(".astrid-toast__message")?.textContent).toBe("Added to watchlist");
-    root.unmount();
+    act(() => root.unmount());
     document.body.innerHTML = "";
   });
 });

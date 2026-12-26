@@ -57,14 +57,13 @@ struct SettingsClientTests {
 
     @Test
     func posterSizeWritesTheRequiredCardDocument() async throws {
-        let request = try await WireRecorder.capture { scope in
-            _ = try? await HomeClient(session: WireRecorder.session()).setSetting(
+        let sent = try await WireRecorder.capture { client, scope in
+            _ = try? await client.setSetting(
                 key: "ui.card_presentation", value: .string("large"), scopeName: "profile_device", scope)
         }
-        let sent = try #require(request)
-        let body = try #require(SettingsBody.payload(sent))
+        let body = try #require(sent.bodyJSON)
         #expect(body["value"] as? [String: String] == ["poster_size": "large", "caption": "title_metadata"])
-        #expect(sent.url?.query == "scope=profile_device")
+        #expect(sent.url.query == "scope=profile_device")
     }
 
     @Test
@@ -92,47 +91,41 @@ struct SettingsClientTests {
 
     @Test
     func writingASettingPutsTheValueAtTheScope() async throws {
-        let sent = try await WireRecorder.capture { scope in
-            let client = HomeClient(session: WireRecorder.session())
+        let request = try await WireRecorder.capture { client, scope in
             _ = try? await client.setSetting(
                 key: "playback.autoplay_next", value: .boolean(true), scopeName: "profile", scope
             )
         }
-        let request = try #require(sent)
-        #expect(request.httpMethod == "PUT")
-        #expect(request.url?.path == "/api/v2/settings/values/playback.autoplay_next")
-        let query = URLComponents(url: try #require(request.url), resolvingAgainstBaseURL: false)?.queryItems ?? []
+        #expect(request.method == "PUT")
+        #expect(request.url.path == "/api/v2/settings/values/playback.autoplay_next")
+        let query = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         #expect(query.first(where: { $0.name == "scope" })?.value == "profile")
-        let payload = try #require(SettingsBody.payload(request))
+        let payload = try #require(request.bodyJSON)
         #expect(payload["value"] as? Bool == true)
     }
 
     @Test
     func deviceBrightnessWritesAnObjectWithTheActingDeviceIdentity() async throws {
         let brightness = try WebJSON.encode(SubtitleBrightnessValue(sdr: 90, hdr: 50, dolbyVision: 45))
-        let sent = try await WireRecorder.capture { scope in
-            let client = HomeClient(session: WireRecorder.session())
+        let request = try await WireRecorder.capture { client, scope in
             _ = try? await client.putSetting(
                 key: SubtitleSetting.brightness.key, wireValue: brightness, scopeName: "profile_device", scope)
         }
-        let request = try #require(sent)
-        #expect(request.httpMethod == "PUT")
-        #expect(request.url?.path == "/api/v2/settings/values/playback.subtitle_brightness")
-        #expect(request.url?.query == "scope=profile_device")
-        #expect(request.value(forHTTPHeaderField: "X-Silo-Device-Id") == PlaybackDeviceIdentity.id)
-        let body = try #require(SettingsBody.payload(request))
+        #expect(request.method == "PUT")
+        #expect(request.url.path == "/api/v2/settings/values/playback.subtitle_brightness")
+        #expect(request.url.query == "scope=profile_device")
+        #expect(request.header("X-Silo-Device-Id") == PlaybackDeviceIdentity.id)
+        let body = try #require(request.bodyJSON)
         #expect(body["value"] as? [String: Int] == ["sdr": 90, "hdr": 50, "dolbyVision": 45])
     }
 
     @Test
     func resettingASettingDeletesTheStoredValue() async throws {
-        let sent = try await WireRecorder.capture { scope in
-            let client = HomeClient(session: WireRecorder.session())
+        let request = try await WireRecorder.capture { client, scope in
             try? await client.deleteSetting(key: "ui.theme", scopeName: "profile", scope)
         }
-        let request = try #require(sent)
-        #expect(request.httpMethod == "DELETE")
-        #expect(request.url?.path == "/api/v2/settings/values/ui.theme")
+        #expect(request.method == "DELETE")
+        #expect(request.url.path == "/api/v2/settings/values/ui.theme")
     }
 
     @Test
@@ -339,26 +332,6 @@ struct SettingsModelTests {
             key: key, label: label, type: type, scope: scope,
             schema: valueSchema, defaultValue: defaultValue
         )
-    }
-}
-
-/// Reads a captured request's body: URLSession hands a URLProtocol the body as
-/// a stream rather than `httpBody`.
-enum SettingsBody {
-    static func payload(_ request: URLRequest) -> [String: Any]? {
-        var data = request.httpBody ?? Data()
-        if data.isEmpty, let stream = request.httpBodyStream {
-            stream.open()
-            defer { stream.close() }
-            var buffer = [UInt8](repeating: 0, count: 4096)
-            while stream.hasBytesAvailable {
-                let count = stream.read(&buffer, maxLength: buffer.count)
-                if count <= 0 { break }
-                data.append(buffer, count: count)
-            }
-        }
-        guard !data.isEmpty else { return nil }
-        return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
     }
 }
 

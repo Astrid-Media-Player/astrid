@@ -15,38 +15,22 @@ struct AstridTests {
 
     @Test
     @MainActor
-    func verifiedServerPersistsInMemory() throws {
-        let configuration = ModelConfiguration(isStoredInMemoryOnly: true)
-        let container = try ModelContainer(for: SavedServer.self, configurations: configuration)
-        let context = ModelContext(container)
-        let server = SavedServer(verified: try makeVerifiedServer(url: "https://silo.test", serverID: "server-1"))
-
-        context.insert(server)
-        try context.save()
-
-        let servers = try context.fetch(FetchDescriptor<SavedServer>())
-        #expect(servers.count == 1)
-        #expect(servers.first?.serverID == "server-1")
-        #expect(servers.first?.baseURL == "https://silo.test")
-    }
-
-    @Test
-    @MainActor
-    func onlyOneServerIsTheCurrentOne() throws {
+    func connectingAnotherServerChangesTheCurrentServer() async throws {
         let container = try ModelContainer(for: SavedServer.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let context = ModelContext(container)
         let first = SavedServer(verified: try makeVerifiedServer(url: "https://one.test", serverID: "one"))
         first.isLastUsed = true
         context.insert(first)
-        let second = SavedServer(verified: try makeVerifiedServer(url: "https://two.test", serverID: "two"))
-        context.insert(second)
-
-        // What the connection model does when it keeps a server.
-        first.isLastUsed = false
-        second.isLastUsed = true
         try context.save()
 
-        let servers = try context.fetch(FetchDescriptor<SavedServer>())
+        let model = ServerConnectionModel(connector: ServerConnector(probe: StubSiloProbe(identity: "two")))
+        model.input.address = "two.test"
+        model.input.transport = .https
+        model.connect(modelContext: context)
+        await model.waitForConnection()
+
+        let servers = try ModelContext(container).fetch(FetchDescriptor<SavedServer>())
+        #expect(servers.count == 2)
         #expect(servers.filter(\.isLastUsed).map(\.serverID) == ["two"])
     }
 

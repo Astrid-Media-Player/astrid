@@ -34,8 +34,11 @@ final class SiloAPIClient: SiloProbing, @unchecked Sendable {
     private let session: URLSession
     private let diagnostics: SiloDiagnostics
 
-    init(timeoutSeconds: TimeInterval = 15, diagnostics: SiloDiagnostics = .shared) {
-        let configuration = URLSessionConfiguration.ephemeral
+    init(
+        timeoutSeconds: TimeInterval = 15,
+        diagnostics: SiloDiagnostics = .shared,
+        configuration: URLSessionConfiguration = .ephemeral
+    ) {
         configuration.timeoutIntervalForRequest = timeoutSeconds
         configuration.timeoutIntervalForResource = timeoutSeconds * 2
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
