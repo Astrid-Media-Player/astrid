@@ -1,0 +1,32 @@
+{
+  "$schema": "https://t3.codes/schema/t3.json",
+  "iconPath": "Astrid/Assets.xcassets/AppIcon.appiconset/icon_256x256@1x.png",
+  "scripts": [
+    {
+      "name": "Dev",
+      "command": "Scripts/start-dev.sh",
+      "icon": "play",
+      "stopOnSettle": true
+    },
+    {
+      "name": "Build",
+      "command": "Scripts/build-app.sh",
+      "icon": "build"
+    },
+    {
+      "name": "Test",
+      "command": "Scripts/test.sh",
+      "icon": "test"
+    },
+    {
+      "name": "Check",
+      "command": "Scripts/check.sh",
+      "icon": "lint"
+    },
+    {
+      "name": "Doctor",
+      "command": "Scripts/doctor.sh",
+      "icon": "debug"
+    }
+  ]
+}
