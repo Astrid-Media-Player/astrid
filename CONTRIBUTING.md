@@ -114,6 +114,8 @@ through symlinks.
   Xcode builds and the app. Never start another copy alongside it. Use
   `--no-launch` to skip launching or `ASTRID_WATCH_DEBOUNCE_MS` to adjust
   the delay before rebuilding (default 600 ms).
+- `Scripts/silo-server.sh start` runs a [local Silo server](docs/TESTING.md#local-silo-server)
+  to sign in to and test against.
 - Run `Scripts/check-dev-scripts.sh` after changing the development scripts.
 
 If port 5173 is busy, run `ASTRID_WEB_DEV_SERVER_PORT=5174 Scripts/start-dev.sh`.

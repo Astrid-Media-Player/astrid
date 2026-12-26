@@ -887,7 +887,8 @@ the 10 s heartbeat are deterministic.
 
 ### 9.4 Manual media matrix
 
-Use a dedicated Silo test server and record the observed results here.
+Use the [local Silo server](TESTING.md#local-silo-server) or another dedicated
+test server and record the observed results here.
 
 | Dimension | Values |
 |---|---|

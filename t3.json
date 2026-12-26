@@ -24,6 +24,11 @@
       "icon": "lint"
     },
     {
+      "name": "Silo server",
+      "command": "Scripts/silo-server.sh start",
+      "icon": "play"
+    },
+    {
       "name": "Doctor",
       "command": "Scripts/doctor.sh",
       "icon": "debug"
