@@ -159,9 +159,9 @@ nonisolated enum PlaybackRecoveryPolicy {
             // start again against refreshed capabilities.
             return .startNewAttempt(atSourcePosition: nil)
 
-        case .conflict, .idempotencyConflict:
-            // A superseded replan or a reused id. The session is still live, and
-            // the current plan is intact unless the player says otherwise.
+        case .conflict, .idempotencyConflict, .dependencyUnavailable:
+            // A superseded replan, reused ID or exhausted dependency retry
+            // leaves the current stream intact unless the player says otherwise.
             return .ignore
 
         case .unauthorised, .profileVerificationRequired, .validation:
@@ -221,5 +221,24 @@ nonisolated enum PlaybackRecoveryPolicy {
     /// Whether the reconnect budget is spent.
     static func reconnectBudgetExhausted(elapsedSeconds: Double) -> Bool {
         elapsedSeconds >= reconnectBudgetSeconds
+    }
+}
+
+extension PlaybackTransportError {
+    /// Keep the existing two retries for uncertain starts. Only a documented
+    /// dependency outage also permits a replan replay. Never shorten a long
+    /// server delay to fit the player's wait budget.
+    func decisionRetryDelay(after retries: Int, isStart: Bool) -> Duration? {
+        guard retries < 2 else { return nil }
+        switch self {
+        case .dependencyUnavailable(let seconds):
+            guard (0 ... 60).contains(seconds) else { return nil }
+            return .seconds(seconds)
+        case .network, .unavailable:
+            guard isStart, !isCancellation else { return nil }
+            return .seconds(PlaybackRecoveryPolicy.backoffSeconds(attempt: retries))
+        default:
+            return nil
+        }
     }
 }

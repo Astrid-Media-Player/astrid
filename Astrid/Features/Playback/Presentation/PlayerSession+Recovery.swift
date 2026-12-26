@@ -99,6 +99,21 @@ extension PlayerSession {
             learnedLimit: pending.learnedLimit)
     }
 
+    /// A fresh attempt or a different plan can supersede this request while
+    /// Silo asks us to wait. Never replay against the replacement.
+    func requestReplanDecision(_ request: ReplanRequest) async throws -> PlaybackDecision {
+        try await transport.replanWithRetry(request) { [self] delay in
+            try await Task.sleep(for: delay)
+            guard await isCurrentReplan(request) else { throw CancellationError() }
+        }
+    }
+
+    private func isCurrentReplan(_ request: ReplanRequest) -> Bool {
+        !finished && coordinator.attemptID == request.playbackAttemptID
+            && coordinator.currentPlan?.sessionID == request.sessionID
+            && coordinator.currentPlan?.planID == request.failedPlanID
+    }
+
     func performReplan(_ intent: ReplanIntent) async {
         guard let plan = coordinator.currentPlan, let attemptID = coordinator.attemptID else { return }
         // After a buffering lowering, later replans repeat its step-down
@@ -152,7 +167,7 @@ extension PlayerSession {
         // what the old plan actually did.
         reportPlanSummary(for: plan)
         do {
-            let decision = try await transport.replan(request)
+            let decision = try await requestReplanDecision(request)
             switch decision {
             case .playable(let newPlan):
                 guard coordinator.currentPlan?.sessionID == plan.sessionID else { return }
@@ -160,6 +175,8 @@ extension PlayerSession {
             case .unavailable(let terminal):
                 await handleTerminal(terminal, wasStart: false)
             }
+        } catch is CancellationError {
+            return
         } catch let error as PlaybackTransportError where error.isCancellation {
             return
         } catch let error as PlaybackTransportError {
@@ -290,6 +307,12 @@ extension PlayerSession {
 
     func handleReplanFailure(_ error: PlaybackTransportError, intent: ReplanIntent) async {
         PlaybackLog.replanFailed(error)
+        if case .dependencyUnavailable = error,
+           intent.operation == .failureRecovery || intent.operation == .seekFailureRecovery {
+            // There is no healthy stream to keep playing after an engine fault.
+            fail(.from(transportError: error))
+            return
+        }
         // An `output_change` replan is a refresh of the negotiated output, not
         // a route failure: when the server refuses it (a validation refusal
         // after a display move, an outdated session, a changed installation)
