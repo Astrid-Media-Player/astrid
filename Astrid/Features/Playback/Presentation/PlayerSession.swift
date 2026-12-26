@@ -148,6 +148,8 @@ final class PlayerSession {
     /// re-acquires it through the documented `start` path (a fresh attempt at
     /// the last confirmed position) instead of restarting from the beginning.
     var playbackReacquired = false
+    /// What the session knows about a server outage in progress.
+    var outage = PlaybackOutage()
     /// Set while a local seek is settling, so a brief `waitingToPlay` is
     /// reported as seeking rather than rebuffering.
     var seeking = false
@@ -467,18 +469,6 @@ final class PlayerSession {
             model.update(selectedSubtitle: track)
         }
     }
-
-    /// The window shows source time, which is what the plan's timeline is
-    /// anchored to (§5), so the scrubber does not drift by the plan's offset.
-    func applyPosition(_ playerSeconds: Double) {
-        let source = coordinator.sourcePosition() ?? playerSeconds
-        model.update(positionSeconds: source)
-        nowPlaying.update(positionSeconds: source, isPlaying: model.isPlaying, rate: model.speed)
-        notePlaybackTick(position: source, playing: model.isPlaying)
-        updateSubtitleCue(at: source)
-        evaluatePlayingNext(at: source)
-    }
-
 }
 
 nonisolated struct PendingQualityChange: Equatable, Sendable {

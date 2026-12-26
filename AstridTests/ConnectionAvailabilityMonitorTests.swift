@@ -200,6 +200,21 @@ struct ConnectionAvailabilityMonitorTests {
     }
 
     @Test
+    func settingsCheckCanRestoreAnExistingOutage() async {
+        let probe = ScriptedProbe(reachable: false)
+        let sleep = ScriptedSleep()
+        let monitor = ConnectionAvailabilityMonitor(probe: probe, sleep: sleep.sleep)
+        monitor.start(baseURL: Self.serverURL)
+        defer { monitor.stop() }
+
+        await waitUntil { monitor.isUnavailable }
+        #expect(await monitor.checkNow() == false)
+        probe.setReachable(true)
+        #expect(await monitor.checkNow())
+        #expect(!monitor.isUnavailable)
+    }
+
+    @Test
     func restorationNotifiesOnceAndClearsTheOutage() async {
         let probe = ScriptedProbe(reachable: false)
         let sleep = ScriptedSleep()

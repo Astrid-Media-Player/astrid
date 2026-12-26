@@ -131,6 +131,17 @@ For main window resizing, drag each edge and a corner inward with the sidebar ex
 
 Toggle a switch in Settings in both directions, including a quick reversal. Check that the thumb slides smoothly as the track changes colour. With macOS Reduce Motion enabled, both should change immediately.
 
+For connection loss, scroll a library, then stop the test server. Verify
+one **Connection lost** banner, disabled catalog actions and a working
+sidebar. Try **Check connection** twice while the server is down. Restart
+it and verify the same page and scroll position. Repeat with the network
+disconnected and reconnect briefly before disconnecting again.
+
+Repeat during buffered playback and while paused. Check that the player
+stays visible, a stalled stream recovers at its saved position, and a
+download plays from Downloads through the outage. Verify queued progress
+syncs when the connection returns.
+
 ## 10. Playback testing
 
 Use a scripted engine, controlled media, stub transport and injected clock.

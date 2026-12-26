@@ -449,7 +449,6 @@ nonisolated enum WebBridgeCommands {
         ready, getState, getFullScreen, toggleFullScreen, openExternal, openAdmin, adminActivity,
         libraryAdminState, libraryAdminScan, libraryAdminRefresh, libraryAdminCancel,
         connect, connectCancel, connectPreview, connectionCheck, connectionRetry,
-        connectionOpenDownloads,
         manageServers, signInStart, signInCancel, signOut, signInState,
         profileList, profilePhoto, profileCreate, profileSelect, profileSubmitPIN, profileCancelPIN, profileSwitch,
         profileUpdate, profileDelete, profileSubmitManagerPIN, profileCancelManagerPIN, profileClearNotice,

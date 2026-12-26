@@ -1,2 +1,2 @@
 export { ConnectionScreen } from "./ConnectionScreen";
-export { ConnectionInterruptionScreen } from "./ConnectionInterruptionScreen";
+export { ConnectionBanner } from "./ConnectionBanner";

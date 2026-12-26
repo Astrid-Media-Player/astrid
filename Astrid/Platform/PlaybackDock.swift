@@ -49,8 +49,7 @@ private final class PlaybackDockIcon: NSView {
 
 extension MainWindowDelegate {
     func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
-        guard let controller = dockController, controller.currentStage == .home,
-              controller.currentInterruption == nil else { return nil }
+        guard let controller = dockController, controller.currentStage == .home else { return nil }
         let menu = NSMenu()
         func add(_ title: String, _ action: Selector) -> NSMenuItem {
             let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
@@ -64,10 +63,12 @@ extension MainWindowDelegate {
                 add(label, #selector(toggleDockPlayback)).representedObject = model
             }
             _ = add(L10n.string("Show Player"), #selector(showDockPlayer))
-        } else if let card = controller.dockResumeCard {
+        } else if !controller.isServerUnavailable, let card = controller.dockResumeCard {
             let label = L10n.string("Continue Watching {title}", arguments: ["title": card.title])
             add(label, #selector(resumeDockTitle(_:))).representedObject = card.id
         }
+        // Browsing needs the server; a player that is still open does not.
+        guard !controller.isServerUnavailable else { return menu.numberOfItems > 0 ? menu : nil }
         if menu.numberOfItems > 0 { menu.addItem(.separator()) }
         _ = add(L10n.string("Search"), #selector(searchFromDock))
         _ = add(L10n.string("Favourites"), #selector(favouritesFromDock))
@@ -101,7 +102,8 @@ extension MainWindowDelegate {
     @objc private func favouritesFromDock() { browseFromDock(.favorites) }
 
     private func browseFromDock(_ command: AppCommand) {
-        guard let controller = dockController, controller.currentStage == .home else { return }
+        guard let controller = dockController, controller.currentStage == .home,
+              !controller.isServerUnavailable else { return }
         bringWindowForward()
         controller.playback.minimise()
         controller.emitAppCommand(command)

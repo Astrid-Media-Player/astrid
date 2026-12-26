@@ -390,6 +390,36 @@ describe("SettingsOverlay", () => {
     document.body.innerHTML = "";
   });
 
+  it("keeps loaded server settings readable but locked while offline", async () => {
+    const bridge = new BridgeClient({
+      send: (command) =>
+        Promise.resolve(command === Commands.settingsAccount ? accountSecurity() : state()),
+      on: () => () => {},
+    });
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const render = (serverUnavailable: boolean) =>
+      act(async () =>
+        root.render(
+          <BridgeProvider bridge={bridge}>
+            <SettingsPanel onClose={() => {}} serverUnavailable={serverUnavailable} />
+          </BridgeProvider>,
+        ),
+      );
+    await render(true);
+    const card = document.querySelector(".astrid-settings-profile-card, .astrid-settings-card")!;
+    expect(card.closest("[inert]")).not.toBeNull();
+    expect(document.querySelector(".astrid-settings__banner")?.textContent).toContain(
+      "Connection lost.",
+    );
+    await render(false);
+    expect(document.querySelector(".astrid-settings__remote[inert]")).toBeNull();
+    expect(document.querySelector(".astrid-settings__banner")).toBeNull();
+    act(() => root.unmount());
+    document.body.innerHTML = "";
+  });
+
   it("has a search box that filters the sidebar sections", async () => {
     const bridge = new BridgeClient({
       send: (command) =>

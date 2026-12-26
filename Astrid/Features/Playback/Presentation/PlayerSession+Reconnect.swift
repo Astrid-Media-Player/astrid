@@ -18,7 +18,8 @@ extension PlayerSession {
         coordinator.markReconnecting()
         model.update(stage: .reconnecting)
         syncControlsVisibility()
-        model.show(.reconnecting)
+        // The outage message already says why.
+        if !model.isServerUnavailable { model.show(.reconnecting) }
         reconnectAttempts = 0
         reconnectStartedAt = nowSeconds()
         // An outage is the reconnect path's: waits during it never count as

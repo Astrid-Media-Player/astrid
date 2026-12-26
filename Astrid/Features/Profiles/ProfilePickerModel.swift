@@ -245,7 +245,7 @@ final class ProfilePickerModel {
             }
         } catch {
             // The server could not be reached at launch: open the remembered
-            // profile's Home directly (the connection-interruption screen
+            // profile's Home directly (the connection banner
             // takes over) instead of an empty picker. The server's own profile
             // list replaces it once the connection is back.
             serverUnreachable = SiloTransportFailure.isUnreachable(error)

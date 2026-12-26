@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { BridgeProvider } from "../src/app/BridgeContext";
 import { BridgeClient } from "../src/bridge/client";
 import { createShim } from "../src/bridge/shim";
-import type { BridgeRequest } from "../src/bridge/types";
+import { Events, type BridgeRequest } from "../src/bridge/types";
 import { useCommandState } from "../src/hooks/useCommandState";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -49,7 +49,9 @@ async function harness() {
       }),
     );
   await render("1");
-  return { posts, answer, refuse, render, state: () => state };
+  const restore = () =>
+    act(async () => receive({ event: Events.connectionRestored, payload: {} } as never));
+  return { posts, answer, refuse, restore, render, state: () => state };
 }
 
 const sync = (page: Awaited<ReturnType<typeof harness>>) =>
@@ -125,6 +127,30 @@ describe("useCommandState sync", () => {
     await page.answer(2, ["new", "a", "b"]);
     expect(page.state().data).toEqual({ items: ["new", "a", "b"] });
     expect(page.posts).toHaveLength(4);
+  });
+
+  it("reads a failed page again once the connection returns", async () => {
+    const page = await harness();
+    await page.refuse(0);
+    expect(page.state().error).toBeDefined();
+    await page.restore();
+    expect(page.posts).toHaveLength(2);
+    expect(page.posts[1]!.payload).toEqual({ libraryID: "1" });
+    await page.answer(1, ["a"]);
+    expect(page.state().error).toBeUndefined();
+    expect(page.state().data).toEqual({ items: ["a"] });
+    // A loaded page is not read again.
+    await page.restore();
+    expect(page.posts).toHaveLength(2);
+  });
+
+  it("replaces a read the outage left hanging", async () => {
+    const page = await harness();
+    await page.restore();
+    await page.answer(1, ["a"]);
+    await page.refuse(0);
+    expect(page.state().error).toBeUndefined();
+    expect(page.state().data).toEqual({ items: ["a"] });
   });
 
   it("drops an answer for a page the viewer has left", async () => {

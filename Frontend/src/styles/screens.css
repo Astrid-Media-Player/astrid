@@ -607,6 +607,7 @@
 
 /* --- Shell --- */
 .astrid-main {
+  min-height: 0;
   position: relative;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -1327,6 +1328,15 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   opacity: 0.78;
   pointer-events: none;
   animation: astrid-poster-processing-in 260ms ease-out both;
+}
+
+.astrid-poster-card__offline {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  color: var(--text-primary);
 }
 
 .astrid-poster-card__processing-spinner {
@@ -3460,6 +3470,16 @@ button.astrid-detail__upcoming:focus-visible {
   color: var(--danger);
 }
 
+/* Settings kept on the server. No box of its own, so the cards inside keep
+ * the content column's spacing. */
+.astrid-settings__remote {
+  display: contents;
+}
+
+.astrid-settings__remote[inert] > * {
+  opacity: 0.55;
+}
+
 .astrid-settings__intro {
   margin: 0;
   color: var(--text-secondary);
@@ -4285,6 +4305,12 @@ button.astrid-detail__upcoming:focus-visible {
   background: var(--surface);
 }
 
+/* Offline: no hover, press or text cursor either. */
+.astrid-search-field:has(> .astrid-search-field__input:disabled) {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
 .astrid-search-field__icon {
   flex: none;
   color: var(--text-tertiary);
@@ -4933,11 +4959,31 @@ button.astrid-detail__upcoming:focus-visible {
 .astrid-settings__content-inner
   > .astrid-settings-card
   + .astrid-settings-card
+  > .astrid-pref-list:first-child,
+.astrid-settings__remote
+  > .astrid-settings-card
+  + .astrid-settings-card
+  > .astrid-pref-list:first-child,
+.astrid-settings-card
+  + .astrid-settings__remote
+  > .astrid-settings-card:first-child
+  > .astrid-pref-list:first-child,
+.astrid-settings__remote:has(> .astrid-settings-card:last-child)
+  + .astrid-settings-card
   > .astrid-pref-list:first-child {
   margin-top: calc(-1 * var(--space-6));
 }
 
 .astrid-settings-card
+  + .astrid-settings-card
+  > .astrid-pref-list:first-child
+  > .astrid-pref-row:first-child,
+.astrid-settings-card
+  + .astrid-settings__remote
+  > .astrid-settings-card:first-child
+  > .astrid-pref-list:first-child
+  > .astrid-pref-row:first-child,
+.astrid-settings__remote:has(> .astrid-settings-card:last-child)
   + .astrid-settings-card
   > .astrid-pref-list:first-child
   > .astrid-pref-row:first-child,

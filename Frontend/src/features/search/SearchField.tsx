@@ -40,6 +40,7 @@ export function recentSearches(previous: string[], query: string) {
 
 export function SearchField({
   input,
+  disabled = false,
   value,
   pageQuery,
   onChange,
@@ -48,6 +49,7 @@ export function SearchField({
   ...actions
 }: Actions & {
   input: RefObject<HTMLInputElement>;
+  disabled?: boolean;
   value: string;
   pageQuery?: string;
   onChange: (value: string) => void;
@@ -56,6 +58,9 @@ export function SearchField({
 }) {
   const field = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (disabled) setOpen(false);
+  }, [disabled]);
   const [recent, setRecent] = useState<string[]>([]);
   const [settled, setSettled] = useState("");
   const query = value.trim();
@@ -129,6 +134,7 @@ export function SearchField({
       <Icon name="search" size={17} className="astrid-search-field__icon" />
       <input
         ref={input}
+        disabled={disabled}
         className="astrid-search-field__input"
         type="search"
         placeholder={t("Search titles and people…")}
@@ -152,6 +158,7 @@ export function SearchField({
         <Tooltip label={t("Clear search")}>
           <button
             type="button"
+            disabled={disabled}
             className="astrid-search-field__clear"
             aria-label={t("Clear search")}
             onClick={() => {

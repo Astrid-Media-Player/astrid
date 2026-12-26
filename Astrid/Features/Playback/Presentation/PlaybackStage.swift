@@ -32,6 +32,8 @@ final class PlaybackStage {
     /// episode numbering and the automatic-continuation queue.
     private(set) var currentRequest: PlaybackRequest?
     var serverNotice: PlayerServerNotice?
+    /// A stream could not reach the server.
+    var onServerUnreachable: (() -> Void)?
     var pausedTimeoutPrompt: ResumePrompt?
     /// Bumped when playback ends or stops, so a page on screen re-reads the
     /// profile's playback state (the Play label and episode progress).
@@ -140,6 +142,7 @@ final class PlaybackStage {
                 self.onPlaybackProgress?(request, position, duration)
             }
         }
+        session.outage.onServerUnreachable = { [weak self] in self?.onServerUnreachable?() }
         session.onServerNotice = { [weak self] notice in self?.serverNotice = notice }
         session.onPausedTimeout = { [weak self, weak session] position, tracks in
             guard let self, self.session === session, let request = self.currentRequest else { return }

@@ -94,6 +94,11 @@ private struct FullPlayerView: View {
                     .zIndex(1)
             }
 
+            PlayerOutageNotice(model: model)
+                .frame(maxHeight: .infinity, alignment: .top)
+                .padding(.top, 30)
+                .zIndex(7)
+
             // The centred confirm flash on a play/pause transition, over the
             // picture and under the chrome. It never takes clicks.
             PlayPauseFlashView(flash: model.playPauseFlash)
@@ -146,10 +151,7 @@ private struct FullPlayerView: View {
                     .allowsHitTesting(false)
                 PlayerControls(model: model,
                                onToggleFullScreen: toggleFullScreen,
-                               onOpenItem: { id in
-                                   stage.minimise()
-                                   openItem(id)
-                               },
+                               onOpenItem: openItem,
                                onMenuOpen: { isOpen in
                                    controls.setMenuOpen(isOpen)
                                    if !isOpen { controls.reveal() }

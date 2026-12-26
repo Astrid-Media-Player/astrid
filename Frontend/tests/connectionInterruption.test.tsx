@@ -9,11 +9,6 @@ import { Events } from "../src/bridge/types";
 import type { AppStateSnapshot, BridgeRequest } from "../src/bridge/types";
 import { t } from "../src/i18n";
 
-// The connection-interruption screen is a full-screen overlay over the
-// preserved interface: the stage underneath is never unmounted, the overlay
-// appears on `connection.interrupted`, sends `connection.retry` from its
-// button (single-flight, with one loading status), stays up when the attempt
-// fails, and dismisses itself on `connection.restored`.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const homeSnapshot: AppStateSnapshot = {
@@ -43,7 +38,15 @@ function harness(respond?: (request: BridgeRequest) => Promise<unknown> | unknow
           loading: "loaded",
           accountName: "laura",
           libraries: [{ id: "lib-movies", name: "Films", kind: "movies" }],
-          rows: [],
+          rows: [
+            {
+              id: "recent",
+              title: "Recently added",
+              sectionType: "recently_added",
+              collections: [],
+              items: [{ id: "movie:heat", kind: "movie", headline: "Heat", isSeries: false }],
+            },
+          ],
         },
       } as never);
       return;
@@ -96,14 +99,47 @@ function interruptedPayload(playbackPreserved = false) {
   };
 }
 
-describe("connection interruption screen", () => {
+describe("connection banner", () => {
+  it("opens Settings offline with one plain message and a working connection check", async () => {
+    const h = harness((request) => {
+      if (request.command !== "preferences.state") return undefined;
+      h.receive({
+        id: request.id,
+        ok: true,
+        result: {
+          loading: "failed",
+          failure: {
+            kind: "unreachable",
+            title: "No server",
+            message: "Check it.",
+            canRetry: true,
+          },
+          groups: [],
+        },
+      } as never);
+      return true;
+    });
+    await h.mount({ ...homeSnapshot, interruption: interruptedPayload() });
+    await h.emit(Events.command, { command: "settings" });
+    const sheet = document.querySelector(".astrid-settings")!;
+    expect(sheet.textContent).toContain(t("These settings aren't available offline"));
+    expect(sheet.textContent).not.toContain("—");
+    expect(sheet.textContent).not.toContain("No server");
+    const check = Array.from(sheet.querySelectorAll("button")).find(
+      (button) => button.textContent === t("Check connection"),
+    )!;
+    await act(async () => check.click());
+    expect(h.posts.some((request) => request.command === "connection.check")).toBe(true);
+    h.cleanup();
+  });
+
   it("recovers a missed interruption and restoration from snapshots alone", async () => {
     const h = harness();
     await h.mount({ ...homeSnapshot, interruption: interruptedPayload() });
-    expect(h.container.querySelector(".astrid-interruption")).not.toBeNull();
+    expect(h.container.querySelector(".astrid-connection-banner")).not.toBeNull();
     const stage = h.container.querySelector(".astrid-main");
     await h.mount(homeSnapshot);
-    expect(h.container.querySelector(".astrid-interruption")).toBeNull();
+    expect(h.container.querySelector(".astrid-connection-banner")).toBeNull();
     expect(h.container.querySelector(".astrid-main")).toBe(stage);
     h.cleanup();
   });
@@ -115,56 +151,61 @@ describe("connection interruption screen", () => {
     h.cleanup();
   });
 
-  it("appears over the still-mounted interface and keeps it mounted", async () => {
+  it("preserves the cached page and scroll position and disables server controls until restoration", async () => {
     const h = harness();
     await h.mount();
-    const stageBefore = document.querySelector(".astrid-main");
-    expect(stageBefore).not.toBeNull();
-
-    await h.emit(Events.connectionInterrupted, interruptedPayload());
-    expect(document.querySelector('[data-testid="connection-interruption"]')).not.toBeNull();
-    // The browsing stage underneath was never replaced or unmounted.
-    expect(document.querySelector(".astrid-main")).toBe(stageBefore);
-    const text =
-      document.querySelector('[data-testid="connection-interruption"]')?.textContent ?? "";
-    expect(text).toContain(t("Connection interrupted"));
-    expect(text).toContain(t("Try again"));
-    h.cleanup();
-  });
-
-  it("mentions that playback is preserved when it is", async () => {
-    const h = harness();
-    await h.mount();
+    const page = h.container.querySelector("main")!;
+    const content = page.querySelector(".astrid-page__transition")!;
+    page.scrollTop = 120;
+    const library = () =>
+      Array.from(h.container.querySelectorAll<HTMLButtonElement>("nav button")).find(
+        (button) => button.textContent === "Films",
+      )!;
+    expect(library().disabled).toBe(false);
     await h.emit(Events.connectionInterrupted, interruptedPayload(true));
-    expect(
-      document.querySelector('[data-testid="connection-interruption"]')?.textContent,
-    ).toContain(t("Playback will continue when the connection returns."));
+    await h.emit(Events.connectionInterrupted, interruptedPayload(true));
+    expect(h.container.querySelectorAll(".astrid-connection-banner")).toHaveLength(1);
+    expect(h.container.querySelector(".astrid-connection-banner")?.textContent).toContain(
+      t("Connection lost"),
+    );
+    expect(content.hasAttribute("inert")).toBe(true);
+    expect(content.querySelector(".astrid-poster-card__offline")).not.toBeNull();
+    expect(library().disabled).toBe(true);
+    expect(h.container.querySelector<HTMLInputElement>('input[type="search"]')?.disabled).toBe(
+      true,
+    );
+    await h.emit(Events.connectionRestored, { playbackReacquired: false });
+    expect(h.container.querySelector("main")).toBe(page);
+    expect(page.querySelector(".astrid-page__transition")).toBe(content);
+    expect(page.scrollTop).toBe(120);
+    expect(content.hasAttribute("inert")).toBe(false);
+    expect(content.querySelector(".astrid-poster-card__offline")).toBeNull();
+    expect(library().disabled).toBe(false);
     h.cleanup();
   });
 
-  it("offers the offline Downloads page when local downloads exist", async () => {
+  it("removes the launch splash even when the Home read has not returned", async () => {
+    const h = harness((request) => (request.command === "home.layout" ? true : undefined));
+    await h.mount({ ...homeSnapshot, interruption: interruptedPayload() });
+    expect(h.container.querySelector(".astrid-splash")).toBeNull();
+    expect(h.container.querySelector("nav")?.textContent).toContain(t("Downloads"));
+    h.cleanup();
+  });
+
+  it("keeps Downloads available during an outage and preserves it on restoration", async () => {
     const h = harness();
-    await h.mount();
-    await h.emit(Events.connectionInterrupted, {
-      ...interruptedPayload(),
-      hasLocalDownloads: true,
-    });
-    const button = Array.from(document.querySelectorAll("button")).find(
-      (node) => node.textContent?.trim() === t("Open Downloads"),
-    ) as HTMLButtonElement | undefined;
-    expect(button).not.toBeUndefined();
-    await act(async () => {
-      button?.click();
-    });
-    expect(document.querySelector('[data-testid="connection-interruption"]')).toBeNull();
-    expect(h.container.textContent).toContain(t("Downloads"));
-    expect(
-      h.posts.some(
-        (request) =>
-          request.command === "connection.openDownloads" &&
-          Object.keys(request.payload as Record<string, unknown>).length === 0,
-      ),
-    ).toBe(true);
+    await h.mount({ ...homeSnapshot, interruption: interruptedPayload() });
+    const downloads = Array.from(
+      h.container.querySelectorAll<HTMLButtonElement>("nav button"),
+    ).find((button) => button.textContent === t("Downloads"))!;
+    expect(downloads.disabled).toBe(false);
+    await act(async () => downloads.click());
+    const page = h.container.querySelector(".astrid-downloads");
+    expect(page).not.toBeNull();
+    expect(page?.closest("[inert]")).toBeNull();
+    expect(h.container.querySelector(".astrid-connection-banner")).not.toBeNull();
+    await h.mount(homeSnapshot);
+    expect(h.container.querySelector(".astrid-downloads")).toBe(page);
     h.cleanup();
   });
 
@@ -199,17 +240,7 @@ describe("connection interruption screen", () => {
     expect(button.disabled).toBe(true);
     expect(button.getAttribute("aria-busy")).toBe("true");
 
-    // While the attempt is in flight the screen shows one status line only:
-    // a single spinner and "Connecting…", and the button keeps "Try again".
-    const root = document.querySelector('[data-testid="connection-interruption"]') as HTMLElement;
-    expect(root.querySelectorAll(".astrid-connection-interruption__spinner")).toHaveLength(1);
-    expect(button.querySelector(".astrid-connection-interruption__spinner")).toBeNull();
-    expect(button.textContent).toBe(t("Try again"));
-    expect(root.textContent).toContain(t("Connecting…"));
-    expect(root.textContent).not.toContain(t("Trying to reconnect…"));
-
-    // The attempt fails: the screen stays up and re-enables retry quietly,
-    // with no error notice.
+    expect(button.textContent).toBe(t("Checking…"));
     await act(async () => {
       h.receive({
         id: retries[0]!.id,
@@ -217,31 +248,9 @@ describe("connection interruption screen", () => {
         result: { schema: "connection.retry.v1", connected: false },
       } as never);
     });
-    expect(document.querySelector('[data-testid="connection-interruption-notice"]')).toBeNull();
-    expect(root.textContent).not.toContain(t("connectionInterruption.stillUnavailable"));
-    expect(root.textContent).toContain(t("Trying to reconnect…"));
-    expect(document.querySelector('[data-testid="connection-interruption"]')).not.toBeNull();
+    expect(h.container.textContent).toContain(t("Still unable to connect."));
     expect(button.disabled).toBe(false);
-    expect(button.textContent).toBe(t("Try again"));
-    h.cleanup();
-  });
-
-  it("shows the app logo and the connection point as quiet metadata", async () => {
-    const h = harness();
-    await h.mount();
-    await h.emit(Events.connectionInterrupted, interruptedPayload());
-    const root = document.querySelector('[data-testid="connection-interruption"]') as HTMLElement;
-    const logo = root.querySelector(".astrid-connection-interruption__logo") as HTMLImageElement;
-    expect(logo).not.toBeNull();
-    expect(logo.getAttribute("alt")).toBe("Astrid");
-    const server = root.querySelector(".astrid-connection-interruption__server");
-    expect(server?.textContent).toContain(t("Server details"));
-    expect(server?.textContent).toContain("10.10.0.2:8090");
-    expect(server?.textContent).toContain(t("Open Silo"));
-    expect(server?.querySelector("a")?.getAttribute("href")).toBe("http://10.10.0.2:8090");
-    // No card container and no warning-coloured badge icon.
-    expect(root.querySelector(".astrid-connection-interruption__card")).toBeNull();
-    expect(root.querySelector(".astrid-connection-interruption__badge")).toBeNull();
+    expect(button.textContent).toBe(t("Check connection"));
     h.cleanup();
   });
 
@@ -265,10 +274,10 @@ describe("connection interruption screen", () => {
         result: { schema: "connection.retry.v1", connected: false },
       } as never);
     });
-    // Same stage instance still mounted underneath the interruption screen.
+    // Same stage instance still mounted during the outage.
     expect(document.querySelector(".astrid-main")).toBe(stageBefore);
 
-    // A later successful restoration dismisses the overlay and reveals the
+    // A later successful restoration removes the banner and keeps the
     // very same preserved interface.
     await h.emit(Events.connectionRestored, {
       schema: "connection.restored.v1",
@@ -279,19 +288,21 @@ describe("connection interruption screen", () => {
     h.cleanup();
   });
 
-  it("a second interruption replaces the first instead of stacking overlays", async () => {
+  it("ignores late replies from a previous outage", async () => {
     const h = harness();
     await h.mount();
     await h.emit(Events.connectionInterrupted, interruptedPayload());
-    await h.emit(Events.connectionRestored, {
-      schema: "connection.restored.v1",
-      playbackReacquired: false,
+    await act(async () =>
+      h.container.querySelector<HTMLButtonElement>(".astrid-connection-banner button")!.click(),
+    );
+    const retry = h.posts.find((request) => request.command === "connection.retry")!;
+    await h.emit(Events.connectionRestored, { playbackReacquired: false });
+    await h.emit(Events.connectionInterrupted, interruptedPayload());
+    await act(async () => {
+      h.receive({ id: retry.id, ok: true, result: { connected: false } } as never);
     });
-    await h.emit(Events.connectionInterrupted, interruptedPayload(true));
-    expect(document.querySelectorAll('[data-testid="connection-interruption"]')).toHaveLength(1);
-    expect(
-      document.querySelector('[data-testid="connection-interruption"]')?.textContent,
-    ).toContain(t("Playback will continue when the connection returns."));
+    expect(h.container.querySelectorAll(".astrid-connection-banner")).toHaveLength(1);
+    expect(h.container.textContent).not.toContain(t("Still unable to connect."));
     h.cleanup();
   });
 });

@@ -12,6 +12,8 @@ import { SidebarRow } from "../../components/layout/SidebarRow";
 import { Tooltip } from "../../components/common/Tooltip";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useConnectionCheck } from "../../hooks/useConnectionCheck";
+import { useServerUnavailable } from "../../hooks/useServerUnavailable";
 import { useBridgeEvent } from "../../hooks/useBridgeEvent";
 import { Commands, Events, type PlaybackStateSnapshot } from "../../bridge/types";
 import type {
@@ -309,7 +311,13 @@ const CLOSE_ANIMATION_MS = 220;
 /** Settings rendered as a full-screen sheet over the window. Escape, the
  * Close button or a click outside the dialog closes it (unless a write is in
  * flight); the browsing screen underneath is preserved. */
-export function SettingsOverlay({ onClose }: { onClose: () => void }) {
+export function SettingsOverlay({
+  onClose,
+  serverUnavailable,
+}: {
+  onClose: () => void;
+  serverUnavailable?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const [closing, setClosing] = useState(false);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -381,7 +389,11 @@ export function SettingsOverlay({ onClose }: { onClose: () => void }) {
         if (event.target === event.currentTarget) requestClose();
       }}
     >
-      <SettingsPanel onClose={requestClose} trackWrite={trackWrite} />
+      <SettingsPanel
+        onClose={requestClose}
+        trackWrite={trackWrite}
+        serverUnavailable={serverUnavailable}
+      />
     </div>
   );
   if (typeof document === "undefined" || !document.body) return sheet;
@@ -393,8 +405,10 @@ export function SettingsOverlay({ onClose }: { onClose: () => void }) {
 export function SettingsPanel({
   onClose,
   trackWrite,
+  serverUnavailable,
 }: {
   onClose: () => void;
+  serverUnavailable?: boolean;
   /** Counts a write as pending while it runs (absent when rendered alone). */
   trackWrite?: <T>(run: () => Promise<T>) => Promise<T>;
 }) {
@@ -414,6 +428,12 @@ export function SettingsPanel({
   // The latest sync/write answer replaces the loaded state until the next
   // server read (or the sheet remounts).
   const state = synced ?? preferences.data;
+  const offline = useServerUnavailable(serverUnavailable);
+  useBridgeEvent(Events.connectionRestored, () => {
+    accountSecurity.reload();
+    if (!state?.syncError) return;
+    bridge.send<PreferencesState>(Commands.preferencesSync, {}).then(setSynced, () => {});
+  });
 
   // Writes a setting to the server as soon as the control changes. The answer
   // carries the whole settings state (the server's normalized value, or the
@@ -552,6 +572,13 @@ export function SettingsPanel({
 
   const failed = !state && preferences.error;
   const loadFailure = state?.loading === "failed" ? state.failure : undefined;
+  const unavailable = !!failed || !!loadFailure || (offline && state?.loading !== "loaded");
+  // Settings kept on the server stay readable but cannot change offline.
+  const remote = (children: React.ReactNode) => (
+    <div className="astrid-settings__remote" {...(offline ? { inert: "" } : {})}>
+      {children}
+    </div>
+  );
 
   return (
     <div className="astrid-settings">
@@ -604,24 +631,38 @@ export function SettingsPanel({
             <DownloadsStorageSettings />
           ) : active?.id === "updates" ? (
             <UpdatesCard />
-          ) : failed || loadFailure ? (
-            <StateView
-              icon="warningCircle"
-              title={t("Unable to load preferences")}
-              detail={
-                failed
-                  ? preferences.error?.message
-                  : [loadFailure?.title, loadFailure?.message].filter(Boolean).join(" — ")
-              }
-              retry={preferences.reload}
-            />
+          ) : unavailable ? (
+            <>
+              {offline ? (
+                <OfflineSettings />
+              ) : (
+                <StateView
+                  icon="warningCircle"
+                  title={loadFailure?.title ?? t("Unable to load settings")}
+                  detail={loadFailure?.message ?? preferences.error?.message}
+                  retry={loadFailure?.canRetry === false ? undefined : preferences.reload}
+                />
+              )}
+              {active?.id === "audio" && (!local || local.downmix || local.sources) && (
+                <AudioClientSettings matches={local} />
+              )}
+            </>
           ) : !state || (preferences.loading && state.loading !== "loaded") ? (
             preferences.loading || !state ? (
               <SettingsContentSkeleton />
             ) : null
           ) : (
             <>
-              {state.syncError ? (
+              {offline ? (
+                active?.id === "server" ? null : (
+                  <div className="astrid-settings__banner" data-tone="error" role="status">
+                    <Icon name="wifiSlash" size={15} />
+                    <span>
+                      {t("Connection lost. You can change these when Astrid reconnects.")}
+                    </span>
+                  </div>
+                )
+              ) : state.syncError ? (
                 <div className="astrid-settings__banner" data-tone="error" role="alert">
                   <Icon name="warningCircle" size={15} />
                   <span>{state.syncError}</span>
@@ -635,35 +676,41 @@ export function SettingsPanel({
                   action={{ label: t("Clear search"), onClick: clearSearch }}
                 />
               ) : active.id === "account" ? (
-                <AccountSection state={state} accountSecurity={accountSecurity} />
+                remote(<AccountSection state={state} accountSecurity={accountSecurity} />)
               ) : active.id === "sessions" ? (
-                <div className="astrid-settings-tab">
-                  <SettingsIdentitiesCard
-                    state={accountSecurity.state}
-                    reload={accountSecurity.reload}
-                  />
-                  <SettingsSessionsCard
-                    state={accountSecurity.state}
-                    reload={accountSecurity.reload}
-                  />
-                  <SettingsAppKeysCard
-                    state={accountSecurity.state}
-                    reload={accountSecurity.reload}
-                  />
-                </div>
+                remote(
+                  <div className="astrid-settings-tab">
+                    <SettingsIdentitiesCard
+                      state={accountSecurity.state}
+                      reload={accountSecurity.reload}
+                    />
+                    <SettingsSessionsCard
+                      state={accountSecurity.state}
+                      reload={accountSecurity.reload}
+                    />
+                    <SettingsAppKeysCard
+                      state={accountSecurity.state}
+                      reload={accountSecurity.reload}
+                    />
+                  </div>,
+                )
               ) : active.id === "profile" ? (
-                <ProfileSection
-                  state={state}
-                  isUpdatingProfile={state.isUpdatingProfile || pendingProfile}
-                  onProfile={sendProfile}
-                  onUploadPhoto={uploadPhoto}
-                  onRemovePhoto={removePhoto}
-                />
+                remote(
+                  <ProfileSection
+                    state={state}
+                    isUpdatingProfile={state.isUpdatingProfile || pendingProfile}
+                    onProfile={sendProfile}
+                    onUploadPhoto={uploadPhoto}
+                    onRemovePhoto={removePhoto}
+                  />,
+                )
               ) : active.id === "devices" ? (
-                <SettingsDevicesCard
-                  state={accountSecurity.state}
-                  reload={accountSecurity.reload}
-                />
+                remote(
+                  <SettingsDevicesCard
+                    state={accountSecurity.state}
+                    reload={accountSecurity.reload}
+                  />,
+                )
               ) : active.id === "server" ? (
                 state.profile?.isPrimary === false ? (
                   <SettingsCard title={state.server?.name || "Silo"}>
@@ -674,44 +721,49 @@ export function SettingsPanel({
                 )
               ) : active.id === "audio" ? (
                 <>
-                  {(!local || group) && (
-                    <CategorySettings
-                      reveal={!!local}
-                      group={group}
-                      writeErrors={writeErrors}
-                      onSet={setValue}
-                      onReset={resetValue}
-                    />
-                  )}
+                  {(!local || group) &&
+                    remote(
+                      <CategorySettings
+                        reveal={!!local}
+                        group={group}
+                        writeErrors={writeErrors}
+                        onSet={setValue}
+                        onReset={resetValue}
+                      />,
+                    )}
                   {!local && <ThemeMusicServerNote state={state} />}
                   {(!local || local.downmix || local.sources) && (
                     <AudioClientSettings matches={local} />
                   )}
                 </>
               ) : active.id === "subtitles" ? (
-                <>
-                  {(!local || group) && (
-                    <CategorySettings
-                      reveal={!!local}
-                      group={group}
-                      writeErrors={writeErrors}
-                      onSet={setValue}
-                      onReset={resetValue}
-                    />
-                  )}
-                  {(!local || local.appearance || local.brightness) && (
-                    <SubtitleAppearanceSettings track={track} matches={local} />
-                  )}
-                </>
+                remote(
+                  <>
+                    {(!local || group) && (
+                      <CategorySettings
+                        reveal={!!local}
+                        group={group}
+                        writeErrors={writeErrors}
+                        onSet={setValue}
+                        onReset={resetValue}
+                      />
+                    )}
+                    {(!local || local.appearance || local.brightness) && (
+                      <SubtitleAppearanceSettings track={track} matches={local} />
+                    )}
+                  </>,
+                )
               ) : (active.id === "playback" || active.id === "player") &&
                 !group?.items.length ? null : (
-                <CategorySettings
-                  reveal={!!local}
-                  group={group}
-                  writeErrors={writeErrors}
-                  onSet={setValue}
-                  onReset={resetValue}
-                />
+                remote(
+                  <CategorySettings
+                    reveal={!!local}
+                    group={group}
+                    writeErrors={writeErrors}
+                    onSet={setValue}
+                    onReset={resetValue}
+                  />,
+                )
               )}
             </>
           )}
@@ -1017,20 +1069,30 @@ function ProfileSection({
   );
 }
 
-function ServerConnectionCheck() {
-  const bridge = useBridge();
-  const [status, setStatus] = useState<"idle" | "checking" | "success" | "failed">("idle");
-  const checking = status === "checking";
+/** Stands in for server settings that were never read. The browsing banner is
+ * behind the sheet, so the check is offered here too. */
+function OfflineSettings() {
+  const { status, checking, checkConnection } = useConnectionCheck(Commands.connectionCheck);
+  return (
+    <StateView
+      icon="wifiSlash"
+      title={t("These settings aren't available offline")}
+      detail={
+        status === "failed"
+          ? t("Still unable to connect.")
+          : t("They'll load when Astrid reconnects to your server.")
+      }
+      action={{
+        label: checking ? t("Checking…") : t("Check connection"),
+        onClick: () => void checkConnection(),
+      }}
+      compact
+    />
+  );
+}
 
-  async function checkConnection() {
-    setStatus("checking");
-    try {
-      const { connected } = await bridge.send<{ connected: boolean }>(Commands.connectionCheck, {});
-      setStatus(connected ? "success" : "failed");
-    } catch {
-      setStatus("failed");
-    }
-  }
+function ServerConnectionCheck() {
+  const { status, checking, checkConnection } = useConnectionCheck(Commands.connectionCheck);
 
   return (
     <div className="astrid-server-check">

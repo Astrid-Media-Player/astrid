@@ -171,7 +171,7 @@ extension WebAppStateSnapshot.ProfileSummary: Codable {}
 
 /// `connection.interrupted`: the Silo server became unavailable while the app
 /// was in use. The interface underneath stays mounted; the frontend shows the
-/// full-screen connection-interruption screen over it until
+/// connection banner over it until
 /// `connection.restored` arrives. Mirrors `ConnectionInterruptedPayload` in
 /// Frontend/src/bridge/types.ts.
 nonisolated struct WebConnectionInterruptedPayload: Codable, Equatable, Sendable {
@@ -182,8 +182,7 @@ nonisolated struct WebConnectionInterruptedPayload: Codable, Equatable, Sendable
     let serverAddress: String?
     /// Whether an active playback session was preserved through the outage.
     let playbackPreserved: Bool
-    /// Whether the acting profile has a playable local download, so the
-    /// interruption screen can offer the offline Downloads page.
+    /// Whether the acting profile has a playable local download.
     let hasLocalDownloads: Bool
 
     init(serverAddress: String?, playbackPreserved: Bool, hasLocalDownloads: Bool = false) {

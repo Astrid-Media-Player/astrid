@@ -2,10 +2,7 @@
 //  OfflinePlaybackPresentationTests.swift
 //  AstridTests
 //
-//  The native player surface while Silo is unreachable: local playback stays
-//  presentable regardless of the interruption takeover, opening offline
-//  Downloads releases the takeover for an active player, and a playback that
-//  cannot be presented is torn down instead of continuing invisibly.
+//  Player presentation across outages and genuine presentation failures.
 //
 
 import Foundation
@@ -112,36 +109,28 @@ struct OfflinePlaybackPresentationTests {
     }
 
     @Test
-    func localPlaybackStaysPresentedWhileOnlinePlaybackStepsAsideDuringAnOutage() async throws {
+    func bufferedAndLocalPlaybackStayPresentedAcrossFailedAndSuccessfulChecks() async throws {
         let harness = try makeHarness(reachable: true)
         defer { harness.controller.stop() }
+        let online = harness.controller.playback.prepare(watch: try watch(), itemID: "movie:online")
         await enterInterruption(harness)
-
-        // An online player is parked under the interruption takeover.
-        _ = harness.controller.playback.prepare(watch: try watch(), itemID: "movie:online")
-        #expect(harness.controller.playback.mode == .full)
-        #expect(!harness.controller.isPlayerPresented)
-        #expect(!harness.controller.playback.isOfflinePlayback)
-
-        // Choosing offline Downloads releases the suppression for the player.
-        try harness.controller.handleConnectionOpenDownloads(nil)
-        #expect(harness.controller.interruption.isBrowsingOffline)
+        #expect(harness.controller.isPlayerPresented)
+        let failed = try await harness.controller.handleConnectionRetry(nil)
+        #expect(!failed.connected)
+        #expect(harness.controller.playback.model === online)
         #expect(harness.controller.isPlayerPresented)
 
-        // A local download is presentable even without the offline-browsing flag.
-        harness.controller.interruption.isBrowsingOffline = false
         let local = harness.controller.playback.prepare(
             watch: try watch(), itemID: "movie:heat", offline: true)
         #expect(local.isOfflinePlayback)
         #expect(harness.controller.playback.isOfflinePlayback)
         #expect(harness.controller.isPlayerPresented)
 
-        // Restoration clears the offline-browsing flag and keeps the player up.
         harness.probe.setReachable(true)
         let retry = try await harness.controller.handleConnectionRetry(nil)
         #expect(retry.connected)
         #expect(!harness.controller.interruption.isInterrupted)
-        #expect(!harness.controller.interruption.isBrowsingOffline)
+        #expect(harness.controller.playback.model === local)
         #expect(harness.controller.isPlayerPresented)
     }
 
@@ -164,19 +153,21 @@ struct OfflinePlaybackPresentationTests {
     }
 
     @Test
-    func openingOfflineDownloadsWithoutAnOutageDoesNotChangePlayerPresentation() throws {
+    func openingATitleFromThePlayerWaitsForTheServer() async throws {
         let harness = try makeHarness(reachable: true)
         defer { harness.controller.stop() }
+        _ = harness.controller.playback.prepare(watch: try watch(), itemID: "movie:online")
+        await enterInterruption(harness)
 
-        // Not interrupted: player presentation depends only on the active player.
-        try harness.controller.handleConnectionOpenDownloads(nil)
-        #expect(!harness.controller.interruption.isBrowsingOffline)
-        #expect(!harness.controller.isPlayerPresented)
-        _ = harness.controller.playback.prepare(watch: try watch(), itemID: "movie:heat")
-        #expect(harness.controller.isPlayerPresented)
-        #expect(throws: WebBridgeError.self) {
-            try harness.controller.handleConnectionOpenDownloads(["unexpected": .bool(true)])
-        }
+        harness.controller.openItemFromPlayer("movie:online")
+        #expect(harness.controller.playback.mode == .full)
+        #expect(harness.events.names(WebBridgeEvents.navigation).isEmpty)
+
+        harness.probe.setReachable(true)
+        _ = try await harness.controller.handleConnectionRetry(nil)
+        harness.controller.openItemFromPlayer("movie:online")
+        #expect(harness.controller.playback.mode == .mini)
+        #expect(harness.events.names(WebBridgeEvents.navigation).count == 1)
     }
 
     @Test

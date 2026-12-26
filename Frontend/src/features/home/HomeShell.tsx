@@ -1,3 +1,4 @@
+import { ServerActionsDisabled } from "../../hooks/useServerUnavailable";
 import { ProfileImage } from "../../components/media/ProfileImage";
 import { Tooltip } from "../../components/common/Tooltip";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -373,7 +374,9 @@ export function cardActionName(card: CatalogCardPayload): string {
 export function HomeShell({
   snapshot,
   menuCommand,
+  serverUnavailable = !!snapshot.interruption,
 }: {
+  serverUnavailable?: boolean;
   snapshot: AppStateSnapshot;
   /** A native menu command aimed at the home screen (Settings / Switch Profile). */
   menuCommand?: HomeCommand;
@@ -436,14 +439,6 @@ export function HomeShell({
   // Give every scrolling surface the native macOS scrollbar behaviour: it
   // appears while scrolling and fades out once the gesture settles.
   useEffect(() => installScrollbarAutoHide(), []);
-  // The connection-interruption screen can hand the viewer to the offline
-  // Downloads library when they have playable local copies.
-  useEffect(() => {
-    const openDownloads = () => navigate({ kind: "section", sidebar: "downloads" });
-    window.addEventListener("astrid:openDownloads", openDownloads);
-    return () => window.removeEventListener("astrid:openDownloads", openDownloads);
-  }, [navigate]);
-
   // A title changed on the server (a match applied, metadata saved): re-read
   // the Home page so its cards show the new facts, and let the screen under
   // the dialog re-read itself through the same notice. The quiet `refresh`
@@ -545,6 +540,11 @@ export function HomeShell({
   const homeReady = home.data !== undefined;
   const homeFailed = !homeReady && home.error !== undefined;
   useEffect(() => {
+    // A pending Home read must never cover the banner or local Downloads.
+    if (serverUnavailable) {
+      setSplash("gone");
+      return;
+    }
     if (splash === "leaving") {
       const done = window.setTimeout(() => setSplash("gone"), 180);
       return () => window.clearTimeout(done);
@@ -557,7 +557,7 @@ export function HomeShell({
     const wait = Math.max(0, 700 - (Date.now() - splashShownAt.current));
     const leave = window.setTimeout(() => setSplash("leaving"), wait);
     return () => window.clearTimeout(leave);
-  }, [splash, homeReady, homeFailed]);
+  }, [splash, homeReady, homeFailed, serverUnavailable]);
 
   // A title's backdrop is a header wash painted at the shell level, behind the
   // toolbar and the title's header/cast block, rather than page content. The
@@ -653,6 +653,7 @@ export function HomeShell({
   // The native player's header asks to open a title. Remembering the page the
   // viewer was on keeps the sidebar destination and Back journey intact.
   useBridgeEvent<NavigationPayload>(Events.navigation, (payload) => {
+    if (serverUnavailable) return;
     navigate({ kind: "title", itemID: payload.itemID, from: routeRef.current });
   });
 
@@ -1014,6 +1015,7 @@ export function HomeShell({
     return {};
   };
   const libraries: SidebarDestination[] = (home.data?.libraries ?? []).map((l) => ({
+    disabled: serverUnavailable,
     id: `library:${l.id}`,
     title: l.name,
     icon:
@@ -1028,7 +1030,8 @@ export function HomeShell({
   const pendingRegistrations = downloadsLibrary.data?.pendingRegistrations;
   const downloadCount = downloadActivity.activeCount + (pendingRegistrations?.length ?? 0);
   const secondary = secondaryDestinations().map((destination) => {
-    if (destination.id !== "downloads" || downloadCount === 0) return destination;
+    if (destination.id !== "downloads") return { ...destination, disabled: serverUnavailable };
+    if (downloadCount === 0) return destination;
     const percent = Math.round(downloadActivity.aggregateProgress * 100);
     const countLabel =
       downloadCount === 1
@@ -1103,6 +1106,11 @@ export function HomeShell({
   const visibleDestinations = arranged.visible
     .map((id) => destinationsByID.get(id))
     .filter((item): item is SidebarDestination => item !== undefined);
+  // Keep a hidden Downloads destination reachable without changing the saved layout.
+  if (serverUnavailable && sidebarLayout.hidden.includes("downloads")) {
+    const downloads = destinationsByID.get("downloads");
+    if (downloads) visibleDestinations.push(downloads);
+  }
   // Home is folded into the first group (the pinned items if any, else the
   // other visible items) so it is grouped with the navigation.
   const sidebarGroups: SidebarGroup[] = [
@@ -1213,6 +1221,8 @@ export function HomeShell({
   };
 
   const selectedID = sidebarSelectionFor(route, home.data);
+  const serverPageDisabled =
+    serverUnavailable && !(route.kind === "section" && route.sidebar === "downloads");
   const downloadTerms = downloadTerminology(home.data?.libraries);
 
   return (
@@ -1255,6 +1265,7 @@ export function HomeShell({
           search={
             <SearchField
               key={profileID}
+              disabled={serverUnavailable}
               input={searchInput}
               value={searchText}
               pageQuery={searchLocation?.query}
@@ -1282,7 +1293,9 @@ export function HomeShell({
           trailing={
             <>
               <FullScreenButton />
-              {actingAdmin ? <ServerActivityButton openTitle={openTitle} /> : null}
+              {actingAdmin && !serverUnavailable ? (
+                <ServerActivityButton openTitle={openTitle} />
+              ) : null}
               <div className="astrid-dropdown" ref={accountTriggerRef}>
                 <button
                   className="astrid-toolbar__account"
@@ -1335,7 +1348,7 @@ export function HomeShell({
                           </div>
                         </div>
                         <div className="astrid-account-menu__divider" role="separator" />
-                        {actingAdmin ? (
+                        {actingAdmin && !serverUnavailable ? (
                           <Tooltip label={t("Opens in your web browser")}>
                             <button
                               className="astrid-account-menu__item astrid-account-menu__item--external"
@@ -1370,6 +1383,7 @@ export function HomeShell({
                         <button
                           className="astrid-account-menu__item"
                           role="menuitem"
+                          disabled={serverUnavailable}
                           onClick={() => {
                             setMenuOpen(false);
                             void bridge.send(Commands.profileSwitch, {}).catch(() => {});
@@ -1466,7 +1480,7 @@ export function HomeShell({
             the cast. The poster glow fills the window instead. */}
         <ShellBackdrop source={shownBackdrop} />
         <div className="astrid-main__content">
-          {home.data?.failure ? (
+          {home.data?.failure && !serverUnavailable ? (
             <div className="astrid-connection-notice">
               <Icon name="warning" size={16} />
               <span className="astrid-connection-notice__title">{home.data.failure.title}</span>
@@ -1482,47 +1496,53 @@ export function HomeShell({
           <main ref={pageRef} className="astrid-page">
             {/* Keying the page by its route replays the short enter transition
               whenever the page changes, without remounting on search typing. */}
-            <div key={routeKey(route)} className="astrid-page__transition">
-              <CardFlagsContext.Provider value={cardFlags}>
-                <RouteView
-                  route={route}
-                  setRoute={(next) => navigate(next)}
-                  goBack={goBack}
-                  onNotice={(message, tone) => setNotice({ message, tone })}
-                  clearSearch={clearSearch}
-                  openSidebar={openSidebar}
-                  firstLibraryDestination={firstLibraryDestination}
-                  home={home}
-                  openTitle={openTitle}
-                  openCollection={openCollection}
-                  openSection={openSection}
-                  playCard={playCard}
-                  removeFromContinueWatching={removeFromContinueWatching}
-                  playFromBeginning={playFromBeginning}
-                  toggleFavorite={toggleFavorite}
-                  toggleWatchlist={toggleWatchlist}
-                  onWatchlistChanged={watchlistChanged}
-                  onFavoriteChanged={favoriteChanged}
-                  onEditMetadata={editMetadataAction}
-                  onMatch={matchItemAction}
-                  onEditItemMetadata={editItemMetadataAction}
-                  onMatchItem={matchItemByIDAction}
-                  onRefreshMetadata={refreshMetadataAction}
-                  onRefreshItemMetadata={refreshItemMetadataAction}
-                  terminology={downloadTerms}
-                  removingIDs={removingIDs}
-                  onTitleLoaded={setSidebarTitle}
-                  onBackdrop={showBackdrop}
-                  serverUnavailable={snapshot.interruption != null}
-                  search={{
-                    query: searchLocation?.query ?? "",
-                    scope: searchLocation?.scope ?? searchScope,
-                    genre: route.kind === "search" ? route.genre : undefined,
-                    onScopeChange: (scope) => submitSearch(searchLocation?.query ?? "", scope),
-                    onGenreChange: setSearchGenre,
-                  }}
-                />
-              </CardFlagsContext.Provider>
+            <div
+              key={routeKey(route)}
+              className="astrid-page__transition"
+              {...(serverPageDisabled ? { inert: "" } : {})}
+            >
+              <ServerActionsDisabled.Provider value={serverPageDisabled}>
+                <CardFlagsContext.Provider value={cardFlags}>
+                  <RouteView
+                    route={route}
+                    setRoute={(next) => navigate(next)}
+                    goBack={goBack}
+                    onNotice={(message, tone) => setNotice({ message, tone })}
+                    clearSearch={clearSearch}
+                    openSidebar={openSidebar}
+                    firstLibraryDestination={firstLibraryDestination}
+                    home={home}
+                    openTitle={openTitle}
+                    openCollection={openCollection}
+                    openSection={openSection}
+                    playCard={playCard}
+                    removeFromContinueWatching={removeFromContinueWatching}
+                    playFromBeginning={playFromBeginning}
+                    toggleFavorite={toggleFavorite}
+                    toggleWatchlist={toggleWatchlist}
+                    onWatchlistChanged={watchlistChanged}
+                    onFavoriteChanged={favoriteChanged}
+                    onEditMetadata={editMetadataAction}
+                    onMatch={matchItemAction}
+                    onEditItemMetadata={editItemMetadataAction}
+                    onMatchItem={matchItemByIDAction}
+                    onRefreshMetadata={refreshMetadataAction}
+                    onRefreshItemMetadata={refreshItemMetadataAction}
+                    terminology={downloadTerms}
+                    removingIDs={removingIDs}
+                    onTitleLoaded={setSidebarTitle}
+                    onBackdrop={showBackdrop}
+                    serverUnavailable={serverUnavailable}
+                    search={{
+                      query: searchLocation?.query ?? "",
+                      scope: searchLocation?.scope ?? searchScope,
+                      genre: route.kind === "search" ? route.genre : undefined,
+                      onScopeChange: (scope) => submitSearch(searchLocation?.query ?? "", scope),
+                      onGenreChange: setSearchGenre,
+                    }}
+                  />
+                </CardFlagsContext.Provider>
+              </ServerActionsDisabled.Provider>
             </div>
           </main>
         </div>
@@ -1546,7 +1566,12 @@ export function HomeShell({
           </ToastRegion>
         ) : null}
 
-        {settingsOpen ? <SettingsOverlay onClose={() => setSettingsOpen(false)} /> : null}
+        {settingsOpen ? (
+          <SettingsOverlay
+            serverUnavailable={serverUnavailable}
+            onClose={() => setSettingsOpen(false)}
+          />
+        ) : null}
 
         {confirmingSignOut ? (
           <ConfirmDialog

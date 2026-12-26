@@ -101,154 +101,32 @@
   margin-top: var(--space-2);
 }
 
-/* --- Connection interruption ---
- * A full-screen takeover shown over the preserved interface while the Silo
- * server is unreachable. It lives directly on the app's plain background — no
- * card, no border, no alarm-coloured badge — and the browsing screens
- * underneath stay mounted, never destroyed, revealed again on restoration. */
-.astrid-interruption {
-  position: fixed;
-  inset: 0;
-  /* Above the Settings / collection sheets (3500) and dialogs (3600), below
-   * toasts: the interruption owns the window while it is up. */
-  z-index: 3800;
-  display: flex;
-  flex-direction: column;
-  background: var(--bg);
-  animation: astrid-interruption-enter 220ms var(--ease-settle) backwards;
+.astrid-connection-notice.astrid-connection-banner {
+  flex: none;
+  margin: var(--space-2) var(--space-4) 0;
 }
 
-@keyframes astrid-interruption-enter {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
+.astrid-connection-banner > button {
+  margin-inline-start: auto;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .astrid-interruption {
-    animation: none;
-  }
+/* Dim the artwork, not the page: page opacity fights the enter animation. */
+.astrid-page__transition[inert] :is(img, .astrid-poster-card__fallback) {
+  filter: grayscale(1) brightness(0.5);
 }
 
-/* The Astrid app mark, tucked into the top-left corner like the toolbar's
- * brand mark, so the takeover still reads as Astrid. */
-.astrid-connection-interruption__brand {
-  position: absolute;
-  top: var(--space-5);
-  left: var(--space-5);
-  display: flex;
-  align-items: center;
+/* A hidden episode still stays blurred. */
+.astrid-page__transition[inert] img.astrid-spoiler-image {
+  filter: blur(18px) grayscale(1) brightness(0.5);
 }
 
-.astrid-connection-interruption__logo {
-  display: block;
-  width: 36px;
-  height: 36px;
-  object-fit: contain;
+.astrid-page__transition[inert] .astrid-button {
+  opacity: 0.45;
 }
 
-.astrid-connection-interruption {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--space-10) var(--page-gutter);
-  overflow-y: auto;
-}
-
-.astrid-connection-interruption__content {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-3);
-  width: 100%;
-  max-width: 440px;
-  margin: auto 0;
-  text-align: center;
-}
-
-.astrid-connection-interruption__title {
-  margin: 0 0 var(--space-1);
-  font-size: var(--text-screen-title);
-  font-weight: var(--weight-display);
-  letter-spacing: -0.012em;
-  line-height: 1.15;
-  color: var(--text-primary);
-}
-
-.astrid-connection-interruption__body {
-  margin: 0;
-  max-width: 40ch;
-  font-size: var(--text-body);
-  line-height: var(--leading-relaxed);
-  color: var(--text-secondary);
-  overflow-wrap: anywhere;
-}
-
-/* The connection point: quiet metadata, a hairline apart from the message
- * rather than a monospace URL dropped into the middle of the hierarchy. The
- * address itself stays selectable so it can be copied. */
-.astrid-connection-interruption__server {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-1);
-  max-width: 100%;
-  margin: var(--space-1) 0 0;
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--separator);
-  font-size: var(--text-caption);
-  line-height: var(--leading-normal);
-}
-
-.astrid-connection-interruption__server-label {
-  color: var(--text-tertiary);
-}
-
-.astrid-connection-interruption__server-address {
-  min-width: 0;
-  color: var(--text-secondary);
-  overflow-wrap: anywhere;
-  user-select: text;
-  -webkit-user-select: text;
-}
-
-.astrid-connection-interruption__reassurance {
-  margin: 0;
-  max-width: 40ch;
-  font-size: var(--text-caption);
-  line-height: var(--leading-normal);
-  color: var(--text-tertiary);
-}
-
-.astrid-connection-interruption__status {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  min-height: 20px;
-  margin-top: var(--space-3);
-  font-size: var(--text-caption);
-  color: var(--text-tertiary);
-  font-variant-numeric: tabular-nums;
-}
-
-.astrid-connection-interruption__spinner {
-  animation: astrid-spin 1s linear infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .astrid-connection-interruption__spinner {
-    animation: none;
-  }
-}
-
-.astrid-connection-interruption__retry {
-  margin-top: var(--space-2);
-  min-width: 140px;
+.astrid-sidebar__row:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
 /* --- Shell --- */

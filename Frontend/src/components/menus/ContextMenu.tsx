@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { CSSProperties, ReactNode } from "react";
 import { Icon, type IconName } from "../common/Icon";
+import { ServerActionsDisabled } from "../../hooks/useServerUnavailable";
 
 export interface ContextMenuItem {
   id: string;
@@ -78,13 +79,14 @@ function moveMenuFocus(event: React.KeyboardEvent<HTMLDivElement>) {
  */
 export function ContextMenu({
   children,
-  disabled,
+  disabled: disabledProp,
   items,
   onSelect,
   trigger = "contextmenu",
   itemDetail,
   openOnSelector,
 }: ContextMenuProps) {
+  const disabled = useContext(ServerActionsDisabled) || disabledProp;
   const [anchor, setAnchor] = useState<ContextMenuAnchor | null>(null);
   const [position, setPosition] = useState<ContextMenuAnchor | null>(null);
   const [submenu, setSubmenu] = useState<{

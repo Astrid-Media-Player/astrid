@@ -365,7 +365,17 @@ describe("DownloadsScreen", () => {
       const override = overrides[request.command];
       if (override) {
         const custom = override(request.payload);
-        queueMicrotask(() => receive({ id: request.id, ok: true, result: custom }));
+        queueMicrotask(() =>
+          receive(
+            custom instanceof Error
+              ? {
+                  id: request.id,
+                  ok: false,
+                  error: { code: "internal_error", message: custom.message },
+                }
+              : { id: request.id, ok: true, result: custom },
+          ),
+        );
         return;
       }
       let answer: unknown;
@@ -2161,6 +2171,49 @@ describe("DownloadsScreen", () => {
     });
     expect(posterCard(container, "Severance")).not.toBeUndefined();
     expect(container.textContent).toContain(t("Offline — showing downloads saved on this Mac."));
+    await unmount();
+  });
+
+  it("keeps local playback available when native reports an outage despite cached capabilities", async () => {
+    const { container, announce, commands, unmount } = await renderWith(availableState, {
+      ...emptyLibrary,
+      entries: [episodeRecord(1, { downloadID: "dl-ep-1" })],
+    });
+    await announce(Events.connectionInterrupted, { playbackPreserved: false });
+    expect(container.querySelector(".astrid-downloads__offline-notice")).toBeNull();
+    await act(async () => {
+      posterCard(container, "Severance")
+        ?.querySelector<HTMLButtonElement>(".astrid-poster-card__open")
+        ?.click();
+    });
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>(".astrid-episode__title")?.click();
+    });
+    expect(commands).toContainEqual({
+      command: Commands.downloadsPlay,
+      payload: { downloadID: "dl-ep-1" },
+    });
+    await unmount();
+  });
+
+  it("reports a failed local playback during an outage", async () => {
+    const { container, announce, unmount } = await renderWith(
+      availableState,
+      { ...emptyLibrary, entries: [episodeRecord(1, { downloadID: "dl-ep-1" })] },
+      { [Commands.downloadsPlay]: () => new Error("The file is damaged.") },
+    );
+    await announce(Events.connectionInterrupted, { playbackPreserved: false });
+    await act(async () => {
+      posterCard(container, "Severance")
+        ?.querySelector<HTMLButtonElement>(".astrid-poster-card__open")
+        ?.click();
+    });
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>(".astrid-episode__title")?.click();
+    });
+    expect(container.querySelector(".astrid-downloads__notice")?.textContent).toBe(
+      "The file is damaged.",
+    );
     await unmount();
   });
 
