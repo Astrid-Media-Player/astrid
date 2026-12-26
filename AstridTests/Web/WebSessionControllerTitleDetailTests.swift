@@ -16,7 +16,8 @@ import Testing
 /// A stand-in for the title reads, holding its answers until released so the
 /// request and the session's own load can overlap.
 actor GatedTitleReading: TitlePageClient {
-    private let itemData: Data
+    private var itemData: Data
+    private var refusal: Int?
     private var seasonsData: Data
     private let episodeData: Data
     private(set) var itemCalls = 0
@@ -28,6 +29,11 @@ actor GatedTitleReading: TitlePageClient {
         itemData = item
         seasonsData = seasons
         episodeData = episode
+    }
+
+    func updateItem(_ data: Data, refusal: Int? = nil) {
+        itemData = data
+        self.refusal = refusal
     }
 
     func updateSeasons(_ data: Data) { seasonsData = data }
@@ -51,6 +57,11 @@ actor GatedTitleReading: TitlePageClient {
         backdropWidth: Int?
     ) async throws -> TitleDetail {
         itemCalls += 1
+        if let refusal {
+            throw SiloAPIError.problem(SiloProblem(
+                type: "https://siloserver.org/docs/api/v2/problems/not_found",
+                title: "Not Found", status: refusal, detail: "Catalog item not found.", instance: ""))
+        }
         if isGated {
             await withCheckedContinuation { continuation in
                 gate = continuation
@@ -130,6 +141,58 @@ struct WebSessionControllerTitleDetailTests {
             posterWidth: { nil }
         )
         return controller
+    }
+
+    @Test
+    func retainedMovieLosesPlaybackThenAccessAndCanReturn() async throws {
+        let retained = #"{"content_id":"movie:heat","type":"movie","title":"Heat","versions":[]}"#
+        let active = retained.replacingOccurrences(of: "[]", with: #"[{"file_id":"42"}]"#)
+        let reading = GatedTitleReading(item: Data(active.utf8), seasons: Self.seasons, episode: Self.episodes)
+        let controller = try makeController()
+        let scope = try #require(await controller.homeModel?.scope())
+        controller.titleModels["movie:heat"] = TitleDetailModel(
+            client: reading, itemID: "movie:heat", scope: { scope },
+            artworkWidths: { .init(poster: nil, backdrop: nil) })
+        let request: [String: WebJSON] = ["itemID": .string("movie:heat"), "force": .bool(true)]
+        let original = try await controller.handleTitleDetail(request)
+        #expect(original.detail?.playItemID == "movie:heat")
+
+        await reading.updateItem(Data(retained.utf8))
+        let removed = try await controller.handleTitleDetail(request)
+        #expect(removed.detail?.title == "Heat")
+        #expect(removed.detail?.playItemID == nil)
+        #expect(removed.detail?.playLabel == nil)
+        #expect(removed.detail?.playUnavailableReason != nil)
+
+        await reading.updateItem(Data(retained.utf8), refusal: 404)
+        let hidden = try await controller.handleTitleDetail(request)
+        #expect(hidden.detail == nil)
+        #expect(hidden.failure != nil)
+        #expect(await reading.itemCalls == 3)
+
+        await reading.updateItem(Data(active.utf8))
+        let restored = try await controller.handleTitleDetail(request)
+        #expect(restored.detail?.playItemID == "movie:heat")
+    }
+
+    @Test(arguments: [403, 404])
+    func inaccessibleSeriesClearsCachedEpisodes(_ status: Int) async throws {
+        let reading = GatedTitleReading(item: Self.seriesItem, seasons: Self.seasons, episode: Self.episodes)
+        let controller = try makeController()
+        let scope = try #require(await controller.homeModel?.scope())
+        controller.titleModels["series:1"] = TitleDetailModel(
+            client: reading, itemID: "series:1", scope: { scope },
+            artworkWidths: { .init(poster: nil, backdrop: nil) })
+        let request: [String: WebJSON] = ["itemID": .string("series:1"), "force": .bool(true)]
+        let retained = try await controller.handleTitleDetail(request)
+        #expect(retained.episodesBySeason["1"]?.first?.hasReadableFile == false)
+        #expect(retained.detail?.playItemID == nil)
+        #expect(retained.seasons.first?.playLabel.isEmpty == true)
+        await reading.updateItem(Self.seriesItem, refusal: status)
+        let hidden = try await controller.handleTitleDetail(request)
+        #expect(hidden.detail == nil)
+        #expect(hidden.seasons.isEmpty)
+        #expect(hidden.episodesBySeason.isEmpty)
     }
 
     @Test

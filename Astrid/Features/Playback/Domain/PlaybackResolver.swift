@@ -230,6 +230,7 @@ nonisolated enum PlaybackStart: Equatable, Sendable {
 nonisolated enum PlaybackUnavailableReason: Equatable, Sendable {
     /// No episodes are known (none the profile can see, or the list is empty).
     case noEpisodes
+    case noMediaFile
     /// The viewer asked to resume, but nothing is incomplete.
     case nothingToResume
     /// The viewer asked to continue after an episode that is not known, or
@@ -241,6 +242,7 @@ nonisolated enum PlaybackUnavailableReason: Equatable, Sendable {
     /// A tooltip for a disabled control.
     var help: String {
         switch self {
+        case .noMediaFile: L10n.string("This title has no playable file")
         case .noEpisodes: L10n.string("This title has no episodes to play")
         case .nothingToResume: L10n.string("Nothing is part-way through")
         case .noNextEpisode: L10n.string("There is no next episode")

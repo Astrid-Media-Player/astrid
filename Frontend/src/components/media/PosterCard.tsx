@@ -241,7 +241,7 @@ export function PosterCard({
             {!landscape ? <PosterIndicators card={card} /> : null}
           </div>
         </button>
-        {onPlay ? <PlayBadge onClick={handlePlay} /> : null}
+        {onPlay && card.isPlayable ? <PlayBadge onClick={handlePlay} /> : null}
       </div>
       {contentRatingDescription ? (
         <span id={contentRatingDescriptionID} className="astrid-visually-hidden">

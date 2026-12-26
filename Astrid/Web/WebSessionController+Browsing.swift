@@ -54,7 +54,7 @@ extension WebSessionController {
     }
 
     func handleBrowseGrid(_ payload: [String: WebJSON]?) async throws -> WebBrowseGridState {
-        let fields = try Self.requireObject(payload, allowed: ["kind"])
+        let fields = try Self.requireObject(payload, allowed: ["kind", "more"])
         let kindRaw = try Self.stringField(fields, "kind")
         guard kindRaw == "watchlist" || kindRaw == "favorites" || kindRaw == "history" || kindRaw == "forYou" else {
             throw WebBridgeError.invalidPayload("\"kind\" must be \"watchlist\", \"favorites\", \"history\" or \"forYou\"")
@@ -93,9 +93,10 @@ extension WebSessionController {
             )
             browseModels[kindRaw] = model
         }
-        // A loaded grid asking again is the page asking for its next page; a
-        // first request (or a retry after a failure) asks for the first page.
-        if case .loaded = model.loading {
+        // Reopening History must pick up entries hidden since the last visit.
+        if kind == .history, fields["more"]?.boolValue() != true, model.loading == .loaded {
+            await model.reload()
+        } else if case .loaded = model.loading {
             await model.loadMoreIfNeeded()
         } else {
             await model.load()
@@ -176,7 +177,10 @@ extension WebSessionController {
                 // and its episodes are re-read together, so the Play label,
                 // watched flags and episode progress follow the server's
                 // latest answer alongside the facts.
-                if case .loaded = model.loading { await model.refreshDetails() }
+                if case .loaded = model.loading {
+                    await model.refreshDetails()
+                    if case .failed = model.loading { return titleState(model) }
+                }
             }
         } else {
             model = TitleDetailModel(
@@ -331,7 +335,11 @@ extension WebSessionController {
             )
             personModels[personID] = model
         }
-        await model.load()
+        if model.loading == .loaded || model.loading == .unavailable {
+            await model.reload()
+        } else {
+            await model.load()
+        }
         return personState(model)
     }
 

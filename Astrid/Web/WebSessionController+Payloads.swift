@@ -253,7 +253,10 @@ extension WebSessionController {
             kind: model.kind.wireName,
             loading: Self.loadingState(model.loading),
             failure: failure,
-            items: model.items.map { WebFeatureMapper.card($0, baseURL: artworkServerBaseURL) },
+            // History cards describe watches and can outlive every media file.
+            items: model.items.map {
+                WebFeatureMapper.card($0, baseURL: artworkServerBaseURL, allowsPlayback: model.kind != .history)
+            },
             watchRecords: records,
             hasMore: model.canLoadMore,
             isLoadingMore: model.isLoadingMore

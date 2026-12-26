@@ -28,8 +28,8 @@ extension TitleDetailModel {
     }
 
     /// Reads the current episode's season from its parent series, so an
-    /// episode page can navigate to its siblings. A failure leaves the page
-    /// standing and keeps any list already loaded.
+    /// episode page can navigate to its siblings. Only transient failures
+    /// may leave a previous listing in place.
     func loadEpisodeSeason(scope: ProfileScope) async {
         guard let current = detail, current.isEpisode,
               let seriesID = current.seriesID, !seriesID.isEmpty,
@@ -37,10 +37,13 @@ extension TitleDetailModel {
         isLoadingEpisodes = true
         defer { isLoadingEpisodes = false }
         let previous = episodesBySeason[seasonNumber] ?? []
-        guard let list = try? await client.episodes(
-            seriesID: seriesID, season: seasonNumber, scope
-        ) else { return }
-        var stamped = list
+        var stamped: [EpisodeSummary]
+        do {
+            stamped = try await client.episodes(seriesID: seriesID, season: seasonNumber, scope)
+        } catch {
+            if Self.isAccessRefusal(error) { episodesBySeason[seasonNumber] = nil }
+            return
+        }
         let seriesTitle = current.seriesTitle
         for index in stamped.indices {
             stamped[index].seriesTitle = seriesTitle

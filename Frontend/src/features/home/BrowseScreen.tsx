@@ -185,7 +185,7 @@ export function BrowseScreen({
         <PageContinuation
           key={state.items.length}
           shown={state.items.length}
-          loadMore={browse.refresh}
+          loadMore={() => browse.refresh({ kind, more: true })}
         />
       )}
     </div>

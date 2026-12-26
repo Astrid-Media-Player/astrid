@@ -152,7 +152,11 @@ export function TitleDetailScreen({
 }) {
   const bridge = useBridge();
   const isServerUnavailable = useServerUnavailable(serverUnavailable);
-  const title = useCommandState<TitleDetailState>(Commands.titleDetail, { itemID }, itemID);
+  const title = useCommandState<TitleDetailState>(
+    Commands.titleDetail,
+    { itemID, force: true },
+    itemID,
+  );
   const activeItemIDRef = useRef(itemID);
   activeItemIDRef.current = itemID;
   const titleDataRef = useRef<TitleDetailState | undefined>(title.data);
@@ -1182,7 +1186,7 @@ export function TitleDetailScreen({
             </div>
 
             <div className="astrid-form__row astrid-detail__actions">
-              {detail.playLabel || detail.isSeries ? (
+              {detail.playLabel || detail.isSeries || primaryOfflineDownloadID ? (
                 <Button
                   variant="primary"
                   size="lg"
@@ -1193,7 +1197,7 @@ export function TitleDetailScreen({
                     else play("primary");
                   }}
                   menu={
-                    primaryOfflineDownloadID
+                    primaryOfflineDownloadID && detail.playLabel
                       ? {
                           label: t("Play options"),
                           items: [playFromServerMenuItem({ disabled: isServerUnavailable })],
@@ -1207,7 +1211,7 @@ export function TitleDetailScreen({
                   {primaryOfflineDownloadID ? t("Play Download") : detail.playLabel || t("Play")}
                 </Button>
               ) : null}
-              {detail.playUnavailableReason ? (
+              {detail.playUnavailableReason && !primaryOfflineDownloadID ? (
                 <span className="astrid-note">{detail.playUnavailableReason}</span>
               ) : null}
               <Tooltip
@@ -2321,7 +2325,10 @@ export function EpisodeRow({
   /** Right-click "Remove download" in a downloads-only list. */
   onRemoveDownload?: () => void;
 }) {
-  const playLabel = `${t("Play episode")} · ${episode.numbering} · ${episode.title}`;
+  const canPlay = episode.hasReadableFile !== false || !!onPlayPreferred;
+  const playLabel = !canPlay
+    ? t("This episode is not available")
+    : `${t("Play episode")} · ${episode.numbering} · ${episode.title}`;
   const viewLabel = t("View {numbering}: {title}", {
     numbering: episode.numbering,
     title: episode.title,
@@ -2423,7 +2430,10 @@ export function EpisodeRow({
       <Tooltip label={onPlayPreferred ? t("Play Download") : playLabel}>
         <button
           type="button"
-          className="astrid-episode__still astrid-episode__still--play"
+          className={
+            canPlay ? "astrid-episode__still astrid-episode__still--play" : "astrid-episode__still"
+          }
+          disabled={!canPlay}
           onClick={onPlayPreferred ?? onPlay}
           aria-label={onPlayPreferred ? t("Play Download") : playLabel}
         >
@@ -2443,9 +2453,11 @@ export function EpisodeRow({
               <Icon name="tv" size={20} />
             </span>
           )}
-          <span className="astrid-episode__still-veil" aria-hidden="true">
-            <Icon name="play" size={20} weight="fill" />
-          </span>
+          {canPlay ? (
+            <span className="astrid-episode__still-veil" aria-hidden="true">
+              <Icon name="play" size={20} weight="fill" />
+            </span>
+          ) : null}
           {progress !== undefined && progress > 0 && progress < 1 && !episode.isPlayed ? (
             <span className="astrid-episode__still-progress" aria-hidden="true">
               <span style={{ width: `${Math.round(Math.min(Math.max(progress, 0), 1) * 100)}%` }} />
@@ -2504,7 +2516,7 @@ export function EpisodeRow({
         <ContextMenu
           trigger="trigger"
           items={[
-            ...(offlineRecord?.isPlayable
+            ...(offlineRecord?.isPlayable && episode.hasReadableFile !== false
               ? [playFromServerMenuItem({ disabled: serverUnavailableNow })]
               : []),
             ...(offlineRecord?.isPlayable

@@ -97,7 +97,7 @@ nonisolated struct DownloadSubscriptionSyncResponse: Decodable, Equatable, Senda
 
 // MARK: - Offline progress
 
-nonisolated struct DownloadProgressSyncItem: Encodable, Equatable, Sendable {
+nonisolated struct DownloadProgressSyncItem: Encodable, Hashable, Sendable {
     let mediaItemID: String
     let positionMs: Int
     let durationMs: Int
@@ -115,13 +115,38 @@ nonisolated struct DownloadProgressSyncBody: Encodable, Equatable, Sendable {
     let items: [DownloadProgressSyncItem]
 }
 
+/// The embedded failure in a sync result has no Problem Details instance.
+nonisolated struct DownloadProgressSyncFailure: Decodable, Equatable, Sendable {
+    let status: Int
+    let detail: String
+}
+
 nonisolated struct DownloadProgressSyncResult: Decodable, Equatable, Sendable {
     let index: Int
     let mediaItemID: String
     let status: String
+    let failure: DownloadProgressSyncFailure?
+
+    init(index: Int, mediaItemID: String, status: String, failure: DownloadProgressSyncFailure? = nil) {
+        self.index = index
+        self.mediaItemID = mediaItemID
+        self.status = status
+        self.failure = failure
+    }
+
+    var resolvesQueuedEvent: Bool {
+        switch status {
+        case "success":
+            failure == nil
+        case "failure":
+            failure?.status == 404 && failure?.detail == "Catalog item not found."
+        default:
+            false
+        }
+    }
 
     private enum CodingKeys: String, CodingKey {
-        case index, status
+        case index, status, failure
         case mediaItemID = "media_item_id"
     }
 }

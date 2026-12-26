@@ -273,23 +273,33 @@ struct DownloadsClientWireTests {
     @Test
     func syncProgressPostsQueuedItems() async throws {
         let host = SiloStubHost([.json(200, #"""
-        {"items":[{"index":0,"media_item_id":"movie:heat","status":"success"}],
-         "summary":{"total":1,"succeeded":1,"failed":0}}
+        {"items":[{"index":0,"media_item_id":"movie:heat","status":"success"},
+                  {"index":1,"media_item_id":"episode:removed","status":"failure",
+                   "failure":{"type":"https://siloserver.org/docs/api/v2/problems/not_found","title":"Not found",
+                              "status":404,"detail":"Catalog item not found."}}],
+         "summary":{"total":2,"succeeded":1,"failed":1}}
         """#)])
         defer { host.tearDown() }
         let scope = scope(for: host)
         let client = HomeClient(session: SiloStubProtocol.session())
-        _ = try await client.syncDownloadProgress([
+        let response = try await client.syncDownloadProgress([
             DownloadProgressSyncItem(
                 mediaItemID: "movie:heat", positionMs: 42000, durationMs: 120000,
-                updatedAt: "2026-01-02T03:04:05.000Z")
+                updatedAt: "2026-01-02T03:04:05.000Z"),
+            DownloadProgressSyncItem(
+                mediaItemID: "episode:removed", positionMs: 57000, durationMs: 180000,
+                updatedAt: "2026-01-02T03:04:06.000Z")
         ], scope: scope)
         let progress = request(host)
         #expect(progress.method == "POST")
         #expect(progress.url.path == "/api/v2/sync/progress")
-        let item = (progress.bodyJSON?["items"] as? [[String: Any]])?.first
-        #expect(item?["media_item_id"] as? String == "movie:heat")
-        #expect(item?["position_ms"] as? Int == 42000)
+        let items = try #require(progress.bodyJSON?["items"] as? [[String: Any]])
+        #expect(items.compactMap { $0["media_item_id"] as? String } == ["movie:heat", "episode:removed"])
+        #expect(items.compactMap { $0["position_ms"] as? Int } == [42000, 57000])
+        #expect(items.allSatisfy { $0["force_overwrite"] == nil })
+        #expect(response.items.map(\.index) == [0, 1])
+        #expect(response.items.map(\.resolvesQueuedEvent) == [true, true])
+        #expect(response.items.last?.failure?.detail == "Catalog item not found.")
     }
 }
 

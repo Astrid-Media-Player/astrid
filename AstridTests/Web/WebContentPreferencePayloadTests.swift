@@ -51,7 +51,7 @@ struct WebContentPreferencePayloadTests {
             id: "episode:show-s01e02", seasonNumber: 1, episodeNumber: 2, episodeNumberEnd: nil,
             title: "Pilot", overview: "", runtimeMinutes: 45, airDate: "", stillURL: nil,
             stillIsEpisodeStill: true, seriesTitle: "Show", numbering: "S1 E2",
-            runtimeLabel: "45 min", isPlayed: false, isFavorite: false, inWatchlist: false,
+            runtimeLabel: "45 min", hasReadableFile: true, isPlayed: false, isFavorite: false, inWatchlist: false,
             progress: nil)
         let episodeObject = try Self.asObject(Self.encode(episode))
         #expect(episodeObject["stillIsEpisodeStill"] as? Bool == true)

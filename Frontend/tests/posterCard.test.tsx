@@ -77,6 +77,25 @@ describe("PosterCard", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it("keeps a history title visible without a play badge or playback menu actions", () => {
+    const retained = card({ isPlayable: false, isDirectlyPlayable: false, progress: 0.5 });
+    const html = renderToStaticMarkup(
+      <PosterCard
+        card={retained}
+        onOpen={noop}
+        onPlay={noop}
+        onPlayFromBeginning={noop}
+        onToggleFavorite={noop}
+      />,
+    );
+    expect(html).toContain(retained.headline);
+    expect(html).not.toContain("astrid-poster-card__play");
+    const items = captureMenu.mock.lastCall?.[0].items ?? [];
+    expect(items.map((item) => item.id)).not.toContain("play");
+    expect(items.map((item) => item.id)).not.toContain("beginning");
+  });
+
   it("makes the episode line a button of its own", () => {
     const html = renderToStaticMarkup(<PosterCard card={card()} onOpen={noop} />);
     expect(html).toContain("astrid-poster-card__subtitle--link");

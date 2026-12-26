@@ -142,14 +142,21 @@ final class TitleDetailModel {
         loadTask?.cancel()
         loadTask = nil
         loading = .idle
+        clearDetails()
+        await fetch()
+    }
+
+    private func clearDetails() {
         detail = nil
+        similar = []
+        episodeFavorites = [:]
+        episodeWatchlist = [:]
         seasons = []
         episodes = []
         episodesBySeason = [:]
         activity = .unknown
         isLoadingCast = false
         hasLoadedCast = false
-        await fetch()
     }
 
     /// Re-reads the page after a curation write (metadata saved, a match
@@ -159,51 +166,51 @@ final class TitleDetailModel {
     /// refreshed so poster and title edits follow through.
     func refreshDetails() async {
         guard loading == .loaded, let scope = await scope() else { return }
-        if detail?.isSeries == true {
-            if let refreshed = try? await client.item(
-                itemID: itemID, scope,
-                posterWidth: artworkWidths().poster, backdropWidth: artworkWidths().backdrop
-            ) {
-                detail = refreshed
-            }
-            await loadSeasons(scope: scope)
-            await loadEpisodes(scope: scope)
-        } else if let refreshed = try? await client.item(
-            itemID: itemID, scope,
-            posterWidth: artworkWidths().poster, backdropWidth: artworkWidths().backdrop
-        ) {
-            // The item read carries the server's own state for the item, but
-            // not the episode list the page built from its season reads.
-            var merged = refreshed
-            merged.episodes = detail?.episodes ?? []
-            if merged.isEpisode, merged.contentRating.isEmpty {
-                merged.contentRating = detail?.contentRating ?? ""
-            }
-            detail = merged
-            await refreshEpisodeParentDetails(scope: scope)
-        }
+        await refreshItem(scope: scope)
+        guard detail != nil else { return }
         await loadSimilar(scope: scope)
     }
 
-    /// Re-reads the page's playback state after playback finished or the
-    /// viewer changed watched state elsewhere, keeping the page on screen
-    /// while the fresh facts arrive. The episodes and seasons are re-read so
-    /// the Play label follows the server's state.
     func refreshPlaybackState() async {
         guard loading == .loaded, let scope = await scope() else { return }
         if detail?.isSeries == true {
             await loadSeasons(scope: scope)
             await loadEpisodes(scope: scope)
-        } else if let refreshed = try? await client.item(
-            itemID: itemID, scope,
-            posterWidth: artworkWidths().poster, backdropWidth: artworkWidths().backdrop
-        ) {
-            // The item read carries the server's own state for the item, but
-            // not the episode list the page built from its season reads.
-            var merged = refreshed
-            merged.episodes = detail?.episodes ?? []
-            detail = merged
-            await refreshEpisodeParentDetails(scope: scope)
+        } else {
+            await refreshItem(scope: scope)
+        }
+    }
+
+    private func refreshItem(scope: ProfileScope) async {
+        do {
+            var refreshed = try await client.item(
+                itemID: itemID, scope,
+                posterWidth: artworkWidths().poster, backdropWidth: artworkWidths().backdrop)
+            refreshed.episodes = detail?.episodes ?? []
+            if refreshed.isEpisode, refreshed.contentRating.isEmpty {
+                refreshed.contentRating = detail?.contentRating ?? ""
+            }
+            detail = refreshed
+            if refreshed.isSeries {
+                await loadSeasons(scope: scope)
+                await loadEpisodes(scope: scope)
+            } else {
+                await refreshEpisodeParentDetails(scope: scope)
+            }
+        } catch {
+            // A temporary outage can leave a settled page in place. A refusal
+            // revokes the cached page, including every episode and play target.
+            guard Self.isAccessRefusal(error) else { return }
+            clearDetails()
+            loading = .failed(Self.failure(for: error))
+        }
+    }
+
+    static func isAccessRefusal(_ error: Error) -> Bool {
+        switch error as? SiloAPIError {
+        case .problem(let problem): [401, 403, 404].contains(problem.status)
+        case .malformedProblem(let status): [401, 403, 404].contains(status)
+        default: false
         }
     }
 
@@ -266,7 +273,7 @@ final class TitleDetailModel {
             let count = seasons.librarySeasonCount
             detail?.seasonCount = count > 0 ? count : nil
         } catch {
-            // The title is still worth showing: only the listing is missing.
+            if Self.isAccessRefusal(error) { seasons = [] }
             HomeLog.seasonsFailed(itemID: itemID, reason: Self.failure(for: error).title)
         }
     }
@@ -281,10 +288,13 @@ final class TitleDetailModel {
         async let activityRead = try? client.incompleteActivity(scope: scope)
         var bySeason: [Int: [EpisodeSummary]] = [:]
         for season in seasons {
-            guard let list = try? await client.episodes(
-                seriesID: itemID, season: season.seasonNumber, scope
-            ) else { continue }
-            var stamped = list
+            var stamped: [EpisodeSummary]
+            do {
+                stamped = try await client.episodes(seriesID: itemID, season: season.seasonNumber, scope)
+            } catch {
+                if Self.isAccessRefusal(error) { bySeason[season.seasonNumber] = [] }
+                continue
+            }
             for index in stamped.indices {
                 stamped[index].seriesTitle = detail?.title ?? ""
             }
@@ -326,6 +336,7 @@ final class TitleDetailModel {
                 itemID: itemID, scope, limit: Self.similarLimit, posterWidth: artworkWidths().poster
             )
         } catch {
+            if Self.isAccessRefusal(error) { similar = [] }
             HomeLog.sectionFailed("More like this", reason: Self.failure(for: error).title)
         }
     }

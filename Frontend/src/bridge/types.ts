@@ -1308,6 +1308,8 @@ export interface EpisodeSummaryPayload {
   seriesTitle: string;
   numbering: string;
   runtimeLabel: string;
+  /** Absent on local download rows without a catalog listing. */
+  hasReadableFile?: boolean;
   isPlayed: boolean;
   /** Whether the episode is on the profile's favourites list. */
   isFavorite: boolean;

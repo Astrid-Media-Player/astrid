@@ -324,7 +324,7 @@ actor BrowsingStub: BrowsingReading {
     private let nextWatchlist: BrowsePage
     private let firstFavorites: BrowsePage?
     private let nextFavorites: BrowsePage
-    private let historyPage: HistoryPage
+    private var historyPage: HistoryPage
     private let historyPages: [String: HistoryPage]
 
     init(
@@ -368,6 +368,8 @@ actor BrowsingStub: BrowsingReading {
         }
         return cursor == nil ? firstFavorites : nextFavorites
     }
+
+    func replaceHistory(_ page: HistoryPage) { historyPage = page }
 
     func history(_ scope: ProfileScope, cursor: String?, limit: Int, posterWidth: Int?) async throws -> HistoryPage {
         guard let cursor else { return historyPage }

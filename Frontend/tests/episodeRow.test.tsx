@@ -46,6 +46,16 @@ function renderRowMarkup(element: React.ReactElement): string {
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 describe("EpisodeRow", () => {
+  it("keeps episode details available without offering playback for a missing file", () => {
+    const html = renderRowMarkup(
+      <EpisodeRow episode={episode({ hasReadableFile: false })} onOpen={noop} onPlay={noop} />,
+    );
+    expect(html).toContain("View S1 E1: Pilot");
+    expect(html).toContain("This episode is not available");
+    expect(html).not.toContain("astrid-episode__still--play");
+    expect(html).not.toContain("astrid-episode__still-veil");
+  });
+
   it("labels the thumbnail for playback and the title for episode details", () => {
     const html = renderRowMarkup(
       <EpisodeRow episode={episode()} onOpen={noop} onPlay={noop} onToggleWatched={noop} />,
