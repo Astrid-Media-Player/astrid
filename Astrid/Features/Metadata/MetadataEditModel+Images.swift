@@ -67,17 +67,33 @@ extension MetadataEditModel {
         return allowed.contains(slot) ? slot : (allowed.first ?? .poster)
     }
 
-    /// Reads every page of the item's image choices. A failure keeps the
+    /// Reads every page of the item's image choices, joining a read already in
+    /// flight so every caller returns with an answer. A failure keeps the
     /// error for the Images tab and leaves previous choices in place.
     func loadImages() async {
-        guard imagesLoading != .loading else { return }
-        guard let scope = await scope() else {
-            imagesLoading = .failed(LoadFailure(kind: .signedOut))
+        if let imagesLoad {
+            await imagesLoad.value
             return
         }
-        imagesLoading = .loading
+        let load = Task {
+            await readImages()
+            imagesLoad = nil
+        }
+        imagesLoad = load
+        await load.value
+    }
+
+    private func readImages() async {
+        // Only the first read reports loading. A re-read keeps the last answer
+        // until the new one arrives.
+        if imagesLoading == .idle { imagesLoading = .loading }
+        guard let scope = await scope() else {
+            let failure = LoadFailure(kind: .signedOut)
+            imagesError = failure.message
+            imagesLoading = .failed(failure)
+            return
+        }
         imagesError = nil
-        defer { if imagesLoading == .loading { imagesLoading = .idle } }
         var collected: [ItemImageChoice] = []
         var cursor: String?
         var current = CurrentItemImages()
@@ -97,11 +113,7 @@ extension MetadataEditModel {
                 cursor = next
             } catch {
                 imagesError = Self.describe(error)
-                if collected.isEmpty {
-                    imagesLoading = .failed(LoadFailure.describe(error))
-                } else {
-                    imagesLoading = .idle
-                }
+                imagesLoading = .failed(LoadFailure.describe(error))
                 return
             }
         }
@@ -111,7 +123,7 @@ extension MetadataEditModel {
         if let detail {
             imageSlot = Self.validSlot(imageSlot, kind: detail.kind)
         }
-        imagesLoading = .idle
+        imagesLoading = .loaded
     }
 
     /// Applies one offered choice as the active slot's image
