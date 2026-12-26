@@ -1054,10 +1054,9 @@ separate operations, never substituted for one another:
   id the moment Silo finishes, fails or cancels the scan; a failed scan's
   reason (`error_message`) is reported; the subscription snapshot also restores
   active scans after a socket reconnect. The socket reconnects with backoff
-  after a drop; it stops for good when the server refuses the channel (a
-  non-acting-administrator profile: the channel is absent from
-  `available_channels` / rejected in `subscribed`, or the ticket mint answers
-  403) or when the realtime service is not configured (404/501).
+  after a drop; it stops until the session changes when the server offers none
+  of the requested channels, when the ticket mint answers 403 or when the
+  realtime service is not configured (404/501).
   As a fallback while the socket is unavailable, `listLibraries`
   (`GET /api/v2/libraries`) carries `last_scanned_at`, "when a scan of the
   library last finished" (advanced when a full library scan completes); the
@@ -1148,26 +1147,18 @@ that item's metadata is still being processed:
 - **Live completion**: a `metadata_updated` change for a `content_id` means
   Silo wrote that item's metadata, so the bridge forwards a `catalog.itemChanged`
   event and the item's per-item loading state clears at once (`ItemProcessing`
-  store, keyed by content ID). `added` (administrator connections only) and
-  `metadata_updated` also schedule one coalesced (2 s window, first event
-  leading) quiet re-read of the visible listings so newly discovered items
-  appear and settled items carry their fresh status; the grid is not
-  remounted. The per-item state is central (the store plus each card's own
-  payload `status`), so a virtualised or re-rendered card always reflects the
-  current state; repeated events are idempotent (a set keyed by content id),
-  and an event for one item never touches another.
-- **Disconnect/reconnect reconciliation**: the connection reconnects with
-  exponential backoff (1 → 30 s) after a drop; a `4002 credential_invalid`
-  close or a refused/unsupported events service ends the attempts until the
-  session is reset. Because the `catalog` channel sends no snapshot on
-  reconnect (`docs/realtime-api.md`), every (re)connect emits the bridge's
-  `catalog.synced` (`WebCatalogSyncedPayload`) which runs the same coalesced
-  quiet re-read of the listings: each card's fresh Silo `status` is the
-  documented current state, so items discovered while disconnected appear and
-  stale loading treatments clear. `scan`-channel state (sidebar) is
-  reconciled from the `scans` snapshot on reconnect. No arbitrary timeout
-  declares metadata processing complete: only Silo's per-item `status` leaving
-  `pending` (on a listing re-read) or `catalog.item.changed`
+  store, keyed by content ID). The per-item state is central (the store plus
+  each card's own payload `status`), so a virtualised or re-rendered card always
+  reflects the current state; repeated events are idempotent (a set keyed by
+  content id), and an event for one item never touches another.
+- **Live listings**: every `catalog` event marks the pages it affects as stale,
+  and the pages on show are read again in place. See §11g-1.
+- **Disconnect/reconnect reconciliation**: the `catalog` channel sends no
+  snapshot on reconnect, so each reconnect counts as a change to every library
+  (§11g-1) and each card's fresh Silo `status` is the documented current state.
+  `scan`-channel state (sidebar) is reconciled from the `scans` snapshot. No
+  arbitrary timeout declares metadata processing complete: only Silo's per-item
+  `status` leaving `pending` (on a listing re-read) or `catalog.item.changed`
   `metadata_updated` for that item clears it; scan events are never used as
   per-item metadata proof.
 - **Limitations**: the `scans` channel is admin-only, so the sidebar's scan
@@ -1178,6 +1169,59 @@ that item's metadata is still being processed:
   from a scan being in flight. The library-level operation state (sidebar
   indicator, menu, toasts) is independent and unchanged; manual Scan Library
   Files / Refresh All Metadata keep working as before.
+
+#### 11g-1. Live library updates
+
+Checked 2026-12-26 against Silo Server `189807c`, by reading
+`docs/realtime-api.md` ("Catalog item changes", "Access changes", "Close
+codes") and by running that server and recording its events.
+
+**Events.** A regular profile never receives `added`, `removed` or
+`files_changed`. It learns of a scan's results only from the library events, so
+Astrid reads all five (`CatalogChange`):
+
+| Event | Names | Sent to |
+| --- | --- | --- |
+| `catalog.item.changed` `metadata_updated` | item, usually library | everyone |
+| `catalog.item.changed` `added`, `removed`, `files_changed` | item and library | administrators |
+| `catalog.library.changed`, `library.changed` | library | everyone, except `library_enabled` and `library_disabled`, which administrators receive |
+| `library.item_added` | library | everyone |
+| `metadata.updated` | item, usually library | everyone |
+
+Matching gives a new title a new `content_id`, so one added file is announced as
+an `added` item, its removal and a second `added` item.
+
+**From event to screen.** `CatalogChangeCoalescer` delivers the first change
+after 250 ms, then at most one every 2 seconds, and one every 10 seconds once a
+scan has kept sending for three rounds. Each delivery
+(`WebSessionController+CatalogSync.swift`) marks the affected cached pages as
+stale and emits `catalog.changed` with the library ids. A screen showing one of
+those libraries asks for its page with `refresh: true`. Native then reads the
+page into a new model, as far down as the viewer has scrolled, and swaps it in
+once it is complete. Pages that are not on show are read when they are opened.
+A read that fails leaves the page as it was and is tried again at the next
+change. A 401, 403 or 404 clears it, because the profile has lost access.
+
+**Server caches.** Silo rebuilds its cached "Recently Added" rows at most once
+every 30 seconds after a scan, and answers the read that starts a rebuild with
+the old rows (`internal/sections/resolvedlistcache.go`). Home and library rows
+are therefore read again 5, 35 and 40 seconds after events stop. The library
+grid is not cached and is right the first time.
+
+**Connection.** Silo ends each socket after five minutes. `4003` (lifetime),
+`4001` and `access_changed` reconnect at once with a new ticket, but not twice
+within 10 seconds. `4002` and a rejected ticket (401) wait 30 seconds. Other
+closes back off from 1 to 30 seconds with jitter. A connection counts as live
+only after `subscribed`. A ping every 20 seconds finds connections that died
+without a close. Waking the Mac replaces the socket.
+
+**Without events.** A server that refuses or lacks the events service (403, 404
+or 501) is not asked again in this session. Astrid then checks for changes when
+it becomes active and every five minutes while it is in front.
+
+**Not covered.** Search results, person pages and the Collections page do not
+follow catalog events. They are read again when opened. Catalog pages are kept
+in memory only; nothing about them is stored in SwiftData.
 
 Sources for the per-item state: `CatalogItem.status`, `CatalogItem` and
 `catalog.item.changed` in `contracts/api/v2/openapi.json`;
@@ -2060,9 +2104,8 @@ and its two documented triggers, and never duplicates the progress rules:
   true` as `playback.progressChanged` (`WebPlaybackProgressChangedPayload`,
   `playback.progressChanged.v1`), which runs the same quiet re-read; ordinary
   progress heartbeats/progress sync omit the flag and are left to the
-  frontend's own cadence. The server documents this event as best effort; on a
-  socket reconnect the existing `catalog.synced` signal still re-reads the
-  listings.
+  frontend's own cadence. The server documents this event as best effort; a
+  socket reconnect re-reads the listings (§11g-1).
 
 The same refresh runs the window event `astrid:playback-surface-changed`, so
 browse, section-browser, library, search, collections, person and title screens

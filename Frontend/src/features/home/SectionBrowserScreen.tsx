@@ -34,20 +34,21 @@ export function SectionBrowserScreen({
   /** Right-click "Refresh Metadata" (this item only) when the account may curate metadata. */
   onRefreshMetadata?: (card: CatalogCardPayload) => void;
 }) {
+  const payload = {
+    sectionID: location.sectionID,
+    scope: location.scope,
+    libraryID: location.libraryID,
+    title: location.title,
+  };
   const section = useCommandState<SectionBrowserState>(
     Commands.sectionItems,
-    {
-      sectionID: location.sectionID,
-      scope: location.scope,
-      libraryID: location.libraryID,
-      title: location.title,
-    },
+    payload,
     `${location.scope}/${location.libraryID ?? "-"}/${location.sectionID}`,
   );
   const state = section.data;
 
-  // A coalesced catalog refresh re-reads this list quietly.
-  useCatalogChangeRefresh(() => section.refresh());
+  // The server's catalog changed: re-read this list in place.
+  useCatalogChangeRefresh(() => section.sync({ ...payload, refresh: true }), location.libraryID);
   useBridgeEvent(Events.homePreferencesChanged, () => {
     if (location.scope === "home") void section.refresh();
   });
@@ -102,6 +103,7 @@ export function SectionBrowserScreen({
       </div>
       <PosterGrid
         items={state.items}
+        liveRevision={section.liveRevision}
         onOpen={openTitle}
         onPlay={playCard}
         onPlayFromBeginning={playFromBeginning}

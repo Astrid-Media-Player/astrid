@@ -300,7 +300,7 @@ describe("library sidebar context menu management actions", () => {
         refresh: { phase: "idle", isBusy: false },
       },
     ]);
-    let pageReads = 0;
+    const pageReads: unknown[] = [];
     const harness = await mountShell(snapshot(true, true), {
       adminState: running,
       onCommand: (request, respond) => {
@@ -310,7 +310,7 @@ describe("library sidebar context menu management actions", () => {
         else if (request.command === "admin.activity") respond(ADMIN_ACTIVITY);
         else if (request.command === "libraryAdmin.state") respond(running);
         else if (request.command === "library.page") {
-          pageReads += 1;
+          pageReads.push(request.payload);
           respond(libraryPage);
         } else if (request.command === "library.collections") {
           respond({
@@ -352,12 +352,24 @@ describe("library sidebar context menu management actions", () => {
     });
     expect(loadingIDs()).toEqual(["movie:new-2"]);
 
-    // The coalesced refresh re-reads the library page quietly (not remounting
-    // the grid); the node keeps its per-item treatment until its own event.
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 2100));
-    });
-    expect(pageReads).toBeGreaterThan(1);
+    // Native folds the events into `catalog.changed`. The page on show is read
+    // again in place, and only for a change that can affect this library.
+    expect(pageReads).toEqual([{ libraryID: "1" }]);
+    const changed = async (libraryIDs?: string[]) =>
+      act(async () => {
+        harness.receive({
+          event: "catalog.changed",
+          payload: { schema: "catalog.changed.v1", libraryIDs },
+        });
+      });
+    await changed(["2"]);
+    expect(pageReads).toHaveLength(1);
+    await changed(["1"]);
+    await changed();
+    expect(pageReads.slice(1)).toEqual([
+      { libraryID: "1", refresh: true },
+      { libraryID: "1", refresh: true },
+    ]);
     expect(harness.container.querySelectorAll(".astrid-poster-card").length).toBe(3);
     await harness.unmount();
   });
@@ -487,7 +499,7 @@ describe("library sidebar context menu management actions", () => {
 });
 
 describe("event-driven media discovery, independent of any Astrid action", () => {
-  it("re-reads the listings when the events socket connects or reconnects (reconciliation)", async () => {
+  it("re-reads the listings when native reports that the catalog changed", async () => {
     let homeReads = 0;
     const harness = await mountShell(snapshot(false, true), {
       onCommand: (request, respond) => {
@@ -502,11 +514,9 @@ describe("event-driven media discovery, independent of any Astrid action", () =>
     const readsAfterMount = homeReads;
     expect(readsAfterMount).toBeGreaterThanOrEqual(1);
 
-    // The native events connection reports a (re)connect. The catalog channel
-    // has no snapshot, so the listings re-read to reconcile items discovered
-    // or finished while disconnected.
+    // Native sends this for events and for reconnects, wakes and outages alike.
     await act(async () => {
-      harness.receive({ event: "catalog.synced", payload: { schema: "catalog.synced.v1" } });
+      harness.receive({ event: "catalog.changed", payload: { schema: "catalog.changed.v1" } });
     });
     expect(homeReads).toBeGreaterThan(readsAfterMount);
 

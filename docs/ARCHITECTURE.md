@@ -74,6 +74,7 @@ Bridge behaviour with cross-cutting rules (each in its authoritative section):
 - **Artwork refresh after an Images-tab change** — API-INTEGRATION.md §11o.
 - **Artwork delivery (URL resolution, fetch, cache, diagnostics)** — API-INTEGRATION.md §11u.
 - **Per-item metadata processing state** — API-INTEGRATION.md §11g.
+- **Live library updates (`catalog.changed`)** — API-INTEGRATION.md §11g-1.
 - **Continue Watching refresh after playback** — API-INTEGRATION.md §11q.
 
 ### Frontend conventions

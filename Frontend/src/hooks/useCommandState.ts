@@ -27,6 +27,8 @@ interface CommandResult<T> {
   pending: boolean;
   /** True once a request has finished (with data or an error). */
   settled: boolean;
+  /** Counts the changes `sync` has put on screen since the state was reset. */
+  liveRevision: number;
 }
 
 interface DisplayState<T> extends CommandResult<T> {
@@ -48,6 +50,12 @@ export interface CommandState<T> extends DisplayState<T> {
    * `override` replaces the stored payload for this one request (e.g.
    * `{ itemID, force: true }`). */
   refresh: (override?: unknown) => Promise<T | undefined>;
+  /** Follows a change on the server while the page is on show. Like `refresh`,
+   * but calls share one read at a time (a call during a read runs once more
+   * after it), it waits its turn behind other reads instead of overtaking
+   * them, and an identical answer changes nothing on screen. Each change it
+   * makes advances `liveRevision`, which lists animate from. */
+  sync: (override?: unknown) => Promise<void>;
   /** Read another page without replacing a newer query, refresh or edit. */
   continuePage: (
     command: CommandName,
@@ -59,6 +67,8 @@ export interface CommandState<T> extends DisplayState<T> {
   replace: (data: T) => void;
 }
 
+const INITIAL = { pending: false, settled: false, liveRevision: 0 };
+
 /**
  * Loads a command's result on mount (and whenever `key` changes), with a
  * manual `reload`. Used by screens whose data arrives from one bridge command
@@ -66,11 +76,24 @@ export interface CommandState<T> extends DisplayState<T> {
  */
 export function useCommandState<T>(command: CommandName, payload?: unknown, key?: unknown) {
   const bridge = useBridge();
-  const [state, setState] = useState<CommandResult<T>>({ pending: false, settled: false });
+  const [state, setState] = useState<CommandResult<T>>(INITIAL);
   const [showLoading, setShowLoading] = useState(false);
   const seq = useRef(0);
   const hintTimer = useRef<number | undefined>(undefined);
   const mounted = useRef(true);
+  // Reads other than `sync` still running, and the `sync` that waits for them.
+  const reads = useRef(new Set<Promise<unknown>>());
+  const syncing = useRef<Promise<void> | undefined>(undefined);
+  const syncAgain = useRef(false);
+  // The request the state belongs to: a `sync` for an earlier one is dropped.
+  const subject = useRef(0);
+
+  const track = useCallback(<R>(read: Promise<R>): Promise<R> => {
+    const done = () => reads.current.delete(entry);
+    const entry: Promise<unknown> = read.then(done, done);
+    reads.current.add(entry);
+    return read;
+  }, []);
 
   const clearHint = useCallback(() => {
     if (hintTimer.current !== undefined) {
@@ -114,7 +137,12 @@ export function useCommandState<T>(command: CommandName, payload?: unknown, key?
         if (seq.current === current) {
           clearHint();
           setShowLoading(false);
-          setState({ data, pending: false, settled: true });
+          setState((previous) => ({
+            data,
+            pending: false,
+            settled: true,
+            liveRevision: previous.liveRevision,
+          }));
         }
         return data;
       } catch (error) {
@@ -126,13 +154,14 @@ export function useCommandState<T>(command: CommandName, payload?: unknown, key?
             // of replacing a working page with an error state.
             setState((previous) => ({ ...previous, pending: false, settled: true }));
           } else {
-            setState({
+            setState((previous) => ({
               error: isBridgeError(error)
                 ? error
                 : { code: "internal_error", message: String(error) },
               pending: false,
               settled: true,
-            });
+              liveRevision: previous.liveRevision,
+            }));
           }
         }
         return undefined;
@@ -143,18 +172,81 @@ export function useCommandState<T>(command: CommandName, payload?: unknown, key?
   );
 
   /** Re-reads from the settled screen after a server-side change elsewhere. */
-  const refresh = useCallback((override?: unknown) => run(override, true), [run]);
+  const refresh = useCallback(
+    async (override?: unknown) => {
+      // Let a running `sync` land first, or its change would be discarded.
+      if (syncing.current) await syncing.current;
+      return track(run(override, true));
+    },
+    [run, track],
+  );
+
+  const reload = useCallback((override?: unknown) => track(run(override)), [run, track]);
+
+  const sync = useCallback(
+    (override?: unknown): Promise<void> => {
+      if (syncing.current) {
+        syncAgain.current = true;
+        return syncing.current;
+      }
+      const from = subject.current;
+      const isCurrent = () => mounted.current && subject.current === from;
+      const read = async () => {
+        do {
+          syncAgain.current = false;
+          while (reads.current.size > 0) await Promise.allSettled([...reads.current]);
+          if (!isCurrent()) return;
+          const current = seq.current;
+          try {
+            const data = await bridge.send<T>(
+              command,
+              isPlainPayload(override) ? override : (payload ?? {}),
+            );
+            if (!isCurrent()) return;
+            // An edit's answer landed meanwhile and may be newer: read again.
+            if (seq.current !== current) {
+              syncAgain.current = true;
+              continue;
+            }
+            setState((previous) =>
+              JSON.stringify(previous.data) === JSON.stringify(data)
+                ? previous
+                : {
+                    data,
+                    pending: false,
+                    settled: true,
+                    liveRevision: previous.liveRevision + 1,
+                  },
+            );
+          } catch {
+            // Keep the page on show; the next change tries again.
+            if (!isCurrent()) return;
+          }
+        } while (syncAgain.current);
+      };
+      const running = read().finally(() => {
+        if (syncing.current === running) syncing.current = undefined;
+      });
+      syncing.current = running;
+      return running;
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [bridge, command, JSON.stringify(payload)],
+  );
 
   useEffect(() => {
+    subject.current += 1;
+    syncing.current = undefined;
+    syncAgain.current = false;
     if (key !== undefined) {
       // The previous result belongs to another screen or profile: drop it at
       // once rather than painting another profile's rows. The loading hint is
       // reset too, so a rapid switch away (or a fast answer) never flashes a
       // skeleton.
-      setState({ pending: false, settled: false });
+      setState(INITIAL);
       setShowLoading(false);
     }
-    run();
+    void track(run());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [run, key]);
 
@@ -172,17 +264,26 @@ export function useCommandState<T>(command: CommandName, payload?: unknown, key?
       seq.current += 1;
       clearHint();
       setShowLoading(false);
-      setState({ data, pending: false, settled: true });
+      setState((previous) => ({
+        data,
+        pending: false,
+        settled: true,
+        liveRevision: previous.liveRevision,
+      }));
     },
     [clearHint],
   );
 
+  const latest = useRef(state.data);
+  latest.current = state.data;
+
   const continuePage: CommandState<T>["continuePage"] = async (nextCommand, fields, merge) => {
-    const previous = state.data;
+    if (syncing.current) await syncing.current;
+    const previous = latest.current;
     if (!previous) return undefined;
     const current = seq.current;
     try {
-      const next = await bridge.send<T>(nextCommand, fields);
+      const next = await track(bridge.send<T>(nextCommand, fields));
       if (!mounted.current || current !== seq.current) return undefined;
       const data = merge ? merge(previous, next) : next;
       replace(data);
@@ -198,9 +299,11 @@ export function useCommandState<T>(command: CommandName, payload?: unknown, key?
     settled: state.settled,
     error: state.error,
     loading: state.pending && showLoading,
-    reload: run,
-    page: run,
+    liveRevision: state.liveRevision,
+    reload,
+    page: reload,
     refresh,
+    sync,
     replace,
     continuePage,
   };

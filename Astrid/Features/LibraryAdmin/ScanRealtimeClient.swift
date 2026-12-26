@@ -17,7 +17,7 @@
 //      `silo.events.v2` then `silo.ticket.<ticket>`.
 //   3. The server's `hello` frame lists `available_channels`; send
 //      `{ type: "subscribe", request_id, channels: ["scans"] }`.
-//   4. Frames: `snapshot` (`data`: active `ScanRun`s), `event`
+//   4. Once `subscribed` arrives, events flow. Frames: `snapshot` (`data`: active `ScanRun`s), `event`
 //      (`event`: `scan.*`, `data`: one `ScanRun`), `subscribed`, `error`,
 //      `access_changed`.
 //
@@ -109,14 +109,7 @@ nonisolated struct CatalogItemChangedEvent: Decodable, Equatable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         contentID = try container.decode(String.self, forKey: .contentID)
         change = try container.decodeIfPresent(String.self, forKey: .change) ?? ""
-        // `library_id` is a string on catalog events; accept a number as well.
-        if let text = try? container.decodeIfPresent(String.self, forKey: .libraryID) {
-            libraryID = text
-        } else if let number = try? container.decodeIfPresent(Int.self, forKey: .libraryID) {
-            libraryID = String(number)
-        } else {
-            libraryID = nil
-        }
+        libraryID = container.siloID(forKey: .libraryID)
     }
 }
 
@@ -207,32 +200,47 @@ nonisolated struct DownloadRealtimeEvent: Decodable, Equatable, Sendable {
 /// frontend an item's metadata processing finished) and `user_state` (the
 /// acting profile's watch-state changes, carrying `playback_stopped`).
 nonisolated enum ScanRealtimeUpdate: Equatable, Sendable {
+    /// The server confirmed the subscription: events flow from here on, so a
+    /// read started now cannot miss a change.
+    case subscribed
     /// The active scans when the subscription began (also sent on reconnect).
     case snapshot([ScanRunEvent])
     /// One scan status change.
     case event(ScanRunEvent)
     /// `catalog.item.changed`: one item's catalog/metadata state changed.
     case catalogItemChanged(CatalogItemChangedEvent)
+    /// Another `catalog` event: a library, or an item in it, changed.
+    case catalogChanged(CatalogChange)
     /// `user_state.changed`: the acting profile's watch state changed.
     case userStateChanged(UserStateChangedEvent)
     /// `download` on `user_state`: a prepared artifact became ready or failed.
     case downloadEvent(DownloadRealtimeEvent)
-    /// The stream ended. `retryable` means the model should reconnect (with
-    /// backoff); `final` means the server refused this caller for the scans
-    /// channel (not an acting administrator, or a final credential_invalid
-    /// close) and it must stop asking.
+    /// The stream ended, and what the model should do next.
     case ended(ScanRealtimeEnd)
 }
 
-/// Why a scan realtime session ended, so the model can decide whether to
-/// reconnect.
+/// Why an events session ended, which decides how the model reconnects
+/// (`docs/realtime-api.md`, "Close codes").
 nonisolated enum ScanRealtimeEnd: Equatable, Sendable {
-    /// The stream ended in a way worth retrying (network drop, server close
-    /// with a retryable code, or the connection's lifetime ended).
+    /// A network drop, an unnamed close, or `4004` (the server could not check
+    /// the credential): reconnect with backoff.
     case retryable
-    /// The server refused this caller for the channel (not an acting
-    /// administrator, or a final `4002` credential_invalid close): stop asking.
+    /// `4001` or an `access_changed` frame, or `4003` (the connection reached
+    /// its lifetime): reconnect at once with a new ticket.
+    case reconnectNow
+    /// `4002`: the credential is no longer good. The next ticket request
+    /// refreshes the session, or finds it ended, so wait before asking.
+    case credentialInvalid
+    /// The server offers this caller none of the channels: stop asking.
     case final
+
+    init(closeCode: Int) {
+        switch closeCode {
+        case 4001, 4003: self = .reconnectNow
+        case 4002: self = .credentialInvalid
+        default: self = .retryable
+        }
+    }
 }
 
 /// A live scan realtime session: a stream of updates plus a way to close it.
@@ -264,7 +272,7 @@ nonisolated protocol ScanRealtimeStreaming: Sendable {
 // MARK: - Live WebSocket implementation
 
 /// Opens the events socket with `URLSessionWebSocketTask` and subscribes to
-/// the admin-only `scans` channel.
+/// the channels it offers.
 final class WebSocketScanRealtimeClient: ScanRealtimeStreaming, @unchecked Sendable {
     /// The offer, in order: the protocol then the single-use ticket.
     static let eventsProtocol = "silo.events.v2"

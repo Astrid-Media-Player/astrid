@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { RowSkeleton } from "./PageSkeletons";
 import type {
   CatalogCardPayload,
@@ -7,6 +8,7 @@ import type {
 } from "../../bridge/types";
 import type { CommandState } from "../../hooks/useCommandState";
 import { PosterRow } from "../../components/media/PosterCard";
+import { LiveItems } from "../../components/media/LiveItems";
 import { ArtworkImage } from "../../components/media/ArtworkImage";
 import { useArtworkImage } from "../../components/media/ArtworkUpdates";
 import { useAppearance } from "../../appearance";
@@ -26,7 +28,7 @@ import { CollectionPlaceholder } from "../collections/CollectionPlaceholder";
 /** The subset of the shell's Home command state this screen renders from. */
 export type HomeScreenState = Pick<
   CommandState<HomeState>,
-  "data" | "error" | "loading" | "reload"
+  "data" | "error" | "loading" | "reload" | "liveRevision"
 >;
 
 export function HomeScreen({
@@ -74,6 +76,7 @@ export function HomeScreen({
   /** Opens a collection card from a row of collections. */
   openCollection?: (target: { id: string; source: "user" | "library"; title: string }) => void;
 }) {
+  const pageRef = useRef<HTMLDivElement>(null);
   if (home.error && !home.data) {
     return (
       <StateView
@@ -90,59 +93,72 @@ export function HomeScreen({
 
   const featured = home.data.rows.find((row) => row.isFeatured);
   const rows = home.data.rows.filter((row) => !row.isFeatured);
+  const mixedRows = rows.filter((row) => row.collections.length > 0 && row.items.length > 0);
 
   return (
-    <div className="astrid-page--scroll">
-      <h2 className="astrid-page__title">{t("Home")}</h2>
-      {featured ? <HeroSection section={featured} onOpen={openTitle} onPlay={playCard} /> : null}
-      {rows.map((row) =>
-        row.collections.length > 0 && row.items.length === 0 ? (
-          <CollectionCardRow
-            key={row.id}
-            title={rowTitle(row)}
-            collections={row.collections}
-            onOpen={openCollection}
-          />
-        ) : (
-          <PosterRow
-            key={row.id}
-            title={rowTitle(row)}
-            items={row.items}
-            onOpen={openTitle}
-            onPlay={playCard}
-            onRemoveCard={
-              row.sectionType === "continue_watching" ? removeFromContinueWatching : undefined
-            }
-            onPlayFromBeginningCard={playFromBeginning}
-            removingIDs={row.sectionType === "continue_watching" ? removingIDs : undefined}
-            onToggleFavoriteCard={toggleFavorite}
-            onToggleWatchlistCard={toggleWatchlist}
-            onEditMetadataCard={onEditMetadata}
-            onMatchCard={onMatch}
-            onRefreshMetadataCard={onRefreshMetadata}
-            onSeeAll={
-              row.hasMore
-                ? () => openSection({ sectionID: row.id, scope: "home", title: rowTitle(row) })
-                : undefined
-            }
-            layout={
-              row.sectionType === "continue_watching" || row.sectionType === "next_up"
-                ? "landscape"
-                : "poster"
-            }
-          />
-        ),
-      )}
-      {rows.map((row) =>
-        row.collections.length > 0 && row.items.length > 0 ? (
+    <div className="astrid-page--scroll" ref={pageRef}>
+      <LiveItems
+        container={pageRef}
+        ids={[
+          "title",
+          ...(featured ? ["featured"] : []),
+          ...rows.map((row) => row.id),
+          ...mixedRows.map((row) => `${row.id}-collections`),
+        ]}
+        revision={home.liveRevision}
+        axis="y"
+        arrivals={false}
+      >
+        <h2 className="astrid-page__title">{t("Home")}</h2>
+        {featured ? <HeroSection section={featured} onOpen={openTitle} onPlay={playCard} /> : null}
+        {rows.map((row) =>
+          row.collections.length > 0 && row.items.length === 0 ? (
+            <CollectionCardRow
+              key={row.id}
+              title={rowTitle(row)}
+              collections={row.collections}
+              onOpen={openCollection}
+            />
+          ) : (
+            <PosterRow
+              key={row.id}
+              title={rowTitle(row)}
+              items={row.items}
+              liveRevision={home.liveRevision}
+              onOpen={openTitle}
+              onPlay={playCard}
+              onRemoveCard={
+                row.sectionType === "continue_watching" ? removeFromContinueWatching : undefined
+              }
+              onPlayFromBeginningCard={playFromBeginning}
+              removingIDs={row.sectionType === "continue_watching" ? removingIDs : undefined}
+              onToggleFavoriteCard={toggleFavorite}
+              onToggleWatchlistCard={toggleWatchlist}
+              onEditMetadataCard={onEditMetadata}
+              onMatchCard={onMatch}
+              onRefreshMetadataCard={onRefreshMetadata}
+              onSeeAll={
+                row.hasMore
+                  ? () => openSection({ sectionID: row.id, scope: "home", title: rowTitle(row) })
+                  : undefined
+              }
+              layout={
+                row.sectionType === "continue_watching" || row.sectionType === "next_up"
+                  ? "landscape"
+                  : "poster"
+              }
+            />
+          ),
+        )}
+        {mixedRows.map((row) => (
           <CollectionCardRow
             key={`${row.id}-collections`}
             title={rowTitle(row)}
             collections={row.collections}
             onOpen={openCollection}
           />
-        ) : null,
-      )}
+        ))}
+      </LiveItems>
     </div>
   );
 }

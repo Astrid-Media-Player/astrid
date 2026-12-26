@@ -201,10 +201,10 @@ function RecommendedTab({
   onRefreshMetadata,
 }: LibraryScreenProps) {
   const library = useCommandState<LibraryState>(Commands.libraryPage, { libraryID }, libraryID);
-  // A coalesced catalog refresh (new items from a scan, finished metadata)
-  // re-reads this library's page quietly so new cards appear with their own
+  // The server's catalog changed (a scan added items, metadata finished):
+  // re-read this library's page in place so new cards appear with their own
   // per-item status and settled ones drop their loading treatment.
-  useCatalogChangeRefresh(() => library.refresh());
+  useCatalogChangeRefresh(() => library.sync({ libraryID, refresh: true }), libraryID);
   // A curation write (metadata saved, match applied) re-reads the library too.
   useTitleChangeRefresh(() => library.refresh());
   // A playback stop's watch-state writes landed somewhere: re-read progress.
@@ -269,6 +269,7 @@ function RecommendedTab({
               key={row.id}
               title={rowTitle(row)}
               items={row.items}
+              liveRevision={library.liveRevision}
               onOpen={openTitle}
               onPlay={playCard}
               onPlayFromBeginningCard={playFromBeginning}
@@ -338,7 +339,7 @@ function LibraryTitlesTab({
     libraryID,
   );
   const browseRef = useRef<HTMLDivElement>(null);
-  useCatalogChangeRefresh(() => browse.refresh());
+  useCatalogChangeRefresh(() => browse.sync({ ...browsePayload, refresh: true }), libraryID);
   useTitleChangeRefresh(() => browse.refresh());
   usePlaybackChangeRefresh(() => browse.refresh());
 
@@ -401,6 +402,7 @@ function LibraryTitlesTab({
             reload={browse.reload}
             loadMore={browse.refresh}
             loadEarlier={loadEarlier}
+            liveRevision={browse.liveRevision}
             empty={
               hasActiveFilters ? (
                 <StateView
@@ -466,6 +468,7 @@ function CollectionsTab({
     { libraryID },
     libraryID,
   );
+  useCatalogChangeRefresh(() => collections.sync({ libraryID, refresh: true }), libraryID);
   useTitleChangeRefresh(() => collections.refresh());
   usePlaybackChangeRefresh(() => collections.refresh());
   const capabilities = useCommandState<CollectionCapabilitiesPayload>(
@@ -621,6 +624,7 @@ function CatalogGrid({
   reload,
   loadMore,
   loadEarlier,
+  liveRevision,
   empty,
   openTitle,
   playCard,
@@ -637,6 +641,7 @@ function CatalogGrid({
   reload: () => void;
   loadMore: LoadPage;
   loadEarlier?: LoadPage;
+  liveRevision?: number;
   empty?: React.ReactNode;
   openTitle: (itemID: string) => void;
   playCard: (card: CatalogCardPayload) => void;
@@ -686,6 +691,7 @@ function CatalogGrid({
       ) : null}
       <PosterGrid
         items={state.items}
+        liveRevision={liveRevision}
         onOpen={openTitle}
         onPlay={playCard}
         onPlayFromBeginning={playFromBeginning}

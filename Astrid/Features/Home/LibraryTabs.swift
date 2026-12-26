@@ -131,6 +131,13 @@ final class LibraryCollectionsModel {
         await load()
     }
 
+    /// Reads the same page into a new model (`CatalogPage`).
+    func reread() async -> LibraryCollectionsModel? {
+        let fresh = LibraryCollectionsModel(client: client, libraryID: libraryID, scope: scope)
+        await fresh.load()
+        return fresh
+    }
+
     private func fetch() async {
         guard let scope = await scope() else {
             loading = .failed(LoadFailure(kind: .signedOut))

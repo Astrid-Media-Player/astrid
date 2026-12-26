@@ -100,6 +100,15 @@ final class SectionBrowserModel {
         await load()
     }
 
+    /// Reads the same list into a new model (`CatalogPage`).
+    func reread() async -> SectionBrowserModel? {
+        let fresh = SectionBrowserModel(
+            client: client, location: location, title: title, scope: scope, posterWidth: posterWidth
+        )
+        await fresh.load()
+        return await fresh.extend(toCover: self) ? fresh : nil
+    }
+
     /// Reads the next page, for a list that scrolls to its end.
     func loadMoreIfNeeded() async {
         if let moreTask {

@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import os
 
 /// One parsed `silo.events.v2` frame as it affects the `scans` + `catalog` +
 /// `user_state` subscription.
@@ -30,6 +31,8 @@ nonisolated enum ScanRealtimeFrame: Equatable, Sendable {
     case event(ScanRunEvent)
     /// `event` on the `catalog` channel: `catalog.item.changed`.
     case catalogItemChanged(CatalogItemChangedEvent)
+    /// `event` on the `catalog` channel: one of `CatalogChange.scopeEvents`.
+    case catalogChanged(CatalogChange)
     /// `event` on the `user_state` channel: `user_state.changed` for the
     /// acting profile (a favorite/watchlist/history/watched change, or a
     /// playback progress write; `playback_stopped` marks a stop's finalized
@@ -43,6 +46,20 @@ nonisolated enum ScanRealtimeFrame: Equatable, Sendable {
     case error
     /// Anything else (another channel's frame, unknown type): ignore.
     case ignore
+
+    /// What an event or snapshot frame tells the model; nil for the frames
+    /// that run the connection itself.
+    var update: ScanRealtimeUpdate? {
+        switch self {
+        case .snapshot(let runs): .snapshot(runs)
+        case .event(let run): .event(run)
+        case .catalogItemChanged(let change): .catalogItemChanged(change)
+        case .catalogChanged(let change): .catalogChanged(change)
+        case .userStateChanged(let change): .userStateChanged(change)
+        case .downloadEvent(let event): .downloadEvent(event)
+        case .hello, .subscribed, .accessChanged, .error, .ignore: nil
+        }
+    }
 
     /// Parses one text frame. Pure so the protocol is unit-testable without a
     /// live socket.
@@ -89,6 +106,10 @@ nonisolated enum ScanRealtimeFrame: Equatable, Sendable {
            let change = decode(CatalogItemChangedEvent.self, from: object["data"]) {
             return .catalogItemChanged(change)
         }
+        if channel == "catalog", let event = object["event"] as? String, CatalogChange.scopeEvents.contains(event) {
+            // A payload that cannot be read still says the catalog changed.
+            return .catalogChanged(decode(CatalogChange.self, from: object["data"]) ?? .everything)
+        }
         if channel == "user_state", object["event"] as? String == "user_state.changed",
            let change = decode(UserStateChangedEvent.self, from: object["data"]) {
             return .userStateChanged(change)
@@ -125,14 +146,14 @@ nonisolated enum ScanRealtimeFrame: Equatable, Sendable {
     }
 }
 
-/// The receive loop for one events socket connection: sends the scans
-/// subscription on `hello`, yields snapshots and scan events, and ends the
-/// stream with why when the socket stops.
+/// The receive loop for one events socket connection: subscribes on `hello`,
+/// yields each event, and ends the stream with why when the socket stops.
 final class FrameLoopState: @unchecked Sendable {
     private let task: URLSessionWebSocketTask
     private let continuation: AsyncStream<ScanRealtimeUpdate>.Continuation
     private let lock = NSLock()
     private var closed = false
+    private var pingTask: Task<Void, Never>?
     /// The channels the subscribe frame asked for, so a `subscribed` frame's
     /// `rejected` list can be judged against what was requested.
     private var subscribedChannels: [String] = ScanRealtimeFrame.requestedChannels
@@ -146,8 +167,11 @@ final class FrameLoopState: @unchecked Sendable {
         lock.lock()
         let alreadyClosed = closed
         closed = true
+        let pings = pingTask
+        pingTask = nil
         lock.unlock()
         if alreadyClosed { return }
+        pings?.cancel()
         task.cancel(with: .goingAway, reason: nil)
         continuation.finish()
     }
@@ -158,7 +182,36 @@ final class FrameLoopState: @unchecked Sendable {
         return closed
     }
 
+    /// How often a quiet connection is checked, and how long a pong may take.
+    /// A connection lost to sleep or a network change delivers no close, so
+    /// without this it would look open until its five-minute lifetime ended.
+    static let pingInterval = Duration.seconds(20)
+
+    /// Cancels the socket, which ends the receive loop, when a ping is not
+    /// answered before the next one is due.
+    private func startPinging() {
+        let pings = Task { [weak self] in
+            let answered = OSAllocatedUnfairLock(initialState: true)
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: Self.pingInterval) } catch { return }
+                guard let self, !self.isClosed else { return }
+                guard answered.withLock({ $0 }) else {
+                    self.task.cancel(with: .goingAway, reason: nil)
+                    return
+                }
+                answered.withLock { $0 = false }
+                self.task.sendPing { error in
+                    if error == nil { answered.withLock { $0 = true } }
+                }
+            }
+        }
+        lock.lock()
+        pingTask = pings
+        lock.unlock()
+    }
+
     func run() async {
+        startPinging()
         var end: ScanRealtimeEnd = .retryable
         do {
             while !Task.isCancelled && !isClosed {
@@ -172,10 +225,8 @@ final class FrameLoopState: @unchecked Sendable {
                 }
             }
         } catch {
-            // The socket closed or dropped. A close that revoked the credential
-            // ends the next ticket mint with 401/403, so a retry is both safe
-            // and self-limiting.
-            end = .retryable
+            // The socket closed or dropped; a close code says which.
+            end = ScanRealtimeEnd(closeCode: task.closeCode.rawValue)
         }
         finish(end)
     }
@@ -198,24 +249,15 @@ final class FrameLoopState: @unchecked Sendable {
         case .subscribed(let rejected):
             // Only when the connection was refused every channel we
             // asked for does retrying make no sense.
-            let remaining = subscribedChannels.filter { !rejected.contains($0) }
-            return remaining.isEmpty ? .final : nil
-        case .snapshot(let runs):
-            continuation.yield(.snapshot(runs))
-        case .event(let run):
-            continuation.yield(.event(run))
-        case .catalogItemChanged(let change):
-            continuation.yield(.catalogItemChanged(change))
-        case .userStateChanged(let change):
-            continuation.yield(.userStateChanged(change))
-        case .downloadEvent(let event):
-            continuation.yield(.downloadEvent(event))
-        case .accessChanged, .error:
-            // The server changes the connection authority or reports a
-            // fault: reconnect (the next ticket decides if allowed).
+            guard subscribedChannels.contains(where: { !rejected.contains($0) }) else { return .final }
+            continuation.yield(.subscribed)
+        case .accessChanged:
+            // The next ticket is minted under the new access.
+            return .reconnectNow
+        case .error:
             return .retryable
-        case .ignore:
-            break
+        default:
+            if let update = frame.update { continuation.yield(update) }
         }
         return nil
     }

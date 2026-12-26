@@ -16,8 +16,12 @@ extension WebSessionController {
     /// `library.collections`: the acting profile's visible collections on the
     /// library's Collections tab.
     func handleLibraryCollections(_ payload: [String: WebJSON]?) async throws -> WebLibraryCollectionsState {
-        let fields = try Self.requireObject(payload, allowed: ["libraryID"])
+        let fields = try Self.requireObject(payload, allowed: ["libraryID", "refresh"])
         let libraryID = try Self.stringField(fields, "libraryID")
+        if fields["refresh"]?.boolValue() == true,
+           let model = await refreshedPage(.collections(libraryID), at: \.libraryCollectionsModels[libraryID]) {
+            return collectionsState(model)
+        }
         guard let home = homeModel else { throw WebBridgeError(.internalError, "not on the home screen") }
         let model: LibraryCollectionsModel
         if let cached = libraryCollectionsModels[libraryID] {
@@ -31,6 +35,7 @@ extension WebSessionController {
             libraryCollectionsModels[libraryID] = model
         }
         await model.load()
+        announceIfStale(.collections(libraryID), libraryID: libraryID)
         return collectionsState(model)
     }
 
@@ -39,17 +44,25 @@ extension WebSessionController {
     /// asking again advances to its next page; a first request starts at the
     /// top. Models are cached per source and filter set.
     func handleLibraryBrowse(_ payload: [String: WebJSON]?) async throws -> WebCatalogGridState {
-        let fields = try Self.requireObject(payload, allowed: ["libraryID", "filters", "sort"])
+        let fields = try Self.requireObject(payload, allowed: ["libraryID", "filters", "sort", "refresh"])
         let libraryID = try Self.stringField(fields, "libraryID")
         let filters = try Self.parseLibraryFilters(fields["filters"])
         let sort = try Self.parseLibrarySort(fields["sort"])
         guard let home = homeModel else { throw WebBridgeError(.internalError, "not on the home screen") }
-        guard let library = home.libraries.first(where: { $0.id == libraryID }) else {
+        let refresh = fields["refresh"]?.boolValue() == true
+        guard let library = await visibleLibrary(libraryID, in: home, refresh: refresh) else {
+            if refresh { return Self.revokedGridState() }
             throw WebBridgeError.invalidPayload("no such library \"\(libraryID)\"")
         }
         let source = CatalogGridSource.library(libraryID: libraryID, kind: library.kind)
+        let key = LibraryCatalogModel.cacheKey(source: source, filters: filters, sort: sort)
+        if refresh, let model = await refreshedPage(.grid(key), at: \.catalogGridModels[key]) {
+            return Self.catalogGridState(model, baseURL: artworkServerBaseURL)
+        }
         let model = catalogGridModel(for: source, filters: filters, sort: sort) { [home] in await home.scope() }
-        return await gridState(model)
+        let state = await gridState(model)
+        announceIfStale(.grid(key), libraryID: libraryID)
+        return state
     }
 
     /// `library.jump`: seeks the cached library grid's window to a letter's

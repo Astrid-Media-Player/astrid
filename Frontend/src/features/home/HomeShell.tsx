@@ -28,7 +28,7 @@ import { useScrollRestoration } from "../../hooks/useScrollRestoration";
 import { useBridgeEvent } from "../../hooks/useBridgeEvent";
 import { useCommandState } from "../../hooks/useCommandState";
 import { useTitleChangeRefresh } from "../../hooks/useTitleChangeRefresh";
-import { useCatalogItemEvents } from "../../hooks/useCatalogItemEvents";
+import { useCatalogChangeRefresh, useCatalogItemEvents } from "../../hooks/useCatalogItemEvents";
 import { usePlaybackSurfaceRefresh } from "../../hooks/usePlaybackSurfaceRefresh";
 import { resetItemProcessing } from "../../components/media/ItemProcessing";
 import {
@@ -452,10 +452,11 @@ export function HomeShell({
   // or losing its scroll position.
   usePlaybackSurfaceRefresh(() => home.refresh());
   // Per-item `catalog.item.changed` events from Silo's realtime catalog
-  // channel: clear an item's loading treatment on `metadata_updated`, and
-  // quietly re-read the catalog listings (coalesced) so newly discovered items
-  // appear and finished ones carry their fresh per-item status.
-  useCatalogItemEvents(() => home.refresh());
+  // channel: clear an item's loading treatment on `metadata_updated`.
+  useCatalogItemEvents();
+  // The server's catalog changed: re-read Home in place so new titles appear,
+  // removed ones leave and the sidebar lists the profile's current libraries.
+  useCatalogChangeRefresh(() => home.sync());
   // One item's artwork changed through the metadata editor's Images tab: the
   // item's fresh poster/backdrop/still URL(s) apply to every mounted
   // representation of that item in place, without re-reading any listing.
