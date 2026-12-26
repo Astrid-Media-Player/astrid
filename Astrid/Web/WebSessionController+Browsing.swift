@@ -30,11 +30,16 @@ extension WebSessionController {
     }
 
     func handleLibraryPage(_ payload: [String: WebJSON]?) async throws -> WebLibraryState {
-        let fields = try Self.requireObject(payload, allowed: ["libraryID"])
+        let fields = try Self.requireObject(payload, allowed: ["libraryID", "refresh"])
         let libraryID = try Self.stringField(fields, "libraryID")
+        let refresh = fields["refresh"]?.boolValue() == true
         guard let home = homeModel else { throw WebBridgeError(.internalError, "not on the home screen") }
-        guard let library = home.libraries.first(where: { $0.id == libraryID }) else {
+        guard let library = await visibleLibrary(libraryID, in: home, refresh: refresh) else {
+            if refresh { return Self.revokedLibraryState() }
             throw WebBridgeError.invalidPayload("no such library \"\(libraryID)\"")
+        }
+        if refresh, let model = await refreshedPage(.library(libraryID), at: \.libraryModels[libraryID]) {
+            return libraryState(model)
         }
         let model: LibraryModel
         if let cached = libraryModels[libraryID] {
@@ -50,30 +55,21 @@ extension WebSessionController {
             libraryModels[libraryID] = model
         }
         await model.load()
+        announceIfStale(.library(libraryID), libraryID: libraryID)
         return libraryState(model)
     }
 
     func handleBrowseGrid(_ payload: [String: WebJSON]?) async throws -> WebBrowseGridState {
-        let fields = try Self.requireObject(payload, allowed: ["kind", "more"])
+        let fields = try Self.requireObject(payload, allowed: ["kind", "more", "refresh"])
         let kindRaw = try Self.stringField(fields, "kind")
         guard kindRaw == "watchlist" || kindRaw == "favorites" || kindRaw == "history" || kindRaw == "forYou" else {
             throw WebBridgeError.invalidPayload("\"kind\" must be \"watchlist\", \"favorites\", \"history\" or \"forYou\"")
         }
         guard let home = homeModel else { throw WebBridgeError(.internalError, "not on the home screen") }
-        if kindRaw == "forYou" {
-            let model: ForYouModel
-            if let cached = forYouModel {
-                model = cached
-            } else {
-                model = ForYouModel(
-                    client: HomeClient(),
-                    scope: { [home] in await home.scope() },
-                    posterWidth: { [home] in home.posterWidth() }
-                )
-                forYouModel = model
-            }
-            await model.load()
-            return forYouState(model)
+        let refresh = fields["refresh"]?.boolValue() == true
+        if kindRaw == "forYou" { return await forYouGrid(home, refresh: refresh) }
+        if refresh, let model = await refreshedPage(.browse(kindRaw), at: \.browseModels[kindRaw]) {
+            return browseState(model)
         }
         let kind: BrowseKind
         switch kindRaw {
@@ -101,11 +97,30 @@ extension WebSessionController {
         } else {
             await model.load()
         }
+        announceIfStale(.browse(kindRaw))
         return browseState(model)
     }
 
+    private func forYouGrid(_ home: HomeModel, refresh: Bool) async -> WebBrowseGridState {
+        if refresh, let model = await refreshedPage(.forYou, at: \.forYouModel) { return forYouState(model) }
+        let model: ForYouModel
+        if let cached = forYouModel {
+            model = cached
+        } else {
+            model = ForYouModel(
+                client: HomeClient(),
+                scope: { [home] in await home.scope() },
+                posterWidth: { [home] in home.posterWidth() }
+            )
+            forYouModel = model
+        }
+        await model.load()
+        announceIfStale(.forYou)
+        return forYouState(model)
+    }
+
     func handleSectionItems(_ payload: [String: WebJSON]?) async throws -> WebSectionBrowserState {
-        let fields = try Self.requireObject(payload, allowed: ["sectionID", "scope", "libraryID", "title"])
+        let fields = try Self.requireObject(payload, allowed: ["sectionID", "scope", "libraryID", "title", "refresh"])
         let sectionID = try Self.stringField(fields, "sectionID")
         let scopeRaw = try Self.stringField(fields, "scope")
         let libraryID = fields["libraryID"]?.stringValue
@@ -122,6 +137,10 @@ extension WebSessionController {
         }
         guard let home = homeModel else { throw WebBridgeError(.internalError, "not on the home screen") }
         let key = "\(scopeRaw)/\(libraryID ?? "-")/\(sectionID)"
+        if fields["refresh"]?.boolValue() == true,
+           let model = await refreshedPage(.section(key), at: \.sectionModels[key]) {
+            return sectionState(model)
+        }
         let model: SectionBrowserModel
         if let cached = sectionModels[key] {
             model = cached
@@ -140,6 +159,7 @@ extension WebSessionController {
         } else {
             await model.load()
         }
+        announceIfStale(.section(key), libraryID: libraryID)
         return sectionState(model)
     }
 
@@ -167,12 +187,13 @@ extension WebSessionController {
         let force = fields["force"]?.boolValue() ?? false
         guard let home = homeModel else { throw WebBridgeError(.internalError, "not on the home screen") }
         let seasonsChanged = staleSeriesPages.remove(itemID) != nil
+        let factsChanged = catalogSync.staleTitles.remove(itemID) != nil
         let model: TitleDetailModel
         if let cached = titleModels[itemID] {
             model = cached
-            if force {
+            if force || factsChanged {
                 // A quiet re-read of an already settled page (after a curation
-                // write, or after playback writes watch state): keep the page
+                // write, a catalog event, or playback writing watch state): keep the page
                 // on screen while its fresh facts land. The item, its seasons
                 // and its episodes are re-read together, so the Play label,
                 // watched flags and episode progress follow the server's
@@ -198,7 +219,7 @@ extension WebSessionController {
             titleModels[itemID] = model
         }
         await model.load()
-        if seasonsChanged, !force, model.detail?.isSeries == true {
+        if seasonsChanged, !force, !factsChanged, model.detail?.isSeries == true {
             await model.refreshPlaybackState()
         }
         // The series' seasons and episodes follow the title itself. Wait for

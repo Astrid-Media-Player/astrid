@@ -2,6 +2,7 @@ import { Tooltip } from "../common/Tooltip";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Icon } from "../common/Icon";
+import { LiveItems } from "./LiveItems";
 import { t } from "../../i18n";
 
 /** Slack for sub-pixel rounding, so a row that just fits reports no arrow. */
@@ -46,6 +47,7 @@ export function HorizontalScroller({
   trackClassName,
   itemSelector,
   itemCount,
+  live,
   ariaLabel,
   children,
 }: {
@@ -56,6 +58,8 @@ export function HorizontalScroller({
   itemSelector: string;
   /** Changes when the items change so the edges are measured again. */
   itemCount: number;
+  /** Animates live changes to the items (`LiveItems`). */
+  live?: { ids: readonly string[]; revision?: number };
   ariaLabel: string;
   children: ReactNode;
 }) {
@@ -100,7 +104,13 @@ export function HorizontalScroller({
   return (
     <div className={`astrid-strip ${className}`} aria-label={ariaLabel}>
       <div className={`astrid-strip__track ${trackClassName}`} ref={trackRef}>
-        {children}
+        {live ? (
+          <LiveItems container={trackRef} ids={live.ids} revision={live.revision} axis="x">
+            {children}
+          </LiveItems>
+        ) : (
+          children
+        )}
       </div>
       {edges.left ? (
         <Tooltip label={t("Scroll left")}>

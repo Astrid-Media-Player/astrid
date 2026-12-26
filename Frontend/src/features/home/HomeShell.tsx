@@ -28,7 +28,11 @@ import { useScrollRestoration } from "../../hooks/useScrollRestoration";
 import { useBridgeEvent } from "../../hooks/useBridgeEvent";
 import { useCommandState } from "../../hooks/useCommandState";
 import { useTitleChangeRefresh } from "../../hooks/useTitleChangeRefresh";
-import { useCatalogItemEvents } from "../../hooks/useCatalogItemEvents";
+import {
+  useCatalogChangeRefresh,
+  useCatalogItemEvents,
+  useUpdatingLibraries,
+} from "../../hooks/useCatalogItemEvents";
 import { usePlaybackSurfaceRefresh } from "../../hooks/usePlaybackSurfaceRefresh";
 import { resetItemProcessing } from "../../components/media/ItemProcessing";
 import {
@@ -452,10 +456,12 @@ export function HomeShell({
   // or losing its scroll position.
   usePlaybackSurfaceRefresh(() => home.refresh());
   // Per-item `catalog.item.changed` events from Silo's realtime catalog
-  // channel: clear an item's loading treatment on `metadata_updated`, and
-  // quietly re-read the catalog listings (coalesced) so newly discovered items
-  // appear and finished ones carry their fresh per-item status.
-  useCatalogItemEvents(() => home.refresh());
+  // channel: clear an item's loading treatment on `metadata_updated`.
+  useCatalogItemEvents();
+  const updatingLibraries = useUpdatingLibraries();
+  // The server's catalog changed: re-read Home in place so new titles appear,
+  // removed ones leave and the sidebar lists the profile's current libraries.
+  useCatalogChangeRefresh(() => home.sync());
   // One item's artwork changed through the metadata editor's Images tab: the
   // item's fresh poster/backdrop/still URL(s) apply to every mounted
   // representation of that item in place, without re-reading any listing.
@@ -980,6 +986,20 @@ export function HomeShell({
   };
 
   const homeDestination: SidebarDestination = { id: "home", title: t("Home"), icon: "home" };
+  // An administrator's own scan or refresh is named; anyone else sees only
+  // that the library's changes are arriving.
+  const libraryActivity = (id: string): Pick<SidebarDestination, "busy" | "activityLabel"> => {
+    if (actingAdmin && libraryAdmin.isRefreshing(id)) {
+      return { busy: true, activityLabel: t("Refreshing metadata…") };
+    }
+    if (actingAdmin && libraryAdmin.isScanning(id)) {
+      return { busy: true, activityLabel: t("Scanning library files…") };
+    }
+    if (updatingLibraries.includes(id)) {
+      return { busy: true, activityLabel: t("Updating library…") };
+    }
+    return {};
+  };
   const libraries: SidebarDestination[] = (home.data?.libraries ?? []).map((l) => ({
     id: `library:${l.id}`,
     title: l.name,
@@ -989,14 +1009,7 @@ export function HomeShell({
         : l.kind === "tvShows"
           ? ("tv" as const)
           : ("library" as const),
-    busy: actingAdmin && (libraryAdmin.isScanning(l.id) || libraryAdmin.isRefreshing(l.id)),
-    activityLabel: actingAdmin
-      ? libraryAdmin.isRefreshing(l.id)
-        ? t("Refreshing metadata…")
-        : libraryAdmin.isScanning(l.id)
-          ? t("Scanning library files…")
-          : undefined
-      : undefined,
+    ...libraryActivity(l.id),
   }));
   const downloadActivity = summarizeDownloadActivity(downloadsLibrary.data?.entries ?? []);
   const pendingRegistrations = downloadsLibrary.data?.pendingRegistrations;

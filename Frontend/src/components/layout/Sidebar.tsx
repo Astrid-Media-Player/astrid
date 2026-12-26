@@ -2,7 +2,7 @@ import { SidebarRow } from "./SidebarRow";
 import { Tooltip } from "../common/Tooltip";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { Icon, type IconName } from "../common/Icon";
+import type { IconName } from "../common/Icon";
 import { CircularProgress } from "../common/CircularProgress";
 import { ContextMenu } from "../menus/ContextMenu";
 import { t } from "../../i18n";
@@ -11,8 +11,9 @@ export interface SidebarDestination {
   id: string;
   title: string;
   icon: IconName;
-  /** A library action (scan, metadata refresh) is running for this row: draw
-   * a subtle active-operation spinner beside the label. */
+  /** A library action (scan, metadata refresh) is running for this row, or its
+   * changes are arriving: draw the progress ring, turning, beside
+   * the label. */
   busy?: boolean;
   /** Download activity fraction (0..1); shows a subtle progress ring. */
   progress?: number;
@@ -281,29 +282,18 @@ function SidebarGroupList({
               onClick={() => onSelect(destination.id)}
             >
               {!compact ? <span className="astrid-sidebar__label">{destination.title}</span> : null}
-              {!accessory && destination.progress !== undefined ? (
+              {!accessory && (destination.busy || destination.progress !== undefined) ? (
+                // The same ring for every kind of work, at the row's trailing
+                // edge so the row's layout does not change.
                 <Tooltip label={compact ? undefined : destination.activityLabel}>
                   <span className="astrid-sidebar__progress">
                     <CircularProgress
-                      value={destination.progress}
-                      indeterminate={destination.progressIndeterminate}
+                      value={destination.progress ?? 0}
+                      indeterminate={destination.busy || destination.progressIndeterminate}
                       size={14}
                       stroke={2}
                       label={destination.activityLabel}
                     />
-                  </span>
-                </Tooltip>
-              ) : !accessory && destination.busy ? (
-                // A library action (Scan Library Files / Refresh All Metadata)
-                // is running: a restrained spinner sits at the row's trailing
-                // edge without changing the row's layout.
-                <Tooltip label={compact ? undefined : destination.activityLabel}>
-                  <span
-                    className="astrid-sidebar__busy"
-                    role="status"
-                    aria-label={destination.activityLabel}
-                  >
-                    <Icon name="spinner" size={13} className="astrid-spin" />
                   </span>
                 </Tooltip>
               ) : null}

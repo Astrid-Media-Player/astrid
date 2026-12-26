@@ -152,6 +152,13 @@ final class BrowseGridModel {
         await load()
     }
 
+    /// Reads the same list into a new model (`CatalogPage`).
+    func reread() async -> BrowseGridModel? {
+        let fresh = BrowseGridModel(client: client, kind: kind, scope: scope, posterWidth: posterWidth)
+        await fresh.load()
+        return await fresh.extend(toCover: self) ? fresh : nil
+    }
+
     func loadMoreIfNeeded() async {
         if let moreTask {
             await moreTask.value
@@ -328,6 +335,13 @@ final class ForYouModel {
         loading = .idle
         items = []
         await load()
+    }
+
+    /// Reads the same row into a new model (`CatalogPage`).
+    func reread() async -> ForYouModel? {
+        let fresh = ForYouModel(client: client, scope: scope, posterWidth: posterWidth)
+        await fresh.load()
+        return fresh
     }
 
     private func fetch() async {

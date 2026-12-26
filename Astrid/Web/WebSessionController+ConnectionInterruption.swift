@@ -111,6 +111,7 @@ extension WebSessionController: ConnectionAvailabilityDelegate {
         guard let baseURL = savedServer?.baseURL ?? homeModel?.baseURL else { return }
         prepareConnectionMonitor()
         observeAppLifecycle()
+        observeWake()
         interruption.monitor?.start(baseURL: baseURL)
         interruption.isWatchingAvailability = true
     }
@@ -123,6 +124,7 @@ extension WebSessionController: ConnectionAvailabilityDelegate {
         interruption.monitor?.stop()
         interruption.isWatchingAvailability = false
         interruption.removeLifecycleObservers()
+        stopObservingWake()
         let wasInterrupted = interruption.isInterrupted
         interruption.clearInterruption()
         if wasInterrupted {
@@ -251,7 +253,7 @@ extension WebSessionController: ConnectionAvailabilityDelegate {
         interruption.isBrowsingOffline = false
         interruption.preservedPlayback = false
         emitSnapshotIfChanged()
-        homeModel?.invalidate()
+        catalogDidChange(.everything)
         scheduleSeriesRefresh()
         // The frontend dismisses the interruption overlay and reconciles the
         // listings. The interface underneath (route, history, scroll, open
@@ -370,6 +372,7 @@ extension WebSessionController: ConnectionAvailabilityDelegate {
         ) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.interruption.monitor?.setAppActive(true)
+                self?.reconcileUnwatchedCatalog()
             }
         }
     }

@@ -134,7 +134,9 @@ Primary, subtle and destructive styling do not determine icon use.
 
 Sidebar destinations and menu rows can use a consistent leading symbol to
 identify the destination or command. A trailing external-link indicator
-can accompany a menu destination. Artwork, provider logos and temporary
+can accompany a menu destination. Work in progress on a sidebar row, such as
+downloads or a library being scanned or updated, always shows the trailing
+`CircularProgress` ring, turning when the amount is unknown. Artwork, provider logos and temporary
 progress spinners convey content or state and stay separate from action icons.
 
 Use `Button icon` for a leading glyph or place an inline `Icon` in reading
@@ -171,6 +173,10 @@ without the icon and that no tooltip repeats another.
 - Wrap English interface text in `t("Cancel")` or `L10n.string("Cancel")`,
   including tooltips and accessibility labels. Use named placeholders for
   variable content. Follow the [interface text workflow](../CONTRIBUTING.md#interface-translations).
+- A list that changes because the server did keeps the viewer's place. New
+  cards pop in, the others glide with `transform`, and nothing on screen is
+  replaced by a skeleton. Pass `CommandState.liveRevision` to `PosterGrid` and
+  `PosterRow`, or wrap the items in `LiveItems`.
 - Confirm destructive actions with `ConfirmDialog`; the confirm label is a verb
   ("Delete", "Stop sharing"), not "OK".
 - Filters that the account has nothing for fall back to a valid default (e.g.

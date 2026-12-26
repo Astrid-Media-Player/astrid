@@ -15,6 +15,13 @@ nonisolated enum CatalogGridSource: Equatable, Sendable {
     /// A curated collection's titles: `library` (server) or `user` (personal).
     case collection(collectionID: String, source: String)
 
+    /// The library the grid is limited to; nil for a collection, which may
+    /// span several.
+    var libraryID: String? {
+        guard case .library(let id, _) = self else { return nil }
+        return id
+    }
+
     var cacheKey: String {
         switch self {
         case .library(let id, _): "library/\(id)"
@@ -343,5 +350,30 @@ final class LibraryCatalogModel {
                 HomeLog.sectionFailed(source.cacheKey, reason: LoadFailure.describe(error).title)
             }
         }
+    }
+}
+
+extension LibraryCatalogModel {
+    /// Reads the same window into a new model (`CatalogPage`).
+    func reread() async -> LibraryCatalogModel? {
+        while !Task.isCancelled {
+            let start = windowStart
+            let fresh = LibraryCatalogModel(
+                client: client, source: source, filters: filters, sort: sort, scope: scope, posterWidth: posterWidth
+            )
+            if start > 0, let failure = await fresh.jump(to: start + Self.jumpLead) {
+                fresh.loading = .failed(failure)
+                return fresh
+            }
+            if fresh.items.isEmpty {
+                // At the top, or the list no longer reaches this far down.
+                fresh.loading = .idle
+                await fresh.load()
+            }
+            guard await fresh.extend(toCover: self) else { return nil }
+            // A letter jump moved the window meanwhile: read the new one.
+            if windowStart == start { return fresh }
+        }
+        return nil
     }
 }

@@ -56,6 +56,8 @@ final class ScanRealtimeStub: ScanRealtimeStreaming, @unchecked Sendable {
         var opens = 0
         var openFailures: [SiloAPIError] = []
         var continuations: [AsyncStream<ScanRealtimeUpdate>.Continuation] = []
+        var subscribes = true
+        var closes = 0
     }
 
     private let state = OSAllocatedUnfairLock(initialState: State())
@@ -78,8 +80,19 @@ final class ScanRealtimeStub: ScanRealtimeStreaming, @unchecked Sendable {
         }
         if let failure { throw failure }
         let (stream, continuation) = AsyncStream<ScanRealtimeUpdate>.makeStream()
-        state.withLock { $0.continuations.append(continuation) }
-        return ScanRealtimeSession(updates: stream, onClose: {})
+        let subscribes = state.withLock { state in
+            state.continuations.append(continuation)
+            return state.subscribes
+        }
+        if subscribes { continuation.yield(.subscribed) }
+        return ScanRealtimeSession(updates: stream, onClose: { self.state.withLock { $0.closes += 1 } })
+    }
+
+    var closes: Int { state.withLock { $0.closes } }
+
+    /// Whether opened sockets go on to confirm the subscription.
+    func setSubscribes(_ subscribes: Bool) {
+        state.withLock { $0.subscribes = subscribes }
     }
 
     /// Pushes one update into the most recently opened session.
@@ -222,166 +235,13 @@ struct ScanRealtimeWireTests {
 
 /// Waits until `condition` holds, polling every 5 ms (bounded).
 @MainActor
-private func waitUntilAsync(
+func waitUntilAsync(
     timeout: Duration = .seconds(3), _ condition: @MainActor () async -> Bool
 ) async {
     let deadline = ContinuousClock.now + timeout
     while ContinuousClock.now < deadline {
         if await condition() { return }
         try? await Task.sleep(for: .milliseconds(5))
-    }
-}
-
-@MainActor
-struct RealtimeEventsModelTests {
-    private let base = URL(string: "http://10.10.0.2:8090")!
-    private let fastSleep: @Sendable (Duration) async throws -> Void = { _ in try await Task.sleep(for: .milliseconds(2)) }
-
-    private func scope() -> ProfileScope {
-        ProfileScope(baseURL: base, accessToken: "tok", profileID: "p-parent", profileToken: nil)
-    }
-
-    /// A session realtime model with a scripted events stream.
-    private func makeModel(_ realtime: ScanRealtimeStub) -> RealtimeEventsModel {
-        let model = RealtimeEventsModel(scope: { self.scope() }, sleep: fastSleep)
-        model.client = realtime
-        return model
-    }
-
-    @Test
-    func theEventsConnectionOpensWithoutAnyAstridActionAndSignalsConnected() async {
-        let realtime = ScanRealtimeStub()
-        let model = makeModel(realtime)
-        defer { model.reset() }
-        var connected = 0
-        model.onConnected = { connected += 1 }
-
-        model.start()
-        await waitUntilAsync { await realtime.opens == 1 }
-        await waitUntilAsync { connected == 1 }
-
-        // The connection opens on its own (no scan/refresh was invoked) and
-        // reports the connect so the listings can be reconciled.
-        #expect(await realtime.opens == 1)
-        #expect(connected == 1)
-        #expect(model.isConnected)
-    }
-
-    @Test
-    func startingTwiceDoesNotOpenASecondConnection() async {
-        let realtime = ScanRealtimeStub()
-        let model = makeModel(realtime)
-        defer { model.reset() }
-
-        model.start()
-        await waitUntilAsync { await realtime.opens == 1 }
-        model.start()
-        try? await Task.sleep(for: .milliseconds(30))
-
-        #expect(await realtime.opens == 1)
-    }
-
-    @Test
-    func aCatalogItemChangedEventIsForwardedIndependentlyOfAnyScan() async {
-        let realtime = ScanRealtimeStub()
-        let model = makeModel(realtime)
-        defer { model.reset() }
-        var received: [CatalogItemChangedEvent] = []
-        model.onCatalogItemChanged = { received.append($0) }
-
-        model.start()
-        await waitUntilAsync { await realtime.opens == 1 }
-
-        // A scan started outside Astrid (scheduler, API, script) produces the
-        // same per-item catalog events; no admin action is involved here.
-        let updated = CatalogItemChangedEvent(contentID: "series:new-show", change: "metadata_updated", libraryID: "3")
-        let added = CatalogItemChangedEvent(contentID: "movie:new-2026", change: "added", libraryID: "3")
-        await realtime.send(.catalogItemChanged(updated))
-        await realtime.send(.catalogItemChanged(added))
-        await waitUntilAsync { received.count == 2 }
-
-        #expect(received == [updated, added])
-    }
-
-    @Test
-    func scanSnapshotAndEventsAreForwardedForTheLibraryManagementModel() async {
-        let realtime = ScanRealtimeStub()
-        let model = makeModel(realtime)
-        defer { model.reset() }
-        var snapshots: [[ScanRunEvent]] = []
-        var events: [ScanRunEvent] = []
-        model.onScanSnapshot = { snapshots.append($0) }
-        model.onScanEvent = { events.append($0) }
-
-        model.start()
-        await waitUntilAsync { await realtime.opens == 1 }
-
-        let running = ScanRunEvent(id: "s1", libraryID: "2", status: "running")
-        let completed = ScanRunEvent(id: "s1", libraryID: "2", status: "completed")
-        await realtime.send(.snapshot([running]))
-        await realtime.send(.event(completed))
-        await waitUntilAsync { snapshots.count == 1 && events.count == 1 }
-
-        #expect(snapshots == [[running]])
-        #expect(events == [completed])
-    }
-
-    @Test
-    func aDroppedSocketReconnectsAndSignalsConnectedAgain() async {
-        let realtime = ScanRealtimeStub()
-        let model = makeModel(realtime)
-        defer { model.reset() }
-        var connected = 0
-        model.onConnected = { connected += 1 }
-
-        model.start()
-        await waitUntilAsync { await realtime.opens == 1 && connected == 1 }
-
-        await realtime.end(.retryable)
-        await waitUntilAsync { await realtime.opens >= 2 && connected >= 2 }
-
-        #expect(await realtime.opens >= 2)
-        // The reconnect signals again so the listings re-read state missed
-        // while disconnected.
-        #expect(connected >= 2)
-    }
-
-    @Test
-    func aRefusedOrUnsupportedEventsServiceStopsRetrying() async {
-        let realtime = ScanRealtimeStub()
-        await realtime.setOpenFailures([problem(403)])
-        let model = makeModel(realtime)
-        defer { model.reset() }
-
-        model.start()
-        try? await Task.sleep(for: .milliseconds(60))
-        #expect(await realtime.opens == 1)
-
-        // A final end (e.g. the server refused the channels) also stops.
-        let second = ScanRealtimeStub()
-        let model2 = makeModel(second)
-        defer { model2.reset() }
-        model2.start()
-        await waitUntilAsync { await second.opens == 1 }
-        await second.end(.final)
-        try? await Task.sleep(for: .milliseconds(60))
-        #expect(await second.opens == 1)
-    }
-
-    @Test
-    func resetStopsTheConnectionAndLetsTheNextStartOpenAFreshOne() async {
-        let realtime = ScanRealtimeStub()
-        let model = makeModel(realtime)
-
-        model.start()
-        await waitUntilAsync { await realtime.opens == 1 }
-        model.reset()
-        #expect(!model.isConnected)
-
-        model.start()
-        await waitUntilAsync { await realtime.opens == 2 }
-        #expect(await realtime.opens == 2)
-        model.reset()
     }
 }
 

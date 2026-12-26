@@ -10,7 +10,8 @@
 //  * `catalog` (available to every authenticated profile): `catalog.item.changed`
 //    per item — `metadata_updated` when Silo wrote an item's metadata (its
 //    per-item processing finished) and `added`/`removed`/`files_changed` for
-//    administrators. These events are origin-independent: a scan started by
+//    administrators — and the library events every profile receives
+//    (`CatalogChange`). These events are origin-independent: a scan started by
 //    Astrid, Silo's scheduler, the API or any other server-side process arrives
 //    the same way.
 //  * `scans` (acting administrator only): the library-level scan lifecycle, fed
@@ -24,11 +25,10 @@
 //    those as `playback.progressChanged` so the browsing screen refreshes at
 //    once.
 //
-//  The connection reconnects with backoff after a drop and reports each
-//  (re)connect through `onConnected`, which the frontend uses to re-read the
-//  listings: the catalog channel sends no snapshot on reconnect, so the
-//  listing read (each card's own `status`) is the documented way to reconcile
-//  items discovered or finished while the socket was down.
+//  The connection reconnects by itself: at once when Silo ended it on purpose
+//  (its lifetime ran out, or access changed), with backoff after a drop. The
+//  catalog channel sends no snapshot, so `onConnected` says whether events may
+//  have been missed and the open pages need reading again.
 //
 
 import Foundation
@@ -46,14 +46,19 @@ final class RealtimeEventsModel {
 
     /// `catalog.item.changed`: one item's catalog/metadata state changed.
     @ObservationIgnored var onCatalogItemChanged: (@MainActor (CatalogItemChangedEvent) -> Void)?
+    /// Another `catalog` event: a library, or an item in it, changed.
+    @ObservationIgnored var onCatalogChanged: (@MainActor (CatalogChange) -> Void)?
     /// `user_state.changed`: the acting profile's watch state changed
     /// (`playback_stopped` marks a playback stop's finalized writes).
     @ObservationIgnored var onUserStateChanged: (@MainActor (UserStateChangedEvent) -> Void)?
     /// `download` on `user_state`: a managed download became ready or failed.
     @ObservationIgnored var onDownloadEvent: (@MainActor (DownloadRealtimeEvent) -> Void)?
-    /// The socket connected (first open or a reconnect). The catalog channel
-    /// has no snapshot, so the listener should re-read current item state.
-    @ObservationIgnored var onConnected: (@MainActor () -> Void)?
+    /// The subscription is live. The argument is true when events may have
+    /// been missed since the session's pages were read.
+    @ObservationIgnored var onConnected: (@MainActor (_ missedEvents: Bool) -> Void)?
+    /// The server offers this session no events socket. Nothing reconnects
+    /// until `reset()`, so the listener must find changes another way.
+    @ObservationIgnored var onUnavailable: (@MainActor () -> Void)?
     /// The active scans snapshot sent when the `scans` subscription begins.
     @ObservationIgnored var onScanSnapshot: (@MainActor ([ScanRunEvent]) -> Void)?
     /// One `scan.*` status change on the `scans` channel.
@@ -61,11 +66,16 @@ final class RealtimeEventsModel {
 
     /// The longest wait between reconnect attempts.
     static let maximumBackoffSeconds = 30
+    /// The wait after a refused credential, as Silo's web client uses.
+    static let credentialRetrySeconds = 30
+    /// Reconnects without a wait are at least this far apart, so a server that
+    /// keeps ending new connections is backed off instead of hammered.
+    private static let immediateSpacing = Duration.seconds(10)
 
     @ObservationIgnored private var runTask: Task<Void, Never>?
-    /// Whether the server refused this session the events channel or the
-    /// service is not configured: stop asking until reset.
-    @ObservationIgnored private var unavailable = false
+    /// Whether a connection of this session ended, or could not be opened,
+    /// since the last time it was live.
+    @ObservationIgnored private var missedEvents = false
 
     init(
         scope: @escaping @MainActor () async -> ProfileScope?,
@@ -81,23 +91,29 @@ final class RealtimeEventsModel {
 
     /// Whether the connection currently has a live session.
     private(set) var isConnected = false
+    /// Whether the server refused this session the events channel or the
+    /// service is not configured: stop asking until reset.
+    private(set) var isUnavailable = false
 
     /// Starts the persistent events connection. Idempotent: a second call
     /// while running does nothing; a refused/unsupported server is not asked
     /// again until `reset()`.
     func start() {
-        guard runTask == nil, !unavailable else { return }
-        guard let client else {
-            // No client: use the live WebSocket events client.
-            let streaming: any ScanRealtimeStreaming = WebSocketScanRealtimeClient()
-            runTask = Task { [weak self] in
-                await self?.run(streaming)
-            }
-            return
-        }
+        guard runTask == nil, !isUnavailable else { return }
+        let streaming = client ?? WebSocketScanRealtimeClient()
         runTask = Task { [weak self] in
-            await self?.run(client)
+            await self?.run(streaming)
         }
+    }
+
+    /// Replaces a connection that may have died unnoticed (the Mac slept).
+    func reconnect() {
+        guard runTask != nil, !isUnavailable else { return }
+        runTask?.cancel()
+        runTask = nil
+        isConnected = false
+        missedEvents = true
+        start()
     }
 
     /// Stops the connection and forgets refusal state (sign-out, profile
@@ -106,67 +122,94 @@ final class RealtimeEventsModel {
         runTask?.cancel()
         runTask = nil
         isConnected = false
-        unavailable = false
+        isUnavailable = false
+        missedEvents = false
+    }
+
+    /// The wait before the next attempt after `failures` in a row: 1, 2, 4 …
+    /// capped, less up to half at random so the clients a restart dropped do
+    /// not all return together.
+    static func backoff(failures: Int) -> Duration {
+        let step = min(Double(1 << min(failures, 5)), Double(maximumBackoffSeconds))
+        return .seconds(step * Double.random(in: 0.5...1))
     }
 
     private func run(_ streaming: any ScanRealtimeStreaming) async {
-        var backoff = 1
+        // Failures in a row. Only a confirmed subscription clears it: a proxy
+        // can issue tickets and still refuse every socket.
+        var failures = 0
+        var lastImmediate: ContinuousClock.Instant?
         while !Task.isCancelled {
             guard let scope = await scope() else {
                 // No scope yet (profile leaving): wait briefly and check again.
-                try? await sleep(.seconds(backoff))
+                try? await sleep(Self.backoff(failures: failures))
+                failures += 1
                 continue
             }
-            let session: ScanRealtimeSession
-            do {
-                session = try await streaming.openScanStream(scope)
-            } catch let error as SiloAPIError where Self.stopsRetrying(error) {
-                // The session cannot open the events socket (refused, signed
-                // out or unsupported): stop asking until the session changes
-                // (reset) rather than looping.
-                unavailable = true
-                return
-            } catch {
-                backoff = nextBackoff(backoff)
-                try? await sleep(.seconds(backoff))
-                continue
-            }
-            if Task.isCancelled {
-                session.close()
-                return
-            }
-            isConnected = true
-            backoff = 1
-            // Connected (first open or reconnect): the catalog channel sends no
-            // snapshot, so tell the listener to re-read current state.
-            onConnected?()
-            let end = await consume(session)
-            session.close()
-            isConnected = false
+            let (end, wasLive) = await connect(streaming, scope)
+            if wasLive { failures = 0 }
+            // A cancelled run has already been replaced: leave its successor's
+            // state alone.
             if Task.isCancelled { return }
-            if end == .final {
-                unavailable = true
+            isConnected = false
+            missedEvents = true
+            switch end {
+            case .final:
+                // Refused or unsupported: stop asking until the session
+                // changes (reset) rather than looping.
+                isUnavailable = true
+                onUnavailable?()
                 return
+            case .reconnectNow where lastImmediate.map({ .now - $0 > Self.immediateSpacing }) ?? true:
+                lastImmediate = .now
+            case .credentialInvalid:
+                try? await sleep(.seconds(Self.credentialRetrySeconds))
+            case .retryable, .reconnectNow:
+                try? await sleep(Self.backoff(failures: failures))
+                failures += 1
             }
-            // Reconnect with a doubling delay (1, 2, 4 … capped).
-            backoff = nextBackoff(backoff)
-            try? await sleep(.seconds(backoff))
+        }
+    }
+
+    /// Runs one connection from ticket to close, returning why it ended and
+    /// whether it ever went live.
+    private func connect(
+        _ streaming: any ScanRealtimeStreaming, _ scope: ProfileScope
+    ) async -> (end: ScanRealtimeEnd, wasLive: Bool) {
+        do {
+            let session = try await streaming.openScanStream(scope)
+            defer { session.close() }
+            guard !Task.isCancelled else { return (.retryable, false) }
+            return await consume(session)
+        } catch let error as SiloAPIError {
+            return (Self.end(for: error), false)
+        } catch {
+            return (.retryable, false)
         }
     }
 
     /// Forwards one live session's updates until it ends or the task is
-    /// cancelled, returning why the session ended.
-    private func consume(_ session: ScanRealtimeSession) async -> ScanRealtimeEnd {
+    /// cancelled, returning why it ended and whether it ever went live.
+    private func consume(_ session: ScanRealtimeSession) async -> (end: ScanRealtimeEnd, wasLive: Bool) {
         var end: ScanRealtimeEnd = .retryable
+        var wasLive = false
         for await update in session.updates {
             if Task.isCancelled { break }
             switch update {
+            case .subscribed:
+                wasLive = true
+                isConnected = true
+                let missed = missedEvents
+                missedEvents = false
+                onConnected?(missed)
             case .snapshot(let runs):
                 onScanSnapshot?(runs)
             case .event(let run):
                 onScanEvent?(run)
             case .catalogItemChanged(let change):
                 onCatalogItemChanged?(change)
+            case .catalogChanged(let change):
+                onCatalogChanged?(change)
             case .userStateChanged(let change):
                 onUserStateChanged?(change)
             case .downloadEvent(let event):
@@ -175,31 +218,19 @@ final class RealtimeEventsModel {
                 end = reason
             }
         }
-        return end
+        return (end, wasLive)
     }
 
-    private func nextBackoff(_ backoff: Int) -> Int {
-        min(backoff * 2, Self.maximumBackoffSeconds)
-    }
-
-    /// Whether a refused open means this session should not ask again until
-    /// reset: forbidden, credentials rejected, or the capability unsupported.
-    private static func stopsRetrying(_ error: SiloAPIError) -> Bool {
-        isForbidden(error) || isCredentialError(error) || isUnsupportedCapability(error)
-    }
-
-    private static func isForbidden(_ error: SiloAPIError) -> Bool {
-        if case .problem(let problem) = error { return problem.status == 403 }
-        return false
-    }
-
-    private static func isCredentialError(_ error: SiloAPIError) -> Bool {
-        if case .problem(let problem) = error { return problem.status == 401 }
-        return false
-    }
-
-    private static func isUnsupportedCapability(_ error: SiloAPIError) -> Bool {
-        if case .problem(let problem) = error { return problem.status == 404 || problem.status == 501 }
-        return false
+    /// What a refused ticket means: a session without permission, or a server
+    /// without the service, is not asked again until reset. A rejected token
+    /// is: the request already tried a refresh, which may only have failed for
+    /// the moment, and a session that truly ended has no scope to retry with.
+    private static func end(for error: SiloAPIError) -> ScanRealtimeEnd {
+        guard case .problem(let problem) = error else { return .retryable }
+        return switch problem.status {
+        case 401: .credentialInvalid
+        case 403, 404, 501: .final
+        default: .retryable
+        }
     }
 }

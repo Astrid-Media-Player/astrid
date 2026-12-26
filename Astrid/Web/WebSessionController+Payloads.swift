@@ -191,6 +191,8 @@ extension WebSessionController {
         if case .failed(let loadFailure) = model.loading {
             failure = WebLoadFailure(loadFailure)
             notePageFailure(loadFailure)
+        } else if let refreshFailure = model.refreshFailure {
+            notePageFailure(refreshFailure)
         }
         return WebHomeState(
             loading: Self.loadingState(model.loading),

@@ -9,6 +9,7 @@ import type {
   LibrarySortPayload,
 } from "../../bridge/types";
 import { formatCount, t } from "../../i18n";
+import { useCatalogChangeRefresh } from "../../hooks/useCatalogItemEvents";
 import { useCommandState } from "../../hooks/useCommandState";
 import { ALPHABET_LETTERS, availableLetters, letterAtPosition, letterEntry } from "./alphabet";
 import { libraryFilterKey, librarySortKey, normalizeLibraryFilters } from "./filters";
@@ -53,6 +54,9 @@ export function LibraryAlphabetRail({
     },
     viewKey,
   );
+
+  // Added and removed titles move the positions the index jumps to.
+  useCatalogChangeRefresh(() => letters.sync(), libraryID);
 
   const data = letters.data;
   const letterMap = useMemo(

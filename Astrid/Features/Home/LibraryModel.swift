@@ -101,6 +101,15 @@ final class LibraryModel {
         await load()
     }
 
+    /// Reads the same page into a new model (`CatalogPage`).
+    func reread() async -> LibraryModel? {
+        let fresh = LibraryModel(
+            client: client, baseURL: baseURL, library: library, scope: scope, posterWidth: posterWidth
+        )
+        await fresh.load()
+        return fresh
+    }
+
     /// Reads the page. Rows arrive with their cards in the same answer, so
     /// there is nothing to fill in afterwards; a row without cards is fetched
     /// on its own, as on Home.

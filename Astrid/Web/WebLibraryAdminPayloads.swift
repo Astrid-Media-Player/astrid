@@ -78,15 +78,32 @@ nonisolated struct WebCatalogItemChangedPayload: Codable, Equatable, Sendable {
     }
 }
 
-/// `catalog.synced`: the session's events socket connected (first open or a
-/// reconnect). The catalog channel sends no snapshot, so the frontend re-reads
-/// the listings to reconcile items discovered or finished while disconnected.
-nonisolated struct WebCatalogSyncedPayload: Codable, Equatable, Sendable {
-    static let schemaVersion = "catalog.synced.v1"
+/// `catalog.changed`: the server's catalog moved, folded from however many
+/// events said so. Screens that show the named libraries ask for their page
+/// again with `refresh: true`.
+nonisolated struct WebCatalogChangedPayload: Codable, Equatable, Sendable {
+    static let schemaVersion = "catalog.changed.v1"
 
     let schema: String
+    /// The libraries that changed; absent when any may have.
+    let libraryIDs: [String]?
 
-    init() {
+    init(_ change: CatalogChange) {
         schema = Self.schemaVersion
+        libraryIDs = change.libraryIDs?.sorted()
+    }
+}
+
+/// `catalog.activity`: the libraries whose changes are still arriving. Empty
+/// once events stop.
+nonisolated struct WebCatalogActivityPayload: Codable, Equatable, Sendable {
+    static let schemaVersion = "catalog.activity.v1"
+
+    let schema: String
+    let libraryIDs: [String]
+
+    init(libraryIDs: Set<String>) {
+        schema = Self.schemaVersion
+        self.libraryIDs = libraryIDs.sorted()
     }
 }

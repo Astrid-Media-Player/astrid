@@ -64,6 +64,10 @@ nonisolated struct LoadFailure: Equatable, Sendable {
         }
     }
 
+    /// Whether the server refused the viewer, rather than failing to answer.
+    /// Content already on screen must not outlive the access behind it.
+    var revokesAccess: Bool { kind == .noAccess || kind == .signedOut }
+
     /// The symbol the page shows: a cable for a server that cannot be reached,
     /// a lock for a profile that cannot open something.
     var systemImage: String {

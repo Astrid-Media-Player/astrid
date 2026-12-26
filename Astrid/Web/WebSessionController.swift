@@ -90,6 +90,8 @@ final class WebSessionController {
     /// The events socket client. Injectable so tests can script the stream;
     /// production uses the live WebSocket client.
     @ObservationIgnored var realtimeClient: (any ScanRealtimeStreaming)?
+    /// Which cached pages the server's catalog has moved past.
+    @ObservationIgnored let catalogSync = CatalogSyncState()
 
     // MARK: - Page caches
 
@@ -426,6 +428,7 @@ final class WebSessionController {
         // profile starts its own against the same server.
         stopWatchingAvailability()
         stopRealtimeEvents()
+        catalogSync.reset()
         retireDownloadsModel()
         libraryAdminModel?.reset()
         itemRefreshModel?.reset()

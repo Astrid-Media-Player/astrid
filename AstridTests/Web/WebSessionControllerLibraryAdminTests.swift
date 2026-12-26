@@ -326,17 +326,15 @@ struct WebSessionControllerLibraryAdminTests {
         #expect(payload?.objectValue?["change"]?.stringValue == "metadata_updated")
         #expect(payload?.objectValue?["libraryID"]?.stringValue == "3")
 
-        // A reconnect emits `catalog.synced` so the frontend re-reads the
-        // listings (the catalog channel sends no snapshot on reconnect).
+        // Events sent while disconnected are lost, so a reconnect counts as a
+        // change to everything.
         emitted.removeAll()
-        await realtime.end(.retryable)
-        tries = 0
-        while !emitted.contains(where: { $0.event == WebBridgeEvents.catalogSynced }) && tries < 400 {
-            try await Task.sleep(for: .milliseconds(5))
-            tries += 1
-        }
-        let synced = emitted.last(where: { $0.event == WebBridgeEvents.catalogSynced })
-        #expect(synced?.payload?.objectValue?["schema"]?.stringValue == "catalog.synced.v1")
+        await realtime.end(.reconnectNow)
+        await waitUntilAsync { emitted.contains { $0.event == WebBridgeEvents.catalogChanged } }
+        let changed = emitted.last(where: { $0.event == WebBridgeEvents.catalogChanged })
+        #expect(changed?.payload?.objectValue?["schema"]?.stringValue == "catalog.changed.v1")
+        #expect(changed?.payload?.objectValue?["libraryIDs"] == nil)
+        controller.catalogSync.reset()
         controller.stopRealtimeEvents()
         controller.libraryAdminModel?.reset()
     }

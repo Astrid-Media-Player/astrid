@@ -1,10 +1,11 @@
 import { Tooltip } from "../common/Tooltip";
 import { CardSkeleton } from "./CardSkeleton";
-import { useCallback, useId } from "react";
+import { useCallback, useId, useRef } from "react";
 import type { ReactNode } from "react";
 import type { CatalogCardPayload } from "../../bridge/types";
 import { Icon } from "../common/Icon";
 import { HorizontalScroller } from "./HorizontalScroller";
+import { LiveItems } from "./LiveItems";
 import { ContextMenu, type ContextMenuItem, type ContextMenuProps } from "../menus/ContextMenu";
 import {
   PosterIndicators,
@@ -462,6 +463,7 @@ export function PosterRow({
   onRefreshMetadataCard,
   removingIDs,
   count,
+  liveRevision,
   layout = "poster",
 }: {
   title: string;
@@ -491,6 +493,8 @@ export function PosterRow({
   /** Reserve the slot while a dismissal is pending. */
   removingIDs?: ReadonlySet<string>;
   count?: number;
+  /** `CommandState.liveRevision`, to settle live changes into the row. */
+  liveRevision?: number;
 }) {
   // Series cards show their season count under the title ("2 seasons").
   useSeriesCounts(items);
@@ -514,6 +518,7 @@ export function PosterRow({
         trackClassName="astrid-row__track"
         itemSelector=".astrid-row__item"
         itemCount={items.length}
+        live={{ ids: items.map((card) => card.id), revision: liveRevision }}
         ariaLabel={title}
       >
         {items.map((card) => {
@@ -575,6 +580,7 @@ export function PosterGrid({
   onRemoveFromCollection,
   removeFromCollectionDisabled,
   arrivedIDs,
+  liveRevision,
   kindLabel = false,
   empty,
 }: {
@@ -600,37 +606,47 @@ export function PosterGrid({
   removeFromCollectionDisabled?: (card: CatalogCardPayload) => boolean;
   /** Ids that just arrived with a live refresh; those cards pop into view. */
   arrivedIDs?: ReadonlySet<string>;
+  /** `CommandState.liveRevision`, to settle live changes into the grid. */
+  liveRevision?: number;
   /** Name each card's kind under its title ("TV show" / "Film"), for mixed grids. */
   kindLabel?: boolean;
   empty?: ReactNode;
 }) {
   // Series cards show their season count under the title ("2 seasons").
   useSeriesCounts(items);
+  const gridRef = useRef<HTMLDivElement>(null);
   if (items.length === 0 && empty) {
     return <>{empty}</>;
   }
   return (
-    <div className="astrid-grid">
-      {items.map((card) => (
-        <PosterCard
-          key={card.id}
-          card={card}
-          onOpen={onOpen}
-          onPlay={onPlay}
-          onPlayFromBeginning={onPlayFromBeginning ? () => onPlayFromBeginning(card) : undefined}
-          onToggleFavorite={onToggleFavorite ? () => onToggleFavorite(card) : undefined}
-          onToggleWatchlist={onToggleWatchlist ? () => onToggleWatchlist(card) : undefined}
-          onEditMetadata={onEditMetadata ? () => onEditMetadata(card) : undefined}
-          onMatch={onMatch ? () => onMatch(card) : undefined}
-          onRefreshMetadata={onRefreshMetadata ? () => onRefreshMetadata(card) : undefined}
-          onRemoveFromCollection={
-            onRemoveFromCollection ? () => onRemoveFromCollection(card) : undefined
-          }
-          removeFromCollectionDisabled={removeFromCollectionDisabled?.(card) ?? false}
-          arrived={arrivedIDs?.has(card.id) ?? false}
-          kindLabel={kindLabel}
-        />
-      ))}
+    <div className="astrid-grid" ref={gridRef}>
+      <LiveItems
+        container={gridRef}
+        ids={items.map((card) => card.id)}
+        revision={liveRevision}
+        axis="y"
+      >
+        {items.map((card) => (
+          <PosterCard
+            key={card.id}
+            card={card}
+            onOpen={onOpen}
+            onPlay={onPlay}
+            onPlayFromBeginning={onPlayFromBeginning ? () => onPlayFromBeginning(card) : undefined}
+            onToggleFavorite={onToggleFavorite ? () => onToggleFavorite(card) : undefined}
+            onToggleWatchlist={onToggleWatchlist ? () => onToggleWatchlist(card) : undefined}
+            onEditMetadata={onEditMetadata ? () => onEditMetadata(card) : undefined}
+            onMatch={onMatch ? () => onMatch(card) : undefined}
+            onRefreshMetadata={onRefreshMetadata ? () => onRefreshMetadata(card) : undefined}
+            onRemoveFromCollection={
+              onRemoveFromCollection ? () => onRemoveFromCollection(card) : undefined
+            }
+            removeFromCollectionDisabled={removeFromCollectionDisabled?.(card) ?? false}
+            arrived={arrivedIDs?.has(card.id) ?? false}
+            kindLabel={kindLabel}
+          />
+        ))}
+      </LiveItems>
     </div>
   );
 }

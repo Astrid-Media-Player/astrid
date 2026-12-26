@@ -428,9 +428,11 @@ export const Events = {
   /** `catalog.item.changed` from Silo's realtime catalog channel: one item's
    * metadata/catalog state changed (`metadata_updated`, `added`, …). */
   catalogItemChanged: "catalog.itemChanged",
-  /** The realtime events connection opened or reconnected: the catalog
-   * channel sends no snapshot, so listings re-read to reconcile state. */
-  catalogSynced: "catalog.synced",
+  /** The server's catalog moved, or may have while events were missed: screens
+   * showing the affected libraries re-read their page quietly. */
+  catalogChanged: "catalog.changed",
+  /** The libraries whose changes are still arriving, for the sidebar spinner. */
+  catalogActivity: "catalog.activity",
   /** Catalog changes settled. Re-read mounted series from the library. */
   seriesInvalidated: "catalog.seriesInvalidated",
   /** One item's per-item metadata refresh (`metadata.itemRefresh`) changed
@@ -1413,11 +1415,20 @@ export interface CatalogItemChangedPayload {
   libraryID?: string;
 }
 
-/** `catalog.synced`: the session events socket connected (first open or a
- * reconnect). Listings re-read to reconcile items discovered or finished
- * while disconnected. */
-export interface CatalogSyncedPayload {
-  schema: "catalog.synced.v1";
+/** `catalog.changed`: the server's catalog moved, folded from however many
+ * events said so. A screen answers by asking for its page with `refresh: true`,
+ * which re-reads the page when it is stale. */
+export interface CatalogChangedPayload {
+  schema: "catalog.changed.v1";
+  /** The libraries that changed; absent when any may have. */
+  libraryIDs?: string[];
+}
+
+/** `catalog.activity`: the libraries whose changes are still arriving. */
+export interface CatalogActivityPayload {
+  schema: "catalog.activity.v1";
+  /** Empty once events stop. */
+  libraryIDs: string[];
 }
 
 /** The answer to `libraryAdmin.scan` / `refresh` / `cancel`. */

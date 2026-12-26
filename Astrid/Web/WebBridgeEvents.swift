@@ -55,13 +55,14 @@ nonisolated enum WebBridgeEvents {
     static let libraryAdminChanged = "library.adminChanged"
     /// `catalog.item.changed` from Silo's realtime catalog channel: one item's
     /// metadata/catalog state changed. `change: "metadata_updated"` clears that
-    /// item's per-item loading treatment; `added` etc. make the affected
-    /// listings re-read.
+    /// item's per-item loading treatment. Listings follow `catalogChanged`.
     static let catalogItemChanged = "catalog.itemChanged"
-    /// The realtime events connection opened or reconnected: the catalog
-    /// channel sends no snapshot, so the frontend re-reads the listings to
-    /// reconcile item state.
-    static let catalogSynced = "catalog.synced"
+    /// The server's catalog moved, or may have while events were missed:
+    /// screens showing the affected libraries re-read their page quietly.
+    static let catalogChanged = "catalog.changed"
+    /// The libraries whose changes are still arriving: the sidebar shows an
+    /// activity spinner beside each.
+    static let catalogActivity = "catalog.activity"
     static let seriesInvalidated = "catalog.seriesInvalidated"
     /// One item's per-item metadata refresh (`metadata.itemRefresh`) changed
     /// state: the card menu's busy state and the completion/failure toast.

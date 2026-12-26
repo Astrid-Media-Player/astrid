@@ -29,6 +29,7 @@ import { isBridgeError } from "../../bridge/client";
 import { useBridgeEvent } from "../../hooks/useBridgeEvent";
 import { useCommandState } from "../../hooks/useCommandState";
 import { useTitleChangeRefresh } from "../../hooks/useTitleChangeRefresh";
+import { useCatalogChangeRefresh } from "../../hooks/useCatalogItemEvents";
 import { usePlaybackChangeRefresh } from "../../hooks/usePlaybackSurfaceRefresh";
 import { useItemRefreshBusy } from "../metadata/useItemMetadataRefresh";
 import { PosterRow } from "../../components/media/PosterCard";
@@ -263,6 +264,10 @@ export function TitleDetailScreen({
   useBridgeEvent(Events.seriesInvalidated, () => {
     if (detailKind === "series" || !detailKind) void title.refresh({ itemID });
   });
+
+  // The server's catalog changed. Native re-reads this title only when the
+  // change named it, or could have touched any title.
+  useCatalogChangeRefresh(() => title.sync({ itemID }));
 
   // When playback ends or stops, re-read the page quietly so the Play label,
   // watched flags and episode progress follow the server — without replacing

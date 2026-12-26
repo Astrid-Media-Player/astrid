@@ -57,7 +57,7 @@ export function BrowseScreen({
   onRefreshMetadata?: (card: CatalogCardPayload) => void;
 }) {
   const browse = useCommandState<BrowseGridState>(Commands.browseGrid, { kind });
-  useCatalogChangeRefresh(() => browse.refresh());
+  useCatalogChangeRefresh(() => browse.sync({ kind, refresh: true }));
   // A metadata save, match or refresh from a card's menu changed a title:
   // re-read this list quietly so its cards show the fresh facts.
   useTitleChangeRefresh(() => browse.refresh());
@@ -170,6 +170,7 @@ export function BrowseScreen({
       <h2 className="astrid-page__title">{t(TITLES[kind] ?? "Watchlist")}</h2>
       <PosterGrid
         items={state.items}
+        liveRevision={browse.liveRevision}
         onOpen={openTitle}
         onPlay={playCard}
         onPlayFromBeginning={playFromBeginning}

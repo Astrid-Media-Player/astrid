@@ -85,6 +85,7 @@ function homeWith(data: HomeState | undefined): HomeScreenState {
     data,
     error: undefined,
     loading: false,
+    liveRevision: 0,
     reload: () => Promise.resolve(undefined),
   };
 }
@@ -113,14 +114,20 @@ describe("HomeScreen after removing a Continue Watching card", () => {
         );
       });
 
-    await render(homeWith(state([card("movie:heat-1995", "Heat"), card("movie:dune-2021", "Dune")])));
+    await render(
+      homeWith(state([card("movie:heat-1995", "Heat"), card("movie:dune-2021", "Dune")])),
+    );
     expect(container.querySelector('[data-card-id="movie:heat-1995"]')).not.toBeNull();
     expect(container.querySelector('[data-card-id="movie:dune-2021"]')).not.toBeNull();
 
-    const page = homeWith(state([card("movie:heat-1995", "Heat"), card("movie:dune-2021", "Dune")]));
+    const page = homeWith(
+      state([card("movie:heat-1995", "Heat"), card("movie:dune-2021", "Dune")]),
+    );
     await render(page, new Set(["movie:heat-1995"]));
     expect(container.querySelectorAll(".astrid-row__item")).toHaveLength(2);
-    expect(container.querySelectorAll('.astrid-row__item[aria-busy] [data-landscape]')).toHaveLength(1);
+    expect(
+      container.querySelectorAll(".astrid-row__item[aria-busy] [data-landscape]"),
+    ).toHaveLength(1);
     expect(container.querySelector('[data-card-id="movie:dune-2021"]')).not.toBeNull();
 
     // A rejected dismissal restores the original card.
@@ -147,6 +154,8 @@ it("reserves wide Continue Watching cards followed by full poster strips", () =>
   expect(rows[0]?.querySelectorAll("[data-landscape]").length).toBeGreaterThanOrEqual(10);
   expect(rows.length).toBeGreaterThanOrEqual(3);
   for (const row of Array.from(rows).slice(1)) {
-    expect(row.querySelectorAll(".astrid-grid-skeleton__poster:not([data-landscape])").length).toBeGreaterThanOrEqual(16);
+    expect(
+      row.querySelectorAll(".astrid-grid-skeleton__poster:not([data-landscape])").length,
+    ).toBeGreaterThanOrEqual(16);
   }
 });

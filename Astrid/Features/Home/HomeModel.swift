@@ -241,13 +241,12 @@ final class HomeModel {
         }
     }
 
-    /// Drops the settled read so the next `load()` reads the page again.
-    /// Used after a curation write changed a title the page may show (the
-    /// hosted frontend calls `home.layout` straight after): the page keeps
-    /// showing its last rows until the fresh read lands.
+    /// Drops the settled read so the next `load()` reads the page again: a
+    /// curation write, a playback stop or a catalog event changed titles the
+    /// page may show. The page keeps its last rows until the fresh read lands.
     func invalidate() {
-        // A read started before the write may still return the old rows.
-        if loadTask != nil { refreshAfterLoad = true }
+        // A read already running may have started before the change.
+        isStale = true
         if loading == .loaded { loading = .idle }
     }
 
@@ -265,6 +264,7 @@ final class HomeModel {
         loadTask?.cancel()
         loadTask = nil
         loading = .idle
+        isStale = false
         rows = []
         libraries = []
         librariesLoaded = false
@@ -273,26 +273,30 @@ final class HomeModel {
         await load()
     }
 
-    @ObservationIgnored private var refreshAfterLoad = false
+    /// Whether something changed since the read behind `rows` started.
+    @ObservationIgnored private var isStale = false
+    /// Why the last re-read failed, while the rows it could not replace stay.
+    @ObservationIgnored private(set) var refreshFailure: LoadFailure?
 
     /// Reads the page. Safe to call again after a failure.
     ///
     /// One read runs at a time: while a read is in flight, a second caller
-    /// waits for it rather than starting another. A read that was cancelled
-    /// leaves the page idle so the screen that comes next can start its own.
+    /// waits for it rather than starting another, unless the page went stale
+    /// meanwhile. A read that was cancelled leaves the page idle so the screen
+    /// that comes next can start its own.
     func load() async {
-        if let loadTask {
+        while let loadTask {
             await loadTask.value
-            return
+            guard isStale else { return }
         }
-        guard loading != .loaded || !librariesLoaded else { return }
+        guard loading != .loaded || !librariesLoaded || isStale else { return }
         loading = .loading
         let task = Task { [weak self] in
             guard let self else { return }
-            repeat {
-                self.refreshAfterLoad = false
-                await self.performLoad()
-            } while self.refreshAfterLoad && !Task.isCancelled
+            await self.performLoad()
+            // Read once more for a change that landed meanwhile, but not for
+            // ever: during a scan the page may go stale faster than it loads.
+            if self.isStale, self.refreshFailure == nil, !Task.isCancelled { await self.performLoad() }
             if !Task.isCancelled { self.loadTask = nil }
         }
         loadTask = task
@@ -300,7 +304,11 @@ final class HomeModel {
     }
 
     private func performLoad() async {
+        isStale = false
         let epoch = dismissalEpoch
+        // A page already on screen is replaced whole, once every row is in, so
+        // a re-read never shows placeholders or loses rows to a failure.
+        let isRefresh = layoutRevision > 0 && !rows.isEmpty
         guard let scope = await scopeProvider() else {
             loading = .failed(LoadFailure(kind: .signedOut))
             return
@@ -312,11 +320,15 @@ final class HomeModel {
                 itemLimit: Self.rowItemLimit,
                 posterWidth: posterWidthProvider()
             )
+            let sections = isRefresh ? await filled(layout.orderedRows, scope) : layout.orderedRows
+            try Task.checkCancellation()
             layoutRevision += 1
             dismissedAt = dismissedAt.filter { $0.value > epoch }
-            rows = filteringStaleDismissals(in: layout.orderedRows, startedAt: epoch)
+            rows = filteringStaleDismissals(in: sections, startedAt: epoch)
+                .map { $0.withDisplayTitle(terminology) }
             HomeLog.layoutLoaded(rows: rows.count)
             loading = .loaded
+            refreshFailure = nil
             // The sidebar is independent of the rows: a library list that fails
             // must not take the page with it. A failed read keeps the previous
             // list (if any) and clears `librariesLoaded` so the sidebar
@@ -333,20 +345,55 @@ final class HomeModel {
             rows = rows.map { $0.withDisplayTitle(terminology) }
             // The layout includes only the first rows' cards; ask for the rest
             // so the page fills without waiting for a scroll.
-            await loadOutstandingRows()
+            if !isRefresh { await loadOutstandingRows() }
         } catch {
-            // A cancelled read is the view going away, not a server that cannot
-            // be reached: the screen that comes next starts its own.
-            guard !Self.isCancellation(error), !Task.isCancelled else {
-                loading = .idle
-                rows = []
-                libraries = []
-                librariesLoaded = false
-                return
-            }
-            librariesLoaded = false
-            loading = .failed(Self.failure(for: error))
+            loadFailed(error, isRefresh: isRefresh)
         }
+    }
+
+    private func loadFailed(_ error: Error, isRefresh: Bool) {
+        // A cancelled read is the view going away, not a server that cannot
+        // be reached: the screen that comes next starts its own.
+        guard !Self.isCancellation(error), !Task.isCancelled else {
+            loading = .idle
+            guard !isRefresh else { return }
+            rows = []
+            libraries = []
+            librariesLoaded = false
+            return
+        }
+        let failure = Self.failure(for: error)
+        if isRefresh, !failure.revokesAccess {
+            // Yesterday's rows are better than none. The next read tries again.
+            loading = .loaded
+            isStale = true
+            refreshFailure = failure
+            return
+        }
+        librariesLoaded = false
+        loading = .failed(failure)
+    }
+
+    /// The layout's rows with the cards it left out read as well. A row that
+    /// cannot be read keeps the cards it already shows.
+    private func filled(_ layout: [HomeSection], _ scope: ProfileScope) async -> [HomeSection] {
+        var filled: [HomeSection] = []
+        for row in layout {
+            guard row.isEmpty else {
+                filled.append(row)
+                continue
+            }
+            do {
+                let section = try await client.sectionItems(
+                    sectionID: row.id, scope, itemLimit: Self.rowItemLimit
+                )
+                if !section.isEmpty { filled.append(section) }
+            } catch {
+                HomeLog.sectionFailed(row.id, reason: Self.failure(for: error).title)
+                if let shown = rows.first(where: { $0.id == row.id }), !shown.isEmpty { filled.append(shown) }
+            }
+        }
+        return filled
     }
 
     /// Whether a read was stopped rather than refused (`URLError(.cancelled)`).

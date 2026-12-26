@@ -9,12 +9,13 @@
 //  * the `catalog` channel (every authenticated profile), whose
 //    `catalog.item.changed` events are forwarded to the frontend as
 //    `catalog.itemChanged` so per-item loading state follows Silo wherever
-//    the scan or metadata change originated;
+//    the scan or metadata change originated, and whose every event marks the
+//    pages it affects (WebSessionController+CatalogSync.swift);
 //  * the admin-only `scans` channel, whose events feed the library-management
-//    model's scan state (sidebar indicator);
-//  * a `catalog.synced` signal on every (re)connect, so the frontend re-reads
-//    the listings: the catalog channel has no snapshot, and the listing's own
-//    per-item `status` is Silo's documented current state.
+//    model's scan state (sidebar indicator).
+//
+//  The catalog channel has no snapshot, so a reconnect counts as a change to
+//  everything: the listings are Silo's documented current state.
 //
 
 import Foundation
@@ -32,23 +33,22 @@ extension WebSessionController {
                 return await home.scope()
             })
             model.client = realtimeClient ?? WebSocketScanRealtimeClient()
-            model.onConnected = { [weak self] in
+            model.onConnected = { [weak self] missedEvents in
                 self?.scheduleSeriesRefresh()
                 // Silo closes the socket when the account's access changes, so
                 // a reconnect may follow a changed download permission.
                 self?.refreshDownloadCapability()
-                // Connected (first open or reconnect): ask the frontend to
-                // re-read the listings so items discovered or finished while
-                // disconnected are reconciled (the catalog channel sends no
-                // snapshot).
-                self?.emitEvent(
-                    WebBridgeEvents.catalogSynced,
-                    WebCatalogSyncedPayload()
-                )
+                if missedEvents { self?.catalogDidChange(.everything) }
             }
+            model.onUnavailable = { [weak self] in self?.startCatalogFallback() }
             model.onCatalogItemChanged = { [weak self] change in
                 self?.scheduleSeriesRefresh()
+                self?.catalogDidChange(CatalogChange(change))
                 self?.emitEvent(WebBridgeEvents.catalogItemChanged, WebCatalogItemChangedPayload(change))
+            }
+            model.onCatalogChanged = { [weak self] change in
+                self?.scheduleSeriesRefresh()
+                self?.catalogDidChange(change)
             }
             model.onUserStateChanged = { [weak self] change in
                 self?.handleUserStateChanged(change)

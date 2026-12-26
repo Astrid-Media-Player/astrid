@@ -33,6 +33,7 @@ extension WebSessionController {
         stopObservingLanguage()
         stopDownloadStorageAccess()
         interruption.removeLifecycleObservers()
+        stopObservingWake()
         interruption.monitor?.stop()
         interruption.isWatchingAvailability = false
         playback.stop()
