@@ -90,7 +90,7 @@ extension WebSessionController {
         guard fields["allDevices"] == nil, case .bool(let enabled) = fields["value"] else {
             throw WebBridgeError.invalidPayload("Expected a local boolean")
         }
-        UserDefaults.standard.set(enabled, forKey: key)
+        localPreferences.set(enabled, forKey: key)
         emitSnapshotIfChanged()
         return preferencesState(model)
     }
@@ -104,7 +104,7 @@ extension WebSessionController {
             try resetDefaultLibraryTab()
             return preferencesState(model)
         }
-        UserDefaults.standard.removeObject(forKey: key)
+        localPreferences.removeObject(forKey: key)
         emitSnapshotIfChanged()
         return preferencesState(model)
     }

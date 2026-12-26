@@ -31,6 +31,7 @@ extension WebSessionController {
         }
         commandObserver = nil
         stopObservingLanguage()
+        stopObservingSeasonalDate()
         stopDownloadStorageAccess()
         interruption.removeLifecycleObservers()
         stopObservingWake()
@@ -175,8 +176,9 @@ extension WebSessionController {
             ? collectionCapabilities.map(\.isAvailable) : nil
         return WebAppStateSnapshot(
             stage: currentStage, server: server, account: account, profile: profile,
-            smoothScrolling: WebPreferenceItem.smoothScrollingEnabled(),
-            posterGlow: UserDefaults.standard.bool(forKey: WebPreferenceItem.posterGlowKey),
+            smoothScrolling: WebPreferenceItem.smoothScrollingEnabled(in: localPreferences),
+            posterGlow: localPreferences.bool(forKey: WebPreferenceItem.posterGlowKey),
+            seasonalDecoration: currentSeasonalDecoration,
             defaultLibraryTab: defaultLibraryTab?.rawValue,
             collectionsAvailable: collectionsAvailable,
             language: currentLanguageTag, interruption: currentInterruption

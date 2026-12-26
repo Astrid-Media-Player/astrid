@@ -8,11 +8,14 @@ import Foundation
 extension WebPreferenceItem {
     /// Keys stored in this Mac's preferences rather than the server.
     static func isLocalKey(_ key: String) -> Bool {
-        key == smoothScrollingKey || key == posterGlowKey || key == defaultLibraryTabKey
+        [smoothScrollingKey, posterGlowKey, seasonalDecorationsKey, defaultLibraryTabKey].contains(key)
     }
 
-    static var localAppearance: [WebPreferenceItem] {
-        [.smoothScrolling(), .posterGlow()]
+    static func localAppearance(defaults: UserDefaults) -> [WebPreferenceItem] {
+        [
+            .smoothScrolling(defaults: defaults), .posterGlow(defaults: defaults),
+            .seasonalDecorations(defaults: defaults)
+        ]
     }
 
     static let defaultLibraryTabKey = "astrid.defaultLibraryTab"
@@ -75,6 +78,22 @@ extension WebPreferenceItem {
         return WebPreferenceItem(
             key: smoothScrollingKey, title: "Smooth scrolling",
             detail: "Ease vertical scrolling on this Mac. Reduce Motion turns this effect off.",
+            category: "appearance", kind: "boolean", options: [],
+            value: .bool(enabled), defaultValue: .bool(true), isSet: !enabled,
+            source: enabled ? "default" : "client_local", writeScope: "client_local", isWriting: false)
+    }
+
+    static let seasonalDecorationsKey = "astrid.seasonalDecorations"
+
+    static func seasonalDecorationsEnabled(in defaults: UserDefaults = .standard) -> Bool {
+        defaults.object(forKey: seasonalDecorationsKey) as? Bool ?? true
+    }
+
+    static func seasonalDecorations(defaults: UserDefaults = .standard) -> WebPreferenceItem {
+        let enabled = seasonalDecorationsEnabled(in: defaults)
+        return WebPreferenceItem(
+            key: seasonalDecorationsKey, title: "Seasonal decorations",
+            detail: "Snow at Christmas, sparkles at New Year and bats at Halloween.",
             category: "appearance", kind: "boolean", options: [],
             value: .bool(enabled), defaultValue: .bool(true), isSet: !enabled,
             source: enabled ? "default" : "client_local", writeScope: "client_local", isWriting: false)

@@ -55,7 +55,7 @@ extension WebSessionController {
         guard model.preferences != nil else { return mapped }
         if !mapped.contains(where: { $0.id == "appearance" }) {
             mapped.append(WebPreferenceGroup(
-                id: "appearance", title: "Appearance", items: WebPreferenceItem.localAppearance))
+                id: "appearance", title: "Appearance", items: WebPreferenceItem.localAppearance(defaults: localPreferences)))
         }
         if !mapped.contains(where: { $0.id == "navigation" }) {
             mapped.append(WebPreferenceGroup(
@@ -98,7 +98,7 @@ extension WebSessionController {
             items: (group.id == "navigation" ? localNavigationItems() : [])
                 + serverItems
                 + (group.id == "playback" ? [.stillWatching()] : [])
-                + (group.id == "appearance" ? WebPreferenceItem.localAppearance : [])
+                + (group.id == "appearance" ? WebPreferenceItem.localAppearance(defaults: localPreferences) : [])
         )
     }
 }

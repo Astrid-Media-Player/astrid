@@ -19,6 +19,7 @@ import { SignInScreen } from "../features/signin";
 import { ProfilePickerScreen } from "../features/profiles";
 import { HomeShell } from "../features/home";
 import { PlaybackOverlay } from "../features/player";
+import { SeasonalDecorations } from "./SeasonalDecorations";
 import { t } from "../i18n";
 
 export function AppShell({ snapshot }: { snapshot: AppStateSnapshot }) {
@@ -60,6 +61,7 @@ export function AppShell({ snapshot }: { snapshot: AppStateSnapshot }) {
   return (
     <ServerManagerContext.Provider value={() => setManaging(true)}>
       <div className="astrid-shell">
+        <SeasonalDecorations decoration={snapshot.seasonalDecoration} />
         {unavailable ? <ConnectionBanner /> : null}
         <Stage snapshot={snapshot} homeCommand={homeCommand} unavailable={unavailable} />
         <PlaybackOverlay />

@@ -127,6 +127,7 @@ extension WebSessionController {
                 guard let self else { return }
                 self.themeMusic?.setPlayerCoversPage(self.playback.mode == .full)
                 self.emitPlaybackState()
+                self.refreshSeasonalDecoration()
                 self.observePlayback()
             }
         }

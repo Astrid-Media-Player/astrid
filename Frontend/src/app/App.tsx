@@ -21,6 +21,7 @@ import "../styles/base.css";
 import "../styles/layout.css";
 import "../styles/screens.css";
 import "../styles/posterGlow.css";
+import "../styles/seasonal.css";
 
 type BootState =
   | { phase: "loading" }

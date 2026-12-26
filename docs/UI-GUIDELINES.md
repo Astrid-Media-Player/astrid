@@ -186,3 +186,14 @@ without the icon and that no tooltip repeats another.
   saving", "Enter the list's link").
 - Use `aria-label`s on icon-only buttons, `role="tablist"`/`aria-selected` for
   tabs, `role="switch"` for switches, `aria-pressed` for segmented options.
+
+## 5. Seasonal decorations
+
+`Season.all` in Swift owns the dates, and the app snapshot carries the
+decoration to draw. `SeasonalDecorations` and `seasonal.css` only draw it.
+
+- The layer sits below the whole interface at `z-index: -1`. Only `html`
+  paints `--bg`. A background on `body` or a page surface hides the layer.
+- Animate only `transform` and `opacity`, keep particles faint enough to read
+  text over, and give every decoration a resting position for Reduce Motion.
+- Never draw one while the player is on screen, including Picture in Picture.

@@ -118,7 +118,8 @@ final class AccountPreferencesModel {
             "ui.card_presentation", "ui.title_art", "ui.card_overlays_enabled",
             "ui.card_quick_actions_enabled", "ui.card_quick_actions",
             "ui.card_unstarted_episode_counts",
-            WebPreferenceItem.smoothScrollingKey, WebPreferenceItem.posterGlowKey
+            WebPreferenceItem.smoothScrollingKey, WebPreferenceItem.posterGlowKey,
+            WebPreferenceItem.seasonalDecorationsKey
         ],
         "playback": [
             "playback.preferred_quality", "playback.auto_play_next",
