@@ -22,6 +22,12 @@ struct MainWindowChromeTests {
         #expect(html.contains("background:\(AstridTokens.backgroundCSS)"))
     }
 
+    /// Closing the window or quitting from the menu would end the test run.
+    @Test func testHostPresentsNothingToCloseOrQuit() {
+        #expect(NSApp.activationPolicy() == .accessory)
+        #expect(!NSApp.windows.contains { $0.isVisible && $0.styleMask.contains(.titled) })
+    }
+
     @Test func mainWindowChromeRemovesTitlebarSeparator() {
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),

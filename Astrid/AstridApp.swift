@@ -49,6 +49,7 @@ struct AstridApp: App {
         .windowResizability(.contentMinSize)
         // Where the window starts before it is zoomed to the screen.
         .defaultSize(Self.minimumContentSize)
+        .defaultLaunchBehavior(ProcessInfo.processInfo.isRunningAstridTests ? .suppressed : .automatic)
         .commands {
             // The single window is the only one, so New Window would either do
             // nothing or open a second copy of the same screen.
@@ -111,7 +112,8 @@ struct AstridApp: App {
 }
 
 extension ProcessInfo {
-    /// Hosted tests must not open the user's database or start Sparkle.
+    /// Hosted tests must not open the user's database, start Sparkle or show
+    /// the main window. Closing that window would quit the app and end the run.
     nonisolated var isRunningAstridTests: Bool {
         environment["XCTestConfigurationFilePath"] != nil || NSClassFromString("XCTestCase") != nil
     }

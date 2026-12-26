@@ -118,6 +118,7 @@ Scripts/test.sh --wait                 # wait for an active run to finish
 
 Run the script directly without backgrounding or buffering its output.
 A second run exits 3. Check `--status` and the log during quiet periods.
+The test host runs without a window, Dock icon or menu bar.
 Never restart a quiet run. Only exit 0 counts as a pass. A timeout or
 interruption leaves the run incomplete.
 
