@@ -12,7 +12,6 @@
   height: 100%;
   padding: var(--space-10) var(--page-gutter);
   overflow-y: auto;
-  background: var(--bg);
 }
 
 .astrid-screen__inner {
@@ -605,14 +604,15 @@
   cursor: default;
 }
 
-/* --- Shell --- */
+/* --- Shell ---
+ * Unpainted like `.astrid-screen`: `html` paints the window background, and
+ * seasonal decorations sit between the two. */
 .astrid-main {
   min-height: 0;
   position: relative;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
-  background: var(--bg);
   height: 100%;
 }
 

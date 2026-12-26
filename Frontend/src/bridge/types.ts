@@ -486,10 +486,17 @@ export interface ProfileSummary {
   profilePhotoURL?: string;
 }
 
+/** The decorations the interface can draw, mirrored as `SeasonalDecoration` in
+ * Swift. Swift owns the calendar. */
+export type SeasonalDecoration = "christmas" | "newYear" | "halloween";
+
 /** The app state snapshot, mirrored as `WebAppStateSnapshot` in Swift. */
 export interface AppStateSnapshot {
   smoothScrolling?: boolean;
   posterGlow?: boolean;
+  /** The decoration to draw now. Absent outside a season, with the setting
+   * off, and while the player is on screen. */
+  seasonalDecoration?: SeasonalDecoration;
   /** The acting profile's stored default library tab, scoped to the server
    * and account. Absent until a profile is selected. */
   defaultLibraryTab?: "recommended" | "library" | "collections";

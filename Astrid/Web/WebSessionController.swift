@@ -194,6 +194,11 @@ final class WebSessionController {
     /// server, account and acting profile. Injectable so tests use an isolated
     /// defaults suite.
     @ObservationIgnored var defaultLibraryTabStore = DefaultLibraryTabStore()
+    /// Where this Mac's interface switches are saved. Injectable for tests.
+    @ObservationIgnored var localPreferences = UserDefaults.standard
+    /// The date the seasonal calendar is read for. Injectable for tests.
+    @ObservationIgnored var seasonalDate: @MainActor () -> Date = { .now }
+    @ObservationIgnored var seasonalDateObservers: [NSObjectProtocol] = []
     /// Series season/episode counts for card subtitles (`catalog.seriesCounts`),
     /// cached per acting profile and dropped with the page caches.
     var seriesCounts: [String: WebSeriesCounts] = [:]
@@ -274,6 +279,7 @@ final class WebSessionController {
         begin()
         observeRedirects()
         observePlayback()
+        observeSeasonalDate()
         playback.onItemEnded = { [weak self] request in
             guard let self else { return }
             self.handleEndOfMedia(request.endOfMediaAction(

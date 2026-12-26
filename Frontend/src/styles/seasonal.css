@@ -1,0 +1,123 @@
+/* Seasonal decorations, drawn by SeasonalDecorations. The layer sits below
+ * every other element and above the window background that `html` paints, so
+ * it only shows where the interface leaves the background bare. Only
+ * `transform` and `opacity` are animated, which WebKit runs off the main
+ * thread. */
+.astrid-seasonal {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  contain: strict;
+  pointer-events: none;
+}
+
+.astrid-seasonal > span {
+  position: absolute;
+  top: 0;
+  left: var(--x);
+  animation-duration: var(--duration);
+  animation-delay: var(--delay);
+  animation-iteration-count: infinite;
+}
+
+/* --- Christmas: snowfall --- */
+.astrid-seasonal[data-decoration="christmas"] > span {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--text-primary);
+  opacity: 0.24;
+  transform: translate3d(0, var(--y), 0) scale(var(--scale));
+  animation-name: astrid-seasonal-fall;
+  animation-timing-function: linear;
+}
+
+@keyframes astrid-seasonal-fall {
+  from {
+    transform: translate3d(0, -2vh, 0) scale(var(--scale));
+  }
+  50% {
+    transform: translate3d(var(--drift), 50vh, 0) scale(var(--scale));
+  }
+  to {
+    transform: translate3d(0, 102vh, 0) scale(var(--scale));
+  }
+}
+
+/* --- New Year: sparkles --- */
+.astrid-seasonal[data-decoration="newYear"] > span {
+  top: var(--y);
+  width: 12px;
+  height: 12px;
+  background: var(--warning);
+  clip-path: polygon(50% 0, 58% 42%, 100% 50%, 58% 58%, 50% 100%, 42% 58%, 0 50%, 42% 42%);
+  opacity: 0.3;
+  transform: scale(var(--scale));
+  animation-name: astrid-seasonal-twinkle;
+  animation-duration: calc(var(--duration) / 4);
+  animation-timing-function: ease-in-out;
+}
+
+@keyframes astrid-seasonal-twinkle {
+  0%,
+  100% {
+    opacity: 0;
+    transform: scale(calc(var(--scale) * 0.5));
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(var(--scale));
+  }
+}
+
+/* --- Halloween: a low ember glow and a few drifting bats --- */
+.astrid-seasonal[data-decoration="halloween"] {
+  background: radial-gradient(
+    120% 45% at 50% 100%,
+    color-mix(in srgb, var(--warning) 11%, transparent),
+    transparent
+  );
+}
+
+.astrid-seasonal[data-decoration="halloween"] > span {
+  top: var(--y);
+  width: 32px;
+  height: 16px;
+  background: var(--warning);
+  clip-path: path(
+    "M16 5 L17.5 2 L18.5 5 Q22 5 23 1 Q29 2 32 9 Q28 7 25.5 10 Q23 8 21 11 Q18 10 16 15 Q14 10 11 11 Q9 8 6.5 10 Q4 7 0 9 Q3 2 9 1 Q10 5 13.5 5 L14.5 2 Z"
+  );
+  opacity: 0.2;
+  transform: scale(var(--scale));
+  animation-name: astrid-seasonal-drift;
+  animation-timing-function: ease-in-out;
+  animation-direction: alternate;
+}
+
+@keyframes astrid-seasonal-drift {
+  from {
+    transform: translate3d(calc(var(--drift) * -1), 0, 0) scale(var(--scale)) rotate(-5deg);
+  }
+  50% {
+    transform: translate3d(0, -14px, 0) scale(var(--scale)) rotate(3deg);
+  }
+  to {
+    transform: translate3d(var(--drift), 6px, 0) scale(var(--scale)) rotate(-2deg);
+  }
+}
+
+/* Hold still while nobody can see the page, and beneath anything that covers
+ * it. A dialog blurs what is behind it, and movement there would repaint the
+ * blur on every frame. */
+.astrid-seasonal[data-paused] > span,
+body:has(.astrid-settings-overlay, .astrid-dialog-backdrop) .astrid-seasonal > span {
+  animation-play-state: paused;
+}
+
+/* The resting positions above become a still scatter. */
+@media (prefers-reduced-motion: reduce) {
+  .astrid-seasonal[data-decoration] > span {
+    animation: none;
+  }
+}

@@ -66,6 +66,9 @@ nonisolated struct WebAppStateSnapshot: Equatable, Sendable {
     let profile: ProfileSummary?
     let smoothScrolling: Bool?
     let posterGlow: Bool?
+    /// The decoration to draw behind the interface. Absent outside a season,
+    /// with the setting off, and while the player is on screen.
+    let seasonalDecoration: SeasonalDecoration?
     /// The acting profile's stored default library tab (`recommended`,
     /// `library` or `collections`), scoped to the saved server and account.
     /// Absent until a profile is selected.
@@ -86,6 +89,7 @@ nonisolated struct WebAppStateSnapshot: Equatable, Sendable {
         profile: ProfileSummary? = nil,
         smoothScrolling: Bool? = nil,
         posterGlow: Bool? = nil,
+        seasonalDecoration: SeasonalDecoration? = nil,
         defaultLibraryTab: String? = nil,
         collectionsAvailable: Bool? = nil,
         language: String? = nil,
@@ -98,6 +102,7 @@ nonisolated struct WebAppStateSnapshot: Equatable, Sendable {
         self.profile = profile
         self.smoothScrolling = smoothScrolling
         self.posterGlow = posterGlow
+        self.seasonalDecoration = seasonalDecoration
         self.defaultLibraryTab = defaultLibraryTab
         self.collectionsAvailable = collectionsAvailable
         self.language = language
@@ -124,6 +129,7 @@ extension WebAppStateSnapshot: Codable {
         case profile
         case smoothScrolling
         case posterGlow
+        case seasonalDecoration
         case defaultLibraryTab
         case collectionsAvailable
         case language
@@ -139,6 +145,7 @@ extension WebAppStateSnapshot: Codable {
         try container.encodeIfPresent(profile, forKey: .profile)
         try container.encodeIfPresent(smoothScrolling, forKey: .smoothScrolling)
         try container.encodeIfPresent(posterGlow, forKey: .posterGlow)
+        try container.encodeIfPresent(seasonalDecoration, forKey: .seasonalDecoration)
         try container.encodeIfPresent(defaultLibraryTab, forKey: .defaultLibraryTab)
         try container.encodeIfPresent(collectionsAvailable, forKey: .collectionsAvailable)
         try container.encodeIfPresent(language, forKey: .language)
