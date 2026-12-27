@@ -29,6 +29,12 @@ nonisolated enum DownloadFileTransferError: Error, Equatable, Sendable {
     case insufficientSpace
     /// The downloaded bytes did not match the manifest's recognised content hash.
     case corrupted
+
+    /// Names a full disk, which the viewer can act on, apart from other local
+    /// write failures.
+    init(writing error: any Error) {
+        self = DownloadManager.isOutOfSpaceError(error) ? .insufficientSpace : .localFile
+    }
 }
 
 /// Transfers one download row's media bytes.
@@ -228,7 +234,7 @@ private final class DownloadTransferDelegate: NSObject, URLSessionDataDelegate, 
             } catch {
                 state.lock.unlock()
                 completionHandler(.cancel)
-                finish(error: DownloadFileTransferError.localFile)
+                finish(error: DownloadFileTransferError(writing: error))
                 return
             }
             let total = state.total
@@ -285,7 +291,7 @@ private final class DownloadTransferDelegate: NSObject, URLSessionDataDelegate, 
         } catch {
             state.lock.unlock()
             dataTask.cancel()
-            finish(error: DownloadFileTransferError.localFile)
+            finish(error: DownloadFileTransferError(writing: error))
             return
         }
         state.written += Int64(data.count)

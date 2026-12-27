@@ -218,6 +218,7 @@ run_tests() {
   Scripts/test.sh PersistenceStorageExhaustionTests || status=$?
   Scripts/test.sh PersistenceProcessTerminationTests || status=$?
   Scripts/test.sh PersistenceIsolationTests || status=$?
+  Scripts/test.sh DownloadLibraryConsistencyTests || status=$?
   if [ "$status" -eq 0 ]; then
     pass "all persistence regression suites"
   else

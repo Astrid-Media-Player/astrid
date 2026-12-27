@@ -65,20 +65,21 @@ nonisolated struct DownloadDirectoryMigrator: Sendable {
     private static let stagingPrefix = ".astrid-migration-"
 
     /// Relative paths (`profile-key/dl-key`) of every managed download in a
-    /// library root. Unknown files and folders are ignored.
-    static func managedDownloadDirectories(in root: URL) -> [String] {
+    /// library root. Unknown files and folders are ignored. A folder that
+    /// exists but cannot be listed is an error: treating it as empty would let
+    /// a move finish while leaving its downloads behind.
+    static func managedDownloadDirectories(in root: URL) throws -> [String] {
         let manager = FileManager.default
-        guard let profiles = try? manager.contentsOfDirectory(
+        guard manager.fileExists(atPath: root.path) else { return [] }
+        let profiles = try manager.contentsOfDirectory(
             at: root, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
-            options: [.skipsHiddenFiles]
-        ) else { return [] }
+            options: [.skipsHiddenFiles])
         var result: [String] = []
         for profile in profiles.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
-            guard isValidManagedDirectory(profile, prefix: "profile-"),
-                  let downloads = try? manager.contentsOfDirectory(
-                      at: profile, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
-                      options: [.skipsHiddenFiles]
-                  ) else { continue }
+            guard isValidManagedDirectory(profile, prefix: "profile-") else { continue }
+            let downloads = try manager.contentsOfDirectory(
+                at: profile, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
+                options: [.skipsHiddenFiles])
             for download in downloads.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
                 guard isValidManagedDirectory(download, prefix: "dl-") else { continue }
                 result.append("\(profile.lastPathComponent)/\(download.lastPathComponent)")
@@ -87,8 +88,8 @@ nonisolated struct DownloadDirectoryMigrator: Sendable {
         return result
     }
 
-    static func snapshot(in root: URL) -> Snapshot {
-        let directories = managedDownloadDirectories(in: root)
+    static func snapshot(in root: URL) throws -> Snapshot {
+        let directories = try managedDownloadDirectories(in: root)
         var bytes: Int64 = 0
         for relative in directories {
             bytes += treeBytes(at: root.appendingPathComponent(relative, isDirectory: true))
@@ -121,7 +122,12 @@ nonisolated struct DownloadDirectoryMigrator: Sendable {
         let roots = try validatedRoots(from: sourceRoot, to: destinationRoot)
         let source = roots.0
         let destination = roots.1
-        let relativeDirectories = managedDownloadDirectories(in: source)
+        let relativeDirectories: [String]
+        do {
+            relativeDirectories = try managedDownloadDirectories(in: source)
+        } catch {
+            throw MigrationError.copyFailed("source")
+        }
         let totalBytes = relativeDirectories.reduce(Int64(0)) { partial, relative in
             partial + treeBytes(at: source.appendingPathComponent(relative, isDirectory: true))
         }

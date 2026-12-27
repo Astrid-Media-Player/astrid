@@ -143,7 +143,11 @@ nonisolated struct OfflineDownloadStore: Sendable {
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let collapsed = cleaned.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         let trimmed = collapsed.trimmingCharacters(in: CharacterSet(charactersIn: "."))
-        return String(trimmed.prefix(140))
+        // Volumes limit a name to 255 decomposed UTF-16 units, so accented and
+        // Korean titles take more room than their character count suggests.
+        var stem = String(trimmed.prefix(140))
+        while stem.decomposedStringWithCanonicalMapping.utf16.count > 240 { stem.removeLast() }
+        return stem
     }
 
     func readAsset(
@@ -297,15 +301,16 @@ nonisolated struct OfflineDownloadStore: Sendable {
     }
 
     /// Removes a download's directory and every asset in it. Missing files are
-    /// not an error: deletion is idempotent.
-    func removeDownload(serverURL: String, profileID: String, downloadID: String) {
+    /// not an error: deletion is idempotent. Returns whether nothing is left.
+    func removeDownload(serverURL: String, profileID: String, downloadID: String) -> Bool {
         let profile = profileDirectory(serverURL: serverURL, profileID: profileID).standardizedFileURL
         let url = directory(serverURL: serverURL, profileID: profileID, downloadID: downloadID)
             .standardizedFileURL
         // The directory keys are hashes, but keep a path-containment guard so
         // cleanup can only ever remove one managed download directory.
-        guard url.path.hasPrefix(profile.path + "/") else { return }
+        guard url.path.hasPrefix(profile.path + "/") else { return false }
         try? FileManager.default.removeItem(at: url)
+        return !FileManager.default.fileExists(atPath: url.path)
     }
 
     /// A manifest hash is verified when it is a recognizable SHA-256 value

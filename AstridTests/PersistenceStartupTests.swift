@@ -1,4 +1,5 @@
 import Foundation
+import SQLite3
 import SwiftData
 import Testing
 
@@ -37,6 +38,26 @@ struct PersistenceStartupTests {
         #expect(servers.count == 1)
         #expect(servers.first?.serverID == "server-1")
         #expect(servers.first?.baseURL == "https://silo.test")
+    }
+
+    /// Astrid quit between creating the file and writing the schema.
+    @Test(arguments: [false, true])
+    func anInterruptedFirstLaunchCanStillCreateTheStore(hasHeader: Bool) throws {
+        let directory = try PersistenceTestSupport.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let storeURL = directory.appending(path: "empty.store")
+        try Data().write(to: storeURL)
+        if hasHeader {
+            var database: OpaquePointer?
+            #expect(sqlite3_open(storeURL.path, &database) == SQLITE_OK)
+            #expect(sqlite3_exec(database, "PRAGMA journal_mode=WAL; VACUUM;", nil, nil, nil) == SQLITE_OK)
+            sqlite3_close(database)
+        }
+        let startup = AstridPersistence.open(storeURL: storeURL)
+        let container = try #require(startup.container, "\(startup.failure?.diagnosticDetails ?? "")")
+        let context = ModelContext(container)
+        context.insert(DockProgressPreference(enabled: false))
+        try context.save()
     }
 
     @Test

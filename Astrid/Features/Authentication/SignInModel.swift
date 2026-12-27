@@ -110,8 +110,16 @@ final class SignInModel {
     func detach() {
         detached = true
         cancel()
-        coordinator?.detach()
-        flow.client.invalidate()
+        let client = flow.client
+        if let refresh = coordinator?.detach() {
+            // Closing the client now would drop the rotated token.
+            Task {
+                await refresh.value
+                client.invalidate()
+            }
+        } else {
+            client.invalidate()
+        }
         onChange = nil
         onRestoringSession = nil
         onSessionRevoked = nil

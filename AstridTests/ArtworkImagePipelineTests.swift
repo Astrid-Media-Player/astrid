@@ -80,6 +80,30 @@ enum ArtworkTestFixtures {
 }
 
 struct ArtworkImagePipelineTests {
+    @Test
+    func theDiskCacheDropsItsOldestCopiesPastTheLimit() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let old = root.appending(path: "server/old.image")
+        let recent = root.appending(path: "server/recent.image")
+        try FileManager.default.createDirectory(
+            at: old.deletingLastPathComponent(), withIntermediateDirectories: true)
+        for (url, age) in [(old, 1000.0), (recent, 10)] {
+            try Data(count: 6000).write(to: url)
+            try FileManager.default.setAttributes(
+                [.modificationDate: Date(timeIntervalSinceNow: -age)], ofItemAtPath: url.path)
+        }
+        let host = SiloStubHost([imageResponse(ArtworkTestFixtures.png)])
+        defer { host.tearDown() }
+        let pipeline = ArtworkImagePipeline(
+            session: SiloStubProtocol.session(), cacheRoot: root, diskLimitBytes: 10_000)
+        _ = try await pipeline.load(ArtworkImageRequest(
+            url: host.baseURL.appending(path: "poster.png"), server: ArtworkServerContext(baseURL: host.baseURL)))
+        #expect(!FileManager.default.fileExists(atPath: old.path))
+        #expect(FileManager.default.fileExists(atPath: recent.path))
+        #expect(try #require(await pipeline.diskBytes) <= 10_000)
+    }
+
     private func imageResponse(
         _ data: Data, type: String = "image/png", status: Int = 200
     ) -> SiloStubResponse {

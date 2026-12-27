@@ -233,7 +233,7 @@ struct DownloadStorageConventionsTests {
         let first = controller(
             context: context, store: OfflineDownloadStore(root: oldRoot))
         _ = try seedDownload(controller: first)
-        let relativeDirectories = DownloadDirectoryMigrator.managedDownloadDirectories(in: oldRoot)
+        let relativeDirectories = try DownloadDirectoryMigrator.managedDownloadDirectories(in: oldRoot)
         #expect(relativeDirectories.count == 1)
         for relative in relativeDirectories {
             let source = oldRoot.appendingPathComponent(relative, isDirectory: true)
@@ -252,7 +252,7 @@ struct DownloadStorageConventionsTests {
         #expect(state.migration?.state == "completed")
         #expect(!FileManager.default.fileExists(atPath: stale.path))
         #expect(first.downloadsManager?.records.first?.isPlayable == true)
-        #expect(DownloadDirectoryMigrator.managedDownloadDirectories(in: oldRoot).isEmpty)
+        #expect(try DownloadDirectoryMigrator.managedDownloadDirectories(in: oldRoot).isEmpty)
         let movedMedia = try #require(first.downloadsManager?.localMediaURL(downloadID: "dl-1"))
         #expect(movedMedia.path.hasPrefix(newRoot.path))
         first.retireDownloadsModel()
@@ -286,7 +286,7 @@ struct DownloadStorageConventionsTests {
             #expect(error.errorDescription?.contains("enough space") == true)
         }
         #expect(FileManager.default.fileExists(atPath: directory.appendingPathComponent("Heat (1995).mp4").path))
-        #expect(DownloadDirectoryMigrator.managedDownloadDirectories(in: newRoot).isEmpty)
+        #expect(try DownloadDirectoryMigrator.managedDownloadDirectories(in: newRoot).isEmpty)
 
         try FileManager.default.setAttributes(
             [.posixPermissions: 0o500], ofItemAtPath: newRoot.path)
@@ -354,5 +354,118 @@ struct DownloadStorageConventionsTests {
         #expect(FileManager.default.fileExists(atPath: moved.path))
         #expect(!FileManager.default.fileExists(atPath: directory.path))
         #expect(FileManager.default.fileExists(atPath: unknown.path))
+    }
+}
+
+// MARK: - Moving the library
+
+extension DownloadStorageConventionsTests {
+    @Test
+    func aProfileOpenedDuringAMoveFollowsTheFiles() async throws {
+        let oldRoot = tempRoot("move-old")
+        let newRoot = tempRoot("move-new")
+        try FileManager.default.createDirectory(at: oldRoot, withIntermediateDirectories: true)
+        defer {
+            try? FileManager.default.removeItem(at: oldRoot)
+            try? FileManager.default.removeItem(at: newRoot)
+        }
+        let controller = controller(
+            context: ModelContext(try container()), store: OfflineDownloadStore(root: oldRoot), defaultRoot: newRoot)
+        let seeded = try seedDownload(controller: controller)
+        _ = try await controller.handleDownloadsResetDirectory(nil)
+        var reopened: DownloadManager?
+        controller.emit = { [weak controller] _, _ in
+            guard let controller, reopened == nil, controller.isMovingDownloads else { return }
+            #expect(throws: WebBridgeError.self) { try controller.requireDownloadsSettled() }
+            controller.retireDownloadsModel()
+            reopened = controller.makeDownloadsManagerIfNeeded()
+            #expect(reopened?.canChangeFiles == false)
+        }
+        _ = try await controller.handleDownloadsSetDirectory(["migrate": .bool(true)])
+
+        let manager = try #require(reopened)
+        #expect(manager.canChangeFiles)
+        #expect(manager.store.root.path == newRoot.path)
+        #expect(manager.localMediaURL(downloadID: "dl-1") != nil)
+        #expect(!FileManager.default.fileExists(atPath: seeded.mediaURL.path))
+        controller.retireDownloadsModel()
+    }
+
+    @Test
+    func deletionsAreRefusedWhileTheLibraryIsBeingCopied() async throws {
+        let root = tempRoot("move-delete")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let controller = controller(
+            context: ModelContext(try container()), store: OfflineDownloadStore(root: root))
+        let seeded = try seedDownload(controller: controller)
+        let manager = try #require(controller.downloadsManager)
+        await manager.beginStorageMove()
+        await manager.deleteDownload("dl-1")
+        manager.sync()
+        #expect(manager.syncTask == nil)
+        #expect(FileManager.default.fileExists(atPath: seeded.mediaURL.path))
+        manager.endStorageMove(root: nil)
+        await manager.deleteDownload("dl-1")
+        #expect(!FileManager.default.fileExists(atPath: seeded.mediaURL.path))
+        controller.retireDownloadsModel()
+    }
+
+    @Test
+    func anUnreadableLibraryIsNotMistakenForAnEmptyOne() async throws {
+        let oldRoot = tempRoot("unreadable-old")
+        let newRoot = tempRoot("unreadable-new")
+        defer {
+            try? FileManager.default.removeItem(at: oldRoot)
+            try? FileManager.default.removeItem(at: newRoot)
+        }
+        let controller = controller(
+            context: ModelContext(try container()), store: OfflineDownloadStore(root: oldRoot))
+        let profile = try seedDownload(controller: controller).mediaURL
+            .deletingLastPathComponent().deletingLastPathComponent()
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: profile.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: profile.path) }
+        #expect(throws: (any Error).self) { try DownloadDirectoryMigrator.snapshot(in: oldRoot) }
+        await #expect(throws: DownloadDirectoryMigrator.MigrationError.copyFailed("source")) {
+            try await DownloadDirectoryMigrator.migrate(from: oldRoot, to: newRoot) { _ in }
+        }
+        controller.retireDownloadsModel()
+    }
+
+    @Test
+    func aMovedFolderIsFollowedAndItsBookmarkRenewed() throws {
+        let original = tempRoot("bookmark-a")
+        let moved = tempRoot("bookmark-b")
+        try FileManager.default.createDirectory(at: original, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: moved) }
+        let context = ModelContext(try container())
+        let bookmark = try original.bookmarkData(options: [.withSecurityScope])
+        context.insert(DownloadStoragePreference(directoryPath: original.path, bookmark: bookmark))
+        try context.save()
+        try FileManager.default.moveItem(at: original, to: moved)
+
+        let controller = controller(context: context, store: nil)
+        #expect(controller.resolveStoredDownloadRoot()?.lastPathComponent == moved.lastPathComponent)
+        let preference = try #require(try context.fetch(FetchDescriptor<DownloadStoragePreference>()).first)
+        #expect(preference.directoryPath?.hasSuffix(moved.lastPathComponent) == true)
+        #expect(preference.bookmark != bookmark)
+        controller.stopDownloadStorageAccess()
+    }
+
+    @Test
+    func aCopiedPartialFileKeepsItsResumeValidator() async throws {
+        let source = tempRoot("xattr-a")
+        let copy = tempRoot("xattr-b")
+        defer {
+            try? FileManager.default.removeItem(at: source)
+            try? FileManager.default.removeItem(at: copy)
+        }
+        try media.write(to: source)
+        let name = "lewislarsen.Astrid.download-validator"
+        #expect(setxattr(source.path, name, "etag", 4, 0, 0) == 0)
+        var completed: Int64 = 0
+        try await DownloadDirectoryMigrator.copyFile(
+            from: source, to: copy, completed: &completed, totalBytes: 12) { _ in }
+        #expect(try Data(contentsOf: copy) == media)
+        #expect(getxattr(copy.path, name, nil, 0, 0, 0) == 4)
     }
 }

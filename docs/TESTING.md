@@ -74,7 +74,8 @@ tree still needs its own lint pass.
   fills a small isolated disk image to exercise genuine SQLite ENOSPC rollback
   and backup failure/retry; `PersistenceProcessTerminationTests` uses SIGKILL
   on an isolated child transaction process to verify rollback before commit
-  and atomic durability after commit.
+  and atomic durability after commit; `DownloadLibraryConsistencyTests` covers
+  sync races, failed saves, detached drives and interrupted quality changes.
   Update the previous-schema fixtures whenever a new schema version is added.
   `Scripts/check-persistence.sh` is the mandatory gate: source audit, test
   suites and isolated packaged-app launch checks. CI runs the persistence

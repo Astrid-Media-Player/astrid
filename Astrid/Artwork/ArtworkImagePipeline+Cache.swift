@@ -10,6 +10,12 @@
 import CryptoKit
 import Foundation
 
+private nonisolated struct ArtworkCacheFile {
+    let url: URL
+    let bytes: Int
+    let modified: Date
+}
+
 extension ArtworkImagePipeline {
     func memoryHit(_ key: String) -> ArtworkImageData? {
         guard let entry = memory[key] else { return nil }
@@ -83,7 +89,35 @@ extension ArtworkImagePipeline {
             try JSONEncoder().encode(metadata).write(to: paths.metadata, options: .atomic)
         } catch {
             // A cache write failure must not fail image delivery.
+            return
         }
+        // Replacing a copy counts it twice, which only brings the next exact
+        // measurement forward.
+        diskBytes = diskBytes.map { $0 + image.byteCount }
+        if (diskBytes ?? .max) > diskLimitBytes { trimDisk() }
+    }
+
+    /// Measures the cache and, over the limit, deletes the oldest copies until
+    /// a fifth of it is free, so a full cache is not trimmed on every write.
+    private func trimDisk() {
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey]
+        guard let enumerator = FileManager.default.enumerator(
+            at: cacheRoot, includingPropertiesForKeys: Array(keys)) else { return }
+        var files: [ArtworkCacheFile] = []
+        for case let url as URL in enumerator {
+            guard let values = try? url.resourceValues(forKeys: keys), values.isRegularFile == true else { continue }
+            files.append(ArtworkCacheFile(
+                url: url, bytes: values.fileSize ?? 0,
+                modified: values.contentModificationDate ?? .distantPast))
+        }
+        var total = files.reduce(0) { $0 + $1.bytes }
+        if total > diskLimitBytes {
+            for file in files.sorted(by: { $0.modified < $1.modified }) where total > diskLimitBytes / 5 * 4 {
+                guard (try? FileManager.default.removeItem(at: file.url)) != nil else { continue }
+                total -= file.bytes
+            }
+        }
+        diskBytes = total
     }
 
     /// Clears memory copies (server switch, sign-out). Disk copies remain

@@ -176,7 +176,7 @@ extension DownloadManager {
     func recoverInterruptedReplacement(
         for record: OfflineDownloadRecord, row: DownloadReplacementRecord
     ) -> Bool {
-        guard row.phase.isActive, let stagingID = row.stagingID else { return false }
+        guard let stagingID = row.stagingID else { return false }
         let realDir = store.directory(
             serverURL: serverURL, profileID: profileID, downloadID: record.downloadID)
         let backup = replacementBackupRoot(stagingID)
@@ -204,7 +204,12 @@ extension DownloadManager {
         removeReplacementStaging(row)
         row.phase = .failed
         row.errorMessage = message
-        row.stagingID = nil
+        // A backup that could not be moved back is the original download. Keep
+        // its id so the next reload tries again.
+        if let stagingID = row.stagingID,
+           !FileManager.default.fileExists(atPath: replacementBackupRoot(stagingID).path) {
+            row.stagingID = nil
+        }
         row.bytesDownloaded = 0
         row.updatedAt = Date()
         saveContext()

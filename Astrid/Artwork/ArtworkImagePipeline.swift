@@ -60,10 +60,16 @@ actor ArtworkImagePipeline {
     /// Artwork larger than this is refused rather than loaded into memory.
     static let maximumBytes = 32 * 1024 * 1024
     static let memoryLimitBytes = 64 * 1024 * 1024
+    /// macOS only clears an app's caches when the disk is nearly full, so the
+    /// pipeline bounds its own.
+    static let defaultDiskLimitBytes = 1024 * 1024 * 1024
 
     let session: URLSession
     let diagnostics: SiloDiagnostics
     let cacheRoot: URL
+    let diskLimitBytes: Int
+    /// Bytes on disk, measured once per launch and then kept by addition.
+    var diskBytes: Int?
     var memory: [String: ArtworkMemoryEntry] = [:]
     var memoryBytes = 0
     var accessCounter: UInt64 = 0
@@ -72,8 +78,10 @@ actor ArtworkImagePipeline {
     init(
         session: URLSession? = nil,
         diagnostics: SiloDiagnostics = .shared,
-        cacheRoot: URL? = nil
+        cacheRoot: URL? = nil,
+        diskLimitBytes: Int = ArtworkImagePipeline.defaultDiskLimitBytes
     ) {
+        self.diskLimitBytes = diskLimitBytes
         self.diagnostics = diagnostics
         self.cacheRoot = cacheRoot ?? URL.cachesDirectory.appending(path: "Astrid/Artwork")
         if let session {

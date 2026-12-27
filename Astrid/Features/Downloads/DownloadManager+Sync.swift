@@ -9,12 +9,15 @@
 import Foundation
 import SwiftData
 
+/// The server said more pages follow but gave no usable cursor.
+struct IncompleteDownloadListing: Error {}
+
 @MainActor
 extension DownloadManager {
     /// Starts a registry sync, coalescing a request that arrives while one is
     /// already running into one more pass.
     func sync() {
-        guard !isRetired, serverAvailable() else { return }
+        guard !isRetired, !isMovingStorage, serverAvailable() else { return }
         if syncTask != nil {
             syncAgain = true
             return
@@ -42,22 +45,14 @@ extension DownloadManager {
         }
         let policy = await capability()
         do {
+            // The listing speaks only for rows that existed when it was asked
+            // for: a download created meanwhile is not missing from it, and one
+            // deleted meanwhile must not come back.
+            let known = Set(records.map(\.downloadID))
             let entries = try await allEntries(scope: scope)
             let listed = Set(entries.map(\.id))
-            for entry in entries where !Task.isCancelled {
-                let facts = await syncedEpisodeFacts(for: entry)
-                let record = upsert(entry: entry, facts: facts)
-                guard saveContext() else {
-                    notify()
-                    return
-                }
-                await reconcile(record: record, entry: entry, policy: policy, scope: scope)
-                guard saveContext() else {
-                    notify()
-                    return
-                }
-            }
-            guard await reconcileAbsent(listed: listed, policy: policy, scope: scope) else {
+            guard await adopt(entries, known: known, policy: policy, scope: scope),
+                  await reconcileAbsent(known.subtracting(listed), policy: policy, scope: scope) else {
                 notify()
                 return
             }
@@ -70,9 +65,27 @@ extension DownloadManager {
             startPendingTransfers()
             startPreparingPollIfNeeded()
         } catch {
+            guard !Task.isCancelled else { return }
             lastError = Self.message(for: error, context: .registry)
         }
         notify()
+    }
+
+    /// Applies each listed row, saving before every server call that follows.
+    /// Returns false when a save failed or the sync was cancelled.
+    private func adopt(
+        _ entries: [DownloadEntry], known: Set<String>, policy: DownloadPolicy?, scope: ProfileScope
+    ) async -> Bool {
+        for entry in entries {
+            let facts = await syncedEpisodeFacts(for: entry)
+            guard !Task.isCancelled else { return false }
+            if known.contains(entry.id), storedRecord(entry.id) == nil { continue }
+            let record = upsert(entry: entry, facts: facts)
+            guard saveContext() else { return false }
+            await reconcile(record: record, entry: entry, policy: policy, scope: scope)
+            guard saveContext() else { return false }
+        }
+        return !Task.isCancelled
     }
 
     /// Registry rows may arrive from a monitor or another client without a
@@ -97,8 +110,12 @@ extension DownloadManager {
         repeat {
             let page = try await service.listDownloads(scope: scope, cursor: cursor)
             entries.append(contentsOf: page.items)
-            guard page.page.hasMore, let next = page.page.nextCursor, !next.isEmpty,
-                  seen.insert(next).inserted else { break }
+            guard page.page.hasMore else { break }
+            // Rows absent from a listing are removed locally, so a listing that
+            // stops early must fail rather than pass for a complete one.
+            guard let next = page.page.nextCursor, !next.isEmpty, seen.insert(next).inserted else {
+                throw IncompleteDownloadListing()
+            }
             cursor = next
         } while cursor != nil
         return entries
@@ -162,9 +179,10 @@ extension DownloadManager {
     }
 
     private func reconcileAbsent(
-        listed: Set<String>, policy: DownloadPolicy?, scope: ProfileScope
+        _ absent: Set<String>, policy: DownloadPolicy?, scope: ProfileScope
     ) async -> Bool {
-        for record in records where !listed.contains(record.downloadID) {
+        for record in records where absent.contains(record.downloadID) {
+            guard !Task.isCancelled else { return false }
             if record.pendingDelete {
                 guard await finishQueuedDeletion(record, scope: scope) else { return false }
                 continue
@@ -184,8 +202,12 @@ extension DownloadManager {
             if replacementRecord(for: record) != nil {
                 clearReplacementState(for: record, removeStaging: true)
             }
-            store.removeDownload(serverURL: serverURL, profileID: profileID, downloadID: record.downloadID)
-            deleteRecord(record)
+            if removeLocalFiles(record.downloadID) {
+                deleteRecord(record)
+            } else {
+                record.phase = .revoked
+                record.pendingDelete = true
+            }
             guard saveContext() else { return false }
         }
         return true
@@ -219,32 +241,35 @@ extension DownloadManager {
         if let replacement {
             removeReplacementStaging(replacement)
         }
-        store.removeDownload(serverURL: serverURL, profileID: profileID, downloadID: record.downloadID)
         _ = await finishQueuedDeletion(record, scope: scope)
     }
 
     @discardableResult
     func finishQueuedDeletion(_ record: OfflineDownloadRecord, scope: ProfileScope) async -> Bool {
-        removeDeletedDownloadArtifacts(record)
+        let isRemoved = removeDeletedDownloadArtifacts(record)
         do {
             try await service.deleteDownload(id: record.downloadID, scope: scope)
-            deleteRecord(record)
-            return saveContext()
         } catch SiloAPIError.problem(let problem) where problem.status == 404 {
-            deleteRecord(record)
-            return saveContext()
+            // Already gone from the server.
         } catch {
             // Stay queued; the next sync retries the confirmation.
             record.phase = .revoked
             return saveContext()
         }
+        if isRemoved {
+            deleteRecord(record)
+        } else {
+            // The files outlived the server entry, so the tombstone has to.
+            record.phase = .revoked
+        }
+        return saveContext()
     }
 
-    private func removeDeletedDownloadArtifacts(_ record: OfflineDownloadRecord) {
+    private func removeDeletedDownloadArtifacts(_ record: OfflineDownloadRecord) -> Bool {
         if let replacement = replacementRecords[record.downloadID] {
             removeReplacementStaging(replacement)
         }
-        store.removeDownload(serverURL: serverURL, profileID: profileID, downloadID: record.downloadID)
+        return removeLocalFiles(record.downloadID)
     }
 
     func deleteRecord(_ record: OfflineDownloadRecord) {

@@ -103,6 +103,9 @@ final class DownloadManager {
     var onQualityOutcome: ((WebDownloadQualityOutcome) -> Void)?
     var pendingProgressCount = 0
     var isRetired = false
+    /// The library is being copied to another folder; its files must not change.
+    var isMovingStorage: Bool
+    var didCleanReplacements = false
 
     // SwiftLint type body limit: the state machine lives in extensions.
     var transferTasks: [String: Task<Void, Never>] = [:]
@@ -131,8 +134,10 @@ final class DownloadManager {
         autoRetry: Bool = true,
         maxConcurrentTransfers: Int = 2,
         availableDiskBytesProvider: (@MainActor () -> Int64?)? = nil,
-        episodeFactsResolver: DownloadEpisodeFactsResolver? = nil
+        episodeFactsResolver: DownloadEpisodeFactsResolver? = nil,
+        isMovingStorage: Bool = false
     ) {
+        self.isMovingStorage = isMovingStorage
         modelContext.autosaveEnabled = false
         self.serverURL = serverURL
         self.profileID = profileID
@@ -233,6 +238,7 @@ final class DownloadManager {
     func updateStoreRoot(_ root: URL) {
         store = OfflineDownloadStore(root: root)
         mediaVerificationStamps.removeAll()
+        didCleanReplacements = false
         reloadLocal()
         notify()
     }

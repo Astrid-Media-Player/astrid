@@ -105,8 +105,10 @@ extension DownloadManager {
             throw DownloadFileTransferError.incomplete(
                 expected: expected, written: result.totalBytes)
         }
-        if let expectedHash = store.normalizedSHA256(manifest.integrity.mediaFileHash),
-           store.sha256Hex(of: partial) != expectedHash {
+        if let expectedHash = store.normalizedSHA256(manifest.integrity.mediaFileHash) {
+            // Bytes that could not be read back have not been proven wrong.
+            guard let hash = store.sha256Hex(of: partial) else { throw DownloadFileTransferError.localFile }
+            guard hash != expectedHash else { return }
             try? FileManager.default.removeItem(at: partial)
             throw DownloadFileTransferError.corrupted
         }
@@ -179,11 +181,16 @@ extension DownloadManager {
             return manifest
         }
         let response = try await service.downloadManifest(id: record.downloadID, scope: scope)
+        try Task.checkCancellation()
+        // Without a recorded manifest, anything in the folder belongs to a
+        // superseded revision and must not be resumed or adopted.
+        if !record.hasManifest { _ = removeLocalFiles(record.downloadID) }
         try store.ensureDirectory(serverURL: serverURL, profileID: profileID, downloadID: record.downloadID)
         try store.writeManifest(
             response.raw, serverURL: serverURL, profileID: profileID, downloadID: record.downloadID)
         let manifest = response.manifest
         try await fetchAssets(manifest, record: record, scope: scope, store: store)
+        try Task.checkCancellation()
         applyManifest(manifest, to: record)
         record.hasManifest = true
         record.manifestVersion = manifest.manifestVersion
@@ -209,6 +216,7 @@ extension DownloadManager {
             guard let path else { continue }
             do {
                 let data = try await fetchAssetWithRetries(path, scope: scope)
+                try Task.checkCancellation()
                 try store.writeAsset(
                     kind: kind, data: data, serverURL: serverURL,
                     profileID: profileID, downloadID: record.downloadID)
@@ -220,6 +228,7 @@ extension DownloadManager {
         for subtitle in manifest.subtitles {
             do {
                 let data = try await fetchAssetWithRetries(subtitle.fetchURL, scope: scope)
+                try Task.checkCancellation()
                 try store.writeSubtitle(
                     subtitle, data: data, serverURL: serverURL,
                     profileID: profileID, downloadID: record.downloadID)
@@ -435,9 +444,8 @@ extension DownloadManager {
             notify()
             return
         }
-        guard isStorageAvailable else {
-            lastError = storageIssue
-                ?? L10n.string("The download folder isn't available. Reconnect the drive or choose another folder in Settings.")
+        guard canChangeFiles else {
+            lastError = storageBlockMessage
             notify()
             return
         }
@@ -465,36 +473,5 @@ extension DownloadManager {
         }
         notify()
         startTransfer(downloadID)
-    }
-
-    /// Clears stale local artifacts and queues an explicit re-download of a
-    /// missing completed file using the existing server row.
-    func prepareRecordForRedownload(_ record: OfflineDownloadRecord) {
-        let downloadID = record.downloadID
-        cancelTransfer(downloadID)
-        retryTasks.removeValue(forKey: downloadID)?.cancel()
-        retryAttempts.removeValue(forKey: downloadID)
-        store.removeDownload(serverURL: serverURL, profileID: profileID, downloadID: downloadID)
-        mediaVerificationStamps.removeValue(forKey: downloadID)
-        record.bytesDownloaded = 0
-        record.mediaFileName = nil
-        record.hasManifest = false
-        record.manifestVersion = 0
-        record.hasReportedCompletion = false
-        record.completedAt = nil
-        record.phase = record.serverStatus == "preparing" ? .preparing : .waiting
-        record.errorMessage = nil
-        record.updatedAt = Date()
-        setQueuePriority(nil, downloadID: downloadID)
-        guard saveContext() else {
-            notify()
-            return
-        }
-        notify()
-        if record.phase == .preparing {
-            startPreparingPollIfNeeded()
-        } else {
-            startTransfer(downloadID)
-        }
     }
 }

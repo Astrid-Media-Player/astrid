@@ -124,11 +124,7 @@ extension DownloadManager {
     private func prepareExplicitCreate(
         _ command: DownloadCreateCommand
     ) async throws -> ExplicitCreatePreparation {
-        guard isStorageAvailable else {
-            throw DownloadActionFailure(
-                message: storageIssue
-                    ?? L10n.string("The download folder isn't available. Reconnect the drive or choose another folder in Settings."))
-        }
+        guard canChangeFiles else { throw DownloadActionFailure(message: storageBlockMessage) }
         var prepared: [DownloadEntry] = []
         if !command.series, let existing = matchingLocalRecord(command) {
             if existing.phase == .missing {
@@ -288,7 +284,7 @@ extension DownloadManager {
             notify()
             return
         }
-        guard let record = storedRecord(downloadID), !isRetired else { return }
+        guard let record = storedRecord(downloadID), !isRetired, !isMovingStorage else { return }
         if let pending = queuedQuality(downloadID) { removeWait(pending.key) }
         cancelTransfer(downloadID)
         let replacement = replacementRecords[downloadID]
@@ -310,7 +306,7 @@ extension DownloadManager {
         if let replacement {
             removeReplacementStaging(replacement)
         }
-        store.removeDownload(serverURL: serverURL, profileID: profileID, downloadID: downloadID)
+        _ = removeLocalFiles(downloadID)
         notify()
         if let scope = await scope() {
             _ = await finishQueuedDeletion(record, scope: scope)

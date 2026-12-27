@@ -31,7 +31,8 @@ extension DownloadManager {
     /// - size/hash mismatches become `.failed` (damaged).
     /// Only called when the configured storage directory is available, so a
     /// detached drive never turns playable records into missing/failed ones.
-    func repairLocalFiles() throws {
+    /// Returns false when the repaired rows could not be saved.
+    func repairLocalFiles() -> Bool {
         var changed = false
         for record in records {
             store.migrateLegacyDownloadIfNeeded(
@@ -58,18 +59,13 @@ extension DownloadManager {
                 changed = repairIncompleteRecord(record) || changed
             }
         }
-        if changed {
-            do {
-                try modelContext.save()
-            } catch {
-                AstridPersistenceDiagnostics.recordSaveFailure(
-                    error, operation: "downloads.repair",
-                    storeURL: AstridPersistence.storeURL(for: modelContext.container))
-                modelContext.rollback()
-                lastError = L10n.string("Could not save the local download library.")
-                throw error
-            }
-        }
+        return changed ? saveContext() : true
+    }
+
+    /// A file that cannot be read right now has not been proven damaged.
+    private func recordUnverifiedMedia() {
+        AstridPersistenceDiagnostics.recordReadFailure(
+            DownloadFileTransferError.localFile, operation: "downloads.verifyMedia")
     }
 
     private func repairPlayableRecord(_ record: OfflineDownloadRecord) -> Bool {
@@ -80,7 +76,10 @@ extension DownloadManager {
             return true
         }
         let expected = manifestExpectedBytes(record)
-        let actual = mediaFileSize(record) ?? 0
+        guard let actual = mediaFileSize(record) else {
+            recordUnverifiedMedia()
+            return false
+        }
         if let expected, expected > 0, actual != expected {
             markDamaged(record, bytes: actual)
             return true
@@ -92,7 +91,11 @@ extension DownloadManager {
             let stamp = MediaFileStamp(
                 fileName: fileName, size: actual, modifiedAt: modificationDate(of: url))
             if mediaVerificationStamps[record.downloadID] != stamp {
-                guard store.sha256Hex(of: url) == expectedHash else {
+                guard let hash = store.sha256Hex(of: url) else {
+                    recordUnverifiedMedia()
+                    return false
+                }
+                guard hash == expectedHash else {
                     markDamaged(record, bytes: actual)
                     return true
                 }
@@ -108,7 +111,7 @@ extension DownloadManager {
     private func repairMissingRecord(_ record: OfflineDownloadRecord) -> Bool {
         guard hasLocalMediaFile(record) else { return false }
         let expected = manifestExpectedBytes(record)
-        let actual = mediaFileSize(record) ?? 0
+        guard let actual = mediaFileSize(record) else { return false }
         if let expected, expected > 0, actual != expected {
             markDamaged(record, bytes: actual)
             return true
@@ -117,7 +120,11 @@ extension DownloadManager {
             let url = store.mediaURL(
                 serverURL: serverURL, profileID: profileID, downloadID: record.downloadID,
                 fileName: fileName)
-            guard store.sha256Hex(of: url) == expectedHash else {
+            guard let hash = store.sha256Hex(of: url) else {
+                recordUnverifiedMedia()
+                return false
+            }
+            guard hash == expectedHash else {
                 markDamaged(record, bytes: actual)
                 return true
             }

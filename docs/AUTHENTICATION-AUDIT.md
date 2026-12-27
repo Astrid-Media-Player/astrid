@@ -99,7 +99,7 @@ No unresolved Critical finding was confirmed.
    invalid or malformed. Concurrent/cancelled PIN checks use attempt
    identity checks so stale results cannot unlock or modify state.
 2. **Corrupt credential state could trap the user in an unrecoverable
-   restore loop.** Corrupt Keychain items are removed so sign-in can replace
+   restore loop.** Corrupt Keychain items count as no session so sign-in can replace
    them; corrupt legacy session files are discarded; failed Keychain migration
    retains the legacy copy. Remembered-profile records are cleared on
    revocation as well as sign-out.

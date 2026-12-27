@@ -194,6 +194,38 @@ struct SessionCoordinatorTests {
         #expect(store.saved[key] != nil)
     }
 
+    /// Leaving a server while its refresh is in flight: Silo has already retired
+    /// the old token, so dropping the answer would sign the person out there.
+    @Test
+    func aRotationThatLandsAfterDetachingIsStoredForTheNextVisit() async throws {
+        let client = SessionStub()
+        let store = StubCredentialStore()
+        try store.save(StoredCredentials(accessToken: "old-access", refreshToken: "old-refresh"), for: key)
+        let (coordinator, _) = makeCoordinator(client: client, store: store, expiresIn: 0)
+        client.duringRefresh = { _ = await coordinator.detach() }
+
+        #expect(await coordinator.accessToken() == nil)
+        #expect(store.saved[key]?.refreshToken == "new-refresh")
+    }
+
+    @Test(arguments: [nil, "newer-sign-in"])
+    func aLateRotationNeverRestoresAReplacedSession(current: String?) async throws {
+        let client = SessionStub()
+        let store = StubCredentialStore()
+        try store.save(StoredCredentials(accessToken: "old-access", refreshToken: "old-refresh"), for: key)
+        let (coordinator, _) = makeCoordinator(client: client, store: store, expiresIn: 0)
+        client.duringRefresh = { [key] in
+            _ = await coordinator.detach()
+            try? store.remove(for: key)
+            if let current {
+                try? store.save(StoredCredentials(accessToken: "a", refreshToken: current), for: key)
+            }
+        }
+
+        _ = await coordinator.accessToken()
+        #expect(store.saved[key]?.refreshToken == current)
+    }
+
     // MARK: - Sign-out
 
     /// The contract's order: read the provider's end-session URL *before*
@@ -296,6 +328,8 @@ final class SessionStub: Authenticating, @unchecked Sendable {
     private var recordedSteps: [String] = []
     private var recordedBearer: [String] = []
 
+    /// Runs while the refresh is in flight.
+    var duringRefresh: (@Sendable () async -> Void)?
     private let refreshResult: Result<RefreshedTokens, SignInError>
     /// What the real client throws: `SiloAPIError.problem(problem)` on a 401.
     private let refreshFailure: SiloAPIError?
@@ -334,6 +368,7 @@ final class SessionStub: Authenticating, @unchecked Sendable {
 
     func refreshSession(refreshToken: String, baseURL: URL) async throws -> RefreshedTokens {
         lock.withLock { recordedRefreshTokens.append(refreshToken) }
+        await duringRefresh?()
         if let refreshFailure { throw refreshFailure }
         return try refreshResult.get()
     }

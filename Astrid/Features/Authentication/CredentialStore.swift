@@ -104,9 +104,10 @@ nonisolated struct KeychainCredentials: CredentialStoring {
         do {
             return try JSONDecoder().decode(StoredCredentials.self, from: data)
         } catch {
-            // Corrupt authentication state is no session. Remove it so the
-            // person can sign in and replace it.
-            try? remove(for: serverKey)
+            // Unreadable authentication state is no session. The item stays
+            // until the next sign-in replaces it, so a newer build's session
+            // survives an older build that cannot decode it.
+            AstridDiagnosticIssueLog.shared.record(.credentialStorageFailure)
             return nil
         }
     }
@@ -136,7 +137,7 @@ nonisolated struct MigratingCredentials: CredentialStoring {
 
     func credentials(for serverKey: String) throws -> StoredCredentials? {
         if let current = try destination.credentials(for: serverKey) {
-            try legacy.remove(for: serverKey)
+            retireLegacyCopy(for: serverKey)
             return current
         }
         do {
@@ -153,7 +154,17 @@ nonisolated struct MigratingCredentials: CredentialStoring {
 
     func save(_ credentials: StoredCredentials, for serverKey: String) throws {
         try destination.save(credentials, for: serverKey)
-        try legacy.remove(for: serverKey)
+        retireLegacyCopy(for: serverKey)
+    }
+
+    /// The Keychain already holds the session, so a leftover file must not make
+    /// it unusable. The next read tries the removal again.
+    private func retireLegacyCopy(for serverKey: String) {
+        do {
+            try legacy.remove(for: serverKey)
+        } catch {
+            AstridDiagnosticIssueLog.shared.record(.credentialStorageFailure)
+        }
     }
 
     func remove(for serverKey: String) throws {

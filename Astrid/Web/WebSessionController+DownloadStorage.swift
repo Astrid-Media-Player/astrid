@@ -61,8 +61,9 @@ extension WebSessionController {
                 storeURL: AstridPersistence.storeURL(for: modelContext.container))
             return nil
         }
-        if let bookmark = preference?.bookmark, let resolved = resolveBookmark(bookmark) {
-            return resolved.standardizedFileURL
+        if let preference, let bookmark = preference.bookmark, let resolved = resolveBookmark(bookmark) {
+            if resolved.isStale { renewBookmark(for: resolved.url, in: preference) }
+            return resolved.url
         }
         if let path = preference?.directoryPath, !path.isEmpty {
             return URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL
@@ -70,7 +71,23 @@ extension WebSessionController {
         return nil
     }
 
-    private func resolveBookmark(_ data: Data) -> URL? {
+    /// macOS marks a bookmark stale when the folder moved or the system can no
+    /// longer vouch for it. It works once more; without a replacement a later
+    /// launch would lose access to the library.
+    private func renewBookmark(for url: URL, in preference: DownloadStoragePreference) {
+        do {
+            preference.bookmark = try url.bookmarkData(
+                options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil)
+            preference.directoryPath = url.path
+            modelContext.saveReportingFailure(
+                operation: "downloadStorage.renewBookmark",
+                storeURL: AstridPersistence.storeURL(for: modelContext.container))
+        } catch {
+            AstridPersistenceDiagnostics.recordSaveFailure(error, operation: "downloadStorage.renewBookmark")
+        }
+    }
+
+    private func resolveBookmark(_ data: Data) -> (url: URL, isStale: Bool)? {
         var stale = false
         guard let url = try? URL(
             resolvingBookmarkData: data, options: [.withSecurityScope], relativeTo: nil,
@@ -83,7 +100,7 @@ extension WebSessionController {
                 ? standardized
                 : nil
         }
-        return standardized
+        return (standardized, stale)
     }
 
     private func updateActiveDownloadStore(root: URL) {
@@ -99,12 +116,37 @@ extension WebSessionController {
     /// unreachable; wait for the drive to reconnect rather than losing track of
     /// existing downloads.
     private func ensureCurrentStorageCanChange() throws {
+        try requireDownloadsSettled()
         if let manager = makeDownloadsManagerIfNeeded(),
-           !manager.isStorageAvailable, !manager.records.isEmpty {
+           !manager.isStorageAvailable, manager.records.contains(where: { !$0.pendingDelete }) {
             throw WebBridgeError(
                 .internalError,
                 L10n.string(
                     "The current download folder is unavailable. Reconnect the drive before changing the folder."))
+        }
+    }
+
+    var isMovingDownloads: Bool { downloadDirectoryMigration?.state == "running" }
+
+    /// While the library is being copied, nothing may start another move, delete
+    /// or re-download files, or switch to a server whose library would still
+    /// point at the old folder.
+    func requireDownloadsSettled() throws {
+        guard !isMovingDownloads else {
+            throw WebBridgeError(
+                .internalError,
+                L10n.string("Your downloads are being moved. Try again when the move finishes."))
+        }
+    }
+
+    /// What a move away from `root` would carry.
+    private func downloadSnapshot(in root: URL) throws -> DownloadDirectoryMigrator.Snapshot {
+        do {
+            return try DownloadDirectoryMigrator.snapshot(in: root)
+        } catch {
+            throw WebBridgeError(
+                .internalError,
+                L10n.string("The current download folder couldn't be read. Check its permissions and try again."))
         }
     }
 
@@ -157,7 +199,7 @@ extension WebSessionController {
         let scoped = destination.startAccessingSecurityScopedResource()
         pendingDownloadDirectory = PendingDownloadDirectory(
             url: destination, bookmark: bookmark, scoped: scoped, isDefault: false)
-        let snapshot = DownloadDirectoryMigrator.snapshot(in: current)
+        let snapshot = try downloadSnapshot(in: current)
         return WebDownloadDirectoryChoice(
             cancelled: false, path: destination.path,
             existingDownloadCount: snapshot.count, existingBytes: snapshot.bytes,
@@ -192,7 +234,7 @@ extension WebSessionController {
         }
         pendingDownloadDirectory = PendingDownloadDirectory(
             url: destination, bookmark: nil, scoped: false, isDefault: true)
-        let snapshot = DownloadDirectoryMigrator.snapshot(in: current)
+        let snapshot = try downloadSnapshot(in: current)
         return WebDownloadDirectoryChoice(
             cancelled: false, path: destination.path,
             existingDownloadCount: snapshot.count, existingBytes: snapshot.bytes,
@@ -218,7 +260,7 @@ extension WebSessionController {
         }
         let oldRoot = activeDownloadStore().root
         let destination = pending.url.standardizedFileURL
-        let snapshot = DownloadDirectoryMigrator.snapshot(in: oldRoot)
+        let snapshot = try downloadSnapshot(in: oldRoot)
         if !migrate, snapshot.hasDownloads {
             throw WebBridgeError(
                 .internalError,
@@ -228,7 +270,7 @@ extension WebSessionController {
             try await migrateDownloadLibrary(
                 from: oldRoot, to: destination, pending: pending, snapshot: snapshot, manager: manager)
         } else {
-            try commitDownloadDirectory(destination, pending: pending)
+            try commitDownloadDirectory(destination, pending: pending)?.stopAccessingSecurityScopedResource()
             updateActiveDownloadStore(root: destination)
             manager.updateStoreRoot(destination)
             downloadDirectoryMigration = nil
@@ -267,7 +309,7 @@ extension WebSessionController {
     /// remounted at a new path (resolved through its bookmark), or become
     /// unavailable without changing the saved preference.
     func handleDownloadVolumeChange() {
-        guard let manager = downloadsManager else { return }
+        guard !isMovingDownloads, let manager = downloadsManager else { return }
         if let resolved = resolveStoredDownloadRoot() {
             if resolved.path != manager.store.root.standardizedFileURL.path {
                 updateActiveDownloadStore(root: resolved)
@@ -303,15 +345,29 @@ extension WebSessionController {
             error: nil)
         lastMigrationProgressEmit = .distantPast
         notifyDownloadDirectoryChanged()
+        // The move owns the folder's access from here, so a profile switch that
+        // clears the pending choice cannot revoke it halfway through.
+        pendingDownloadDirectory = nil
+        var movedRoot: URL?
+        defer {
+            // The profile may have changed during the copy; its library has to
+            // follow the files too.
+            if let current = downloadsManager, current !== manager { current.endStorageMove(root: movedRoot) }
+            manager.endStorageMove(root: movedRoot)
+        }
+        await manager.beginStorageMove()
         let plan: DownloadDirectoryMigrator.Plan
         do {
+            guard !manager.hasActiveDownloadWork else {
+                throw DownloadDirectoryMigrator.MigrationError.copyFailed("active")
+            }
             plan = try await DownloadDirectoryMigrator.migrate(
                 from: oldRoot, to: destination
             ) { [weak self] progress in
                 await self?.recordMigrationProgress(progress)
             }
         } catch {
-            clearPendingDownloadDirectory()
+            releaseAccess(to: pending)
             let message = (error as? LocalizedError)?.errorDescription
                 ?? L10n.string("The downloads could not be moved. They are still in the current folder.")
             downloadDirectoryMigration = WebDownloadDirectoryMigration(
@@ -320,11 +376,12 @@ extension WebSessionController {
             notifyDownloadDirectoryChanged()
             throw WebBridgeError(.internalError, message)
         }
+        let previousAccess: URL?
         do {
-            try commitDownloadDirectory(destination, pending: pending)
+            previousAccess = try commitDownloadDirectory(destination, pending: pending)
         } catch {
             DownloadDirectoryMigrator.rollback(plan)
-            clearPendingDownloadDirectory()
+            releaseAccess(to: pending)
             let message = L10n.string(
                 "The new folder couldn't be saved. Your downloads are still in the current folder.")
             downloadDirectoryMigration = WebDownloadDirectoryMigration(
@@ -334,8 +391,9 @@ extension WebSessionController {
             throw WebBridgeError(.internalError, message)
         }
         updateActiveDownloadStore(root: destination)
-        manager.updateStoreRoot(destination)
+        movedRoot = destination
         DownloadDirectoryMigrator.cleanupSources(plan)
+        previousAccess?.stopAccessingSecurityScopedResource()
         downloadDirectoryMigration = WebDownloadDirectoryMigration(
             state: "completed", progress: 1, copiedBytes: snapshot.bytes,
             totalBytes: snapshot.bytes, error: nil)
@@ -353,9 +411,11 @@ extension WebSessionController {
         notifyDownloadDirectoryChanged()
     }
 
+    /// Returns the previous folder's access for the caller to stop once it has
+    /// finished with the files there.
     private func commitDownloadDirectory(
         _ destination: URL, pending: PendingDownloadDirectory
-    ) throws {
+    ) throws -> URL? {
         let preference: DownloadStoragePreference
         if let existing = try modelContext.fetch(FetchDescriptor<DownloadStoragePreference>()).first {
             preference = existing
@@ -379,16 +439,18 @@ extension WebSessionController {
                 L10n.string("The download folder setting couldn't be saved."))
         }
         let previousScoped = activeDownloadDirectoryScopeURL
-        previousScoped?.stopAccessingSecurityScopedResource()
         activeDownloadDirectoryScopeURL = !pending.isDefault && pending.scoped ? destination : nil
         pendingDownloadDirectory = nil
+        return previousScoped
     }
 
     func clearPendingDownloadDirectory() {
-        if let pending = pendingDownloadDirectory, pending.scoped {
-            pending.url.stopAccessingSecurityScopedResource()
-        }
+        if let pending = pendingDownloadDirectory { releaseAccess(to: pending) }
         pendingDownloadDirectory = nil
+    }
+
+    private func releaseAccess(to pending: PendingDownloadDirectory) {
+        if pending.scoped { pending.url.stopAccessingSecurityScopedResource() }
     }
 
     private func notifyDownloadDirectoryChanged() {

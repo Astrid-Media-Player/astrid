@@ -16,12 +16,14 @@ struct ServerRegistry {
 
     func forget(_ server: SavedServer) throws {
         let records = try context.fetch(FetchDescriptor<SavedServer>(sortBy: [SortDescriptor(\SavedServer.lastUsedAt, order: .reverse)]))
+        // Credentials go first. If the Keychain refuses, the server stays listed
+        // and can be forgotten again; the other order would strand the session.
+        try credentials.remove(for: server.addressKey)
         if server.isLastUsed {
             records.first(where: { $0 !== server })?.isLastUsed = true
         }
         context.delete(server)
         try save()
-        try credentials.remove(for: server.addressKey)
     }
 
     private func save() throws {
@@ -71,6 +73,7 @@ extension WebSessionController {
             guard let server = records.first(where: { $0.baseURL == address }) else {
                 throw WebBridgeError.invalidPayload("Unknown server")
             }
+            try requireDownloadsSettled()
             let registry = ServerRegistry(context: modelContext)
             ServerDiagnosticStore.shared.reset()
             if action == "forget" {
@@ -97,6 +100,7 @@ extension WebSessionController {
         model.refreshPreview()
         serverDraft = model
         if preview { return try WebJSON.encode(connectionState(model)) }
+        try requireDownloadsSettled()
         model.connect(modelContext: modelContext)
         await model.waitForResult()
         guard serverDraft === model else { return nil }
