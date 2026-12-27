@@ -2168,6 +2168,12 @@ and its two documented triggers, and never duplicates the progress rules:
   progress heartbeats/progress sync omit the flag and are left to the
   frontend's own cadence. The server documents this event as best effort; a
   socket reconnect re-reads the listings (§11g-1).
+- **A title was marked watched or unwatched on any client.** Silo sends
+  `user_state.changed` with `change: "watched"` once per title, so marking 40
+  titles sends 40 events. Astrid gathers them for half a second, then drops the
+  same caches and emits one `catalog.titleChanged`. This keeps server
+  collections that hide watched titles current. Astrid's own marks are echoed
+  here too and cause one extra quiet re-read.
 
 The same refresh runs the window event `astrid:playback-surface-changed`, so
 browse, section-browser, library, search, collections, person and title screens

@@ -43,9 +43,13 @@ final class CatalogSyncState {
     /// Checks for changes on a timer when the server offers no events socket.
     var fallbackTask: Task<Void, Never>?
     var wakeObserver: NSObjectProtocol?
+    /// The refresh waiting on a burst of watched changes from the server.
+    var watchedRefreshTask: Task<Void, Never>?
 
     /// How often the catalog is checked without an events socket.
     static let fallbackInterval = Duration.seconds(300)
+    /// How long watched changes are gathered before the pages are re-read.
+    static let watchedRefreshDelay = Duration.milliseconds(500)
 
     func reset() {
         changes?.reset()
@@ -55,6 +59,8 @@ final class CatalogSyncState {
         staleTitles = []
         fallbackTask?.cancel()
         fallbackTask = nil
+        watchedRefreshTask?.cancel()
+        watchedRefreshTask = nil
     }
 }
 
