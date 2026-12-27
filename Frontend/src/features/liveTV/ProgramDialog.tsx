@@ -7,6 +7,7 @@ import {
   type LiveTVProgramDetail,
 } from "../../bridge/types";
 import { Button } from "../../components/common/Button";
+import { ExpandableText } from "../../components/common/ExpandableText";
 import { Icon } from "../../components/common/Icon";
 import { SkeletonText } from "../../components/common/Skeleton";
 import { Tooltip } from "../../components/common/Tooltip";
@@ -188,7 +189,11 @@ export function ProgramDialog({
         {data ? (
           <>
             {data.overview ? (
-              <p className="astrid-live-program__overview">{data.overview}</p>
+              <ExpandableText
+                className="astrid-live-program__overview"
+                text={data.overview}
+                lines={4}
+              />
             ) : null}
             {credits.size > 0 ? (
               <dl className="astrid-live-program__credits">

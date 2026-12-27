@@ -34,6 +34,8 @@ final class LiveTVModel {
     static let lastChannelKey = "tv.last_channel"
     static let screenLogosKey = "tv.on_screen_logos"
     static let liveBufferKey = "tv.live_buffer_seconds"
+    /// The server cuts a summary's description to this many characters.
+    static let longestSummaryOverview = 280
     /// A guide read covers at most this much time.
     static let longestWindow: TimeInterval = 6 * 60 * 60
 
@@ -231,7 +233,18 @@ final class LiveTVModel {
             }
             keepSummary(summary)
         }
+        if let cut = summary?.overview, cut.count >= Self.longestSummaryOverview, let id = summary?.mediaItemID {
+            let whole = try? await reading { [client] scope in
+                try await client.tvTitleOverview(itemID: id, scope)
+            }
+            summary?.overview = whole.flatMap { $0.isEmpty ? nil : $0 } ?? Self.closed(cut)
+        }
         return (program, summary)
+    }
+
+    /// Ends a description the server cut mid-word at a whole one.
+    private static func closed(_ overview: String) -> String {
+        overview.split(separator: " ").dropLast().joined(separator: " ") + "…"
     }
 
     private func keep(_ slots: [TVOnNowPage.Slot]) {

@@ -29,6 +29,8 @@ final class LiveTVTestClient: LiveTVClient {
     }
     var onNow: ([String: String]) throws -> TVOnNowPage = { _ in try LiveTVFixture.decode(TVOnNowPage.self, "tv_on_now") }
     var guide: ([String: String]) throws -> TVGuidePage = { _ in throw Unscripted() }
+    var program: () throws -> TVProgram = { throw Unscripted() }
+    var titleOverview: (String) throws -> String? = { _ in throw Unscripted() }
     var tune: (String) throws -> TVTune = { _ in try LiveTVFixture.decode(TVTune.self, "tv_tune_unavailable") }
     var startSession: (String) throws -> TVLiveSession = { _ in throw Unscripted() }
     var homeRows: () throws -> [TVHomeRow] = { [] }
@@ -59,7 +61,8 @@ final class LiveTVTestClient: LiveTVClient {
     @MainActor func tvOnNow(_ query: [URLQueryItem], _: ProfileScope) async throws -> TVOnNowPage { try onNow(fields(query)) }
     @MainActor func tvGuide(_ query: [URLQueryItem], _: ProfileScope) async throws -> TVGuidePage { try guide(fields(query)) }
     @MainActor func tvGuideSummary(channelID _: String, at _: Date, _: ProfileScope) async throws -> TVProgramSummary? { nil }
-    @MainActor func tvProgram(_: String, _: ProfileScope) async throws -> TVProgram { throw Unscripted() }
+    @MainActor func tvProgram(_: String, _: ProfileScope) async throws -> TVProgram { try program() }
+    @MainActor func tvTitleOverview(itemID: String, _: ProfileScope) async throws -> String? { try titleOverview(itemID) }
 
     @MainActor func tuneTVChannel(_ id: String, _: ProfileScope) async throws -> TVTune {
         tuned.append(id)

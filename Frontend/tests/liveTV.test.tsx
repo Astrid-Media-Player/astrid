@@ -452,9 +452,9 @@ describe("Live TV guide", () => {
       overview: "Story",
     }),
   };
-  const openGuide = async () => {
+  const openGuide = async (more: Answers = {}) => {
     localStorage.setItem("astrid.liveTV.view", "guide");
-    await show(screen(), answers);
+    await show(screen(), { ...answers, ...more });
   };
   const cellNamed = (name: string) =>
     Array.from(document.querySelectorAll<HTMLButtonElement>("[data-guide-cell]")).filter((cell) =>
@@ -499,6 +499,20 @@ describe("Live TV guide", () => {
     expect(document.activeElement).toBe(cellNamed("12 short programmes")[1]);
     await key("ArrowLeft");
     expect(document.activeElement).toBe(below);
+  });
+
+  it("folds a long description until the rest is asked for", async () => {
+    const overview = "A long story. ".repeat(40).trim();
+    await openGuide({
+      "tv.program": () => ({ program: program("a"), genres: [], credits: [], overview }),
+    });
+    await press(cellNamed("Programme a")[0] as HTMLElement);
+    await settle(20);
+    const story = () => document.querySelector(".astrid-live-program__overview");
+    expect(story()?.classList.contains("is-collapsed")).toBe(true);
+    await press(button("Show more"));
+    expect(story()?.classList.contains("is-collapsed")).toBe(false);
+    expect(button("Show less")?.getAttribute("aria-expanded")).toBe("true");
   });
 
   it("opens a programme's details, and its channel from there", async () => {

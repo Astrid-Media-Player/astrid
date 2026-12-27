@@ -139,6 +139,32 @@ struct LiveTVModelTests {
         #expect(reads == 2 && page.items.first?.cells.count == 1)
     }
 
+    @Test func aDescriptionTheServerCutsShortIsReadInFull() async throws {
+        let page = try LiveTVFixture.decode(TVOnNowPage.self, "tv_on_now")
+        var item = try #require(page.items.first)
+        let program = try #require(item.now?.program)
+        client.program = { program }
+        let model = makeModel()
+        var asked: [String] = []
+        client.titleOverview = { asked.append($0); return "All of it" }
+        client.onNow = { _ in page }
+        _ = try await model.onNow(TVListFilter(), offset: 0, limit: 1)
+        #expect(try await model.program(program.id).summary?.overview?.hasSuffix("coastal catastrophe.") == true)
+        #expect(asked.isEmpty)
+
+        item.now?.summary?.overview = String(repeating: "word ", count: 55) + "words"
+        let cut = TVOnNowPage(
+            items: [item], page: page.page, position: page.position, lineupRevision: page.lineupRevision,
+            serverTime: page.serverTime, timezone: page.timezone)
+        client.onNow = { _ in cut }
+        _ = try await model.onNow(TVListFilter(), offset: 0, limit: 1)
+        #expect(try await model.program(program.id).summary?.overview == "All of it")
+        #expect(asked == [program.mediaItemID])
+        // Without the rest it ends at a whole word and says there is more.
+        client.titleOverview = { _ in throw LiveTVTestClient.offline }
+        #expect(try await model.program(program.id).summary?.overview?.hasSuffix("word word…") == true)
+    }
+
     @Test func aChannelIsRememberedOnce() async {
         let model = makeModel()
         _ = await model.currentSettings()

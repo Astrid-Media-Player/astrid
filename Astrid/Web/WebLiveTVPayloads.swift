@@ -211,18 +211,11 @@ nonisolated struct WebLiveTVProgramDetail: Encodable, Equatable, Sendable {
     init(_ program: TVProgram, summary: TVProgramSummary?, baseURL: URL) {
         self.program = WebLiveTVProgram(program, summary: summary, baseURL: baseURL)
         episode = TVText.episodeLine(program, summary)
-        overview = summary?.overview.map(Self.closed) ?? program.description
+        overview = summary?.overview ?? program.description
         year = summary?.year ?? program.year
         genres = summary?.genres ?? program.categories ?? []
         starRating = program.starRating
         credits = (program.credits ?? []).map { Credit(role: $0.role, name: $0.name) }
-    }
-
-    /// The server cuts a summary's overview at 280 characters, mid-word.
-    private static func closed(_ overview: String) -> String {
-        guard overview.count >= 280 else { return overview }
-        let whole = overview.split(separator: " ").dropLast().joined(separator: " ")
-        return whole + "…"
     }
 }
 

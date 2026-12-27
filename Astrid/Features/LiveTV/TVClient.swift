@@ -41,6 +41,8 @@ nonisolated protocol TVServing: Sendable {
     /// The catalogue's summary of what a channel plays at an instant.
     func tvGuideSummary(channelID: String, at instant: Date, _ scope: ProfileScope) async throws -> TVProgramSummary?
     func tvProgram(_ id: String, _ scope: ProfileScope) async throws -> TVProgram
+    /// The whole description of a catalogue title: a summary's is cut short.
+    func tvTitleOverview(itemID: String, _ scope: ProfileScope) async throws -> String?
     func tuneTVChannel(_ id: String, _ scope: ProfileScope) async throws -> TVTune
     func setTVFavorite(_ favorite: Bool, channelID: String, _ scope: ProfileScope) async throws
     func setTVCollection(hidden: Bool, collectionID: String, _ scope: ProfileScope) async throws
@@ -124,6 +126,13 @@ extension HomeClient: TVServing {
     func tvProgram(_ id: String, _ scope: ProfileScope) async throws -> TVProgram {
         try await get(TVRequestURL.make("programs/\(TVRequestURL.segment(id))", baseURL: scope.baseURL),
                       scope: scope, decoding: TVProgram.self, operationName: "getTVProgram")
+    }
+
+    func tvTitleOverview(itemID: String, _ scope: ProfileScope) async throws -> String? {
+        struct Title: Decodable { let overview: String? }
+        return try await get(
+            TitleRequestURL.item(itemID: itemID, baseURL: scope.baseURL),
+            scope: scope, decoding: Title.self, operationName: "getCatalogItem").overview
     }
 
     func tuneTVChannel(_ id: String, _ scope: ProfileScope) async throws -> TVTune {
