@@ -6,6 +6,7 @@
 //  Astrid sends for them.
 //
 
+import CoreGraphics
 import Foundation
 import Testing
 
@@ -184,5 +185,37 @@ struct LiveTVContractTests {
         #expect(!PlayerScreenLogo.isDue(periodic, position: 25))
         #expect(PlayerScreenLogo.isDue(periodic, position: 910))
         #expect(try PlayerScreenLogo.isDue(logo(every: 0), position: 500))
+
+        // A showing due in the credits waits for their end, and one they reach is cut short.
+        let version: [String: Any] = ["marker_segments": [
+            ["kind": "credits", "start_seconds": 910, "end_seconds": 1000],
+            ["kind": "intro", "start_seconds": 0, "end_seconds": 40],
+            ["kind": "recap", "start_seconds": 50, "end_seconds": 50]
+        ]]
+        let markers = MarkerSpan.all(in: version)
+        #expect(markers.map(\.start) == [0, 910])
+        #expect(!PlayerScreenLogo.isDue(periodic, position: 5, markers: markers))
+        #expect(PlayerScreenLogo.isDue(periodic, position: 45, markers: markers))
+        #expect(!PlayerScreenLogo.isDue(periodic, position: 60, markers: markers))
+        #expect(PlayerScreenLogo.isDue(periodic, position: 905, markers: markers))
+        #expect(!PlayerScreenLogo.isDue(periodic, position: 911, markers: markers))
+        #expect(MarkerSpan.all(in: ["credits": ["start_seconds": 5, "end_seconds": 9]]).count == 1)
+    }
+
+    @Test func screenLogoSitsInThePictureNotItsBars() throws {
+        func area(_ anchor: String, corner: String = "top_left", aspect: CGFloat) throws -> CGRect? {
+            let style = try JSONDecoder().decode(TVOnScreenLogo.self, from: Data("""
+            {"enabled":true,"corner":"\(corner)","anchor":"\(anchor)","style":"color","width_percent":9,
+             "margin_x_percent":4,"margin_y_percent":4,"opacity_percent":60,"every_seconds":0,
+             "show_seconds":20,"avoid_credits":true,"show_on_tune":true}
+            """.utf8))
+            return PlayerScreenLogo.area(of: style, in: CGSize(width: 1600, height: 900), pictureAspect: aspect)
+        }
+        #expect(try area("picture", aspect: 2) == CGRect(x: 0, y: 50, width: 1600, height: 800))
+        #expect(try area("picture", aspect: 1) == CGRect(x: 350, y: 0, width: 900, height: 900))
+        #expect(try area("screen", aspect: 1) == CGRect(x: 0, y: 0, width: 1600, height: 900))
+        // Unknown shapes and placements draw nothing.
+        #expect(try area("picture", aspect: 0) == nil)
+        #expect(try area("picture", corner: "middle", aspect: 2) == nil)
     }
 }

@@ -75,6 +75,8 @@ final class PlayerChannel {
     var lineup: [TVOnNowPage.Item] = []
     private(set) var screenLogo: ScreenLogo?
     var showsScreenLogo = false
+    /// The credits and the like of the file on air, which the logo can keep off.
+    var markers: [MarkerSpan] = []
     /// Whether the viewer may pause and rewind. Only a live session can say no.
     var allowsTimeshift = true
     /// When the logo was first shown for this tune.
@@ -113,6 +115,7 @@ final class PlayerChannel {
             number = nil
             mark = Mark(id: id, name: "")
             screenLogo = nil
+            markers = []
             logoTunedAt = nil
         }
         self.id = id

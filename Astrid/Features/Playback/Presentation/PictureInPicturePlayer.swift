@@ -83,6 +83,12 @@ struct PictureInPicturePlayer: View {
             Color.black
             PlayerSurfaceView(stage: stage)
                 .zIndex(0)
+            if let channel = model.channel, channel.showsScreenLogo, let logo = channel.screenLogo {
+                PlayerScreenLogo(
+                    model: model, channel: channel, logo: logo, bounds: CGSize(width: width, height: height),
+                    isCovered: isHovered)
+                    .zIndex(0.75)
+            }
             if !model.hasVideo, let url = model.backdropURL {
                 ArtworkImageView(
                     request: ArtworkImageRequest(

@@ -234,15 +234,22 @@ extension WebSessionController {
             channelID: channelID, filter: filter, stage: playback, client: model.client,
             scope: { [weak self] in await self?.scope() },
             capability: { [weak model] in model?.capability })
-        channel.onTuned = { [weak model] in model?.remember(channelID: $0) }
+        channel.onTuned = { [weak self, weak model] in
+            model?.remember(channelID: $0)
+            // Again with each channel and programme, in case an earlier read failed.
+            self?.updateScreenLogos()
+        }
         channel.onSetFavorite = { [weak self, weak model] id, favorite in
             guard let self, let model else { return }
             try await self.setLiveTVFavorite(favorite, channelID: id, model)
         }
-        Task { [weak channel] in
-            channel?.info.showsScreenLogo = await model.currentSettings().showsScreenLogos
-        }
         channel.watch(channelID)
+        updateScreenLogos()
+    }
+
+    private func updateScreenLogos() {
+        guard let model = liveTVModel, let channel = playback.channel else { return }
+        Task { channel.info.showsScreenLogo = await model.currentSettings().showsScreenLogos }
     }
 
     private func setLiveTVFavorite(_ favorite: Bool, channelID: String, _ model: LiveTVModel) async throws {

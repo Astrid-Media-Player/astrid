@@ -257,12 +257,14 @@ final class ChannelPlayback {
         programTask = Task { [weak self] in
             do {
                 guard let self, let scope = await self.scope() else { return }
+                let broadcast = Broadcast(fileID: onAir.fileID, livePosition: { onAir.livePosition(at: .now) })
+                let watch = try await self.client.watchState(itemID: onAir.mediaItemID, scope: scope)
                 let request = try await PlaybackStarter(client: self.client).prepare(
                     itemID: onAir.mediaItemID, scope: scope, attemptID: UUID().uuidString.lowercased(),
-                    queue: [onAir.mediaItemID],
-                    broadcast: Broadcast(fileID: onAir.fileID, livePosition: { onAir.livePosition(at: .now) }))
+                    watch: watch, queue: [onAir.mediaItemID], broadcast: broadcast)
                 guard !Task.isCancelled, self.showing == .program(playKey: playKey), let stage = self.stage else { return }
                 self.info.message = nil
+                self.info.markers = PlaybackStarter.version(of: watch, for: broadcast)?.markers ?? []
                 let model = await stage.start(request, relativeTo: NSApp.keyWindow, channel: self)
                 guard !Task.isCancelled, self.showing == .program(playKey: playKey), let model else { return }
                 if case .failed = model.stage { return self.programFailed() }

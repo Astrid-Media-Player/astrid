@@ -147,7 +147,7 @@ nonisolated struct PlaybackStarter: Sendable {
     }
 
     /// A channel plays the file it has on air. Another version is never swapped in.
-    private static func version(of watch: WatchState, for broadcast: Broadcast?) -> PlayableVersion? {
+    static func version(of watch: WatchState, for broadcast: Broadcast?) -> PlayableVersion? {
         guard let broadcast else { return watch.preferredVersion }
         return watch.versions.first { $0.fileID == broadcast.fileID }
     }

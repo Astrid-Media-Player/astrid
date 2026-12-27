@@ -1746,6 +1746,18 @@ playback with these differences:
   channels only.
 - Stopping, closing the window and quitting all delete the session.
 
+### On-screen logo
+
+`PlayerScreenLogo` draws a scheduled channel's `on_screen_logo` over the picture,
+in the player and the mini player.
+
+- The server decides the corner, size, opacity and times. Times count from the
+  start of the file. `avoid_credits` uses the markers in the watch document.
+- It hides while controls cover the picture and stays under subtitles.
+- `tv.on_screen_logos` turns it off for the viewer. If that cannot be read, no
+  logo is drawn and it is read again with the next programme.
+- Silo sends no on-screen logo for live channels.
+
 ### When the connection stops
 
 - A tune, start or heartbeat without an answer asks the connection monitor to
@@ -1762,5 +1774,4 @@ playback with these differences:
 
 ### Limits
 
-`avoid_credits` on a channel's on-screen logo is not applied: tune answers
-carry no credit markers. Live streams have no quality or audio track choice.
+Live streams have no quality or audio track choice.

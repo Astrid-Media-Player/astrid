@@ -268,7 +268,7 @@ private struct FullPlayerView: View {
                     .accessibilityAddTraits(model.canTogglePlayback ? .isButton : [])
                     .accessibilityIdentifier("player-surface")
                 if let channel = model.channel, channel.showsScreenLogo, let logo = channel.screenLogo {
-                    PlayerScreenLogo(model: model, channel: channel, logo: logo, bounds: layout.surfaceSize)
+                    PlayerScreenLogo(model: model, channel: channel, logo: logo, bounds: layout.surfaceSize, isCovered: controls.isShown)
                         .zIndex(3)
                 }
                 if model.isOverlaySubtitleActive, let frame = model.pgsFrame {
