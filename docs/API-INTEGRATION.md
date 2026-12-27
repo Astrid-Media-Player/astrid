@@ -1163,7 +1163,9 @@ that item's metadata is still being processed:
   and reset on profile change/sign-out — never started by a scan or refresh
   click). It subscribes to the `catalog` channel (offered to every
   authenticated profile), the acting profile's `user_state` channel
-  (Continue Watching refresh after a playback stop, §11q) and, when the acting
+  (Continue Watching refresh after a playback stop, §11q), the `user_settings`
+  channel (`user_settings.changed` names a changed key, never its value; an
+  open player re-reads its skip intervals, PLAYBACK.md §17.7) and, when the acting
   administrator's connection offers it, the admin-only `scans` channel. Every
   `catalog.item.changed` on that
   channel is handled identically regardless of origin — a scan started in

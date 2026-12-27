@@ -67,7 +67,7 @@ nonisolated struct PlaybackRequest: Sendable {
     let prompts: PlaybackPromptSettings
     /// The profile's configured video skip intervals, read once at start from
     /// the effective settings document.
-    let skipIntervals: PlaybackSkipIntervals
+    var skipIntervals: PlaybackSkipIntervals
     let timeFormat: PlayerTimeFormat
     let transport: PlaybackTransport
     let installationID: String

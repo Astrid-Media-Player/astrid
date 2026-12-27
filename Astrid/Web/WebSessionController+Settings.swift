@@ -66,10 +66,10 @@ extension WebSessionController {
         model.onEffectiveSettings = { [weak self, weak model] effective in
             guard let self, let model, self.preferencesModel === model else { return }
             self.playback.updateEpisodeSpoilers(effective.episodeSpoilers)
+            self.playback.update(skipIntervals: effective.videoSkipIntervals)
             guard let session = self.playback.session else { return }
             session.model.timeFormat = effective.playerTimeFormat
             session.applySubtitleSync(effective.subtitleSyncSeconds)
-            session.model.update(skipIntervals: effective.videoSkipIntervals)
             session.model.episodeSpoilers = effective.episodeSpoilers
             SubtitleAppearance.shared.apply(effective.subtitleAppearance)
         }

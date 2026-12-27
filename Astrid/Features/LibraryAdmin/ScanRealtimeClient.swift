@@ -177,6 +177,13 @@ nonisolated struct UserStateChangedEvent: Decodable, Equatable, Sendable {
     }
 }
 
+/// `user_settings.changed` on the `user_settings` channel
+/// (`docs/realtime-api.md`): which setting changed, never its value.
+nonisolated struct UserSettingsChangedEvent: Decodable, Equatable, Sendable {
+    let key: String
+    let scope: String
+}
+
 /// `download` on the `user_state` channel: a prepared download artifact
 /// finished or failed (`docs/downloads-api.md` §9.4). Delivery is at most once
 /// and only names the row, so the client re-reads its state from the registry.
@@ -194,11 +201,12 @@ nonisolated struct DownloadRealtimeEvent: Decodable, Equatable, Sendable {
 }
 
 /// A frame the realtime events stream surfaces to the model. The subscription
-/// carries three channels of Silo's events socket: `scans` (admin-only: scan
+/// carries these channels of Silo's events socket: `scans` (admin-only: scan
 /// acceptance/completion), `catalog` (every subscriber: per-item
 /// `catalog.item.changed`, including `metadata_updated`, which tells the
-/// frontend an item's metadata processing finished) and `user_state` (the
-/// acting profile's watch-state changes, carrying `playback_stopped`).
+/// frontend an item's metadata processing finished), `user_state` (the acting
+/// profile's watch-state changes, carrying `playback_stopped`),
+/// `user_settings` and `tv`.
 nonisolated enum ScanRealtimeUpdate: Equatable, Sendable {
     /// The server confirmed the subscription: events flow from here on, so a
     /// read started now cannot miss a change.
@@ -213,6 +221,8 @@ nonisolated enum ScanRealtimeUpdate: Equatable, Sendable {
     case catalogChanged(CatalogChange)
     /// `user_state.changed`: the acting profile's watch state changed.
     case userStateChanged(UserStateChangedEvent)
+    /// `user_settings.changed`: a setting changed on some client.
+    case userSettingsChanged(UserSettingsChangedEvent)
     /// `download` on `user_state`: a prepared artifact became ready or failed.
     case downloadEvent(DownloadRealtimeEvent)
     /// A frame on the `tv` channel.
@@ -266,7 +276,7 @@ nonisolated final class ScanRealtimeSession: @unchecked Sendable {
 /// tests inject a scripted stream through `WebSessionController.realtimeClient`.
 nonisolated protocol ScanRealtimeStreaming: Sendable {
     /// Mints a ticket and opens a subscription for the offered channels among
-    /// `scans` (admin-only), `catalog` and `user_state`. Throws when the caller
+    /// `ScanRealtimeFrame.requestedChannels`. Throws when the caller
     /// cannot open one (for example `403` refusing the session).
     func openScanStream(_ scope: ProfileScope) async throws -> ScanRealtimeSession
 }

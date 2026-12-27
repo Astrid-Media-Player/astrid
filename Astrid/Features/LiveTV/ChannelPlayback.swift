@@ -102,6 +102,7 @@ final class ChannelPlayback {
         backdrop = known.flatMap(backdrop(of:))
         present()
         refreshInfo()
+        stage?.refreshSkipIntervals()
         let tuner = ChannelTuner(channelID: channelID, tune: { [weak self] id in
             guard let self, let scope = await self.scope() else { throw CancellationError() }
             return try await self.client.tuneTVChannel(id, scope)
@@ -261,6 +262,7 @@ final class ChannelPlayback {
             title: info.now?.title ?? info.name, subtitle: info.now?.detail, itemID: info.id,
             backdropURL: backdrop, artworkServer: artworkServer)
         model.channel = info
+        if let stage { model.update(skipIntervals: stage.skipIntervals) }
         model.isServerUnavailable = isServerUnavailable
         return model
     }

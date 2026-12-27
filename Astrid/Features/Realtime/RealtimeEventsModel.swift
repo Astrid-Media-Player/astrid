@@ -24,6 +24,8 @@
 //    (`docs/realtime-api.md`, "Playback stop events"); the shell forwards
 //    those as `playback.progressChanged` so the browsing screen refreshes at
 //    once.
+//  * `user_settings` (every authenticated account): `user_settings.changed`
+//    names a changed setting, never its value.
 //
 //  The connection reconnects by itself: at once when Silo ended it on purpose
 //  (its lifetime ran out, or access changed), with backoff after a drop. The
@@ -51,6 +53,8 @@ final class RealtimeEventsModel {
     /// `user_state.changed`: the acting profile's watch state changed
     /// (`playback_stopped` marks a playback stop's finalized writes).
     @ObservationIgnored var onUserStateChanged: (@MainActor (UserStateChangedEvent) -> Void)?
+    /// `user_settings.changed`: a setting changed on some client.
+    @ObservationIgnored var onUserSettingsChanged: (@MainActor (UserSettingsChangedEvent) -> Void)?
     /// `download` on `user_state`: a managed download became ready or failed.
     @ObservationIgnored var onDownloadEvent: (@MainActor (DownloadRealtimeEvent) -> Void)?
     /// The subscription is live. The argument is true when events may have
@@ -222,6 +226,7 @@ final class RealtimeEventsModel {
         case .catalogItemChanged(let change): onCatalogItemChanged?(change)
         case .catalogChanged(let change): onCatalogChanged?(change)
         case .userStateChanged(let change): onUserStateChanged?(change)
+        case .userSettingsChanged(let change): onUserSettingsChanged?(change)
         case .downloadEvent(let event): onDownloadEvent?(event)
         case .tvEvent(let event): onTVEvent?(event)
         case .subscribed, .ended: break

@@ -1376,7 +1376,8 @@ pause and stop use filled Phosphor glyphs.
 ### 17.7 Primary transport controls
 
 The full player's primary controls are one horizontally centred group, in the
-order **Previous episode · Skip Back · Play/Pause · Next episode · Stop**.
+order **Previous episode · Skip Back · Play/Pause · Skip Forward · Next
+episode · Stop**.
 The now-playing block stays at the left and retry, volume, subtitles and
 settings at the right; the row wraps to a second line when the window is too
 narrow, keeping the transport centred.
@@ -1391,12 +1392,21 @@ narrow, keeping the transport centred.
   `PlaybackStarter`, ending the current session through the normal final
   progress sample and `DELETE`, updating player metadata, artwork and system
   Now Playing, and allowing only one transition at a time.
-- **Skip Back** seeks backwards by the profile's effective
-  `player.video_skip_back_seconds` value from `getSettingsEffective` (default
-  10 seconds; `player.video_skip_forward_seconds`, default 30, drives the
-  forward arrow shortcut). The glyph, tooltip and accessibility label show the
-  configured interval, and seeks clamp at the start of the media. Settings
-  changes apply to an open player at once.
+- **Skip Back / Skip Forward** (`PlayerSkipButton`) and the left and right
+  arrow keys seek by the profile's effective `player.video_skip_back_seconds`
+  and `player.video_skip_forward_seconds` from `getSettingsEffective`. The
+  contract defaults, 10 and 30 seconds, apply when the server sends no usable
+  value. The glyph, tooltip and accessibility label show the configured
+  interval, and seeks clamp to the media. An unknown runtime does not prevent a
+  skip. Both disable until there is a plan, and on a live channel without a
+  rewind window; Skip Forward also disables at the live edge. TV channels use
+  the same intervals.
+- **Interval changes** apply to an open player at once
+  (`PlaybackStage+SkipIntervals`). One made in Astrid comes from its write. One
+  made on another client arrives as `user_settings.changed`, which names the
+  key only, so Astrid reads the effective settings again. It also does so after
+  an events reconnect and when a channel is opened. A failed read keeps the
+  last known values.
 - **Play/Pause** follows the viewer's intent (`wantsToPlay`) as before.
 - **Stop** ends the session through the normal stop lifecycle and returns to
   browsing; playback is never left running in the background.
