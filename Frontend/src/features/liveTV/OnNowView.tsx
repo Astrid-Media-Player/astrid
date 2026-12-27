@@ -15,13 +15,10 @@ export function OnNowSkeleton() {
       {Array.from({ length: 12 }, (_, index) => (
         <div key={index} className="astrid-live-card" aria-hidden="true">
           <div className="astrid-skeleton astrid-grid-skeleton__poster" data-landscape />
-          <div className="astrid-live-card__about">
-            <Skeleton width={56} height={36} radius={6} />
-            <div className="astrid-live-card__text astrid-live-card__text--loading">
-              <Skeleton width={["72%", "90%", "60%"][index % 3]} height={13} radius={4} />
-              <Skeleton width="48%" height={11} radius={4} />
-              <Skeleton width="80%" height={11} radius={4} />
-            </div>
+          <div className="astrid-live-card__about" data-loading>
+            <Skeleton width={["62%", "78%", "54%"][index % 3]} height={15} radius={4} />
+            <Skeleton width="46%" height={12} radius={4} />
+            <Skeleton width="70%" height={12} radius={4} />
           </div>
         </div>
       ))}

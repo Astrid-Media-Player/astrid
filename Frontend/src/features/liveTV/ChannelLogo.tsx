@@ -19,7 +19,7 @@ export function ChannelLogo({
   size = "md",
 }: {
   channel: LiveTVChannel;
-  size?: "sm" | "md" | "lg";
+  size?: "xs" | "sm" | "md" | "lg";
 }) {
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);

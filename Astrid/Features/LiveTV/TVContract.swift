@@ -173,12 +173,14 @@ nonisolated struct TVProgramSummary: Decodable, Equatable, Sendable {
     var overview: String?
     var backdropURL: String?
     var posterURL: String?
+    /// The title's own lettering, on a clear ground.
+    var logoURL: String?
 
     private enum CodingKeys: String, CodingKey {
         case type, title, year, genres, overview
         case mediaItemID = "media_item_id", seriesTitle = "series_title"
         case seasonNumber = "season_number", episodeNumber = "episode_number"
-        case contentRating = "content_rating", backdropURL = "backdrop_url", posterURL = "poster_url"
+        case contentRating = "content_rating", backdropURL = "backdrop_url", posterURL = "poster_url", logoURL = "logo_url"
     }
 }
 

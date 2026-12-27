@@ -51,6 +51,7 @@ struct LiveTVContractTests {
     @Test func onNowReadsEpisodesAndFilms() throws {
         let page = try LiveTVFixture.decode(TVOnNowPage.self, "tv_on_now")
         let item = WebLiveTVItem(try #require(page.items.first), baseURL: Self.base)
+        #expect(item.now?.logoURL?.contains("movie:the-glass-horizon/logo/") == true)
         #expect(item.now?.title == "The Glass Horizon")
         #expect(item.now?.detail == "Science Fiction · Thriller · PG-13")
         // An episode is named after its series, with its own title beneath.

@@ -79,7 +79,8 @@ export function LastWatched({
   );
 }
 
-/** One channel and what is on it now. The whole picture plays it. */
+/** One channel and what is on it now. The picture names the channel and plays it;
+ *  the words below are about the programme alone. */
 export function LiveTVCard({
   item,
   nowMs,
@@ -95,8 +96,12 @@ export function LiveTVCard({
   const left = now && !now.isUnlisted ? timeLeft(now.endMs, nowMs) : undefined;
   // Without its picture a card shows the channel's mark, which is underneath.
   const [failedURL, setFailedURL] = useState<string>();
+  const [failedLogo, setFailedLogo] = useState<string>();
+  const hasPicture = Boolean(now?.imageURL && now.imageURL !== failedURL);
   const badge = now && programBadge(now);
   const title = now ? programTitle(now) : t("Nothing on right now");
+  const detail = now && !now.isUnlisted ? now.detail : undefined;
+  const after = upNext(item, timeZone);
   const menu = channelMenu(item);
   return (
     <div className="astrid-poster-card astrid-live-card" data-layout="landscape">
@@ -113,7 +118,7 @@ export function LiveTVCard({
               <span className="astrid-live-card__plate" data-empty={!now || undefined}>
                 <ChannelLogo channel={channel} size="lg" />
               </span>
-              {now?.imageURL && now.imageURL !== failedURL ? (
+              {now?.imageURL && hasPicture ? (
                 <ArtworkImage
                   src={now.imageURL}
                   alt=""
@@ -125,6 +130,27 @@ export function LiveTVCard({
                 />
               ) : null}
               <span className="astrid-poster-card__scrim" aria-hidden="true" />
+              <span className="astrid-live-card__channel">
+                {hasPicture && channel.logoURL ? <ChannelLogo channel={channel} size="xs" /> : null}
+                <span className="astrid-live-card__channel-name">{channel.name}</span>
+                {channel.number ? (
+                  <span className="astrid-live-card__channel-number">
+                    {t("Ch {number}", { number: channel.number })}
+                  </span>
+                ) : null}
+              </span>
+              {hasPicture && now?.logoURL && now.logoURL !== failedLogo && channel.isPlayable ? (
+                <ArtworkImage
+                  className="astrid-live-card__title-logo"
+                  src={now.logoURL}
+                  alt=""
+                  loading="lazy"
+                  draggable={false}
+                  kind="logo"
+                  mediaID={now.mediaItemID ?? now.id}
+                  onError={() => setFailedLogo(now.logoURL)}
+                />
+              ) : null}
               {channel.isPlayable ? (
                 <span className="astrid-live-card__play" aria-hidden="true">
                   <Icon name="play" size={22} weight="fill" />
@@ -132,12 +158,6 @@ export function LiveTVCard({
               ) : (
                 <span className="astrid-live-card__note">{t("Your server can't play this")}</span>
               )}
-              {left ? (
-                <span className="astrid-live-card__left">
-                  {badge ? <strong>{badge}</strong> : null}
-                  {left}
-                </span>
-              ) : null}
               {now && !now.isUnlisted ? (
                 <span className="astrid-poster-card__progress">
                   <span
@@ -168,8 +188,7 @@ export function LiveTVCard({
         </div>
       </ContextMenu>
       <div className="astrid-live-card__about">
-        <ChannelLogo channel={channel} size="sm" />
-        <div className="astrid-live-card__text">
+        <div className="astrid-live-card__heading">
           <button
             type="button"
             className="astrid-poster-card__title"
@@ -178,14 +197,15 @@ export function LiveTVCard({
           >
             {title}
           </button>
-          {now?.kind === "series" && now.detail ? (
-            <span className="astrid-poster-card__subtitle">{now.detail}</span>
-          ) : null}
-          <span className="astrid-poster-card__subtitle">
-            <ChannelName channel={channel} />
-          </span>
-          <span className="astrid-poster-card__subtitle">{upNext(item, timeZone)}</span>
+          {left ? <span className="astrid-live-card__left">{left}</span> : null}
         </div>
+        {badge || detail ? (
+          <span className="astrid-live-card__detail">
+            {badge ? <strong>{badge}</strong> : null}
+            {detail}
+          </span>
+        ) : null}
+        {after ? <span className="astrid-live-card__next">{after}</span> : null}
       </div>
     </div>
   );
@@ -203,8 +223,9 @@ export function matchText(channel: LiveTVChannel, timeZone?: string): string | u
 }
 
 /** What the search found, else what follows this programme. */
-function upNext({ channel, next }: LiveTVItem, timeZone?: string): string | undefined {
-  const match = matchText(channel, timeZone);
+function upNext({ channel, now, next }: LiveTVItem, timeZone?: string): string | undefined {
+  // The title above already says so when it is what the search found.
+  const match = channel.matchTitle === now?.title ? undefined : matchText(channel, timeZone);
   if (match) return match;
   return (
     next &&

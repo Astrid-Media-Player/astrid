@@ -38,7 +38,9 @@ final class LiveTVModel {
     static let longestWindow: TimeInterval = 6 * 60 * 60
 
     /// Wide enough for a card on a Retina display.
-    private static let cardArtwork = URLQueryItem(name: "backdrop_width", value: "640")
+    private static let cardArtwork = [
+        URLQueryItem(name: "backdrop_width", value: "640"), URLQueryItem(name: "logo_width", value: "320")
+    ]
 
     private(set) var availability: Availability = .unknown
     private(set) var settings: Settings?
@@ -163,8 +165,8 @@ final class LiveTVModel {
         let page = try await reading { [client] scope in
             try await client.tvOnNow(filter.queryItems + [
                 URLQueryItem(name: "offset", value: String(offset)),
-                URLQueryItem(name: "limit", value: String(limit)), Self.cardArtwork
-            ], scope)
+                URLQueryItem(name: "limit", value: String(limit))
+            ] + Self.cardArtwork, scope)
         }
         keep(page.items.flatMap { [$0.now, $0.next].compactMap { $0 } })
         lineupRevision = page.lineupRevision
@@ -176,7 +178,7 @@ final class LiveTVModel {
         do {
             let page = try await reading { [client] scope in
                 try await client.tvOnNow(
-                    [URLQueryItem(name: "channel_id", value: channelID), Self.cardArtwork], scope)
+                    [URLQueryItem(name: "channel_id", value: channelID)] + Self.cardArtwork, scope)
             }
             keep(page.items.flatMap { [$0.now, $0.next].compactMap { $0 } })
             return page
