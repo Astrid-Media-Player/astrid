@@ -383,6 +383,7 @@ function LibraryTitlesTab({
         <LibraryFilterBar
           filters={filters}
           genres={filterOptions.data?.genres ?? []}
+          facets={filterOptions.data}
           genresLoading={filterOptions.loading}
           genresFailure={genresFailure}
           onRetryGenres={() => void filterOptions.reload()}

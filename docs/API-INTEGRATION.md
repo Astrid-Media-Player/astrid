@@ -2286,10 +2286,9 @@ Operations used (both documented v2 reads, with Bearer authorization,
   episode part way through, so a show between episodes does not match even with
   a ratio above 0. See Silo's
   [catalog API](https://github.com/Silo-Server/silo-server/blob/2e56f6df4f84dc3ae25ef10fd17612e4acc4e96a/docs/catalog-api.md).
-- `getCatalogFilters` — `GET /api/v2/catalog/filters?source=query&library_id=…&type=movie|series&skip_technical=true`.
-  The `CatalogFilters` document's `genres` list feeds the library's genre
-  picker; `skip_technical=true` omits the file-derived resolution/language
-  facets Astrid does not show. The list is cached natively per library until
+- `getCatalogFilters` — `GET /api/v2/catalog/filters?source=query&library_id=…&type=movie|series`.
+  Its `genres`, `content_ratings` and `technical` lists feed the library's
+  filter pickers. The lists are cached natively per library until
   catalog pages are invalidated (profile change, sign out, metadata change or
   playback state refresh).
 
@@ -2297,7 +2296,8 @@ The filter UI is a compact genre `SearchableSelect` and removable active-filter
 chips with a `Clear all` action; filtered empty results offer `Clear filters`
 while loading skeletons and failure retries follow the existing library states.
 The bridge validates `filters` as an array of `{kind, value}` objects with
-known kinds (only `genre` today), non-empty values and one criterion per kind;
+known kinds (`genre`, `content_rating`, `resolution`, `audio_language`,
+`subtitle_language`; all but `genre` are sent as `groups` rules), non-empty values and one criterion per kind;
 unknown criteria are a typed `invalid_payload` error rather than an
 undocumented request. The `WebCatalogGridState` failure is surfaced by the grid
 so a failed filtered read offers a retry instead of looking like an empty

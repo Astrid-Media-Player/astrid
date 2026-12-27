@@ -1,4 +1,4 @@
-import type { LoadFailurePayload } from "../../bridge/types";
+import type { LibraryFiltersState, LoadFailurePayload } from "../../bridge/types";
 import { Tooltip } from "../../components/common/Tooltip";
 import { Icon } from "../../components/common/Icon";
 import { Select } from "../../components/forms/Input";
@@ -14,7 +14,8 @@ import {
   librarySortFromID,
   librarySortID,
   removeLibraryFilter,
-  withGenreSelection,
+  filterValueLabel,
+  withFilterValue,
   type LibraryFilter,
   type LibrarySort,
 } from "./filters";
@@ -28,6 +29,7 @@ import {
 export function LibraryFilterBar({
   filters,
   genres,
+  facets,
   genresLoading = false,
   genresFailure,
   onRetryGenres,
@@ -37,6 +39,8 @@ export function LibraryFilterBar({
 }: {
   filters?: LibraryFilter[];
   genres: string[];
+  /** The other values this library can be narrowed by. */
+  facets?: LibraryFiltersState;
   genresLoading?: boolean;
   genresFailure?: LoadFailurePayload;
   onRetryGenres?: () => void;
@@ -71,7 +75,7 @@ export function LibraryFilterBar({
             className="astrid-library__filter-select"
             value={selectedGenre}
             options={options}
-            onChange={(value) => onChange(withGenreSelection(active, value))}
+            onChange={(value) => onChange(withFilterValue(active, "genre", value))}
             placeholder={t("All genres")}
             searchPlaceholder={t("Search genres…")}
             searchLabel={t("Search genres")}
@@ -89,6 +93,35 @@ export function LibraryFilterBar({
           </span>
         ) : null}
       </div>
+
+      <FacetPicker
+        kind="content_rating"
+        label={t("Rating")}
+        values={facets?.contentRatings}
+        active={active}
+        onChange={onChange}
+      />
+      <FacetPicker
+        kind="resolution"
+        label={t("Resolution")}
+        values={facets?.resolutions}
+        active={active}
+        onChange={onChange}
+      />
+      <FacetPicker
+        kind="audio_language"
+        label={t("Audio")}
+        values={facets?.audioLanguages}
+        active={active}
+        onChange={onChange}
+      />
+      <FacetPicker
+        kind="subtitle_language"
+        label={t("Subtitles")}
+        values={facets?.subtitleLanguages}
+        active={active}
+        onChange={onChange}
+      />
 
       <div className="astrid-library__sort-picker">
         <span className="astrid-library__filter-label" aria-hidden="true">
@@ -154,6 +187,44 @@ export function LibraryFilterBar({
           ) : null}
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/** One more way to narrow the grid, shown when there is a choice to make. */
+function FacetPicker({
+  kind,
+  label,
+  values = [],
+  active,
+  onChange,
+}: {
+  kind: LibraryFilter["kind"];
+  label: string;
+  values?: string[];
+  active: LibraryFilter[];
+  onChange: (filters: LibraryFilter[] | undefined) => void;
+}) {
+  const selected = active.find((filter) => filter.kind === kind)?.value ?? "";
+  if (values.length < 2 && !selected) return null;
+  const listed = selected && !values.includes(selected) ? [...values, selected] : values;
+  return (
+    <div className="astrid-library__filter-picker">
+      <span className="astrid-library__filter-label" aria-hidden="true">
+        {label}
+      </span>
+      <div className="astrid-library__filter-select-wrap">
+        <SearchableSelect
+          aria-label={label}
+          className="astrid-library__filter-select"
+          value={selected}
+          options={[
+            { value: "", label: t("Any") },
+            ...listed.map((value) => ({ value, label: filterValueLabel({ kind, value }) })),
+          ]}
+          onChange={(value) => onChange(withFilterValue(active, kind, value))}
+        />
+      </div>
     </div>
   );
 }

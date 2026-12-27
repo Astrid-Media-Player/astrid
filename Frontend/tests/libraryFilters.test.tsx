@@ -31,7 +31,8 @@ import {
   libraryFilterLabel,
   normalizeLibraryFilters,
   removeLibraryFilter,
-  withGenreSelection,
+  normalizeLibrarySort,
+  withFilterValue,
 } from "../src/features/library/filters";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -169,8 +170,10 @@ describe("library filter primitives", () => {
     expect(normalizeLibraryFilters([genreFilter("Drama"), genreFilter("Comedy")])).toEqual([
       genreFilter("Comedy"),
     ]);
-    expect(withGenreSelection([genreFilter("Drama")], "Comedy")).toEqual([genreFilter("Comedy")]);
-    expect(withGenreSelection([genreFilter("Drama")], "")).toBeUndefined();
+    expect(withFilterValue([genreFilter("Drama")], "genre", "Comedy")).toEqual([
+      genreFilter("Comedy"),
+    ]);
+    expect(withFilterValue([genreFilter("Drama")], "genre", "")).toBeUndefined();
     expect(removeLibraryFilter([genreFilter("Drama")], genreFilter("Drama"))).toBeUndefined();
     expect(libraryFilterLabel(genreFilter("Science Fiction"))).toBe("Genre: Science Fiction");
     expect(libraryFilterKey([genreFilter("Drama")])).toBe(libraryFilterKey([genreFilter("Drama")]));
@@ -572,5 +575,18 @@ describe("clickable title genres", () => {
 
     await act(async () => root.unmount());
     container.remove();
+  });
+
+  it("narrows by more than genre and names what is applied", () => {
+    const filters = withFilterValue(
+      withFilterValue(undefined, "genre", "Drama"),
+      "resolution",
+      "2160p",
+    );
+    expect(libraryFilterKey(filters)).toBe("genre:Drama|resolution:2160p");
+    expect(filters?.map(libraryFilterLabel)).toEqual(["Genre: Drama", "Resolution: 4K"]);
+    expect(libraryFilterLabel({ kind: "audio_language", value: "fr" })).toBe("Audio: French");
+    expect(withFilterValue(filters, "resolution", "")).toEqual([{ kind: "genre", value: "Drama" }]);
+    expect(normalizeLibrarySort({ field: "bitrate", order: "desc" }).field).toBe("bitrate");
   });
 });
