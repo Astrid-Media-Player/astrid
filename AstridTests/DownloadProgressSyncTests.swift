@@ -158,6 +158,106 @@ struct DownloadProgressSyncTests {
         #expect(row.pending)
     }
 
+    @Test
+    func replayingBeforeReconnectSendsTheEarlierFinishFirstWithItsOwnTime() async throws {
+        let root = makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let service = ScriptedDownloadService()
+        service.progressError = .network(URLError(.notConnectedToInternet))
+        let manager = try makeTestDownloadManager(root: root, service: service)
+        defer { manager.retire() }
+        let row = seedProgress("movie:heat", order: 0, in: manager)
+        row.positionMs = 119_000
+        let finishedAt = row.updatedAt
+
+        // The replay reports several positions, and only the last one matters.
+        for position in [5.0, 12, 10] {
+            manager.queueProgress(
+                mediaItemID: "movie:heat", positionSeconds: position, durationSeconds: 120, immediate: true)
+        }
+        await waitForDownload { manager.progressTask == nil }
+        #expect(manager.localProgress(for: "movie:heat")?.positionSeconds == 10)
+        #expect(manager.pendingProgressCount == 1)
+
+        service.progressError = nil
+        let offlineBatches = service.progressBatches.count
+        manager.flushOfflineProgress()
+        await waitForDownload { manager.progressTask == nil }
+
+        let sent = service.progressBatches.dropFirst(offlineBatches)
+        #expect(sent.map(\.count) == [1, 1])
+        #expect(sent.flatMap { $0 }.map(\.positionMs) == [119_000, 10_000])
+        #expect(sent.first?.first?.updatedAt == finishedAt)
+        #expect(sent.last?.first?.updatedAt == row.updatedAt)
+        #expect(row.updatedAt > finishedAt)
+        #expect(manager.pendingProgressCount == 0)
+        #expect(row.overtakenPositionMs == nil)
+    }
+
+    @Test
+    func streamingATitleKeepsItsUnsentOfflineFinish() async throws {
+        let root = makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let service = ScriptedDownloadService()
+        let manager = try makeTestDownloadManager(root: root, service: service)
+        defer { manager.retire() }
+        let row = seedProgress("movie:heat", order: 0, in: manager)
+        row.positionMs = 119_000
+
+        manager.mirrorPlaybackProgress(mediaItemID: "movie:heat", positionSeconds: 10, durationSeconds: 120)
+        manager.flushOfflineProgress()
+        await waitForDownload { manager.progressTask == nil }
+
+        #expect(service.progressBatches.flatMap { $0 }.map(\.positionMs) == [119_000, 10_000])
+        #expect(!row.pending)
+    }
+
+    @Test
+    func failedFinishStaysQueuedAheadOfTheNewerPosition() async throws {
+        let root = makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let service = ScriptedDownloadService()
+        service.progressSync = { items, _ in
+            DownloadProgressSyncResponse(items: items.enumerated().map { index, item in
+                DownloadProgressSyncResult(
+                    index: index, mediaItemID: item.mediaItemID, status: "failure",
+                    failure: DownloadProgressSyncFailure(status: 500, detail: "Progress could not be updated."))
+            })
+        }
+        let manager = try makeTestDownloadManager(root: root, service: service)
+        defer { manager.retire() }
+        let row = seedProgress("movie:heat", order: 0, in: manager)
+        row.positionMs = 119_000
+        manager.mirrorPlaybackProgress(mediaItemID: "movie:heat", positionSeconds: 10, durationSeconds: 120)
+
+        manager.flushOfflineProgress()
+        await waitForDownload { manager.progressTask == nil }
+
+        #expect(service.progressBatches.flatMap { $0 }.map(\.positionMs) == [119_000])
+        #expect(row.pending)
+        #expect(row.overtakenPositionMs == 119_000)
+    }
+
+    @Test
+    func onlyAFurtherUnsentPositionIsKept() throws {
+        let root = makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let manager = try makeTestDownloadManager(root: root, service: ScriptedDownloadService())
+        defer { manager.retire() }
+        let row = seedProgress("movie:heat", order: 0, in: manager)
+
+        row.advance(positionMs: 60_000, durationMs: 120_000)
+        #expect(row.overtakenPositionMs == nil)
+        row.advance(positionMs: 10_000, durationMs: 120_000)
+        #expect(row.overtakenPositionMs == 60_000)
+        row.advance(positionMs: 90_000, durationMs: 120_000)
+        #expect(row.overtakenPositionMs == nil)
+
+        row.pending = false
+        row.advance(positionMs: 5_000, durationMs: 120_000)
+        #expect(row.overtakenPositionMs == nil)
+    }
+
     private func makeRoot() -> URL {
         FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     }

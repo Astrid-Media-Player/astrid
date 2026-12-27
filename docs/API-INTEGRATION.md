@@ -570,6 +570,15 @@ row is `preparing`. For each row:
   `BulkItemFailure` and `sync_progress_ok.json`. The mixed failure example
   uses the mapping in `internal/apiv2/progress.go`. Astrid does not use
   progress snapshot bootstrap or profile export/import.
+- Each event keeps the `updated_at` of the moment it was watched. When a newer
+  position replaces an unsent one that was further along, the row keeps both.
+  Silo decides what counts as finished, so Astrid sends the further event first
+  with its original time, then the newer position in a second batch, because
+  `syncProgress` rejects a batch that names a title twice. A finish from
+  another device that arrives late is handled by Silo from
+  [#6615](https://github.com/Silo-Server/silo-server/pull/6615): it marks the
+  title watched, keeps the newer resume point and never adds a history entry.
+  Audiobooks and multipart titles still ignore a late finish.
 - `downloads.pause` and `downloads.resume` drive the paused state;
   `downloads.pauseAll` / `downloads.resumeAll` pause or resume the whole
   queue while preserving the two-transfer concurrency cap, and

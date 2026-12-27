@@ -122,9 +122,7 @@ extension DownloadManager {
             return
         }
         if let record = existing {
-            record.positionMs = positionMs
-            record.durationMs = durationMs
-            record.updatedAt = Self.timestamp(Date())
+            record.advance(positionMs: positionMs, durationMs: durationMs)
             if record.pending { record.queuedAt = Date() }
         } else {
             let record = OfflineProgressRecord(

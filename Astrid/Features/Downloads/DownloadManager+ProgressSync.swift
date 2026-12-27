@@ -17,9 +17,53 @@ private nonisolated struct QueuedProgressEvent: Hashable {
     init(_ record: OfflineProgressRecord) {
         recordID = record.persistentModelID
         queuedAt = record.queuedAt
-        item = DownloadProgressSyncItem(
-            mediaItemID: record.mediaItemID, positionMs: record.positionMs,
-            durationMs: record.durationMs, updatedAt: record.updatedAt)
+        // Silo rejects a batch that names a title twice, so an overtaken event
+        // goes first and the current position follows in the next batch.
+        item = record.overtakenItem ?? record.currentItem
+    }
+}
+
+extension OfflineProgressRecord {
+    fileprivate var currentItem: DownloadProgressSyncItem {
+        DownloadProgressSyncItem(
+            mediaItemID: mediaItemID, positionMs: positionMs, durationMs: durationMs, updatedAt: updatedAt)
+    }
+
+    fileprivate var overtakenItem: DownloadProgressSyncItem? {
+        guard let overtakenPositionMs, let overtakenDurationMs, let overtakenUpdatedAt else { return nil }
+        return DownloadProgressSyncItem(
+            mediaItemID: mediaItemID, positionMs: overtakenPositionMs,
+            durationMs: overtakenDurationMs, updatedAt: overtakenUpdatedAt)
+    }
+
+    /// Records a newer position. An unsent event that was further along is kept
+    /// with its own time: only Silo knows its watched threshold, so Astrid
+    /// cannot tell whether that event finished the title.
+    func advance(positionMs newPositionMs: Int, durationMs newDurationMs: Int) {
+        if pending, positionMs > max(newPositionMs, overtakenPositionMs ?? 0) {
+            setOvertaken(currentItem)
+        } else if let overtakenPositionMs, newPositionMs >= overtakenPositionMs {
+            setOvertaken(nil)
+        }
+        positionMs = newPositionMs
+        durationMs = newDurationMs
+        updatedAt = DownloadManager.timestamp(Date())
+    }
+
+    /// Settles the event that was sent. The row stays pending while its current
+    /// position still has to follow an overtaken event.
+    fileprivate func resolveSentEvent() {
+        if overtakenItem != nil {
+            setOvertaken(nil)
+        } else {
+            pending = false
+        }
+    }
+
+    private func setOvertaken(_ item: DownloadProgressSyncItem?) {
+        overtakenPositionMs = item?.positionMs
+        overtakenDurationMs = item?.durationMs
+        overtakenUpdatedAt = item?.updatedAt
     }
 }
 
@@ -55,9 +99,7 @@ extension DownloadManager {
                 return
             }
             if let record = existing {
-                record.positionMs = positionMs
-                record.durationMs = durationMs
-                record.updatedAt = Self.timestamp(Date())
+                record.advance(positionMs: positionMs, durationMs: durationMs)
                 record.queuedAt = Date()
                 record.pending = true
             } else {
@@ -198,7 +240,7 @@ extension DownloadManager {
                       result.mediaItemID == event.item.mediaItemID, result.resolvesQueuedEvent,
                       let record = currentByID[event.recordID], QueuedProgressEvent(record) == event else { continue }
                 // A rejected upload still leaves a resume point for local playback.
-                record.pending = false
+                record.resolveSentEvent()
             }
         }
 
