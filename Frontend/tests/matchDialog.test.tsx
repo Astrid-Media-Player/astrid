@@ -332,7 +332,7 @@ describe("MatchItemDialog", () => {
     expect(harness.outcomes).toEqual([{ message: "The provider is unavailable.", tone: "error" }]);
     expect(harness.matched).toEqual([]);
     expect(harness.closedCount()).toBe(0);
-    expect(document.querySelector(".astrid-metadata-dialog__notice")?.textContent).toContain(
+    expect(document.querySelector(".astrid-notice")?.textContent).toContain(
       "The provider is unavailable.",
     );
     harness.cleanup();

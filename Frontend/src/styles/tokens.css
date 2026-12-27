@@ -47,6 +47,9 @@
   --border-strong: rgba(243, 236, 228, 0.13);
   /* A switch or checkbox reads by its fill. High Contrast adds an edge. */
   --control-border: transparent;
+  /* A segmented control or tab strip, and its selected option. */
+  --segment-track: rgba(243, 236, 228, 0.055);
+  --segment-selected: rgba(243, 236, 228, 0.14);
   /* Group separators: a hairline that reads as a seam, not an outline. */
   --separator: rgba(243, 236, 228, 0.055);
 
@@ -140,6 +143,7 @@
   --text-subheadline: calc(14px * var(--type-scale, 1));
   --text-caption: calc(14px * var(--type-scale, 1));
   --text-caption2: calc(13.5px * var(--type-scale, 1));
+  --text-badge: calc(11px * var(--type-scale, 1));
   --text-metadata: calc(13.5px * var(--type-scale, 1));
   --text-sidebar: calc(14.5px * var(--type-scale, 1));
   --text-dropdown-item: calc(14px * var(--type-scale, 1));

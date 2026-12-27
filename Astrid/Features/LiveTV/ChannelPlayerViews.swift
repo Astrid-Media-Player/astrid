@@ -38,7 +38,7 @@ struct PlayerChannelBadge: View {
 
     private var initials: some View {
         Text(mark.initials)
-            .font(AstridFont.primary(size: 14, weight: .semibold))
+            .font(AstridFont.text(.caption, weight: .semibold))
             .foregroundStyle(AstridTokens.textPrimary)
             .lineLimit(1)
             .minimumScaleFactor(0.6)
@@ -61,14 +61,14 @@ struct PlayerChannelDetails: View {
             PlayerChannelBadge(mark: channel.mark, server: model.artworkServer)
             VStack(alignment: .leading, spacing: 2) {
                 Text(channel.now?.title ?? channel.name)
-                    .font(AstridFont.primary(size: 16, weight: .semibold))
+                    .font(AstridFont.text(.headline, weight: .semibold))
                     .foregroundStyle(AstridTokens.textPrimary)
                 Text(channelLine)
-                    .font(AstridFont.primary(size: 13))
+                    .font(AstridFont.text(.caption2))
                     .foregroundStyle(AstridTokens.textSecondary)
                 if let next = channel.next {
                     Text(L10n.string("Next: {title}", arguments: ["title": next.title]))
-                        .font(AstridFont.primary(size: 13))
+                        .font(AstridFont.text(.caption2))
                         .foregroundStyle(AstridTokens.textSecondary)
                 }
             }
@@ -103,7 +103,7 @@ struct PlayerLiveButton: View {
                         .fill(atLive ? AstridTokens.danger : AstridTokens.textTertiary)
                         .frame(width: 8, height: 8)
                     Text(L10n.string("Live"))
-                        .font(AstridFont.primary(size: 13, weight: .semibold))
+                        .font(AstridFont.text(.caption2, weight: .semibold))
                 }
                 .fixedSize()
                 .padding(.horizontal, 10)
@@ -144,10 +144,10 @@ struct PlayerChannelMessage: View {
                     .foregroundStyle(AstridTokens.textSecondary)
             }
             Text(message.title)
-                .font(AstridFont.primary(size: 21, weight: .semibold))
+                .font(AstridFont.text(.title2, weight: .semibold))
                 .foregroundStyle(AstridTokens.textPrimary)
             Text(message.detail)
-                .font(AstridFont.primary(size: 15))
+                .font(AstridFont.text(.callout))
                 .foregroundStyle(AstridTokens.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             if message.canRetry || message.returnsTo != nil {

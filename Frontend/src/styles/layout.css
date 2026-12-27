@@ -1,5 +1,5 @@
 /* Layout and composite component surfaces: the app shell, sidebar, toolbar,
- * carousel, toasts, and boot/panel states. Kept apart from the base primitives
+ * toasts, and boot/panel states. Kept apart from the base primitives
  * so a screen's structure is readable on its own. */
 
 /* --- Page transition ---
@@ -42,21 +42,21 @@
   color: var(--text-secondary);
 }
 
-.astrid-boot__spinner {
+/* The one spinner. It holds still under Reduce Motion. */
+.astrid-spin {
   animation: astrid-spin 1s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .astrid-spin {
+    animation: none;
+  }
 }
 
 @keyframes astrid-spin {
   to {
     transform: rotate(360deg);
   }
-}
-
-.astrid-boot__detail {
-  max-width: 420px;
-  font-size: var(--text-caption);
-  color: var(--text-tertiary);
-  text-align: center;
 }
 
 /* --- Problem page: the logo and one calm line, centred on the window --- */
@@ -209,7 +209,7 @@
   height: 34px;
   padding: 0;
   border: none;
-  border-radius: 9px;
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--text-tertiary);
   cursor: pointer;
@@ -389,77 +389,6 @@
   opacity: 1;
 }
 
-/* --- Carousel / horizontal row --- */
-.astrid-carousel {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-
-.astrid-carousel__header {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
-}
-
-.astrid-carousel__title {
-  margin: 0;
-  font-size: var(--text-title2);
-  font-weight: var(--weight-section);
-  letter-spacing: -0.008em;
-}
-
-.astrid-carousel__count {
-  color: var(--text-tertiary);
-  font-size: var(--text-caption);
-}
-
-.astrid-carousel__track {
-  display: flex;
-  gap: var(--space-3);
-  overflow-x: auto;
-  padding-bottom: var(--space-1);
-  scroll-snap-type: x proximity;
-  scrollbar-width: none;
-}
-
-.astrid-carousel__track::-webkit-scrollbar {
-  display: none;
-}
-
-.astrid-carousel__item {
-  flex: 0 0 auto;
-  scroll-snap-align: start;
-}
-
-/* --- Card media --- */
-.astrid-card-media {
-  width: 100%;
-  border-radius: var(--radius-md);
-  background: var(--surface-inset);
-  overflow: hidden;
-}
-
-.astrid-card-media img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-.astrid-card--interactive {
-  transition:
-    transform var(--motion),
-    border-color var(--motion),
-    box-shadow var(--motion);
-  cursor: pointer;
-}
-
-.astrid-card--interactive:hover {
-  box-shadow: var(--shadow-md);
-  transform: translateY(-2px);
-}
-
 /* --- Menu item detail --- */
 .astrid-menu-item__detail {
   display: block;
@@ -468,16 +397,6 @@
 }
 
 .astrid-menu-item[data-tone="destructive"] {
-  color: var(--danger);
-}
-
-/* --- Field hint --- */
-.astrid-field__hint {
-  font-size: var(--text-caption);
-  color: var(--text-tertiary);
-}
-
-.astrid-field__hint[data-tone="error"] {
   color: var(--danger);
 }
 
