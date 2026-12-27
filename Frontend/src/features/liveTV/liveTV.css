@@ -17,17 +17,11 @@
  * control is ever left on a line of its own. */
 .astrid-live__tools {
   display: flex;
-  flex: 1 1 540px;
+  flex: 1 1 340px;
   align-items: center;
   justify-content: flex-end;
   gap: var(--space-3);
   min-width: 0;
-}
-
-.astrid-live__tools .astrid-search-field {
-  flex: 1 1 270px;
-  min-width: 0;
-  max-width: 270px;
 }
 
 /* A select fills what holds it, so the toolbar sizes its holder. */

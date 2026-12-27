@@ -11,7 +11,6 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Commands } from "../../bridge/types";
 import type {
   CatalogCardPayload,
-  LiveTVFilter,
   SearchFacets,
   SearchPersonPayload,
   SearchScope,
@@ -43,7 +42,6 @@ export function SearchScreen({
   genre: genreProp,
   onGenreChange,
   hasLiveTV = false,
-  openLiveTV,
   onNotice,
 }: {
   query: string;
@@ -68,7 +66,6 @@ export function SearchScreen({
   onGenreChange?: (genre: string | undefined) => void;
   /** The profile has channels to watch, so a search looks among them too. */
   hasLiveTV?: boolean;
-  openLiveTV?: (filter: LiveTVFilter) => void;
   onNotice?: (message: string, tone: "success" | "error") => void;
 }) {
   const trimmed = query.trim();
@@ -191,7 +188,6 @@ export function SearchScreen({
         <QueryView
           query={trimmed}
           searchesChannels={hasLiveTV && searchesLiveTV(scope, genre)}
-          openLiveTV={openLiveTV}
           onNotice={onNotice}
           onClearSearch={onClearSearch}
           state={
@@ -234,7 +230,6 @@ const CHANNEL_RESULTS = 3;
 function QueryView({
   query,
   searchesChannels,
-  openLiveTV,
   onNotice,
   onClearSearch,
   state,
@@ -251,7 +246,6 @@ function QueryView({
 }: {
   query: string;
   searchesChannels: boolean;
-  openLiveTV?: (filter: LiveTVFilter) => void;
   onNotice?: (message: string, tone: "success" | "error") => void;
   onClearSearch?: () => void;
   state?: SearchState;
@@ -339,13 +333,7 @@ function QueryView({
           return matches.settled ? nothing : <SearchSkeleton />;
         }
         return results(
-          <LiveTVSearchGroup
-            query={query}
-            matches={matches}
-            openLiveTV={openLiveTV}
-            openTitle={openTitle}
-            onNotice={onNotice}
-          />,
+          <LiveTVSearchGroup matches={matches} openTitle={openTitle} onNotice={onNotice} />,
         );
       }}
     </LiveTVSearch>

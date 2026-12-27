@@ -244,7 +244,7 @@ describe("Live TV page", () => {
 
   it("holds the shape of the view that is coming", async () => {
     localStorage.setItem("astrid.liveTV.view", "guide");
-    await show(screen({ filter: { search: "new" } }), {
+    await show(screen({ filter: { programKind: "news" } }), {
       "tv.guide": () => ({
         startMs: START,
         endMs: START + 60 * MINUTE,
@@ -351,13 +351,13 @@ describe("Live TV page", () => {
     expect(labelled("Add Channel 1 to Favourites")).toBeNull();
   });
 
-  it("offers the channel watched last, but not over a search", async () => {
+  it("offers the channel watched last, but not over a filtered list", async () => {
     const answers = { "tv.lineup": () => ({ ...lineup, lastWatched: item("9") }) };
     await show(screen(), answers);
     expect(document.querySelector(".astrid-live-last")?.textContent).toContain("Channel 9");
     await press(document.querySelector(".astrid-live-last") as HTMLElement);
     expect(requests("tv.watch")[0]?.payload).toEqual({ channelID: "9" });
-    await show(screen({ filter: { search: "news" } }), answers);
+    await show(screen({ filter: { programKind: "news" } }), answers);
     expect(document.querySelector(".astrid-live-last")).toBeNull();
   });
 
@@ -431,7 +431,7 @@ describe("Live TV page", () => {
 
   it("says when nothing matches, and leads back to every channel", async () => {
     const onFilterChange = vi.fn();
-    await show(screen({ filter: { search: "zzz" }, onFilterChange }), {
+    await show(screen({ filter: { programKind: "news" }, onFilterChange }), {
       "tv.onNow": () => ({ items: [], page: page({ total: 0 }) }),
     });
     expect(text()).toContain("No channels match");
@@ -440,7 +440,7 @@ describe("Live TV page", () => {
   });
 
   it("keeps looking while the server is still searching", async () => {
-    await show(screen({ filter: { search: "new" } }), {
+    await show(screen({ filter: { programKind: "news" } }), {
       "tv.onNow": () => ({ items: [], page: page({ total: 0, isPartial: true }) }),
     });
     expect(text()).not.toContain("No channels match");
@@ -694,12 +694,20 @@ describe("Live TV in Astrid's search", () => {
     expect(requests("tv.watch")[0]?.payload).toEqual({ channelID: "1" });
   });
 
-  it("leads to the rest on the Live TV page", async () => {
-    const openLiveTV = vi.fn();
-    await show(results({ openLiveTV }), { ...answers, "tv.onNow": () => found({ total: 9 }) });
+  it("brings in the rest of the channels where they are", async () => {
+    await show(results(), {
+      ...answers,
+      "tv.onNow": ({ limit }) =>
+        Number(limit) > 3
+          ? { items: ["1", "2", "3", "4"].map((id) => item(id)), page: page({ total: 4 }) }
+          : found({ total: 4, hasMore: true }),
+    });
     await settle(1);
-    await press(button("See all"));
-    expect(openLiveTV).toHaveBeenCalledWith({ search: "planet" });
+    expect(labelled("Watch Channel 4")).toBeNull();
+    await press(button("Show more"));
+    await settle(1);
+    expect(labelled("Watch Channel 4")).toBeTruthy();
+    expect(button("Show more")).toBeFalsy();
   });
 
   it("says there is nothing only once Live TV has finished looking", async () => {

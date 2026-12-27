@@ -18,7 +18,6 @@ import { SegmentedControl } from "../../components/common/SegmentedControl";
 import { StateView } from "../../components/common/StateView";
 import { Select } from "../../components/forms/Input";
 import { SearchableSelect } from "../../components/forms/SearchableSelect";
-import { SearchInput } from "../../components/forms/SearchInput";
 import { useBridgeEvent } from "../../hooks/useBridgeEvent";
 import { useCommandState } from "../../hooks/useCommandState";
 import { useStoredChoice } from "../../hooks/useStoredChoice";
@@ -46,7 +45,6 @@ import { useLiveTVList, useServerNow } from "./useLiveTVList";
 import "./liveTV.css";
 
 const HOUR_MS = 60 * 60_000;
-const SEARCH_DELAY_MS = 280;
 const ON_NOW_PAGE = 48;
 const GUIDE_PAGE = 30;
 const VIEW_KEY = "astrid.liveTV.view";
@@ -140,7 +138,7 @@ function LiveTVChannels({
   const [customising, setCustomising] = useState(false);
   const query = useMemo(() => ({ ...filter }), [filter]);
   const listKey = JSON.stringify(query);
-  const isMoving = Boolean(filter.search || filter.programKind);
+  const isMoving = Boolean(filter.programKind);
 
   const now = useServerNow(lineup.data?.clockOffsetMs);
   const { actionsFor, withFavorite, dialog } = useChannelActions({
@@ -168,10 +166,6 @@ function LiveTVChannels({
           ]}
         />
         <div className="astrid-live__tools">
-          <ChannelSearch
-            value={filter.search ?? ""}
-            onChange={(search) => onFilterChange({ ...filter, search: search || undefined })}
-          />
           <div className="astrid-live__select">
             <ChannelPicker lineup={lineup.data} filter={filter} onChange={onFilterChange} />
           </div>
@@ -221,27 +215,6 @@ function LiveTVChannels({
   );
 }
 
-function ChannelSearch({ value, onChange }: { value: string; onChange: (value: string) => void }) {
-  const [text, setText] = useState(value);
-  const latest = useRef(onChange);
-  latest.current = onChange;
-  useEffect(() => setText(value), [value]);
-  useEffect(() => {
-    if (text.trim() === value) return;
-    const timer = window.setTimeout(() => latest.current(text.trim()), SEARCH_DELAY_MS);
-    return () => window.clearTimeout(timer);
-  }, [text, value]);
-  return (
-    <SearchInput
-      value={text}
-      onChange={setText}
-      label={t("Search channels and programmes")}
-      placeholder={t("Channel, number or programme…")}
-      maxLength={200}
-    />
-  );
-}
-
 function ChannelPicker({
   lineup,
   filter,
@@ -276,7 +249,6 @@ function ChannelPicker({
       searchLabel={t("Search collections and groups")}
       onChange={(value) =>
         onChange({
-          search: filter.search,
           programKind: filter.programKind,
           ...sourceFilter(value),
         })
@@ -506,7 +478,7 @@ function NoChannels({
   clear: () => void;
 }) {
   if (isPartial) return <ViewSkeleton view={view} />;
-  if (query.favoritesOnly && !query.search && !query.programKind) {
+  if (query.favoritesOnly && !query.programKind) {
     return (
       <StateView
         icon="heart"
@@ -519,9 +491,9 @@ function NoChannels({
   const isFiltered = Object.values(query).some(Boolean);
   return isFiltered ? (
     <StateView
-      icon="search"
+      icon="liveTV"
       title={t("No channels match")}
-      detail={t("Try a different search, or clear the filters.")}
+      detail={t("Try a different list or type of programme.")}
       action={{ label: t("Show all channels"), onClick: clear }}
     />
   ) : (

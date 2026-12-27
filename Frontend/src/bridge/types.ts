@@ -2843,7 +2843,6 @@ export interface LiveTVFilter {
   group?: string;
   favoritesOnly?: boolean;
   programKind?: string;
-  search?: string;
 }
 
 export interface LiveTVLineup {

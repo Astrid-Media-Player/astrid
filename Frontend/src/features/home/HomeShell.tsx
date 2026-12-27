@@ -1990,7 +1990,6 @@ function RouteView({
           scope={search.scope}
           genre={search.genre}
           hasLiveTV={liveTV.hasChannels}
-          openLiveTV={openLiveTV}
           onNotice={onNotice}
           onScopeChange={search.onScopeChange}
           onGenreChange={search.onGenreChange}

@@ -1,13 +1,7 @@
 // What Astrid's own search finds on Live TV: channels by name or number, and by
 // what is on them now or comes on within the day.
 import { type ReactNode, useEffect, useState } from "react";
-import {
-  Commands,
-  type LiveTVFilter,
-  type LiveTVItem,
-  type LiveTVOnNow,
-  type SearchScope,
-} from "../../bridge/types";
+import { Commands, type LiveTVItem, type LiveTVOnNow, type SearchScope } from "../../bridge/types";
 import { Button } from "../../components/common/Button";
 import { t } from "../../i18n";
 import { ChannelLogo, ChannelName } from "./ChannelLogo";
@@ -31,7 +25,13 @@ export interface LiveTVMatches {
   isDue?: boolean;
   clockOffsetMs?: number;
   timeZone?: string;
+  /** Brings in more of what was found; absent once all of it is on show. */
+  showMore?: () => void;
+  isLoadingMore?: boolean;
 }
+
+/** How many more channels each "Show more" brings in. */
+const MORE_CHANNELS = 48;
 
 /** Longer than this and the catalogue's results are shown without it. */
 const FIRST_ANSWER_MS = 600;
@@ -50,11 +50,14 @@ export function LiveTVSearch({ enabled, ...props }: SearchProps & { enabled: boo
 }
 
 function EnabledSearch({ query, limit, children }: SearchProps) {
+  // A few beside the titles at first. Asking for more turns to whole pages.
+  const [isLong, setIsLong] = useState(false);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
   const list = useLiveTVList<LiveTVItem, LiveTVOnNow>({
     command: Commands.liveTVOnNow,
     query: { search: query },
     listKey: query,
-    pageSize: limit,
+    pageSize: isLong ? MORE_CHANNELS : limit,
     field: "items",
     isMoving: true,
     nextChangeMs: ({ items }) => nextProgramChange(items),
@@ -69,30 +72,33 @@ function EnabledSearch({ query, limit, children }: SearchProps) {
     const settled = list.error !== undefined;
     return children({ ...NOTHING, settled, isDue: !settled && !isLate });
   }
+  const showMore = () => {
+    if (!isLong) return setIsLong(true);
+    setIsLoadingMore(true);
+    void list.loadMore().finally(() => setIsLoadingMore(false));
+  };
   return children({
     items: list.rows,
     total: page.total,
     settled: list.rows.length > 0 || !page.isPartial,
     clockOffsetMs: page.clockOffsetMs,
     timeZone: page.timeZone,
+    showMore: page.hasMore ? showMore : undefined,
+    isLoadingMore: isLoadingMore || !list.settled,
   });
 }
 
 /** The channels found, as the Live TV page draws them. */
 export function LiveTVSearchGroup({
-  query,
   matches,
-  openLiveTV,
   openTitle,
   onNotice,
 }: {
-  query: string;
   matches: LiveTVMatches;
-  openLiveTV?: (filter: LiveTVFilter) => void;
   openTitle: (itemID: string) => void;
   onNotice?: LiveTVNotice;
 }) {
-  const { items, total, clockOffsetMs, timeZone } = matches;
+  const { items, clockOffsetMs, timeZone, showMore, isLoadingMore } = matches;
   const nowMs = useServerNow(clockOffsetMs);
   const { actionsFor, withFavorite, dialog } = useChannelActions({
     nowMs,
@@ -107,14 +113,15 @@ export function LiveTVSearchGroup({
     <section className="astrid-search__group" aria-label={t("Live TV")}>
       <div className="astrid-row__header">
         <h3 className="astrid-search__group-title">{t("Live TV")}</h3>
-        {total > items.length && openLiveTV ? (
+        {showMore ? (
           <Button
             type="button"
             variant="subtle"
             size="sm"
-            onClick={() => openLiveTV({ search: query })}
+            disabled={isLoadingMore}
+            onClick={showMore}
           >
-            {t("See all")}
+            {t("Show more")}
           </Button>
         ) : null}
       </div>
