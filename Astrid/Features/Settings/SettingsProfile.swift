@@ -37,6 +37,10 @@ nonisolated struct ProfileRecord: Decodable, Equatable, Sendable {
     let requestsAllowed: Bool
     let libraryRestrictionsEnabled: Bool
     let allowedLibraryIDs: [String]
+    /// `1080p`, `2160p`, or empty for no ceiling.
+    let maxPlaybackQuality: String
+    /// Custom tags whose titles are hidden from the profile.
+    let excludedTags: [String]
 
     private enum CodingKeys: String, CodingKey {
         case id, name, avatar
@@ -51,6 +55,8 @@ nonisolated struct ProfileRecord: Decodable, Equatable, Sendable {
         case requestsAllowed = "requests_allowed"
         case libraryRestrictionsEnabled = "library_restrictions_enabled"
         case allowedLibraryIDs = "allowed_library_ids"
+        case maxPlaybackQuality = "max_playback_quality"
+        case excludedTags = "excluded_tags"
     }
 
     init(
@@ -58,7 +64,8 @@ nonisolated struct ProfileRecord: Decodable, Equatable, Sendable {
         avatar: String, avatarSource: String, avatarURL: String?,
         maxContentRating: String = "", maxAdvisoryAge: Int? = nil,
         requireAdvisoryAge: Bool = false, requestsAllowed: Bool = true,
-        libraryRestrictionsEnabled: Bool = false, allowedLibraryIDs: [String] = []
+        libraryRestrictionsEnabled: Bool = false, allowedLibraryIDs: [String] = [],
+        maxPlaybackQuality: String = "", excludedTags: [String] = []
     ) {
         self.id = id
         self.name = name
@@ -74,6 +81,8 @@ nonisolated struct ProfileRecord: Decodable, Equatable, Sendable {
         self.requestsAllowed = requestsAllowed
         self.libraryRestrictionsEnabled = libraryRestrictionsEnabled
         self.allowedLibraryIDs = allowedLibraryIDs
+        self.maxPlaybackQuality = maxPlaybackQuality
+        self.excludedTags = excludedTags
     }
 
     init(from decoder: any Decoder) throws {
@@ -92,6 +101,8 @@ nonisolated struct ProfileRecord: Decodable, Equatable, Sendable {
         requestsAllowed = try container.decodeIfPresent(Bool.self, forKey: .requestsAllowed) ?? true
         libraryRestrictionsEnabled = try container.decodeIfPresent(Bool.self, forKey: .libraryRestrictionsEnabled) ?? false
         allowedLibraryIDs = try container.decodeIfPresent([String].self, forKey: .allowedLibraryIDs) ?? []
+        maxPlaybackQuality = try container.decodeIfPresent(String.self, forKey: .maxPlaybackQuality) ?? ""
+        excludedTags = try container.decodeIfPresent([String].self, forKey: .excludedTags) ?? []
     }
 
     /// The profile photo path as an absolute URL against the saved server.
@@ -100,18 +111,22 @@ nonisolated struct ProfileRecord: Decodable, Equatable, Sendable {
     }
 }
 
+/// The restriction members this server accepts on a profile write. An older
+/// server refuses a whole write that names a member it does not know.
+nonisolated struct ProfileRestrictionSupport: Equatable, Sendable {
+    var maxAdvisoryAge = false
+    var requireAdvisoryAge = false
+    var requestsAllowed = false
+    var excludedTags = false
+}
+
 /// `listProfiles` (`ProfileCollection`): every profile and whether the server
 /// accepts profile photo uploads and preset writes.
 nonisolated struct ProfileCollection: Decodable, Equatable, Sendable {
     let items: [ProfileRecord]
     let profilePhotoUploadEnabled: Bool
     let farmProfilePhotosSupported: Bool
-    /// Whether profile writes accept the advisory-age and request members
-    /// (`max_advisory_age_supported`, `require_advisory_age_supported`,
-    /// `requests_allowed_supported`).
-    let maxAdvisoryAgeSupported: Bool
-    let requireAdvisoryAgeSupported: Bool
-    let requestsAllowedSupported: Bool
+    let restrictionSupport: ProfileRestrictionSupport
 
     private enum CodingKeys: String, CodingKey {
         case items
@@ -120,19 +135,17 @@ nonisolated struct ProfileCollection: Decodable, Equatable, Sendable {
         case maxAdvisoryAgeSupported = "max_advisory_age_supported"
         case requireAdvisoryAgeSupported = "require_advisory_age_supported"
         case requestsAllowedSupported = "requests_allowed_supported"
+        case excludedTagsSupported = "excluded_tags_supported"
     }
 
     init(
         items: [ProfileRecord], profilePhotoUploadEnabled: Bool = false, farmProfilePhotosSupported: Bool = false,
-        maxAdvisoryAgeSupported: Bool = false, requireAdvisoryAgeSupported: Bool = false,
-        requestsAllowedSupported: Bool = false
+        restrictionSupport: ProfileRestrictionSupport = ProfileRestrictionSupport()
     ) {
         self.items = items
         self.profilePhotoUploadEnabled = profilePhotoUploadEnabled
         self.farmProfilePhotosSupported = farmProfilePhotosSupported
-        self.maxAdvisoryAgeSupported = maxAdvisoryAgeSupported
-        self.requireAdvisoryAgeSupported = requireAdvisoryAgeSupported
-        self.requestsAllowedSupported = requestsAllowedSupported
+        self.restrictionSupport = restrictionSupport
     }
 
     init(from decoder: any Decoder) throws {
@@ -142,12 +155,11 @@ nonisolated struct ProfileCollection: Decodable, Equatable, Sendable {
             try container.decodeIfPresent(Bool.self, forKey: .profilePhotoUploadEnabled) ?? false
         farmProfilePhotosSupported =
             try container.decodeIfPresent(Bool.self, forKey: .farmProfilePhotosSupported) ?? false
-        maxAdvisoryAgeSupported =
-            try container.decodeIfPresent(Bool.self, forKey: .maxAdvisoryAgeSupported) ?? false
-        requireAdvisoryAgeSupported =
-            try container.decodeIfPresent(Bool.self, forKey: .requireAdvisoryAgeSupported) ?? false
-        requestsAllowedSupported =
-            try container.decodeIfPresent(Bool.self, forKey: .requestsAllowedSupported) ?? false
+        restrictionSupport = ProfileRestrictionSupport(
+            maxAdvisoryAge: try container.decodeIfPresent(Bool.self, forKey: .maxAdvisoryAgeSupported) ?? false,
+            requireAdvisoryAge: try container.decodeIfPresent(Bool.self, forKey: .requireAdvisoryAgeSupported) ?? false,
+            requestsAllowed: try container.decodeIfPresent(Bool.self, forKey: .requestsAllowedSupported) ?? false,
+            excludedTags: try container.decodeIfPresent(Bool.self, forKey: .excludedTagsSupported) ?? false)
     }
 }
 
@@ -194,6 +206,10 @@ nonisolated struct ProfileUpdateBody: Encodable, Equatable, Sendable {
     var libraryRestrictionsEnabled: Bool?
     /// Replaces the library allowlist; an empty array allows none.
     var allowedLibraryIDs: [String]?
+    /// Playback ceiling (`1080p` or `2160p`); nil removes it.
+    var maxPlaybackQuality: NullableField<String> = .omit
+    /// Replaces the excluded tags; an empty array clears them.
+    var excludedTags: [String]?
 
     private enum CodingKeys: String, CodingKey {
         case name, isChild = "is_child", avatar, pin
@@ -203,22 +219,25 @@ nonisolated struct ProfileUpdateBody: Encodable, Equatable, Sendable {
         case requestsAllowed = "requests_allowed"
         case libraryRestrictionsEnabled = "library_restrictions_enabled"
         case allowedLibraryIDs = "allowed_library_ids"
+        case maxPlaybackQuality = "max_playback_quality"
+        case excludedTags = "excluded_tags"
     }
 
     func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
-        if let name { try container.encode(name, forKey: .name) }
-        if let isChild { try container.encode(isChild, forKey: .isChild) }
-        if avatar != .omit { try container.encode(avatar, forKey: .avatar) }
-        if pin != .omit { try container.encode(pin, forKey: .pin) }
-        if maxContentRating != .omit { try container.encode(maxContentRating, forKey: .maxContentRating) }
+        try container.encodeIfPresent(name, forKey: .name)
+        try container.encodeIfPresent(isChild, forKey: .isChild)
+        let clearable: [(NullableField<String>, CodingKeys)] = [
+            (avatar, .avatar), (pin, .pin), (maxContentRating, .maxContentRating),
+            (maxPlaybackQuality, .maxPlaybackQuality)
+        ]
+        for (field, key) in clearable where field != .omit { try container.encode(field, forKey: key) }
         if maxAdvisoryAge != .omit { try container.encode(maxAdvisoryAge, forKey: .maxAdvisoryAge) }
-        if let requireAdvisoryAge { try container.encode(requireAdvisoryAge, forKey: .requireAdvisoryAge) }
-        if let requestsAllowed { try container.encode(requestsAllowed, forKey: .requestsAllowed) }
-        if let libraryRestrictionsEnabled {
-            try container.encode(libraryRestrictionsEnabled, forKey: .libraryRestrictionsEnabled)
-        }
-        if let allowedLibraryIDs { try container.encode(allowedLibraryIDs, forKey: .allowedLibraryIDs) }
+        try container.encodeIfPresent(requireAdvisoryAge, forKey: .requireAdvisoryAge)
+        try container.encodeIfPresent(requestsAllowed, forKey: .requestsAllowed)
+        try container.encodeIfPresent(libraryRestrictionsEnabled, forKey: .libraryRestrictionsEnabled)
+        try container.encodeIfPresent(allowedLibraryIDs, forKey: .allowedLibraryIDs)
+        try container.encodeIfPresent(excludedTags, forKey: .excludedTags)
     }
 }
 

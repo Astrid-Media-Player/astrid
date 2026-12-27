@@ -224,11 +224,8 @@ extension WebSessionController {
     /// profile photo. Each field is optional; the answer is the whole settings
     /// state.
     func handlePreferencesProfile(_ payload: [String: WebJSON]?) async throws -> WebPreferencesState {
-        let fields = try Self.requireObject(payload, allowed: [
-            "name", "isChild", "pin", "profilePhotoPreset",
-            "maxContentRating", "maxAdvisoryAge", "requireAdvisoryAge", "requestsAllowed",
-            "libraryRestrictionsEnabled", "allowedLibraryIDs"
-        ])
+        let fields = try Self.requireObject(payload, allowed: Self.profileRestrictionFields.union(
+            ["name", "isChild", "pin", "profilePhotoPreset"]))
         guard let model = makePreferencesModelIfNeeded() else {
             throw WebBridgeError(.internalError, "not on the home screen")
         }
@@ -255,25 +252,8 @@ extension WebSessionController {
             return await model.setProfilePhotoPreset(
                 try Self.optionalString(preset, field: "profilePhotoPreset"))
         }
-        if let rating = fields["maxContentRating"] {
-            return await model.setProfileMaxContentRating(
-                try Self.stringOrNull(rating, field: "maxContentRating") ?? "")
-        }
-        if let age = fields["maxAdvisoryAge"] {
-            return await model.setProfileMaxAdvisoryAge(try Self.optionalInt(age, field: "maxAdvisoryAge"))
-        }
-        if let required = fields["requireAdvisoryAge"]?.boolValue() {
-            return await model.setProfileRequireAdvisoryAge(required)
-        }
-        if let allowed = fields["requestsAllowed"]?.boolValue() {
-            return await model.setProfileRequestsAllowed(allowed)
-        }
-        if let enabled = fields["libraryRestrictionsEnabled"]?.boolValue() {
-            return await model.setProfileLibraryRestrictions(enabled: enabled)
-        }
-        if let libraries = fields["allowedLibraryIDs"] {
-            return await model.setProfileAllowedLibraries(try Self.stringArray(libraries, field: "allowedLibraryIDs"))
-        }
+        let restrictions = try Self.profileRestrictions(from: fields)
+        if restrictions != ProfileUpdateBody() { return await model.updateProfile(restrictions) }
         throw WebBridgeError.invalidPayload("missing profile field")
     }
 
@@ -441,13 +421,8 @@ extension WebSessionController {
             id: profile.id, name: profile.name, hasPIN: profile.hasPIN, isChild: profile.isChild,
             isPrimary: profile.isPrimary, avatar: profile.avatar, avatarSource: profile.avatarSource,
             avatarURL: avatarURL,
-            maxContentRating: profile.maxContentRating, maxAdvisoryAge: profile.maxAdvisoryAge,
-            requireAdvisoryAge: profile.requireAdvisoryAge, requestsAllowed: profile.requestsAllowed,
-            libraryRestrictionsEnabled: profile.libraryRestrictionsEnabled,
-            allowedLibraryIDs: profile.allowedLibraryIDs,
-            maxAdvisoryAgeSupported: model?.maxAdvisoryAgeSupported ?? false,
-            requireAdvisoryAgeSupported: model?.requireAdvisoryAgeSupported ?? false,
-            requestsAllowedSupported: model?.requestsAllowedSupported ?? false
+            restrictions: WebProfileRestrictions(
+                profile, support: model?.restrictionSupport ?? ProfileRestrictionSupport())
         )
     }
 

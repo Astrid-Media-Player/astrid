@@ -48,6 +48,11 @@ nonisolated protocol ProfileListing: Sendable {
     ) async throws -> AccountProfile
     /// `getAvatarCatalog`: the preset profile photos a profile may choose.
     func profilePhotoCatalog(_ credentials: ProfileCredentials) async throws -> ProfilePhotoCatalog
+    /// `listProfiles` with every profile's restrictions.
+    func household(_ credentials: ProfileCredentials) async throws -> ProfileCollection
+    /// `listUserLibraries` for the household manager: the libraries a profile
+    /// can be limited to, including any the manager hides from themselves.
+    func libraries(_ credentials: ProfileCredentials) async throws -> [UserLibrary]
     /// `updateProfile` (`PATCH /api/v2/profiles/{id}`): a partial edit, answered
     /// by the updated record. Omitted members are unchanged.
     func updateProfile(
@@ -67,6 +72,12 @@ extension ProfileListing {
     func profilePhotoCatalog(_ credentials: ProfileCredentials) async throws -> ProfilePhotoCatalog {
         ProfilePhotoCatalog(categories: [])
     }
+
+    func household(_ credentials: ProfileCredentials) async throws -> ProfileCollection {
+        ProfileCollection(items: [])
+    }
+
+    func libraries(_ credentials: ProfileCredentials) async throws -> [UserLibrary] { [] }
 
     func updateProfile(
         profileID: String, body: ProfileUpdateBody, credentials: ProfileCredentials
@@ -116,6 +127,12 @@ final class ProfileClient: ProfileListing, @unchecked Sendable {
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
         configuration.waitsForConnectivity = false
         session = URLSession(configuration: configuration, delegate: RedirectRefusal(), delegateQueue: nil)
+        self.diagnostics = diagnostics
+    }
+
+    /// For tests, which answer requests without a network.
+    init(session: URLSession, diagnostics: SiloDiagnostics) {
+        self.session = session
         self.diagnostics = diagnostics
     }
 
@@ -191,6 +208,25 @@ final class ProfileClient: ProfileListing, @unchecked Sendable {
             request, decoding: ProfilePhotoCatalog.self, credentials: credentials,
             operationName: "getAvatarCatalog"
         )
+    }
+
+    func household(_ credentials: ProfileCredentials) async throws -> ProfileCollection {
+        let url = SiloRequestURL.make(entryPoint: .listProfiles, baseURL: credentials.baseURL)
+        return try await send(
+            makeProfiledRequest(url: url, credentials: credentials), decoding: ProfileCollection.self,
+            credentials: credentials, operationName: "listProfiles")
+    }
+
+    func libraries(_ credentials: ProfileCredentials) async throws -> [UserLibrary] {
+        let capabilityURL = SiloRequestURL.make(entryPoint: .userLibrariesCapabilities, baseURL: credentials.baseURL)
+        let capability = try await send(
+            makeProfiledRequest(url: capabilityURL, credentials: credentials), decoding: UserLibrariesCapability.self,
+            credentials: credentials, operationName: "getUserLibrariesCapabilities")
+        var url = SiloRequestURL.make(entryPoint: .userLibraries, baseURL: credentials.baseURL)
+        if capability.supportsIncludeHidden { url.append(queryItems: [URLQueryItem(name: "include_hidden", value: "true")]) }
+        return try await send(
+            makeProfiledRequest(url: url, credentials: credentials), decoding: UserLibraryCollection.self,
+            credentials: credentials, operationName: "listUserLibraries").items
     }
 
     /// `updateProfile`: `PATCH /api/v2/profiles/{id}` with the partial body

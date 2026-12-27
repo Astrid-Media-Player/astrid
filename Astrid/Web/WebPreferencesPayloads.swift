@@ -121,46 +121,49 @@ nonisolated struct WebSettingsProfile: Codable, Equatable, Sendable {
     /// `none`, `preset` or `upload`.
     let avatarSource: String
     let avatarURL: String?
-    /// Profile restrictions (`Profile`): empty / nil / false means no limit.
+    let restrictions: WebProfileRestrictions
+}
+
+/// A profile's restrictions, for Settings and the household editor. Empty, nil
+/// and false mean no limit.
+nonisolated struct WebProfileRestrictions: Codable, Equatable, Sendable {
     let maxContentRating: String
     let maxAdvisoryAge: Int?
     let requireAdvisoryAge: Bool
     let requestsAllowed: Bool
     let libraryRestrictionsEnabled: Bool
     let allowedLibraryIDs: [String]
-    /// Whether the server accepts the advisory-age and request members on a
-    /// profile write (`max_advisory_age_supported`, …).
+    let maxPlaybackQuality: String
+    let excludedTags: [String]
+    /// Whether the server accepts each member that older servers refuse.
     let maxAdvisoryAgeSupported: Bool
     let requireAdvisoryAgeSupported: Bool
     let requestsAllowedSupported: Bool
+    let excludedTagsSupported: Bool
 
-    init(
-        id: String, name: String, hasPIN: Bool, isChild: Bool, isPrimary: Bool,
-        avatar: String, avatarSource: String, avatarURL: String?,
-        maxContentRating: String = "", maxAdvisoryAge: Int? = nil,
-        requireAdvisoryAge: Bool = false, requestsAllowed: Bool = true,
-        libraryRestrictionsEnabled: Bool = false, allowedLibraryIDs: [String] = [],
-        maxAdvisoryAgeSupported: Bool = false, requireAdvisoryAgeSupported: Bool = false,
-        requestsAllowedSupported: Bool = false
-    ) {
-        self.id = id
-        self.name = name
-        self.hasPIN = hasPIN
-        self.isChild = isChild
-        self.isPrimary = isPrimary
-        self.avatar = avatar
-        self.avatarSource = avatarSource
-        self.avatarURL = avatarURL
-        self.maxContentRating = maxContentRating
-        self.maxAdvisoryAge = maxAdvisoryAge
-        self.requireAdvisoryAge = requireAdvisoryAge
-        self.requestsAllowed = requestsAllowed
-        self.libraryRestrictionsEnabled = libraryRestrictionsEnabled
-        self.allowedLibraryIDs = allowedLibraryIDs
-        self.maxAdvisoryAgeSupported = maxAdvisoryAgeSupported
-        self.requireAdvisoryAgeSupported = requireAdvisoryAgeSupported
-        self.requestsAllowedSupported = requestsAllowedSupported
+    init(_ record: ProfileRecord, support: ProfileRestrictionSupport) {
+        maxContentRating = record.maxContentRating
+        maxAdvisoryAge = record.maxAdvisoryAge
+        requireAdvisoryAge = record.requireAdvisoryAge
+        requestsAllowed = record.requestsAllowed
+        libraryRestrictionsEnabled = record.libraryRestrictionsEnabled
+        allowedLibraryIDs = record.allowedLibraryIDs
+        maxPlaybackQuality = record.maxPlaybackQuality
+        excludedTags = record.excludedTags
+        maxAdvisoryAgeSupported = support.maxAdvisoryAge
+        requireAdvisoryAgeSupported = support.requireAdvisoryAge
+        requestsAllowedSupported = support.requestsAllowed
+        excludedTagsSupported = support.excludedTags
     }
+}
+
+/// `profile.restrictions`: the picker after the read, with the restrictions
+/// absent when the manager's PIN is needed or the read was refused.
+nonisolated struct WebHouseholdRestrictions: Codable, Equatable, Sendable {
+    let picker: WebProfilePickerState
+    let profileID: String
+    let restrictions: WebProfileRestrictions?
+    let libraries: [WebSettingsLibrary]
 }
 
 /// One library the profile may browse, for the library-restrictions picker.
