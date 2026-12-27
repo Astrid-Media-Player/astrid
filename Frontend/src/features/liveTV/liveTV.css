@@ -53,17 +53,8 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  font-size: var(--text-caption);
-  color: var(--text-secondary);
 }
-.astrid-live__section-head .astrid-live__busy {
-  display: inline-flex;
-  color: var(--text-secondary);
-}
-.astrid-live__count {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
+.astrid-live__section-head .astrid-live__count {
   margin-left: auto;
 }
 
@@ -119,15 +110,20 @@
 
 /* --- Channel names and logos --- */
 .astrid-channel-name {
+  display: flex;
+  gap: var(--space-2);
   min-width: 0;
+}
+.astrid-channel-name__name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .astrid-channel-name__number {
-  margin-right: 0.6em;
+  flex: none;
+  font-weight: var(--weight-regular);
   font-variant-numeric: tabular-nums;
-  font-weight: var(--weight-medium);
+  opacity: 0.72;
 }
 
 .astrid-channel-logo {
@@ -211,7 +207,7 @@
   font-size: var(--text-title2);
 }
 
-/* A quick result's logo leads the row, as a title's poster does. */
+/* A channel this server cannot play is found, but not offered. */
 .quick-row > button:disabled {
   cursor: default;
   opacity: 0.6;
@@ -238,50 +234,34 @@
 .astrid-live-card .astrid-poster-card__open:disabled {
   cursor: default;
 }
-.astrid-live-card__note {
-  position: absolute;
-  bottom: 12px;
-  left: 10px;
-  padding: 2px 8px;
-  border-radius: var(--radius-sm);
-  background: var(--player-overlay);
-  font-size: var(--text-caption2);
-  color: var(--text-primary);
-}
 /* The channel, in the corner a broadcaster would use. It leaves room for the heart. */
 .astrid-channel-chip {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   box-sizing: border-box;
-  max-width: calc(100% - 56px);
-  padding: 3px 8px;
-  border-radius: var(--radius-sm);
-  background: rgb(0 0 0 / 72%);
+  max-width: calc(100% - 46px);
   color: white;
   font-size: var(--text-caption2);
-  line-height: 20px;
+  font-weight: var(--weight-semibold);
+  line-height: 22px;
 }
 .astrid-live-card .astrid-channel-chip {
   position: absolute;
-  top: 8px;
-  left: 8px;
+  top: 6px;
+  left: 6px;
 }
-.astrid-channel-chip__name {
-  overflow: hidden;
-  font-weight: var(--weight-semibold);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.astrid-channel-chip__number {
-  flex: none;
-  color: rgb(255 255 255 / 72%);
-  font-variant-numeric: tabular-nums;
+.astrid-live-card__note {
+  position: absolute;
+  bottom: 8px;
+  left: 6px;
+  color: white;
+  font-size: var(--text-caption2);
 }
 .astrid-channel-logo[data-size="xs"] {
   width: 30px;
   height: 20px;
-  margin-left: -4px;
+  margin-left: -2px;
 }
 .astrid-channel-logo[data-size="xs"]:not([data-color], [data-tone="dark"]) {
   background: none;
@@ -307,15 +287,9 @@
   min-width: 0;
 }
 .astrid-live-card .astrid-poster-card__title {
-  display: block;
   flex: 1;
   min-width: 0;
   margin-top: 0;
-  overflow: hidden;
-  font-size: var(--text-body);
-  font-weight: var(--weight-semibold);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .astrid-live-card__left {
   flex: none;
@@ -323,48 +297,11 @@
   font-size: var(--text-caption2);
   font-variant-numeric: tabular-nums;
 }
-.astrid-live-card__detail,
-.astrid-live-card__next {
-  overflow: hidden;
-  color: var(--text-secondary);
-  font-size: var(--text-subheadline);
-  line-height: 1.4;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.astrid-live-card__detail strong {
+.astrid-live-card .astrid-poster-card__subtitle strong,
+.astrid-live-program__about p strong {
   margin-right: 6px;
   font-weight: var(--weight-semibold);
   color: var(--accent-text);
-}
-.astrid-live-card__next {
-  margin-top: 6px;
-  font-size: var(--text-caption2);
-}
-/* The poster card's favourite button, kept in sight once it is on. */
-.astrid-live-card__favorite {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  padding: 3px 6px;
-  border: none;
-  border-radius: var(--radius-sm);
-  background: rgb(0 0 0 / 82%);
-  color: white;
-  cursor: pointer;
-  opacity: 0;
-  transition: opacity var(--motion);
-}
-.astrid-live-card__favorite:is(:hover, [data-on]) {
-  background: var(--accent);
-}
-.astrid-live-card .astrid-poster-card__artwork:hover .astrid-live-card__favorite,
-.astrid-live-card__favorite:is(:focus-visible, [data-on]) {
-  opacity: 1;
 }
 .astrid-live-card .astrid-poster-card__title:disabled {
   color: var(--text-secondary);
@@ -594,7 +531,6 @@
   position: absolute;
   inset: auto 0 0;
   border-radius: 0;
-  background: rgb(10 8 6 / 60%);
 }
 .astrid-live-program__about {
   display: grid;
@@ -608,8 +544,6 @@
 .astrid-live-program__heading h2 {
   flex: 1;
   min-width: 0;
-  font-weight: var(--weight-semibold);
-  overflow-wrap: anywhere;
 }
 .astrid-live-program__left {
   flex: none;
@@ -623,11 +557,6 @@
   color: var(--text-secondary);
   font-size: var(--text-subheadline);
 }
-.astrid-live-program__about p strong {
-  margin-right: 6px;
-  font-weight: var(--weight-semibold);
-  color: var(--accent-text);
-}
 .astrid-live-program__about .astrid-live-program__episode {
   color: var(--text-primary);
 }
@@ -637,8 +566,6 @@
 }
 .astrid-live-program__overview {
   color: var(--text-primary);
-}
-.astrid-live-program__overview {
   line-height: var(--leading-normal);
   overflow-wrap: anywhere;
 }
@@ -647,7 +574,6 @@
   height: 4px;
   overflow: hidden;
   border-radius: var(--radius-full);
-  background: var(--surface-active);
 }
 .astrid-live-program__progress span {
   display: block;

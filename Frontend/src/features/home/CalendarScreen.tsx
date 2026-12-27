@@ -5,6 +5,7 @@ import {
   type CalendarMonth,
   type LibraryPayload,
 } from "../../bridge/types";
+import { SearchInput } from "../../components/forms/SearchInput";
 import { Icon } from "../../components/common/Icon";
 import { SegmentedControl } from "../../components/common/SegmentedControl";
 import { Toast, ToastRegion } from "../../components/common/Toast";
@@ -276,38 +277,12 @@ export function CalendarScreen({
             ))}
           </select>
         )}
-        <div className="astrid-search-field" role="search">
-          <Icon name="search" size={16} className="astrid-search-field__icon" />
-          <input
-            className="astrid-search-field__input"
-            type="search"
-            placeholder={t("Search releases…")}
-            aria-label={t("Search releases")}
-            value={search}
-            spellCheck={false}
-            autoComplete="off"
-            autoCorrect="off"
-            onChange={(event) => setSearch(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Escape") {
-                event.preventDefault();
-                setSearch("");
-              }
-            }}
-          />
-          {search ? (
-            <Tooltip label={t("Clear search")}>
-              <button
-                type="button"
-                className="astrid-search-field__clear"
-                aria-label={t("Clear search")}
-                onClick={() => setSearch("")}
-              >
-                <Icon name="close" size={12} />
-              </button>
-            </Tooltip>
-          ) : null}
-        </div>
+        <SearchInput
+          value={search}
+          onChange={setSearch}
+          label={t("Search releases")}
+          placeholder={t("Search releases…")}
+        />
         <Tooltip label={t("Refresh")}>
           <button type="button" aria-label={t("Refresh")} onClick={() => void handleRefresh()}>
             <Icon name="refresh" size={16} />

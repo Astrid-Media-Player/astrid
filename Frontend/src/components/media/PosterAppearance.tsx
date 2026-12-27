@@ -169,6 +169,44 @@ export function useWatchedAction(card: CatalogCardPayload) {
   return { toggle: watched, pending, failed };
 }
 
+/** Which buttons the viewer wants on cards, or nothing when they are turned off. */
+function useQuickActionsMode(): string | undefined {
+  const prefs = useAppearance();
+  if (!(prefs["ui.card_quick_actions_enabled"] ?? prefs.quick_actions_enabled)) return undefined;
+  return prefs["ui.card_quick_actions"] ?? prefs.quick_actions_default ?? "both";
+}
+
+function FavoriteButton({
+  favorite,
+  onClick,
+  label,
+}: {
+  favorite: boolean;
+  onClick: () => void;
+  /** Names what the heart is for, where the tooltip alone would not. */
+  label?: string;
+}) {
+  const text = favorite ? t("Remove from Favourites") : t("Add to Favourites");
+  return (
+    <Tooltip label={text}>
+      <button type="button" aria-pressed={favorite} onClick={onClick} aria-label={label ?? text}>
+        <Icon name="heart" size={16} weight={favorite ? "fill" : "regular"} />
+      </button>
+    </Tooltip>
+  );
+}
+
+/** The heart alone, for a card that is no catalogue title. */
+export function FavoriteQuickAction(props: Parameters<typeof FavoriteButton>[0]) {
+  const mode = useQuickActionsMode();
+  if (!mode || mode === "watched") return null;
+  return (
+    <div className="astrid-quick-actions">
+      <FavoriteButton {...props} />
+    </div>
+  );
+}
+
 export function QuickActions({
   card,
   favorite,
@@ -180,19 +218,13 @@ export function QuickActions({
   toggle?: () => void;
   watched: ReturnType<typeof useWatchedAction>;
 }) {
-  const prefs = useAppearance();
-  if (!(prefs["ui.card_quick_actions_enabled"] ?? prefs.quick_actions_enabled)) return null;
-  const mode = prefs["ui.card_quick_actions"] ?? prefs.quick_actions_default ?? "both";
-  const favoriteLabel = favorite ? t("Remove from Favourites") : t("Add to Favourites");
+  const mode = useQuickActionsMode();
+  if (!mode) return null;
   const watchedLabel = card.isWatched ? t("Mark as unwatched") : t("Mark as watched");
   return (
     <div className="astrid-quick-actions">
       {toggle && mode !== "watched" ? (
-        <Tooltip label={favoriteLabel}>
-          <button type="button" aria-pressed={favorite} onClick={toggle} aria-label={favoriteLabel}>
-            <Icon name="heart" size={16} weight={favorite ? "fill" : "regular"} />
-          </button>
-        </Tooltip>
+        <FavoriteButton favorite={favorite} onClick={toggle} />
       ) : null}
       {mode !== "favorites" ? (
         <Tooltip label={watchedLabel}>

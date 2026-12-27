@@ -172,6 +172,11 @@ struct LiveTVContractTests {
         #expect(item(stored: "Made/Up")?.options.contains { $0.value == "Made/Up" } == true)
     }
 
+    @Test func aChannelIsNamedAsOnItsCard() {
+        #expect(TVText.channel("Movies Marathon", number: "1") == "Movies Marathon · Ch 1")
+        #expect(TVText.channel("Movies Marathon", number: nil) == "Movies Marathon")
+    }
+
     @Test func screenLogoFollowsThePositionInTheFile() throws {
         func logo(every: Int) throws -> TVOnScreenLogo {
             try JSONDecoder().decode(TVOnScreenLogo.self, from: Data("""

@@ -1562,8 +1562,12 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   bottom: 0;
   height: 4px;
   border-radius: 0;
-  background: rgba(243, 236, 228, 0.24);
   overflow: hidden;
+}
+
+.astrid-poster-card[data-layout="landscape"] .astrid-poster-card__progress,
+.astrid-live-program__progress {
+  background: rgba(243, 236, 228, 0.24);
 }
 
 .astrid-row__arrow {
@@ -8931,6 +8935,8 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   font-size: 12px;
 }
 .astrid-watch-status,
+.astrid-channel-chip,
+.astrid-live-card__note,
 .astrid-badges > span,
 .astrid-quick-actions button,
 .astrid-quick-actions span {

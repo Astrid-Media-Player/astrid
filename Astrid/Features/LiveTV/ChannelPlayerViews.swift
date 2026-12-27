@@ -80,10 +80,9 @@ struct PlayerChannelDetails: View {
     }
 
     private var channelLine: String {
-        guard let now = channel.now else {
-            return channel.number.map { L10n.string("Channel {number}", arguments: ["number": $0]) } ?? ""
-        }
-        let name = [channel.number, channel.name].compactMap { $0 }.joined(separator: " ")
+        // Without a programme the channel's name is the line above.
+        guard let now = channel.now else { return channel.number.map(TVText.number) ?? "" }
+        let name = TVText.channel(channel.name, number: channel.number)
         return "\(name) · \(model.timeFormat.format(now.start)) – \(model.timeFormat.format(now.end))"
     }
 }

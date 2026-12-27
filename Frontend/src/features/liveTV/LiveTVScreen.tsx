@@ -16,9 +16,9 @@ import { Button } from "../../components/common/Button";
 import { Icon } from "../../components/common/Icon";
 import { SegmentedControl } from "../../components/common/SegmentedControl";
 import { StateView } from "../../components/common/StateView";
-import { Tooltip } from "../../components/common/Tooltip";
 import { Select } from "../../components/forms/Input";
 import { SearchableSelect } from "../../components/forms/SearchableSelect";
+import { SearchInput } from "../../components/forms/SearchInput";
 import { useBridgeEvent } from "../../hooks/useBridgeEvent";
 import { useCommandState } from "../../hooks/useCommandState";
 import { useStoredChoice } from "../../hooks/useStoredChoice";
@@ -232,38 +232,13 @@ function ChannelSearch({ value, onChange }: { value: string; onChange: (value: s
     return () => window.clearTimeout(timer);
   }, [text, value]);
   return (
-    <div className="astrid-search-field" role="search">
-      <Icon name="search" size={16} className="astrid-search-field__icon" />
-      <input
-        className="astrid-search-field__input"
-        type="search"
-        placeholder={t("Channel, number or programme…")}
-        aria-label={t("Search channels and programmes")}
-        value={text}
-        maxLength={200}
-        spellCheck={false}
-        autoComplete="off"
-        autoCorrect="off"
-        onChange={(event) => setText(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key !== "Escape") return;
-          event.preventDefault();
-          setText("");
-        }}
-      />
-      {text ? (
-        <Tooltip label={t("Clear search")}>
-          <button
-            type="button"
-            className="astrid-search-field__clear"
-            aria-label={t("Clear search")}
-            onClick={() => setText("")}
-          >
-            <Icon name="close" size={12} />
-          </button>
-        </Tooltip>
-      ) : null}
-    </div>
+    <SearchInput
+      value={text}
+      onChange={setText}
+      label={t("Search channels and programmes")}
+      placeholder={t("Channel, number or programme…")}
+      maxLength={200}
+    />
   );
 }
 
@@ -493,7 +468,7 @@ function Busy({ label }: { label: string }) {
 
 function ChannelCount({ total, isPartial }: { total: number; isPartial: boolean }) {
   return (
-    <span className="astrid-live__count" role="status">
+    <span className="astrid-library__count astrid-live__count" role="status">
       {isPartial ? (
         <>
           <Icon name="spinner" size={13} className="astrid-spin" />

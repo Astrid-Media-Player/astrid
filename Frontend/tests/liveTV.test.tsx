@@ -3,6 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BridgeProvider } from "../src/app/BridgeContext";
 import { BridgeClient } from "../src/bridge/client";
+import { AppearanceContext, type Appearance } from "../src/appearance";
 import { createShim } from "../src/bridge/shim";
 import type {
   LiveTVFilter,
@@ -112,6 +113,11 @@ const emit = (event: string, payload: unknown) =>
     await vi.advanceTimersByTimeAsync(0);
   });
 const requests = (command: string) => sent.filter((request) => request.command === command);
+
+/** The page under a viewer's own card settings, as the shell provides them. */
+const withCards = (appearance: Appearance, page: () => ReactNode) => () => (
+  <AppearanceContext.Provider value={appearance}>{page()}</AppearanceContext.Provider>
+);
 
 async function show(element: () => ReactNode, answers: Answers) {
   const all: Answers = {
@@ -299,9 +305,13 @@ describe("Live TV page", () => {
     );
     expect(document.querySelectorAll(".astrid-live-card .astrid-play-disc")).toHaveLength(1);
     expect(part("heading")?.textContent).toBe(`${now.title}20 min left`);
-    expect(part("detail")?.textContent).toBe("NewS1 E1 · Pilot");
-    // The title already says what the search found, so the line is about what follows.
-    expect(part("next")?.textContent ?? "").not.toContain("On now");
+    const lines = Array.from(
+      document.querySelectorAll(".astrid-live-card .astrid-poster-card__subtitle"),
+      (line) => line.textContent,
+    );
+    expect(lines[0]).toBe("NewS1 E1 · Pilot");
+    // The title already says what the search found, so nothing repeats it.
+    expect(lines.join()).not.toContain("On now");
   });
 
   it("never offers to play a channel this server can't", async () => {
@@ -318,7 +328,7 @@ describe("Live TV page", () => {
   it("fills the heart at once and empties it again when the server refuses", async () => {
     const onNotice = vi.fn();
     let refuse = false;
-    await show(screen({ onNotice }), {
+    await show(withCards({ quick_actions_enabled: true }, screen({ onNotice })), {
       "tv.setFavorite": () => {
         if (refuse) throw new Error("no");
         return {};
@@ -331,6 +341,14 @@ describe("Live TV page", () => {
     await settle();
     expect(labelled("Add Channel 2 to Favourites")).toBeTruthy();
     expect(onNotice).toHaveBeenCalledWith("Couldn't update your favourites.", "error");
+  });
+
+  it("shows the heart only where the viewer wants buttons on cards", async () => {
+    await show(screen(), {});
+    expect(labelled("Add Channel 1 to Favourites")).toBeNull();
+    const watchedOnly = { quick_actions_enabled: true, "ui.card_quick_actions": "watched" };
+    await show(withCards(watchedOnly, screen()), {});
+    expect(labelled("Add Channel 1 to Favourites")).toBeNull();
   });
 
   it("offers the channel watched last, but not over a search", async () => {

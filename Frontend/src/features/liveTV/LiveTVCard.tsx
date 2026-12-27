@@ -1,8 +1,8 @@
 import { useState } from "react";
 import type { LiveTVChannel, LiveTVItem } from "../../bridge/types";
 import { Icon } from "../../components/common/Icon";
-import { Tooltip } from "../../components/common/Tooltip";
 import { ArtworkImage } from "../../components/media/ArtworkImage";
+import { FavoriteQuickAction } from "../../components/media/PosterAppearance";
 import { PlayDisc } from "../../components/media/PlayDisc";
 import { ContextMenu, type ContextMenuItem } from "../../components/menus/ContextMenu";
 import { formatClock, t } from "../../i18n";
@@ -145,26 +145,17 @@ export function LiveTVCard({
               ) : null}
             </span>
           </button>
-          <Tooltip
-            label={channel.isFavorite ? t("Remove from Favourites") : t("Add to Favourites")}
-          >
-            <button
-              type="button"
-              className="astrid-live-card__favorite"
-              data-on={channel.isFavorite || undefined}
-              aria-pressed={channel.isFavorite}
-              aria-label={
-                channel.isFavorite
-                  ? t("Remove {channel} from Favourites", { channel: channel.name })
-                  : t("Add {channel} to Favourites", { channel: channel.name })
-              }
-              onClick={() => actions.toggleFavorite(channel.id, !channel.isFavorite)}
-            >
-              <Icon name="heart" size={16} weight={channel.isFavorite ? "fill" : "regular"} />
-            </button>
-          </Tooltip>
         </div>
       </ContextMenu>
+      <FavoriteQuickAction
+        favorite={channel.isFavorite}
+        onClick={() => actions.toggleFavorite(channel.id, !channel.isFavorite)}
+        label={
+          channel.isFavorite
+            ? t("Remove {channel} from Favourites", { channel: channel.name })
+            : t("Add {channel} to Favourites", { channel: channel.name })
+        }
+      />
       <div className="astrid-live-card__about">
         <div className="astrid-live-card__heading">
           <button
@@ -178,12 +169,12 @@ export function LiveTVCard({
           {left ? <span className="astrid-live-card__left">{left}</span> : null}
         </div>
         {badge || detail ? (
-          <span className="astrid-live-card__detail">
+          <span className="astrid-poster-card__subtitle">
             {badge ? <strong>{badge}</strong> : null}
             {detail}
           </span>
         ) : null}
-        {after ? <span className="astrid-live-card__next">{after}</span> : null}
+        {after ? <span className="astrid-poster-card__subtitle">{after}</span> : null}
       </div>
     </div>
   );

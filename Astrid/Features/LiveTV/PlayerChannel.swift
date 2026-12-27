@@ -178,6 +178,15 @@ final class PlayerChannel {
 
 /// How programmes are named, for the player and the browsing screens alike.
 nonisolated enum TVText {
+    static func number(_ number: String) -> String {
+        L10n.string("Ch {number}", arguments: ["number": number])
+    }
+
+    /// "Movies Marathon · Ch 1", as the browsing screens name it.
+    static func channel(_ name: String, number: String?) -> String {
+        [name, number.map(self.number)].compactMap { $0 }.joined(separator: " · ")
+    }
+
     static func heading(_ program: TVProgram, _ summary: TVProgramSummary?) -> String {
         summary?.seriesTitle ?? summary?.title ?? program.title
     }

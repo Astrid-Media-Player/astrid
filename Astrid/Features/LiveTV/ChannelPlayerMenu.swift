@@ -40,7 +40,7 @@ struct PlayerChannelList: View {
         let showing = item.now.flatMap { $0.program.isUnlisted ? nil : TVText.heading($0.program, $0.summary) }
         return AstridMenuRowModel(
             id: item.channel.id,
-            title: [item.channel.number, item.channel.name].compactMap { $0 }.joined(separator: "  "),
+            title: TVText.channel(item.channel.name, number: item.channel.number),
             detail: isPlayable ? showing : L10n.string("Your server can't play this"),
             isSelected: item.channel.id == channel.id, isEnabled: isPlayable,
             action: { pick { channel.onWatch(item.channel.id) } })

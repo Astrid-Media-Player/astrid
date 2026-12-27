@@ -105,7 +105,7 @@ export function LiveTVSearchGroup({
   const actions = actionsFor({});
   return (
     <section className="astrid-search__group" aria-label={t("Live TV")}>
-      <div className="astrid-live__section-head">
+      <div className="astrid-row__header">
         <h3 className="astrid-search__group-title">{t("Live TV")}</h3>
         {total > items.length && openLiveTV ? (
           <Button

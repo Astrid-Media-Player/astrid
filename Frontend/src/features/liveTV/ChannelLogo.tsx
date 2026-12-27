@@ -69,14 +69,16 @@ export function ChannelLogo({
   );
 }
 
-/** The number a viewer knows the channel by, set apart from its name. */
+/** A channel's name, then the number a viewer knows it by. */
 export function ChannelName({ channel }: { channel: LiveTVChannel }) {
   return (
     <span className="astrid-channel-name">
+      <span className="astrid-channel-name__name">{channel.name}</span>
       {channel.number ? (
-        <span className="astrid-channel-name__number">{channel.number}</span>
+        <span className="astrid-channel-name__number">
+          {t("Ch {number}", { number: channel.number })}
+        </span>
       ) : null}
-      {channel.name}
     </span>
   );
 }
@@ -93,12 +95,7 @@ export function ChannelChip({
   return (
     <span className="astrid-channel-chip">
       {showsLogo && channel.logoURL ? <ChannelLogo channel={channel} size="xs" /> : null}
-      <span className="astrid-channel-chip__name">{channel.name}</span>
-      {channel.number ? (
-        <span className="astrid-channel-chip__number">
-          {t("Ch {number}", { number: channel.number })}
-        </span>
-      ) : null}
+      <ChannelName channel={channel} />
     </span>
   );
 }
