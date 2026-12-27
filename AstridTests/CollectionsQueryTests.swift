@@ -40,6 +40,18 @@ struct SmartCollectionQueryTests {
     }
 
     @Test
+    func libraryIDsAreIntegersOnTheWire() throws {
+        let stored = try JSONDecoder().decode(
+            WebJSON.self, from: Data(#"{"match":"all","groups":[],"library_ids":[2,10]}"#.utf8))
+        let query = SmartQueryDefinition(json: stored)
+        #expect(query.libraryIDs == ["2", "10"])
+        let sent = String(bytes: try JSONEncoder().encode(query.json), encoding: .utf8)
+        #expect(try #require(sent).contains(#""library_ids":[2,10]"#))
+        // Never dropped, which would widen the collection to every library.
+        #expect(SmartQueryDefinition(libraryIDs: ["x"]).json.objectValue?["library_ids"] == .array([.string("x")]))
+    }
+
+    @Test
     func emptyDocumentHasNoCompleteRule() {
         #expect(SmartQueryDefinition(json: .object([:])).hasCompleteRule == false)
         #expect(SmartQueryDefinition(json: nil).hasCompleteRule == false)
@@ -161,13 +173,13 @@ struct CollectionDraftTests {
     }
 
     @Test
-    func smartRulesSendTheQueryAndLibraryIDsWhenChanged() {
+    func smartRulesSendTheirLibrariesInsideTheQuery() throws {
         let collection = record(type: "smart", query: .object([
             "match": .string("all"),
             "groups": .array([.object(["match": .string("all"), "rules": .array([
                 .object(["field": .string("genre"), "op": .string("is"), "value": .string("Drama")])
             ])])]),
-            "library_ids": .array([.string("1")])
+            "library_ids": .array([.number(1)])
         ]))
         var draft = CollectionDraft(collection: collection)
         #expect(draft.isSmart)
@@ -175,8 +187,8 @@ struct CollectionDraftTests {
         #expect(draft.update(from: collection, capabilities: nil).queryDefinition == nil)
         draft.smartQuery.libraryIDs = ["1", "2"]
         let body = draft.update(from: collection, capabilities: nil)
-        #expect(body.queryDefinition != nil)
-        #expect(body.libraryIDs == ["1", "2"])
+        #expect(body.queryDefinition?.objectValue?["library_ids"] == .array([.number(1), .number(2)]))
+        #expect(try WebJSON.encode(body).objectValue?["library_ids"] == nil)
     }
 
     @Test
