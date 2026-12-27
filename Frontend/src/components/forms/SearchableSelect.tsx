@@ -1,8 +1,8 @@
+import { SearchInput } from "./SearchInput";
 import { forwardRef, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, FocusEventHandler, MouseEventHandler } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "../common/Icon";
-import { Tooltip } from "../common/Tooltip";
 import { t } from "../../i18n";
 import { menuBounds, nextOption } from "./selectNavigation";
 
@@ -151,11 +151,6 @@ export const SearchableSelect = forwardRef<HTMLButtonElement, SearchableSelectPr
       setActive(selectedIndex >= 0 ? selectedIndex : nextOption(matches, -1, 1));
     };
 
-    const clearQuery = () => {
-      changeQuery("");
-      searchRef.current?.focus();
-    };
-
     useEffect(() => {
       if (!open) return;
       const onPointerDown = (event: Event) => {
@@ -248,39 +243,21 @@ export const SearchableSelect = forwardRef<HTMLButtonElement, SearchableSelectPr
         style={bounds as CSSProperties | undefined}
       >
         <div className="astrid-searchable-select__search">
-          <span className="astrid-searchable-select__search-icon" aria-hidden="true">
-            <Icon name="search" size={13} />
-          </span>
-          <input
-            ref={searchRef}
-            type="search"
-            className="astrid-searchable-select__search-input"
+          <SearchInput
+            size="sm"
+            inputRef={searchRef}
             role="combobox"
-            aria-label={resolvedSearchLabel}
+            label={resolvedSearchLabel}
+            clearLabel={resolvedClearLabel}
             aria-expanded="true"
             aria-controls={listID}
             aria-autocomplete="list"
             aria-activedescendant={active >= 0 ? `${listID}-option-${active}` : undefined}
             placeholder={resolvedSearchPlaceholder}
             value={query}
-            spellCheck={false}
-            autoComplete="off"
-            autoCorrect="off"
-            onChange={(event) => changeQuery(event.target.value)}
+            onChange={changeQuery}
             onKeyDown={onSearchKeyDown}
           />
-          {query ? (
-            <Tooltip label={resolvedClearLabel}>
-              <button
-                type="button"
-                className="astrid-searchable-select__clear"
-                aria-label={resolvedClearLabel}
-                onClick={clearQuery}
-              >
-                <Icon name="close" size={11} />
-              </button>
-            </Tooltip>
-          ) : null}
         </div>
         <div
           ref={listRef}

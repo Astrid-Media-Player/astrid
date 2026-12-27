@@ -23,15 +23,15 @@ struct PlayerNowPlayingDetails: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             link(primaryTitle, id: primaryID, identifier: "player-now-playing-title")
-                .font(AstridFont.primary(size: 16, weight: .semibold))
+                .font(AstridFont.text(.headline, weight: .semibold))
                 .foregroundStyle(AstridTokens.textPrimary)
             if let episode = episodeTitle {
                 link(episode, id: model.itemID, identifier: "player-now-playing-episode")
-                    .font(AstridFont.primary(size: 13, weight: .regular))
+                    .font(AstridFont.text(.caption2))
                     .foregroundStyle(AstridTokens.textSecondary)
             } else if let year = model.year {
                 Text(String(year))
-                    .font(AstridFont.primary(size: 13, weight: .regular))
+                    .font(AstridFont.text(.caption2))
                     .foregroundStyle(AstridTokens.textSecondary)
                     .accessibilityIdentifier("player-now-playing-year")
             }

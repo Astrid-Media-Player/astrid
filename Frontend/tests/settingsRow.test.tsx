@@ -27,9 +27,7 @@ it("uses the same label styling for settings fields and preferences while keepin
 it("separates consecutive preferences across cards and inside advanced options", () => {
   const style = document.createElement("style");
   // jsdom needs concrete colours to parse border shorthand.
-  style.textContent = screens
-    .replace(/var\(--settings-modal-border\)/g, "silver")
-    .replace(/var\(--separator\)/g, "silver");
+  style.textContent = screens.replace(/var\(--border\)/g, "silver");
   const container = document.createElement("div");
   container.className = "astrid-settings-overlay";
   const row = <SettingsRow label="Option">Value</SettingsRow>;

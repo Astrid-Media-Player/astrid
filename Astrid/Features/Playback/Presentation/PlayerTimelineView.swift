@@ -54,14 +54,14 @@ struct PlayerTimelineView: View {
                                     .lineLimit(1)
                             }
                         }
-                        .font(AstridFont.primary(size: 13, weight: .medium).monospacedDigit())
+                        .font(AstridFont.text(.caption2, weight: .medium).monospacedDigit())
                         Text(PlayerControls.remaining(
                             position: scrubbing ?? model.positionSeconds,
                             duration: duration))
                     }
                 }
             }
-            .font(AstridFont.primary(size: 17, weight: .medium).monospacedDigit())
+            .font(AstridFont.text(.headline, weight: .medium).monospacedDigit())
             .foregroundStyle(AstridTokens.textSecondary)
         }
     }

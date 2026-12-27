@@ -17,7 +17,7 @@ extension PlayerSession {
         model.update(wantsToPlay: true)
         if model.stage == .paused { model.update(stage: .playing) }
         syncControlsVisibility()
-        Task { await coordinator.play() }
+        engine.play()
         reportProgressNow()
     }
 
@@ -26,7 +26,7 @@ extension PlayerSession {
         model.flashPlayPause(isPause: true)
         model.update(wantsToPlay: false)
         syncControlsVisibility()
-        Task { await coordinator.pause() }
+        engine.pause()
         coordinator.notePaused()
         reportProgressNow()
     }
@@ -249,7 +249,7 @@ extension PlayerSession {
         guard let plan = coordinator.currentPlan, audio.index >= 0 else { return }
         let selection = TrackIdentity(id: "file:\(plan.effectiveMediaFileID):audio:\(audio.index)", index: audio.index)
         if isOffline {
-            Task { await engine.selectAudio(selection) }
+            Task { await switchAudio(to: selection, for: plan) }
             return
         }
         requestReplan(operation: .trackChange, audio: selection)

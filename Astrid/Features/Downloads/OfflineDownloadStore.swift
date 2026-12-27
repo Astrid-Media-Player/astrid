@@ -59,8 +59,10 @@ nonisolated struct OfflineDownloadStore: Sendable {
         applicationSupportRoot.appendingPathComponent("OfflineDownloads", isDirectory: true)
     }
 
-    static var legacyRoots: [URL] {
-        [previousDefaultRoot, legacyRoot]
+    /// Every build sees the same Downloads folder, so only the released app may
+    /// move files out of it.
+    static func legacyRoots(for identity: AppIdentity = .current) -> [URL] {
+        identity.isProduction ? [previousDefaultRoot, legacyRoot] : [legacyRoot]
     }
 
     var isDefaultLocation: Bool {

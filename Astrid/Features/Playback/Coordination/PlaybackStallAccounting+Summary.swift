@@ -11,14 +11,15 @@ extension PlaybackStallAccounting {
     func diagnostics(
         deliveredKbps: Int?,
         throughputKbps: Int? = nil,
-        headroomKbps: Int? = nil
+        headroomKbps: Int? = nil,
+        mode: PlaybackPromptSettings.BufferingQualityMode = .always
     ) -> [String: String] {
         var values: [String: String] = [
             "played_ms": String(Int(playedSeconds * 1000)),
             "stall_count": String(stallCount),
             "stall_total_ms": String(Int(totalStalledSeconds * 1000)),
             "stall_longest_ms": String(Int(longestStallSeconds * 1000)),
-            "buffering_mode": "always",
+            "buffering_mode": mode.rawValue,
             "buffering_action": action,
             "stall_basis": "playing"
         ]
