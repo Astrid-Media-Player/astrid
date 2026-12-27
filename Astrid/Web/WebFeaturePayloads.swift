@@ -319,6 +319,9 @@ nonisolated struct WebCatalogCard: Codable, Equatable, Sendable {
     var isInProgress: Bool?
     /// Native interpretation of the card's `content_rating` overlay badge.
     var contentRatingGuidance: WebContentRatingGuidance?
+    /// The server's value for a list sorted by progress (0 to 1) or plays.
+    var sortProgressRatio: Double?
+    var sortPlayCount: Int?
 }
 
 nonisolated struct WebHomeSection: Codable, Equatable, Sendable {

@@ -51,6 +51,8 @@ struct LibraryAlphabetTests {
         #expect(LibrarySort(field: .title, order: .desc).queryItems.map(\.value) == ["-title"])
         #expect(LibrarySort(field: .addedAt, order: .desc).queryItems.map(\.value) == ["-added_at"])
         #expect(LibrarySort(field: .addedAt, order: .asc).queryItems.map(\.value) == ["added_at"])
+        #expect(LibrarySort(field: .progress, order: .desc).queryItems.map(\.value) == ["-progress"])
+        #expect(LibrarySort(field: .plays, order: .desc).queryItems.map(\.value) == ["-plays"])
     }
 
     @Test
@@ -171,6 +173,10 @@ struct LibraryAlphabetTests {
             try WebSessionController.parseLibrarySort(addedAt)
                 == LibrarySort(field: .addedAt, order: .desc)
         )
+        for field in [LibrarySortField.progress, .plays] {
+            let payload: WebJSON = .object(["field": .string(field.rawValue), "order": .string("desc")])
+            #expect(try WebSessionController.parseLibrarySort(payload) == LibrarySort(field: field, order: .desc))
+        }
         let invalid: [WebJSON] = [
             .string("title"),
             .object(["field": .string("title")]),

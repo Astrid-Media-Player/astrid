@@ -26,7 +26,7 @@ import { SPOILER_IMAGE_CLASS } from "../../episodeSpoilers";
 import { useSeriesCounts, useSeriesSubtitle } from "./SeriesCounts";
 import { useLocale } from "../../hooks/useLocale";
 import { sameValue } from "../../utils/sameValue";
-import { t } from "../../i18n";
+import { formatCount, formatPercent, t } from "../../i18n";
 
 export { rowScrollEdges } from "./HorizontalScroller";
 
@@ -115,8 +115,10 @@ export function PosterCard({
   // (status `matched`/`unmatched`/`ambiguous`, or no status) is unaffected.
   const metadataLoading = useItemMetadataLoading(card.id, card.status);
   // A series card says how many seasons it has under its title ("2 seasons");
-  // films and other cards keep the server's subtitle (usually the year).
-  const subtitle = useSeriesSubtitle(card) ?? card.subtitle;
+  // films and other cards keep the server's subtitle (usually the year). A list
+  // sorted by progress or plays shows the value it was sorted by instead.
+  const seriesSubtitle = useSeriesSubtitle(card);
+  const subtitle = sortMetricLabel(card) ?? seriesSubtitle ?? card.subtitle;
   // The kind under the title: a show (a series, or a season/episode of one)
   // is "TV show", anything else in these grids is a film. The bridge sends
   // `isTelevision`; the kind fields are the fallback for older payloads.
@@ -380,6 +382,22 @@ export function PosterCard({
       {body}
     </ContextMenu>
   );
+}
+
+/** The value a list was sorted by, exactly as the server reported it. Zero is a
+ * value: a show with one episode part way through is at 0%. An episode card
+ * keeps its subtitle, which is the link to the episode. */
+function sortMetricLabel(card: CatalogCardPayload): string | undefined {
+  if (card.kind === "episode") return undefined;
+  if (card.sortProgressRatio !== undefined) {
+    return t("{percent} watched", { percent: formatPercent(card.sortProgressRatio) });
+  }
+  if (card.sortPlayCount !== undefined) {
+    return t("{count, plural, one {# play} other {# plays}}", {
+      count: formatCount(card.sortPlayCount),
+    });
+  }
+  return undefined;
 }
 
 export function PosterFallback({ title }: { title: string }) {

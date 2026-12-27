@@ -25,6 +25,8 @@ export const LIBRARY_SORT_OPTIONS: readonly LibrarySortOption[] = [
   { id: "title:asc", label: "Title A–Z", sort: { field: "title", order: "asc" } },
   { id: "title:desc", label: "Title Z–A", sort: { field: "title", order: "desc" } },
   { id: "added_at:desc", label: "Recently Added", sort: { field: "added_at", order: "desc" } },
+  { id: "progress:desc", label: "Progress", sort: { field: "progress", order: "desc" } },
+  { id: "plays:desc", label: "Plays", sort: { field: "plays", order: "desc" } },
 ];
 
 /** Canonical library sort: only the supported sorts and orders survive. */
@@ -32,8 +34,8 @@ export function normalizeLibrarySort(sort?: LibrarySortPayload | null): LibraryS
   if (sort?.field === "title") {
     return { field: "title", order: sort.order === "desc" ? "desc" : "asc" };
   }
-  if (sort?.field === "added_at") {
-    return { field: "added_at", order: sort.order === "asc" ? "asc" : "desc" };
+  if (sort?.field === "added_at" || sort?.field === "progress" || sort?.field === "plays") {
+    return { field: sort.field, order: sort.order === "asc" ? "asc" : "desc" };
   }
   return DEFAULT_LIBRARY_SORT;
 }

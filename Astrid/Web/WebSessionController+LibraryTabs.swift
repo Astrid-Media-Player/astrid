@@ -218,7 +218,8 @@ extension WebSessionController {
         }
         guard let fieldRaw = object["field"]?.stringValue,
               let field = LibrarySortField(rawValue: fieldRaw) else {
-            throw WebBridgeError.invalidPayload("\"sort.field\" must be \"title\" or \"added_at\"")
+            let allowed = LibrarySortField.allCases.map(\.rawValue).joined(separator: ", ")
+            throw WebBridgeError.invalidPayload("\"sort.field\" must be one of \(allowed)")
         }
         guard let orderRaw = object["order"]?.stringValue,
               let order = LibrarySortOrder(rawValue: orderRaw) else {

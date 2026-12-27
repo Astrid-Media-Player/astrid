@@ -62,7 +62,9 @@ enum WebFeatureMapper {
             isInProgress: card.isInProgress,
             contentRatingGuidance: card.contentRating
                 .flatMap(ContentRatingInterpreter.guidance(for:))
-                .map(WebContentRatingGuidance.init)
+                .map(WebContentRatingGuidance.init),
+            sortProgressRatio: card.sortMetrics?.progressRatio,
+            sortPlayCount: card.sortMetrics?.playCount
         )
     }
 

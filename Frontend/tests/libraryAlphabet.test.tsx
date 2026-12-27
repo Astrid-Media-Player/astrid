@@ -278,6 +278,11 @@ describe("alphabet helpers", () => {
     expect(librarySortID({ field: "title", order: "desc" })).toBe("title:desc");
     expect(librarySortFromID("added_at:desc")).toEqual({ field: "added_at", order: "desc" });
     expect(librarySortFromID("unknown")).toEqual(DEFAULT_LIBRARY_SORT);
+    for (const field of ["progress", "plays"] as const) {
+      expect(normalizeLibrarySort({ field, order: "desc" })).toEqual({ field, order: "desc" });
+      expect(librarySortFromID(`${field}:desc`)).toEqual({ field, order: "desc" });
+      expect(isTitleLibrarySort({ field, order: "desc" })).toBe(false);
+    }
   });
 });
 

@@ -45,6 +45,9 @@ nonisolated struct CatalogCard: Identifiable, Equatable, Sendable {
     /// The viewer's flags for the item.
     var overlaySummary: [String: WebJSON]?
     var userState: CardUserState?
+    /// The value the server sorted this card by, on a list ordered by progress
+    /// or plays. Absent on every other list.
+    var sortMetrics: CardSortMetrics?
 
     /// `status`: the item's metadata match state as Silo reports it on every
     /// `CatalogItem` card (`pending`, `matched`, `unmatched` or `ambiguous`).
@@ -216,6 +219,17 @@ nonisolated struct CardUserState: Equatable, Sendable {
     var notInterested: Bool = false
 }
 
+/// The parts of `CatalogItemSortMetrics` a card shows. The server fills in only
+/// the value for the list's effective sort, and leaves it out for a title that
+/// has none, which is not the same as zero. Never work these out from the
+/// card's episode counts: which plays and episodes count is Silo's rule.
+nonisolated struct CardSortMetrics: Equatable, Sendable {
+    /// How far the profile is into the title, 0 to 1. For a series, the share
+    /// of its available episodes that are watched.
+    let progressRatio: Double?
+    let playCount: Int?
+}
+
 extension CatalogCard: Decodable {
     private enum CodingKeys: String, CodingKey {
         case overlaySummary = "overlay_summary"
@@ -241,6 +255,7 @@ extension CatalogCard: Decodable {
         case episodeNumber = "episode_number"
         case seasonNumber = "season_number"
         case userState = "user_state"
+        case sortMetrics = "sort_metrics"
         case status
         case playContentID = "play_content_id"
         case posterIsEpisodeStill = "poster_is_episode_still"
@@ -268,6 +283,8 @@ extension CatalogCard: Decodable {
         episodeNumber = try container.decodeIfPresent(Int.self, forKey: .episodeNumber)
         seasonNumber = try container.decodeIfPresent(Int.self, forKey: .seasonNumber)
         userState = try container.decodeIfPresent(CardUserState.self, forKey: .userState)
+        sortMetrics = (try? container.decode(CardSortMetrics.self, forKey: .sortMetrics))
+            .flatMap { $0.isEmpty ? nil : $0 }
         var badges = (try? container.decode([String: WebJSON].self, forKey: .overlaySummary)) ?? [:]
         for field in [CodingKeys.ratingIMDB, .ratingTMDB, .ratingCritic, .ratingAudience, .contentRating] {
             if let value = try? container.decodeIfPresent(WebJSON.self, forKey: field) { badges[field.rawValue] = value }
@@ -300,6 +317,23 @@ extension CardUserState: Decodable {
         inWatchlist = try container.decodeIfPresent(Bool.self, forKey: .inWatchlist) ?? false
         notInterested = try container.decodeIfPresent(Bool.self, forKey: .notInterested) ?? false
     }
+}
+
+extension CardSortMetrics: Decodable {
+    private enum CodingKeys: String, CodingKey {
+        case progressRatio = "progress_ratio"
+        case playCount = "play_count"
+    }
+
+    /// An unreadable or out-of-range value is no value, never a failed list.
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        progressRatio = (try? container.decode(Double.self, forKey: .progressRatio))
+            .flatMap { (0...1).contains($0) ? $0 : nil }
+        playCount = (try? container.decode(Int.self, forKey: .playCount)).flatMap { $0 >= 0 ? $0 : nil }
+    }
+
+    fileprivate var isEmpty: Bool { progressRatio == nil && playCount == nil }
 }
 
 /// A card of a row of collections (`section_type: collection_posters`).

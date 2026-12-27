@@ -238,6 +238,15 @@ export function formatCount(value: number): string {
   return Math.round(value).toLocaleString(activeLocale);
 }
 
+/** Formats a 0 to 1 ratio as a whole percentage in the active locale. Rounds
+ * down, so an unfinished title never reads 100%. */
+export function formatPercent(ratio: number): string {
+  if (!Number.isFinite(ratio)) return "";
+  // The epsilon keeps binary fractions such as 0.29 from losing a percent.
+  const whole = Math.floor(ratio * 100 + 1e-9) / 100;
+  return whole.toLocaleString(activeLocale, { style: "percent", maximumFractionDigits: 0 });
+}
+
 /** The clock the profile's time format asks for; undefined leaves it to the locale. */
 function preferredHourCycle(): "h23" | "h12" | undefined {
   const format =
