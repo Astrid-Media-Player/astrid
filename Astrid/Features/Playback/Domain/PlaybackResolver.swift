@@ -69,17 +69,12 @@ nonisolated struct PlaybackEpisodeCandidate: Identifiable, Equatable, Sendable {
     /// The last episode number this row plays, including multi-episode files.
     var lastEpisodeNumber: Int { max(episodeNumberEnd ?? episodeNumber, episodeNumber) }
 
-    /// The saved position as a resume point, or nil when there is none worth
-    /// offering: a played episode never resumes, and a position inside the
-    /// start grace or the end guard is not a resume point
-    /// (`PlaybackResumePoint`).
+    /// Silo keeps the previous completion flag during a rewatch. The saved
+    /// position describes the current viewing, including on played episodes.
     var resumePosition: Double? {
-        guard !isPlayed else { return nil }
-        return PlaybackResumePoint.position(positionSeconds, duration: durationSeconds)
+        PlaybackResumePoint.position(positionSeconds, duration: durationSeconds)
     }
 
-    /// Whether the episode has been left part-way: not completed, with a
-    /// position worth offering.
     var isIncomplete: Bool { resumePosition != nil }
 
     /// This row covers the given episode of its season, including episodes a
@@ -148,9 +143,7 @@ nonisolated enum PlaybackIntent: Equatable, Sendable {
     case resume
     /// Begin a new viewing session from episode 1, ignoring old resume points.
     case startFromBeginning
-    /// Explicitly play this one episode (`episodeID`). Its own state decides
-    /// whether it resumes (incomplete) or starts at the beginning (unwatched
-    /// or completed). Never redirected to another episode.
+    /// Play this episode at its own saved position, if any.
     case playSelectedEpisode(String)
     /// Advance to the episode after `episodeID` in canonical order, crossing
     /// into the next season regardless of watch history. Never
@@ -307,22 +300,11 @@ nonisolated struct PlaybackSelection: Equatable, Sendable {
 /// The single place that answers "what does Play do" for every surface:
 /// the series page, a season, an episode thumbnail or an episode page.
 ///
-/// The rules follow the official Silo Apple client:
-///
-/// - Episodes are ordered canonically: Specials (season 0) first, then
-///   numbered seasons ascending, then episode number, then id.
-/// - An incomplete episode is one that is not played (`played`) and whose
-///   saved position is past the 30-second grace and not within 5 seconds of
-///   the end (`PlaybackResumePoint`). A completed episode never resumes.
-/// - A series resumes its incomplete episode (the most recently active one
-///   when several are incomplete); otherwise it continues with the first
-///   unwatched episode in canonical order; if every episode is played, or the
-///   series is marked watched, it starts from episode 1 and ignores every old
-///   resume point.
-/// - A season applies the same rules to its own episodes only, so it never
-///   resumes an episode from another season.
-/// - An explicitly chosen episode is never redirected: an incomplete one
-///   resumes, an unwatched or completed one starts from the beginning.
+/// - Episodes are ordered canonically, Specials first, then season, episode and id.
+/// - A series or season resumes its most recently active episode, including
+///   rewatches. Without a resume point it continues with the first unwatched
+///   episode, or starts at episode 1 when watched.
+/// - An explicitly chosen episode is never redirected.
 nonisolated enum PlaybackResolver {
 
     // MARK: - Entry points
@@ -334,12 +316,9 @@ nonisolated enum PlaybackResolver {
     ///   - episodes: every known episode of the series (all seasons). A season
     ///     selection considers only the episodes of that season; a movie needs
     ///     none.
-    ///   - seasons: the series' season rollups. A season whose rollup says it
-    ///     is watched starts from the beginning, even if stale episode rows
-    ///     still carry resume positions.
-    ///   - seriesWatched: the series-level watched flag, when the surface
-    ///     knows it. True makes Play start from episode 1 and ignore old
-    ///     resume positions.
+    ///   - seasons: the series' season rollups.
+    ///   - seriesWatched: a watched rollup rules out stale first-viewing
+    ///     progress, but a played episode can still have a rewatch in progress.
     ///   - intent: what the viewer asked for.
     static func resolve(
         selected: PlaybackSelectedItem,

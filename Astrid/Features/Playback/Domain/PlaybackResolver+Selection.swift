@@ -27,23 +27,14 @@ extension PlaybackResolver {
     ) -> PlaybackResolution {
         guard !ordered.isEmpty else { return .unavailable(.noEpisodes) }
         if let explicit = explicitResolution(ordered: ordered, intent: intent) { return explicit }
-        if case .resume = intent {
-            return resumeResolution(ordered, rollupSaysWatched: rollupSaysWatched)
-                ?? .unavailable(.nothingToResume)
-        }
-        if rollupSaysWatched {
-            // Marked watched: an explicit rewatch from the beginning, old
-            // resume points ignored.
-            return rewatchResolution(ordered)
-        }
-        if let resumed = resumeResolution(ordered, rollupSaysWatched: false) { return resumed }
-        if let next = nextUnwatchedResolution(ordered) { return next }
+        if let resumed = resumeResolution(ordered, rollupSaysWatched: rollupSaysWatched) { return resumed }
+        if case .resume = intent { return .unavailable(.nothingToResume) }
+        if !rollupSaysWatched, let next = nextUnwatchedResolution(ordered) { return next }
         // Every episode is completed: start a new viewing session.
         return rewatchResolution(ordered)
     }
 
-    /// The intents that name one episode themselves: an explicit episode or
-    /// automatic continuation after a finished episode.
+    /// These actions already specify which episode to play.
     private nonisolated static func explicitResolution(
         ordered: [PlaybackEpisodeCandidate],
         intent: PlaybackIntent
@@ -67,19 +58,21 @@ extension PlaybackResolver {
                     label: .continueEpisode(next.code),
                     resumesSession: false,
                     action: .continueNext)))
-        case .automatic, .resume, .startFromBeginning:
+        case .startFromBeginning:
+            return rewatchResolution(ordered)
+        case .automatic, .resume:
             return nil
         }
     }
 
-    /// Resumes the most recently active incomplete episode, when the item is
-    /// not marked watched and one exists.
+    /// A watched rollup can coexist with a rewatch on a played episode.
+    /// Keep the full order for the queue even when filtering resume candidates.
     private nonisolated static func resumeResolution(
         _ ordered: [PlaybackEpisodeCandidate],
         rollupSaysWatched: Bool
     ) -> PlaybackResolution? {
-        guard !rollupSaysWatched,
-              let episode = mostRecentlyIncomplete(ordered),
+        let candidates = rollupSaysWatched ? ordered.filter(\.isPlayed) : ordered
+        guard let episode = mostRecentlyIncomplete(candidates),
               let position = episode.resumePosition else { return nil }
         return .play(play(
             episode,
@@ -126,7 +119,7 @@ extension PlaybackResolver {
                 queue: [itemID],
                 label: .playEpisode,
                 resumesSession: false,
-                action: .playEpisode))
+                action: intent == .startFromBeginning ? .startFromFirst : .playEpisode))
         }
         switch intent {
         case .startFromBeginning:
@@ -148,9 +141,7 @@ extension PlaybackResolver {
         }
     }
 
-    /// An explicitly chosen episode: an incomplete one resumes at its saved
-    /// position; an unwatched or completed one starts from the beginning.
-    /// Never redirected to another episode.
+    /// Offer this episode's own resume point without redirecting to another.
     private nonisolated static func planForSelectedEpisode(
         _ episode: PlaybackEpisodeCandidate,
         in ordered: [PlaybackEpisodeCandidate]
@@ -226,7 +217,7 @@ extension PlaybackResolver {
     nonisolated static func mostRecentlyIncomplete(
         _ ordered: [PlaybackEpisodeCandidate]
     ) -> PlaybackEpisodeCandidate? {
-        let incomplete = ordered.filter(\.isIncomplete)
+        let incomplete = ordered.filter { $0.hasReadableFile && $0.isIncomplete }
         guard !incomplete.isEmpty else { return nil }
         let ranked = incomplete.enumerated().filter { $0.element.lastActivity != nil }
         guard let best = ranked.max(by: { lhs, rhs in
