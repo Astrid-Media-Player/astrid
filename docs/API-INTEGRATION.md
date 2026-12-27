@@ -2383,6 +2383,42 @@ Tests: `Frontend/tests/libraryAlphabet.test.tsx`,
 `Frontend/tests/libraryFilters.test.tsx`, `Frontend/tests/commandState.test.tsx`,
 `AstridTests/LibraryAlphabetTests.swift`, `AstridTests/LibraryTabsTests.swift`.
 
+### Letter filter in text search
+
+Search results can be narrowed to titles filed under one initial. Astrid sends
+`name_prefix` beside `q` on `listCatalogItems`: a lowercase letter, or `#`
+(`%23` on the wire) for every initial outside A to Z. Silo matches it against
+the sort title and keeps the original matches and their ranking, so Astrid
+never filters loaded cards itself.
+
+- **Gating**: no capability reports this. Before
+  [Silo Server #2065](https://github.com/Silo-Server/silo-server/pull/2065) a
+  server accepted `name_prefix` with `q` and ignored it. After the first search
+  with results, `search.letters` repeats it once with `limit=1` and a prefix no
+  title has. No results means the server applies the prefix; any result means it
+  does not, and the filter stays hidden. The genre is left out of that request,
+  because older servers did apply the prefix beside a rule. The answer is kept
+  for the session, and a failed check is made again after a later search.
+- **Scope**: the letter applies to titles, so people and Live TV channels are
+  left out while it is set. A new query or scope clears it. Opening a title and
+  coming back keeps it.
+- **Limits**: a Meilisearch search ranks at most 1,000 titles and the letter
+  narrows that window. The result count shows only when `total_exact` is true.
+- **Cursors**: a cursor belongs to one query, scope, genre and letter. On
+  `invalid_cursor`, `SearchModel` searches again from the first page, keeps the
+  titles on show and passes over pages that add none.
+
+Sources inspected 2026-12-27 at Silo Server `f515befee314`:
+`docs/catalog-api.md` ("Catalog query windows", "Letter index") and
+`contracts/api/v2/openapi.json` (`listCatalogItems`,
+`CatalogSearchCapabilities`).
+
+Implementation: `Astrid/Features/Search/SearchModel.swift`,
+`Astrid/Features/Search/SearchClient.swift`,
+`Astrid/Web/WebSessionController+Search.swift` and
+`Frontend/src/features/search/SearchScreen.tsx`. Tests:
+`AstridTests/SearchTests.swift`, `Frontend/tests/searchLetters.test.tsx`.
+
 ## 11t. Default library tab
 
 Libraries can open on **Recommended**, **Library** or **Collections**. This is a

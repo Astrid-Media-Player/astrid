@@ -91,6 +91,25 @@ struct SearchTests {
         #expect(query["poster_width"] == "300")
         #expect(sent.header("X-Profile-Id") == "p-owner")
     }
+
+    @Test(arguments: [("S", "name_prefix=s"), ("#", "name_prefix=%23")])
+    func aLetterIsSentBesideTheQuery(letter: String, parameter: String) async throws {
+        let prefix = try #require(SearchLetter(letter)).namePrefix
+        let sent = try await WireRecorder.capture { client, scope in
+            _ = try? await client.searchTitles(
+                scope, SearchRequest(query: "christmas", mediaScope: nil, limit: 60, namePrefix: prefix))
+        }
+        let parameters = try #require(sent.url.query(percentEncoded: true)).split(separator: "&").map(String.init)
+        #expect(parameters.contains("q=christmas"))
+        #expect(parameters.contains(parameter))
+    }
+
+    @Test
+    func onlyTheLetterIndexGroupsAreLetters() {
+        #expect(SearchLetter("A")?.rawValue == "A")
+        #expect(SearchLetter("Z")?.rawValue == "Z")
+        for raw in ["", "a", "É", "1", "AB", "##"] { #expect(SearchLetter(raw) == nil) }
+    }
 }
 
 /// The model's state rules against a stub client.
@@ -194,6 +213,122 @@ struct SearchModelTests {
     }
 
     @Test
+    func aLetterNarrowsTitlesOnEveryPageAndLeavesPeopleOut() async throws {
+        let client = SearchStub()
+        client.people = [PersonSummary(id: "p1", name: "Sam", photoURL: nil)]
+        client.answer = { request in
+            request.cursor == nil
+                ? SearchPage(items: [self.card("s1")], nextCursor: "c2", total: 2, totalExact: true)
+                : SearchPage(items: [self.card("s2")], nextCursor: nil, total: 2, totalExact: true)
+        }
+        let search = model(client)
+        await search.search(query: "christmas", genre: "Drama", letter: SearchLetter("S"))
+        await search.loadMoreIfNeeded()
+
+        #expect(search.items.map(\.id) == ["s1", "s2"])
+        #expect(client.requests.map(\.namePrefix) == ["s", "s"])
+        #expect(client.requests.map(\.genre) == ["Drama", "Drama"])
+        #expect(client.requests.map(\.cursor) == [nil, "c2"])
+        #expect(search.people.isEmpty)
+        #expect(!client.askedForPeople)
+
+        await search.search(query: "christmas", genre: "Drama")
+        #expect(client.requests.last?.namePrefix == nil)
+        #expect(search.letterFilter == nil)
+        #expect(search.people.map(\.id) == ["p1"])
+    }
+
+    @Test(arguments: [true, false])
+    func lettersAreOfferedOnlyWhereTheServerAppliesThePrefix(appliesPrefix: Bool) async {
+        let client = SearchStub()
+        client.answer = { request in
+            let narrowed = request.namePrefix != nil && appliesPrefix
+            return SearchPage(
+                items: narrowed ? [] : [self.card("a")], nextCursor: nil, total: nil, totalExact: false)
+        }
+        let search = model(client)
+        #expect(await !search.loadLetterFilterSupport(), "nothing to narrow yet")
+        #expect(client.requests.isEmpty)
+
+        await search.search(query: "heat", genre: "Drama")
+        #expect(await search.loadLetterFilterSupport() == appliesPrefix)
+        #expect(client.requests.last?.query == "heat")
+        #expect(client.requests.last?.genre == nil, "older servers did apply the prefix beside a rule")
+
+        let asked = client.requests.count
+        #expect(await search.loadLetterFilterSupport() == appliesPrefix)
+        #expect(client.requests.count == asked, "the answer is kept")
+        #expect(search.items.map(\.id) == ["a"])
+    }
+
+    @Test
+    func aFailedLetterCheckIsAskedAgain() async {
+        let client = SearchStub()
+        var fails = true
+        client.answer = { request in
+            guard request.namePrefix != nil else {
+                return SearchPage(items: [self.card("a")], nextCursor: nil, total: 1, totalExact: true)
+            }
+            if fails { throw SiloAPIError.network(URLError(.timedOut)) }
+            return SearchPage(items: [], nextCursor: nil, total: 0, totalExact: true)
+        }
+        let search = model(client)
+        await search.search(query: "heat")
+        #expect(await !search.loadLetterFilterSupport())
+        fails = false
+        #expect(await search.loadLetterFilterSupport())
+    }
+
+    @Test
+    func aStaleCursorRestartsFromTheFirstPageAndKeepsWhatIsShown() async {
+        let client = SearchStub()
+        var upgraded = false
+        client.answer = { request in
+            switch request.cursor {
+            case nil:
+                return SearchPage(
+                    items: [self.card("a")], nextCursor: upgraded ? "new-2" : "old-2", total: 2, totalExact: true)
+            case "new-2":
+                return SearchPage(items: [self.card("b")], nextCursor: nil, total: 2, totalExact: true)
+            default:
+                throw SiloAPIError.problem(SiloProblem(
+                    type: "https://silo.example/api/v2/problems/invalid_cursor", title: "Invalid cursor",
+                    status: 400, detail: "", instance: ""))
+            }
+        }
+        let search = model(client)
+        await search.search(query: "heat", letter: SearchLetter("H"))
+        upgraded = true
+        await search.loadMoreIfNeeded()
+
+        #expect(search.items.map(\.id) == ["a", "b"])
+        #expect(!search.canLoadMore)
+        #expect(client.requests.map(\.cursor) == [nil, "old-2", nil, "new-2"])
+        #expect(client.requests.allSatisfy { $0.namePrefix == "h" })
+    }
+
+    @Test
+    func aServerThatRefusesEveryCursorIsNotAskedForever() async {
+        let client = SearchStub()
+        client.answer = { request in
+            if request.cursor == nil {
+                return SearchPage(items: [self.card("a")], nextCursor: "c2", total: 2, totalExact: true)
+            }
+            throw SiloAPIError.problem(SiloProblem(
+                type: "https://silo.example/api/v2/problems/invalid_cursor", title: "Invalid cursor",
+                status: 400, detail: "", instance: ""))
+        }
+        let search = model(client)
+        await search.search(query: "heat")
+        await search.loadMoreIfNeeded()
+
+        #expect(client.requests.map(\.cursor) == [nil, "c2", nil, "c2"])
+        #expect(search.items.map(\.id) == ["a"])
+        #expect(!search.isLoadingMore)
+        #expect(search.canLoadMore, "the viewer can try again")
+    }
+
+    @Test
     func anEmptyQueryClearsResultsWithoutSearching() async {
         let client = SearchStub()
         client.titles = SearchPage(items: [card("a")], nextCursor: nil, total: 1, totalExact: true)
@@ -294,6 +429,8 @@ private final class SearchStub: SearchReading, @unchecked Sendable {
     private(set) var requests: [SearchRequest] = []
     private(set) var peopleScopes: [String?] = []
     private var firstPageRead = false
+    /// Answers a title search in place of `titles` and `more`.
+    var answer: ((SearchRequest) throws -> SearchPage)?
 
     var facetGate: SuspendedRead?
 
@@ -310,6 +447,7 @@ private final class SearchStub: SearchReading, @unchecked Sendable {
 
     func searchTitles(_ scope: ProfileScope, _ request: SearchRequest) async throws -> SearchPage {
         requests.append(request)
+        if let answer { return try answer(request) }
         if request.cursor != nil { return more }
         guard let titles else { throw SiloAPIError.network(URLError(.cannotConnectToHost)) }
         if !firstPageRead {

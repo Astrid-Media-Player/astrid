@@ -8,10 +8,12 @@ import { ArtworkImage } from "../../components/media/ArtworkImage";
 // Native owns the requests, the query and the scope; React renders the
 // state the bridge returns.
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useBridge } from "../../app/BridgeContext";
 import { Commands } from "../../bridge/types";
 import type {
   CatalogCardPayload,
   SearchFacets,
+  SearchLetters,
   SearchPersonPayload,
   SearchScope,
   SearchState,
@@ -23,9 +25,11 @@ import { usePlaybackChangeRefresh } from "../../hooks/usePlaybackSurfaceRefresh"
 import { PosterCard } from "../../components/media/PosterCard";
 import { useSeriesCounts } from "../../components/media/SeriesCounts";
 import { Icon } from "../../components/common/Icon";
+import { Select } from "../../components/forms/Input";
 import { Skeleton } from "../../components/common/Skeleton";
 import { StateView } from "../../components/common/StateView";
 import { t } from "../../i18n";
+import { ALPHABET_LETTERS } from "../library/alphabet";
 import { LiveTVSearch, LiveTVSearchGroup, searchesLiveTV } from "../liveTV";
 
 export function SearchScreen({
@@ -41,6 +45,8 @@ export function SearchScreen({
   onRefreshMetadata,
   genre: genreProp,
   onGenreChange,
+  letter,
+  onLetterChange,
   hasLiveTV = false,
   onNotice,
 }: {
@@ -64,6 +70,9 @@ export function SearchScreen({
   genre?: string;
   /** Reports a genre change to the route owner (undefined keeps local state). */
   onGenreChange?: (genre: string | undefined) => void;
+  /** The initial the titles are narrowed to, owned by the route like `genre`. */
+  letter?: string;
+  onLetterChange?: (letter: string | undefined) => void;
   /** The profile has channels to watch, so a search looks among them too. */
   hasLiveTV?: boolean;
   onNotice?: (message: string, tone: "success" | "error") => void;
@@ -82,8 +91,8 @@ export function SearchScreen({
 
   const search = useCommandState<SearchState>(
     Commands.searchQuery,
-    { query: trimmed, scope, genre: genre ?? "" },
-    `${trimmed}\u0000${scope ?? ""}\u0000${genre ?? ""}`,
+    { query: trimmed, scope, genre: genre ?? "", letter: letter ?? "" },
+    `${trimmed}\u0000${scope ?? ""}\u0000${genre ?? ""}\u0000${letter ?? ""}`,
   );
   const suggestions = useCommandState<SearchSuggestions>(
     Commands.searchSuggestions,
@@ -112,6 +121,28 @@ export function SearchScreen({
   });
 
   const loaded = search.data;
+
+  // The server is known to narrow a search by initial only once it has done
+  // so, which native can ask when there are results to narrow.
+  const bridge = useBridge();
+  const [offersLetters, setOffersLetters] = useState(false);
+  const askAboutLetters = Boolean(
+    onLetterChange && !offersLetters && hasQuery && loaded?.items.length,
+  );
+  useEffect(() => {
+    if (!askAboutLetters) return;
+    let active = true;
+    bridge
+      .send<SearchLetters>(Commands.searchLetters, {})
+      .then((answer) => {
+        if (active && answer?.available) setOffersLetters(true);
+      })
+      // Without an answer the filter stays hidden and the next search asks again.
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [askAboutLetters, bridge]);
 
   // Clear the genre filter when the scope changes; it belongs to the scope's
   // facet list. A restored route's genre is kept on mount (the first effect
@@ -184,10 +215,33 @@ export function SearchScreen({
         </div>
       ) : null}
 
+      {hasQuery && onLetterChange && (offersLetters || letter) ? (
+        <div className="astrid-library__sort-picker">
+          <span className="astrid-library__filter-label" aria-hidden="true">
+            {t("Titles starting with")}
+          </span>
+          <div className="astrid-library__sort-select-wrap">
+            <Select
+              aria-label={t("Titles starting with")}
+              value={letter ?? ""}
+              onChange={(event) => onLetterChange(event.target.value || undefined)}
+            >
+              <option value="">{t("Any letter")}</option>
+              {ALPHABET_LETTERS.map((initial) => (
+                <option key={initial} value={initial}>
+                  {initial === "#" ? t("Numbers and symbols") : initial}
+                </option>
+              ))}
+            </Select>
+          </div>
+        </div>
+      ) : null}
+
       {hasQuery ? (
         <QueryView
           query={trimmed}
-          searchesChannels={hasLiveTV && searchesLiveTV(scope, genre)}
+          searchesChannels={hasLiveTV && !letter && searchesLiveTV(scope, genre)}
+          onClearLetter={letter && onLetterChange ? () => onLetterChange(undefined) : undefined}
           onNotice={onNotice}
           onClearSearch={onClearSearch}
           state={
@@ -199,7 +253,7 @@ export function SearchScreen({
           }
           error={search.error}
           loading={search.loading && !loaded}
-          retry={() => void search.reload({ query: trimmed, scope })}
+          retry={() => void search.reload()}
           loadMore={loadMore}
           openTitle={openTitle}
           openPerson={openPerson}
@@ -232,6 +286,7 @@ function QueryView({
   searchesChannels,
   onNotice,
   onClearSearch,
+  onClearLetter,
   state,
   error,
   loading,
@@ -248,6 +303,8 @@ function QueryView({
   searchesChannels: boolean;
   onNotice?: (message: string, tone: "success" | "error") => void;
   onClearSearch?: () => void;
+  /** Present while a letter narrows the titles. */
+  onClearLetter?: () => void;
   state?: SearchState;
   error?: { code: string; message: string };
   loading: boolean;
@@ -285,7 +342,14 @@ function QueryView({
     );
   }
   const isEmpty = state.items.length === 0 && state.people.length === 0 && !state.hasMore;
-  const nothing = (
+  const nothing = onClearLetter ? (
+    <StateView
+      icon="search"
+      title={t("No results")}
+      detail={t("No titles matching “{query}” start with this letter.", { query: state.query })}
+      action={{ label: t("Show any letter"), onClick: onClearLetter }}
+    />
+  ) : (
     <StateView
       icon="search"
       title={t("No results")}

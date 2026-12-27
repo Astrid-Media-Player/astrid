@@ -44,6 +44,8 @@ final class SearchModel {
     private(set) var diagnostics: SearchDiagnostics?
     /// The genre filter applied to the current search, if any.
     private(set) var genreFilter: String?
+    /// The initial the current search is narrowed to, if any.
+    private(set) var letterFilter: SearchLetter?
 
     /// The page size for a search.
     static let pageSize = 60
@@ -53,6 +55,8 @@ final class SearchModel {
     static let facetLimit = 12
     /// The people contract caps `q` at 200 characters; titles are trimmed to the same.
     static let maxQueryLength = 200
+    /// A `name_prefix` no title starts with, for `loadLetterFilterSupport`.
+    static let unmatchedNamePrefix = "zzqx-astrid-prefix-probe"
 
     @ObservationIgnored private let client: any SearchReading
     @ObservationIgnored private let scopeProvider: @MainActor () async -> ProfileScope?
@@ -61,6 +65,8 @@ final class SearchModel {
     @ObservationIgnored private var seen: Set<String> = []
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var capabilityRead: Task<SearchCapabilities?, Never>?
+    /// Whether the server applies `name_prefix` to a text search, once known.
+    @ObservationIgnored private var letterFilterSupported: Bool?
 
     init(
         client: any SearchReading,
@@ -114,7 +120,8 @@ final class SearchModel {
     func search(
         query raw: String,
         scope newScope: SearchMediaScope? = nil,
-        genre newGenre: String? = nil
+        genre newGenre: String? = nil,
+        letter newLetter: SearchLetter? = nil
     ) async {
         if capabilities == nil {
             generation += 1
@@ -124,16 +131,19 @@ final class SearchModel {
         }
         let previousScope = scope
         let previousGenre = genreFilter
+        let previousLetter = letterFilter
         if let newScope {
             scope = newScope == .videoWithEpisodes && !videoWithEpisodesSupported ? .video : newScope
         }
         if let newGenre { genreFilter = newGenre.isEmpty ? nil : newGenre }
+        letterFilter = newLetter
         let trimmed = String(raw.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maxQueryLength))
         guard !trimmed.isEmpty else {
             clear()
             return
         }
-        if trimmed == query, scope == previousScope, genreFilter == previousGenre, loading == .loaded {
+        if trimmed == query, scope == previousScope, genreFilter == previousGenre,
+           letterFilter == previousLetter, loading == .loaded {
             // The same query in the same scope keeps the results already shown.
             return
         }
@@ -160,12 +170,10 @@ final class SearchModel {
             return
         }
         let mediaScope = mediaScopeParameter()
-        let peopleAvailable = offersPeople
+        // The letter files titles; the people search has no such filter.
+        let peopleAvailable = offersPeople && letterFilter == nil
         do {
-            async let titlesTask = client.searchTitles(
-                profileScope,
-                SearchRequest(query: trimmed, mediaScope: mediaScope, cursor: nil, limit: Self.pageSize,
-                              posterWidth: posterWidth(), genre: genreFilter))
+            async let titlesTask = client.searchTitles(profileScope, titlesRequest())
             async let peopleTask: [PersonSummary] = peopleAvailable
                 ? client.searchPeople(profileScope, query: trimmed, mediaScope: mediaScope, limit: Self.peopleLimit)
                 : []
@@ -192,7 +200,26 @@ final class SearchModel {
         guard !query.isEmpty else { return }
         let currentQuery = query
         query = ""
-        await search(query: currentQuery)
+        await search(query: currentQuery, letter: letterFilter)
+    }
+
+    /// Whether the server narrows a text search by `name_prefix`.
+    ///
+    /// Silo has no capability for it, and an older server accepts the
+    /// parameter but ignores it. So the current search is repeated once with a
+    /// prefix no title has: a server that applies it finds nothing. The genre
+    /// is left out because older servers did apply the prefix beside a rule.
+    /// Undecided (no results yet, or a failed read) answers false and is asked
+    /// again next time.
+    func loadLetterFilterSupport() async -> Bool {
+        if let letterFilterSupported { return letterFilterSupported }
+        guard loading == .loaded, !query.isEmpty, !items.isEmpty else { return false }
+        let request = SearchRequest(
+            query: query, mediaScope: mediaScopeParameter(), limit: 1, namePrefix: Self.unmatchedNamePrefix)
+        guard let profileScope = await scopeProvider(),
+              let page = try? await client.searchTitles(profileScope, request) else { return false }
+        letterFilterSupported = page.items.isEmpty
+        return page.items.isEmpty
     }
 
     /// Reads facet values for the current scope: genres matching `facetQuery`
@@ -233,7 +260,7 @@ final class SearchModel {
         guard !query.isEmpty else { return }
         let current = query
         query = ""
-        await search(query: current)
+        await search(query: current, letter: letterFilter)
     }
 
     func loadMoreIfNeeded() async {
@@ -243,15 +270,33 @@ final class SearchModel {
         let current = generation
         guard let profileScope = await scopeProvider() else { return }
         do {
-            let page = try await client.searchTitles(
-                profileScope,
-                SearchRequest(query: query, mediaScope: mediaScopeParameter(), cursor: cursor, limit: Self.pageSize,
-                              posterWidth: posterWidth(), genre: genreFilter))
-            guard current == generation else { return }
-            append(page)
+            do {
+                let page = try await client.searchTitles(profileScope, titlesRequest(cursor: cursor))
+                guard current == generation else { return }
+                append(page)
+            } catch SiloAPIError.problem(let problem) where problem.code == "invalid_cursor" {
+                guard current == generation else { return }
+                try await restartPaging(profileScope, generation: current)
+            }
         } catch {
             // A later page failing leaves what was already read in place.
             HomeLog.sectionFailed("Search", reason: LoadFailure.describe(error).title)
+        }
+    }
+
+    /// Continues after the server dropped the cursor (an expired ranking
+    /// session or an upgrade), which only a new search from its first page can
+    /// do. Titles already shown stay, and pages holding nothing new are passed
+    /// over, up to as many as were read before.
+    private func restartPaging(_ profileScope: ProfileScope, generation current: Int) async throws {
+        let shown = items.count
+        var cursor: String?
+        for _ in 0...(shown / Self.pageSize + 1) {
+            let page = try await client.searchTitles(profileScope, titlesRequest(cursor: cursor))
+            guard current == generation else { return }
+            append(page)
+            cursor = page.nextCursor
+            if items.count > shown || cursor == nil { return }
         }
     }
 
@@ -288,6 +333,13 @@ final class SearchModel {
 
     private func mediaScopeParameter(_ requested: SearchMediaScope? = nil) -> String? {
         (requested ?? scope).wireValue(serverSupportsVideoWithEpisodes: videoWithEpisodesSupported)
+    }
+
+    /// One page of the current search with its filters.
+    private func titlesRequest(cursor: String? = nil) -> SearchRequest {
+        SearchRequest(
+            query: query, mediaScope: mediaScopeParameter(), cursor: cursor, limit: Self.pageSize,
+            posterWidth: posterWidth(), genre: genreFilter, namePrefix: letterFilter?.namePrefix)
     }
 
     private func append(_ page: SearchPage) {
