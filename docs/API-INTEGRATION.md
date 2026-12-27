@@ -160,6 +160,19 @@ uses a bearer and profile authenticated POST to
 ticket. Neither operation is paginated. A 429 or 503 delays a retry,
 and 410 ends ticket acquisition.
 
+The restart check against Silo `f515befee314` used the bearer and profile
+authenticated `GET /api/v2/playback/sessions/control/capabilities`
+(`getPlaybackControlSocketCapabilities`, no body or pagination). Its
+`PlaybackControlSocketCapabilitiesOutputBody` reported `available` and
+`allowed` with protocol `silo.playback-control.v2`. This is a verification
+step. Astrid still tries the ticket directly for compatibility. See
+[Silo's handshake](https://github.com/Silo-Server/silo-server/blob/f515befee314629ff5737aae5627a611014086c8/docs/realtime-api.md#owner-bound-playback-control-handshake)
+and [restart results](PLAYBACK.md#playback-control-after-an-api-restart).
+Each reconnect mints a new ticket under the original profile and installation.
+Retries back off to 30 seconds and honour a longer `Retry-After` up to 60
+seconds. An upgrade 404 can race a stop, so mint again to distinguish a
+terminal 410 from an unknown session (ticket 404).
+
 The player returns a result for the same session and command ID.
 `pause`, `unpause` and `play_pause` use local playback actions.
 `display_message` takes plain text from `payload.message` and optional

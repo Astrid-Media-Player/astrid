@@ -3,15 +3,22 @@ import Foundation
 extension PlayerSession {
     func connectControl() {
         controlTask?.cancel()
+        controlReconnecting = false
         guard let client = transport as? PlaybackAPIClient, let sessionID = coordinator.currentPlan?.sessionID else { return }
         controlTask = Task { [weak self, installationID] in
             await PlaybackControl.run(client: client, sessionID: sessionID, installationID: installationID,
-                onSessionEnded: { [weak self] reason in
-                    guard !Task.isCancelled, self?.coordinator.currentPlan?.sessionID == sessionID else { return }
-                    await self?.leave(reason: reason)
+                onState: { [weak self] state in
+                    guard !Task.isCancelled, let self, coordinator.currentPlan?.sessionID == sessionID else { return }
+                    switch state {
+                    case .connected: controlReconnecting = false
+                    case .reconnecting: controlReconnecting = true
+                    case .ended(let reason): await leave(reason: reason)
+                    }
                 }, handle: { [weak self] frame in
                     await self?.handleControl(frame) ?? false
                 })
+            guard !Task.isCancelled, self?.coordinator.currentPlan?.sessionID == sessionID else { return }
+            self?.controlReconnecting = false
         }
     }
 

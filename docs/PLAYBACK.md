@@ -213,7 +213,9 @@ using the last activity and progress it received.
 
 | Situation | Server answer | Astrid behaviour |
 |---|---|---|
-| Idle / expired / server restart | `404` | Start a new attempt at the saved position if still watching |
+| Idle / expired / server restart | `404` | Start a new attempt at the saved position if still watching, except for progress while control is reconnecting |
+| Progress during control reconnection | `404` | Keep the heartbeat running. A stopped attempt can answer progress with 404 before ticket minting reports a terminal 410 |
+| Control ticket after restart | `503 dependency_unavailable` | Retry with backoff on the same play. A control-only copy can accept progress and commands while replan still answers 404 |
 | Start source file missing or storage offline | `404` from `startPlayback` | Show that the title's media file is unavailable right now and offer Retry; do not treat the session as gone or the file as deleted |
 | Administrator ended it | `410 playback_session_ended` | Leave playback; **never** restart at the same position |
 | Paused too long (attempt listed `paused_timeout_v1`) | `410 playback_session_paused_timeout` | Close the player and offer Resume or Close. Resume starts a new attempt at the paused source position. |
@@ -897,6 +899,25 @@ mutate the active session.
 
 `Clock` is injected, so backoff (1 s → 15 s), the ~2 min reconnect budget, and
 the 10 s heartbeat are deterministic.
+
+### Playback control after an API restart
+
+Verified on macOS 27.3 with Silo Server `f515befee314` and a generated
+direct-play MP4. A temporary native test harness buffered the full response
+before handing it to Aether. Restarting only the API left Redis and Postgres
+running. The server log showed a fresh ticket and no new media request or
+playback start. The same session kept playing. Administrator pause and resume
+each produced a progress POST. Message and stop reached the player.
+
+An upload, a timing edit and a marker edit delivered `subtitle_ready`,
+`subtitle_timing_changed` and `markers_updated`. Only timing changes currently
+refresh player state. Receipt does not demonstrate a refreshed track list or
+skip controls.
+
+Without Redis, ticket minting repeatedly returned 503 while progress succeeded.
+Admin stop returned 404 for the missing session. Stopping through the owner's
+DELETE during backoff produced two progress 404s, then a ticket 410. The player
+closed without starting another attempt.
 
 ### 9.4 Manual media matrix
 

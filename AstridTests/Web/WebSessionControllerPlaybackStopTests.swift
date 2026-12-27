@@ -150,6 +150,18 @@ struct WebSessionControllerPlaybackStopTests {
     }
 
     @Test
+    func leavingTheProfileStopsMinimisedPlayback() throws {
+        let controller = try makeController()
+        let watch = try WatchState(data: Data("{}".utf8))
+        _ = controller.playback.prepare(watch: watch, itemID: "movie:1")
+        controller.playback.minimise()
+        #expect(controller.playback.mode == .mini)
+        controller.clearPageCaches()
+        #expect(controller.playback.mode == .hidden)
+        #expect(controller.playback.model == nil)
+    }
+
+    @Test
     func playbackStoppedEmitsAndInvalidatesTheSettledHomePage() async throws {
         let controller = try makeController()
         let home = try #require(controller.homeModel)
