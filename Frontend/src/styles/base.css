@@ -1071,9 +1071,7 @@ html {
 }
 
 .astrid-select-menu[data-dark-container] {
-  --surface-overlay: #2a211c;
-  --text-primary: rgba(243, 236, 228, 0.95);
-  --hover-wash: rgba(255, 255, 255, 0.08);
+  background: var(--surface-raised);
 }
 
 /* A select-style dropdown whose popup has a search field at the top. */
@@ -1277,9 +1275,9 @@ html {
   flex: 0 0 auto;
   width: 16px;
   height: 16px;
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--control-border);
   border-radius: var(--radius-xs);
-  background: var(--surface-inset);
+  background: var(--pressed-wash);
   color: var(--accent-contrast);
   transition:
     background var(--motion-fast),
