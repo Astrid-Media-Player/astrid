@@ -213,10 +213,15 @@ extension WebSessionController {
     func homePreferenceDidChange(_ key: String, from model: AccountPreferencesModel) async {
         guard ["home.hide_watched_items", "ui.next_up_mode", "ui.next_up_new_releases_first"].contains(key),
               preferencesModel === model, let home = homeModel else { return }
+        await homeRowsDidChange(home, reason: key)
+    }
+
+    /// Reads Home again after a change to which rows it has.
+    func homeRowsDidChange(_ home: HomeModel, reason: String) async {
         await home.invalidateAfterCurrentLoad()
         guard homeModel === home else { return }
         sectionModels = sectionModels.filter { !$0.key.hasPrefix("home/") }
-        emitEvent(WebBridgeEvents.homePreferencesChanged, key)
+        emitEvent(WebBridgeEvents.homePreferencesChanged, reason)
     }
 
     /// `preferences.profile`: writes the acting profile's details — its name,

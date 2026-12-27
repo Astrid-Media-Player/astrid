@@ -20,11 +20,15 @@ extension WebBridgeCommands {
     static let personalInbox = "personal.inbox"
     static let personalInboxRead = "personal.inboxRead"
     static let personalBoxSet = "personal.boxSet"
+    static let personalHomeLayout = "personal.homeLayout"
+    static let personalHomeLayoutSave = "personal.homeLayoutSave"
+    static let personalHomeLayoutReset = "personal.homeLayoutReset"
 
     static let personal: Set<String> = [
         personalSupport, personalRemoveHistory, personalNotInterested, personalLibraryPlayback,
         personalShuffle, personalRequestsSearch, personalRequests, personalRequestCreate, personalRequestCancel,
-        personalInbox, personalInboxRead, personalBoxSet
+        personalInbox, personalInboxRead, personalBoxSet, personalHomeLayout, personalHomeLayoutSave,
+        personalHomeLayoutReset
     ]
 }
 
@@ -49,6 +53,9 @@ extension WebSessionController {
             return nil
         case WebBridgeCommands.personalLibraryPlayback:
             return try await WebJSON.encode(handleLibraryPlayback(payload))
+        case WebBridgeCommands.personalHomeLayout, WebBridgeCommands.personalHomeLayoutSave,
+             WebBridgeCommands.personalHomeLayoutReset:
+            return try await handleHomeLayoutCommand(command, payload)
         default:
             return try await handleRequestsCommand(command, payload)
         }

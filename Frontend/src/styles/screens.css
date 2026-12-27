@@ -565,6 +565,39 @@
   color: var(--accent);
 }
 
+.astrid-home-layout {
+  width: min(520px, calc(100vw - 32px));
+  max-width: 520px;
+}
+
+.astrid-home-layout__note {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.astrid-home-layout__rows {
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+.astrid-home-layout__rows [data-hidden] .sidebar-editor__item {
+  color: var(--text-tertiary);
+}
+
+.astrid-home-layout__rows .astrid-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.astrid-home-layout__actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.astrid-home-layout__actions > :first-child {
+  margin-right: auto;
+}
+
 .astrid-profile-restrictions {
   width: min(440px, calc(100vw - 32px));
   max-width: 440px;

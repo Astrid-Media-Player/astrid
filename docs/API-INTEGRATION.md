@@ -2845,9 +2845,17 @@ capability documents first, and an action the server does not offer is not shown
 | Notifications | `getNotificationCapabilities`, `listNotifications`, `markNotificationsRead` up to the page's `read_cutoff` |
 | Box set on a film's page | `getCatalogItemBoxSet` |
 | Shuffle | `getShuffleCapability`, `createShuffle`, `advanceShuffle` |
+| Edit Home | `getProfileSectionSettings`, `listProfileSectionOverrides`, `replaceProfileSectionOverrides`, `resetProfileSectionOverrides`, `listSectionRecipes` |
 
 `getRatingsCapability` also names the rating sources the administrator shows.
 Collection sorts by any other are not offered, because Silo ignores them.
+
+Edit Home keeps nothing on the Mac. A save reads the page again, applies only
+what the viewer changed and names only those rows in `listed_ids`, so Silo keeps
+every other override. It needs `scoped_override_replace` from
+`getProfileSectionFlags`. Silo sends no event for a Home change, so other clients
+show it when they next read Home. Rows that need titles, rules or collections
+picked first cannot be added in Astrid, and On Now rows are not editable there.
 
 Sign-in offers a provider choice when `listAuthProviders` has more than one that
 takes a password, and `requestPasswordReset` when `getPasswordResetCapability`

@@ -63,6 +63,7 @@ import { resolveLibraryEntryTab } from "../library/defaultLibraryTab";
 import { genreFilter, normalizeLibraryFilters, normalizeLibrarySort } from "../library/filters";
 import { BrowseScreen } from "./BrowseScreen";
 import { SectionBrowserScreen } from "./SectionBrowserScreen";
+import { HomeLayoutDialog } from "./HomeLayoutDialog";
 import { InboxDialog } from "../requests/InboxDialog";
 import { RequestsDialog } from "../requests/RequestsDialog";
 import { ConfirmDialog } from "../../components/common/ConfirmDialog";
@@ -553,7 +554,7 @@ export function HomeShell({
     {},
     profileID,
   ).data;
-  const [accountDialog, setAccountDialog] = useState<"requests" | "inbox">();
+  const [accountDialog, setAccountDialog] = useState<"requests" | "inbox" | "homeLayout">();
   const metadataCaps = useCommandState<MetadataCapabilities>(
     Commands.metadataCapabilities,
     {},
@@ -1466,6 +1467,18 @@ export function HomeShell({
                           <Icon name="settings" size={18} />
                           <span>{t("Settings")}</span>
                         </button>
+                        <button
+                          className="astrid-account-menu__item"
+                          role="menuitem"
+                          disabled={serverUnavailable}
+                          onClick={() => {
+                            setMenuOpen(false);
+                            setAccountDialog("homeLayout");
+                          }}
+                        >
+                          <Icon name="home" size={18} />
+                          <span>{t("Edit Home")}</span>
+                        </button>
                         {personalSupport?.requests ? (
                           <button
                             className="astrid-account-menu__item"
@@ -1538,6 +1551,9 @@ export function HomeShell({
           }
         />
 
+        {accountDialog === "homeLayout" ? (
+          <HomeLayoutDialog onClose={() => setAccountDialog(undefined)} />
+        ) : null}
         {accountDialog === "requests" ? (
           <RequestsDialog onClose={() => setAccountDialog(undefined)} openTitle={openTitle} />
         ) : null}

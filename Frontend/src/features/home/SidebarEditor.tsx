@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { Button } from "../../components/common/Button";
 import { Icon } from "../../components/common/Icon";
 import { Tooltip } from "../../components/common/Tooltip";
+import { ReorderGhost } from "../../components/layout/ReorderGhost";
 import type { SidebarDestination } from "../../components/layout/Sidebar";
 import { useSidebarReorder } from "../../hooks/useSidebarReorder";
 import { t } from "../../i18n";
@@ -229,20 +229,7 @@ function EditorGroup({ kind, order, destinations, onSort, onMove, onPin, onHide 
           </div>
         );
       })}
-      {ghost &&
-        createPortal(
-          <div
-            ref={ghostRef}
-            aria-hidden="true"
-            className="astrid-sidebar-row astrid-sidebar-row--ghost"
-            style={{ left: ghost.left, top: ghost.top, width: ghost.width, height: ghost.height }}
-          >
-            <Icon name="dragHandle" size={14} />
-            <Icon name={ghost.icon} size={15} />
-            <span className="astrid-sidebar-row__title">{ghost.title}</span>
-          </div>,
-          document.body,
-        )}
+      <ReorderGhost ghost={ghost} ghostRef={ghostRef} />
     </div>
   );
 }

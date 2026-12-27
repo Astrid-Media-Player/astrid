@@ -156,6 +156,10 @@ export const Commands = {
   personalInboxRead: "personal.inboxRead",
   /** The films of the series a film belongs to, null when it has none. */
   personalBoxSet: "personal.boxSet",
+  /** The rows of Home as the profile arranged them, kept by Silo. */
+  personalHomeLayout: "personal.homeLayout",
+  personalHomeLayoutSave: "personal.homeLayoutSave",
+  personalHomeLayoutReset: "personal.homeLayoutReset",
   /** Reads, and with `changes` saves, a library's audio and subtitle choices. */
   personalLibraryPlayback: "personal.libraryPlayback",
   libraryList: "library.list",
@@ -1321,6 +1325,31 @@ export interface RequestableTitle {
   itemID?: string;
   requestable: boolean;
   requested: boolean;
+}
+
+export interface HomeLayoutRow {
+  id: string;
+  title: string;
+  /** The name a rename can go back to; empty for a saved row of the profile's own. */
+  defaultTitle: string;
+  own: boolean;
+  hidden: boolean;
+  hero: boolean;
+  canBeHero: boolean;
+}
+
+export interface HomeLayoutPayload {
+  rows: HomeLayoutRow[];
+  presets: { id: string; title: string; detail: string }[];
+}
+
+export interface HomeLayoutEdit {
+  /** Present only when rows were moved. */
+  order?: string[];
+  /** An empty title goes back to the original name. */
+  changes: Record<string, { hidden?: boolean; title?: string; hero?: boolean }>;
+  added: { id: string; presetID: string }[];
+  deleted: string[];
 }
 
 export interface MediaRequestPayload {
