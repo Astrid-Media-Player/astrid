@@ -181,6 +181,8 @@ nonisolated final class PlaybackCoordinator: @unchecked Sendable {
         _ original: StartRequest,
         sleep: @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) async throws -> PlaybackDecision {
+        let began = ContinuousClock.now
+        var paused = Duration.zero
         var request = original
         let delays = [2, 5, 10, 20]
         var refusals = 0
@@ -192,9 +194,10 @@ nonisolated final class PlaybackCoordinator: @unchecked Sendable {
             do {
                 decision = try await transport.start(request)
             } catch let error as PlaybackTransportError {
-                guard let delay = error.decisionRetryDelay(after: missed, isStart: true) else { throw error }
+                guard let delay = error.startRetryDelay(after: missed, waited: max(paused, .now - began)) else { throw error }
                 try await sleep(delay)
                 guard attemptID == request.playbackAttemptID else { throw CancellationError() }
+                paused += delay
                 missed += 1
                 continue
             }

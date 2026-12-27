@@ -84,9 +84,10 @@ struct MultipartPlaybackTests {
         }
     }
 
-    @Test func anOlderServerKeepsTheOldStart() async throws {
+    /// It cannot place the position, so an unknown part means the first one.
+    @Test func anOlderServerKeepsTheExplicitPosition() async throws {
         let start = try await Self.request(Self.watch(position: 5000), server: Fixtures.capabilities, at: 5000).startRequest
-        #expect(start.fileID == 42)
+        #expect(start.fileID == 41)
         #expect(start.startPositionSeconds == 5000)
         #expect(!start.clientFeatures.contains(Self.feature))
     }
@@ -249,8 +250,14 @@ struct MultipartPlaybackTests {
         let watch = try episodeWatch(id: "episode:1", number: 1, position: 0, duration: 7200, played: true)
         let harness = try harness(watch: watch)
         defer { harness.cleanup() }
-        await harness.controller.startResolvedPlayback(
-            itemID: "episode:1", preference: .server, fallbackStartPosition: 5000)
+        let play = Task {
+            await harness.controller.startResolvedPlayback(
+                itemID: "episode:1", preference: .server, fallbackStartPosition: 5000)
+        }
+        await waitUntilAsync { harness.controller.playback.model != nil }
         #expect(harness.controller.resumePrompt == nil)
+        // There is no server to start on, so do not wait out the retries.
+        harness.controller.playback.stop()
+        await play.value
     }
 }

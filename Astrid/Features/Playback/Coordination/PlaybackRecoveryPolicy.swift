@@ -90,6 +90,8 @@ nonisolated enum PlaybackRecoveryPolicy {
     static let maximumAttemptCount = 8
     /// How long the reconnect cycle runs before giving up.
     static let reconnectBudgetSeconds: Double = 120
+    /// How long a start is replayed while its answer is uncertain.
+    static let startBudget = Duration.seconds(60)
     /// The longest pause between reconnect attempts.
     static let reconnectBackoffCapSeconds: Double = 15
 
@@ -225,20 +227,36 @@ nonisolated enum PlaybackRecoveryPolicy {
 }
 
 extension PlaybackTransportError {
-    /// Keep the existing two retries for uncertain starts. Only a documented
-    /// dependency outage also permits a replan replay. Never shorten a long
-    /// server delay to fit the player's wait budget.
-    func decisionRetryDelay(after retries: Int, isStart: Bool) -> Duration? {
-        guard retries < 2 else { return nil }
+    /// The wait before replaying a start, within the minute Silo Web allows
+    /// storage or the network to come back. A server that says when to return
+    /// is asked no sooner, and not at all past that minute.
+    func startRetryDelay(after retries: Int, waited: Duration) -> Duration? {
+        let left = PlaybackRecoveryPolicy.startBudget - waited
+        guard left > .zero else { return nil }
         switch self {
         case .dependencyUnavailable(let seconds):
-            guard (0 ... 60).contains(seconds) else { return nil }
-            return .seconds(seconds)
+            guard seconds >= 0 else { return nil }
+            // Without a floor a server answering "now" would be hammered.
+            let delay = max(.seconds(seconds), Self.startBackoff(after: retries))
+            return .seconds(seconds) <= left ? min(delay, left) : nil
         case .network, .unavailable:
-            guard isStart, !isCancellation else { return nil }
-            return .seconds(PlaybackRecoveryPolicy.backoffSeconds(attempt: retries))
+            guard !isCancellation else { return nil }
+            return min(Self.startBackoff(after: retries), left)
         default:
             return nil
         }
+    }
+
+    private static func startBackoff(after retries: Int) -> Duration {
+        .milliseconds(min(5000, 500 << min(retries, 4)))
+    }
+
+    /// Only a documented dependency outage permits a replan replay. Never
+    /// shorten a long server delay to fit the player's wait budget.
+    func replanRetryDelay(after retries: Int) -> Duration? {
+        guard retries < 2, case .dependencyUnavailable(let seconds) = self, (0 ... 60).contains(seconds) else {
+            return nil
+        }
+        return .seconds(seconds)
     }
 }
