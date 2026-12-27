@@ -1640,10 +1640,10 @@ server URLs, user data and credentials before sharing.
 
 Confirmed on macOS arm64 with Aether `7.82.0-silo.1` and FFmpegBuild 4.1.4.
 Create a synthetic clip in an empty temporary directory using FFmpeg with
-libx264. The test tone makes an audio loss easy to hear at low volume.
+libx264. Its audio track is silent, so judge audio loss by the track inventory.
 
 ```sh
-ffmpeg -f lavfi -i testsrc2=size=720x576:rate=25 -f lavfi -i sine=frequency=440 \
+ffmpeg -f lavfi -i testsrc2=size=720x576:rate=25 -f lavfi -i anullsrc \
   -t 8 -c:v libx264 -g 25 -c:a aac -ac 2 -mpegts_m2ts_mode 1 private.m2ts
 ffprobe -v error -select_streams a -show_entries stream=codec_name,codec_tag private.m2ts
 ```
@@ -1652,8 +1652,8 @@ Check for AAC with tag `0x0006`. A local Aether load of the original test
 sample reported video and zero audio tracks. The clock advanced normally.
 Compare a 192-byte transport carrying AAC tagged `0x000f`, or repeat the
 command with AC-3 or E-AC-3. Each control yielded one audio track and
-continued playing after a seek. Keep this case separate from an intentionally
-silent file. Recheck the tag and audio inventory when the muxer changes.
+continued playing after a seek. Keep this case separate from a file with no
+audio track. Recheck the tag and audio inventory when the muxer changes.
 
 ### Phone control of the current title
 

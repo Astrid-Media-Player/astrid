@@ -108,8 +108,9 @@ the background.
 - Sign in to Astrid with the printed URL, `http://127.0.0.1:18090` by default,
   as `admin` or as the regular user `viewer`. `status` prints them again.
 - The Movies and Shows libraries hold generated clips in H.264 and HEVC, some
-  with several audio and subtitle tracks. Add files to the printed media folder
-  to test others.
+  with several audio and subtitle tracks. Every audio track is silent, so check
+  the selected track in the player rather than by ear. Add files to the printed
+  media folder to test others, and keep generated ones silent too.
 - `api` sends one `/api/v2` request and exits nonzero on an HTTP error.
 - Live TV starts turned off. Turn it on with `PATCH /admin/tv/settings`, then
   add scheduled channels in the admin panel. Tuner and playlist channels also
