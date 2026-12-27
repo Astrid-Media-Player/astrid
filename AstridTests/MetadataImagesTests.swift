@@ -86,9 +86,22 @@ struct MetadataImagesTests {
         ]
         let model = MetadataEditModel(itemID: "movie:heat", client: stub, scope: { self.scope() })
         await model.load()
-        async let first: Void = model.loadImages()
-        async let second: Void = model.loadImages()
-        _ = await (first, second)
+        // Hold the first read open until the second caller has joined it. Both
+        // run on the main actor, so once the flag is seen the second caller has
+        // already reached its first suspension.
+        var second: Task<Void, Never>?
+        var hasJoined = false
+        stub.duringImageRead = {
+            guard second == nil else { return }
+            second = Task {
+                hasJoined = true
+                await model.loadImages()
+            }
+            while !hasJoined { await Task.yield() }
+        }
+        await model.loadImages()
+        await second?.value
+        #expect(hasJoined)
         #expect(stub.imageReads == 1)
         #expect(model.imageChoices.count == 1)
         #expect(model.imagesLoading == .loaded)
@@ -181,6 +194,8 @@ private final class ImageEditStub: MetadataEditClientProtocol, @unchecked Sendab
     var imagePages: [ItemImagesPage] = []
     private var imagePageIndex = 0
     var imageReads = 0
+    /// Runs while an image read is in flight.
+    var duringImageRead: (@MainActor () async -> Void)?
     var failsAfterPages = false
     var lastAppliedImage: ApplyItemImageBody?
     var lastUpload: ItemImageUpload?
@@ -209,6 +224,7 @@ private final class ImageEditStub: MetadataEditClientProtocol, @unchecked Sendab
         itemID: String, cursor: String?, limit: Int, _ scope: ProfileScope
     ) async throws -> ItemImagesPage {
         imageReads += 1
+        await duringImageRead?()
         if imagePageIndex < imagePages.count {
             let page = imagePages[imagePageIndex]
             imagePageIndex += 1
