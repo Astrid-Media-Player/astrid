@@ -910,7 +910,7 @@ Operations called:
   `poster_source_url` — posters change through `uploadCollectionPoster` /
   `deleteCollectionImage`).
 - Smart collections: `query_definition` (`groups` of `{field, op, value}` rules,
-  `match`, `library_ids`, `media_scope`, `sort`, `limit`); at least one complete
+  `match`, `library_ids` as integers, `media_scope`, `sort`, `limit`); at least one complete
   rule is required before create/save; `previewCollection`
   (`POST /api/v2/collections/preview`) shows the first 24 matches of the unsaved
   rules.
