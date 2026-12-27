@@ -138,9 +138,10 @@ extension PlayerSession {
         sourcePosition: Double?,
         attemptID: String
     ) -> StartRequest {
-        StartRequest(
+        let fileID = requestedFile(of: original)
+        return StartRequest(
             installationID: installationID,
-            fileID: original.fileID,
+            fileID: fileID,
             profileID: original.profileID,
             playbackAttemptID: attemptID,
             clientFeatures: clientFeatures,
@@ -150,7 +151,9 @@ extension PlayerSession {
                 ? original.startPositionSeconds : startPosition(at: requestedFilePosition(
                     sourcePosition ?? model.positionSeconds, of: original)),
             progressPersistence: original.progressPersistence,
-            audioTrack: original.audioTrack,
+            audioTrack: fileID == original.fileID ? original.audioTrack : originalWatch?.trackChoice(
+                TitleTrackChoice(fileID: original.fileID, audio: original.audioTrack?.index, subtitle: nil), on: fileID
+            )?.audio.map { TrackSelection(id: nil, index: $0) },
             subtitleTrack: original.subtitleTrack,
             metered: original.metered,
             bandwidthEstimateKbps: original.bandwidthEstimateKbps,
@@ -159,6 +162,24 @@ extension PlayerSession {
             playbackContext: playbackContext,
             isBroadcast: original.isBroadcast,
             allowsAlternateVersions: original.allowsAlternateVersions)
+    }
+
+    /// The file a fresh attempt names. The position held is inside the part on
+    /// screen, which Silo may have opened instead of the one asked for.
+    private func requestedFile(of request: StartRequest) -> Int {
+        guard !request.isBroadcast, let playing = model.plan?.effectiveMediaFileID,
+              originalWatch?.areDifferentParts(playing, request.fileID) == true else { return request.fileID }
+        return playing
+    }
+
+    /// The part that follows the one playing, when Silo saves the whole title.
+    var nextPart: NextPart? {
+        guard originalRequest?.usesItemTimeline == true, let watch = originalWatch,
+              let playing = model.plan?.effectiveMediaFileID,
+              let fileID = watch.part(after: playing)?.fileID else { return nil }
+        let choice = TitleTrackChoice(
+            fileID: playing, audio: model.selectedAudio?.index, subtitle: model.selectedSubtitle == nil ? .off : nil)
+        return NextPart(fileID: fileID, tracks: watch.trackChoice(choice, on: fileID))
     }
 
     /// The server places a channel's version from the position in the file asked
@@ -354,6 +375,14 @@ extension PlayerSession {
         reportFirstFrameIfNeeded()
         syncControlsVisibility()
         PlaybackLog.ended()
+        if let nextPart, let onPartEnded {
+            // The title goes on, so nothing is announced and nothing counts down.
+            playingNextTask?.cancel()
+            model.hidePlayingNext()
+            Task { await endSessionOnServer(finalSample: true) }
+            onPartEnded(nextPart)
+            return
+        }
         countdownTask = Task { [weak self] in
             // Do not wait for artwork when a queue already identifies the successor.
             if self?.model.playingNext == nil { await self?.playingNextTask?.value }

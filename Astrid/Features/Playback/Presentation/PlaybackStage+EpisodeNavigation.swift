@@ -11,6 +11,9 @@ nonisolated struct EpisodeTransitionOptions {
     let queue: [String]
     let startPosition: Double?
     let restoresPlayingNext: Bool
+    /// Set when the transition goes on to the title's next part.
+    var part: NextPart?
+    var automaticStarts = 0
 }
 
 @MainActor
@@ -62,6 +65,17 @@ extension PlaybackStage {
                 queue: queue, startPosition: nil, restoresPlayingNext: false))
     }
 
+    /// Goes on to the next part of the title that is playing.
+    func continueToPart(_ part: NextPart, of current: PlaybackRequest, model: PlayerModel) {
+        guard self.model === model, currentRequest?.itemID == current.itemID, episodeTransitionTask == nil else { return }
+        model.update(isChangingEpisode: true)
+        beginEpisodeTransition(
+            to: current.itemID, from: current, model: model,
+            options: EpisodeTransitionOptions(
+                queue: current.queue, startPosition: 0, restoresPlayingNext: false, part: part,
+                automaticStarts: model.stillWatching.automaticStarts))
+    }
+
     /// Serialises episode transitions and guards against a stale answer (a
     /// stop, a manual episode choice or another start winning while the next
     /// request is being prepared).
@@ -90,7 +104,7 @@ extension PlaybackStage {
                 if let resolver {
                     request = try await resolver.prepareEpisodeTransition(
                         targetID: targetID, currentScope: current.scope,
-                        startPosition: options.startPosition, queue: options.queue)
+                        startPosition: options.startPosition, queue: options.queue, part: options.part)
                 } else {
                     let scope = await scopeProvider?()
                     guard let scope else {
@@ -106,8 +120,8 @@ extension PlaybackStage {
                         .prepare(
                             itemID: targetID, scope: scope,
                             attemptID: UUID().uuidString,
-                            startPosition: options.startPosition, queue: options.queue,
-                            container: container)
+                            startPosition: options.startPosition, positionFileID: options.part?.fileID,
+                            queue: options.queue, tracks: options.part?.tracks, container: container)
                 }
                 self.reconcileEpisodeSpoilers(of: &request, preparedAt: spoilerRevision)
                 guard generation == self.episodeTransitionGeneration,
@@ -117,7 +131,7 @@ extension PlaybackStage {
                 // `start` calls `stop`, which cancels pending transitions; this
                 // one has already succeeded, so clear it first.
                 self.episodeTransitionTask = nil
-                await self.start(request, relativeTo: window)
+                await self.start(request, relativeTo: window, automaticStarts: options.automaticStarts)
             } catch {
                 self.failEpisodeTransition(
                     generation: generation, model: model,

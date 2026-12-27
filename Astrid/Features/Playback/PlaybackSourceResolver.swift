@@ -66,26 +66,29 @@ enum ResolvedPlaybackOrigin {
         scope: ProfileScope,
         watch: WatchState,
         resumePosition: Double?,
-        localProgressAuthoritative: Bool)
+        localProgressAuthoritative: Bool,
+        /// The file `resumePosition` is inside, when it is not a position in
+        /// the whole title.
+        positionFileID: Int? = nil)
 
     var scope: ProfileScope {
         switch self {
         case .local(let local, _): local.scope
-        case .server(let scope, _, _, _): scope
+        case .server(let scope, _, _, _, _): scope
         }
     }
 
     var watch: WatchState {
         switch self {
         case .local(let local, _): OfflinePlaybackBuilder.offlineWatch(data: local.data)
-        case .server(_, let watch, _, _): watch
+        case .server(_, let watch, _, _, _): watch
         }
     }
 
     var resumePosition: Double? {
         switch self {
         case .local(_, let position): position
-        case .server(_, _, let position, _): position
+        case .server(_, _, let position, _, _): position
         }
     }
 }
@@ -272,8 +275,16 @@ final class PlaybackSourceResolver {
         // Explicit server playback keeps the server's resume point when it has
         // one. When Silo has no saved point, an unsynced local position is
         // still shared across sources instead of being lost.
-        let useLocal = progress?.pending == true
+        var useLocal = progress?.pending == true
             && (preference != .server || serverResume == nil)
+        var positionFileID: Int?
+        if useLocal, watch.hasVideoParts {
+            // The row's position is inside the downloaded part. Without a point
+            // in a known file, the whole title's saved point stands.
+            positionFileID = localDownload(forItemID: itemID).flatMap { Int($0.data.manifest.mediaFileID) }
+            useLocal = positionFileID != nil && progress?.savedResumePosition != nil
+            if !useLocal { positionFileID = nil }
+        }
         let resume: Double?
         if let progress, useLocal {
             let duration = progress.durationSeconds > 0
@@ -286,7 +297,7 @@ final class PlaybackSourceResolver {
         }
         return .server(
             scope: scope, watch: watch, resumePosition: resume,
-            localProgressAuthoritative: useLocal)
+            localProgressAuthoritative: useLocal, positionFileID: positionFileID)
     }
 
     func makeLocalRequest(
@@ -324,6 +335,7 @@ final class PlaybackSourceResolver {
         let scope: ProfileScope
         let watch: WatchState
         let startPosition: Double?
+        var positionFileID: Int?
         let queue: [String]?
         let tracks: TitleTrackChoice?
     }
@@ -333,7 +345,8 @@ final class PlaybackSourceResolver {
             .prepare(
                 itemID: spec.itemID, scope: spec.scope, attemptID: UUID().uuidString,
                 capabilitiesProbe: capabilityProbe(), watch: spec.watch,
-                startPosition: spec.startPosition, queue: spec.queue, tracks: spec.tracks,
+                startPosition: spec.startPosition, positionFileID: spec.positionFileID,
+                queue: spec.queue, tracks: spec.tracks,
                 container: modelContainer())
     }
 
@@ -344,9 +357,10 @@ final class PlaybackSourceResolver {
     /// streamed target plays from Silo while the current source is local.
     func prepareEpisodeTransition(
         targetID: String, currentScope: ProfileScope, startPosition: Double?,
-        queue: [String]?
+        queue: [String]?, part: NextPart? = nil
     ) async throws -> PlaybackRequest {
-        if let local = localDownload(forItemID: targetID) {
+        // A download holds one file, so the next part always streams.
+        if part == nil, let local = localDownload(forItemID: targetID) {
             return makeLocalRequest(local, startPosition: startPosition, queue: queue)
         }
         if serverUnavailable() {
@@ -359,7 +373,7 @@ final class PlaybackSourceResolver {
         return try await makeStreamRequest(StreamRequestSpec(
             itemID: targetID, scope: scope,
             watch: try await streamClient().watchState(itemID: targetID, scope: scope),
-            startPosition: startPosition, queue: queue, tracks: nil))
+            startPosition: startPosition, positionFileID: part?.fileID, queue: queue, tracks: part?.tracks))
     }
 
     /// Current season previous/next for the controls. Online mixes server
