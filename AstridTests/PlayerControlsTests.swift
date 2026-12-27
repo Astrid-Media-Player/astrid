@@ -42,6 +42,19 @@ struct PlayerControlsTests {
         #expect(settings.audioDelay == 0)
     }
 
+    // MARK: - VoiceOver
+
+    @Test func scrubberSpeaksThePositionAndLength() {
+        let model = PlayerModel(title: "T", subtitle: nil)
+        model.update(positionSeconds: 62)
+        let position = model.spokenPosition
+        #expect(!position.contains(":"))
+        #expect(position.contains("1") && position.contains("2"))
+        model.update(plan: Self.plan(duration: 5400, subtitles: []))
+        #expect(model.spokenPosition.hasPrefix(position))
+        #expect(model.spokenPosition.count > position.count)
+    }
+
     // MARK: - The clock
 
     @Test

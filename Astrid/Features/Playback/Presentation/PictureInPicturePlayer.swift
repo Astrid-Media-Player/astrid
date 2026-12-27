@@ -105,7 +105,7 @@ struct PictureInPicturePlayer: View {
             }
             if let message = model.channel?.message {
                 Text(message.title)
-                    .font(AstridFont.primary(size: 14, weight: .medium))
+                    .font(AstridFont.text(.caption, weight: .medium))
                     .foregroundStyle(AstridTokens.textPrimary)
                     .multilineTextAlignment(.center)
                     .padding(20)
@@ -152,12 +152,12 @@ struct PictureInPicturePlayer: View {
         HStack(alignment: .top, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.title)
-                    .font(AstridFont.primary(size: 14, weight: .semibold))
+                    .font(AstridFont.text(.caption, weight: .semibold))
                     .foregroundStyle(.white)
                     .lineLimit(1)
                 if let subtitle = model.subtitle, !subtitle.isEmpty {
                     Text(subtitle)
-                        .font(AstridFont.primary(size: 12, weight: .medium))
+                        .font(AstridFont.text(.caption2, weight: .medium))
                         .foregroundStyle(Color.white.opacity(0.82))
                         .lineLimit(1)
                 }

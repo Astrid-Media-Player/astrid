@@ -16,7 +16,7 @@ struct SettingsSectionTitle: View {
 
     var body: some View {
         Text(text)
-            .font(AstridFont.primary(size: 13, weight: .medium))
+            .font(AstridFont.text(.caption2, weight: .medium))
             .foregroundStyle(AstridTokens.textSecondary)
             .frame(maxWidth: .infinity, alignment: .leading)
     }

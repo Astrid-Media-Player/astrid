@@ -94,9 +94,7 @@ nonisolated struct TitleDetail: Identifiable, Equatable, Sendable {
 
     /// Whether the series is marked watched at the series level: the server's
     /// `user_data.played` rollup, its `user_state.played` flag, or every
-    /// episode played. This flag is distinct from individual episode progress:
-    /// it makes Play start a rewatch from episode 1 even when old episode
-    /// resume positions remain.
+    /// episode played. Individual episodes can still have rewatch positions.
     var isSeriesWatched: Bool {
         guard isSeries else { return isFullyWatched }
         if rollup?.played == true || viewerState.played { return true }
@@ -145,11 +143,9 @@ nonisolated struct WatchRollup: Equatable, Sendable {
         self.lastFileID = lastFileID
     }
 
-    /// The saved position when it is a meaningful resume point: past the
-    /// start grace, not within 5 seconds of the end, and not completed.
+    /// Previous completions do not invalidate a rewatch position.
     var resumePosition: Double? {
-        guard !played else { return nil }
-        return PlaybackResumePoint.position(positionSeconds, duration: durationSeconds)
+        PlaybackResumePoint.position(positionSeconds, duration: durationSeconds)
     }
 }
 

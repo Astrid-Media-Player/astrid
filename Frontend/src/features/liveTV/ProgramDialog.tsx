@@ -15,13 +15,11 @@ import { ArtworkImage } from "../../components/media/ArtworkImage";
 import { ContentRatingBadge } from "../../components/media/ContentRatingBadge";
 import { GenreList } from "../../components/media/GenreList";
 import { useCommandState } from "../../hooks/useCommandState";
+import { useDialogTransition } from "../../hooks/useDialogTransition";
 import { useFocusTrap } from "../../hooks/useFocusTrap";
 import { t } from "../../i18n";
 import { ChannelChip } from "./ChannelLogo";
 import { dayLabel, programBadge, progressThrough, timeLeft, timeRange } from "./liveTVText";
-
-/** Matches the `[data-closing]` transition of `.astrid-dialog`. */
-const CLOSE_ANIMATION_MS = 180;
 
 function creditRole(role: string): string {
   const roles: Record<string, string> = {
@@ -60,30 +58,18 @@ export function ProgramDialog({
   const detail = useCommandState<LiveTVProgramDetail>(Commands.liveTVProgram, {
     programID: program.id,
   });
-  const [open, setOpen] = useState(false);
   const [failedURL, setFailedURL] = useState<string>();
-  const [closing, setClosing] = useState(false);
-  const timer = useRef<number | undefined>(undefined);
+  const { requestClose, transition } = useDialogTransition();
   const dialogRef = useRef<HTMLDivElement>(null);
   useFocusTrap(dialogRef);
-  useEffect(() => {
-    const frame = window.requestAnimationFrame(() => setOpen(true));
-    return () => {
-      window.cancelAnimationFrame(frame);
-      window.clearTimeout(timer.current);
-    };
-  }, []);
   /** Plays the way out, then leaves. */
   const leave = useCallback(
-    (then?: () => void) => {
-      if (timer.current !== undefined) return;
-      setClosing(true);
-      timer.current = window.setTimeout(() => {
+    (then?: () => void) =>
+      requestClose(() => {
         onClose();
         then?.();
-      }, CLOSE_ANIMATION_MS);
-    },
-    [onClose],
+      }),
+    [onClose, requestClose],
   );
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -128,8 +114,7 @@ export function ProgramDialog({
     <div
       className="astrid-dialog-backdrop"
       role="presentation"
-      data-open={(open && !closing) || undefined}
-      data-closing={closing || undefined}
+      {...transition}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) leave();
       }}

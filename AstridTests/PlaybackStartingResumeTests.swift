@@ -100,6 +100,25 @@ extension PlaybackStartingTests {
         }
     }
 
+    @Test(arguments: [
+        (#"{"state":"not_configured","allowed":false,"protocol_versions":[]}"#, PlaybackStartError.notConfigured),
+        (#"{"state":"available","allowed":false,"installation_id":"i","protocol_versions":[3]}"#, .unavailable),
+        (#"{"state":"unavailable","allowed":true,"installation_id":"i","protocol_versions":[3]}"#, .unavailable),
+        (#"{"state":"unknown","allowed":true,"installation_id":"i","protocol_versions":[3]}"#, .unavailable),
+        (#"{"state":"available","allowed":true,"protocol_versions":[3]}"#, .missingInstallationID),
+        (#"{"state":"available","allowed":true,"installation_id":"  ","protocol_versions":[3]}"#, .missingInstallationID)
+    ])
+    func invalidPlaybackCapabilitiesPreventStart(_ document: String, _ expected: PlaybackStartError) async throws {
+        let client = FakePlaybackClient(
+            watch: try WatchState(data: Self.watchDocument(fileIDs: ["7"])),
+            capabilities: try PlaybackContractDecoder.decodeCapabilities(Data(document.utf8)))
+        await #expect(throws: expected) {
+            _ = try await PlaybackStarter(client: client).prepare(
+                itemID: "x", scope: Self.scope, attemptID: "attempt-abcdefgh",
+                capabilitiesProbe: Self.probe)
+        }
+    }
+
     @Test
     func aServerWithoutThePlaybackContractIsRefused() async throws {
         let client = FakePlaybackClient(

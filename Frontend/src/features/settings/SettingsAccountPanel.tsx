@@ -180,7 +180,7 @@ export function SettingsAccountCard({
       </header>
       {!canChange && !canAdd ? (
         <p className="astrid-settings-card__note">
-          {t("Sorry, only the primary profile can change the account password.")}
+          {t("Only the primary profile can change the account password.")}
         </p>
       ) : (
         <>
@@ -324,10 +324,7 @@ export function SettingsIdentitiesCard({
       .finally(() => setBusy(false));
   };
   return (
-    <section
-      className="astrid-settings-card astrid-settings-card--list"
-      aria-label={t("Linked sign-in")}
-    >
+    <section className="astrid-settings-card" aria-label={t("Linked sign-in")}>
       <header className="astrid-settings-card__head">
         <h3>{t("Linked sign-in")}</h3>
         <p className="astrid-settings-card__hint">{t("Providers linked to your account.")}</p>
@@ -343,7 +340,7 @@ export function SettingsIdentitiesCard({
           {t("No sign-in providers are linked to this account.")}
         </p>
       ) : (
-        <div className="astrid-pref-list astrid-pref-list--plain">
+        <div className="astrid-pref-list">
           {identities.items.map((identity) => (
             <SettingsRow
               key={identity.id}
@@ -450,10 +447,7 @@ export function SettingsSessionsCard({
   };
 
   return (
-    <section
-      className="astrid-settings-card astrid-settings-card--list"
-      aria-label={t("Signed-in devices")}
-    >
+    <section className="astrid-settings-card" aria-label={t("Signed-in devices")}>
       <header className="astrid-settings-card__head">
         <h3>{t("Signed-in devices")}</h3>
       </header>
@@ -466,7 +460,7 @@ export function SettingsSessionsCard({
       {items.length === 0 ? (
         <p className="astrid-settings-card__note">{t("No devices are signed in.")}</p>
       ) : (
-        <div className="astrid-pref-list astrid-pref-list--plain">
+        <div className="astrid-pref-list">
           {items.map((session) => {
             const signedIn = t("Signed in {time}", { time: formatInstant(session.createdAt) });
             const activity = session.lastSeenAt
@@ -566,7 +560,7 @@ export function SettingsAppKeysCard({
       .finally(() => setBusy(false));
   };
   return (
-    <section className="astrid-settings-card astrid-settings-card--list" aria-label={t("App keys")}>
+    <section className="astrid-settings-card" aria-label={t("App keys")}>
       <header className="astrid-settings-card__head">
         <h3>{t("App keys")}</h3>
         <p className="astrid-settings-card__hint">
@@ -579,7 +573,7 @@ export function SettingsAppKeysCard({
           <span>{error}</span>
         </div>
       ) : null}
-      <div className="astrid-pref-list astrid-pref-list--plain">
+      <div className="astrid-pref-list">
         {appKeys.keys.map((key) => (
           <SettingsRow
             key={key.id}
@@ -676,7 +670,7 @@ export function SettingsDevicesCard({
   };
 
   return (
-    <section className="astrid-settings-card astrid-settings-card--list" aria-label={t("Devices")}>
+    <section className="astrid-settings-card" aria-label={t("Devices")}>
       <header className="astrid-settings-card__head">
         <h3>{t("Devices")}</h3>
         <p className="astrid-settings-card__hint">
@@ -696,7 +690,7 @@ export function SettingsDevicesCard({
           {t("No devices have saved settings for this profile yet.")}
         </p>
       ) : (
-        <div className="astrid-pref-list astrid-pref-list--plain">
+        <div className="astrid-pref-list">
           {devices.map((device) => {
             const isCurrent = device.isCurrentDevice;
             const displayName = device.customName || device.deviceName;
@@ -805,9 +799,7 @@ export function SettingsDevicesCard({
       {confirmClear ? (
         <ConfirmDialog
           title={t("Clear this device's settings?")}
-          message={t(
-            "This will clear any custom settings for this device. Please make sure you want to do this.",
-          )}
+          message={t("This clears all custom settings for this device.")}
           icon="settings"
           destructive
           cancelLabel={t("Cancel")}

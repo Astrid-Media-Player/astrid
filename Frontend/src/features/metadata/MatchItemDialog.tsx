@@ -12,6 +12,7 @@
 //
 // Outcome feedback: the dialog reports each search/apply outcome to the shell
 // (`onOutcome`), which raises a toast that outlives the dialog closing.
+import { Notice } from "../../components/common/Notice";
 import { Button } from "../../components/common/Button";
 import { Tooltip } from "../../components/common/Tooltip";
 import { ArtworkImage } from "../../components/media/ArtworkImage";
@@ -19,6 +20,7 @@ import { Skeleton } from "../../components/common/Skeleton";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { isSearchableSelectTarget } from "../../components/forms/selectNavigation";
+import { useDialogTransition } from "../../hooks/useDialogTransition";
 import { useFocusTrap } from "../../hooks/useFocusTrap";
 import { Commands } from "../../bridge/types";
 import type { MetadataEditState, MetadataItemPayload } from "../../bridge/types";
@@ -77,18 +79,13 @@ export function MatchItemDialog({
   const [loadFailed, setLoadFailed] = useState(false);
   const [selectedID, setSelectedID] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [open, setOpen] = useState(false);
+  const { closing, transition } = useDialogTransition();
   const [imdb, setImdb] = useState("");
   const [tmdb, setTmdb] = useState("");
   const [tvdb, setTvdb] = useState("");
   const [genericProvider, setGenericProvider] = useState("");
   const [genericValue, setGenericValue] = useState("");
   const [localError, setLocalError] = useState<string | undefined>(undefined);
-
-  useEffect(() => {
-    const frame = window.requestAnimationFrame(() => setOpen(true));
-    return () => window.cancelAnimationFrame(frame);
-  }, []);
 
   const adopt = useCallback((next: MetadataEditState) => {
     setState(next);
@@ -124,14 +121,14 @@ export function MatchItemDialog({
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (isSearchableSelectTarget(event.target)) return;
-      if (event.key === "Escape" && !busy) {
+      if (event.key === "Escape" && !busy && !closing) {
         event.stopPropagation();
         onClose();
       }
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [busy, onClose]);
+  }, [busy, closing, onClose]);
 
   const item: MetadataItemPayload | undefined = state?.item;
   const isVideo = ["movie", "series", "season", "episode"].includes(item?.kind ?? "movie");
@@ -226,7 +223,7 @@ export function MatchItemDialog({
   const dialog = (
     <div
       className="astrid-settings-overlay astrid-match-overlay"
-      data-open={open || undefined}
+      {...transition}
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !matchBusy) onClose();
@@ -270,12 +267,7 @@ export function MatchItemDialog({
             {item ? <MatchFolders paths={item.folderPaths ?? []} /> : null}
           </header>
 
-          {errorMessage ? (
-            <div className="astrid-metadata-dialog__notice" data-tone="error" role="alert">
-              <Icon name="warningCircle" size={15} />
-              <span>{errorMessage}</span>
-            </div>
-          ) : null}
+          {errorMessage ? <Notice tone="error">{errorMessage}</Notice> : null}
 
           <div className="astrid-match__body">
             {loading && !loadFailed ? (

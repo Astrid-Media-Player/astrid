@@ -1,0 +1,8 @@
+/* macOS Reduce Transparency. WebKit has no media query for it, so native
+ * reports it and AppShell sets the attribute. */
+:root[data-transparency="reduced"] .astrid-settings-overlay::before,
+:root[data-transparency="reduced"] .astrid-dialog-backdrop::before {
+  background: var(--bg);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}

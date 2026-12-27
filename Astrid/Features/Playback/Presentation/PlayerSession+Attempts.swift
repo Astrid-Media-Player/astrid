@@ -16,15 +16,23 @@ extension PlayerSession {
     /// means a new `playback_attempt_id` and an explicit `start_position`
     /// (§2.5, §6.2). The attempt keeps the file and the profile the viewer
     /// started with; the current tracks are re-resolved on the new file.
+    ///
+    /// The attempt runs in its own task. The caller is often a task the attempt
+    /// has to end, such as the heartbeat or the reconnect cycle.
     func startNewAttempt(at sourcePosition: Double?) async {
-        await runFreshAttempt(at: sourcePosition ?? coordinator.sourcePosition())
+        // Recovery after playback began is not a start the viewer asked for.
+        if started { playRequestedAt = nil }
+        let task = Task { await runFreshAttempt(at: sourcePosition) }
+        attemptTask = task
+        await task.value
     }
 
     func retry() {
         guard model.canRetry, !finished else { return }
         clearChannelFailureIfReacquiring()
         model.update(canRetry: false)
-        attemptTask = Task { await runFreshAttempt(at: coordinator.sourcePosition()) }
+        playRequestedAt = nowSeconds()
+        attemptTask = Task { await runFreshAttempt(at: nil) }
     }
 
     /// Re-acquires the stream once the Silo server answers again, after a
@@ -42,7 +50,8 @@ extension PlayerSession {
         // An unknown position stays unknown: the request falls back to the
         // last position watched, or to the original resume point when the
         // stream never started.
-        attemptTask = Task { await runFreshAttempt(at: coordinator.sourcePosition()) }
+        if started { playRequestedAt = nil }
+        attemptTask = Task { await runFreshAttempt(at: nil) }
     }
 
     /// The connection came back after a connection interruption (reported by
@@ -78,20 +87,31 @@ extension PlayerSession {
         controlTask?.cancel()
         guard !finished, let original = originalRequest else { return }
         model.show(nil)
-        resetStartup()
-        // The ending plan's summary goes first, and the start waits briefly
-        // for it (and any other in-flight summary): the server plans the new
-        // attempt from what it holds.
+        let position = keepViewingForRecovery(at: sourcePosition)
+        // The session may still be alive on the server, so it is stopped
+        // before another one starts for the same viewing. The new attempt
+        // owns the player from here: an answer to the old one is ignored.
         if let plan = coordinator.currentPlan { reportPlanSummary(for: plan) }
-        await awaitPendingSummaries()
-        await refreshNegotiationForFreshAttempt()
-        guard !finished, !Task.isCancelled else { return }
-        pendingQualityChange = nil
+        releaseSession()
         let attemptID = UUID().uuidString
-        let request = makeFreshAttemptRequest(
-            original: original, sourcePosition: sourcePosition, attemptID: attemptID)
         coordinator.beginNewAttempt(attemptID: attemptID)
+        let owner = coordinator.ownerID
+        stopID = UUID().uuidString.lowercased()
+        release.isReleased = false
+        release.lostSessionID = nil
+        engine.pause()
+        resetStartup()
         stopReconnectCycle()
+        // The start waits briefly for the ending plan's reports: the server
+        // plans the new attempt from what it holds.
+        await awaitPendingReports()
+        await refreshNegotiationForFreshAttempt(for: owner)
+        guard !Task.isCancelled, coordinator.ownerID == owner else { return }
+        // A quality picked meanwhile is in the request. Only a limit to clear
+        // still needs its own replan.
+        if pendingQualityChange?.learnedLimit == nil { pendingQualityChange = nil }
+        let request = makeFreshAttemptRequest(
+            original: original, sourcePosition: position, attemptID: attemptID)
         accounting.newAttempt(at: nowSeconds())
         keptEstimateKbps = nil
         model.update(stage: .connecting)
@@ -102,19 +122,7 @@ extension PlayerSession {
         progress = PlaybackProgressReporter(installationID: installationID)
         do {
             let decision = try await coordinator.requestStart(request)
-            guard !finished else { return }
             try await coordinatorAdopt(decision)
-            // The viewer's pause state is intent, not a momentary engine
-            // state: a fresh attempt adopted for a paused viewer (after an
-            // interrupted stream is re-acquired, or a retry while paused)
-            // returns paused at the confirmed position, never playing.
-            if !model.wantsToPlay, coordinator.currentPlan != nil {
-                await coordinator.pause()
-                if model.wantsToPlay == false {
-                    model.update(stage: .paused)
-                }
-                syncControlsVisibility()
-            }
         } catch is CancellationError {
             return
         } catch let error as PlaybackTerminalError {
@@ -122,15 +130,54 @@ extension PlayerSession {
         } catch let error as PlaybackTransportError where error.isCancellation {
             return
         } catch let error as PlaybackTransportError {
+            guard coordinator.ownerID == owner else { return }
             await handleFreshAttemptFailure(error, attemptID: attemptID, sourcePosition: sourcePosition)
         } catch {
             // A load failure that already started a recovery replan leaves the
             // replacement plan to the recovery path.
+            guard coordinator.ownerID == owner else { return }
             if coordinator.currentPlan != nil, replanTask != nil || reconnecting {
                 return
             }
-            fail(.connectionLost)
+            fail(isOffline ? offlineFailureNotice() : .connectionLost)
         }
+    }
+
+    /// Remembers what the viewer was watching before the plan is let go: the
+    /// position, and the audio and subtitle on now rather than the ones the
+    /// title opened with. Returns nil while no session has confirmed a
+    /// position, so the original resume rules still apply.
+    private func keepViewingForRecovery(at sourcePosition: Double?) -> Double? {
+        let seek = queuedReplans.first { $0.operation == .seekReanchor }?.positionSeconds
+        recoveryPosition = sourcePosition ?? seek ?? pendingSeekSourcePosition
+            ?? coordinator.sourcePosition() ?? recoveryPosition
+        // Choices no plan has applied yet are still the ones to keep.
+        if started, titleTracks == nil, let plan = coordinator.currentPlan {
+            titleTracks = currentTracks(on: plan)
+        }
+        queuedReplans = []
+        pendingSeekSourcePosition = nil
+        return recoveryPosition
+    }
+
+    /// The audio and subtitle on now, with any choice still waiting its turn.
+    func currentTracks(on plan: PlaybackPlan) -> TitleTrackChoice {
+        let waiting = queuedReplans.first { $0.operation == .trackChange }
+        // Offline, the player switches audio without a new plan.
+        let playing = isOffline
+            ? model.selectedAudio?.index ?? plan.selectedTracks.audio?.index
+            : plan.selectedTracks.audio?.index ?? model.selectedAudio?.index
+        let subtitle = waiting?.subtitle ?? model.selectedSubtitle
+        return TitleTrackChoice(
+            fileID: plan.effectiveMediaFileID, audio: waiting?.audio?.index ?? playing,
+            subtitle: subtitle.map { .playbackID($0.trackID) } ?? .off)
+    }
+
+    /// A plan loaded for a viewer who paused stays paused at its position.
+    func showPausedIfNeeded() {
+        guard !model.wantsToPlay else { return }
+        model.update(stage: .paused)
+        syncControlsVisibility()
     }
 
     private func makeFreshAttemptRequest(
@@ -151,9 +198,7 @@ extension PlayerSession {
                 ? original.startPositionSeconds : startPosition(at: requestedFilePosition(
                     sourcePosition ?? model.positionSeconds, of: original)),
             progressPersistence: original.progressPersistence,
-            audioTrack: fileID == original.fileID ? original.audioTrack : originalWatch?.trackChoice(
-                TitleTrackChoice(fileID: original.fileID, audio: original.audioTrack?.index, subtitle: nil), on: fileID
-            )?.audio.map { TrackSelection(id: nil, index: $0) },
+            audioTrack: freshAttemptAudio(on: fileID, original: original),
             subtitleTrack: original.subtitleTrack,
             metered: original.metered,
             bandwidthEstimateKbps: original.bandwidthEstimateKbps,
@@ -162,6 +207,15 @@ extension PlayerSession {
             playbackContext: playbackContext,
             isBroadcast: original.isBroadcast,
             allowsAlternateVersions: original.allowsAlternateVersions)
+    }
+
+    /// The audio on now, or the one first asked for when nothing has played.
+    private func freshAttemptAudio(on fileID: Int, original: StartRequest) -> TrackSelection? {
+        let current = titleTracks?.fileID == fileID ? titleTracks : originalWatch?.trackChoice(titleTracks, on: fileID)
+        if started, let index = current?.audio { return TrackSelection(id: nil, index: index) }
+        guard fileID != original.fileID else { return original.audioTrack }
+        let asked = TitleTrackChoice(fileID: original.fileID, audio: original.audioTrack?.index, subtitle: nil)
+        return originalWatch?.trackChoice(asked, on: fileID)?.audio.map { TrackSelection(id: nil, index: $0) }
     }
 
     /// The file a fresh attempt names. The position held is inside the part on
@@ -193,10 +247,14 @@ extension PlayerSession {
     /// rollback may have removed the flags behind the start negotiation; the
     /// rebuilt request then restores the legacy delivery features and claims
     /// instead of replaying opt-ins the receiving server does not advertise.
-    private func refreshNegotiationForFreshAttempt() async {
+    ///
+    /// A server that was restored or replaced has a new installation identity
+    /// and refuses the old one, so every request of the attempt uses this one.
+    private func refreshNegotiationForFreshAttempt(for owner: UInt64) async {
         guard !finished, !Task.isCancelled,
               let refreshed = try? await transport.capabilities(),
-              !finished, !Task.isCancelled else { return }
+              !Task.isCancelled, coordinator.ownerID == owner else { return }
+        if !refreshed.installationID.isEmpty { installationID = refreshed.installationID }
         serverFeatures = refreshed.features
         if let probe = capabilityProbe {
             clientFeatures = probe.clientFeatures(server: refreshed)
@@ -247,7 +305,7 @@ extension PlayerSession {
         switch decision {
         case .playable(let plan):
             try await coordinator.adopt(decision)
-            guard !finished else { return }
+            guard !finished, coordinator.currentPlan?.planID == plan.planID else { return }
             if !started {
                 publishNowPlaying(duration: plan.sourceDurationSeconds)
             }
@@ -262,6 +320,7 @@ extension PlayerSession {
             showPlanWarnings(plan)
             PlaybackLog.sessionPlan(plan, stage: "new attempt")
             if !model.hasVideo { model.update(stage: .preparing) }
+            showPausedIfNeeded()
             showBandwidthLimitNoticeIfNeeded(plan)
             startHeartbeat()
             Task { [weak self] in await self?.readConnectionState() }
@@ -288,7 +347,8 @@ extension PlayerSession {
         // attempt (§2.2, §7.3).
         if terminal.isRetryable,
            ["session_expired", "replacement_required"].contains(terminal.reason) {
-            await startNewAttempt(at: coordinator.sourcePosition() ?? model.positionSeconds)
+            if terminal.reason == "session_expired" { release.lostSessionID = coordinator.currentPlan?.sessionID }
+            await startNewAttempt(at: nil)
             return
         }
         if terminal.reason == "subtitle_conversion_unsupported"
@@ -319,13 +379,10 @@ extension PlayerSession {
             }
             model.show(.endedByAdministrator)
             model.update(stage: .ended)
-            await endSessionOnServer(finalSample: true)
+            endSessionOnServer()
         case .pausedTimeout:
             let position = startPosition(at: coordinator.sourcePosition() ?? model.positionSeconds) ?? 0
-            let tracks = coordinator.currentPlan.map { plan in
-                TitleTrackChoice(fileID: plan.effectiveMediaFileID, audio: model.selectedAudio?.index,
-                                 subtitle: model.selectedSubtitle.map { .playbackID($0.trackID) } ?? .off)
-            }
+            let tracks = coordinator.currentPlan.map(currentTracks(on:))
             // The stage owns teardown, including cancellation of the heartbeat and replans.
             if let onPausedTimeout {
                 onPausedTimeout(position, tracks)
@@ -344,7 +401,29 @@ extension PlayerSession {
         model.update(stage: .failed(notice))
         model.update(canRetry: canRetry)
         model.update(isPlaying: false)
+        // Nothing may play or report behind the failure screen.
+        heartbeat?.cancel()
+        heartbeat = nil
+        engine.pause()
         syncControlsVisibility()
+    }
+
+    /// Why a downloaded file stopped, from what is on the disk now.
+    func offlineFailureNotice() -> PlaybackNotice {
+        let message: String
+        if let plan = coordinator.currentPlan ?? model.plan, let url = URL(string: plan.stream.url), url.isFileURL {
+            let files = FileManager.default
+            if files.isReadableFile(atPath: url.path) {
+                message = L10n.string("The downloaded file could not be played.")
+            } else if files.fileExists(atPath: url.deletingLastPathComponent().path) {
+                message = L10n.string("The downloaded file is missing. Download it again.")
+            } else {
+                message = L10n.string("The download folder isn't available.")
+            }
+        } else {
+            message = L10n.string("The downloaded file could not be played.")
+        }
+        return PlaybackNotice(kind: .failure, message: message)
     }
 
     /// The connection outage outlasted the reconnect budget and the stream is
@@ -364,6 +443,7 @@ extension PlayerSession {
         model.update(stage: .failed(.connectionLost))
         model.update(canRetry: true)
         model.update(isPlaying: false)
+        engine.pause()
         syncControlsVisibility()
     }
 
@@ -379,7 +459,7 @@ extension PlayerSession {
             // The title goes on, so nothing is announced and nothing counts down.
             playingNextTask?.cancel()
             model.hidePlayingNext()
-            Task { await endSessionOnServer(finalSample: true) }
+            endSessionOnServer()
             onPartEnded(nextPart)
             return
         }
@@ -389,6 +469,6 @@ extension PlayerSession {
             guard !Task.isCancelled, let model = self?.model else { return }
             await model.finishEpisode()
         }
-        Task { await endSessionOnServer(finalSample: true) }
+        endSessionOnServer()
     }
 }

@@ -1,3 +1,4 @@
+import { FilterChip } from "../../components/common/FilterChip";
 import { Tooltip } from "../../components/common/Tooltip";
 import type {
   CollectionDisplayFilterPayload,
@@ -143,24 +144,20 @@ export function SmartRulesEditor({
         <div className="astrid-field">
           <span className="astrid-field__label">{t("Libraries")}</span>
           <div className="astrid-rules__chips">
-            <button
-              type="button"
-              className="astrid-rules__chip"
-              data-active={query.libraryIDs.length === 0 || undefined}
+            <FilterChip
+              selected={query.libraryIDs.length === 0}
               onClick={() => update({ libraryIDs: [] })}
             >
               {t("All libraries")}
-            </button>
+            </FilterChip>
             {libraries.map((library) => (
-              <button
+              <FilterChip
                 key={library.id}
-                type="button"
-                className="astrid-rules__chip"
-                data-active={query.libraryIDs.includes(library.id) || undefined}
+                selected={query.libraryIDs.includes(library.id)}
                 onClick={() => toggleLibrary(library.id)}
               >
                 {library.name}
-              </button>
+              </FilterChip>
             ))}
           </div>
         </div>
@@ -227,7 +224,7 @@ export function SmartRulesEditor({
 
       {!hasCompleteRule ? (
         <p className="astrid-rules__writing">
-          {t("Please add at least one complete rule before saving.")}
+          {t("Add at least one complete rule before saving.")}
         </p>
       ) : null}
     </div>

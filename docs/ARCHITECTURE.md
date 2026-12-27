@@ -62,6 +62,9 @@ must stay in lockstep; the bridge protocol is:
   [performance budgets](PERFORMANCE.md#budgets).
 - **Commands and events** are defined in the two bridge files above.
   Update both sides and their contract tests together.
+- **Menu bar and Dock** commands (`AppCommand`) go through
+  `WebSessionController.perform`, which drops one the current stage cannot
+  answer, collapses the full player and emits `app.command`.
 - **Lifecycle**: React sends `app.ready` when mounted and receives the initial
   `app.snapshot`.
 - **Security**: `WKWebView` loads bundled assets only — no remote content, no
@@ -128,6 +131,9 @@ server-owned media information and watch state; local data is reconciled with
 server responses, and optimistic updates must support rollback or
 reconciliation when server operations fail.
 
+- **Development builds**: Debug has its own bundle ID, and so its own sandbox
+  container. Anything stored outside the container must be scoped through
+  `AppIdentity` so that only the released app touches the released app's data.
 - Use stable server-provided identifiers and preserve the association between
   each entity and its originating server; never assume IDs are unique across
   servers.
@@ -346,6 +352,7 @@ available version, release notes and Update Now/Later choice, download
 progress, signature verification, installation and relaunch. Astrid adds no
 custom update interface or download mechanism.
 
+- **Released app only**: builds with any other bundle ID never start the updater.
 - **Stable feed only**: `SUFeedURL` is the signed appcast on the
   workflow-managed `updates` branch, updated only from published non-prerelease
   GitHub Releases. The previous feed remains in place while a release builds or

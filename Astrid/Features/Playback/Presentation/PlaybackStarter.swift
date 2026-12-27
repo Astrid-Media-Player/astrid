@@ -46,12 +46,6 @@ nonisolated struct PlaybackStarter: Sendable {
         container: ModelContainer? = nil,
         broadcast: Broadcast? = nil
     ) async throws -> PlaybackRequest {
-        let probe: PlaybackCapabilityProbe
-        if let capabilitiesProbe {
-            probe = capabilitiesProbe
-        } else {
-            probe = await Self.defaultProbe()
-        }
         PlaybackLog.prepareStarted(itemID: itemID, server: scope.baseURL)
         let watch: WatchState
         if let prefetchedWatch {
@@ -61,8 +55,12 @@ nonisolated struct PlaybackStarter: Sendable {
         }
         PlaybackLog.watchState(watch)
         let server = try await client.capabilities(scope: scope)
-        guard server.supportsProtocolV3 else {
-            throw PlaybackStartError.protocolUnsupported
+        try Self.validate(server)
+        let probe: PlaybackCapabilityProbe
+        if let capabilitiesProbe {
+            probe = capabilitiesProbe
+        } else {
+            probe = await Self.defaultProbe()
         }
         // One device-aware read for the choice of version, planning, subtitle
         // rendering and continuation.
@@ -117,6 +115,21 @@ nonisolated struct PlaybackStarter: Sendable {
                 capabilityProbe: scopedProbe))
         request.titleTracks = choice
         return request
+    }
+
+    private static func validate(_ server: PlaybackCapabilities) throws {
+        guard server.state != "not_configured" else {
+            throw PlaybackStartError.notConfigured
+        }
+        guard server.isAvailable else {
+            throw PlaybackStartError.unavailable
+        }
+        guard !server.installationID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw PlaybackStartError.missingInstallationID
+        }
+        guard server.supportsProtocolV3 else {
+            throw PlaybackStartError.protocolUnsupported
+        }
     }
 
     /// The file a start names and the position it sends, when Silo places the
@@ -309,6 +322,9 @@ nonisolated enum PlaybackStartError: Error, Equatable {
     case noVersions
     /// The server named a file whose identifier cannot be sent to a start.
     case unaddressableFile(String)
+    case notConfigured
+    case unavailable
+    case missingInstallationID
     /// The server does not speak the playback contract Astrid implements.
     case protocolUnsupported
 
@@ -321,6 +337,12 @@ nonisolated enum PlaybackStartError: Error, Equatable {
             L10n.string("There is no playable file for this title.")
         case .unaddressableFile:
             L10n.string("This title's file cannot be played from Astrid.")
+        case .notConfigured:
+            L10n.string("Playback is not configured on this server.")
+        case .unavailable:
+            L10n.string("Playback is unavailable for this account on this server.")
+        case .missingInstallationID:
+            L10n.string("The server did not provide the installation ID needed for playback.")
         case .protocolUnsupported:
             L10n.string("This server does not support the playback version Astrid needs.")
         }
