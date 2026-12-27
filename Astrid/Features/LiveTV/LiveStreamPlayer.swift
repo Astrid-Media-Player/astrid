@@ -21,7 +21,9 @@ final class LiveStreamPlayer {
     private let volume: PlayerVolumeControls
     private let nowPlaying = PlayerNowPlaying()
     private let displaySleep = DisplaySleepAssertion()
-    private let hasWindow: Bool
+    /// How far back the viewer may go. At 0 they may not pause either.
+    private var windowSeconds: Double
+    private var hasWindow: Bool { windowSeconds > 0 }
 
     /// `isDecoding` when the player could not show the stream at all.
     var onFailure: ((_ isDecoding: Bool) -> Void)?
@@ -45,10 +47,11 @@ final class LiveStreamPlayer {
         self.channel = channel
         self.engine = engine
         volume = PlayerVolumeControls(model: model, engine: engine, store: volumeStore)
-        hasWindow = windowSeconds > 0
+        self.windowSeconds = windowSeconds
+        channel.allowsTimeshift = windowSeconds > 0
     }
 
-    func begin(url: URL, windowSeconds: Double, artwork: ArtworkImageRequest?) async {
+    func begin(url: URL, artwork: ArtworkImageRequest?) async {
         engine.observe { [weak self] event in
             MainActor.assumeIsolated { self?.apply(event) }
         }
@@ -86,6 +89,17 @@ final class LiveStreamPlayer {
         nowPlaying.onSeek = { [weak self] in self?.seek(to: $0) }
     }
 
+    /// The server can shorten the window of a session that is playing.
+    func update(windowSeconds: Double) {
+        guard !isFinished, windowSeconds != self.windowSeconds else { return }
+        self.windowSeconds = windowSeconds
+        channel.allowsTimeshift = hasWindow
+        readWindow()
+        // A paused picture stays until Play, which picks up at live.
+        if !hasWindow, model.wantsToPlay, channel.window?.isAtEdge == false { goLive() }
+        syncControls()
+    }
+
     func finish() {
         isFinished = true
         ticker?.cancel()
@@ -106,6 +120,7 @@ final class LiveStreamPlayer {
     }
 
     func pause() {
+        guard hasWindow else { return }
         model.flashPlayPause(isPause: true)
         model.update(wantsToPlay: false)
         onPaused?(true)
@@ -236,7 +251,8 @@ final class LiveStreamPlayer {
     private func readWindow() {
         guard let clock = engine.aetherEngine.engine?.clock else { return }
         let end = clock.seekableLiveRange?.upperBound ?? clock.liveEdgeTime
-        let start = hasWindow ? (clock.seekableLiveRange?.lowerBound ?? end) : end
+        // The engine offers all the playlist holds, which can be more than is allowed.
+        let start = hasWindow ? max(clock.seekableLiveRange?.lowerBound ?? end, end - windowSeconds) : end
         let next = PlayerChannel.Window(
             start: start, end: end, behind: clock.behindLiveSeconds,
             isAtEdge: clock.isAtLiveEdge || clock.behindLiveSeconds < PlayerChannel.behindThreshold)
@@ -263,5 +279,6 @@ final class LiveStreamPlayer {
 
     private func syncControls() {
         model.update(controlsPlaying: model.wantsToPlay && model.stage != .paused)
+        nowPlaying.allow(pausing: hasWindow, toggling: model.canTogglePlayback, seeking: hasWindow)
     }
 }

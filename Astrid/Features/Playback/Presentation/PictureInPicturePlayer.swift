@@ -214,9 +214,10 @@ struct PictureInPicturePlayer: View {
                     .contentShape(.rect)
             }
             .buttonStyle(MiniPlayerIconStyle())
-            .help(model.wantsToPlay ? L10n.string("Pause") : L10n.string("Play"))
-            .accessibilityLabel(model.wantsToPlay ? L10n.string("Pause") : L10n.string("Play"))
+            .help(model.playbackToggleLabel)
+            .accessibilityLabel(model.playbackToggleLabel)
             .accessibilityIdentifier("mini-player-toggle")
+            .playerControlDisabled(!model.canTogglePlayback)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)

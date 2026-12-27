@@ -72,7 +72,11 @@ final class ChannelPlayback {
         info.onToggleFavorite = { [weak self] in self?.toggleFavorite() }
         live.onState = { [weak self] in self?.apply($0) }
         // The stream can turn out to carry more captions while it plays.
-        live.onSession = { [weak self] in self?.info.captionCount = $0.inventory?.captions.count ?? 0 }
+        // Its rewind can be taken away too, by a setting or a programme's rating.
+        live.onSession = { [weak self] in
+            self?.info.captionCount = $0.inventory?.captions.count ?? 0
+            self?.stage?.liveStream?.update(windowSeconds: $0.timeshiftWindowSeconds)
+        }
     }
 
     // MARK: - The viewer
@@ -209,6 +213,7 @@ final class ChannelPlayback {
         case .onAir(let onAir, let playKey):
             live.leave()
             info.livePosition = { onAir.livePosition(at: .now) }
+            info.allowsTimeshift = true
             play(onAir, playKey: playKey)
         case .unavailable(let between):
             live.leave()

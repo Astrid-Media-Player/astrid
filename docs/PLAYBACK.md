@@ -1738,6 +1738,12 @@ playback with these differences:
   A channel whose HEVC does not decode is asked for again without it.
 - Rewind covers `timeshift_window_seconds`. A paused session that ends rests
   until the viewer presses Play.
+- A window of 0 means the server turned timeshifting off, or the profile is a
+  child's or has a maturity limit. The channel then cannot be paused or rewound
+  from the player, the mini player, the Dock, the media keys or a phone. Each
+  heartbeat can shorten the window, so this also takes effect while a channel
+  plays. Scheduled channels are not affected: Silo applies the setting to live
+  channels only.
 - Stopping, closing the window and quitting all delete the session.
 
 ### When the connection stops

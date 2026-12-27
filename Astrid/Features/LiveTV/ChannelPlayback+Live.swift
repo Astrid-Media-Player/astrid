@@ -59,7 +59,7 @@ extension ChannelPlayback {
         let artwork = info.mark.logoURL.map {
             ArtworkImageRequest(url: $0, kind: .logo, mediaID: info.id, server: artworkServer)
         }
-        await player.begin(url: url, windowSeconds: session.timeshiftWindowSeconds, artwork: artwork)
+        await player.begin(url: url, artwork: artwork)
     }
 
     /// What this Mac takes on the display the player is on now.

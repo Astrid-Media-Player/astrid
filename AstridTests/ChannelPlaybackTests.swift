@@ -7,6 +7,7 @@
 //
 
 import Foundation
+import MediaPlayer
 import Testing
 
 @testable import Astrid
@@ -99,6 +100,68 @@ struct ChannelPlaybackTests {
         await waitUntil { client.stopped == ["s1"] && released == nil }
         #expect(client.stopped == ["s1"])
         #expect(released == nil, "a stopped channel holds itself")
+    }
+
+    // MARK: - Timeshifting
+
+    private func watchLive(window: Double) async throws -> (ChannelPlayback, PlayerModel) {
+        let live = tune("session_required")
+        client.tune = { _ in live }
+        client.startSession = { Self.session($0, window: window) }
+        let channel = watch()
+        await waitUntil { stage.liveStream != nil }
+        // The controls are connected as the stream begins to load.
+        await waitUntil { stage.model?.stage == .preparing }
+        return (channel, try #require(stage.liveStream?.model))
+    }
+
+    private nonisolated static func session(_ channelID: String, window: Double) -> TVLiveSession {
+        TVLiveSession(
+            id: "s1", channelID: channelID, state: "ready", heartbeatIntervalSeconds: 15,
+            playlistURL: "/api/v2/tv/live/s/x/master.m3u8", timeshiftWindowSeconds: window)
+    }
+
+    @Test func aChannelWithoutTimeshiftingCannotBePausedOrRewound() async throws {
+        let (channel, model) = try await watchLive(window: 0)
+        #expect(!model.canTogglePlayback)
+        #expect(model.playbackToggleLabel == L10n.string("This channel can't be paused"))
+        #expect(!MPRemoteCommandCenter.shared().pauseCommand.isEnabled)
+        #expect(!MPRemoteCommandCenter.shared().togglePlayPauseCommand.isEnabled)
+        #expect(!MPRemoteCommandCenter.shared().changePlaybackPositionCommand.isEnabled)
+        model.togglePlayback()
+        // The web bridge and the media keys do not go through the toggle.
+        model.onPause()
+        #expect(model.wantsToPlay && !channel.live.isPaused)
+        channel.info.window = .init(start: 0, end: 600, behind: 0, isAtEdge: true)
+        model.update(positionSeconds: 590)
+        model.skipBack()
+        model.seek(toSourcePosition: 100)
+        #expect(model.positionSeconds == 590)
+        stage.stop()
+    }
+
+    @Test func timeshiftingTurnedOffDuringAChannelStopsPausingAtOnce() async throws {
+        let (channel, model) = try await watchLive(window: 300)
+        #expect(model.canTogglePlayback)
+        model.togglePlayback()
+        #expect(!model.wantsToPlay && channel.live.isPaused)
+
+        channel.live.onSession?(Self.session(channel.info.id, window: 0))
+        // The pause it was turned off in can still be ended.
+        #expect(!model.wantsToPlay && model.canTogglePlayback)
+        model.togglePlayback()
+        #expect(model.wantsToPlay && !channel.live.isPaused)
+        #expect(!model.canTogglePlayback)
+        stage.stop()
+    }
+
+    @Test func anotherChannelCanBePausedAgain() async throws {
+        let (channel, _) = try await watchLive(window: 0)
+        #expect(!channel.info.allowsTimeshift)
+        client.tune = { _ in try LiveTVFixture.decode(TVTune.self, "tv_tune_unavailable") }
+        channel.watch("ch-001")
+        #expect(channel.info.allowsTimeshift)
+        stage.stop()
     }
 
     @Test func aFavouriteTheServerRefusesIsTakenBack() async {

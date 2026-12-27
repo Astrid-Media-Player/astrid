@@ -245,6 +245,7 @@ final class PlayerModel {
     // MARK: - Intents
 
     func togglePlayback() {
+        guard canTogglePlayback else { return }
         // The intent, not the momentary transport state, decides: while a
         // stream is buffering or reconnecting the button must still say
         // "Pause", because the viewer's intent is still to be playing.

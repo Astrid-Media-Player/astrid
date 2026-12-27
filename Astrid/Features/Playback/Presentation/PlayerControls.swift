@@ -201,7 +201,7 @@ struct PlayerControls: View {
         HStack(spacing: 12) {
             if let channel = model.channel { previousChannelButton(channel) } else { previousEpisodeButton }
             skipBackButton
-            playButton.playerControlDisabled(showsChannelMessage)
+            playButton.playerControlDisabled(showsChannelMessage || !model.canTogglePlayback)
             if let channel = model.channel { nextChannelButton(channel) } else { nextEpisodeButton }
             stopButton
         }
@@ -275,9 +275,9 @@ struct PlayerControls: View {
         .buttonStyle(PlayerPlayButtonStyle())
         .frame(width: 56, height: 56)
         .contentShape(.rect)
-        .help(model.wantsToPlay ? L10n.string("Pause") : L10n.string("Play"))
+        .help(model.playbackToggleLabel)
         .accessibilityIdentifier("player-play-button")
-        .accessibilityLabel(model.wantsToPlay ? L10n.string("Pause") : L10n.string("Play"))
+        .accessibilityLabel(model.playbackToggleLabel)
     }
 
     private var previousEpisodeButton: some View {

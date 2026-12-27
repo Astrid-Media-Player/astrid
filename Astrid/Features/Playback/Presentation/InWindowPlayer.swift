@@ -264,8 +264,8 @@ private struct FullPlayerView: View {
                         controls.reveal()
                         model.togglePlayback()
                     }
-                    .accessibilityLabel(model.wantsToPlay ? L10n.string("Pause") : L10n.string("Play"))
-                    .accessibilityAddTraits(.isButton)
+                    .accessibilityLabel(model.playbackToggleLabel)
+                    .accessibilityAddTraits(model.canTogglePlayback ? .isButton : [])
                     .accessibilityIdentifier("player-surface")
                 if let channel = model.channel, channel.showsScreenLogo, let logo = channel.screenLogo {
                     PlayerScreenLogo(model: model, channel: channel, logo: logo, bounds: layout.surfaceSize)

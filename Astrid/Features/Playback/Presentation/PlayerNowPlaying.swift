@@ -64,6 +64,7 @@ final class PlayerNowPlaying {
         artwork: ArtworkImageRequest? = nil
     ) {
         configureRemoteCommandsIfNeeded()
+        allow(pausing: true, toggling: true, seeking: true)
         cancelArtwork()
         var info: [String: Any] = [MPMediaItemPropertyTitle: title]
         if let subtitle { info[MPMediaItemPropertyAlbumTitle] = subtitle }
@@ -100,6 +101,18 @@ final class PlayerNowPlaying {
         info[MPNowPlayingInfoPropertyDefaultPlaybackRate] = rate
         center.nowPlayingInfo = info
         center.playbackState = isPlaying ? .playing : .paused
+    }
+
+    /// What the system's own controls and the media keys may do. The commands
+    /// are shared by every player, so each title starts with all of them.
+    func allow(pausing: Bool, toggling: Bool, seeking: Bool) {
+        let centre = MPRemoteCommandCenter.shared()
+        for (command, isAllowed) in [
+            (centre.pauseCommand, pausing), (centre.togglePlayPauseCommand, toggling),
+            (centre.changePlaybackPositionCommand, seeking)
+        ] where command.isEnabled != isAllowed {
+            command.isEnabled = isAllowed
+        }
     }
 
     func stop() {

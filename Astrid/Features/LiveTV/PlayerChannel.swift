@@ -75,6 +75,8 @@ final class PlayerChannel {
     var lineup: [TVOnNowPage.Item] = []
     private(set) var screenLogo: ScreenLogo?
     var showsScreenLogo = false
+    /// Whether the viewer may pause and rewind. Only a live session can say no.
+    var allowsTimeshift = true
     /// When the logo was first shown for this tune.
     @ObservationIgnored var logoTunedAt: Date?
 
@@ -105,6 +107,7 @@ final class PlayerChannel {
             captions = []
             selectedCaption = nil
             livePosition = nil
+            allowsTimeshift = true
             message = nil
             name = ""
             number = nil

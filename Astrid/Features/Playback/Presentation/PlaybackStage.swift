@@ -29,7 +29,7 @@ final class PlaybackStage {
     /// The TV channel being watched. It starts each programme on this stage, and
     /// ends with it.
     @ObservationIgnored private(set) var channel: ChannelPlayback?
-    @ObservationIgnored private var liveStream: LiveStreamPlayer?
+    @ObservationIgnored private(set) var liveStream: LiveStreamPlayer?
     /// The model the player UI observes.
     private(set) var model: PlayerModel?
     /// The request behind the current (or last) playback: the item, its
