@@ -21,6 +21,9 @@ struct SiloStubResponse: Sendable {
     var body: Data = Data()
     /// When set, URLSession is failed with this transport error instead.
     var transportError: URLError?
+    /// Offers URLSession this redirect, as a real server's 3xx does. Without it
+    /// a scripted 3xx is only a status that nothing would follow.
+    var redirect: URL?
     /// Leaves the body unfinished until the test drops the connection.
     var interruption: SiloStubInterruption?
 
@@ -160,6 +163,10 @@ final class SiloStubProtocol: URLProtocol, @unchecked Sendable {
             client?.urlProtocol(self, didFailWithError: transportError)
             return
         }
+        if let redirect = response.redirect {
+            follow(redirect, from: url, status: response.status)
+            return
+        }
         let http = HTTPURLResponse(
             url: url, statusCode: response.status, httpVersion: "HTTP/1.1", headerFields: response.headers
         )!
@@ -177,6 +184,20 @@ final class SiloStubProtocol: URLProtocol, @unchecked Sendable {
     }
 
     override func stopLoading() {}
+
+    /// URLSession's own HTTP loader keeps the request's headers and body for a
+    /// 307, apart from `Authorization`.
+    private func follow(_ target: URL, from url: URL, status: Int) {
+        var next = request
+        next.url = target
+        next.setValue(nil, forHTTPHeaderField: "Authorization")
+        guard let answer = HTTPURLResponse(
+            url: url, statusCode: status, httpVersion: "HTTP/1.1",
+            headerFields: ["Location": target.absoluteString]) else { return }
+        client?.urlProtocol(self, wasRedirectedTo: next, redirectResponse: answer)
+        client?.urlProtocol(self, didReceive: answer, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocolDidFinishLoading(self)
+    }
 
     /// URLSession hands a URLProtocol the body as a stream rather than `httpBody`.
     private static func body(of request: URLRequest) -> Data {

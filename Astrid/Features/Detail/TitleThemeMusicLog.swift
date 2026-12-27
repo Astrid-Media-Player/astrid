@@ -9,11 +9,9 @@ import OSLog
 /// TEMPORARY DIAGNOSTICS: what the title theme-music player is doing at each
 /// step, so "no music plays on a title screen" can be traced live.
 ///
-/// Every line is prefixed `[ThemeMusic]` and logged at `.notice` so it shows
-/// in Console.app without a debugger attached:
-///   log stream --predicate 'subsystem == "lewislarsen.Astrid"' --level debug
-/// or
-///   log show --last 5m --predicate 'category == "theme-music"'
+/// Every line is prefixed `[ThemeMusic]`. Lines name titles and can carry a
+/// server's error text, so they are private: readable in Xcode's console, and
+/// redacted in Console.app and in a sysdiagnose.
 ///
 /// Never logs the grant: its URL is a short-lived credential and is never
 /// logged, persisted or shared. Remove this instrumentation (and its call
@@ -22,7 +20,7 @@ enum ThemeMusicLog {
     private static let logger = Logger(subsystem: "lewislarsen.Astrid", category: "theme-music")
 
     static func write(_ message: String) {
-        logger.notice("[ThemeMusic] \(message, privacy: .public)")
+        logger.debug("[ThemeMusic] \(message, privacy: .private)")
     }
 }
 

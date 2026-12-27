@@ -376,7 +376,7 @@ nonisolated struct CollectionDisplayFilter: Equatable, Sendable {
 extension WebJSON {
     /// The value as an Int when it is an integral number.
     var intValue: Int? {
-        if case .number(let value) = self, value.rounded() == value { return Int(value) }
+        if case .number(let value) = self { return Int(exactly: value) }
         if case .string(let string) = self { return Int(string) }
         return nil
     }

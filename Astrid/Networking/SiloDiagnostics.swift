@@ -346,7 +346,7 @@ nonisolated final class SiloDiagnostics: @unchecked Sendable {
     /// One headline plus the detail lines for every exchange, readable in
     /// Xcode's console. Credentials are already redacted.
     private func log(_ record: SiloDiagnosticRecord) {
-        let message = Self.describe(record)
+        let message = Self.consoleMessage(record)
         if record.isFailure {
             logger.error("\(message, privacy: .public)")
         } else {

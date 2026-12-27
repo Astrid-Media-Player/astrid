@@ -271,9 +271,11 @@ extension WebSessionController {
     static func optionalInt(_ value: WebJSON, field: String) throws -> Int? {
         switch value {
         case .null: return nil
-        case .number(let number): return Int(number)
-        default: throw WebBridgeError.invalidPayload("\"\(field)\" must be an integer or null")
+        case .number(let number):
+            if let whole = Int(exactly: number.rounded(.towardZero)) { return whole }
+        default: break
         }
+        throw WebBridgeError.invalidPayload("\"\(field)\" must be an integer or null")
     }
 
     static func stringArray(_ value: WebJSON, field: String) throws -> [String] {

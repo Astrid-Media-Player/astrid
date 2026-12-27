@@ -134,7 +134,7 @@ struct PlayerPlayingNextCard: View {
 
     private var runtimeLabel: String? {
         guard let seconds = item.runtimeSeconds, seconds > 0 else { return nil }
-        let minutes = Int((seconds / 60).rounded())
+        let minutes = Int(saturating: (seconds / 60).rounded())
         return L10n.string("{count} min", arguments: ["count": L10nFormat.count(minutes)])
     }
 

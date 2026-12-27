@@ -14,16 +14,25 @@ struct ServerRegistry {
         try save()
     }
 
-    func forget(_ server: SavedServer) throws {
+    /// Returns the session this Mac held, for the caller to end at the server.
+    @discardableResult
+    func forget(_ server: SavedServer) throws -> ForgottenSession? {
         let records = try context.fetch(FetchDescriptor<SavedServer>(sortBy: [SortDescriptor(\SavedServer.lastUsedAt, order: .reverse)]))
         // Credentials go first. If the Keychain refuses, the server stays listed
         // and can be forgotten again; the other order would strand the session.
+        let stored = try? credentials.credentials(for: server.addressKey)
         try credentials.remove(for: server.addressKey)
+        let session = stored.flatMap { stored in
+            URL(string: server.baseURL).map {
+                ForgottenSession(credentials: stored, baseURL: $0, serverID: server.serverID)
+            }
+        }
         if server.isLastUsed {
             records.first(where: { $0 !== server })?.isLastUsed = true
         }
         context.delete(server)
         try save()
+        return session
     }
 
     private func save() throws {
@@ -84,11 +93,7 @@ extension WebSessionController {
             let registry = ServerRegistry(context: modelContext)
             ServerDiagnosticStore.shared.reset()
             if action == "forget" {
-                let key = server.addressKey
-                try registry.forget(server)
-                rememberedProfiles.remove(forServerKey: key)
-                if savedServer?.baseURL.absoluteString != address { return try serverList() }
-                signInModel?.detach()
+                guard try forget(server, in: registry) else { return try serverList() }
             } else {
                 try registry.select(server)
                 signInModel?.detach()
@@ -97,6 +102,35 @@ extension WebSessionController {
             return nil
         default:
             throw WebBridgeError.invalidPayload("Unknown server action")
+        }
+    }
+
+    /// Forgets a server and signs out of it. Returns whether it was the one in
+    /// use, which then has to be left.
+    private func forget(_ server: SavedServer, in registry: ServerRegistry) throws -> Bool {
+        let address = server.baseURL
+        let key = server.addressKey
+        let session = try registry.forget(server)
+        rememberedProfiles.remove(forServerKey: key)
+        if let baseURL = URL(string: address) { removeCachedArtwork(forServer: baseURL) }
+        let isActive = savedServer?.baseURL.absoluteString == address
+        if isActive { signInModel?.detach() }
+        if let session {
+            Task {
+                await session.end(client: AuthenticationClient()) {
+                    try await SiloAPIClient().fetchServerIdentity(baseURL: $0)
+                }
+            }
+        }
+        return isActive
+    }
+
+    /// Removes the household photos and artwork fetched from a server whose
+    /// session is over. Downloads are kept: they belong to the viewer.
+    func removeCachedArtwork(forServer baseURL: URL) {
+        Task { [artworkPipeline] in
+            await artworkPipeline.removeCache(forServer: baseURL)
+            await ProfilePhotoCache(server: baseURL).retain([])
         }
     }
 

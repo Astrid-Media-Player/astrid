@@ -56,11 +56,18 @@ extension ArtworkImagePipeline {
             urlRequest.cachePolicy = .reloadIgnoringLocalCacheData
             urlRequest.setValue(etag, forHTTPHeaderField: "If-None-Match")
         } else {
+            if let server = state.request.server,
+               !ArtworkURLResolver.isSameServer(state.currentURL, as: server.baseURL) {
+                state.leftServer = true
+            }
             state.credentials = applyCredentials(to: &urlRequest, state: state)
         }
-        let delegate = ArtworkNoRedirectDelegate()
         do {
-            return try await session.data(for: urlRequest, delegate: delegate)
+            // A 3xx comes back as it is, for `ArtworkRedirectPolicy` to judge.
+            return try await session.boundedData(for: urlRequest, maximumBytes: Self.maximumBytes)
+        } catch let error as URLError where error.code == .dataLengthExceedsMaximum {
+            recordTransportFailure(error, state: state, status: nil, cache: "miss")
+            throw ArtworkImageError.tooLarge(Self.maximumBytes)
         } catch {
             try recordAndThrowTransportError(error, state: state, cache: "miss")
         }
@@ -78,7 +85,7 @@ extension ArtworkImagePipeline {
     private func applyCredentials(
         to request: inout URLRequest, state: ArtworkFetchState
     ) -> ArtworkCredentialState {
-        guard let server = state.request.server,
+        guard !state.leftServer, let server = state.request.server,
               ArtworkURLResolver.isSameServer(state.currentURL, as: server.baseURL) else {
             return .none
         }
@@ -109,12 +116,6 @@ extension ArtworkImagePipeline {
             recordHTTPStatusFailure(
                 status: http.statusCode, data: data, mimeType: responseMIME, state: state)
             throw ArtworkImageError.httpStatus(http.statusCode)
-        }
-        if data.count > Self.maximumBytes {
-            recordDecodingFailure(
-                status: http.statusCode, mimeType: responseMIME, bytes: data.count,
-                error: ArtworkImageError.tooLarge(data.count), state: state)
-            throw ArtworkImageError.tooLarge(data.count)
         }
         guard let decoded = ArtworkImageDecoder.validate(data, responseMimeType: responseMIME),
               !state.isSignedPreset || decoded.mimeType == "image/png" else {

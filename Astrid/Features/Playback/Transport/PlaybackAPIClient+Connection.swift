@@ -45,8 +45,28 @@ extension PlaybackAPIClient {
     /// to the configured base (with its reverse-proxy prefix).
     static func resolveProbeURL(_ raw: String, baseURL: URL) -> URL? {
         guard let components = URLComponents(string: raw) else { return nil }
-        if components.scheme != nil { return components.url }
+        if let scheme = components.scheme?.lowercased() {
+            return scheme == "https" || scheme == "http" ? components.url : nil
+        }
         return URL(string: SiloRequestURL.make(path: raw, baseURL: baseURL).absoluteString)
+    }
+
+    /// The request for the probe's documented redirect to a proxy. Only the
+    /// server itself may see the account, profile and device headers, and an
+    /// encrypted test never continues in the clear.
+    static func redirectedProbe(_ redirected: URLRequest, from original: URLRequest) -> URLRequest? {
+        guard let source = original.url, let target = redirected.url,
+              let scheme = target.scheme?.lowercased(), scheme == "https" || scheme == "http",
+              scheme == "https" || source.scheme?.lowercased() != "https" else { return nil }
+        guard !isSameOrigin(target, as: source) else { return redirected }
+        var request = redirected
+        for name in redirected.allHTTPHeaderFields?.keys.map(\.self) ?? [] {
+            let lowered = name.lowercased()
+            if lowered == "authorization" || lowered == "cookie" || lowered.hasPrefix("x-") {
+                request.setValue(nil, forHTTPHeaderField: name)
+            }
+        }
+        return request
     }
 
     static func isSameOrigin(_ lhs: URL, as rhs: URL) -> Bool {

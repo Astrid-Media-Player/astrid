@@ -89,8 +89,8 @@ extension WebSessionController {
     /// An optional integer JSON value (a fractional number is refused as 0
     /// rather than silently truncated).
     static func int(from value: WebJSON?) -> Int? {
-        guard case .number(let number)? = value, number.rounded() == number else { return nil }
-        return Int(number)
+        guard case .number(let number)? = value else { return nil }
+        return Int(exactly: number)
     }
 
     /// Decodes the reported `themes` object (`{ownerID, items}`) or null.

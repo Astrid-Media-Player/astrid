@@ -43,10 +43,8 @@ nonisolated enum SubtitleDocument {
                   let start = WebVTTParser.parseTimestamp(fields[1].trimmingCharacters(in: .whitespaces)),
                   let end = WebVTTParser.parseTimestamp(fields[2].trimmingCharacters(in: .whitespaces)),
                   start.isFinite, end.isFinite, start >= 0, end > start else { continue }
-            let body = String(fields[9])
-            // Vector drawing events contain drawing commands instead of speech.
-            guard body.range(of: #"\{[^}]*\\p[1-9]"#, options: .regularExpression) == nil else { continue }
-            let lines = body.replacingOccurrences(of: #"\{[^}]*\}"#, with: "", options: .regularExpression)
+            guard let speech = spokenText(in: fields[9]) else { continue }
+            let lines = speech
                 .replacingOccurrences(of: #"\h"#, with: " ")
                 .replacingOccurrences(of: #"\n"#, with: " ")
                 .components(separatedBy: #"\N"#)
@@ -56,6 +54,27 @@ nonisolated enum SubtitleDocument {
             cues.append(SubtitleCue(start: start, end: end, lines: lines, anchor: .bottom))
         }
         return cues.sorted { $0.start < $1.start }
+    }
+}
+
+nonisolated extension SubtitleDocument {
+    /// An event's text without its `{...}` override blocks, or nil for a vector
+    /// drawing (`\p1`), which holds drawing commands instead of speech.
+    ///
+    /// One pass on purpose: subtitle files come from strangers, and a pattern
+    /// that restarts at every `{` takes minutes over a line made of them.
+    private static func spokenText(in body: Substring) -> String? {
+        var speech = ""
+        var rest = body
+        while let open = rest.unicodeScalars.firstIndex(of: "{") {
+            let close = rest.unicodeScalars[open...].firstIndex(of: "}")
+            let block = rest[open..<(close ?? rest.endIndex)]
+            guard block.range(of: #"\\p[1-9]"#, options: .regularExpression) == nil else { return nil }
+            speech += rest[..<open]
+            guard let close else { return speech + block }
+            rest = rest[rest.unicodeScalars.index(after: close)...]
+        }
+        return speech + rest
     }
 }
 

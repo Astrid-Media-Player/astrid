@@ -306,15 +306,16 @@ nonisolated extension SiloDiagnostics {
     /// Performs the URLSession exchange and records it. Transport failures are
     /// recorded and thrown as `SiloAPIError.network`; an HTTP answer is
     /// returned with its exchange still open so the caller can record a
-    /// decoding failure, a successful decode or an HTTP failure.
+    /// decoding failure, a successful decode or an HTTP failure. Redirects are
+    /// refused, and a body over `maximumBytes` is a transport failure.
     func send(
         _ request: URLRequest,
         session: URLSession,
-        operation: SiloDiagnosticOperation? = nil,
         context: SiloDiagnosticContext,
-        operationName: String? = nil
+        operationName: String? = nil,
+        maximumBytes: Int = ResponseLimit.document
     ) async throws -> SiloDiagnosticHTTPResponse {
-        let response = try await exchangeOnce(request, session, operation, context, operationName)
+        let response = try await exchangeOnce(request, session, context, operationName, maximumBytes)
         guard response.status == 401, operationName != "getCurrentUser",
               request.httpBodyStream == nil, !Task.isCancelled,
               let problem = try? JSONDecoder().decode(SiloProblem.self, from: response.data),
@@ -323,18 +324,18 @@ nonisolated extension SiloDiagnostics {
         completeHTTPFailure(response)
         var retry = request
         retry.setValue("Bearer \(replacement)", forHTTPHeaderField: "Authorization")
-        return try await exchangeOnce(retry, session, operation, context, operationName)
+        return try await exchangeOnce(retry, session, context, operationName, maximumBytes)
     }
 
     private func exchangeOnce(
-        _ request: URLRequest, _ session: URLSession, _ operation: SiloDiagnosticOperation?,
-        _ context: SiloDiagnosticContext, _ operationName: String?
+        _ request: URLRequest, _ session: URLSession,
+        _ context: SiloDiagnosticContext, _ operationName: String?, _ maximumBytes: Int
     ) async throws -> SiloDiagnosticHTTPResponse {
-        let exchange = begin(request: request, operation: operation, context: context, operationName: operationName)
+        let exchange = begin(request: request, operation: nil, context: context, operationName: operationName)
         let data: Data
         let response: URLResponse
         do {
-            (data, response) = try await session.data(for: request)
+            (data, response) = try await session.boundedData(for: request, maximumBytes: maximumBytes)
         } catch {
             exchange.completeTransportFailure(error)
             throw siloAPIError(for: error)

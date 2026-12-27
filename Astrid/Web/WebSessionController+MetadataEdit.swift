@@ -487,7 +487,7 @@ extension WebJSON {
     /// A number rendered as text, for a form field that accepts a typed year.
     func numberText() -> String? {
         if case .number(let value) = self {
-            return value.rounded() == value ? String(Int(value)) : String(value)
+            return Int(exactly: value).map(String.init) ?? String(value)
         }
         return nil
     }

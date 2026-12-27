@@ -207,6 +207,18 @@ extension WebSessionController {
         emit?(event, payload.flatMap { try? WebJSON.encode($0) })
     }
 
+    func resumeRememberedIfPossible() {
+        guard let profileModel, !didResumeProfile else { return }
+        guard case .choosing = profileModel.stage, !profileModel.profiles.isEmpty else { return }
+        didResumeProfile = true
+        let remembered = savedServer?.rememberedProfileID
+        Task { [weak self] in
+            guard let self else { return }
+            await profileModel.resumeRememberedProfile(remembered)
+            self.reconcile()
+        }
+    }
+
     /// Brings the coarse stage, the models that own it and the emitted snapshot
     /// in line after any mutation or observed change.
     func reconcile() {

@@ -279,7 +279,7 @@ final class WebSocketScanRealtimeClient: ScanRealtimeStreaming, @unchecked Senda
     /// The offer, in order: the protocol then the single-use ticket.
     static let eventsProtocol = "silo.events.v2"
 
-    private let session: URLSession
+    let session: URLSession
     private let diagnostics: SiloDiagnostics
 
     init(session: URLSession? = nil, diagnostics: SiloDiagnostics = .shared) {
@@ -291,7 +291,7 @@ final class WebSocketScanRealtimeClient: ScanRealtimeStreaming, @unchecked Senda
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 20
         configuration.waitsForConnectivity = false
-        self.session = URLSession(configuration: configuration)
+        self.session = URLSession(configuration: configuration, delegate: RedirectRefusal(), delegateQueue: nil)
     }
 
     deinit {

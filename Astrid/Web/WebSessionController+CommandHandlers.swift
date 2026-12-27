@@ -61,7 +61,7 @@ extension WebSessionController {
             throw WebBridgeError.invalidPayload("missing \"\(name)\"")
         }
         switch value {
-        case .number(let number): return Int(number)
+        case .number(let number): if let whole = Int(exactly: number.rounded(.towardZero)) { return whole }
         case .string(let string): if let number = Int(string) { return number }
         default: break
         }
@@ -159,6 +159,7 @@ extension WebSessionController {
         profileModel = nil
         forgetRememberedProfile()
         await departingPicker?.photoCache.retain([])
+        if let baseURL = model?.baseURL { await artworkPipeline.removeCache(forServer: baseURL) }
         homeModel = nil
         didResumeProfile = false
         clearPageCaches()

@@ -201,7 +201,14 @@ nonisolated enum ArtworkURLResolver {
         let prefix = normalizedPath(base.percentEncodedPath)
         let path = target.percentEncodedPath
         if prefix.isEmpty { return true }
-        return path == prefix || path.hasPrefix(prefix + "/")
+        return (path == prefix || path.hasPrefix(prefix + "/")) && !hasDotSegment(path)
+    }
+
+    /// A proxy resolves `/silo/../other` (however it is escaped) to a sibling
+    /// app on the same origin, which must not receive Silo's credentials.
+    private static func hasDotSegment(_ percentEncodedPath: String) -> Bool {
+        guard let path = percentEncodedPath.removingPercentEncoding else { return true }
+        return path.split(whereSeparator: { $0 == "/" || $0 == "\\" }).contains { $0 == "." || $0 == ".." }
     }
 
     /// Profile pictures must stay inside the configured server's origin and

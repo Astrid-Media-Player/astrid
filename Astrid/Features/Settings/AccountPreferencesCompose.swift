@@ -145,8 +145,7 @@ extension AccountPreferencesModel {
     /// A whole-number enum value written without a decimal suffix ("5", "10"),
     /// so an integer-valued enum option maps back to its server value.
     private nonisolated static func enumNumberString(_ number: Double) -> String {
-        if number.rounded() == number { return String(Int(number)) }
-        return String(number)
+        Int(exactly: number).map(String.init) ?? String(number)
     }
 
     /// The picker options for a `language_tag` setting: the manifest's

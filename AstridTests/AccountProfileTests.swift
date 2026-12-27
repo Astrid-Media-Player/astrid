@@ -208,10 +208,10 @@ struct ProfileEndpointsTests {
         #expect(model.errorMessage == nil)
     }
 
-    /// A PIN already proven for this login session holds, so switching back to
-    /// that profile does not ask again for a PIN that has not changed.
+    /// Whoever is at the picker after a switch may not be the person who typed
+    /// the PIN, so no earlier proof opens the profile or its household changes.
     @Test
-    func switchingBackToAnUnlockedProfileDoesNotAskForItsPinAgain() async throws {
+    func switchingBackToALockedProfileAsksForItsPinAgain() async throws {
         let model = ProfilePickerModel(
             client: ProfileStub(profiles: [ProfileStub.lockedChild]),
             baseURL: base,
@@ -229,8 +229,9 @@ struct ProfileEndpointsTests {
         model.switchProfile()
         await model.choose(profile)
 
-        #expect(model.stage == .selected(profile))
-        #expect(model.unlocking == nil, "no second PIN prompt for the same session")
+        #expect(model.stage == .choosing)
+        #expect(model.unlocking == profile.id)
+        #expect(model.profileToken(for: profile) == nil)
     }
 
     @Test

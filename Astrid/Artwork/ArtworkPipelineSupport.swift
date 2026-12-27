@@ -24,6 +24,9 @@ nonisolated struct ArtworkFetchState: Sendable {
     let isSignedPreset: Bool
     var currentURL: URL
     var redirects: [String] = []
+    /// Set once the chain has visited another host. That host then chooses the
+    /// next URL, so the account's credentials are no longer attached.
+    var leftServer = false
     var credentials = ArtworkCredentialState.none
 
     init(

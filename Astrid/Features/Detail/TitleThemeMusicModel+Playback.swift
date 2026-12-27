@@ -123,9 +123,8 @@ extension TitleThemeMusicModel {
     /// Hands a resolved grant to the transport and starts playback unless the
     /// page was suspended while the grant was in flight.
     func startGrant(_ grant: ThemePlaybackGrant, url: URL, token: Int) {
-        let source = "scheme=\(url.scheme ?? "?") host=\(url.host ?? "?") path=\(url.path)"
         ThemeMusicLog.write(
-            "grant: received delivery=\(grant.delivery.rawValue) contentType=\(grant.contentType) \(source)"
+            "grant: received delivery=\(grant.delivery.rawValue) contentType=\(grant.contentType)"
         )
         isConverted = grant.delivery == .converted
         transport.onProgress = { [weak self] in self?.playbackMadeProgress(token: token) }
@@ -156,6 +155,7 @@ extension TitleThemeMusicModel {
             guard raw.hasPrefix("/") else { return nil }
             return SiloRequestURL.make(path: raw, baseURL: baseURL)
         }
+        guard ["http", "https"].contains(scheme.lowercased()) else { return nil }
         return components.url
     }
 

@@ -13,7 +13,8 @@ describe("AstridLogo", () => {
 
   it("renders the mark alone for the compact rail", () => {
     const html = renderToStaticMarkup(<AstridLogo variant="mark" />);
-    expect(html).toContain(`src="${mark}"`);
+    // React escapes the data URL's quotes in static markup.
+    expect(html).toContain(`src="${mark.replace(/'/g, "&#x27;")}"`);
     expect(html).toContain('alt="Astrid"');
   });
 });

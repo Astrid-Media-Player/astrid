@@ -266,6 +266,13 @@ struct TitleThemeMusicModelTests {
     }
 
     @Test
+    func aGrantCanOnlyNameHTTPAudio() {
+        let (model, _) = makeModel(reading: ThemeSongReadingStub())
+        #expect(model.resolve("file:///etc/hosts", against: scope.baseURL) == nil)
+        #expect(model.resolve("https://proxy.test/audio?token=a", against: scope.baseURL) != nil)
+    }
+
+    @Test
     func anUnavailableCapabilityKeepsThemeMusicOff() async {
         let reading = ThemeSongReadingStub()
         await reading.setCapability(ThemeSongsCapability(
