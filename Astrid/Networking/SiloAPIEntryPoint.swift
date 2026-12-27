@@ -145,6 +145,13 @@ nonisolated enum SiloAPIEntryPoint: Equatable {
     case favorites
     /// `listHistory`: what the profile has watched, paged.
     case watchHistory
+    /// `getWrappedCapabilities`: whether the profile can open Silo Wrapped.
+    case wrappedCapabilities
+    /// `getWrapped`: one year of the profile's viewing.
+    case wrapped
+    /// `updateWrappedInvitation`: claims or dismisses the seasonal invitation.
+    /// Never retried.
+    case wrappedInvitation
     // Item routes whose identifier the request fills in, from the documented
     // patterns: markWatched, unmarkWatched, addFavorite, deleteFavorite,
     // listSimilar.
@@ -298,6 +305,9 @@ nonisolated enum SiloAPIEntryPoint: Equatable {
         case .watchlist: "/api/v2/watchlist"
         case .favorites: "/api/v2/favorites"
         case .watchHistory: "/api/v2/history"
+        case .wrappedCapabilities: "/api/v2/history/wrapped/capabilities"
+        case .wrapped: "/api/v2/history/wrapped"
+        case .wrappedInvitation: "/api/v2/history/wrapped/invitation"
         case .watchedItem: "/api/v2/watched/{id}"
         case .favoriteItem: "/api/v2/favorites/{item_id}"
         case .similarTitles: "/api/v2/recommendations/similar/{item_id}"

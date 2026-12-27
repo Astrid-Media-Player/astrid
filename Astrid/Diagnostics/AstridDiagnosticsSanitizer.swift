@@ -44,7 +44,7 @@ nonisolated enum AstridDiagnosticsSanitizer {
         "getPlaybackConnection", "getProviderLogout", "getRequestStatus",
         "getScanCapabilities", "getServerIdentity", "getSetupStatus", "getSubtitleArtifact",
         "getSubtitleProviderStatus", "getSystemInfo", "getThemeSongsCapability",
-        "getUserLibrariesCapabilities", "home.dismiss",
+        "getUserLibrariesCapabilities", "getWrapped", "getWrappedCapabilities", "home.dismiss",
         "library.cancelRefresh", "library.refreshMetadata", "library.scan",
         "listAccountIdentities", "listAdminJobs", "listAppKeys", "listAuthProviders",
         "listCatalogItemCollections", "listCatalogItems", "listCollectionTemplates",
@@ -58,7 +58,7 @@ nonisolated enum AstridDiagnosticsSanitizer {
         "reportRouteEvent", "resetLearnedLimit", "revokeAppDeviceKey",
         "searchMDBListLists", "searchSubtitles", "startLibraryScan", "startPlayback",
         "stopPlayback", "syncCollection", "updateCollection", "updateDevice",
-        "updateProfile", "updateSettingValue", "updateSubtitlePreference",
+        "updateProfile", "updateSettingValue", "updateSubtitlePreference", "updateWrappedInvitation",
         "uploadCollectionPoster", "uploadSubtitle", "verifyProfilePIN"
     ]
 

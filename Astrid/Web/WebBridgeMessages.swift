@@ -395,6 +395,12 @@ nonisolated enum WebBridgeCommands {
     static let metadataNoticeClear = "metadata.noticeClear"
 
     static let calendarMonth = "calendar.month"
+    /// `wrapped.state`: whether the profile can open Silo Wrapped, and which year.
+    static let wrappedState = "wrapped.state"
+    static let wrappedReport = "wrapped.report"
+    /// `wrapped.claimInvitation`: asks Silo once whether to show the seasonal prompt.
+    static let wrappedClaimInvitation = "wrapped.claimInvitation"
+    static let wrappedDismissInvitation = "wrapped.dismissInvitation"
     static let searchQuery = "search.query"
     static let searchMore = "search.more"
     static let searchSuggestions = "search.suggestions"
@@ -473,6 +479,7 @@ nonisolated enum WebBridgeCommands {
         metadataCapabilities, metadataLoad, metadataEdit, metadataRevert, metadataItemRefresh,
         metadataMatchHints, metadataMatchSearch, metadataMatchApply, metadataImages, metadataImagesApply,
         metadataImagesUpload, metadataImagesFilter, metadataImageSlot,
+        wrappedState, wrappedReport, wrappedClaimInvitation, wrappedDismissInvitation,
         calendarMonth, searchQuery, searchMore, searchSuggestions, searchFacets,
         playbackPlay, playbackPause, playbackToggle, playbackSeek, playbackSkip,
         playbackSelectSubtitle, playbackSelectAudio, playbackSelectQuality,

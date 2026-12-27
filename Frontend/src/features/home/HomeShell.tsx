@@ -23,6 +23,7 @@ import type {
   LiveTVState,
   TitleChangedPayload,
   SearchScope,
+  WrappedState,
 } from "../../bridge/types";
 import { useServerManager } from "../../app/ServerManagerContext";
 import { useBridge } from "../../app/BridgeContext";
@@ -81,6 +82,8 @@ import {
   CollectionViewScreen,
   type CollectionOpenTarget,
 } from "../collections";
+import { WrappedPresent, WrappedTakeover, type TakeoverOrigin } from "../wrapped";
+import { useLocalDay } from "./useLocalDay";
 import { SidebarEditor } from "./SidebarEditor";
 import { Button } from "../../components/common/Button";
 import { SettingsOverlay } from "../settings/SettingsOverlay";
@@ -538,6 +541,25 @@ export function HomeShell({
     {},
     profileID,
   );
+  // The recap's year and season follow the Mac's date and time zone.
+  const wrapped = useCommandState<WrappedState>(
+    Commands.wrappedState,
+    {},
+    JSON.stringify([profileID, useLocalDay()]),
+  ).data;
+  const wrappedYear = wrapped?.available ? wrapped.year : undefined;
+  const [unwrapping, setUnwrapping] = useState<{ year: number; origin: TakeoverOrigin }>();
+  const closeWrapped = useCallback(() => setUnwrapping(undefined), []);
+  const openWrapped =
+    wrappedYear !== undefined
+      ? (from: Element) => {
+          const box = from.getBoundingClientRect();
+          setUnwrapping({
+            year: wrappedYear,
+            origin: { x: box.left + box.width / 2, y: box.top + box.height / 2 },
+          });
+        }
+      : undefined;
   const canEditMetadata = metadataCaps.data?.canCurate === true;
   const [editingMetadataID, setEditingMetadataID] = useState<string | undefined>(undefined);
   const [matchingItemID, setMatchingItemID] = useState<string | undefined>(undefined);
@@ -689,6 +711,7 @@ export function HomeShell({
   useEffect(() => {
     if (!menuCommand) return;
     setMenuOpen(false);
+    setUnwrapping(undefined);
     if (menuCommand.command === "search") {
       setSettingsOpen(false);
       const frame = requestAnimationFrame(() => {
@@ -1322,6 +1345,15 @@ export function HomeShell({
           }
           trailing={
             <>
+              {wrapped?.seasonal && wrappedYear !== undefined && openWrapped ? (
+                <WrappedPresent
+                  key={wrappedYear}
+                  year={wrappedYear}
+                  inviting={wrapped.invitationYear !== undefined}
+                  ready={splash === "gone" && homeReady && !serverUnavailable}
+                  onOpen={openWrapped}
+                />
+              ) : null}
               <FullScreenButton />
               {actingAdmin && !serverUnavailable ? (
                 <ServerActivityButton openTitle={openTitle} />
@@ -1541,6 +1573,7 @@ export function HomeShell({
                     firstLibraryDestination={firstLibraryDestination}
                     home={home}
                     openTitle={openTitle}
+                    openWrapped={openWrapped}
                     openCollection={openCollection}
                     openSection={openSection}
                     playCard={playCard}
@@ -1654,6 +1687,14 @@ export function HomeShell({
                 new CustomEvent("astrid:title-changed", { detail: { itemID: editingMetadataID } }),
               );
             }}
+          />
+        ) : null}
+
+        {unwrapping ? (
+          <WrappedTakeover
+            year={unwrapping.year}
+            origin={unwrapping.origin}
+            onClose={closeWrapped}
           />
         ) : null}
 
@@ -1796,6 +1837,7 @@ function RouteView({
   firstLibraryDestination,
   home,
   openTitle,
+  openWrapped,
   openCollection,
   openSection,
   playCard,
@@ -1828,6 +1870,8 @@ function RouteView({
   firstLibraryDestination?: SidebarId;
   home: HomeScreenState;
   openTitle: (itemID: string) => void;
+  /** Absent when the profile cannot open Silo Wrapped. */
+  openWrapped?: (from: Element) => void;
   openCollection: (target: CollectionOpenTarget) => void;
   openSection: (location: {
     sectionID: string;
@@ -2109,6 +2153,7 @@ function RouteView({
           return (
             <BrowseScreen
               kind="history"
+              onOpenWrapped={openWrapped}
               openTitle={openTitle}
               playCard={playCard}
               playFromBeginning={playFromBeginning}

@@ -326,6 +326,14 @@ export const Commands = {
   searchSuggestions: "search.suggestions",
   calendarMonth: "calendar.month",
 
+  // Silo Wrapped
+  /** Whether the profile can open Silo Wrapped, and which year to open. */
+  wrappedState: "wrapped.state",
+  wrappedReport: "wrapped.report",
+  /** Asks Silo, once, whether to show the seasonal invitation. */
+  wrappedClaimInvitation: "wrapped.claimInvitation",
+  wrappedDismissInvitation: "wrapped.dismissInvitation",
+
   // Live TV
   /** Whether the server offers the acting profile Live TV, and why not. */
   liveTVState: "tv.state",
@@ -2739,6 +2747,92 @@ export interface CalendarEvent {
 
 export interface CalendarMonth {
   events: { date: string; items: CalendarEvent[] }[];
+}
+
+// ---------------------------------------------------------------------------
+// Silo Wrapped (mirrors Astrid/Features/Wrapped). A highlight the profile's
+// viewing did not earn is absent, which is not the same as zero.
+// ---------------------------------------------------------------------------
+
+export interface WrappedState {
+  available: boolean;
+  /** The recap to open first. */
+  year?: number;
+  /** From 17 December through 16 January, when the toolbar offers the present. */
+  seasonal: boolean;
+  /** The recap the viewer may be invited to now. */
+  invitationYear?: number;
+}
+
+export interface WrappedInvitationAnswer {
+  prompt: boolean;
+}
+
+export interface WrappedTitle {
+  title: string;
+  /** `movie` or `series`. */
+  kind: string;
+  year?: number;
+  posterUrl?: string;
+  watchSeconds?: number;
+  episodes?: number;
+  watches?: number;
+  /** Local date, `YYYY-MM-DD`. */
+  day?: string;
+  /** 1 for January through 12 for December. */
+  month?: number;
+}
+
+export interface WrappedReport {
+  year: number;
+  watchSeconds: number;
+  estimated: boolean;
+  activeDays: number;
+  busiestDay?: string;
+  busiestDaySeconds: number;
+  /** Watch seconds from January through December. */
+  months: number[];
+  movies: number;
+  episodes: number;
+  /** The earliest stream across all years. */
+  firstWatchedAt?: string;
+  imports: { source: string; completedAt: string }[];
+  firstTitle?: WrappedTitle;
+  latestTitle?: WrappedTitle;
+  topMovies?: WrappedTitle[];
+  topSeries?: WrappedTitle[];
+  monthlyWinners?: WrappedTitle[];
+  episodeRun?: WrappedTitle;
+  rewatch?: WrappedTitle;
+  originTitle?: WrappedTitle;
+  actor?: string;
+  actorTitles?: number;
+  actorPhotoUrl?: string;
+  actorWorks?: WrappedTitle[];
+  genre?: string;
+  genreTitle?: WrappedTitle;
+  decade?: number;
+  decadeTitle?: WrappedTitle;
+  longestStreak?: number;
+  streakStart?: string;
+  streakTitle?: WrappedTitle;
+  premiereEpisodes?: number;
+  premiereTitle?: WrappedTitle;
+  seasonNumber?: number;
+  seasonDays?: number;
+  seasonTitle?: WrappedTitle;
+  series?: number;
+  seriesSampled?: number;
+  /** 1 for Monday through 7 for Sunday. */
+  weekday?: number;
+  weekdaySeconds?: number;
+  usualHour?: number;
+}
+
+export interface WrappedReportState {
+  report: WrappedReport;
+  hasEarlierYear: boolean;
+  hasLaterYear: boolean;
 }
 
 // ---------------------------------------------------------------------------

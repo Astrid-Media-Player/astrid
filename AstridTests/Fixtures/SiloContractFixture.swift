@@ -16,6 +16,10 @@ enum SiloContractFixture: String {
     case setupStatusOK = "get_setup_status_ok"
     case authenticationRequired = "authentication_required"
     case notFound = "not_found"
+    case wrappedCapabilities = "get_wrapped_capabilities_ok"
+    case wrappedReport = "get_wrapped_ok"
+    case wrappedProfileLocked = "get_wrapped_profile_locked"
+    case wrappedInvitation = "update_wrapped_invitation_ok"
 
     /// The fixture's body. A missing fixture is a broken test bundle, not a
     /// network condition.
