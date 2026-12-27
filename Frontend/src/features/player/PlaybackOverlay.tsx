@@ -1,21 +1,18 @@
 import { Button } from "../../components/common/Button";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { isSearchableSelectTarget } from "../../components/forms/selectNavigation";
 import { Commands, Events } from "../../bridge/types";
 import type { PlaybackFailurePayload, ResumePromptPayload } from "../../bridge/types";
 import { useBridge } from "../../app/BridgeContext";
 import { useBridgeEvent } from "../../hooks/useBridgeEvent";
+import { useDialogTransition } from "../../hooks/useDialogTransition";
 import { useFocusTrap } from "../../hooks/useFocusTrap";
 import { Icon } from "../../components/common/Icon";
 import { Toast, ToastRegion } from "../../components/common/Toast";
 import { Tooltip } from "../../components/common/Tooltip";
 import { t } from "../../i18n";
 import { formatTime } from "../../utils";
-
-/** How long the exit transition runs before the prompt's answer fires
- * (matches the 180 ms `[data-closing]` transition in screens.css). */
-const CLOSE_ANIMATION_MS = 180;
 
 /** Overlays the browsing surface with the playback lifecycle dialogs: the
  * resume choice and playback-failure notices. The video itself stays native. */
@@ -73,11 +70,8 @@ export function PlaybackOverlay() {
 /**
  * "Resume playback?" — the choice offered when Play finds a saved position.
  *
- * Shares the dialog choreography of ConfirmDialog: it mounts hidden and flips
- * `data-open` on the next frame so the backdrop fades in. Both attributes are
- * load-bearing — `.astrid-dialog-backdrop` is transparent unless it is open,
- * and still covers the window, so a prompt mounted without the open state
- * would block every click while drawing nothing.
+ * `useDialogTransition` sets the backdrop's open state. Without it the backdrop
+ * is transparent but still covers the window and blocks every click.
  */
 function ResumePromptDialog({
   prompt,
@@ -90,40 +84,9 @@ function ResumePromptDialog({
   onStartOver: () => void;
   onCancel: () => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const [closing, setClosing] = useState(false);
-  const closeTimer = useRef<number | undefined>(undefined);
-  const pendingAction = useRef<(() => void) | undefined>(undefined);
+  const { closing, requestClose, transition } = useDialogTransition();
   const dialogRef = useRef<HTMLDivElement>(null);
   useFocusTrap(dialogRef);
-
-  useEffect(() => {
-    const frame = window.requestAnimationFrame(() => setOpen(true));
-    return () => window.cancelAnimationFrame(frame);
-  }, []);
-
-  useEffect(
-    () => () => {
-      if (closeTimer.current !== undefined) window.clearTimeout(closeTimer.current);
-    },
-    [],
-  );
-
-  /** Plays the exit transition, then runs `action` (which answers the prompt). */
-  const requestClose = useCallback(
-    (action: () => void) => {
-      if (closing || closeTimer.current !== undefined) return;
-      pendingAction.current = action;
-      setClosing(true);
-      closeTimer.current = window.setTimeout(() => {
-        closeTimer.current = undefined;
-        const run = pendingAction.current;
-        pendingAction.current = undefined;
-        run?.();
-      }, CLOSE_ANIMATION_MS);
-    },
-    [closing],
-  );
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -141,8 +104,7 @@ function ResumePromptDialog({
     <div
       className="astrid-dialog-backdrop"
       role="presentation"
-      data-open={open && !closing ? true : undefined}
-      data-closing={closing || undefined}
+      {...transition}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) requestClose(onCancel);
       }}

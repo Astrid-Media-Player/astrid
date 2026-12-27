@@ -58,6 +58,7 @@ struct ContentView: View {
                             updates: windowDelegate?.updates
                         )
                     }
+                    .focusedSceneValue(\.sessionController, controller)
                     .onAppear { windowDelegate?.dockController = controller }
                     .onChange(of: dockProgress, initial: true) { _, percent in
                         PlaybackDock.update(percent)

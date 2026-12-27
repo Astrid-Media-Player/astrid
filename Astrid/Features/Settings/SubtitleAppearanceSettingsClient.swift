@@ -90,20 +90,12 @@ extension HomeClient {
         if let value {
             _ = try await putSetting(key: setting.key, wireValue: value, scopeName: target, scope)
         } else if source != "default" {
-            try await clearSubtitleSetting(setting, at: target, scope)
+            try await clearSetting(key: setting.key, scopeName: target, scope)
         }
         // Save the durable profile choice before clearing a shadowing override.
         if source == "profile_device" && target == "profile" {
-            try await clearSubtitleSetting(setting, at: source, scope)
+            try await clearSetting(key: setting.key, scopeName: source, scope)
         }
         return try await WebSubtitleAppearance(manifest: manifest, effective: effectiveSettings(scope))
-    }
-
-    private func clearSubtitleSetting(_ setting: SubtitleSetting, at target: String, _ scope: ProfileScope) async throws {
-        do {
-            try await deleteSetting(key: setting.key, scopeName: target, scope)
-        } catch SiloAPIError.problem(let problem) where problem.status == 404 {
-            // A profile row need not exist underneath a device override.
-        }
     }
 }

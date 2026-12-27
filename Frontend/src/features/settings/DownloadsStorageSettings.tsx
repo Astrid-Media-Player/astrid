@@ -1,3 +1,4 @@
+import { Notice } from "../../components/common/Notice";
 import { Button } from "../../components/common/Button";
 import { useEffect, useMemo, useState } from "react";
 import { Commands, Events } from "../../bridge/types";
@@ -473,15 +474,10 @@ export function DownloadsStorageSettings() {
       </div>
 
       {storageUnavailable ? (
-        <div className="astrid-settings__banner" data-tone="error" role="alert">
-          <Icon name="warningCircle" size={15} />
-          <span>
-            {storageIssue ??
-              t(
-                "The download folder isn't available. Reconnect the drive or choose another folder.",
-              )}
-          </span>
-        </div>
+        <Notice tone="error">
+          {storageIssue ??
+            t("The download folder isn't available. Reconnect the drive or choose another folder.")}
+        </Notice>
       ) : null}
       {migration?.state === "running" ? (
         <div className="astrid-storage-migration" role="status">
@@ -503,29 +499,19 @@ export function DownloadsStorageSettings() {
         </div>
       ) : null}
       {migration?.state === "failed" && migration.error ? (
-        <div className="astrid-settings__banner" data-tone="error" role="alert">
-          <Icon name="warningCircle" size={15} />
-          <span>{migration.error}</span>
-        </div>
+        <Notice tone="error">{migration.error}</Notice>
       ) : null}
       {migration?.state === "completed" ? (
-        <div className="astrid-settings__banner" data-tone="success" role="status">
-          <Icon name="checkCircle" size={15} />
-          <span>{t("Downloads moved to the new folder.")}</span>
-        </div>
+        <Notice tone="success">{t("Downloads moved to the new folder.")}</Notice>
       ) : null}
 
       {lowSpace ? (
-        <div className="astrid-settings__banner" data-tone="error" role="status">
-          <Icon name="warningCircle" size={15} />
-          <span>{t("Low disk space. Free up space before starting new downloads.")}</span>
-        </div>
+        <Notice tone="warning" role="status">
+          {t("Low disk space. Free up space before starting new downloads.")}
+        </Notice>
       ) : null}
       {error || library.data?.error ? (
-        <div className="astrid-settings__banner" data-tone="error" role="alert">
-          <Icon name="warningCircle" size={15} />
-          <span>{error ?? library.data?.error}</span>
-        </div>
+        <Notice tone="error">{error ?? library.data?.error}</Notice>
       ) : null}
 
       <div className="astrid-settings-card astrid-storage-list">

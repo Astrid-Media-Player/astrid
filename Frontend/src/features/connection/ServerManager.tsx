@@ -5,6 +5,7 @@ import { Commands, type SavedServerRow } from "../../bridge/types";
 import { Button } from "../../components/common/Button";
 import { Icon } from "../../components/common/Icon";
 import { ConfirmDialog } from "../../components/common/ConfirmDialog";
+import { useDialogTransition } from "../../hooks/useDialogTransition";
 import { useFocusTrap } from "../../hooks/useFocusTrap";
 import { t } from "../../i18n";
 import mark from "../../assets/silo-mark-flat.svg";
@@ -16,7 +17,7 @@ export function ServerManager({ onClose }: { onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useFocusTrap(ref);
   const [servers, setServers] = useState<SavedServerRow[]>();
-  const [open, setOpen] = useState(false);
+  const { closing, transition } = useDialogTransition();
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<SavedServerRow>();
   const [removal, setRemoval] = useState<SavedServerRow>();
@@ -26,7 +27,6 @@ export function ServerManager({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     const previous = document.activeElement;
     ref.current?.focus();
-    const frame = requestAnimationFrame(() => setOpen(true));
     let live = true;
     void bridge
       .send<SavedServerRow[]>(Commands.manageServers, { action: "list" })
@@ -38,7 +38,6 @@ export function ServerManager({ onClose }: { onClose: () => void }) {
       });
     return () => {
       live = false;
-      cancelAnimationFrame(frame);
       if (previous instanceof HTMLElement) previous.focus();
     };
   }, [bridge]);
@@ -65,7 +64,7 @@ export function ServerManager({ onClose }: { onClose: () => void }) {
   };
 
   const back = () => {
-    if (busy || removal) return;
+    if (busy || removal || closing) return;
     if (adding || editing) {
       setAdding(false);
       setEditing(undefined);
@@ -90,7 +89,7 @@ export function ServerManager({ onClose }: { onClose: () => void }) {
     <>
       <div
         className="astrid-dialog-backdrop astrid-servers"
-        data-open={open || undefined}
+        {...transition}
         onMouseDown={(event) => {
           if (event.target === event.currentTarget && !adding && !editing) back();
         }}

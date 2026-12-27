@@ -17,7 +17,7 @@ export function SessionTransition({ label, children }: { label: string; children
     <div className="astrid-boot">
       {pending ? (
         <div role="status" aria-label={label}>
-          <Icon name="spinner" size={20} className="astrid-boot__spinner" />
+          <Icon name="spinner" size={20} className="astrid-spin" />
         </div>
       ) : null}
       {slow ? children : null}

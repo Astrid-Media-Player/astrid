@@ -55,15 +55,19 @@ struct EpisodeListingTests {
         }
     }
 
-    /// The resume bar needs both a position and a length; a watched episode is
-    /// never shown as unfinished even if it holds a position.
+    /// A rewatch keeps its resume point, but a watched episode shows no
+    /// partial bar.
     @Test
-    func progressShowsOnlyAnUnfinishedEpisode() {
+    func aRewatchCanResumeWithoutShowingAPartialBar() {
         let started = EpisodeProgress(played: false, isInProgress: true, positionSeconds: 600, durationSeconds: 2400)
         #expect(started.isUnfinished)
         #expect(abs((started.fraction ?? 0) - 0.25) < 0.0001)
 
-        let finished = EpisodeProgress(played: true, isInProgress: false, positionSeconds: 600, durationSeconds: 2400)
+        let rewatch = EpisodeProgress(played: true, isInProgress: false, positionSeconds: 600, durationSeconds: 2400)
+        #expect(rewatch.resumePosition == 600)
+        #expect(rewatch.fraction == nil)
+
+        let finished = EpisodeProgress(played: true, isInProgress: false, positionSeconds: 0, durationSeconds: 2400)
         #expect(!finished.isUnfinished)
 
         let unstarted = EpisodeProgress(played: false, isInProgress: false, positionSeconds: nil, durationSeconds: nil)

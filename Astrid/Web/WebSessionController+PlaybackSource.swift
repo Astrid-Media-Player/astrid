@@ -66,39 +66,42 @@ extension WebSessionController {
         fallbackStartPosition: Double? = nil,
         automaticStarts: Int = 0,
         offerResumePrompt: Bool = true,
-        resumesRewatch: Bool = false,
+        isEpisodePlay: Bool = false,
         restorePlayingNextFor sourceModel: PlayerModel? = nil
     ) async {
+        // Only the newest request may prompt, fail or play.
+        guard let request = playbackClaim.claimResolution(isAutomatic: automaticStarts > 0) else {
+            sourceModel?.restorePlayingNext()
+            return
+        }
+        let requestedAt = automaticStarts > 0 ? nil : nowSeconds()
         resumePrompt = nil
         do {
             let origin = try await playbackSourceResolver.resolveOrigin(
                 itemID: itemID, preference: preference,
                 requiredDownloadID: requiredDownloadID)
+            guard playbackClaim.current == request else { return }
+            playbackClaim.resolved(request)
             guard sourceModel == nil || playback.model === sourceModel else { return }
             switch origin {
             case .local(let local, let localResume):
-                let localQueue = queue ?? playbackSourceResolver.localQueue(for: local)
-                let hasLocalProgress = local.manager.localProgress(
-                    for: local.data.mediaItemID) != nil
-                let resume = localResume
-                    ?? (hasLocalProgress ? nil : fallbackStartPosition)
-                if offerResumePrompt, !fromBeginning, let position = resume {
-                    presentResumePrompt(
-                        itemID: local.data.mediaItemID, scope: local.scope,
-                        watch: OfflinePlaybackBuilder.offlineWatch(data: local.data),
-                        position: position, queue: localQueue, tracks: tracks,
-                        offlineDownloadID: local.downloadID)
-                    return
-                }
-                let start: Double? = fromBeginning ? 0 : resume
-                await startOfflinePlayback(
-                    local: local, startPosition: start, queue: localQueue,
-                    automaticStarts: automaticStarts)
+                let prompt = ResumePrompt(
+                    itemID: local.data.mediaItemID, scope: local.scope,
+                    watch: OfflinePlaybackBuilder.offlineWatch(data: local.data),
+                    position: localResume ?? fallbackLocalPosition(fallbackStartPosition, for: local),
+                    queue: queue ?? playbackSourceResolver.localQueue(for: local), tracks: tracks,
+                    offlineDownloadID: local.downloadID)
+                await startLocal(
+                    local, prompt: prompt,
+                    fromBeginning: fromBeginning && !(isEpisodePlay && prompt.position != nil),
+                    automaticStarts: automaticStarts, offerResumePrompt: offerResumePrompt)
             case .server(let scope, let watch, let serverResume, let localAuthoritative, let positionFileID):
-                // Silo keeps a split title's position through a rewatch.
-                let fromBeginning = fromBeginning && !(resumesRewatch && serverResume != nil
-                    && watch.hasVideoParts && watch.userData?.isPlayed == true)
-                let resume = localAuthoritative ? serverResume : (serverResume ?? fallbackStartPosition)
+                // A fresh position can appear after the episode list was read.
+                // An explicit reset or completion also supersedes the list.
+                let hasProgress = localAuthoritative || watch.userData?.positionSeconds != nil
+                    || watch.userData?.isPlayed == true
+                let resume = hasProgress ? serverResume : fallbackStartPosition
+                let fromBeginning = fromBeginning && !(isEpisodePlay && resume != nil)
                 if offerResumePrompt, !fromBeginning, let position = resume {
                     presentResumePrompt(
                         itemID: itemID, scope: scope, watch: watch,
@@ -113,9 +116,11 @@ extension WebSessionController {
                     positionFileID: fromBeginning ? nil : positionFileID)
                 await startPlayback(
                     prompt, startPosition: start, queue: queue ?? [itemID],
-                    automaticStarts: automaticStarts)
+                    automaticStarts: automaticStarts, requestedAt: requestedAt)
             }
         } catch {
+            guard playbackClaim.current == request else { return }
+            playbackClaim.resolved(request)
             guard sourceModel == nil || playback.model === sourceModel else { return }
             sourceModel?.restorePlayingNext()
             noteUnreachableFailure(error)
@@ -127,6 +132,27 @@ extension WebSessionController {
             }
             emitPlaybackFailure(message)
         }
+    }
+
+    /// The server's position, when this Mac has none of its own for the file.
+    private func fallbackLocalPosition(_ position: Double?, for local: LocalDownloadPlayback) -> Double? {
+        local.manager.localProgress(for: local.data.mediaItemID) == nil ? position : nil
+    }
+
+    private func startLocal(
+        _ local: LocalDownloadPlayback, prompt: ResumePrompt, fromBeginning: Bool,
+        automaticStarts: Int, offerResumePrompt: Bool
+    ) async {
+        if offerResumePrompt, !fromBeginning, let position = prompt.position {
+            presentResumePrompt(
+                itemID: prompt.itemID, scope: prompt.scope, watch: prompt.watch,
+                position: position, queue: prompt.queue, tracks: prompt.tracks,
+                offlineDownloadID: prompt.offlineDownloadID)
+            return
+        }
+        await startOfflinePlayback(
+            local: local, startPosition: fromBeginning ? 0 : prompt.position, queue: prompt.queue,
+            automaticStarts: automaticStarts)
     }
 
     /// Maps an optional bridge `"source"` field (`local`/`server`) to the

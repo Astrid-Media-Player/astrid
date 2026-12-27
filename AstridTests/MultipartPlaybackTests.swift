@@ -232,16 +232,25 @@ struct MultipartPlaybackTests {
         #expect(next.startRequest.startPositionSeconds == 0)
     }
 
-    /// A rewatch keeps a split episode's position, so its Play offers it.
     @Test(arguments: [true, false])
-    func aWatchedSplitEpisodeOffersItsRewatchPosition(isSplit: Bool) async throws {
+    func episodePlayOffersAFreshRewatchPosition(isSplit: Bool) async throws {
         let watch = isSplit
             ? try Self.watch(itemID: "episode:1", position: 5000, played: true, kind: "split_episode")
             : try episodeWatch(id: "episode:1", number: 1, position: 5000, duration: 7200, played: true)
         let harness = try harness(watch: watch)
         defer { harness.cleanup() }
         await harness.controller.startResolvedPlayback(
-            itemID: "episode:1", preference: .server, fromBeginning: true, resumesRewatch: true)
-        #expect((harness.controller.resumePrompt?.position == 5000) == isSplit)
+            itemID: "episode:1", preference: .server, fromBeginning: true, isEpisodePlay: true)
+        #expect(harness.controller.resumePrompt?.position == 5000)
+    }
+
+    @Test
+    func aCompletedRewatchOverridesAnOlderEpisodeListPosition() async throws {
+        let watch = try episodeWatch(id: "episode:1", number: 1, position: 0, duration: 7200, played: true)
+        let harness = try harness(watch: watch)
+        defer { harness.cleanup() }
+        await harness.controller.startResolvedPlayback(
+            itemID: "episode:1", preference: .server, fallbackStartPosition: 5000)
+        #expect(harness.controller.resumePrompt == nil)
     }
 }

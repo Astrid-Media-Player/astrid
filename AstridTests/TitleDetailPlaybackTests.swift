@@ -88,11 +88,11 @@ struct TitleDetailPlaybackTests {
     }
 
     @Test
-    func aSeriesMarkedWatchedStartsFromEpisodeOneIgnoringOldPositions() async {
+    func aWatchedSeriesWithNoRewatchStartsFromEpisodeOne() async {
         let client = SeriesPlaybackStub(
             seriesWatched: true,
             seasons: [SeriesPlaybackStub.season(1, episodes: [
-                .init(id: "e1", season: 1, number: 1, played: true, position: 2650, duration: 2700),
+                .init(id: "e1", season: 1, number: 1, played: true, position: 0, duration: 2700),
                 .init(id: "e2", season: 1, number: 2, played: true)
             ])]
         )
@@ -106,8 +106,27 @@ struct TitleDetailPlaybackTests {
         #expect(plan?.label.title == "Play from episode 1")
     }
 
-    /// Marking the series watched locally clears every episode's resume state:
-    /// the rewatch starts at episode 1 and never resumes an old episode.
+    @Test(arguments: [true, false])
+    func bulkMarkWatchedPreservesExistingRewatches(entireSeries: Bool) async throws {
+        let client = SeriesPlaybackStub(seasons: [SeriesPlaybackStub.season(1, episodes: [
+            .init(id: "e1", season: 1, number: 1, position: 600, duration: 2700),
+            .init(id: "e2", season: 1, number: 2, played: true, position: 900, duration: 2700)
+        ])])
+        let page = model(client)
+        await page.load()
+        if entireSeries {
+            #expect(await page.setWatched(true))
+        } else {
+            let season = try #require(page.seasons.first)
+            page.seasonWatchedChanged(season.id, watched: true)
+        }
+        #expect(page.playResolution?.plan?.targetEpisodeID == "e2")
+        #expect(page.playResolution(forSeason: 1).plan?.start == .resume(atPosition: 900))
+        #expect(page.playResolution(forEpisode: "e1").plan?.start == .fromBeginning)
+        #expect(page.playResolution(forEpisode: "e2").plan?.start == .resume(atPosition: 900))
+        #expect(page.episodeList(forSeason: 1).last?.progress?.resumePosition == 900)
+    }
+
     @Test
     func markingASeriesWatchedClearsEpisodeResumeState() async {
         let client = SeriesPlaybackStub(
@@ -171,7 +190,7 @@ struct TitleDetailPlaybackTests {
             seasons: [SeriesPlaybackStub.season(1, episodes: [
                 .init(id: "e1", season: 1, number: 1, position: 600, duration: 2700),
                 .init(id: "e2", season: 1, number: 2),
-                .init(id: "e3", season: 1, number: 3, played: true, position: 2600, duration: 2700)
+                .init(id: "e3", season: 1, number: 3, played: true, position: 2699, duration: 2700)
             ])]
         )
         let page = model(client)

@@ -3,10 +3,11 @@
 <plist version="1.0">
 <dict>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>Let a phone on your local network find Astrid and control playback with your approval.</string>
+    <string>Find and connect to Silo servers on your network, and let a phone control playback with your approval.</string>
     <key>NSBonjourServices</key>
     <array>
         <string>_silocast._tcp</string>
+        <string>_silo._tcp</string>
     </array>
 	<!--
 	  The app redirect the Silo server hands back to the system browser after a

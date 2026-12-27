@@ -55,7 +55,7 @@
 }
 .astrid-quick-search__list::-webkit-scrollbar-track {
   background: var(--hover-wash);
-  border-radius: 999px;
+  border-radius: var(--radius-full);
 }
 .astrid-quick-search .astrid-quick-search__list::-webkit-scrollbar-thumb {
   min-height: 40px;

@@ -339,6 +339,8 @@ nonisolated struct WebDownloadsLibraryState: Codable, Equatable, Sendable {
     let pendingProgressCount: Int
     let isSyncing: Bool
     let error: String?
+    /// Transfers wait because the network is a hotspot or in Low Data Mode.
+    let isHeldForNetwork: Bool
 
     @MainActor
     init(
@@ -374,6 +376,7 @@ nonisolated struct WebDownloadsLibraryState: Codable, Equatable, Sendable {
         pendingProgressCount = manager.pendingProgressCount
         isSyncing = manager.isSyncing
         error = manager.lastError
+        isHeldForNetwork = manager.isHeldForNetwork
     }
 }
 

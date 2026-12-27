@@ -26,6 +26,7 @@ extension WebSessionController {
     /// playback; answering it starts this downloaded file at the chosen
     /// position, without contacting Silo.
     func playOfflineDownload(_ downloadID: String) async {
+        playbackClaim.claim()
         resumePrompt = nil
         guard let local = loadLocalDownload(downloadID) else { return }
         if let position = local.data.savedResumePosition {
@@ -94,6 +95,7 @@ extension WebSessionController {
         local: LocalDownloadPlayback, startPosition: Double?, queue: [String]?,
         automaticStarts: Int = 0
     ) async {
+        playbackClaim.claim()
         let request = playbackSourceResolver.makeLocalRequest(
             local, startPosition: startPosition, queue: queue)
         if let offlinePlaybackStartHandler {

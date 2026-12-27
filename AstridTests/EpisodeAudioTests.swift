@@ -104,6 +104,7 @@ extension SubtitleBrowseSessionTests {
             transport.replanAnswer = { _ in .playable(replacement) }
             harness.session.select(audio: wanted)
             await harness.session.replanTask?.value
+            await harness.session.audioSwitch?.task.value
             #expect(store.load(version) == (selected == wanted ? 1 : nil))
         }
     }

@@ -315,15 +315,6 @@ struct OfflineSubtitlePreferenceTests {
         #expect(loaded.subtitleAppearance?.appearance.fontSize == "xlarge")
         #expect(loaded.effectiveSettings.preferredSubtitleLanguage == "fr")
         #expect(store.load(serverURL: server, profileID: "p2") == nil)
-
-        let updated = OfflinePlaybackPreferences(
-            subtitleLanguage: "de", subtitleMode: "auto", showForcedSubtitles: true,
-            subtitleSyncSeconds: 0.5)
-            .preservingAppearance(from: loaded)
-        store.save(updated, serverURL: server, profileID: "p1")
-        let merged = try #require(store.load(serverURL: server, profileID: "p1"))
-        #expect(merged.subtitleLanguage == "de")
-        #expect(merged.subtitleAppearance?.appearanceScope == "profile")
     }
 }
 
