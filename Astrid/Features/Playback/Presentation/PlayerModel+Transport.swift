@@ -34,6 +34,20 @@ extension PlayerModel {
         return window.start...window.end
     }
 
+    /// Whether there is anything to skip through. An unknown runtime does not
+    /// prevent a skip, as in Silo's own player: the seek stops at zero and the
+    /// server places the rest. A live channel needs a rewind window.
+    var canSkipBack: Bool {
+        guard channel?.message == nil else { return false }
+        return scrubbableRange != nil || plan != nil
+    }
+
+    /// Nothing follows the live edge, so a live session playing there stays
+    /// put. Only a title or a scheduled programme has a plan.
+    var canSkipForward: Bool {
+        canSkipBack && (plan != nil || channel?.window?.isAtEdge != true)
+    }
+
     /// The Skip Back label/tooltip for the configured interval.
     var skipBackLabel: String {
         L10n.string("Back {seconds} seconds", arguments: ["seconds": Self.skipSecondsText(skipBackSeconds)])
@@ -54,12 +68,14 @@ extension PlayerModel {
 
     /// Seeks backwards by the configured Silo interval, clamped to the start.
     func skipBack() {
+        guard canSkipBack else { return }
         skip(by: -skipBackSeconds)
     }
 
     /// Seeks forwards by the configured Silo interval, clamped to the end
     /// when the server knows the runtime.
     func skipForward() {
+        guard canSkipForward else { return }
         skip(by: skipForwardSeconds)
     }
 

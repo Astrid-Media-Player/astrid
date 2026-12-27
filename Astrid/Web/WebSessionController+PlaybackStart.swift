@@ -186,10 +186,12 @@ extension WebSessionController {
         let loading = playback.prepare(
             watch: prompt.watch, itemID: prompt.itemID, scope: prompt.scope)
         let spoilerRevision = playback.episodeSpoilersRevision
+        let skipIntervals = playback.skipIntervals
         do {
             var request = try await makePlaybackRequest(
                 prompt, startPosition: startPosition, queue: queue)
             playback.reconcileEpisodeSpoilers(of: &request, preparedAt: spoilerRevision)
+            playback.reconcileSkipIntervals(of: &request, preparedWith: skipIntervals)
             guard playback.model === loading else { return }
             await playback.start(request, relativeTo: NSApp.keyWindow, automaticStarts: automaticStarts)
         } catch {

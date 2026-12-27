@@ -195,13 +195,16 @@ struct PlayerControls: View {
     }
 
     /// The primary transport, always one centred group in this order:
-    /// previous episode, skip back, play/pause, next episode, stop. On a TV
-    /// channel the outer pair changes channel instead.
+    /// previous episode, skip back, play/pause, skip forward, next episode,
+    /// stop. On a TV channel the episode pair changes channel instead.
     private var transportControls: some View {
-        HStack(spacing: 12) {
+        // Six controls and a full-width title still share one row at the
+        // minimum window width.
+        HStack(spacing: 10) {
             if let channel = model.channel { previousChannelButton(channel) } else { previousEpisodeButton }
-            skipBackButton
+            PlayerSkipButton(model: model, direction: .back)
             playButton.playerControlDisabled(showsChannelMessage || !model.canTogglePlayback)
+            PlayerSkipButton(model: model, direction: .forward)
             if let channel = model.channel { nextChannelButton(channel) } else { nextEpisodeButton }
             stopButton
         }
@@ -244,12 +247,12 @@ struct PlayerControls: View {
     /// stays centred on the first row and secondary controls wrap below.
     private var wrappedControls: some View {
         VStack(alignment: .leading, spacing: 6) {
-            ZStack {
-                HStack {
-                    nowPlayingDetails
-                    Spacer(minLength: 0)
-                }
-                transportControls
+            // Equal side columns again: a long title truncates instead of
+            // running under the transport.
+            HStack(spacing: 16) {
+                nowPlayingDetails.frame(maxWidth: .infinity, alignment: .leading)
+                transportControls.fixedSize()
+                Color.clear.frame(maxWidth: .infinity, maxHeight: 0)
             }
             HStack(spacing: 12) {
                 secondaryControls
@@ -320,25 +323,6 @@ struct PlayerControls: View {
         .help(label)
         .accessibilityLabel(label)
         .accessibilityIdentifier(identifier)
-    }
-
-    /// Seek backwards by Silo's configured `player.video_skip_back_seconds`.
-    /// The glyph carries the interval so recognition does not depend on the
-    /// tooltip.
-    private var skipBackButton: some View {
-        Button {
-            model.skipBack()
-        } label: {
-            SkipBackGlyph(secondsText: PlayerModel.skipSecondsText(model.skipBackSeconds))
-                .frame(width: 28, height: 28)
-                .frame(width: 48, height: 48)
-                .contentShape(.rect)
-        }
-        .buttonStyle(PlayerIconButtonStyle())
-        .disabled(model.scrubbableRange == nil)
-        .help(model.skipBackLabel)
-        .accessibilityLabel(model.skipBackLabel)
-        .accessibilityIdentifier("player-skip-back-button")
     }
 
     // MARK: - Volume
@@ -428,23 +412,6 @@ extension PlayerControls {
     /// runtime.
     static func remaining(position: Double, duration: Double) -> String {
         "-" + clock(max(0, duration - position))
-    }
-}
-
-/// The Skip Back glyph: a counter-clockwise arrow with the configured
-/// interval drawn inside it, matching the rest of Astrid's Phosphor controls.
-private struct SkipBackGlyph: View {
-    let secondsText: String
-
-    var body: some View {
-        ZStack {
-            PhosphorIcon(name: .arrowCounterClockwise)
-            Text(secondsText)
-                .font(AstridFont.primary(size: 8, weight: .semibold))
-                .minimumScaleFactor(0.5)
-                .lineLimit(1)
-        }
-        .accessibilityHidden(true)
     }
 }
 

@@ -113,8 +113,7 @@ final class PlayerModel {
     /// The acting profile's episode-spoiler settings for the playing-next card.
     var episodeSpoilers = EpisodeSpoilerSettings.off
     /// Configured skip intervals from the acting profile's effective settings.
-    /// The backward interval is the Skip Back control; both also drive the
-    /// arrow-key shortcuts.
+    /// They drive the skip buttons and the arrow-key shortcuts.
     var skipBackSeconds = PlaybackSkipIntervals.defaultBackSeconds
     var skipForwardSeconds = PlaybackSkipIntervals.defaultForwardSeconds
 

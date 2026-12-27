@@ -281,7 +281,7 @@ struct PlayerControlsTests {
             isNativelySelectable: false, hlsRendition: nil, isUnplayable: false)
     }
 
-    private static func plan(duration: Double?, subtitles: [SubtitleTrack] = []) -> PlaybackPlan {
+    static func plan(duration: Double?, subtitles: [SubtitleTrack] = []) -> PlaybackPlan {
         PlaybackPlan(
             planID: "plan:1", planAttemptKey: "v3:k", sessionID: "session-1",
             expiresAt: "2030-01-01T00:00:00Z", delivery: .originalHTTP,

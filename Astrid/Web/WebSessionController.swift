@@ -463,7 +463,7 @@ final class WebSessionController {
         searchModel = nil
         searchPreviewModel = nil
         preferencesModel = nil
-        playback.resetEpisodeSpoilers()
+        playback.resetProfilePreferences()
         subtitleSync = nil
         SubtitleAppearance.shared.apply(nil)
         languageModel = nil

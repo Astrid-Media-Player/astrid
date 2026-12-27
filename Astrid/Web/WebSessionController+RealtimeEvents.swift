@@ -12,7 +12,9 @@
 //    the scan or metadata change originated, and whose every event marks the
 //    pages it affects (WebSessionController+CatalogSync.swift);
 //  * the admin-only `scans` channel, whose events feed the library-management
-//    model's scan state (sidebar indicator).
+//    model's scan state (sidebar indicator);
+//  * the `user_settings` channel, which names a changed setting so an open
+//    player can follow the profile's skip intervals.
 //
 //  The catalog channel has no snapshot, so a reconnect counts as a change to
 //  everything: the listings are Silo's documented current state.
@@ -39,7 +41,10 @@ extension WebSessionController {
                 // a reconnect may follow a changed download permission.
                 self?.refreshDownloadCapability()
                 self?.refreshLiveTVCapability()
-                if missedEvents { self?.catalogDidChange(.everything) }
+                if missedEvents {
+                    self?.catalogDidChange(.everything)
+                    self?.refreshOpenPlayerSkipIntervals()
+                }
             }
             model.onUnavailable = { [weak self] in self?.startCatalogFallback() }
             model.onCatalogItemChanged = { [weak self] change in
@@ -54,6 +59,7 @@ extension WebSessionController {
             model.onUserStateChanged = { [weak self] change in
                 self?.handleUserStateChanged(change)
             }
+            model.onUserSettingsChanged = { [weak self] in self?.handleUserSettingsChanged($0) }
             model.onDownloadEvent = { [weak self] _ in
                 self?.downloadsManager?.handleRealtimeDownloadEvent()
             }

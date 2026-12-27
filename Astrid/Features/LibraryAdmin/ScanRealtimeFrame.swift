@@ -18,7 +18,7 @@ nonisolated enum ScanRealtimeFrame: Equatable, Sendable {
     /// client refreshes Continue Watching as soon as a playback stop's writes
     /// land). A channel the connection does not offer is simply not requested
     /// (`docs/realtime-api.md`).
-    static let requestedChannels = ["scans", "catalog", "user_state", "tv"]
+    static let requestedChannels = ["scans", "catalog", "user_state", "user_settings", "tv"]
 
     /// `hello`: the server offered its channels. `available` is the list.
     case hello(availableChannels: [String])
@@ -38,6 +38,8 @@ nonisolated enum ScanRealtimeFrame: Equatable, Sendable {
     /// playback progress write; `playback_stopped` marks a stop's finalized
     /// watch-state writes).
     case userStateChanged(UserStateChangedEvent)
+    /// `user_settings.changed` on the `user_settings` channel.
+    case userSettingsChanged(UserSettingsChangedEvent)
     /// `download` on `user_state`: a prepared artifact became ready or failed.
     case downloadEvent(DownloadRealtimeEvent)
     /// A snapshot or event on the `tv` channel.
@@ -58,6 +60,7 @@ nonisolated enum ScanRealtimeFrame: Equatable, Sendable {
         case .catalogItemChanged(let change): .catalogItemChanged(change)
         case .catalogChanged(let change): .catalogChanged(change)
         case .userStateChanged(let change): .userStateChanged(change)
+        case .userSettingsChanged(let change): .userSettingsChanged(change)
         case .downloadEvent(let event): .downloadEvent(event)
         case .tvEvent(let event): .tvEvent(event)
         case .hello, .subscribed, .accessChanged, .error, .ignore: nil
@@ -113,10 +116,17 @@ nonisolated enum ScanRealtimeFrame: Equatable, Sendable {
         }
     }
 
+    private static func parseUserSettingsEvent(_ object: [String: Any]) -> ScanRealtimeFrame {
+        guard object["event"] as? String == "user_settings.changed",
+              let change = decode(UserSettingsChangedEvent.self, from: object["data"]) else { return .ignore }
+        return .userSettingsChanged(change)
+    }
+
     /// Parses a frame whose `type` is `event` by its `channel`.
     private static func parseEvent(_ object: [String: Any]) -> ScanRealtimeFrame {
         guard let channel = object["channel"] as? String else { return .ignore }
         if channel == "tv" { return parseTVEvent(object) }
+        if channel == "user_settings" { return parseUserSettingsEvent(object) }
         if channel == "scans" {
             guard let run = decode(ScanRunEvent.self, from: object["data"]) else {
                 return .ignore

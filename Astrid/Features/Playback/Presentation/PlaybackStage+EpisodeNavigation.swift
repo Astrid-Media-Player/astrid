@@ -99,6 +99,7 @@ extension PlaybackStage {
                   self.model === model,
                   self.currentRequest?.itemID == current.itemID else { return }
             let spoilerRevision = self.episodeSpoilersRevision
+            let skipIntervals = self.skipIntervals
             do {
                 var request: PlaybackRequest
                 if let resolver {
@@ -124,6 +125,7 @@ extension PlaybackStage {
                             queue: options.queue, tracks: options.part?.tracks, container: container)
                 }
                 self.reconcileEpisodeSpoilers(of: &request, preparedAt: spoilerRevision)
+                self.reconcileSkipIntervals(of: &request, preparedWith: skipIntervals)
                 guard generation == self.episodeTransitionGeneration,
                       !Task.isCancelled,
                       self.model === model,

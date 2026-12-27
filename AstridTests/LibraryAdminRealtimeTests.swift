@@ -140,7 +140,7 @@ struct ScanRealtimeWireTests {
         let frame = ScanRealtimeFrame.subscribeFrame()
         let object = try #require(try JSONSerialization.jsonObject(with: Data(frame.utf8)) as? [String: Any])
         #expect(object["type"] as? String == "subscribe")
-        #expect(object["channels"] as? [String] == ["scans", "catalog", "user_state", "tv"])
+        #expect(object["channels"] as? [String] == ["scans", "catalog", "user_state", "user_settings", "tv"])
     }
 
     @Test
@@ -195,11 +195,11 @@ struct ScanRealtimeWireTests {
             CatalogItemChangedEvent(contentID: "movie:heat-1995", change: "metadata_updated", libraryID: nil)
         ))
 
-        // The subscription asks for all three channels (a channel the
+        // The subscription asks for every channel (a channel the
         // connection does not offer is filtered out at `hello`).
         let frame = ScanRealtimeFrame.subscribeFrame()
         let object = try #require(try JSONSerialization.jsonObject(with: Data(frame.utf8)) as? [String: Any])
-        #expect(object["channels"] as? [String] == ["scans", "catalog", "user_state", "tv"])
+        #expect(object["channels"] as? [String] == ["scans", "catalog", "user_state", "user_settings", "tv"])
     }
 
     @Test

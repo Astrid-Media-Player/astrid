@@ -96,6 +96,9 @@ final class PlaybackStage {
     /// request prepared before a preference change picks up the new value.
     @ObservationIgnored private(set) var episodeSpoilers = EpisodeSpoilerSettings.off
     @ObservationIgnored private(set) var episodeSpoilersRevision: UInt64 = 0
+    /// The profile's latest skip intervals, for players no request describes.
+    @ObservationIgnored var skipIntervals = PlaybackSkipIntervals.standard
+    @ObservationIgnored var skipIntervalRead: Task<Void, Never>?
     @ObservationIgnored var episodeNavigationTask: Task<Void, Never>?
     @ObservationIgnored var episodeTransitionTask: Task<Void, Never>?
     @ObservationIgnored var episodeTransitionGeneration: UInt64 = 0
@@ -197,7 +200,8 @@ final class PlaybackStage {
             artworkServer: ArtworkServerContext(scope: playback.scope))
         model.timeFormat = playback.timeFormat
         model.episodeSpoilers = playback.episodeSpoilers
-        model.update(skipIntervals: playback.skipIntervals)
+        skipIntervals = playback.skipIntervals
+        model.update(skipIntervals: skipIntervals)
         model.onPlayNext = { [weak self] in
             guard let self, let current = self.currentRequest else { return }
             self.advanceToPlayingNext(current)
@@ -485,6 +489,7 @@ extension PlaybackStage {
                                   artworkServer: scope.map(ArtworkServerContext.init(scope:)))
         loading.isOfflinePlayback = offline
         loading.episodeSpoilers = episodeSpoilers
+        loading.update(skipIntervals: skipIntervals)
         loading.onStop = { [weak self] in self?.stop() }
         model = loading
         mode = .full
