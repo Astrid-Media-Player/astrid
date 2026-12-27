@@ -1,3 +1,5 @@
+import layout from "../src/styles/layout.css?inline";
+import posterGlow from "../src/styles/posterGlow.css?inline";
 import { afterEach, describe, expect, it } from "vitest";
 import { createRoot } from "react-dom/client";
 import { act } from "react";
@@ -34,6 +36,14 @@ afterEach(() => {
 });
 
 describe("ShellBackdrop", () => {
+  it("keeps the sidebar on its own opaque layer during title crossfades", () => {
+    const sidebar = layout.match(/\.astrid-sidebar\s*\{([^}]*)\}/)?.[1];
+    expect(sidebar).toContain("transform: translateZ(0)");
+    expect(sidebar).toMatch(/background:\s*color-mix\([^;]+var\(--bg\)\)/);
+    expect(posterGlow).toContain(".astrid-toolbar");
+    expect(posterGlow).not.toContain(".astrid-sidebar");
+  });
+
   it("keeps the previous artwork while the next one decodes, then crossfades", () => {
     const { container, root, update } = mount(source("https://example.invalid/a.jpg"));
 

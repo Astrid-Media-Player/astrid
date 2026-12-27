@@ -166,6 +166,9 @@
  * Navigation rows share their selection treatment with sheet sidebars. */
 .astrid-sidebar {
   z-index: 1;
+  /* Keep the rounded background on a stable WebKit layer while the
+   * full-width artwork behind it crossfades between titles. */
+  transform: translateZ(0);
   display: flex;
   flex-direction: column;
   width: calc(var(--sidebar-width) - var(--space-4));
