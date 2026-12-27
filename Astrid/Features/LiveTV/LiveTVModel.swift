@@ -57,6 +57,8 @@ final class LiveTVModel {
     private let scope: @MainActor () async -> ProfileScope?
     private var etag: String?
     private var capabilityRead: Task<Void, Never>?
+    /// Something changed while the capability was being read.
+    private var readsCapabilityAgain = false
     private var isRetired = false
 
     init(client: any LiveTVClient, scope: @escaping @MainActor () async -> ProfileScope?) {
@@ -80,19 +82,26 @@ final class LiveTVModel {
 
     // MARK: - Capability and settings
 
-    /// Reads the capability again. Callers during a read share it.
+    /// Reads the capability again. Callers during a read share it, and one that
+    /// knows of a change has it followed by another: its answer may be older.
     @discardableResult
-    func refreshCapability() async -> Availability {
+    func refreshCapability(mayHaveChanged: Bool = false) async -> Availability {
         if let capabilityRead {
+            if mayHaveChanged { readsCapabilityAgain = true }
             await capabilityRead.value
             return availability
         }
         let read = Task { [weak self] in
             guard let self else { return }
-            let next = await self.readCapability()
-            guard !self.isRetired, let next, next != self.availability else { return }
-            self.availability = next
-            self.onAvailability?(next)
+            repeat {
+                self.readsCapabilityAgain = false
+                let next = await self.readCapability()
+                guard !self.isRetired else { return }
+                if let next, next != self.availability {
+                    self.availability = next
+                    self.onAvailability?(next)
+                }
+            } while self.readsCapabilityAgain
         }
         capabilityRead = read
         await read.value

@@ -84,14 +84,14 @@ struct LiveTVContractTests {
         let request = try await starter.prepare(
             itemID: "movie-1", scope: PlaybackStartingTests.scope, attemptID: "attempt-abcdefgh",
             capabilitiesProbe: PlaybackStartingTests.probe,
-            broadcast: Broadcast(fileID: 42, livePosition: { 2045.5 }))
+            broadcast: Broadcast(scheduledFileID: 42, selection: .scheduled, livePosition: { 2045.5 }))
         let body = request.startRequest.encoded()
         // Not the file the server prefers for a library play.
         #expect(body["file_id"] as? String == "42")
         #expect(body["start_position"] as? Double == 2045.5)
         #expect(body["origin"] as? String == "tv")
         #expect(body["progress_persistence"] as? String == "client")
-        #expect(body["allow_alternate_versions"] as? Bool == false)
+        #expect(body["allow_alternate_versions"] == nil)
         #expect(request.isBroadcast && !request.autoPlayNext && !request.prompts.nextUpEnabled)
 
         let library = try await starter.prepare(
@@ -108,7 +108,7 @@ struct LiveTVContractTests {
                 watch: watch, capabilities: PlaybackStartingTests.capabilities))
                 .prepare(itemID: "movie-1", scope: PlaybackStartingTests.scope, attemptID: "attempt-abcdefgh",
                          capabilitiesProbe: PlaybackStartingTests.probe,
-                         broadcast: Broadcast(fileID: 42, livePosition: { 0 }))
+                         broadcast: Broadcast(scheduledFileID: 42, livePosition: { 0 }))
         }
     }
 

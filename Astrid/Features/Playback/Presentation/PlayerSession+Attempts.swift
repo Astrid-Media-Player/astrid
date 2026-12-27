@@ -147,7 +147,8 @@ extension PlayerSession {
             qualityPreference: qualityPreferenceOmitted ? nil : qualityPreference,
             subtitleFidelityPreference: original.subtitleFidelityPreference,
             startPositionSeconds: sourcePosition == nil && !started
-                ? original.startPositionSeconds : startPosition(at: sourcePosition ?? model.positionSeconds),
+                ? original.startPositionSeconds : startPosition(at: requestedFilePosition(
+                    sourcePosition ?? model.positionSeconds, of: original)),
             progressPersistence: original.progressPersistence,
             audioTrack: original.audioTrack,
             subtitleTrack: original.subtitleTrack,
@@ -156,7 +157,15 @@ extension PlayerSession {
             bandwidthEstimateSource: original.bandwidthEstimateSource,
             capabilities: capabilities,
             playbackContext: playbackContext,
-            isBroadcast: original.isBroadcast)
+            isBroadcast: original.isBroadcast,
+            allowsAlternateVersions: original.allowsAlternateVersions)
+    }
+
+    /// The server places a channel's version from the position in the file asked
+    /// for, so one held in the version on screen is moved back first.
+    func requestedFilePosition(_ position: Double, of request: StartRequest) -> Double {
+        guard request.isBroadcast, let plan = model.plan, let watch = originalWatch else { return position }
+        return max(0, position - watch.lengthDifference(of: watch.length(of: plan), from: request.fileID))
     }
 
     /// Re-reads the server advertisement before a fresh attempt. A restart or
@@ -184,6 +193,7 @@ extension PlayerSession {
         attemptID: String,
         sourcePosition: Double?
     ) async {
+        startFailure = .transport(error)
         switch coordinator.action(for: .transport(error)) {
         case .leave(let reason):
             await leave(reason: reason)
@@ -251,6 +261,7 @@ extension PlayerSession {
     func handleTerminal(_ terminal: PlaybackTerminal, wasStart: Bool) async {
         guard !finished else { return }
         PlaybackLog.terminal(terminal)
+        if wasStart { startFailure = .refused(terminal) }
         // A stored decision replayed after its session ended, or one served by
         // a proxy when the device became direct-only, is retried with a fresh
         // attempt (§2.2, §7.3).

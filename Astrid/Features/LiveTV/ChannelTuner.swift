@@ -58,8 +58,9 @@ final class ChannelTuner {
     /// not count the time the Mac sleeps.
     static let timerTick: TimeInterval = 30
     static let eventSettle: TimeInterval = 1.5
-    /// A file that ends this close to its slot holds its last frame instead.
-    static let betweenGrace: TimeInterval = 3
+    /// A file that ends this close to its slot holds its last frame instead. A
+    /// version of the programme can be this much shorter and still fill the slot.
+    static let betweenGrace: TimeInterval = Broadcast.lengthTolerance + slotEndSlack
 
     let channelID: String
     private(set) var state: State = .tuning

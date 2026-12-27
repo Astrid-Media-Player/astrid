@@ -344,6 +344,7 @@ final class PlayerModel {
 
     func update(plan: PlaybackPlan) {
         self.plan = plan
+        channel?.onPlan(plan)
         // Only the plan knows the true runtime, and only when the server does.
         self.durationSeconds = plan.sourceDurationSeconds
         self.selectedAudio = plan.selectedTracks.audio

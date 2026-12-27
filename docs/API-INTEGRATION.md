@@ -2618,7 +2618,7 @@ Implementation: `Astrid/Features/Shared/EpisodeSpoilers.swift`,
 
 ## 11x. Live TV
 
-Inspected at Silo Server `2e56f6df4f84dc3ae25ef10fd17612e4acc4e96a`:
+Inspected at Silo Server `c682ea51cdcbeabd898f21dab9c6c77377c385af`:
 `docs/tv-api.md`, the `TV*` schemas in `contracts/api/v2/openapi.json` and the
 `tv_*.json` fixtures. Playback of a channel is in PLAYBACK.md §20.
 
@@ -2634,10 +2634,17 @@ Inspected at Silo Server `2e56f6df4f84dc3ae25ef10fd17612e4acc4e96a`:
 | `POST /tv/channels/{id}/tune` | What a scheduled channel has on air |
 | `/tv/channels/{id}/session`, `/tv/sessions/{id}` | Live sessions |
 
-- **Availability.** The sidebar always lists Live TV, like Downloads. The page
-  says why when the server has it turned off, not set up, closed to the profile
-  or not at all (`404` or `501`). The capability is read again with its ETag on
-  a `tv` event, a wake, a reconnect and each visit.
+- **Availability.** The sidebar, Home rows and channel search show Live TV only
+  while the capability says `state: available` and `allowed: true`. `allowed`
+  alone can be true on a server that has it turned off. The capability is read
+  again with its ETag on every `tv.guide_changed`, whatever its revision, and on
+  a wake, a reconnect, a return to Astrid and each visit. The `tv` subscription
+  lasts as long as the profile's session, since a first channel can arrive with
+  no Live TV on screen. A change during a read is followed by another read.
+- **Losing access.** An open Live TV page stays and says why when the server has
+  it turned off, not set up, closed to the profile or not at all (`404` or
+  `501`). The sidebar keeps the viewer's place for it, so it comes back where it
+  was. A failed read never hides it.
 - **Lists.** Pages use `offset`. They join only while `lineup_revision` is the
   same. When it moves, everything on show is read again and replaced at once.
   A guide window is at most six hours. A page the server cuts short in time is

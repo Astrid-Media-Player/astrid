@@ -158,8 +158,20 @@ nonisolated struct PlaybackNotice: Equatable, Sendable {
     /// Server messages can contain encoder diagnostics. Keep them out of the player.
     static func from(terminal: PlaybackTerminal) -> PlaybackNotice {
         PlaybackNotice(kind: .failure, message: terminal.isRetryable
-                       ? L10n.string("Playback could not start. Try again.")
-                       : L10n.string("This title cannot be played right now."))
+                       ? L10n.string("Playback could not start. Try again.") : refusal(terminal.reason))
+    }
+
+    private static func refusal(_ reason: String) -> String {
+        switch reason {
+        case "no_alternate_version":
+            L10n.string("This Mac can't play the 4K version. Converting 4K is turned off on your server, and no other version plays.")
+        case "transcoding_disabled", "audio_transcoding_disabled":
+            L10n.string("Your server would need to convert it first, and that's turned off.")
+        case "source_unreadable":
+            L10n.string("Your server can't read the file.")
+        default:
+            L10n.string("This title cannot be played right now.")
+        }
     }
 
     /// A degradation warning the plan carried: it will play, but something was

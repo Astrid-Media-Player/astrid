@@ -66,6 +66,37 @@ struct LiveTVModelTests {
         #expect(model.isAvailable && changes == 1)
     }
 
+    /// The first channel, the last one, and channels back after an outage.
+    @Test func aChangeDuringAReadIsReadAfterIt() async {
+        let model = makeModel()
+        var second: Task<Void, Never>?
+        var allowed = false
+        client.capability = {
+            let answer = TVCapability(state: "available", allowed: allowed)
+            if second == nil {
+                // Granted once this answer was already on its way.
+                second = Task { await model.refreshCapability(mayHaveChanged: true) }
+                allowed = true
+                return TVCapabilityAnswer(capability: answer, etag: nil)
+            }
+            return TVCapabilityAnswer(capability: answer, etag: nil)
+        }
+        client.beforeCapability = { await Task.yield(); await Task.yield() }
+        await model.refreshCapability()
+        await second?.value
+        #expect(model.isAvailable)
+        allowed = false
+        await model.refreshCapability(mayHaveChanged: true)
+        #expect(!model.isAvailable)
+    }
+
+    @Test func onlyAnAvailableServerWithAChannelShowsLiveTV() {
+        #expect(TVCapability(state: "available", allowed: true).isAvailable)
+        #expect(!TVCapability(state: "available", allowed: false).isAvailable)
+        #expect(!TVCapability(state: "disabled", allowed: true).isAvailable)
+        #expect(!TVCapability(state: "not_configured", allowed: true).isAvailable)
+    }
+
     @Test func anOlderServerHasNoLiveTV() async {
         let model = makeModel()
         client.capability = { throw SiloAPIError.problem(LiveTVTestClient.problem(404)) }

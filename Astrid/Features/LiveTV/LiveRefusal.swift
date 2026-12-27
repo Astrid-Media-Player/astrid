@@ -196,6 +196,14 @@ extension ChannelMessage {
             detail: L10n.string("Astrid will keep trying until the next one starts."), canRetry: true, isWaiting: true)
     }
 
+    /// The server will answer the same until something else is on.
+    static func programRefused(_ reason: String) -> ChannelMessage {
+        ChannelMessage(
+            title: L10n.string("Can't play this programme"),
+            detail: L10n.string("{reason} The next programme will start by itself.", arguments: ["reason": reason]),
+            canRetry: true)
+    }
+
     static var retrying: ChannelMessage {
         ChannelMessage(
             title: L10n.string("Can't reach this channel"),
