@@ -57,8 +57,9 @@ enum LegacyV1 {
 }
 
 enum FutureStore {
-    enum SchemaV9: VersionedSchema {
-        static let versionIdentifier = Schema.Version(9, 0, 0)
+    /// Far above any released version, so it stays newer than the app.
+    enum FutureSchema: VersionedSchema {
+        static let versionIdentifier = Schema.Version(1000, 0, 0)
         static var models: [any PersistentModel.Type] { [FutureRecord.self] }
     }
 
@@ -98,7 +99,7 @@ struct PersistenceFixture {
                 server: "https://legacy.test", profile: "p1", item: "movie:heat", seconds: 1.5))
             try context.save()
         case "future":
-            let schema = Schema(versionedSchema: FutureStore.SchemaV9.self)
+            let schema = Schema(versionedSchema: FutureStore.FutureSchema.self)
             let configuration = ModelConfiguration(schema: schema, url: url)
             let container = try ModelContainer(for: schema, configurations: [configuration])
             let context = ModelContext(container)

@@ -52,6 +52,9 @@ enum ServerAddressMove {
             existing.updatedAt = row.updatedAt
             existing.queuedAt = row.queuedAt
             existing.pending = row.pending
+            existing.overtakenPositionMs = row.overtakenPositionMs
+            existing.overtakenDurationMs = row.overtakenDurationMs
+            existing.overtakenUpdatedAt = row.overtakenUpdatedAt
         }
     }
 }

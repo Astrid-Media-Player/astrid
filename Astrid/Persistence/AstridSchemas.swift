@@ -95,16 +95,24 @@ enum AstridSchemaV9: VersionedSchema {
     }
 }
 
+enum AstridSchemaV10: VersionedSchema {
+    static let versionIdentifier = Schema.Version(10, 0, 0)
+    static var models: [any PersistentModel.Type] {
+        AstridSchemaV9.models.filter { $0 != AstridSchemaV8OfflineProgressRecord.OfflineProgressRecord.self }
+            + [AstridSchemaV10OfflineProgressRecord.OfflineProgressRecord.self]
+    }
+}
+
 /// The schema version the live app opens and migrates to. Advance this alias
 /// together with the migration plan and the live model typealiases.
-typealias AstridCurrentSchema = AstridSchemaV9
+typealias AstridCurrentSchema = AstridSchemaV10
 
 enum AstridMigration: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
         [
             AstridSchemaV1.self, AstridSchemaV2.self, AstridSchemaV3.self, AstridSchemaV4.self,
             AstridSchemaV5.self, AstridSchemaV6.self, AstridSchemaV7.self, AstridSchemaV8.self,
-            AstridSchemaV9.self
+            AstridSchemaV9.self, AstridSchemaV10.self
         ]
     }
 
@@ -117,7 +125,8 @@ enum AstridMigration: SchemaMigrationPlan {
             .lightweight(fromVersion: AstridSchemaV5.self, toVersion: AstridSchemaV6.self),
             .lightweight(fromVersion: AstridSchemaV6.self, toVersion: AstridSchemaV7.self),
             .lightweight(fromVersion: AstridSchemaV7.self, toVersion: AstridSchemaV8.self),
-            .lightweight(fromVersion: AstridSchemaV8.self, toVersion: AstridSchemaV9.self)
+            .lightweight(fromVersion: AstridSchemaV8.self, toVersion: AstridSchemaV9.self),
+            .lightweight(fromVersion: AstridSchemaV9.self, toVersion: AstridSchemaV10.self)
         ]
     }
 }

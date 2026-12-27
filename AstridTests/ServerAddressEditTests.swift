@@ -129,13 +129,20 @@ struct ServerAddressEditTests {
                 serverURL: server, profileID: "p1", mediaItemID: "m", positionMs: position,
                 durationMs: 60_000, updatedAt: "")
             row.queuedAt = Date(timeIntervalSince1970: queued)
+            row.overtakenPositionMs = position * 2
+            row.overtakenDurationMs = 60_000
+            row.overtakenUpdatedAt = server
             context.insert(row)
         }
         try context.save()
         try ServerAddressMove.carryLocalData(from: old, to: new, in: context)
         try context.save()
         let rows = try context.fetch(FetchDescriptor<OfflineProgressRecord>())
-        #expect(rows.first { $0.serverURL == new }?.positionMs == 9_000)
+        let moved = try #require(rows.first { $0.serverURL == new })
+        #expect(moved.positionMs == 9_000)
+        #expect(moved.overtakenPositionMs == 18_000)
+        #expect(moved.overtakenDurationMs == 60_000)
+        #expect(moved.overtakenUpdatedAt == old)
     }
 
     @Test

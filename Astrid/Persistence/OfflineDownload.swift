@@ -327,7 +327,42 @@ enum AstridSchemaV8OfflineProgressRecord {
     }
     }
 
-typealias OfflineProgressRecord = AstridSchemaV8OfflineProgressRecord.OfflineProgressRecord
+/// V10 adds the overtaken event, so replaying a title before Silo is reachable
+/// cannot discard an earlier finish.
+enum AstridSchemaV10OfflineProgressRecord {
+    @Model
+    final class OfflineProgressRecord {
+        #Unique<OfflineProgressRecord>([\.serverURL, \.profileID, \.mediaItemID])
+        var serverURL: String
+        var profileID: String
+        var mediaItemID: String
+        var positionMs: Int
+        var durationMs: Int
+        var updatedAt: String
+        var queuedAt: Date
+        /// Still waiting to be flushed to the server. A synced row is kept as the
+        /// local resume position for offline playback.
+        var pending: Bool
+        /// The furthest unsent event that a newer, earlier position replaced. It
+        /// keeps its own time and is sent before the current position.
+        var overtakenPositionMs: Int?
+        var overtakenDurationMs: Int?
+        var overtakenUpdatedAt: String?
+
+        init(serverURL: String, profileID: String, mediaItemID: String, positionMs: Int, durationMs: Int, updatedAt: String) {
+            self.serverURL = serverURL
+            self.profileID = profileID
+            self.mediaItemID = mediaItemID
+            self.positionMs = positionMs
+            self.durationMs = durationMs
+            self.updatedAt = updatedAt
+            queuedAt = Date()
+            pending = true
+        }
+    }
+}
+
+typealias OfflineProgressRecord = AstridSchemaV10OfflineProgressRecord.OfflineProgressRecord
 
 /// A device-scoped series monitor, mirrored locally so the Downloads page can
 /// show and edit it while the server is unreachable.

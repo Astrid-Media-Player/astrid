@@ -92,7 +92,8 @@ struct SchemaMigrationGuardTests {
         6: "1508207b241ab795",
         7: "d45bd2c1e6f4e64b",
         8: "9950e139525f4a5e",
-        9: "bff071a92424f027"
+        9: "bff071a92424f027",
+        10: "a5b947341b4c31c4"
     ]
 
     private func schemaFingerprint(_ schema: Schema) -> String {

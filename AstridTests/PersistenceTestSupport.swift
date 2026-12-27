@@ -63,9 +63,15 @@ enum PersistenceTestSupport {
                 entry: DownloadEntry(id: "dl-1", contentID: "movie:heat", status: "ready"),
                 title: "Heat", subtitle: nil, kind: "movie",
                 seriesID: nil, seasonNumber: nil, episodeNumber: nil))
-            context.insert(OfflineProgressRecord(
-                serverURL: "http://a.test:8090", profileID: "p1", mediaItemID: "movie:heat",
-                positionMs: 42_000, durationMs: 120_000, updatedAt: "2026-01-02T03:04:05.000Z"))
+            if version >= 10 {
+                context.insert(OfflineProgressRecord(
+                    serverURL: "http://a.test:8090", profileID: "p1", mediaItemID: "movie:heat",
+                    positionMs: 42_000, durationMs: 120_000, updatedAt: "2026-01-02T03:04:05.000Z"))
+            } else {
+                context.insert(AstridSchemaV8OfflineProgressRecord.OfflineProgressRecord(
+                    serverURL: "http://a.test:8090", profileID: "p1", mediaItemID: "movie:heat",
+                    positionMs: 42_000, durationMs: 120_000, updatedAt: "2026-01-02T03:04:05.000Z"))
+            }
             let subscription = try JSONDecoder().decode(
                 DownloadSubscription.self,
                 from: Data(#"""
@@ -129,6 +135,9 @@ enum PersistenceTestSupport {
             let progress = try context.fetch(FetchDescriptor<OfflineProgressRecord>())
             #expect(progress.count == 1)
             #expect(progress.first?.positionMs == 42_000)
+            #expect(progress.first?.updatedAt == "2026-01-02T03:04:05.000Z")
+            #expect(progress.first?.pending == true)
+            #expect(progress.first?.overtakenPositionMs == nil)
 
             let subscriptions = try context.fetch(FetchDescriptor<DownloadSubscriptionRecord>())
             #expect(subscriptions.count == 1)
