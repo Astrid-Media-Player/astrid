@@ -155,6 +155,25 @@ struct WebSessionControllerLiveTVTests {
         #expect(events.changes == 2)
     }
 
+    @Test func aGuideChangeReadsTheCapabilityEvenWhenTheRevisionStands() async throws {
+        let controller = try makeController()
+        client.capability = {
+            TVCapabilityAnswer(capability: TVCapability(state: "available", allowed: false), etag: nil)
+        }
+        controller.handleTVEvent(.guideChanged(lineupRevision: "a"))
+        await waitUntil { controller.liveTVModel?.capability?.allowed == false }
+        for revision in ["a", nil] {
+            let allowed = revision == "a"
+            client.capability = {
+                TVCapabilityAnswer(capability: TVCapability(state: "available", allowed: allowed), etag: nil)
+            }
+            controller.handleTVEvent(.guideChanged(lineupRevision: revision))
+            await waitUntil { controller.liveTVModel?.isAvailable == allowed }
+            #expect(controller.liveTVModel?.isAvailable == allowed)
+        }
+        #expect(client.capabilityETags.count == 3)
+    }
+
     @Test func openListsReadAgainWhenTheConnectionReturnsAndWhenTheMacWakes() async throws {
         let controller = try makeController()
         let monitor = ConnectionAvailabilityMonitor(probe: SiloConnectionProbe())

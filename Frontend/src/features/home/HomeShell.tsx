@@ -166,7 +166,8 @@ function secondaryDestinations(): SidebarDestination[] {
     { id: "favorites", title: t("Favourites"), icon: "heart" },
     { id: "calendar", title: t("Calendar"), icon: "calendar" },
     { id: "history", title: t("History"), icon: "history" },
-    // Always offered, like Downloads: the page says why there is nothing to watch.
+    // Shown only while the profile has channels. It stays listed here, because
+    // the saved arrangement drops what is not.
     { id: "liveTV", title: t("Live TV"), icon: "liveTV" },
     // Always offered: the page itself reports whether Silo enables downloads
     // for this profile, so the destination never disappears when they are off.
@@ -1149,7 +1150,9 @@ export function HomeShell({
   };
   const arranged = arrangeSidebar(sidebarLayout, serverDestinationIDs);
   const destinationsByID = new Map<string, SidebarDestination>(
-    [homeDestination, ...libraries, ...secondary].map((item) => [item.id, item]),
+    [homeDestination, ...libraries, ...secondary]
+      .filter((item) => item.id !== "liveTV" || hasLiveTV)
+      .map((item) => [item.id, item]),
   );
   const pinnedDestinations = arranged.pinned
     .map((id) => destinationsByID.get(id))
@@ -1592,7 +1595,7 @@ export function HomeShell({
                     terminology={downloadTerms}
                     liveTV={{
                       hasChannels: hasLiveTV,
-                      rows: liveTVRows.data,
+                      rows: hasLiveTV ? liveTVRows.data : undefined,
                       refresh: liveTVRows.sync,
                       onOpenAdmin: actingAdmin
                         ? () => void bridge.send(Commands.openAdmin, {}).catch(() => {})

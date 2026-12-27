@@ -1708,7 +1708,7 @@ first playable Continue Watching card uses the normal resume flow.
 ## 20. Live TV channels
 
 The contract is `docs/tv-api.md` at Silo Server
-`2e56f6df4f84dc3ae25ef10fd17612e4acc4e96a`. `ChannelPlayback` keeps one channel
+`c682ea51cdcbeabd898f21dab9c6c77377c385af`. `ChannelPlayback` keeps one channel
 on the stage and changes the picture beneath it, so a mini player stays mini
 from one programme or channel to the next.
 
@@ -1718,13 +1718,31 @@ from one programme or channel to the next.
 after a wake, and when the lineup changes. The answer starts an ordinary Silo
 playback with these differences:
 
-- `origin: "tv"`, `progress_persistence: "client"` and
-  `allow_alternate_versions: false`. The tuned `file_id` is never swapped.
+- `origin: "tv"` and `progress_persistence: "client"`.
 - The start position is worked out as the request is sent, since the channel
   moves on while the other reads are answered.
 - Speed stays at 1. Watch history, resume, up next, remembered audio and
   download progress are left alone.
 - A programme that comes on behind a pause waits for Play.
+
+`Broadcast` chooses the version, and `ChannelClock` keeps the channel's position
+in it:
+
+- The saved quality picks among the single-file versions of the same edition
+  within 5 seconds of the tuned file's length. The tuned file plays when none
+  fits. The server may still play another version this Mac can play.
+- Every version ends with the slot. One of another length starts further in or
+  further back, and live and the seek limit move with it, also after a replan. A
+  shorter version that is not due yet starts at 0 and stays that far ahead. When
+  it ends, the player waits for the slot to end.
+- When a chosen version answers `404`, the tuned file is started. A `503` is
+  tried again no sooner than its `Retry-After`. A final refusal says why, and
+  the channel goes on with the next programme.
+- No capability tells an older server from a newer one. An older server swaps in
+  a version of another length without moving the position. Astrid then starts the
+  tuned file with `allow_alternate_versions: false` and does so until the player
+  closes. After a replan on such a server the picture can be behind or ahead of
+  live, and Go to live corrects it.
 
 ### Live sessions
 

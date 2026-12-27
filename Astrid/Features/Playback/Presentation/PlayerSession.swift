@@ -163,6 +163,8 @@ final class PlayerSession {
     /// The start request the session was opened with, kept so a fresh attempt
     /// reuses the same file, profile and negotiation.
     var originalRequest: StartRequest?
+    /// Why the last start was turned down, for a channel to act on.
+    var startFailure: PlaybackStartFailure?
     /// The measured probe behind the start request, refreshed on display
     /// changes, so a fresh attempt can rebuild the negotiation for the server
     /// it reaches now.
@@ -469,6 +471,11 @@ final class PlayerSession {
             model.update(selectedSubtitle: track)
         }
     }
+}
+
+nonisolated enum PlaybackStartFailure: Equatable, Sendable {
+    case refused(PlaybackTerminal)
+    case transport(PlaybackTransportError)
 }
 
 nonisolated struct PendingQualityChange: Equatable, Sendable {

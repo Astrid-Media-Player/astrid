@@ -27,6 +27,8 @@ final class LiveTVTestClient: LiveTVClient {
         TVCapabilityAnswer(
             capability: TVCapability(state: "available", allowed: true, supportedModes: ["live"], homeRows: true), etag: "\"1\"")
     }
+    /// Runs after the server has decided its capability answer, before it arrives.
+    var beforeCapability: () async -> Void = {}
     var onNow: ([String: String]) throws -> TVOnNowPage = { _ in try LiveTVFixture.decode(TVOnNowPage.self, "tv_on_now") }
     var guide: ([String: String]) throws -> TVGuidePage = { _ in throw Unscripted() }
     var program: () throws -> TVProgram = { throw Unscripted() }
@@ -53,7 +55,9 @@ final class LiveTVTestClient: LiveTVClient {
 
     @MainActor func tvCapability(etag: String?, _: ProfileScope) async throws -> TVCapabilityAnswer {
         capabilityETags.append(etag)
-        return try capability()
+        let answer = try capability()
+        await beforeCapability()
+        return answer
     }
 
     @MainActor func tvCollections(_: ProfileScope) async throws -> TVCollections { TVCollections(items: [], lineupRevision: "a") }

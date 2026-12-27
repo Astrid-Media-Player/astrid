@@ -325,6 +325,7 @@ extension WebSessionController: ConnectionAvailabilityDelegate {
             MainActor.assumeIsolated {
                 self?.interruption.monitor?.setAppActive(true)
                 self?.reconcileUnwatchedCatalog()
+                self?.refreshLiveTVCapability()
             }
         }
     }

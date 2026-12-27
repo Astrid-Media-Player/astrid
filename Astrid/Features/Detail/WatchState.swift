@@ -122,6 +122,13 @@ nonisolated struct PlayableVersion: Equatable, Sendable {
     var subtitles: [TitleSubtitle] = []
     /// The file's intros, recaps, credits and previews, in order.
     var markers: [MarkerSpan] = []
+    /// `edition_key`: which cut of the title this is. Empty for the ordinary one.
+    var editionKey = ""
+    /// How many files the presentation is split over.
+    var partCount = 1
+
+    var isSingleFile: Bool { partCount <= 1 }
+    var knownDuration: Double? { durationSeconds.flatMap { $0 > 0 ? $0 : nil } }
 }
 
 /// A stretch of a file that is not the programme itself.
@@ -250,7 +257,9 @@ nonisolated extension WatchState {
                 subtitles: ((version["subtitle_tracks"] as? [[String: Any]])
                     ?? (rawID == rawVersions.first?["file_id"] as? String ? root["subtitles"] as? [[String: Any]] : nil)
                     ?? []).compactMap(TitleSubtitle.init),
-                markers: MarkerSpan.all(in: version))
+                markers: MarkerSpan.all(in: version),
+                editionKey: (version["edition_key"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
+                partCount: (version["presentation_part_total"] as? NSNumber)?.intValue ?? 1)
         }
     }
 

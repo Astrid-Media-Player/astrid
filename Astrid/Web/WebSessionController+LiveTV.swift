@@ -39,7 +39,7 @@ extension WebSessionController {
 
     func refreshLiveTVCapability() {
         guard let model = makeLiveTVModelIfNeeded(), !isServerUnavailable else { return }
-        Task { await model.refreshCapability() }
+        Task { await model.refreshCapability(mayHaveChanged: true) }
     }
 
     /// The server is back, or the Mac woke: what is on has moved on, and no
@@ -51,7 +51,8 @@ extension WebSessionController {
     }
 
     func handleTVEvent(_ event: TVRealtimeEvent) {
-        guard let model = liveTVModel else { return }
+        // The profile's first channel can arrive with no Live TV on screen.
+        guard let model = makeLiveTVModelIfNeeded() else { return }
         var lineupChanged = false
         switch event {
         case .sessionEnded: break

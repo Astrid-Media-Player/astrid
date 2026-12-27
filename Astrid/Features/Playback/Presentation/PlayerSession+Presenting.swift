@@ -243,7 +243,7 @@ extension PlayerSession {
         } catch let error as PlaybackTerminalError {
             await handleTerminal(error.terminal, wasStart: true)
         } catch {
-            PlaybackLog.prepareFailed(error)
+            noteStartFailure(error)
             // A load failure the engine reported through its event stream has
             // already started recovery (the policy chose `failure_recovery`
             // and a replan is in flight); a terminal notice here would cover
@@ -253,6 +253,11 @@ extension PlayerSession {
             }
             fail(startFailureNotice(for: error))
         }
+    }
+
+    private func noteStartFailure(_ error: any Error) {
+        PlaybackLog.prepareFailed(error)
+        startFailure = (error as? PlaybackTransportError).map(PlaybackStartFailure.transport)
     }
 
     /// The notice for a start that failed before a plan arrived. A media file

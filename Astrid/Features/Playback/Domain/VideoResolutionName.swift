@@ -10,6 +10,20 @@ import Foundation
 /// The friendly class name for a resolution label such as `1080p`, used
 /// wherever a title's video quality is shown.
 nonisolated enum VideoResolutionName {
+    /// Orders resolution classes, for a quality cap. Nil for `auto`, `original`
+    /// and anything else that names no class.
+    static func rank(of resolution: String) -> Int? {
+        switch resolution.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "480p": 0
+        case "720p": 1
+        case "1080p": 2
+        case "1440p": 3
+        case "4k", "2160p": 4
+        case "4320p", "8k": 5
+        default: nil
+        }
+    }
+
     /// Maps the server's resolution vocabulary (`480p`, `720p`, `1080p`,
     /// `2160p`, `4K`, ...) to the familiar SD/HD classes. A value the app does
     /// not recognise is returned trimmed and unchanged, so a newer server's

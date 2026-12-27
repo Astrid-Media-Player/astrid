@@ -84,6 +84,8 @@ final class PlayerChannel {
 
     /// Where a scheduled channel is in the file on air; nil on a live session.
     @ObservationIgnored var livePosition: (() -> Double)?
+    /// The server chose, or changed, the version that plays.
+    @ObservationIgnored var onPlan: (PlaybackPlan) -> Void = { _ in }
     @ObservationIgnored var onWatch: (String) -> Void = { _ in }
     @ObservationIgnored var onToggleFavorite: () -> Void = {}
     @ObservationIgnored var onRetry: () -> Void = {}

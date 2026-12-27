@@ -47,6 +47,12 @@ final class ChannelPlayback {
     var retryTask: Task<Void, Never>?
     var infoTask: Task<Void, Never>?
     var programFailures = 0
+    /// Where the channel is in the version on screen.
+    var clock: ChannelClock?
+    /// The title on air, whose versions `clock` goes by.
+    var programWatch: WatchState?
+    /// The server swaps versions without moving the position with them.
+    var pinsScheduledFile = false
     /// A programme that came on while the viewer had the last one paused.
     var waitingForPlay = false
     var isStopped = false
@@ -70,6 +76,7 @@ final class ChannelPlayback {
         info.onWatch = { [weak self] in self?.watch($0) }
         info.onRetry = { [weak self] in self?.retry() }
         info.onToggleFavorite = { [weak self] in self?.toggleFavorite() }
+        info.onPlan = { [weak self] in self?.follow($0) }
         live.onState = { [weak self] in self?.apply($0) }
         // The stream can turn out to carry more captions while it plays.
         // Its rewind can be taken away too, by a setting or a programme's rating.
@@ -212,7 +219,12 @@ final class ChannelPlayback {
         case .tuning: break
         case .onAir(let onAir, let playKey):
             live.leave()
-            info.livePosition = { onAir.livePosition(at: .now) }
+            if clock?.playKey == playKey {
+                clock?.onAir = onAir
+            } else {
+                clock = ChannelClock(playKey: playKey, onAir: onAir)
+            }
+            info.livePosition = { [weak self] in self?.clock?.position(at: .now) ?? 0 }
             info.allowsTimeshift = true
             play(onAir, playKey: playKey)
         case .unavailable(let between):
@@ -232,62 +244,6 @@ final class ChannelPlayback {
             present(message: .unavailableChannel)
         case .failed:
             present(message: .retrying)
-        }
-    }
-
-    func play(_ onAir: ChannelTuner.OnAir, playKey: Int) {
-        guard showing != .program(playKey: playKey) else { return }
-        if case .program = showing, let model = stage?.model, model.hasVideo, !model.wantsToPlay {
-            // Nothing starts by itself behind a pause. Play picks the channel up.
-            waitingForPlay = true
-            showing = .program(playKey: playKey)
-            model.onPlay = { [weak self] in
-                guard let self, self.waitingForPlay else { return }
-                self.waitingForPlay = false
-                self.showing = .nothing
-                self.tuner?.retry()
-            }
-            return
-        }
-        showing = .program(playKey: playKey)
-        waitingForPlay = false
-        refreshInfo()
-        present()
-        programTask?.cancel()
-        programTask = Task { [weak self] in
-            do {
-                guard let self, let scope = await self.scope() else { return }
-                let broadcast = Broadcast(fileID: onAir.fileID, livePosition: { onAir.livePosition(at: .now) })
-                let watch = try await self.client.watchState(itemID: onAir.mediaItemID, scope: scope)
-                let request = try await PlaybackStarter(client: self.client).prepare(
-                    itemID: onAir.mediaItemID, scope: scope, attemptID: UUID().uuidString.lowercased(),
-                    watch: watch, queue: [onAir.mediaItemID], broadcast: broadcast)
-                guard !Task.isCancelled, self.showing == .program(playKey: playKey), let stage = self.stage else { return }
-                self.info.message = nil
-                self.info.markers = PlaybackStarter.version(of: watch, for: broadcast)?.markers ?? []
-                let model = await stage.start(request, relativeTo: NSApp.keyWindow, channel: self)
-                guard !Task.isCancelled, self.showing == .program(playKey: playKey), let model else { return }
-                if case .failed = model.stage { return self.programFailed() }
-                self.programFailures = 0
-                self.settled()
-            } catch {
-                guard let self, !Task.isCancelled, self.showing == .program(playKey: playKey) else { return }
-                self.programFailed()
-            }
-        }
-    }
-
-    /// The schedule may no longer hold a file that did not start, so the channel
-    /// is tuned again rather than the file asked for again.
-    func programFailed() {
-        showing = .nothing
-        present(message: .programFailed)
-        let wait = Self.programRetries[min(programFailures, Self.programRetries.count - 1)]
-        programFailures += 1
-        retryTask?.cancel()
-        retryTask = Task { [weak self] in
-            do { try await Task.sleep(for: .seconds(wait)) } catch { return }
-            self?.tuner?.retry()
         }
     }
 
