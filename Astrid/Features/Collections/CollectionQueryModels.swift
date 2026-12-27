@@ -331,8 +331,14 @@ nonisolated enum CollectionRuleVocabulary {
         SortField(field: "plays", label: "Plays", defaultOrder: "desc", isPersonalized: true)
     ]
 
-    static func sorts(includePersonalized: Bool) -> [SortField] {
-        sortFields.filter { includePersonalized || !$0.isPersonalized }
+    /// - Parameter ratingSources: the ratings the server shows. It ignores a
+    ///   sort by any other, so those are not offered. Nil offers every one.
+    static func sorts(includePersonalized: Bool, ratingSources: Set<String>? = nil) -> [SortField] {
+        sortFields.filter { sort in
+            guard includePersonalized || !sort.isPersonalized else { return false }
+            guard sort.field.hasPrefix("rating_"), let ratingSources else { return true }
+            return ratingSources.contains(String(sort.field.dropFirst("rating_".count)))
+        }
     }
 }
 

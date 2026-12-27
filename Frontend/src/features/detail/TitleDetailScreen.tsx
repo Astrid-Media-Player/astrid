@@ -3,6 +3,7 @@ import { UpcomingEpisodes } from "./UpcomingEpisodes";
 import { ExpandableText } from "../../components/common/ExpandableText";
 import { EpisodeNavigator } from "./EpisodeNavigator";
 import { personalMenuItems } from "./personalMenuItems";
+import { TitleClips } from "./TitleClips";
 import { TitleTrackRows, TitleTrackSkeleton } from "./TitleTrackRows";
 import type { TitleTrackChoice } from "../../bridge/types";
 import { Tooltip } from "../../components/common/Tooltip";
@@ -1333,6 +1334,11 @@ export function TitleDetailScreen({
                       value: !detail.viewerState.isNotInterested,
                     });
                   }
+                  if (id === "shuffle") {
+                    void bridge
+                      .send(Commands.personalShuffle, { kind: "series", id: detail.id })
+                      .catch(() => {});
+                  }
                   if (id.startsWith("rate:")) {
                     void runAction({ type: "rating", value: Number(id.slice(5)) || null });
                   }
@@ -1510,6 +1516,8 @@ export function TitleDetailScreen({
           openTitle={openTitle}
         />
       ) : null}
+
+      <TitleClips extras={detail.extras} trailers={detail.trailers} />
 
       {title.data?.similar?.length ? (
         <PosterRow

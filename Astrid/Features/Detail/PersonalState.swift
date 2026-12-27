@@ -12,6 +12,8 @@ import Foundation
 nonisolated struct PersonalStateSupport: Codable, Equatable, Sendable {
     let ratings: Bool
     let notInterested: Bool
+    /// The kinds of scope the profile may shuffle.
+    var shuffle: [String] = []
 }
 
 nonisolated protocol PersonalStateWriting: Sendable {
@@ -26,6 +28,12 @@ private nonisolated struct FeatureCapability: Decodable {
     let allowed: Bool
 }
 
+private nonisolated struct RatingSources: Decodable {
+    struct Source: Decodable { let source: String }
+
+    let sources: [Source]
+}
+
 extension HomeClient: PersonalStateWriting {
     /// A server without a capability route does not offer the feature.
     func personalStateSupport(_ scope: ProfileScope) async -> PersonalStateSupport {
@@ -36,7 +44,14 @@ extension HomeClient: PersonalStateWriting {
         }
         async let ratings = offers("ratings")
         async let notInterested = offers("not-interested")
-        return await PersonalStateSupport(ratings: ratings, notInterested: notInterested)
+        async let shuffle = shuffleKinds(scope)
+        return await PersonalStateSupport(ratings: ratings, notInterested: notInterested, shuffle: shuffle)
+    }
+
+    /// `getRatingsCapability`: which rating sources title pages show.
+    func shownRatingSources(_ scope: ProfileScope) async throws -> Set<String> {
+        let url = SiloRequestURL.make(path: "/api/v2/capabilities/ratings", baseURL: scope.baseURL)
+        return Set(try await get(url, scope: scope, decoding: RatingSources.self).sources.map(\.source))
     }
 
     func setRating(_ rating: Int?, itemID: String, _ scope: ProfileScope) async throws {

@@ -14,6 +14,9 @@ export function personalMenuItems(
 ): ContextMenuItem[] {
   const { rating, isNotInterested } = detail.viewerState;
   const items: ContextMenuItem[] = [];
+  if (detail.kind === "series" && support?.shuffle?.includes("series")) {
+    items.push({ id: "shuffle", label: t("Shuffle Episodes"), icon: "shuffle" });
+  }
   if (support?.ratings) {
     items.push({
       id: "rate",

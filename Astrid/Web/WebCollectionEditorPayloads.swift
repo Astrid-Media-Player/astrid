@@ -260,9 +260,11 @@ nonisolated struct WebCollectionSchema: Codable, Equatable, Sendable {
     let importSources: [String]
     let syncSchedules: [String]
 
-    static func build(capabilities: CollectionCapabilities?, isPersonal: Bool) -> WebCollectionSchema {
+    static func build(
+        capabilities: CollectionCapabilities?, isPersonal: Bool, ratingSources: Set<String>? = nil
+    ) -> WebCollectionSchema {
         let fields = CollectionRuleVocabulary.fields(includePersonalized: isPersonal, includeExtended: true)
-        let sorts = CollectionRuleVocabulary.sorts(includePersonalized: isPersonal)
+        let sorts = CollectionRuleVocabulary.sorts(includePersonalized: isPersonal, ratingSources: ratingSources)
         let presets = capabilities?.displayFilterPresets ?? .init()
         return WebCollectionSchema(
             schema: Self.schemaVersion,

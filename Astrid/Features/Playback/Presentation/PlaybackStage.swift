@@ -97,6 +97,7 @@ final class PlaybackStage {
     @ObservationIgnored private(set) var episodeSpoilers = EpisodeSpoilerSettings.off
     @ObservationIgnored private(set) var episodeSpoilersRevision: UInt64 = 0
     /// The profile's latest skip intervals, for players no request describes.
+    @ObservationIgnored var interceptPlayNext: ((String) -> Bool)? // A shuffle picks its own next item.
     @ObservationIgnored var skipIntervals = PlaybackSkipIntervals.standard
     @ObservationIgnored var skipIntervalRead: Task<Void, Never>?
     @ObservationIgnored var episodeNavigationTask: Task<Void, Never>?
@@ -203,7 +204,8 @@ final class PlaybackStage {
         skipIntervals = playback.skipIntervals
         model.update(skipIntervals: skipIntervals)
         model.onPlayNext = { [weak self] in
-            guard let self, let current = self.currentRequest else { return }
+            guard let self, let current = self.currentRequest,
+                  self.interceptPlayNext?(self.model?.playingNext?.id ?? "") != true else { return }
             self.advanceToPlayingNext(current)
         }
         model.onPreviousEpisode = { [weak self, weak model] in

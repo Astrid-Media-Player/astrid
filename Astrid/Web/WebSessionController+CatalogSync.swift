@@ -48,6 +48,8 @@ final class CatalogSyncState {
     /// Settings changed elsewhere, and the refresh waiting on them.
     var changedSettings: Set<String> = []
     var settingsRefreshTask: Task<Void, Never>?
+    /// The shuffle being played, until something else is chosen.
+    var shuffle: Shuffle?
 
     /// How often the catalog is checked without an events socket.
     static let fallbackInterval = Duration.seconds(300)
@@ -67,6 +69,7 @@ final class CatalogSyncState {
         changedSettings = []
         settingsRefreshTask?.cancel()
         settingsRefreshTask = nil
+        shuffle = nil
     }
 }
 

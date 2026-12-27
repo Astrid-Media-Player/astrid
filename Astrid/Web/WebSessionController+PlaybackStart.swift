@@ -214,6 +214,8 @@ extension WebSessionController {
 
     func handleEndOfMedia(_ action: EndOfMediaAction) {
         switch action {
+        case .playNext(let next, _) where continueShuffle(to: next):
+            break
         case .playNext(let next, let remaining):
             play(PlaybackSelection(
                 targetEpisodeID: next,

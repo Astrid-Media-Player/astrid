@@ -12,9 +12,11 @@ extension WebBridgeCommands {
     static let personalRemoveHistory = "personal.removeHistory"
     static let personalNotInterested = "personal.notInterested"
     static let personalLibraryPlayback = "personal.libraryPlayback"
+    static let personalShuffle = "personal.shuffle"
 
     static let personal: Set<String> = [
-        personalSupport, personalRemoveHistory, personalNotInterested, personalLibraryPlayback
+        personalSupport, personalRemoveHistory, personalNotInterested, personalLibraryPlayback,
+        personalShuffle
     ]
 }
 
@@ -33,6 +35,9 @@ extension WebSessionController {
                 try await client.removeFromHistory(
                     itemID: itemID, wholeShow: fields["wholeShow"]?.boolValue() == true, scope)
             }
+            return nil
+        case WebBridgeCommands.personalShuffle:
+            try await handleShuffle(payload)
             return nil
         case WebBridgeCommands.personalLibraryPlayback:
             return try await WebJSON.encode(handleLibraryPlayback(payload))
@@ -65,6 +70,13 @@ extension WebSessionController {
         } catch let error as SiloAPIError {
             throw WebBridgeError(.internalError, LoadFailure.describe(error).message)
         }
+    }
+
+    /// The rating sources the administrator shows, or nil when the server does
+    /// not say.
+    func shownRatingSources() async -> Set<String>? {
+        guard let scope = await homeModel?.scope() else { return nil }
+        return try? await HomeClient().shownRatingSources(scope)
     }
 
     /// Runs one write for a card's title, then refreshes what it changes.

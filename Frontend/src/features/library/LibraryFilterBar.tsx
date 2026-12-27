@@ -1,5 +1,6 @@
 import type { LibraryFiltersState, LoadFailurePayload } from "../../bridge/types";
 import { Tooltip } from "../../components/common/Tooltip";
+import { Button } from "../../components/common/Button";
 import { Icon } from "../../components/common/Icon";
 import { Select } from "../../components/forms/Input";
 import {
@@ -33,6 +34,7 @@ export function LibraryFilterBar({
   genresLoading = false,
   genresFailure,
   onRetryGenres,
+  onShuffle,
   sort,
   onSortChange,
   onChange,
@@ -44,6 +46,8 @@ export function LibraryFilterBar({
   genresLoading?: boolean;
   genresFailure?: LoadFailurePayload;
   onRetryGenres?: () => void;
+  /** Plays the library in random order, when the server can. */
+  onShuffle?: () => void;
   sort: LibrarySort;
   onSortChange: (sort: LibrarySort) => void;
   onChange: (filters: LibraryFilter[] | undefined) => void;
@@ -141,6 +145,12 @@ export function LibraryFilterBar({
           </Select>
         </div>
       </div>
+
+      {onShuffle ? (
+        <Button type="button" size="sm" icon="shuffle" onClick={onShuffle}>
+          {t("Shuffle")}
+        </Button>
+      ) : null}
 
       {active.length > 0 ? (
         <div

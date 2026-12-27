@@ -144,6 +144,8 @@ export const Commands = {
   /** Takes a title, or an episode's whole show, out of the watch history. */
   personalRemoveHistory: "personal.removeHistory",
   personalNotInterested: "personal.notInterested",
+  /** Plays a library, series, season or collection in random order. */
+  personalShuffle: "personal.shuffle",
   /** Reads, and with `changes` saves, a library's audio and subtitle choices. */
   personalLibraryPlayback: "personal.libraryPlayback",
   libraryList: "library.list",
@@ -843,6 +845,9 @@ export interface SignInState {
   schema: "signin.state.v1";
   stage: SignInStage;
   providers: SignInProviderPayload[];
+  /** The providers that take a password, when there is more than one. */
+  credentialProviders?: SignInProviderPayload[];
+  passwordResetAvailable?: boolean;
   passwordLoginAvailable: boolean;
   nativeSignInServed: boolean;
   notes: SignInNotePayload[];
@@ -1267,6 +1272,8 @@ export interface LibraryPlaybackPreference {
 export interface PersonalSupport {
   ratings: boolean;
   notInterested: boolean;
+  /** The kinds of scope the profile may shuffle. */
+  shuffle?: string[];
 }
 
 export interface TitleTrackOption {
@@ -1292,7 +1299,17 @@ export interface TitleTrackChoice {
   subtitle?: string;
 }
 
+/** An extra to play (`itemID`) or a trailer to open (`url`). */
+export interface TitleClip {
+  title: string;
+  kind: string;
+  itemID?: string;
+  url?: string;
+}
+
 export interface TitleDetailPayload {
+  extras?: TitleClip[];
+  trailers?: TitleClip[];
   logoURL?: string;
   id: string;
   kind: string;

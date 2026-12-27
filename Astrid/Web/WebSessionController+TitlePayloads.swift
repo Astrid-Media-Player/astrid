@@ -68,8 +68,8 @@ extension WebSessionController {
             playUnavailableReason: playUnavailableReason,
             themes: themeSongsPayload(detail.themeSongs),
             contentRatingGuidance: ContentRatingInterpreter.guidance(for: detail.contentRating)
-                .map(WebContentRatingGuidance.init)
-        )
+                .map(WebContentRatingGuidance.init),
+            extras: detail.extras.map(WebTitleClip.init), trailers: detail.trailers.map(WebTitleClip.init))
     }
 
     private static func themeSongsPayload(_ themeSongs: ThemeSongSet?) -> WebThemeSongSet? {

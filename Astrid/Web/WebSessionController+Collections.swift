@@ -115,7 +115,8 @@ extension WebSessionController {
         if collectionCapabilities == nil {
             _ = try? await handleCollectionCapabilities(nil)
         }
-        return WebCollectionSchema.build(capabilities: collectionCapabilities, isPersonal: source == "user")
+        return WebCollectionSchema.build(capabilities: collectionCapabilities, isPersonal: source == "user",
+            ratingSources: await shownRatingSources())
     }
 
     // MARK: - List
