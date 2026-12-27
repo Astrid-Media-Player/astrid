@@ -162,7 +162,8 @@ build() {
 # Two generated five-minute clips cover the common containers: H.264 and AAC in
 # MP4, and HEVC with two audio and two subtitle tracks in Matroska. Real titles
 # let Silo's metadata providers match them. The films are all shorts, because
-# Silo will not match a five-minute file to a feature.
+# Silo will not match a five-minute file to a feature. Every audio track is
+# silent, so playing a clip makes no noise but still exercises audio.
 make_media() {
     local work name
     [[ -d $MEDIA ]] && return 0
@@ -172,7 +173,7 @@ make_media() {
     printf '1\n00:00:01,000 --> 00:04:59,000\nSous-titre français\n' > "$work/fr.srt"
     # Encode ten seconds and repeat it, which is far quicker than encoding it all.
     ffmpeg -nostdin -v error -f lavfi -i testsrc2=size=1280x720:rate=24 \
-        -f lavfi -i sine=frequency=440 -f lavfi -i sine=frequency=660 -t 10 -map 0 -map 1 -map 2 \
+        -f lavfi -i anullsrc=sample_rate=44100:channel_layout=mono -t 10 -map 0 -map 1 -map 1 \
         -c:v libx264 -preset veryfast -crf 30 -pix_fmt yuv420p -g 48 -c:a aac "$work/h264.mkv"
     ffmpeg -nostdin -v error -i "$work/h264.mkv" -map 0 -c:v libx265 -preset ultrafast -crf 32 \
         -x265-params log-level=error -c:a copy "$work/hevc.mkv"
