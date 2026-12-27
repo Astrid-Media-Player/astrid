@@ -168,6 +168,17 @@ private struct FullPlayerView: View {
             .animation(chromeAnimation, value: controls.isShown)
             .zIndex(3)
 
+            if let offer = model.skipper.offer, !model.showsPlayingNext, !model.isWaitingForPlayback,
+               controls.isShown || offer.isProminent(at: model.positionSeconds) {
+                PlayerMarkerButton(model: model, offer: offer)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                    .padding(.trailing, 32)
+                    .padding(.bottom, controls.isShown ? 150 : 48)
+                    .animation(chromeAnimation, value: controls.isShown)
+                    .transition(.opacity)
+                    .zIndex(3.4)
+            }
+
             if model.showsPlayingNext, let next = model.playingNext {
                 GeometryReader { proxy in
                     PlayerPlayingNextCard(model: model, item: next)

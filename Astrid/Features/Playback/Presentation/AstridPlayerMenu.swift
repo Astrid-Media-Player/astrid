@@ -13,7 +13,7 @@ import SwiftUI
 struct AstridPlayerMenu: View {
     let menu: PlayerModel.PlayerMenu
     @Bindable var model: PlayerModel
-    private enum Setting { case quality, audio, speed, sound, delay, picture }
+    private enum Setting { case quality, audio, chapters, speed, sound, delay, picture }
     @State private var expanded: Setting?
 
     var body: some View {
@@ -173,6 +173,10 @@ struct AstridPlayerMenu: View {
             }
             if !audio.isEmpty {
                 setting(.audio, label: L10n.string("Audio"), rows: audio)
+                separator
+            }
+            if model.chapters.count > 1 {
+                setting(.chapters, label: L10n.string("Chapters"), rows: model.chapterRows)
                 separator
             }
             if model.channel == nil { setting(.speed, label: L10n.string("Speed"), rows: speedRows) }

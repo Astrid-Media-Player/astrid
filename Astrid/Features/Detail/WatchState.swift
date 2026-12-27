@@ -129,6 +129,7 @@ nonisolated struct PlayableVersion: Equatable, Sendable {
     var subtitles: [TitleSubtitle] = []
     /// The file's intros, recaps, credits and previews, in order.
     var markers: [MarkerSpan] = []
+    var chapters: [PlaybackChapter] = []
     /// `edition_key`: which cut of the title this is. Empty for the ordinary one.
     var editionKey = ""
     /// `edition_raw`: that cut's name, when it has one.
@@ -148,25 +149,32 @@ nonisolated struct PlayableVersion: Equatable, Sendable {
 }
 
 /// A stretch of a file that is not the programme itself.
-nonisolated struct MarkerSpan: Equatable, Sendable {
+nonisolated struct MarkerSpan: Hashable, Sendable {
+    enum Kind: String, Sendable { case intro, recap, credits, preview }
+
+    /// Nil for a kind this version does not know, which still is not programme.
+    let kind: Kind?
     let start: Double
     let end: Double
 
     func contains(_ position: Double) -> Bool { start <= position && position < end }
 
-    init?(dictionary: [String: Any]) {
+    init?(dictionary: [String: Any], kind: String? = nil) {
         guard let start = (dictionary["start_seconds"] as? NSNumber)?.doubleValue,
               let end = (dictionary["end_seconds"] as? NSNumber)?.doubleValue,
               start.isFinite, end.isFinite, start >= 0, end > start else { return nil }
+        self.kind = (dictionary["kind"] as? String ?? kind).flatMap(Kind.init)
         self.start = start
         self.end = end
     }
 
     /// The complete list, or one of each kind from a server without it.
     static func all(in version: [String: Any]) -> [MarkerSpan] {
-        let found = version["marker_segments"] as? [[String: Any]]
-            ?? ["intro", "recap", "credits", "preview"].compactMap { version[$0] as? [String: Any] }
-        return found.compactMap(MarkerSpan.init).sorted { ($0.start, $0.end) < ($1.start, $1.end) }
+        let found = (version["marker_segments"] as? [[String: Any]])?.compactMap { MarkerSpan(dictionary: $0) }
+            ?? ["intro", "recap", "credits", "preview"].compactMap { kind in
+                (version[kind] as? [String: Any]).flatMap { MarkerSpan(dictionary: $0, kind: kind) }
+            }
+        return found.sorted { ($0.start, $0.end) < ($1.start, $1.end) }
     }
 }
 
@@ -283,6 +291,7 @@ nonisolated extension WatchState {
                 ?? titleSubtitles
                 ?? []).compactMap(TitleSubtitle.init),
             markers: MarkerSpan.all(in: version),
+            chapters: PlaybackChapter.all(in: version),
             editionKey: (version["edition_key"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
             editionName: version["edition_raw"] as? String ?? "",
             partCount: (version["presentation_part_total"] as? NSNumber)?.intValue ?? 1,

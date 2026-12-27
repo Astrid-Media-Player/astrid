@@ -74,6 +74,7 @@ extension PlayerSession {
         notePlaybackTick(position: source, playing: model.isPlaying)
         updateSubtitleCue(at: source)
         evaluatePlayingNext(at: source)
+        evaluateMarkers(at: source)
     }
 
     private func noteClockMoved() {

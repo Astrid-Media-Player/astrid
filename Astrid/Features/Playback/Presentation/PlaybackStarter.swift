@@ -268,6 +268,7 @@ nonisolated struct PlaybackStarter: Sendable {
             prompts: facts.startRequest.isBroadcast
                 ? facts.effective.playbackPrompts.withoutNextUp : facts.effective.playbackPrompts,
             skipIntervals: facts.effective.videoSkipIntervals,
+            markerSkips: facts.effective.markerSkips,
             timeFormat: facts.effective.playerTimeFormat,
             transport: facts.transport,
             installationID: facts.server.installationID,

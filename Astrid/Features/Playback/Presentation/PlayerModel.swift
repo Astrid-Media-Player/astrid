@@ -168,6 +168,8 @@ final class PlayerModel {
     /// to the skip buttons asks.
     @ObservationIgnored var onStop: () -> Void = {}
     var stillWatching = StillWatching()
+    var skipper = MarkerSkipper()
+    var chapters: [PlaybackChapter] = []
     var hasAutomaticContinuation = false
     var asksStillWatching: Bool {
         hasAutomaticContinuation && !isPlayingNextDismissed && stillWatching.requiresConfirmation

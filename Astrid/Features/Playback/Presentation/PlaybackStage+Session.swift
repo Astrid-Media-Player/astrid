@@ -57,6 +57,7 @@ extension PlaybackStage {
         session.watchEffectiveAudioTrackIndex = playback.effectiveAudioTrackIndex
         session.originalScope = playback.scope
         session.originalWatch = playback.watch
+        model.skipper.settings = playback.markerSkips
         session.playbackArtwork = playback.artwork
         let preferredVersion = playback.watch.version(playback.startRequest.fileID)
         session.originalFilePath = preferredVersion?.filePath ?? preferredVersion?.fileName
