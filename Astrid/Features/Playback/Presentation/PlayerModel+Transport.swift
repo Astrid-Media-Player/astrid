@@ -48,7 +48,7 @@ extension PlayerModel {
     /// seconds, with one decimal only if a server ever sends a fraction.
     nonisolated static func skipSecondsText(_ seconds: Double) -> String {
         seconds.rounded() == seconds
-            ? String(Int(seconds))
+            ? String(Int(saturating: seconds))
             : seconds.formatted(.number.precision(.fractionLength(0...1)).locale(L10nFormat.locale))
     }
 

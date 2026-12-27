@@ -175,7 +175,7 @@ final class PlaybackSourceResolver {
                   let episodeID = record.episodeID ?? data.episodeID,
                   let episodeNumber = record.episodeNumber ?? manifest.episodeNumber else { return nil }
             let runtimeMinutes = manifest.runtime
-                ?? Int((manifest.durationSeconds / 60).rounded())
+                ?? Int(saturating: (manifest.durationSeconds / 60).rounded())
             return EpisodeSummary(
                 id: episodeID, seasonNumber: season, episodeNumber: episodeNumber,
                 episodeNumberEnd: nil, title: record.title,

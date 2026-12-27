@@ -86,8 +86,7 @@ nonisolated enum ArtworkImageDecoder {
         }
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               CGImageSourceGetCount(source) > 0,
-              CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete,
-              CGImageSourceCreateImageAtIndex(source, 0, nil) != nil else {
+              CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete else {
             return nil
         }
         var width: Int?
@@ -96,6 +95,8 @@ nonisolated enum ArtworkImageDecoder {
             width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue
             height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue
         }
+        guard hasDrawableSize(width: width, height: height),
+              CGImageSourceCreateImageAtIndex(source, 0, nil) != nil else { return nil }
         let typeIdentifier = CGImageSourceGetType(source) as String?
         let mime = typeIdentifier
             .flatMap { UTType($0)?.preferredMIMEType }
@@ -103,6 +104,16 @@ nonisolated enum ArtworkImageDecoder {
             ?? "application/octet-stream"
         return ArtworkDecodedImage(
             mimeType: mime, pixelWidth: width, pixelHeight: height, isVector: false)
+    }
+
+    /// A few kilobytes can declare an image that takes gigabytes to draw, so
+    /// the declared size is checked before anything decodes the pixels.
+    static let maximumPixels = 100_000_000
+
+    static func hasDrawableSize(width: Int?, height: Int?) -> Bool {
+        guard let width, let height else { return true }
+        let (pixels, overflow) = width.multipliedReportingOverflow(by: height)
+        return !overflow && pixels <= maximumPixels
     }
 
     private static func isSVG(_ data: Data, responseMimeType: String?) -> Bool {
@@ -113,7 +124,7 @@ nonisolated enum ArtworkImageDecoder {
 }
 
 /// The single artwork redirect policy, applied by the pipeline's redirect
-/// loop. URLSession's automatic redirect following is disabled per task so
+/// loop. `boundedData` never follows a redirect itself, so
 /// every 3xx answer is evaluated here: follow only http(s) targets, never
 /// downgrade HTTPS to plain HTTP, cap the chain, and let the next request be
 /// built by the pipeline (which attaches Silo credentials only to the acting
@@ -136,21 +147,5 @@ nonisolated enum ArtworkRedirectPolicy {
               let host = target.host, !host.isEmpty else { return false }
         if currentURL.scheme?.lowercased() == "https", scheme == "http" { return false }
         return true
-    }
-}
-
-/// Stops URLSession from following a redirect itself. The returned 3xx
-/// response goes back to `ArtworkImagePipeline`, which evaluates it through
-/// `ArtworkRedirectPolicy` and builds the next request with the right
-/// credentials (or none).
-nonisolated final class ArtworkNoRedirectDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
-    func urlSession(
-        _ session: URLSession,
-        task: URLSessionTask,
-        willPerformHTTPRedirection response: HTTPURLResponse,
-        newRequest request: URLRequest,
-        completionHandler: @escaping (URLRequest?) -> Void
-    ) {
-        completionHandler(nil)
     }
 }

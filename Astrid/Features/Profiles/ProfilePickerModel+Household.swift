@@ -271,11 +271,11 @@ extension ProfilePickerModel {
 
     /// Goes back to the picker so someone else can watch.
     ///
-    /// The account stays signed in: only the choice of profile changes. A PIN
-    /// token already minted is kept, because it is bound to this login session
-    /// and to the profile's current PIN, so re-entering a PIN that has not
-    /// changed would prove nothing new. Any half-finished PIN entry is cleared,
-    /// so nobody returns to a stale prompt.
+    /// The account stays signed in: only the choice of profile changes. Every
+    /// PIN proof is dropped, because someone else may be at the Mac now: a
+    /// locked profile, and the primary profile's household changes, ask for
+    /// their PIN again. Any half-finished PIN entry is cleared, so nobody
+    /// returns to a stale prompt.
     ///
     /// The profile being left is remembered (`activeProfileID`) so the picker
     /// can mark the profile that is signed in with a quiet "Signed in" cue.
@@ -284,6 +284,7 @@ extension ProfilePickerModel {
             activeProfileID = profile.id
         }
         cancelUnlock()
+        profileTokens.removeAll()
         errorMessage = nil
         stage = .choosing
     }

@@ -340,7 +340,7 @@ Artwork records keep only the redacted original and resolved URLs, the acting
 server origin/prefix, artwork kind and media id, cache outcome, dispatch and
 completion flags, HTTP status, redirect targets, MIME type, byte count and a
 safe error code; signatures, credentials, tokens and URL user info are always
-replaced. See §11u.
+replaced. The unified log omits the URLs, server and media id. See §11u.
 
 ## 11d. Downloads
 
@@ -2475,8 +2475,8 @@ instrumentation gap because `WKWebView` loaded images outside `URLSession`.
   successful decoded images are cached; failures are never cached.
 - Silo credentials (`Authorization`, `X-Profile-Id`, `X-Profile-Token`) and
   client identity are attached only when the target matches the acting server
-  origin **and** its path prefix. Direct object-storage and provider URLs never
-  receive them. URLSession's automatic redirect following is disabled per
+  origin **and** its path prefix, and no earlier redirect left that server. Direct
+  object-storage and provider URLs never receive them. URLSession's automatic redirect following is disabled per
   task; the pipeline's single redirect loop evaluates every 3xx through
   `ArtworkRedirectPolicy`, rebuilds the next request so credentials attach
   only on the acting server, never downgrades HTTPS to HTTP and refuses

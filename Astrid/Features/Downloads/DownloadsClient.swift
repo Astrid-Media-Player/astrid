@@ -116,7 +116,8 @@ extension HomeClient: DownloadService {
         let isSubtitle = path.contains("/subtitles/")
         return try await rawGet(
             url, scope: scope,
-            operationName: isSubtitle ? "getDownloadSubtitle" : "getDownloadArtwork")
+            operationName: isSubtitle ? "getDownloadSubtitle" : "getDownloadArtwork",
+            maximumBytes: isSubtitle ? ResponseLimit.subtitle : ResponseLimit.document)
     }
 
     func listDownloadSubscriptions(

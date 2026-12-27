@@ -54,6 +54,7 @@ not load every reference document by default.
 - [Contributing](CONTRIBUTING.md) when adding or replacing code, changing development conventions or performing contribution workflows.
 - [UI guidelines](docs/UI-GUIDELINES.md) for browsing interface changes.
 - [Authentication audit](docs/AUTHENTICATION-AUDIT.md) for authentication and credential-handling changes.
+- [Security audit](docs/SECURITY-AUDIT.md) for changes at a security boundary, and for open risks.
 
 For large reference documents, locate relevant headings and read the
 applicable sections rather than loading the entire document.

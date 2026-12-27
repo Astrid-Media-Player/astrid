@@ -349,10 +349,10 @@ extension WebSessionController {
         guard let value = fields[name], value != .null else { return nil }
         switch value {
         case .number(let number):
-            guard number.isFinite, number.rounded() == number else {
+            guard let whole = Int(exactly: number) else {
                 throw WebBridgeError.invalidPayload("\"\(name)\" must be an integer")
             }
-            return Int(number)
+            return whole
         case .string(let string):
             guard let number = Int(string) else {
                 throw WebBridgeError.invalidPayload("\"\(name)\" must be an integer")
@@ -375,11 +375,10 @@ extension WebSessionController {
         guard let value = fields[name], value != .null else { return nil }
         switch value {
         case .number(let number):
-            guard number.isFinite, number.rounded() == number, number >= 0,
-                  number <= Double(Int64.max) else {
+            guard let whole = Int64(exactly: number), whole >= 0 else {
                 throw WebBridgeError.invalidPayload("\"\(name)\" must be a non-negative integer")
             }
-            return Int64(number)
+            return whole
         case .string(let string):
             guard let parsed = Int64(string), parsed >= 0 else {
                 throw WebBridgeError.invalidPayload("\"\(name)\" must be a non-negative integer")
@@ -403,12 +402,10 @@ extension WebSessionController {
             throw WebBridgeError.invalidPayload("\"\(name)\" must be an array of integers")
         }
         return try items.map { item in
-            switch item {
-            case .number(let number) where number.isFinite && number.rounded() == number:
-                return Int(number)
-            default:
+            guard case .number(let number) = item, let whole = Int(exactly: number) else {
                 throw WebBridgeError.invalidPayload("\"\(name)\" must be an array of integers")
             }
+            return whole
         }
     }
 }

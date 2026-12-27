@@ -120,8 +120,24 @@ extension ArtworkImagePipeline {
         diskBytes = total
     }
 
-    /// Clears memory copies (server switch, sign-out). Disk copies remain
-    /// isolated by server identity and are never reused for another server.
+    /// Forgets everything fetched from one server, on sign-out and when the
+    /// server is forgotten. Its artwork includes the household's own photos.
+    func removeCache(forServer baseURL: URL) {
+        let identity = ArtworkURLResolver.serverIdentity(for: baseURL)
+        for (key, request) in pending where key.hasPrefix(identity + "|") {
+            request.task.cancel()
+            pending[key] = nil
+        }
+        for (key, entry) in memory where key.hasPrefix(identity + "|") {
+            memory[key] = nil
+            memoryBytes -= entry.image.byteCount
+        }
+        try? FileManager.default.removeItem(at: diskDirectory(serverIdentity: identity))
+        diskBytes = nil
+    }
+
+    /// Clears memory copies. Disk copies remain isolated by server identity
+    /// and are never reused for another server.
     func clearMemoryCache() {
         memory.removeAll()
         memoryBytes = 0

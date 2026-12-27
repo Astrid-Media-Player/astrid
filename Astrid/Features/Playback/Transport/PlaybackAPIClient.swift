@@ -320,7 +320,8 @@ nonisolated final class PlaybackAPIClient: PlaybackTransport, @unchecked Sendabl
         }
         SiloClientIdentity.apply(to: &request)
         let diagnostic = try await diagnostics.send(
-            request, session: session, context: diagnosticContext, operationName: "getSubtitleArtifact"
+            request, session: session, context: diagnosticContext, operationName: "getSubtitleArtifact",
+            maximumBytes: ResponseLimit.subtitle
         )
         guard (200..<300).contains(diagnostic.status) else {
             let problem = try? JSONDecoder().decode(SiloProblem.self, from: diagnostic.data)

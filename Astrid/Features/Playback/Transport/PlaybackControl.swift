@@ -54,7 +54,8 @@ nonisolated enum PlaybackControl {
             do {
                 let request = try client.request(method: "POST", path: path + "-ticket",
                     body: ["installation_id": installationID], operationName: "createPlaybackControlSocketTicket")
-                let (body, response) = try await client.session.data(for: request)
+                let (body, response) = try await client.session.boundedData(
+                    for: request, maximumBytes: ResponseLimit.document)
                 guard let http = response as? HTTPURLResponse else { return }
                 if http.statusCode == 410 {
                     let failure = PlaybackAPIClient.mapFailure(status: 410, body: body)

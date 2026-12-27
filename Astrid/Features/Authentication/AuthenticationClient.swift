@@ -77,6 +77,12 @@ final class AuthenticationClient: Authenticating, AccountReading, @unchecked Sen
         self.diagnostics = diagnostics
     }
 
+    /// For tests, which answer requests without a network.
+    init(session: URLSession, diagnostics: SiloDiagnostics) {
+        self.session = session
+        self.diagnostics = diagnostics
+    }
+
     deinit {
         session.finishTasksAndInvalidate()
     }

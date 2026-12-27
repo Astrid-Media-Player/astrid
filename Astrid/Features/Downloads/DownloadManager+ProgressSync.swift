@@ -37,8 +37,8 @@ extension DownloadManager {
             immediate: Bool = false
         ) {
             guard !isRetired else { return }
-            let positionMs = max(0, Int((positionSeconds * 1000).rounded()))
-            let durationMs = max(0, Int((durationSeconds * 1000).rounded()))
+            let positionMs = max(0, Int(saturating: (positionSeconds * 1000).rounded()))
+            let durationMs = max(0, Int(saturating: (durationSeconds * 1000).rounded()))
             let serverURL = serverURL
             let profileID = profileID
             let descriptor = FetchDescriptor<OfflineProgressRecord>(

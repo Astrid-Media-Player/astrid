@@ -36,7 +36,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: Check out repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.release.tag_name || inputs.tag }}
           persist-credentials: false
@@ -164,7 +164,7 @@ jobs:
           fi
 
       - name: Cache Swift packages
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/Library/Caches/org.swift.swiftpm/repositories
           key: swiftpm-repos-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Astrid.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
@@ -172,12 +172,19 @@ jobs:
             swiftpm-repos-${{ runner.os }}-${{ runner.arch }}-
 
       # No paid Apple Developer account is required: releases are ad-hoc signed
-      # and Sparkle updates are authenticated by the EdDSA key. Hardened
-      # runtime is disabled for the ad-hoc build so Library Validation can load
-      # Sparkle.framework without a Developer ID team.
+      # and Sparkle updates are authenticated by the EdDSA key. An ad-hoc app
+      # has no team for Library Validation to match Sparkle.framework against,
+      # so this build alone turns that check off. The rest of the hardened
+      # runtime stays on: without it any process could load code into Astrid
+      # through DYLD_INSERT_LIBRARIES and read its Keychain sessions.
       - name: Build ad-hoc signed app
         run: |
           set -euo pipefail
+          RELEASE_ENTITLEMENTS="$PWD/build/Astrid-Release.entitlements"
+          cp Astrid/Astrid.entitlements "$RELEASE_ENTITLEMENTS"
+          /usr/libexec/PlistBuddy \
+            -c "Add :com.apple.security.cs.disable-library-validation bool true" \
+            "$RELEASE_ENTITLEMENTS"
           xcodebuild build \
             -project "$PROJECT" \
             -scheme "$SCHEME" \
@@ -191,7 +198,8 @@ jobs:
             CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO \
             DEVELOPMENT_TEAM= \
             PROVISIONING_PROFILE_SPECIFIER= \
-            ENABLE_HARDENED_RUNTIME=NO \
+            CODE_SIGN_ENTITLEMENTS="$RELEASE_ENTITLEMENTS" \
+            ENABLE_HARDENED_RUNTIME=YES \
             COMPILER_INDEX_STORE_ENABLE=NO \
             2>&1 | tee build/release.log
 
@@ -207,9 +215,11 @@ jobs:
           codesign --verify --deep --strict --verbose=2 "$APP_PATH"
           SIGNATURE_INFO="$(codesign -dv --verbose=4 "$APP_PATH" 2>&1)"
           [[ "$SIGNATURE_INFO" == *"Signature=adhoc"* ]]
+          [[ "$SIGNATURE_INFO" == *"(adhoc,runtime)"* ]]
           ENTITLEMENTS="$(codesign -d --entitlements :- "$APP_PATH" 2>&1)"
           [[ "$ENTITLEMENTS" == *"com.apple.security.app-sandbox"* ]]
           [[ "$ENTITLEMENTS" == *"lewislarsen.Astrid-spks"* ]]
+          [[ "$ENTITLEMENTS" != *"get-task-allow"* ]]
 
       - name: Run packaged persistence launch checks
         run: |

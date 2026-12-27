@@ -273,6 +273,18 @@ nonisolated final class BandwidthProbeClient: NSObject, @unchecked Sendable {
 extension BandwidthProbeClient: URLSessionDataDelegate {
     nonisolated func urlSession(
         _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        completionHandler(task.originalRequest.flatMap {
+            PlaybackAPIClient.redirectedProbe(request, from: $0)
+        })
+    }
+
+    nonisolated func urlSession(
+        _ session: URLSession,
         dataTask: URLSessionDataTask,
         didReceive response: URLResponse,
         completionHandler: @escaping (URLSession.ResponseDisposition) -> Void

@@ -37,7 +37,20 @@ final class PhoneRemote {
         }
     }
 
+    /// Anyone on the network can ask to connect. After a request that was not
+    /// approved, further ones wait, so repeated prompts cannot wear the viewer
+    /// down into allowing one.
+    struct ConsentPause: Equatable {
+        static let length: TimeInterval = 30
+        private var until = Date.distantPast
+
+        mutating func begin(at now: Date = .now) { until = now.addingTimeInterval(Self.length) }
+
+        func admits(at now: Date = .now) -> Bool { now >= until }
+    }
+
     private var access = Access.waiting
+    private var consentPause = ConsentPause()
     private var approved: Bool { access == .approved }
     private var outstanding = 0
     private var budget = 40
@@ -59,6 +72,7 @@ final class PhoneRemote {
             enabled = false
             stop()
         }
+        consentPause = ConsentPause()
         do {
             try store.save(value)
             enabled = value
@@ -89,7 +103,7 @@ final class PhoneRemote {
             service.service = NWListener.Service(name: "Astrid", type: "_silocast._tcp", txtRecord: NWTXTRecord(record))
             service.newConnectionHandler = { [weak self, weak service] connection in
                 Task { @MainActor [weak self, service] in
-                    guard let self, let service, listener === service, peer == nil else {
+                    guard let self, let service, listener === service, peer == nil, consentPause.admits() else {
                         connection.cancel()
                         return
                     }
@@ -131,6 +145,7 @@ final class PhoneRemote {
     }
 
     func disconnect() {
+        if case .pending = access { consentPause.begin() }
         timer?.cancel()
         timer = nil
         peer?.cancel()

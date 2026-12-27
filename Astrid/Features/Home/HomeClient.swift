@@ -202,11 +202,13 @@ final class HomeClient: HomeReading, @unchecked Sendable {
     /// `get` decodes a `Decodable`, which suits the typed reads. A read that
     /// keeps only a few members of a large, additive document reads the raw body
     /// instead, so a field it does not know cannot fail its decoding.
-    func rawGet(_ url: URL, scope: ProfileScope, operationName: String? = nil) async throws -> Data {
+    func rawGet(
+        _ url: URL, scope: ProfileScope, operationName: String? = nil, maximumBytes: Int = ResponseLimit.document
+    ) async throws -> Data {
         var request = profileRequest(url, scope: scope)
         request.httpMethod = "GET"
         let response = try await perform(
-            request, scope: scope, operationName: operationName, decodesBody: false
+            request, scope: scope, operationName: operationName, decodesBody: false, maximumBytes: maximumBytes
         )
         return response.data
     }
@@ -270,10 +272,12 @@ final class HomeClient: HomeReading, @unchecked Sendable {
         scope: ProfileScope,
         operationName: String?,
         decodesBody: Bool,
+        maximumBytes: Int = ResponseLimit.document,
         mapHTTPFailure: ((Int, String?) -> (any Error)?)? = nil
     ) async throws -> SiloDiagnosticHTTPResponse {
         let response = try await diagnostics.send(
-            request, session: session, context: .profile(scope), operationName: operationName
+            request, session: session, context: .profile(scope), operationName: operationName,
+            maximumBytes: maximumBytes
         )
         guard (200..<300).contains(response.status) else {
             if let failure = mapHTTPFailure?(response.status, response.retryAfterRaw) {

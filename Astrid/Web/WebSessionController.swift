@@ -195,6 +195,9 @@ final class WebSessionController {
     /// server, account and acting profile. Injectable so tests use an isolated
     /// defaults suite.
     @ObservationIgnored var defaultLibraryTabStore = DefaultLibraryTabStore()
+    /// The shared image caches, cleared of a server's artwork when its session
+    /// ends. Injectable for tests.
+    @ObservationIgnored var artworkPipeline = ArtworkImagePipeline.shared
     /// Where this Mac's interface switches are saved. Injectable for tests.
     @ObservationIgnored var localPreferences = UserDefaults.standard
     /// The date the seasonal calendar is read for. Injectable for tests.
@@ -340,7 +343,10 @@ final class WebSessionController {
             try await SiloAPIClient().fetchServerIdentity(baseURL: url)
         }
         signInModel?.onRestoringSession = { [weak self] in self?.startWatchingAvailability() }
-        signInModel?.onSessionRevoked = { [weak self] in self?.forgetRememberedProfile() }
+        signInModel?.onSessionRevoked = { [weak self] in
+            self?.forgetRememberedProfile()
+            self?.removeCachedArtwork(forServer: server.baseURL)
+        }
         signInModel?.onChange = { [weak self] in
             self?.reconcile()
             self?.emitSignInChanged()
@@ -474,18 +480,6 @@ final class WebSessionController {
         staleSeriesPages.removeAll()
         artworkRevisions.reset()
         pageProfileID = nil
-    }
-
-    func resumeRememberedIfPossible() {
-        guard let profileModel, !didResumeProfile else { return }
-        guard case .choosing = profileModel.stage, !profileModel.profiles.isEmpty else { return }
-        didResumeProfile = true
-        let remembered = savedServer?.rememberedProfileID
-        Task { [weak self] in
-            guard let self else { return }
-            await profileModel.resumeRememberedProfile(remembered)
-            self.reconcile()
-        }
     }
 
     static var posterWidthInPixels: Int? {

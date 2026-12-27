@@ -50,7 +50,7 @@ nonisolated enum PlaybackContractDecoder {
             expiresAt: string(root["expires_at"]) ?? "",
             delivery: PlaybackDelivery(rawValue: string(root["delivery"]) ?? ""),
             stream: PlaybackStream(
-                url: try requireString(stream["url"]),
+                url: try requireMediaURL(stream["url"]),
                 protocolName: string(stream["protocol"]),
                 container: string(stream["container"]),
                 mimeType: string(stream["mime_type"]),
@@ -321,9 +321,9 @@ nonisolated enum PlaybackContractDecoder {
         return nil
     }
 
+    /// Nil for a number no `Int` can hold, which JSON and `Double("nan")` allow.
     static func integer(_ value: Any?) -> Int? {
-        guard let double = number(value) else { return nil }
-        return Int(exactly: double.rounded()) ?? Int(double)
+        number(value).flatMap { Int(exactly: $0.rounded()) }
     }
 
     private static func bool(_ value: Any?) -> Bool? {
@@ -361,6 +361,17 @@ nonisolated enum PlaybackContractDecoder {
         return object
     }
 
+    /// A plan's media is on the server or an http(s) origin it names. The
+    /// engine also opens files and FFmpeg's own protocols, which only a local
+    /// download may use, and downloads never come through this decoder.
+    private static func requireMediaURL(_ value: Any?) throws -> String {
+        let text = try requireString(value)
+        if let scheme = URLComponents(string: text)?.scheme?.lowercased() {
+            guard scheme == "https" || scheme == "http" else { throw PlaybackContractError.unsupportedMediaURL }
+        }
+        return text
+    }
+
     private static func requireString(_ value: Any?) throws -> String {
         guard let text = string(value) else { throw PlaybackContractError.missing("string member") }
         return text
@@ -371,4 +382,5 @@ nonisolated enum PlaybackContractError: Error, Equatable {
     case notAnObject
     case missing(String)
     case unknownOutcome(String)
+    case unsupportedMediaURL
 }

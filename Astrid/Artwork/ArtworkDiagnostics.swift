@@ -104,6 +104,13 @@ nonisolated enum ArtworkDiagnostics {
 }
 
 extension SiloDiagnostics {
+    /// What the unified log keeps. Any administrator of the Mac can read it and
+    /// a sysdiagnose includes it, so artwork addresses, the server and media
+    /// identifiers stay in the in-memory record only.
+    static func consoleMessage(_ record: SiloDiagnosticRecord) -> String {
+        describe(record.withoutArtworkIdentifiers)
+    }
+
     /// Records one artwork delivery attempt. The record is redacted by
     /// `SiloDiagnostics.record`, like every other record; `artwork` already
     /// contains only redacted URLs and safe error summaries.
@@ -138,5 +145,21 @@ extension SiloDiagnostics {
             artwork: artwork
         )
         record(diagnosticRecord)
+    }
+}
+
+private extension SiloDiagnosticRecord {
+    nonisolated var withoutArtworkIdentifiers: Self {
+        guard let artwork else { return self }
+        return Self(
+            id: id, operationID: operationID, operation: operation, timestamp: timestamp,
+            durationMilliseconds: durationMilliseconds, request: request, context: context,
+            kind: kind, httpStatus: httpStatus, responseBody: responseBody,
+            responseByteCount: responseByteCount, responseOmitted: responseOmitted, failure: failure,
+            artwork: .init(
+                kind: artwork.kind, mediaID: nil, originalURL: nil, resolvedURL: nil, serverOrigin: nil,
+                cache: artwork.cache, dispatched: artwork.dispatched, completed: artwork.completed,
+                redirects: nil, mimeType: artwork.mimeType, byteCount: artwork.byteCount, error: artwork.error)
+        )
     }
 }
