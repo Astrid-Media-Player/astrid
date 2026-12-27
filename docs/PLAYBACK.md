@@ -721,7 +721,30 @@ layer route for IDs 1 and 4. The returned plan must identify a proven
 single-layer HDR10 or HLG base before Astrid strips Dolby Vision metadata.
 Unknown ranges and unsupported profiles enter route recovery before display.
 
-Neither claim applies to HLS or progressive remuxes. When stereo downmix
+**AV1 Dolby Vision Profile 10 is not claimed.** Silo accepts a separate
+`client_dv10_base_layer_fallback_v1` claim on `original_http`
+([silo-server #4477](https://github.com/Silo-Server/silo-server/pull/4477)).
+The HEVC claims above do not cover these files, so Silo will not send Astrid
+the original as its base layer. Astrid withholds the claim because AV1 HDR
+presentation has not been verified on a Mac that qualifies: an HDR output, with
+either hardware AV1 (M3 or later) or a file within the dav1d limits. Before
+adding it:
+
+- Verify 10.1 (HDR10) and 10.4 (HLG) on that hardware. Also verify 10.2 (SDR),
+  which Silo grants on any output. The Profile 8 compatibility ID list does not
+  narrow this claim, so Astrid cannot opt out of 10.2.
+- Accept `decision_reason: client_dv10_base_layer` in `LocalHDRPlayback` only
+  for a proven, single-layer AV1 Profile 10 source, and load it with Aether's
+  base-layer handling. Profile 10.0 has no compatible base layer.
+- Report `dv10_base_layer_decoder_unavailable`,
+  `dv10_base_layer_output_mismatch` or `dv10_base_layer_metadata_mismatch`
+  when the route fails.
+- Do not substitute `client_managed_dynamic_range_av1_v1`. Silo would then also
+  send Profile 10.0 originals to Macs with hardware AV1.
+
+No server feature check is needed. Older servers ignore the unknown claim.
+
+None of these claims applies to HLS or progressive remuxes. When stereo downmix
 is enabled and every candidate routes to Aether, Astrid can accept the original
 surround track and apply Aether's two-channel mix on the Mac. This keeps
 HEVC eligible for direct play on SDR displays. The session captures this

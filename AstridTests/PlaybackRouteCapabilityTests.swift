@@ -75,6 +75,33 @@ struct PlaybackRouteCapabilityTests {
         #expect(!legacyClaims.contains("client_managed_dynamic_range_hevc_v1"))
     }
 
+    /// An HDR Mac with hardware AV1 is where Silo would grant the Profile 10
+    /// base-layer route. The claim stays out until that presentation has been
+    /// verified (PLAYBACK.md §7.1), and the HEVC claims must not stand in for it.
+    @Test(arguments: [false, true])
+    func dolbyVisionProfile10IsNotClaimedForAV1(hdrOutput: Bool) throws {
+        let watch = try WatchState(data: Data("""
+        {"versions":[{"file_id":"43","container":"mkv","codec_video":"av1","codec_audio":"aac"}]}
+        """.utf8))
+        let decoder = DecodeCapabilities(
+            videoCodecs: ["hevc", "av1"], audioCodecs: ["aac"], containers: ["mkv", "mp4"])
+        let output = PlaybackOutputProbe(
+            maximumEDR: 1, maximumPotentialEDR: hdrOutput ? 16 : 1, referenceEDR: 0,
+            displayID: "1", isEligibleForHDRPlayback: hdrOutput).output(decoder: decoder)
+        #expect(output.hdrDetails?.hdr10 == hdrOutput)
+        let server = PlaybackCapabilities(
+            installationID: "i", revision: nil, state: nil, isAllowed: true, protocolVersions: [3],
+            features: ["playback_plan_v3", "codec_managed_dynamic_range_v1",
+                       "dv8_base_layer_compatibility_ids_v1"],
+            deliveries: ["original_http"])
+        let original = try #require(PlaybackCapabilityProbe(
+            decoder: decoder, output: output, appVersion: "1", appBuild: "1",
+            hlsEnabled: true, aetherAvailable: true)
+            .forVersions(watch.versions).deliveries(server: server)["original_http"])
+        #expect(original.validatedClaims == ["client_selected_audio_track_v1"])
+        #expect(original.dv8BaseLayers.isEmpty)
+    }
+
     @Test func explicitCodecListsAreNegotiatedPerDelivery() throws {
         // Only AV1/Opus are claimed at the device level. HLS accepts only
         // hardware H.264/HEVC and AAC/AC-3/E-AC-3/MP3, so its route lists are
