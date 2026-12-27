@@ -63,6 +63,10 @@ extension PlayerSession {
 
     func handleProgressFailure(_ error: PlaybackTransportError) async {
         PlaybackLog.progressFailed(error)
+        // A stopped attempt can answer progress with 404 while the next
+        // control ticket will say 410. Let that retry settle before starting
+        // another play. The heartbeat keeps running on the original session.
+        if error == .sessionGone, controlReconnecting { return }
         let action = coordinator.action(for: .transport(error))
         if action == .reconnect { outage.onServerUnreachable?() }
         switch action {

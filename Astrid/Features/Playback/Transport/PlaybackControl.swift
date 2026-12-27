@@ -10,6 +10,31 @@ nonisolated enum PlaybackControl {
         "server_restarting", "server_shutting_down", "plan_invalidated"
     ]
 
+    enum State: Sendable {
+        case connected
+        case reconnecting
+        case ended(SessionEndReason)
+    }
+
+    struct Backoff {
+        private var delay = 1
+
+        // A missing recipe can keep returning the same short Retry-After.
+        // Treat it as a floor so the client still backs off during a long outage.
+        mutating func next(retryAfter: String?) -> Duration {
+            let requested = Int(retryAfter?.trimmingCharacters(in: .whitespaces) ?? "") ?? 0
+            defer { delay = min(delay * 2, 30) }
+            return .seconds(max(delay, min(requested, 60)))
+        }
+
+        mutating func afterDisconnect(closeCode: Int?, response: HTTPURLResponse?) -> Duration? {
+            guard closeCode != 4002, response?.statusCode != 403, response?.statusCode != 409 else { return nil }
+            // An upgrade 404 can mean the play ended after minting. A fresh
+            // mint distinguishes an ended attempt (410) from an unknown one.
+            return next(retryAfter: response?.value(forHTTPHeaderField: "Retry-After"))
+        }
+    }
+
     struct Ticket: Decodable {
         let ticket: String
         let `protocol`: String
@@ -38,17 +63,21 @@ nonisolated enum PlaybackControl {
         try await socket.send(.string(String(decoding: data, as: UTF8.self)))
     }
 
+    private static func socketURL(path: String, baseURL: URL) -> URL? {
+        let url = SiloRequestURL.make(path: path, baseURL: baseURL)
+        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+        components.scheme = url.scheme == "https" ? "wss" : "ws"
+        return components.url
+    }
+
     static func run(client: PlaybackAPIClient, sessionID: String, installationID: String,
-                    onSessionEnded: @escaping @MainActor @Sendable (SessionEndReason) async -> Void,
+                    onState: @escaping @MainActor @Sendable (State) async -> Void,
                     handle: @escaping @MainActor @Sendable (Frame) async -> Bool) async {
         guard !sessionID.isEmpty, sessionID != ".", sessionID != "..",
               sessionID.allSatisfy({ $0.isLetter || $0.isNumber || "-_.".contains($0) }) else { return }
         let path = "/api/v2/playback/sessions/\(sessionID)/control/ws"
-        let url = SiloRequestURL.make(path: path, baseURL: client.baseURL)
-        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return }
-        components.scheme = url.scheme == "https" ? "wss" : "ws"
-        guard let endpoint = components.url else { return }
-        var delay = 1
+        guard let endpoint = socketURL(path: path, baseURL: client.baseURL) else { return }
+        var backoff = Backoff()
         while !Task.isCancelled {
             var connection: URLSessionWebSocketTask?
             do {
@@ -56,16 +85,15 @@ nonisolated enum PlaybackControl {
                     body: ["installation_id": installationID], operationName: "createPlaybackControlSocketTicket")
                 let (body, response) = try await client.session.boundedData(
                     for: request, maximumBytes: ResponseLimit.document)
-                guard let http = response as? HTTPURLResponse else { return }
+                guard !Task.isCancelled, let http = response as? HTTPURLResponse else { return }
                 if http.statusCode == 410 {
                     let failure = PlaybackAPIClient.mapFailure(status: 410, body: body)
-                    await onSessionEnded(failure == .sessionPausedTimeout ? .pausedTimeout : .administrator)
+                    await onState(.ended(failure == .sessionPausedTimeout ? .pausedTimeout : .administrator))
                     return
                 }
                 if http.statusCode == 503 || http.statusCode == 429 {
-                    let retry = Int(http.value(forHTTPHeaderField: "Retry-After") ?? "") ?? delay
-                    try await Task.sleep(for: .seconds(max(1, min(retry, 300))))
-                    delay = min(30, delay * 2)
+                    let retry = http.value(forHTTPHeaderField: "Retry-After")
+                    try await Task.sleep(for: backoff.next(retryAfter: retry))
                     continue
                 }
                 guard (200..<300).contains(http.statusCode),
@@ -78,18 +106,23 @@ nonisolated enum PlaybackControl {
                 socket.maximumMessageSize = 512 * 1024
                 socket.resume()
                 defer { socket.cancel(with: .goingAway, reason: nil) }
-                try await receiveFrames(on: socket, sessionID: sessionID, handle: handle)
+                try await receiveFrames(on: socket, sessionID: sessionID, onHello: {
+                    await onState(.connected)
+                }, handle: handle)
                 return
             } catch {
-                if Task.isCancelled || connection?.closeCode.rawValue == 4002 { return }
-                try? await Task.sleep(for: .seconds(delay))
-                delay = min(delay * 2, 30)
+                guard !Task.isCancelled, let delay = backoff.afterDisconnect(
+                    closeCode: connection?.closeCode.rawValue,
+                    response: connection?.response as? HTTPURLResponse) else { return }
+                if connection != nil { await onState(.reconnecting) }
+                try? await Task.sleep(for: delay)
             }
         }
     }
 
     private static func receiveFrames(
         on socket: URLSessionWebSocketTask, sessionID: String,
+        onHello: @Sendable () async -> Void,
         handle: @escaping @MainActor @Sendable (Frame) async -> Bool
     ) async throws {
         try await withTaskCancellationHandler {
@@ -97,6 +130,7 @@ nonisolated enum PlaybackControl {
                 "client": ["name": "Astrid", "version": SiloClientIdentity.version],
                 "capabilities": ["commands": commands]],
                 on: socket)
+            await onHello()
             while !Task.isCancelled {
                 let data: Data
                 switch try await socket.receive() {

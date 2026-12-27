@@ -350,6 +350,7 @@ final class ScriptedSubtitleTransport: SubtitleBrowsing, @unchecked Sendable {
     var replanError: PlaybackTransportError?
 
     private let lock = NSLock()
+    private var samples: [ProgressSample] = []
     private(set) var searches: [(mediaFileID: String, languages: [String])] = []
     private(set) var downloads: [(mediaFileID: String, result: SubtitleSearchResult)] = []
     private(set) var uploads: [(mediaFileID: String, upload: SubtitleUpload)] = []
@@ -387,7 +388,13 @@ extension ScriptedSubtitleTransport: PlaybackTransport {
         throw PlaybackTransportError.unavailable
     }
 
-    func reportProgress(_ sample: ProgressSample, sessionID: String) async throws -> ProgressReceipt { .applied }
+    var progressSamples: [ProgressSample] { lock.withLock { samples } }
+
+    func reportProgress(_ sample: ProgressSample, sessionID: String) async throws -> ProgressReceipt {
+        lock.withLock { samples.append(sample) }
+        return .applied
+    }
+
     func stop(_ request: StopRequest, sessionID: String) async throws -> StopReceipt {
         StopReceipt(outcome: "stopped", stopID: request.stopID)
     }

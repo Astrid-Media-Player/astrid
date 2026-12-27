@@ -68,8 +68,9 @@ final class PlayerSession {
     let stopID = UUID().uuidString.lowercased()
     var progress: PlaybackProgressReporter
     var heartbeat: Task<Void, Never>?
-    /// Serialises replans: one in flight at a time, the newest intent queued.
     var controlTask: Task<Void, Never>?
+    var controlReconnecting = false
+    /// Serialises replans: one in flight at a time, the newest intent queued.
     var replanTask: Task<Void, Never>?
     var queuedReplan: ReplanIntent?
     var subtitlePreferenceTask: Task<Void, Never>?

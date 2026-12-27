@@ -447,6 +447,9 @@ final class WebSessionController {
         catalogSync.reset()
         retireDownloadsModel()
         retireLiveTV()
+        // A minimised player still owns the departing profile's control
+        // socket and credentials. Tear it down along with the profile.
+        if playback.model != nil, !playback.isOfflinePlayback { playback.stop() }
         libraryAdminModel?.reset()
         itemRefreshModel?.reset()
         libraryModels = [:]

@@ -17,6 +17,72 @@ struct PlaybackControlTests {
     }
 
     @Test
+    func repeatedShortRetryHintsStillBackOff() {
+        var backoff = PlaybackControl.Backoff()
+        let delays = [" 5 ", "1", "1", "bad", "-1", "1", "1", "999"].map {
+            backoff.next(retryAfter: $0)
+        }
+        #expect(delays == [5, 2, 4, 8, 16, 30, 30, 60].map { Duration.seconds($0) })
+    }
+
+    @Test
+    func upgradeRetryRespectsAuthorityAndServerDelay() throws {
+        let url = try #require(URL(string: "https://silo.test/control/ws"))
+        var backoff = PlaybackControl.Backoff()
+        func delay(_ status: Int) -> Duration? {
+            let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: ["Retry-After": "12"])
+            return backoff.afterDisconnect(closeCode: nil, response: response)
+        }
+        #expect(delay(503) == .seconds(12))
+        #expect(delay(404) != nil)
+        #expect(delay(403) == nil)
+        #expect(delay(409) == nil)
+        #expect(backoff.afterDisconnect(closeCode: 4002, response: nil) == nil)
+    }
+
+    @Test
+    func progressNotFoundWaitsForControlDuringReconnectOnly() async {
+        let harness = await makeSession()
+        let task = Task<Void, Never> { try? await Task.sleep(for: .seconds(60)) }
+        defer { task.cancel() }
+        harness.session.controlTask = task
+        harness.session.controlReconnecting = true
+        await harness.session.handleProgressFailure(.sessionGone)
+        #expect(!task.isCancelled)
+        #expect(harness.coordinator.currentPlan?.sessionID == "session-1")
+        #expect(harness.model.wantsToPlay)
+
+        // Without a recovering socket, keep the older server's fresh-attempt path.
+        harness.session.controlReconnecting = false
+        await harness.session.handleProgressFailure(.sessionGone)
+        #expect(task.isCancelled)
+    }
+
+    @Test
+    func aSupersededSocketCannotPauseTheSameSession() async throws {
+        let harness = await makeSession()
+        let frame = try command("pause")
+        let previous = Task { await harness.session.handleControl(frame) }
+        previous.cancel()
+        #expect(await previous.value == false)
+        #expect(harness.model.wantsToPlay)
+    }
+
+    @Test
+    func administratorPauseAndResumeReportNormalProgress() async throws {
+        let transport = ScriptedSubtitleTransport()
+        let harness = await SubtitleBrowseSessionTests().makeSession(transport: transport, engine: ScriptedSubtitleEngine())
+        for (index, name) in ["pause", "unpause"].enumerated() {
+            let frame = try command(name)
+            #expect(await harness.session.handleControl(frame))
+            await waitUntil { transport.progressSamples.count > index }
+        }
+        let samples = transport.progressSamples
+        #expect(samples.map(\.isPaused) == [true, false])
+        #expect(samples.map(\.sequence) == [1, 2])
+    }
+
+    @Test
     func playbackCommandsRespectSessionAndExplicitState() async throws {
         let harness = await makeSession()
         let session = harness.session
