@@ -26,6 +26,8 @@ nonisolated struct WatchState: Equatable, Sendable {
     let episodeNumber: Int?
     /// Every playable file, in the server's preference order.
     let versions: [PlayableVersion]
+    /// `playback_variants[].edition_key`: the editions, recommended first.
+    var editionOrder: [String] = []
     /// The wide backdrop the player shows while the media is being prepared.
     /// Self-authorising: a signed server route or a direct object-storage URL
     /// (`docs/images-api.md`), so it is shown by the image loader as issued.
@@ -85,12 +87,15 @@ nonisolated struct WatchUserData: Equatable, Sendable {
     let isPlayed: Bool
     /// The file (version) last played, as the server names it.
     let lastFileID: String?
+    /// The edition last played.
+    let lastEditionKey: String?
 
     init(dictionary root: [String: Any]) {
         positionSeconds = (root["position_seconds"] as? NSNumber)?.doubleValue
         durationSeconds = (root["duration_seconds"] as? NSNumber)?.doubleValue
         isPlayed = root["played"] as? Bool ?? false
         lastFileID = (root["last_file_id"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        lastEditionKey = (root["last_edition_key"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
 
@@ -126,6 +131,8 @@ nonisolated struct PlayableVersion: Equatable, Sendable {
     var markers: [MarkerSpan] = []
     /// `edition_key`: which cut of the title this is. Empty for the ordinary one.
     var editionKey = ""
+    /// `edition_raw`: that cut's name, when it has one.
+    var editionName = ""
     /// How many files the presentation is split over.
     var partCount = 1
     /// Which of those files this is, from 1.
@@ -240,39 +247,49 @@ nonisolated extension WatchState {
         effectiveSubtitleSignature = (root["effective_subtitle_track_signature"] as? [String: Any])
             .flatMap(WatchSubtitleSignature.init)
 
-        let rawVersions = root["versions"] as? [[String: Any]] ?? []
-        versions = rawVersions.map { version in
-            let rawID = version["file_id"] as? String ?? ""
-            let resolution = version["resolution"] as? String ?? ""
-            let video = version["codec_video"] as? String ?? ""
-            let audio = version["codec_audio"] as? String ?? ""
-            let parts = [VideoResolutionName.displayName(for: resolution), video.uppercased(), audio.uppercased()]
-                .filter { !$0.isEmpty }
-            let audioTracks = (version["audio_tracks"] as? [[String: Any]] ?? [])
-                .map(WatchAudioTrack.init(dictionary:))
-            return PlayableVersion(
-                fileID: Int(rawID),
-                rawFileID: rawID,
-                resolution: resolution,
-                codecVideo: video, codecAudio: audio,
-                container: version["container"] as? String ?? "",
-                durationSeconds: (version["duration_seconds"] as? NSNumber)?.doubleValue,
-                label: parts.isEmpty ? "Original" : parts.joined(separator: " · "),
-                audioTracks: audioTracks,
-                effectiveAudioTrackIndex: (version["effective_audio_track_index"] as? NSNumber)?.intValue,
-                fileName: (version["file_name"] as? String).flatMap { $0.isEmpty ? nil : $0 },
-                filePath: (version["file_path"] as? String).flatMap { $0.isEmpty ? nil : $0 },
-                subtitles: ((version["subtitle_tracks"] as? [[String: Any]])
-                    ?? (rawID == rawVersions.first?["file_id"] as? String ? root["subtitles"] as? [[String: Any]] : nil)
-                    ?? []).compactMap(TitleSubtitle.init),
-                markers: MarkerSpan.all(in: version),
-                editionKey: (version["edition_key"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
-                partCount: (version["presentation_part_total"] as? NSNumber)?.intValue ?? 1,
-                partIndex: (version["presentation_part_index"] as? NSNumber)?.intValue,
-                presentationKind: version["presentation_kind"] as? String ?? "",
-                presentationKey: version["presentation_group_key"] as? String ?? "",
-                isHDR: version["hdr"] as? Bool ?? false)
+        editionOrder = (root["playback_variants"] as? [[String: Any]] ?? []).map {
+            ($0["edition_key"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         }
+        let rawVersions = root["versions"] as? [[String: Any]] ?? []
+        versions = rawVersions.enumerated().map { index, version in
+            Self.version(version, titleSubtitles: index == 0 ? root["subtitles"] as? [[String: Any]] : nil)
+        }
+    }
+
+    /// - Parameter titleSubtitles: the title's own list, which an older server
+    ///   sends for its first file instead of each file's.
+    private static func version(_ version: [String: Any], titleSubtitles: [[String: Any]]?) -> PlayableVersion {
+        let rawID = version["file_id"] as? String ?? ""
+        let resolution = version["resolution"] as? String ?? ""
+        let video = version["codec_video"] as? String ?? ""
+        let audio = version["codec_audio"] as? String ?? ""
+        let parts = [VideoResolutionName.displayName(for: resolution), video.uppercased(), audio.uppercased()]
+            .filter { !$0.isEmpty }
+        let audioTracks = (version["audio_tracks"] as? [[String: Any]] ?? [])
+            .map(WatchAudioTrack.init(dictionary:))
+        return PlayableVersion(
+            fileID: Int(rawID),
+            rawFileID: rawID,
+            resolution: resolution,
+            codecVideo: video, codecAudio: audio,
+            container: version["container"] as? String ?? "",
+            durationSeconds: (version["duration_seconds"] as? NSNumber)?.doubleValue,
+            label: parts.isEmpty ? "Original" : parts.joined(separator: " · "),
+            audioTracks: audioTracks,
+            effectiveAudioTrackIndex: (version["effective_audio_track_index"] as? NSNumber)?.intValue,
+            fileName: (version["file_name"] as? String).flatMap { $0.isEmpty ? nil : $0 },
+            filePath: (version["file_path"] as? String).flatMap { $0.isEmpty ? nil : $0 },
+            subtitles: ((version["subtitle_tracks"] as? [[String: Any]])
+                ?? titleSubtitles
+                ?? []).compactMap(TitleSubtitle.init),
+            markers: MarkerSpan.all(in: version),
+            editionKey: (version["edition_key"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
+            editionName: version["edition_raw"] as? String ?? "",
+            partCount: (version["presentation_part_total"] as? NSNumber)?.intValue ?? 1,
+            partIndex: (version["presentation_part_index"] as? NSNumber)?.intValue,
+            presentationKind: version["presentation_kind"] as? String ?? "",
+            presentationKey: version["presentation_group_key"] as? String ?? "",
+            isHDR: version["hdr"] as? Bool ?? false)
     }
 
     /// The subtitle under the player's title: the episode, or the series.

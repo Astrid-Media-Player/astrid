@@ -68,6 +68,8 @@ nonisolated struct TitleTrackChoice: Sendable {
     let fileID: Int
     let audio: Int?
     let subtitle: Subtitle?
+    /// The viewer picked this file, so no other version may stand in for it.
+    var pinsFile = false
 
     func audioSelection(in version: PlayableVersion) -> TrackSelection? {
         guard version.fileID == fileID, let audio, version.audioTracks.indices.contains(audio) else { return nil }

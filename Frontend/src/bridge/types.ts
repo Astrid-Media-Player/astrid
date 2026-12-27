@@ -432,6 +432,8 @@ export const Events = {
   /** Silo confirmed a change to the profile’s Home rows. */
   appearanceChanged: "preferences.appearanceChanged",
   homePreferencesChanged: "home.preferencesChanged",
+  /** Settings changed on another client; carries the whole settings state. */
+  preferencesChanged: "preferences.changed",
   /** The native player asked to open a title (its header click). */
   navigation: "navigation.openTitle",
   /** A native macOS menu command for the hosted interface. */
@@ -1239,10 +1241,14 @@ export interface TitleTracks {
   audio: string[];
   audioIndex: number;
   subtitles: TitleTrackOption[];
+  /** The files to choose between, empty when there is only one. */
+  versions: TitleTrackOption[];
 }
 
 export interface TitleTrackChoice {
   fileID: string;
+  /** The viewer picked this version, so no other may stand in for it. */
+  pinsFile?: boolean;
   audio?: string;
   subtitle?: string;
 }

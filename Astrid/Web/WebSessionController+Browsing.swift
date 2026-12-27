@@ -299,7 +299,7 @@ extension WebSessionController {
 
     func handleTitlePlay(_ payload: [String: WebJSON]?) async throws -> WebTitleDetailState {
         let fields = try Self.requireObject(payload, allowed: [
-            "itemID", "target", "seasonNumber", "episodeID", "fileID", "audio", "subtitle", "source"
+            "itemID", "target", "seasonNumber", "episodeID", "fileID", "pinsFile", "audio", "subtitle", "source"
         ])
         let itemID = try Self.stringField(fields, "itemID")
         guard let model = titleModels[itemID] else {

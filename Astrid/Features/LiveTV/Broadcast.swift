@@ -38,26 +38,12 @@ nonisolated struct Broadcast: Sendable {
                   let duration = version.knownDuration else { return false }
             return abs(duration - length) <= Self.lengthTolerance
         }
-        return Self.best(of: filling, quality: quality) ?? scheduled
+        return PlayableVersion.preferred(among: filling, quality: quality) ?? scheduled
     }
 
     /// Where `version` joins the channel now.
     func startPosition(in version: PlayableVersion, of watch: WatchState) -> Double {
         max(0, livePosition() + watch.lengthDifference(of: version.knownDuration, from: scheduledFileID))
-    }
-
-    /// The server's order is its preference. The saved quality only caps it, and
-    /// the closest version above the cap stands in when none is below it. A file
-    /// of unknown resolution is a last resort.
-    private static func best(of versions: [PlayableVersion], quality: String?) -> PlayableVersion? {
-        let known = versions.compactMap { version in
-            VideoResolutionName.rank(of: version.resolution).map { (version: version, rank: $0) }
-        }
-        guard let first = known.first else { return versions.first }
-        guard let cap = quality.flatMap(VideoResolutionName.rank(of:)) else { return first.version }
-        if let fitting = known.first(where: { $0.rank <= cap }) { return fitting.version }
-        // `min` keeps the first of equals, so the server's order stands.
-        return known.min { $0.rank < $1.rank }?.version
     }
 
     /// Whether the server moved the position with the version it put in place of
