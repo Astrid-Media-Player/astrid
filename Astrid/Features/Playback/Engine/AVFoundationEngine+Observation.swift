@@ -188,7 +188,7 @@ extension AVFoundationEngine {
             let current = generation
             Task { [weak self] in
                 guard let self, self.isCurrent(generation: current), self.pendingSeek == pending else { return }
-                await self.performSeek(to: pending)
+                await self.performSeek(to: pending, tolerance: self.pendingSeekTolerance)
             }
         } else if wantsToPlay {
             play()

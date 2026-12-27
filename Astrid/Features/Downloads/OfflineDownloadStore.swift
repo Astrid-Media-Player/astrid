@@ -59,8 +59,10 @@ nonisolated struct OfflineDownloadStore: Sendable {
         applicationSupportRoot.appendingPathComponent("OfflineDownloads", isDirectory: true)
     }
 
-    static var legacyRoots: [URL] {
-        [previousDefaultRoot, legacyRoot]
+    /// Every build sees the same Downloads folder, so only the released app may
+    /// move files out of it.
+    static func legacyRoots(for identity: AppIdentity = .current) -> [URL] {
+        identity.isProduction ? [previousDefaultRoot, legacyRoot] : [legacyRoot]
     }
 
     var isDefaultLocation: Bool {
@@ -162,6 +164,18 @@ nonisolated struct OfflineDownloadStore: Sendable {
             at: directory(serverURL: serverURL, profileID: profileID, downloadID: downloadID),
             withIntermediateDirectories: true,
             attributes: [.posixPermissions: 0o700])
+        excludeFromBackups(serverURL: serverURL, profileID: profileID)
+    }
+
+    /// Keeps downloads out of Time Machine: they are large, and Silo still has
+    /// them. Only the folder Astrid manages is marked, never one the viewer chose.
+    func excludeFromBackups(serverURL: String, profileID: String) {
+        var directory = profileDirectory(serverURL: serverURL, profileID: profileID)
+        guard let current = try? directory.resourceValues(forKeys: [.isExcludedFromBackupKey]),
+              current.isExcludedFromBackup != true else { return }
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? directory.setResourceValues(values)
     }
 
     func writeManifest(_ data: Data, serverURL: String, profileID: String, downloadID: String) throws {

@@ -5,6 +5,7 @@ import { BridgeProvider } from "../src/app/BridgeContext";
 import { BridgeClient } from "../src/bridge/client";
 import { createShim } from "../src/bridge/shim";
 import { Commands } from "../src/bridge/types";
+import { DIALOG_CLOSE_MS } from "../src/hooks/useDialogTransition";
 import type {
   BridgeRequest,
   HouseholdRestrictionsPayload,
@@ -111,6 +112,9 @@ describe("household restrictions", () => {
       profileID: "p-sam",
       libraryRestrictionsEnabled: true,
       allowedLibraryIDs: ["2"],
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, DIALOG_CLOSE_MS + 40));
     });
     expect(dialog()).toBeNull();
   });

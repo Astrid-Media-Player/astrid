@@ -54,6 +54,8 @@ private struct FullPlayerView: View {
     @State private var showsStats = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var usesVoiceOver
+    @Environment(\.accessibilitySwitchControlEnabled) private var usesSwitchControl
 
     private var controls: PlayerControlsVisibility { model.controls }
 
@@ -129,7 +131,7 @@ private struct FullPlayerView: View {
                 .zIndex(4)
             } else if model.openMenu == .browseSubtitles, let browser = model.subtitleBrowser {
                 // The subtitle browser: a large standalone Astrid dialog over
-                // the picture (Settings-card styling, no Settings sidebar).
+                // the picture (sections like a Settings page).
                 // The menu value is treated as open by the chrome and the
                 // keyboard handling, so playback shortcuts stay suppressed.
                 SubtitleBrowseDialog(title: model.title, browser: browser, onDismiss: dismissMenu)
@@ -255,6 +257,9 @@ private struct FullPlayerView: View {
             isFullScreen = fullScreen
         })
         .onAppear { controls.reveal() }
+        .onChange(of: usesVoiceOver || usesSwitchControl, initial: true) { _, isOn in
+            controls.setAssistiveNavigation(isOn)
+        }
         .onDisappear {
             if statsAnchor != nil { controls.setMenuOpen(false) }
         }

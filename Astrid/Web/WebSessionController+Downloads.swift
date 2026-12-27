@@ -68,7 +68,9 @@ extension WebSessionController {
         manager.onQualityOutcome = { [weak self] outcome in
             self?.emitEvent(WebBridgeEvents.downloadsQualityOutcome, outcome)
         }
+        manager.onSettled = { [weak self] in self?.noteDownloadsSettled($0) }
         downloadsManager = manager
+        applyNetworkLimit()
         startObservingDownloadLifecycle()
         return manager
     }

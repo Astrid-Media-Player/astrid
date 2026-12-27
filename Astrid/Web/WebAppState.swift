@@ -83,6 +83,8 @@ nonisolated struct WebAppStateSnapshot: Equatable, Sendable {
     /// its catalog from it.
     let language: String?
     let interruption: WebConnectionInterruptedPayload?
+    /// macOS Reduce Transparency, which WebKit does not pass to the page.
+    let reducesTransparency: Bool?
 
     init(
         stage: Stage,
@@ -95,7 +97,8 @@ nonisolated struct WebAppStateSnapshot: Equatable, Sendable {
         defaultLibraryTab: String? = nil,
         collectionsAvailable: Bool? = nil,
         language: String? = nil,
-        interruption: WebConnectionInterruptedPayload? = nil
+        interruption: WebConnectionInterruptedPayload? = nil,
+        reducesTransparency: Bool? = nil
     ) {
         schema = Self.schemaVersion
         self.stage = stage
@@ -109,6 +112,7 @@ nonisolated struct WebAppStateSnapshot: Equatable, Sendable {
         self.collectionsAvailable = collectionsAvailable
         self.language = language
         self.interruption = interruption
+        self.reducesTransparency = reducesTransparency
     }
 
     /// The coarse snapshot for the "not connected" state, before any server is
@@ -136,6 +140,7 @@ extension WebAppStateSnapshot: Codable {
         case collectionsAvailable
         case language
         case interruption
+        case reducesTransparency
     }
 
     func encode(to encoder: Encoder) throws {
@@ -152,6 +157,7 @@ extension WebAppStateSnapshot: Codable {
         try container.encodeIfPresent(collectionsAvailable, forKey: .collectionsAvailable)
         try container.encodeIfPresent(language, forKey: .language)
         try container.encodeIfPresent(interruption, forKey: .interruption)
+        try container.encodeIfPresent(reducesTransparency, forKey: .reducesTransparency)
     }
 }
 

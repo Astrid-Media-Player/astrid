@@ -402,7 +402,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MARKETING_VERSION = 0.8.1;
-				PRODUCT_BUNDLE_IDENTIFIER = "lewislarsen.Astrid$(ASTRID_TEST_BUNDLE_SUFFIX)";
+				PRODUCT_BUNDLE_IDENTIFIER = "lewislarsen.Astrid.debug$(ASTRID_TEST_BUNDLE_SUFFIX)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;

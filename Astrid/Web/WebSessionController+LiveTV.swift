@@ -225,6 +225,7 @@ extension WebSessionController {
         var filter = try liveTVFilter(fields)
         // A programme kind passes with the programme: it is no lineup to zap through.
         filter.programKind = nil
+        playbackClaim.claim()
         resumePrompt = nil
         if let watching = playback.channel {
             if watching.info.id == channelID, watching.info.message == nil { return playback.expand() }

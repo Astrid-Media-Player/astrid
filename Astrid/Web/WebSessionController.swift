@@ -55,6 +55,7 @@ final class WebSessionController {
     /// lifecycle. Installed when the profile's manager exists.
     @ObservationIgnored var downloadLifecycleObservers: [NSObjectProtocol] = []
     @ObservationIgnored var downloadsPathMonitor: NWPathMonitor?
+    @ObservationIgnored var workspaceNotifications = NSWorkspace.shared.notificationCenter
     @ObservationIgnored var downloadsPathSatisfied = true
     /// Native folder picker injection for tests; production presents NSOpenPanel.
     @ObservationIgnored var downloadsDirectoryPicker: (@MainActor () async -> URL?)?
@@ -244,6 +245,7 @@ final class WebSessionController {
     /// The connection-interruption bookkeeping and monitor for the session
     /// (see WebSessionController+ConnectionInterruption.swift).
     let interruption = ConnectionInterruptionState()
+    @ObservationIgnored let mac = MacFeatures()
 
     // MARK: - Bridge
 
@@ -252,7 +254,6 @@ final class WebSessionController {
     var emit: ((String, WebJSON?) -> Void)?
     var lastSnapshot: WebAppStateSnapshot?
     var redirectObserver: NSObjectProtocol?
-    var commandObserver: NSObjectProtocol?
     var verificationObserver: NSObjectProtocol?
     /// Native bridge, web view and frontend state read by Astrid Diagnostics.
     /// Updated by the hosting web view and bridge; never exposed to the
@@ -262,6 +263,7 @@ final class WebSessionController {
     // MARK: - Playback
 
     var resumePrompt: ResumePrompt?
+    @ObservationIgnored var playbackClaim = PlaybackClaim()
     /// The measured capability probe new starts negotiate with. Injectable for
     /// tests; production measures the current Mac.
     @ObservationIgnored var playbackCapabilityProbe: PlaybackCapabilityProbe?
@@ -448,8 +450,8 @@ final class WebSessionController {
         catalogSync.reset()
         retireDownloadsModel()
         retireLiveTV()
-        // A minimised player still owns the departing profile's control
-        // socket and credentials. Tear it down along with the profile.
+        // A minimised player, or a title still resolving, uses the departing profile.
+        playbackClaim.claim()
         if playback.model != nil, !playback.isOfflinePlayback { playback.stop() }
         libraryAdminModel?.reset()
         itemRefreshModel?.reset()
@@ -487,14 +489,4 @@ final class WebSessionController {
         artworkRevisions.reset()
         pageProfileID = nil
     }
-
-    static var posterWidthInPixels: Int? {
-        guard let scale = NSScreen.main?.backingScaleFactor else { return nil }
-        return Int((150 * scale).rounded())
-    }
-
-    /// A harmless fallback for error paths that need a base URL but have no
-    /// saved server; never used to make a request.
-    static let fallbackBaseURL = URL(string: "http://127.0.0.1:8090") ?? URL(fileURLWithPath: "/")
-
 }

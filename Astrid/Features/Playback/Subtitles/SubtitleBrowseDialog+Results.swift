@@ -6,7 +6,7 @@
 import SwiftUI
 
 extension SubtitleBrowseDialog {
-    // MARK: - Results card
+    // MARK: - Results
 
     func resultsSection(listHeight: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -14,7 +14,7 @@ extension SubtitleBrowseDialog {
                 SettingsSectionTitle(L10n.string("Results"))
                 if case .results = browser.phase, !browser.results.isEmpty {
                     Text(browser.results.count == 1 ? L10n.string("1 subtitle") : String(localized: "\(browser.results.count) subtitles"))
-                        .font(AstridFont.primary(size: 12.5))
+                        .font(AstridFont.text(.caption2))
                         .foregroundStyle(AstridTokens.textTertiary)
                 }
                 Spacer(minLength: 0)
@@ -25,15 +25,7 @@ extension SubtitleBrowseDialog {
                 }
                 resultsBody(listHeight: listHeight)
             }
-            .background(
-                RoundedRectangle(cornerRadius: AstridTokens.radiusLg, style: .continuous)
-                    .fill(Color(red: 0x21 / 255.0, green: 0x1A / 255.0, blue: 0x16 / 255.0))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: AstridTokens.radiusLg, style: .continuous)
-                    .strokeBorder(AstridTokens.separator, lineWidth: 1)
-            )
-            .clipShape(RoundedRectangle(cornerRadius: AstridTokens.radiusLg, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: AstridTokens.radiusMd, style: .continuous))
         }
     }
 
@@ -43,7 +35,7 @@ extension SubtitleBrowseDialog {
                 .frame(width: 15, height: 15)
                 .foregroundStyle(AstridTokens.danger)
             Text(message)
-                .font(AstridFont.primary(size: 13.5))
+                .font(AstridFont.text(.caption2))
                 .foregroundStyle(AstridTokens.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
@@ -96,10 +88,10 @@ extension SubtitleBrowseDialog {
             PhosphorSpinner(size: 26)
                 .foregroundStyle(AstridTokens.textSecondary)
             Text(L10n.string("Searching the server's subtitle providers…"))
-                .font(AstridFont.primary(size: 14))
+                .font(AstridFont.text(.caption))
                 .foregroundStyle(AstridTokens.textSecondary)
             Text(L10n.string("This can take up to half a minute."))
-                .font(AstridFont.primary(size: 12.5))
+                .font(AstridFont.text(.caption2))
                 .foregroundStyle(AstridTokens.textTertiary)
         }
         .frame(maxWidth: .infinity)
@@ -121,10 +113,10 @@ extension SubtitleBrowseDialog {
                 .frame(width: 28, height: 28)
                 .foregroundStyle(tone == .error ? AstridTokens.danger : AstridTokens.textTertiary)
             Text(title)
-                .font(AstridFont.primary(size: 15, weight: .medium))
+                .font(AstridFont.text(.callout, weight: .medium))
                 .foregroundStyle(AstridTokens.textPrimary)
             Text(message)
-                .font(AstridFont.primary(size: 13))
+                .font(AstridFont.text(.caption2))
                 .foregroundStyle(AstridTokens.textSecondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
@@ -163,7 +155,7 @@ extension SubtitleBrowseDialog {
                         Rectangle()
                             .fill(AstridTokens.separator)
                             .frame(height: 1)
-                            .padding(.horizontal, 16)
+                            .padding(.horizontal, 8)
                     }
                 }
                 if browser.hasMoreRows {
@@ -184,7 +176,7 @@ extension SubtitleBrowseDialog {
                 .frame(width: 14, height: 14)
                 .foregroundStyle(AstridTokens.warning)
             Text(browser.warnings.joined(separator: " "))
-                .font(AstridFont.primary(size: 12.5))
+                .font(AstridFont.text(.caption2))
                 .foregroundStyle(AstridTokens.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)

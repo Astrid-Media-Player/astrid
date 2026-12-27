@@ -5,6 +5,8 @@
 //
 // Settings are written to the server as soon as they change (no save button);
 // a refused write reverts the control and says why.
+import { SearchInput } from "../../components/forms/SearchInput";
+import { Notice } from "../../components/common/Notice";
 import { Button } from "../../components/common/Button";
 import { SheetHeader } from "../../components/common/SheetHeader";
 import { Slider } from "../../components/forms/Slider";
@@ -36,6 +38,7 @@ import {
   SearchableSelect,
 } from "../../components/forms/SearchableSelect";
 import { isSearchableSelectTarget } from "../../components/forms/selectNavigation";
+import { useDialogTransition } from "../../hooks/useDialogTransition";
 import { useFocusTrap } from "../../hooks/useFocusTrap";
 import { Checkbox } from "../../components/common/Checkbox";
 import { Switch } from "../../components/common/Switch";
@@ -62,7 +65,8 @@ import {
   SettingsAppKeysCard,
   SettingsDevicesCard,
 } from "./SettingsAccountPanel";
-import { SettingsFact, SettingsLabel, SettingsRow } from "./SettingsRow";
+import { DownloadOptionsCard, downloadOptionLabels } from "./DownloadOptionsCard";
+import { ClientSwitchRow, SettingsFact, SettingsLabel, SettingsRow } from "./SettingsRow";
 
 export type SettingsSection =
   | "account"
@@ -85,8 +89,8 @@ export type SettingsSection =
 interface SectionSpec {
   id: SettingsSection;
   label: string;
-  /** One-line description shown under the section heading. */
-  description: string;
+  /** A line under the heading, where it says more than the label does. */
+  description?: string;
   icon: IconName;
   /** Sidebar group the section belongs to: the login account, the acting
    * profile, or the connected server. */
@@ -108,7 +112,6 @@ export function settingsSections(state?: PreferencesState | null): SectionSpec[]
     {
       id: "appearance",
       label: "Appearance",
-      description: "Tweak how Astrid looks for your profile.",
       icon: "paintBrush",
       group: "profile",
       category: "appearance",
@@ -116,7 +119,6 @@ export function settingsSections(state?: PreferencesState | null): SectionSpec[]
     {
       id: "playback",
       label: "Playback",
-      description: "Adjust how playback works in Astrid.",
       icon: "play",
       group: "profile",
       category: "playback",
@@ -180,7 +182,6 @@ export function settingsSections(state?: PreferencesState | null): SectionSpec[]
     {
       id: "search",
       label: "Search",
-      description: "Tweak how search works for your profile.",
       icon: "search",
       group: "profile",
       category: "search",
@@ -195,7 +196,6 @@ export function settingsSections(state?: PreferencesState | null): SectionSpec[]
     {
       id: "updates",
       label: "Updates",
-      description: "Keep Astrid up to date on this Mac.",
       icon: "refresh",
       group: "profile",
     },
@@ -203,7 +203,6 @@ export function settingsSections(state?: PreferencesState | null): SectionSpec[]
     {
       id: "account",
       label: "Account",
-      description: "Details about your Silo server account.",
       icon: "account",
       group: "account",
     },
@@ -271,6 +270,7 @@ export function searchSettings(state: PreferencesState | null | undefined, query
           spec.id === "tv" &&
           !whole &&
           [t("Show logos instead of channel names"), channelLogosDetail()].some(includes),
+        downloadOptions: spec.id === "downloads" && !whole && downloadOptionLabels().some(includes),
         updateChecks:
           spec.id === "updates" &&
           !whole &&
@@ -281,9 +281,7 @@ export function searchSettings(state: PreferencesState | null | undefined, query
           (audio &&
             [
               t("Downmix to stereo"),
-              t(
-                "Play multichannel audio as stereo on this Mac. Please be aware this only applies to new playback sessions.",
-              ),
+              t("Play multichannel audio as stereo. Applies the next time you start playback."),
             ].some(includes)),
         sources:
           audioGroup ||
@@ -301,7 +299,7 @@ export function searchSettings(state: PreferencesState | null | undefined, query
           ? 3
           : specific
             ? 2
-            : includes(label) || includes(t(spec.description))
+            : includes(label) || (spec.description && includes(t(spec.description)))
               ? 1
               : 0;
       return {
@@ -319,10 +317,6 @@ export function searchSettings(state: PreferencesState | null | undefined, query
     .sort((a, b) => b.rank - a.rank);
 }
 
-/** How long the close transition runs before the overlay unmounts (matches
- * the CSS transition in screens.css). */
-const CLOSE_ANIMATION_MS = 220;
-
 /** Settings rendered as a full-screen sheet over the window. Escape, the
  * Close button or a click outside the dialog closes it (unless a write is in
  * flight); the browsing screen underneath is preserved. */
@@ -333,34 +327,16 @@ export function SettingsOverlay({
   onClose: () => void;
   serverUnavailable?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
-  const [closing, setClosing] = useState(false);
+  const { requestClose: leave, transition } = useDialogTransition();
   const dialogRef = useRef<HTMLDivElement>(null);
   useFocusTrap(dialogRef);
   // Writes in flight (set/reset/profile/profile photo); while any is pending a
   // click-away or Escape is ignored so a change is not abandoned mid-save.
   const pendingWrites = useRef(0);
-  const closeTimer = useRef<number | undefined>(undefined);
-
-  // Enter animation: mount hidden, then flip to open on the next frame so the
-  // sheet scales/fades in rather than appearing abruptly.
-  useEffect(() => {
-    const frame = window.requestAnimationFrame(() => setOpen(true));
-    return () => window.cancelAnimationFrame(frame);
-  }, []);
-
-  useEffect(
-    () => () => {
-      if (closeTimer.current !== undefined) window.clearTimeout(closeTimer.current);
-    },
-    [],
-  );
 
   const requestClose = useCallback(() => {
-    if (pendingWrites.current > 0 || closing) return;
-    setClosing(true);
-    closeTimer.current = window.setTimeout(onClose, CLOSE_ANIMATION_MS);
-  }, [closing, onClose]);
+    if (pendingWrites.current === 0) leave(onClose);
+  }, [leave, onClose]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -394,8 +370,7 @@ export function SettingsOverlay({
     <div
       ref={dialogRef}
       className="astrid-settings-overlay"
-      data-open={open && !closing ? true : undefined}
-      data-closing={closing || undefined}
+      {...transition}
       role="dialog"
       aria-modal="true"
       aria-label={t("Settings")}
@@ -558,7 +533,7 @@ export function SettingsPanel({
       reader.onerror = () => {
         setSynced({
           ...current,
-          profileError: t("That photo could not be prepared. Please try another one."),
+          profileError: t("That photo could not be prepared. Try another one."),
         });
         resolve(false);
       };
@@ -632,7 +607,11 @@ export function SettingsPanel({
       >
         <div className="astrid-settings__content-inner">
           {active && (
-            <SheetHeader heading="h2" title={t(active.label)} description={t(active.description)} />
+            <SheetHeader
+              heading="h2"
+              title={t(active.label)}
+              description={active.description && t(active.description)}
+            />
           )}
 
           {/* Keep local volume above the floating mini player, even while
@@ -644,7 +623,10 @@ export function SettingsPanel({
           )}
 
           {active?.id === "downloads" ? (
-            <DownloadsStorageSettings />
+            <>
+              <DownloadsStorageSettings />
+              <DownloadOptionsCard />
+            </>
           ) : active?.id === "updates" ? (
             <UpdatesCard />
           ) : unavailable ? (
@@ -671,18 +653,12 @@ export function SettingsPanel({
             <>
               {offline ? (
                 active?.id === "server" ? null : (
-                  <div className="astrid-settings__banner" data-tone="error" role="status">
-                    <Icon name="wifiSlash" size={15} />
-                    <span>
-                      {t("Connection lost. You can change these when Astrid reconnects.")}
-                    </span>
-                  </div>
+                  <Notice tone="warning" role="status" icon="wifiSlash">
+                    {t("Connection lost. You can change these when Astrid reconnects.")}
+                  </Notice>
                 )
               ) : state.syncError ? (
-                <div className="astrid-settings__banner" data-tone="error" role="alert">
-                  <Icon name="warningCircle" size={15} />
-                  <span>{state.syncError}</span>
-                </div>
+                <Notice tone="error">{state.syncError}</Notice>
               ) : null}
 
               {!active ? (
@@ -859,36 +835,13 @@ function SettingsSidebar({
   return (
     <aside className="astrid-settings__sidebar" aria-label={t("Settings sections")}>
       <div className="astrid-settings__search">
-        <span className="astrid-settings__search-icon" aria-hidden="true">
-          <Icon name="search" size={14} />
-        </span>
-        <input
-          ref={inputRef}
-          type="search"
-          className="astrid-settings__search-input"
-          placeholder={t("Search settings")}
-          aria-label={t("Search settings")}
+        <SearchInput
+          size="sm"
+          inputRef={inputRef}
+          label={t("Search settings")}
           value={query}
-          spellCheck={false}
-          autoComplete="off"
-          autoCorrect="off"
-          onChange={(event) => onQueryChange(event.target.value)}
+          onChange={onQueryChange}
         />
-        {query ? (
-          <Tooltip label={t("Clear search")}>
-            <button
-              type="button"
-              className="astrid-settings__search-clear"
-              aria-label={t("Clear search")}
-              onClick={() => {
-                onQueryChange("");
-                inputRef.current?.focus();
-              }}
-            >
-              <Icon name="close" size={12} />
-            </button>
-          </Tooltip>
-        ) : null}
       </div>
 
       <nav className="astrid-settings__nav" aria-label={t("Settings sections")}>
@@ -1035,12 +988,7 @@ function AccountSection({
         </dl>
       </SettingsCard>
       {accountSecurity.loading && !accountSecurity.state ? <SettingsContentSkeleton /> : null}
-      {accountSecurity.error ? (
-        <div className="astrid-settings__banner" data-tone="error" role="alert">
-          <Icon name="warningCircle" size={15} />
-          <span>{accountSecurity.error}</span>
-        </div>
-      ) : null}
+      {accountSecurity.error ? <Notice tone="error">{accountSecurity.error}</Notice> : null}
       {accountSecurity.state ? (
         <SettingsAccountCard state={accountSecurity.state} reload={accountSecurity.reload} />
       ) : null}
@@ -1121,7 +1069,6 @@ function ServerConnectionCheck() {
     <div className="astrid-server-check">
       <Button
         type="button"
-        className="astrid-button--subtle-dark"
         size="sm"
         disabled={checking}
         aria-busy={checking}
@@ -1209,7 +1156,7 @@ function ServerDetails({ server }: { server?: SettingsServerPayload }) {
             <Icon name="externalLink" size={13} />
           </button>
           <span className="astrid-settings-link__hint astrid-pref-row__detail">
-            {t("Clicking this will open the admin page in your web browser.")}
+            {t("Opens in your web browser.")}
           </span>
         </div>
       </SettingsCard>
@@ -1280,8 +1227,8 @@ function CategorySettings({
   );
   return (
     <div className="astrid-settings-tab">
-      <section className="astrid-settings-card astrid-settings-card--list" aria-label={groupLabel}>
-        <div className="astrid-pref-list astrid-pref-list--plain">
+      <section className="astrid-settings-card" aria-label={groupLabel}>
+        <div className="astrid-pref-list">
           {basic.map(row)}
           {advanced.length > 0 && (
             <SettingsDisclosure
@@ -1375,10 +1322,9 @@ function PreferenceRow({
           ) : null}
           {unshippedLanguage ? (
             <span className="astrid-pref-row__detail" data-tone="warning">
-              {t(
-                "Sorry. Astrid doesn’t support {language} yet, so we've fallen back to English for now.",
-                { language: languageName(unshippedLanguage) },
-              )}
+              {t("Astrid doesn’t support {language} yet, so it uses English.", {
+                language: languageName(unshippedLanguage),
+              })}
             </span>
           ) : null}
           {item.unit && item.kind !== "enum" && item.kind !== "enum_number" ? (
@@ -1616,10 +1562,7 @@ function ThemeMusicServerNote({ state }: { state: PreferencesState }) {
   if (!capability) return null;
   if (capability.state === "available" && capability.allowed) return null;
   return (
-    <section
-      className="astrid-settings-card astrid-settings-card--list"
-      aria-label={t("Theme music unavailable")}
-    >
+    <section className="astrid-settings-card" aria-label={t("Theme music unavailable")}>
       <header className="astrid-settings-card__head">
         <h3>{t("Theme music unavailable")}</h3>
       </header>
@@ -1772,24 +1715,21 @@ function AudioClientSettings({ matches }: { matches?: { downmix: boolean; source
   };
 
   return (
-    <section
-      className="astrid-settings-card astrid-settings-card--list"
-      aria-label={t("Audio options")}
-    >
+    <section className="astrid-settings-card" aria-label={t("Audio options")}>
       <header className="astrid-settings-card__head">
         <h3>{t("Audio options")}</h3>
         <p className="astrid-settings-card__hint">
           {t("These settings apply only to this Mac and are not synced with your server.")}
         </p>
       </header>
-      <div className="astrid-pref-list astrid-pref-list--plain">
+      <div className="astrid-pref-list">
         {(!matches || matches.downmix || matches.sources) && (
           <SettingsDisclosure name="audio-output" reveal={!!matches}>
             {(!matches || matches.downmix) && (
               <ClientSwitchRow
                 label={t("Downmix to stereo")}
                 detail={t(
-                  "Play multichannel audio as stereo on this Mac. Please be aware this only applies to new playback sessions.",
+                  "Play multichannel audio as stereo. Applies the next time you start playback.",
                 )}
                 checked={downmix?.enabled ?? false}
                 disabled={!downmix}
@@ -1829,8 +1769,8 @@ function channelLogosDetail() {
 function ChannelLogosCard() {
   const [logoLabels, setLogoLabels] = useLogoLabels();
   return (
-    <div className="astrid-settings-card astrid-settings-card--list">
-      <div className="astrid-pref-list astrid-pref-list--plain">
+    <div className="astrid-settings-card">
+      <div className="astrid-pref-list">
         <ClientSwitchRow
           label={t("Show logos instead of channel names")}
           detail={channelLogosDetail()}
@@ -1879,8 +1819,8 @@ function UpdatesCard() {
   }
 
   return (
-    <div className="astrid-settings-card astrid-settings-card--list">
-      <div className="astrid-pref-list astrid-pref-list--plain">
+    <div className="astrid-settings-card">
+      <div className="astrid-pref-list">
         <ClientSwitchRow
           label={t("Automatically check for updates on launch")}
           detail={automaticUpdatesDetail()}
@@ -1920,8 +1860,8 @@ function DockProgressCard() {
   }
 
   return (
-    <div className="astrid-settings-card astrid-settings-card--list">
-      <div className="astrid-pref-list astrid-pref-list--plain">
+    <div className="astrid-settings-card">
+      <div className="astrid-pref-list">
         <ClientSwitchRow
           label={t("Show progress in the Dock")}
           detail={dockProgressDetail()}
@@ -1970,11 +1910,8 @@ function PhoneRemoteCard() {
   }
 
   return (
-    <section
-      className="astrid-settings-card astrid-settings-card--list"
-      aria-label={t("Silo Remote")}
-    >
-      <div className="astrid-pref-list astrid-pref-list--plain">
+    <section className="astrid-settings-card" aria-label={t("Silo Remote")}>
+      <div className="astrid-pref-list">
         <ClientSwitchRow
           label={t("Silo Remote")}
           detail={remoteDetail()}
@@ -2001,32 +1938,6 @@ function PhoneRemoteCard() {
 }
 
 /** A Mac-local switch row: a label and detail on the left, a toggle on the right. */
-function ClientSwitchRow({
-  label,
-  detail,
-  checked,
-  disabled,
-  writing = false,
-  onChange,
-}: {
-  label: string;
-  detail: string;
-  checked: boolean;
-  disabled: boolean;
-  writing?: boolean;
-  onChange: (enabled: boolean) => void;
-}) {
-  return (
-    <SettingsRow
-      label={label}
-      details={<span className="astrid-pref-row__detail">{detail}</span>}
-      data-writing={writing || undefined}
-    >
-      <Switch checked={checked} disabled={disabled} label={label} onChange={onChange} />
-    </SettingsRow>
-  );
-}
-
 function SettingsContentSkeleton() {
   return (
     <div
@@ -2040,7 +1951,7 @@ function SettingsContentSkeleton() {
           <div className="astrid-settings-card__head">
             <Skeleton width={card === 0 ? 130 : 150} height={16} radius={4} />
           </div>
-          <div className="astrid-pref-list astrid-pref-list--plain">
+          <div className="astrid-pref-list">
             {[0, 1, 2].map((row) => (
               <div key={row} className="astrid-pref-row">
                 <div className="astrid-pref-row__text">

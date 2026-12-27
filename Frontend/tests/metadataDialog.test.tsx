@@ -544,6 +544,51 @@ describe("MetadataEditDialog", () => {
     harness.cleanup();
   });
 
+  it("asks before it loses an unsaved edit, and ignores the backdrop", async () => {
+    const harness = mountDialog(() => false);
+    await harness.render();
+    const press = async (target: Element) => {
+      await act(async () => {
+        target.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      });
+    };
+    const escape = async () => {
+      await act(async () => {
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+      });
+    };
+    await type("title", "My Heat");
+    await press(document.querySelector(".astrid-metadata-overlay")!);
+    expect(harness.onClose).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+
+    await escape();
+    expect(document.querySelector('[role="alertdialog"]')).toBeTruthy();
+    expect(harness.onClose).not.toHaveBeenCalled();
+    await click(button("Keep editing"));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 220));
+    });
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(valueOf("title")).toBe("My Heat");
+
+    await click(document.querySelector('button[aria-label="Close"]'));
+    await click(button("Discard"));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 220));
+    });
+    expect(harness.onClose).toHaveBeenCalledTimes(1);
+    harness.cleanup();
+  });
+
+  it("closes at once when nothing was edited", async () => {
+    const harness = mountDialog(() => false);
+    await harness.render();
+    await click(document.querySelector('button[aria-label="Close"]'));
+    expect(harness.onClose).toHaveBeenCalledTimes(1);
+    harness.cleanup();
+  });
+
   it("keeps the edit and lets it be saved again after a refused save", async () => {
     const harness = mountDialog(({ request, respond }) => {
       if (request.command !== "metadata.edit") return false;

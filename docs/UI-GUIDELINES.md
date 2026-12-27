@@ -27,6 +27,9 @@ what the sheet is for.
   untouched (`!busy`); preserve unsaved input.
 - Use `ConfirmDialog` for destructive actions (`destructive` styles the confirm
   button) — do not hand-roll a confirmation.
+- Every dialog and sheet opens and closes through `useDialogTransition`. Wrap a
+  dialog that its parent may remove, such as after a save, in `DialogPresence`
+  so that it fades out before it unmounts. Under Reduce Motion it only fades.
 
 ### 1.2 Sheet rules (Settings / Edit Metadata / Collections)
 
@@ -59,22 +62,22 @@ Structure (all three sheets share it, so new sheets should too):
   `Save` (primary, disabled while clean) · destructive action. The summary
   (`astrid-metadata-dialog__summary`) says "No changes" or "N unsaved changes".
   Read-only sheets show just `Close`.
-- **Backdrop clicks never dismiss a sheet with a form**; opening mounts
-  hidden (`data-open` on the next animation frame), `prefers-reduced-motion`
-  respected, portaled to `document.body` via `createPortal`.
+- **Backdrop clicks never dismiss a sheet with a form.** Edit Metadata asks
+  before Escape or Close discards unsaved edits. Sheets are portaled to
+  `document.body` via `createPortal`.
 
 ## 2. Form controls
 
 | Element | Use it for | Avoid it for | Component / class |
 |---|---|---|---|
-| **Switch row** | A boolean option inside a form or settings list: title + short detail on the left, macOS-style toggle on the right. This is Astrid's checkbox — **prefer switches over checkboxes** for on/off settings ("Show to other profiles", "Show in the library's Collections tab" under Visibility, every Settings row). | A list of mutually exclusive values | `SwitchRow` (+ `Switch`); `.astrid-switch-row` |
+| **Switch row** | A boolean option inside a form or settings list: title + short detail on the left, macOS-style toggle on the right. Rows sit flat on their surface with a hairline between them, never in a box. This is Astrid's checkbox — **prefer switches over checkboxes** for on/off settings ("Show to other profiles", "Show in the library's Collections tab" under Visibility, every Settings row). | A list of mutually exclusive values | `SwitchRow` (+ `Switch`); `.astrid-switch-row` |
 | **Checkbox** | A secondary boolean choice or acknowledgement beside a row or inside a form, such as "Apply to all devices" on Title art. Use Astrid's brand-accented checkbox, never a browser-default control. | Primary on/off settings (use a Switch) or a list of mutually exclusive values | `Checkbox` (`.astrid-checkbox`) |
 | **Segmented control** | 2–4 mutually exclusive options that should all be visible at once and change as you click (Show only → Watched / Media, chart media Movies / TV, time window Today / This week, synced source MDBList / TMDB chart / TMDB list). | Long lists, dynamic lists, more than ~4 options | `SegmentedControl` (`.astrid-segmented__option`, `aria-pressed`) |
 | **Select** | Choosing from a longer or dynamic list (sort field, schedule cadence, TMDB chart names, any list the server defines). Native form control with the Astrid popup menu and `.astrid-select` chevron. | 2–4 fixed options — the segmented control reads and clicks better | `Select` from `components/forms/Input.tsx` |
 | **Searchable dropdown** | A longer or dynamic list where typing to filter helps (languages, providers, large catalogues). Opens a searchable popup with a clear-`x` button. | Short fixed lists, or a plain action menu (`Dropdown`) | `SearchableSelect` from `components/forms/SearchableSelect.tsx` |
 | **Input / TextArea** | Single-line values (name, link, numeric limit) / multi-line text (description). Use `invalid` + `hint` for validation messages; never leave a refused value without saying why. | — | `Input`, `TextArea` |
-| **Search field** | Filtering a list or picking something from a catalogue (library search, add titles, synced-list search). Debounce remote searches (~250–300 ms); filter local lists instantly. | — | `.astrid-search-field`, or a compact `.astrid-synced-picker__search` |
-| **Pill / chips** | Selecting zero, one or more values from a small set (rule libraries). | Single mutually exclusive choice | `.astrid-rules__chip` |
+| **Search field** | Filtering a list or picking something from a catalogue (library search, add titles, synced-list search). Debounce remote searches (~250–300 ms); filter local lists instantly. | The toolbar's quick search, which is `SearchField` | `SearchInput` (`size="sm"` in a sidebar, popup or panel header) |
+| **Filter chips** | Filters that can be on or off: search scopes, genres, download types, rule libraries, artwork providers. | Form values with 2–4 fixed options | `FilterChip` (`size="sm"` in a dense toolbar) |
 | **Buttons** | `data-variant="primary"` — the one main action per view (Create, Save, Play); default — secondary; `data-variant="subtle"` — quiet actions (Discard, Cancel in a sheet); `data-variant="destructive"` — destructive actions (Delete). Sizes `sm` in toolbars/footers, `md` in forms, `lg` rarely. Icon-only buttons need an `aria-label` and a tooltip (§2.2). | — | `button.astrid-button` or `Button` |
 
 **Aligned field rows**: when two labelled fields sit side by side, put them in
@@ -82,10 +85,10 @@ Structure (all three sheets share it, so new sheets should too):
 sit on one baseline and controls line up even when one field has a hint below
 it. Do not centre-align fields of different heights.
 
-**Labels on dark sheets**: the `.astrid-collection-overlay` /
-`.astrid-metadata-overlay` / `.astrid-settings-overlay` styles already restyle
-inputs, selects, switches, segmented controls and buttons for the dark sheet.
-Prefer placing new controls on a sheet over re-inventing a dark look.
+**Controls on sheets**: `.astrid-settings-overlay` sets the `--surface-*` tokens
+for the darker sheet, and shared components pick them up. Do not write
+`.astrid-…-overlay .astrid-button` rules. Text and lines keep the page's tokens
+so that High Contrast reaches sheets.
 
 ### 2.1 Iconography
 
@@ -143,7 +146,7 @@ Use `Button icon` for a leading glyph or place an inline `Icon` in reading
 order. Keep decorative glyphs hidden from accessibility. For icon-only
 controls, provide both an accessible name and one tooltip. The shared
 icon-only `Button` uses its `aria-label` for the tooltip. For other controls,
-use `aria-label` with `Tooltip` or keep an existing `data-tooltip`. Avoid
+use `aria-label` with `Tooltip` or a component that wraps it. Avoid
 native HTML `title` tooltips. In SwiftUI use `.accessibilityLabel`
 and `.help`. Update both when the action changes (Play/Pause, Pin/Unpin).
 
@@ -162,10 +165,11 @@ without the icon and that no tooltip repeats another.
 | **Channel** | A TV channel: its logo, or its initials on the colour the server names, then its name and number ("Ch 1"). An On Now card and the programme dialog name the channel on the picture (`ChannelChip`, or its logo when the viewer chose that in Settings → Live TV) and keep the text below for the programme: title and time left, then episode or genre, then times. Native views use `PlayerChannelBadge`. | `ChannelLogo`, `ChannelName`, `ChannelChip`, `LiveTVCard`, `ProgramDialog` |
 | **Collection card** | A collection poster + name + count (Collections wall, Library Collections tab, Home collections row). | `.astrid-collection-card` |
 | **Header / toolbar actions** | Page-level actions belong to the page header; a tab's action belongs to the tab panel. Do not show a create button twice — an empty view offers its one action from the empty state (`StateView action`), and the header/toolbar button is hidden until there is content. | page header, `.astrid-library__collections-toolbar` |
-| **Filter pills / tabs** | Peer views of one page (library tabs, Collections wall All / Mine / Shared / Server). A small pill group, selected one raised; for 2–4 peer values inside a form use the segmented control (§2). | `.astrid-library__tabs`, `.astrid-collections__filters` |
+| **Filter pills / tabs** | Peer views of one page (library tabs, Collections wall All / Mine / Shared / Server). They look like the segmented control but switch what is on screen; to set a value inside a form use the segmented control (§2). | `Tabs` |
 | **Rules editor** | Building a rule sentence for smart collections (groups of field / operator / value with all/any, libraries, media scope). Vocabulary comes from `collections.schema` — never hard-code the server's fields. | `SmartRulesEditor` |
 | **Facts list** | Read-only key/value facts (sync status: source, last sync, next sync). | `.astrid-collection-detail__facts` (`dl`) |
-| **Notice / banner** | Inline problem or status inside a sheet (conflict banner, error, success). Tone via `data-tone="error" \| "warning" \| "success"`. | `.astrid-collection-notice`, `.astrid-metadata-dialog__notice` |
+| **Section heading** | The title of a section or row on a page. All of them share one style. | `.astrid-row__title`, `.astrid-detail__section-title` |
+| **Notice / banner** | Inline problem or status inside a page, sheet or dialog. Tone is `error`, `warning` or `success`. | `Notice` |
 | **Toast** | Transient confirmation after an action ("Added to collection", "Synced…"). Auto-dismisses; never carries the only copy of an error. | `Toast`, `ToastRegion` |
 | **StateView** | Full empty / error / unavailable state: one glyph, a short title, a sentence and at most one primary action (e.g. Retry, or "New collection"). | `StateView` from `components/common` |
 | **Skeleton** | Loading placeholder that mirrors the loaded layout's geometry (grid cards, rows), shown only after a short delay so fast answers never flash. | `Skeleton`, `PageSkeletons`, `CollectionsSkeleton` |
@@ -188,6 +192,11 @@ without the icon and that no tooltip repeats another.
 - Disabled buttons explain themselves through a hint or summary line rather
   than doing nothing silently (e.g. "Add at least one complete rule before
   saving", "Enter the list's link").
+- Follow macOS display settings. Increase Contrast turns on the same
+  `data-contrast="high"` tokens as the profile's High Contrast setting, and
+  brightens `AstridTokens`. Reduce Transparency sets
+  `data-transparency="reduced"`; give a blurred or see-through layer a solid
+  background there.
 - Use `aria-label`s on icon-only buttons, `role="tablist"`/`aria-selected` for
   tabs, `role="switch"` for switches, `aria-pressed` for segmented options.
 

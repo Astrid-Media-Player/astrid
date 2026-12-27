@@ -264,9 +264,7 @@ describe("settings search", () => {
     expect(
       searchSettings(
         state(),
-        t(
-          "Play multichannel audio as stereo on this Mac. Please be aware this only applies to new playback sessions.",
-        ),
+        t("Play multichannel audio as stereo. Applies the next time you start playback."),
       )[0]?.local,
     ).toMatchObject({ downmix: true, sources: false });
     expect(searchSettings(state(), t("Font"))[0]?.local).toMatchObject({
