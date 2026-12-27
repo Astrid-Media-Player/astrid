@@ -5,38 +5,25 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>Astrid</title>
         <sparkle:bundleIdentifier>lewislarsen.Astrid</sparkle:bundleIdentifier>
         <item>
-            <title>0.6.0</title>
-            <pubDate>Sat, 26 Dec 2026 18:59:45 +0000</pubDate>
-            <link>https://github.com/Astrid-Media-Player/astrid/releases/tag/v0.6.0</link>
-            <sparkle:version>9</sparkle:version>
-            <sparkle:shortVersionString>0.6.0</sparkle:shortVersionString>
+            <title>0.7.0</title>
+            <pubDate>Sun, 27 Dec 2026 03:55:44 +0000</pubDate>
+            <link>https://github.com/Astrid-Media-Player/astrid/releases/tag/v0.7.0</link>
+            <sparkle:version>10</sparkle:version>
+            <sparkle:shortVersionString>0.7.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>15.8</sparkle:minimumSystemVersion>
             <description sparkle:format="markdown"><![CDATA[## What's Changed
 
-* Home, libraries and title pages now update by themselves when titles are added, removed or edited on your Silo server, and keep your scroll position. Search results, person pages and the 'Collections' page do not update live.
-* Astrid now stays usable when your Silo server cannot be reached. A 'Connection lost' banner appears, downloads can still be played, and pages that failed to load reload when the server returns.
-* Seasonal decorations now appear behind the interface at Christmas, New Year and Halloween. They can be turned off with 'Seasonal decorations' in the 'Appearance' settings.
-* The Help menu now includes 'What's New in Astrid', which opens the release notes for the installed version in your browser.
-* The optional poster glow now fills the whole window on title pages, including behind the toolbar and sidebar.
-* Metadata edits are now kept when a title or library is refreshed. Edits made in earlier versions need to be saved again to be protected, and some fields, such as provider IDs, cannot be protected.
-* 'Reset to Provider' now asks for confirmation and reports whether it worked.
-* The library menu now offers separate 'Refresh Missing Metadata' and 'Refresh All Metadata' actions. Refreshing all metadata can take hours on a large library.
-* Curators who are not administrators can now use the metadata actions that Silo allows them.
-* Fixed an issue where clearing a text field, year or runtime in the metadata editor did nothing.
-* Fixed an issue where saving metadata rounded the TMDB rating.
-* Fixed an issue where opening the 'Images' tab discarded unsaved metadata edits.
-* Fixed an issue where the 'Images' tab said that no images were available while they were still loading or after they had failed to load.
-* Fixed an issue where the player could freeze without explanation when the connection dropped and the loaded video ran out.
-* Fixed an issue where retrying playback that had failed to start could lose the original resume point.
-* Long titles, settings descriptions and form buttons now wrap in narrow windows.
-* Each section in Settings now has its own icon, and the 'Edit Sidebar' button is now a small pencil in the corner of the sidebar.
+- Live TV is now available, with a full programme guide, an 'On Now' view, channel favourites and filters.
+- Watch scheduled, tuner and playlist channels, with automatic reconnection and support for pausing and rewinding when timeshifting is enabled.
+- Search now finds channels by name, number and current or upcoming programmes.
+- Episode thumbnails now use the same play button as posters and no longer darken when hovered over.
 
-**Full Changelog**: https://github.com/Astrid-Media-Player/astrid/compare/v0.5.0...v0.6.0
+**Full Changelog**: https://github.com/Astrid-Media-Player/astrid/compare/v0.6.0...v0.7.0
 ]]></description>
-            <enclosure url="https://github.com/Astrid-Media-Player/astrid/releases/download/v0.6.0/Astrid-0.6.0.dmg" length="55332151" type="application/octet-stream" sparkle:edSignature="mm1I422UYf8MsPv1CjuN22XyH3anBLspYOaoX6D/DgWJmQH3J/01d3j0ked+YSQhfrU3zr4ok8mgYaAkeVVvBQ=="></enclosure>
+            <enclosure url="https://github.com/Astrid-Media-Player/astrid/releases/download/v0.7.0/Astrid-0.7.0.dmg" length="56597606" type="application/octet-stream" sparkle:edSignature="P5gCFLwPvnHbTOEb8U01iy4iiDUlie2m4rW4Kwqq/D1r4aU8lAvew06WHoRTCemp5/3G8zqID2d+mJyWyJ9gAw=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: yZNaXAN9jykc2viN5aphqfD9xTlksQQMZRLn4KlFzCc+UDYfvP7paMdYAl/rkKKdSu7UwiDXfqpguVtJ/ynFCw==
-length: 3600
+edSignature: 59TfrIxwzTCjQfw3vgt7p9OFng5SZNEDy2lvFY224+XC7t5dBncuIbyjcteWinAwB37AZtMTFT5JaGGMnU87Dg==
+length: 1839
 -->
