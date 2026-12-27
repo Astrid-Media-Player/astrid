@@ -26,10 +26,6 @@ extension WebSessionController {
             NotificationCenter.default.removeObserver(observer)
         }
         redirectObserver = nil
-        if let observer = commandObserver {
-            NotificationCenter.default.removeObserver(observer)
-        }
-        commandObserver = nil
         if let observer = verificationObserver {
             NotificationCenter.default.removeObserver(observer)
         }
@@ -39,6 +35,7 @@ extension WebSessionController {
         stopDownloadStorageAccess()
         interruption.removeLifecycleObservers()
         stopObservingWake()
+        stopMacFeatures()
         interruption.monitor?.stop()
         interruption.isWatchingAvailability = false
         playback.stop()
@@ -114,6 +111,7 @@ extension WebSessionController {
     // MARK: - Boot
 
     func begin() {
+        observeDisplayOptions()
         if let server = readSavedServer() {
             savedServer = server
             enterSignIn()
@@ -185,7 +183,8 @@ extension WebSessionController {
             seasonalDecoration: currentSeasonalDecoration,
             defaultLibraryTab: defaultLibraryTab?.rawValue,
             collectionsAvailable: collectionsAvailable,
-            language: currentLanguageTag, interruption: currentInterruption
+            language: currentLanguageTag, interruption: currentInterruption,
+            reducesTransparency: mac.reducesTransparency()
         )
     }
 

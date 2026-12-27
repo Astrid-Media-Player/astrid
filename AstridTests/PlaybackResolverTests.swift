@@ -18,7 +18,7 @@ struct PlaybackResolverTests {
     // MARK: - 1. Entire series marked watched
 
     @Test
-    func aSeriesMarkedWatchedStartsFromEpisodeOneAndIgnoresResumePoints() {
+    func aWatchedSeriesIgnoresStaleFirstViewingProgress() {
         let episodes = [
             Self.episode("s1e1", season: 1, number: 1),
             // An old incomplete episode from before the series was marked
@@ -117,7 +117,7 @@ struct PlaybackResolverTests {
     @Test
     func afterACompletedEpisodePlayContinuesWithTheNextUnwatched() {
         let episodes = [
-            Self.episode("e1", season: 1, number: 1, played: true, position: 2690, duration: 2700),
+            Self.episode("e1", season: 1, number: 1, played: true, position: 0, duration: 2700),
             Self.episode("e2", season: 1, number: 2),
             Self.episode("e3", season: 1, number: 3)
         ]
@@ -136,16 +136,34 @@ struct PlaybackResolverTests {
         #expect(plan.queue == ["e2", "e3"])
     }
 
-    /// A completed episode never offers its own position as a resume point.
     @Test
-    func aCompletedEpisodeNeverResumes() {
-        let played = Self.episode("e1", season: 1, number: 1, played: true, position: 2650, duration: 2700)
-        #expect(played.resumePosition == nil)
-        let resolution = PlaybackResolver.resolve(
-            selected: .episode(itemID: "e1"), episodes: [played],
-            intent: .playSelectedEpisode("e1"))
-        #expect(resolution.plan?.start == .fromBeginning)
-        #expect(resolution.plan?.start.startPositionSeconds == 0)
+    func aPreviousCompletionDoesNotHideARewatch() {
+        let episodes = [
+            Self.episode("e1", season: 1, number: 1, played: true),
+            Self.episode("e2", season: 1, number: 2, played: true, position: 650, duration: 2700),
+            Self.episode("e3", season: 1, number: 3, played: true)
+        ]
+        let targets: [PlaybackSelectedItem] = [
+            .series(itemID: "s"), .season(seriesID: "s", seasonNumber: 1), .episode(itemID: "e2")
+        ]
+        for target in targets {
+            for intent in [PlaybackIntent.automatic, .resume] {
+                let plan = PlaybackResolver.resolve(
+                    selected: target, episodes: episodes, seriesWatched: true, intent: intent).plan
+                #expect(plan?.targetEpisodeID == "e2")
+                #expect(plan?.start == .resume(atPosition: 650))
+                #expect(plan?.queue == ["e2", "e3"])
+            }
+            let restart = PlaybackResolver.resolve(
+                selected: target, episodes: episodes, seriesWatched: true, intent: .startFromBeginning).plan
+            #expect(restart?.targetEpisodeID == (target == .episode(itemID: "e2") ? "e2" : "e1"))
+            #expect(restart?.start == .fromBeginning)
+        }
+        let next = PlaybackResolver.resolve(
+            selected: .series(itemID: "s"), episodes: episodes,
+            seriesWatched: true, intent: .continueAfterEpisode("e1")).plan
+        #expect(next?.targetEpisodeID == "e2")
+        #expect(next?.start == .fromBeginning)
     }
 
     // MARK: - 5. Multiple incomplete episodes

@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { isSearchableSelectTarget } from "../../components/forms/selectNavigation";
+import { isSearchableSelectTarget } from "../forms/selectNavigation";
+import { useDialogTransition } from "../../hooks/useDialogTransition";
 import { useFocusTrap } from "../../hooks/useFocusTrap";
 
-/** The frame the profile picker's dialogs share: a backdrop that fades in,
+/** The frame form dialogs share: a backdrop that fades in,
  * focus kept inside, and Escape or a click outside to cancel. */
-export function ProfileDialog({
+export function DialogFrame({
   className,
   titleID,
   busy,
@@ -19,34 +20,27 @@ export function ProfileDialog({
   onCancel: () => void;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
+  const { closing, transition } = useDialogTransition();
   const dialogRef = useRef<HTMLDivElement>(null);
   useFocusTrap(dialogRef);
-
-  // Mount hidden, then open on the next frame so the backdrop fades in and the
-  // dialog settles with a small scale.
-  useEffect(() => {
-    const frame = window.requestAnimationFrame(() => setOpen(true));
-    return () => window.cancelAnimationFrame(frame);
-  }, []);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (isSearchableSelectTarget(event.target)) return;
-      if (event.key === "Escape" && !busy) {
+      if (event.key === "Escape" && !busy && !closing) {
         event.stopPropagation();
         onCancel();
       }
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [busy, onCancel]);
+  }, [busy, closing, onCancel]);
 
   return createPortal(
     <div
       className="astrid-dialog-backdrop"
       role="presentation"
-      data-open={open || undefined}
+      {...transition}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !busy) onCancel();
       }}

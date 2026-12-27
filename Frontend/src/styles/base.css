@@ -210,15 +210,6 @@ img {
   width: 36px;
 }
 
-/* --- Cards --- */
-.astrid-card {
-  position: relative;
-  background: var(--surface);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-sm);
-  overflow: hidden;
-}
-
 /* --- Skeleton --- */
 .astrid-skeleton,
 img[data-artwork-loading] {
@@ -359,12 +350,70 @@ img[data-artwork-loading][data-in-view] {
 }
 
 .astrid-field__hint {
-  font-size: var(--text-caption2, var(--text-caption));
+  font-size: var(--text-caption2);
   color: var(--text-tertiary);
 }
 
 .astrid-field__hint[data-tone="error"] {
   color: var(--danger);
+}
+
+/* --- Notice ---
+ * An inline problem or outcome. The tint and glyph carry the tone, and the
+ * text stays readable. */
+.astrid-notice {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--danger-soft);
+  color: var(--text-primary);
+  font-size: var(--text-caption);
+  line-height: 1.4;
+  text-align: left;
+}
+
+.astrid-notice > svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--danger);
+}
+
+.astrid-notice__text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.astrid-notice > .astrid-button {
+  flex: none;
+}
+
+.astrid-notice:has(> .astrid-button) {
+  align-items: center;
+}
+
+.astrid-notice:has(> .astrid-button) > svg {
+  margin-top: 0;
+}
+
+.astrid-notice[data-tone="warning"] {
+  background: var(--warning-soft);
+}
+
+.astrid-notice[data-tone="warning"] > svg {
+  color: var(--warning);
+}
+
+.astrid-notice[data-tone="success"] {
+  background: var(--success-soft);
+}
+
+.astrid-notice[data-tone="success"] > svg {
+  color: var(--success);
 }
 
 /* --- Toast ---
@@ -636,7 +685,10 @@ img[data-artwork-loading][data-in-view] {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .astrid-context-menu {
+  .astrid-context-menu,
+  .astrid-account-menu,
+  .astrid-activity-popover,
+  .astrid-select-menu {
     animation: none;
   }
 }
@@ -738,7 +790,7 @@ html {
 *::-webkit-scrollbar-thumb {
   min-height: 28px;
   border: 2px solid transparent;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background-clip: padding-box;
   background-color: transparent;
   transition: background-color 0.35s ease-out;
@@ -764,133 +816,8 @@ html {
   }
 }
 
-/* --- Tooltip ---
- * A hover/focus label over any element carrying `data-tooltip`: a dark pill
- * with a small arrow toward the element. Purely visual; the element keeps its
- * own accessible name. By default it sits above the element; `.astrid-tooltip--below`
- * places it underneath instead (for controls at the top of the window, whose
- * label would otherwise be cut off by the window edge). */
-.astrid-tooltip {
-  position: relative;
-}
-
-.astrid-tooltip::after {
-  content: attr(data-tooltip);
-  position: absolute;
-  left: 50%;
-  bottom: calc(100% + 6px);
-  transform: translateX(-50%) translateY(2px);
-  padding: 4px 8px;
-  border-radius: var(--radius-sm);
-  background: var(--tooltip-bg, #2e241e);
-  color: var(--tooltip-fg, #fff);
-  font-size: var(--text-caption2);
-  font-weight: var(--weight-medium);
-  line-height: 1.3;
-  white-space: nowrap;
-  pointer-events: none;
-  opacity: 0;
-  transition:
-    opacity var(--motion-fast),
-    transform var(--motion-fast);
-  z-index: 50;
-}
-
-.astrid-tooltip::before {
-  content: "";
-  position: absolute;
-  left: 50%;
-  bottom: calc(100% + 1px);
-  transform: translateX(-50%);
-  border: 5px solid transparent;
-  border-top-color: var(--tooltip-bg, #2e241e);
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity var(--motion-fast);
-  z-index: 50;
-}
-
-.astrid-tooltip:hover::after,
-.astrid-tooltip:hover::before,
-.astrid-tooltip:focus-visible::after,
-.astrid-tooltip:focus-visible::before {
-  opacity: 1;
-}
-
-.astrid-tooltip:hover::after,
-.astrid-tooltip:focus-visible::after {
-  transform: translateX(-50%) translateY(0);
-}
-
-/* Below the element: the pill hangs under the control with the arrow on top,
- * so a toolbar control at the top of the window is never clipped. */
-.astrid-tooltip--below::after {
-  bottom: auto;
-  top: calc(100% + 6px);
-  transform: translateX(-50%) translateY(-2px);
-}
-
-.astrid-tooltip--below::before {
-  bottom: auto;
-  top: calc(100% + 1px);
-  border-top-color: transparent;
-  border-bottom-color: var(--tooltip-bg, #2e241e);
-}
-
-.astrid-tooltip--below:hover::after,
-.astrid-tooltip--below:focus-visible::after {
-  transform: translateX(-50%) translateY(0);
-}
-
-/* A longer explanation: the pill wraps onto a few lines with a readable
- * measure instead of one very wide line. It hangs below the element (so a
- * glyph near the top of a scrolling page is never clipped), anchored to the
- * element's left edge so the copy begins right where the glyph is, with the
- * arrow on top. */
-.astrid-tooltip--wrap::after {
-  left: 0;
-  bottom: auto;
-  top: calc(100% + 6px);
-  transform: translateY(-2px);
-  width: max-content;
-  max-width: 260px;
-  white-space: normal;
-  text-align: left;
-  line-height: 1.4;
-  padding: 6px 10px;
-}
-
-.astrid-tooltip--wrap::before {
-  left: 12px;
-  bottom: auto;
-  top: calc(100% + 1px);
-  transform: none;
-  border-top-color: transparent;
-  border-bottom-color: var(--tooltip-bg, #2e241e);
-}
-
-.astrid-tooltip--wrap:hover::after,
-.astrid-tooltip--wrap:focus-visible::after {
-  transform: translateY(0);
-}
-
-.astrid-tooltip {
-  --tooltip-bg: #2e241e;
-  --tooltip-fg: var(--text-primary);
-}
-
-/* Tooltips over the top bar and the dialogs it opens use the bar's darker
- * palette instead of the default warm pill. */
-.astrid-toolbar .astrid-tooltip,
-.astrid-quick-search .astrid-tooltip,
-.astrid-account-menu .astrid-tooltip,
-.astrid-activity-popover .astrid-tooltip {
-  --tooltip-bg: var(--surface-inset);
-  --tooltip-fg: var(--text-primary);
-}
-
-/* --- Portalled tooltip (components/common/Tooltip.tsx) ---
- * The same pill as `.astrid-tooltip`, drawn in a portal at the trigger's
+/* --- Tooltip (components/common/Tooltip.tsx) ---
+ * A small pill drawn in a portal at the trigger's
  * fixed viewport position so an overflow-clipped sheet or list never cuts it
  * off. The pill reads `--tooltip-arrow-x` (set inline from the trigger's
  * centre relative to the pill) to keep its arrow over the control. */
@@ -1047,6 +974,8 @@ html {
   width: max-content;
   overflow-y: auto;
   overscroll-behavior: contain;
+  animation: astrid-context-menu-in 120ms ease-out both;
+  transform-origin: top;
 }
 
 .astrid-select-menu .astrid-menu-item {
@@ -1071,9 +1000,7 @@ html {
 }
 
 .astrid-select-menu[data-dark-container] {
-  --surface-overlay: #2a211c;
-  --text-primary: rgba(243, 236, 228, 0.95);
-  --hover-wash: rgba(255, 255, 255, 0.08);
+  background: var(--surface-raised);
 }
 
 /* A select-style dropdown whose popup has a search field at the top. */
@@ -1103,78 +1030,8 @@ html {
 }
 
 .astrid-searchable-select__search {
-  position: relative;
-  display: flex;
-  align-items: center;
   flex: 0 0 auto;
   padding-bottom: 6px;
-}
-
-.astrid-searchable-select__search-icon {
-  position: absolute;
-  left: 9px;
-  display: inline-flex;
-  color: color-mix(in srgb, var(--text-primary) 45%, transparent);
-  pointer-events: none;
-}
-
-.astrid-searchable-select__search-input {
-  width: 100%;
-  min-width: 0;
-  height: 30px;
-  padding: 0 28px 0 27px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--text-primary) 7%, transparent);
-  color: var(--text-primary);
-  font: inherit;
-  font-size: var(--text-caption);
-  outline: none;
-  transition:
-    background var(--motion-fast),
-    border-color var(--motion-fast);
-}
-
-.astrid-searchable-select__search-input::placeholder {
-  color: color-mix(in srgb, var(--text-primary) 45%, transparent);
-}
-
-.astrid-searchable-select__search-input:focus {
-  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
-  background: color-mix(in srgb, var(--text-primary) 9%, transparent);
-}
-
-.astrid-searchable-select__search-input::-webkit-search-cancel-button {
-  display: none;
-}
-
-.astrid-searchable-select__clear {
-  position: absolute;
-  right: 5px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  border: none;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--text-primary) 12%, transparent);
-  color: color-mix(in srgb, var(--text-primary) 65%, transparent);
-  cursor: pointer;
-  transition:
-    background var(--motion-fast),
-    color var(--motion-fast);
-}
-
-.astrid-searchable-select__clear:hover {
-  background: color-mix(in srgb, var(--text-primary) 20%, transparent);
-  color: var(--text-primary);
-}
-
-.astrid-searchable-select__clear:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
 }
 
 .astrid-searchable-select__options {
@@ -1277,9 +1134,9 @@ html {
   flex: 0 0 auto;
   width: 16px;
   height: 16px;
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--control-border);
   border-radius: var(--radius-xs);
-  background: var(--surface-inset);
+  background: var(--pressed-wash);
   color: var(--accent-contrast);
   transition:
     background var(--motion-fast),

@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { Button } from "../../components/common/Button";
-import { Icon } from "../../components/common/Icon";
 import type {
   ProfilePayload,
   ProfileRestrictionChanges,
@@ -8,7 +7,8 @@ import type {
   SettingsLibraryPayload,
 } from "../../bridge/types";
 import { t } from "../../i18n";
-import { ProfileDialog } from "./ProfileDialog";
+import { DialogFrame } from "../../components/common/DialogFrame";
+import { Notice } from "../../components/common/Notice";
 import { ProfileRestrictionFields } from "./ProfileRestrictionFields";
 
 /** Edits what one household profile may see and play. Nothing is sent until
@@ -53,7 +53,7 @@ export function ProfileRestrictionsDialog({
     !profile.isPrimary && shown.libraryRestrictionsEnabled && shown.allowedLibraryIDs.length === 0;
 
   return (
-    <ProfileDialog
+    <DialogFrame
       className="astrid-edit-profile astrid-profile-restrictions"
       titleID="astrid-profile-restrictions-title"
       busy={busy}
@@ -85,12 +85,7 @@ export function ProfileRestrictionsDialog({
             {t("With no libraries chosen, this profile won't see anything.")}
           </p>
         ) : null}
-        {error ? (
-          <p className="astrid-profile-dialog__error" role="alert">
-            <Icon name="warningCircle" size={14} />
-            <span>{error}</span>
-          </p>
-        ) : null}
+        {error ? <Notice tone="error">{error}</Notice> : null}
         <div className="astrid-confirm__actions">
           <Button
             type="button"
@@ -110,6 +105,6 @@ export function ProfileRestrictionsDialog({
           </Button>
         </div>
       </form>
-    </ProfileDialog>
+    </DialogFrame>
   );
 }

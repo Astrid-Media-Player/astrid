@@ -257,6 +257,7 @@ struct PlaybackStallAccountingTests {
                 isAuto: true, qualityReductionUnavailable: false,
                 lowerRungAvailable: true))
         #expect(first?.estimateKbps == 5600)
+        accounting.noteLowering(at: 38, action: "lowered")
         // The same plan does not lower twice.
         accounting.waitBegan(at: 60, bufferedAheadSeconds: 0, onSoftwareRoute: false)
         accounting.playbackResumed(at: 68)
@@ -282,10 +283,12 @@ struct PlaybackStallAccountingTests {
         #expect(second?.estimateKbps == 3920)
     }
 
-    // MARK: Only Auto is lowered
+    // MARK: What a trigger offers
 
+    /// The session asks before it lowers a quality the viewer picked, so the
+    /// trigger has to reach it.
     @Test
-    func aPinnedQualityIsNeverLowered() {
+    func aPickedQualityIsOfferedALowering() {
         var accounting = StallFixture.playedPlan()
         accounting.waitBegan(at: 30, bufferedAheadSeconds: 0, onSoftwareRoute: false)
         accounting.playbackResumed(at: 37)
@@ -293,7 +296,26 @@ struct PlaybackStallAccountingTests {
             now: 38, facts: .init(
                 deliveredKbps: 8000, measuredThroughputKbps: 500,
                 isAuto: false, qualityReductionUnavailable: false,
-                lowerRungAvailable: true)) == nil)
+                lowerRungAvailable: true)) != nil)
+    }
+
+    /// A trigger that was held back fires again, a sent one waits a minute for
+    /// its plan, and starting over times a stall in progress from that moment.
+    @Test
+    func aLoweringIsConsumedOnlyWhenItIsSent() {
+        var accounting = StallFixture.playedPlan()
+        let facts = PlaybackStallAccounting.TriggerFacts(
+            deliveredKbps: 8000, measuredThroughputKbps: nil,
+            isAuto: true, qualityReductionUnavailable: false, lowerRungAvailable: true)
+        accounting.waitBegan(at: 30, bufferedAheadSeconds: 0, onSoftwareRoute: false)
+        #expect(accounting.reviewTrigger(now: 36, facts: facts) != nil)
+        #expect(accounting.reviewTrigger(now: 37, facts: facts) != nil)
+
+        accounting.noteLowering(at: 37, action: "lowered")
+        #expect(accounting.reviewTrigger(now: 96, facts: facts) == nil)
+        #expect(accounting.reviewTrigger(now: 97, facts: facts) == nil)
+        #expect(accounting.reviewTrigger(now: 102, facts: facts) == nil)
+        #expect(accounting.reviewTrigger(now: 103, facts: facts) != nil)
     }
 
     @Test
@@ -412,6 +434,7 @@ struct PlaybackStallSummaryTests {
                 deliveredKbps: 8000, measuredThroughputKbps: nil,
                 isAuto: true, qualityReductionUnavailable: false,
                 lowerRungAvailable: true))
+        accounting.noteLowering(at: 37, action: "lowered")
         let diagnostics = accounting.diagnostics(deliveredKbps: 8000, throughputKbps: 4200)
         #expect(diagnostics["stall_count"] == "1")
         #expect(diagnostics["stall_total_ms"] == "6000")

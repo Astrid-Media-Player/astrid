@@ -11,6 +11,7 @@
 //
 // Layout: a fixed-size card that never grows past the window — the header,
 // tab strip and footer stay put while only the body scrolls.
+import { Notice } from "../../components/common/Notice";
 import { Button } from "../../components/common/Button";
 import { SheetHeader } from "../../components/common/SheetHeader";
 import { SidebarRow } from "../../components/layout/SidebarRow";
@@ -18,6 +19,8 @@ import { Tooltip } from "../../components/common/Tooltip";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { isSearchableSelectTarget } from "../../components/forms/selectNavigation";
+import { ConfirmDialog } from "../../components/common/ConfirmDialog";
+import { useDialogTransition } from "../../hooks/useDialogTransition";
 import { useFocusTrap } from "../../hooks/useFocusTrap";
 import { Commands, Events } from "../../bridge/types";
 import type { CommandName } from "../../bridge/types";
@@ -108,15 +111,10 @@ export function MetadataEditDialog({
   const [busy, setBusy] = useState(false);
   const [imagesPending, setImagesPending] = useState(false);
   const [saveAndClose, setSaveAndClose] = useState(false);
-  // Enter animation: mount hidden, then flip to open on the next frame so the
-  // sheet scales/fades in like the Settings modal.
-  const [open, setOpen] = useState(false);
+  const [confirmingDiscard, setConfirmingDiscard] = useState(false);
+  const { closing, transition } = useDialogTransition();
   const dialogRef = useRef<HTMLDivElement>(null);
   useFocusTrap(dialogRef);
-  useEffect(() => {
-    const frame = window.requestAnimationFrame(() => setOpen(true));
-    return () => window.cancelAnimationFrame(frame);
-  }, []);
 
   // `state.draft` is what the server holds and `draft` what the viewer typed.
   // Every answer brings the server's copy; typing is laid over it, so opening
@@ -228,24 +226,6 @@ export function MetadataEditDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab]);
 
-  // Escape closes the dialog (unless an action is mid-flight).
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (isSearchableSelectTarget(event.target)) return;
-      if (
-        event.target instanceof HTMLSelectElement &&
-        event.target.getAttribute("aria-expanded") === "true"
-      )
-        return;
-      if (event.key === "Escape" && !busy) {
-        event.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [busy, onClose]);
-
   const updateField = (key: DraftKey, value: string) => {
     setDraft((current) => (current ? { ...current, [key]: value } : current));
   };
@@ -292,6 +272,31 @@ export function MetadataEditDialog({
     draft !== null &&
     state?.draft !== null &&
     (lockChanges.size > 0 || JSON.stringify(draft) !== JSON.stringify(state?.draft));
+  /** Leaves, once the viewer agrees to lose any unsaved edits. */
+  const requestClose = () => {
+    if (dirty) setConfirmingDiscard(true);
+    else onClose();
+  };
+  // Escape closes the dialog, unless an action is mid-flight.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (isSearchableSelectTarget(event.target)) return;
+      if (
+        event.target instanceof HTMLSelectElement &&
+        event.target.getAttribute("aria-expanded") === "true"
+      )
+        return;
+      // A confirmation on top of the sheet owns Escape.
+      if (document.querySelector(".astrid-dialog-backdrop")) return;
+      if (event.key === "Escape" && !busy && !closing) {
+        event.stopPropagation();
+        requestClose();
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  });
+
   const tabs = item ? metadataTabs(item) : [];
   const activeTab = tabs.find((candidate) => candidate.id === tab) ?? tabs[0];
   const isImages = activeTab?.id === "images";
@@ -343,11 +348,10 @@ export function MetadataEditDialog({
   const dialog = (
     <div
       className="astrid-settings-overlay astrid-metadata-overlay"
-      data-open={open || undefined}
+      {...transition}
       role="presentation"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !busy) onClose();
-      }}
+      // The backdrop does not dismiss the sheet: a stray click must not throw
+      // away an edit.
     >
       <div
         ref={dialogRef}
@@ -361,7 +365,7 @@ export function MetadataEditDialog({
             type="button"
             className="astrid-settings__close"
             aria-label={t("Close")}
-            onClick={onClose}
+            onClick={requestClose}
             disabled={busy}
           >
             <Icon name="close" size={15} />
@@ -427,18 +431,8 @@ export function MetadataEditDialog({
               description={activeTab ? t(activeTab.description) : undefined}
             />
 
-            {state?.errorMessage ? (
-              <div className="astrid-metadata-dialog__notice" data-tone="error" role="alert">
-                <Icon name="warningCircle" size={15} />
-                <span>{state.errorMessage}</span>
-              </div>
-            ) : null}
-            {state?.notice ? (
-              <div className="astrid-metadata-dialog__notice" data-tone="success" role="status">
-                <Icon name="checkCircle" size={15} />
-                <span>{state.notice}</span>
-              </div>
-            ) : null}
+            {state?.errorMessage ? <Notice tone="error">{state.errorMessage}</Notice> : null}
+            {state?.notice ? <Notice tone="success">{state.notice}</Notice> : null}
 
             <div
               className="astrid-metadata-dialog__body"
@@ -459,7 +453,7 @@ export function MetadataEditDialog({
                   icon="warningCircle"
                   title={state.failure?.message ?? t("The metadata request failed.")}
                   detail={t(
-                    "Your server didn't answer the metadata request correctly. Please close the editor and try this again.",
+                    "Your server didn't answer the metadata request correctly. Close the editor and try again.",
                   )}
                 />
               ) : state?.canCurate === false ? (
@@ -525,14 +519,14 @@ export function MetadataEditDialog({
               {isImages || isRefresh ? (
                 <>
                   <span className="astrid-metadata-dialog__spacer" />
-                  <Button type="button" onClick={onClose} disabled={busy}>
+                  <Button type="button" onClick={requestClose} disabled={busy}>
                     {t("Close")}
                   </Button>
                 </>
               ) : (
                 <>
                   <span className="astrid-metadata-dialog__spacer" />
-                  <Button type="button" onClick={onClose} disabled={isSaving}>
+                  <Button type="button" onClick={requestClose} disabled={isSaving}>
                     {t("Close")}
                   </Button>
                   <Button
@@ -559,7 +553,25 @@ export function MetadataEditDialog({
     </div>
   );
 
-  return createPortal(dialog, document.body);
+  return (
+    <>
+      {createPortal(dialog, document.body)}
+      {confirmingDiscard ? (
+        <ConfirmDialog
+          title={t("Discard changes?")}
+          message={t("Your unsaved edits to this title will be lost.")}
+          destructive
+          cancelLabel={t("Keep editing")}
+          confirmLabel={t("Discard")}
+          onCancel={() => setConfirmingDiscard(false)}
+          onConfirm={() => {
+            setConfirmingDiscard(false);
+            onClose();
+          }}
+        />
+      ) : null}
+    </>
+  );
 }
 
 /** One editable field: the shared Input/TextArea component, a small marker

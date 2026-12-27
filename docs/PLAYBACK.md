@@ -63,6 +63,11 @@ Playback also needs `GET /api/v2/watch/{id}` (`getWatchState`), which is where a
 `file_id`, the media versions, marker ranges and artwork come from. It is the
 existing browse→play hand-off and not part of this subsystem's ownership.
 
+Before preparing a stream, Astrid checks `getPlaybackCapabilities` for
+permission, a nonempty `installation_id` and protocol 3. When present, `state`
+must be `available`. A `not_configured` response takes precedence over the
+empty protocol list so viewers see the server configuration problem.
+
 ### 2.2 The five rules that shape the design
 
 1. **The server owns the decision.** The client reports what it can do; the
@@ -460,15 +465,15 @@ The native subsystem lives in `Astrid/Features/Playback/`.
 | `PlaybackContractDecoder` | `DecisionResponseV3` / plan / inventory parsing, fixture-tested | Perform I/O |
 | `PlaybackCapabilityProbe` | The measured client capability document | Guess a codec |
 | `PlaybackEngine` | Load a plan, seek, play/pause, expose time/state/failures, track selection | Talk to the network directly; know APIs |
-| `PlaybackCoordinator` | The state machine: start → play → replan → stop; owns the current attempt | Render, or own view layout |
+| `PlaybackCoordinator` | The current attempt, its owner and plan, engine loads and the recovery policy | Render, or own view layout |
 | `PlaybackProgressReporter` | Sequence allocation, 10 s cadence, pause transitions, stop flush | Decide when to end a session |
-| `PlaybackReplanQueue` | One replan in flight, `replan_request_id` stability, superseded-transport handling | Pick a route |
+| `PlayerSession` | One viewing: replans, recovery, tracks, reports and letting go of the server session | Pick a route |
 | `PlayerModel` | @Observable presentation state, intents (`play`, `pause`, `seek(to:)`, `selectAudio`) | Contain recovery policy or networking |
 | `PlaybackStage` | The in-window player surface (hidden/full/mini) and `PlayerSession` | Know about the React frontend |
 | `NowPlayingController` / `PIPCoordinator` | macOS integration | Know about Silo |
 
-The coordinator is an actor; `PlayerModel` is `@MainActor`. Facts cross the
-boundary as `Sendable` values. SwiftUI owns rendering and layout only — it never
+`PlayerSession` and `PlayerModel` are `@MainActor`, and the coordinator runs on
+its caller. Engine facts arrive as `Sendable` values. SwiftUI owns rendering and layout only — it never
 holds an `AVPlayer`.
 
 ### 4.2 Dependency injection
@@ -512,6 +517,24 @@ idle
          ├─ final progress sample
          └─ DELETE /playback/{session_id}  with a stable stop_id (retried verbatim)
 ```
+
+Ownership while requests are on their way:
+
+- **The newest Play wins.** `PlaybackClaim` drops an older title that finishes
+  resolving late. The next episode never takes over from a title the viewer
+  has just chosen.
+- **A start is never aborted.** Its answer is the only thing that names the
+  session Silo created. If the player closed or moved on meanwhile, that
+  session is stopped and never played.
+- **One replan is in flight.** One intent of each operation can wait: recovery
+  first, then a seek, then the rest. Audio and subtitle choices travel
+  together. An answer or refusal for a replaced plan is ignored.
+- **Play and pause are read when a load is ready**, so a pause pressed while
+  media loads is kept.
+- **`releaseSession` is the only way out**: summary, final sample, local
+  progress and one stop. A fresh attempt releases the old session before it
+  starts, unless Silo said the session is gone. It then reads the installation
+  again and keeps the position, audio and subtitle that were on.
 
 End of media: report the final sample, stop the session, then (outside this
 subsystem) let the shell offer Next Up. Autoplay-next performs a **new start**
@@ -572,8 +595,12 @@ Notes:
   delivered bitrate; without that evidence the estimate goes with no source,
   so the server plans under it but records no learned limit. The estimate is
   kept for the attempt and repeated (without a source) on later replans until
-  Restore quality, a quality change or a new start. Only `auto` is lowered; a
-  pinned quality or a plan with `quality_reduction_unavailable` is left alone.
+  Restore quality, a quality change or a new start. A quality the viewer
+  picked is never lowered silently: the prompt offers the next rung by name,
+  for this playback only. A plan with `quality_reduction_unavailable` is left
+  alone.
+- A download has no server to ask for another route. A failure stops the player
+  and says what is wrong with the file. Retry reopens it where it stopped.
 
 ### 6.1 Buffering quality classification (`PlaybackStallAccounting`)
 
@@ -602,19 +629,25 @@ server remembers for the device and connection.
   of the attempt has played, a trigger (and a start wait that first-frame ends)
   also requires measured throughput below the delivered bitrate; once the
   attempt has played, no evidence is needed to lower, and the evidence only
-  decides whether the lowering carries `observed_rebuffer`.
+  decides whether the lowering carries `observed_rebuffer`. A stopped clock
+  sends no ticks, so `watchStall` judges a wait in progress on its own timer.
+- **Holding back**: an open prompt, the re-offer wait, an answered title or a
+  replan in flight suppresses a trigger without using it up. An unanswered
+  prompt clears the history and may return 120 s after it first appeared. A
+  lowering whose plan never arrives is watched again after 60 s.
 - **Summary** (`plan_summary`): `played_ms`, `stall_count`, `stall_total_ms`,
-  `stall_longest_ms`, `buffering_mode: "always"`, `buffering_action`
-  (`none`/`lowered`), `stall_basis: "playing"`, `delivered_kbps`, and
+  `stall_longest_ms`, `buffering_mode` (the profile's), `buffering_action`
+  (`none`/`lowered`/`accepted`/`kept`/`timed_out`/`ignored`), `stall_basis: "playing"`, `delivered_kbps`, and
   `throughput_kbps` measured from the plan's media bytes over receiving time
   (≥ 1 s receiving, 100..1,000,000 kbps) where the engine can measure it
   (AetherEngine `LiveTelemetry.demuxerBytesFetched`; AVFoundation access logs
   are not per-request and are omitted). `headroom_kbps` and `clean_played_ms`
-  (a clean window of ≥ 2 minutes, ≥ 8 counted segment ticks of ≥ 256 KiB, 40 %
+  (a clean window of ≥ 2 minutes, ≥ 8 one-second reads of ≥ 256 KiB, 40 %
   of their rate) are the evidence that clears a first-strike limit. The summary
   is sent once per adopted plan when it stops being the playing plan and before
-  a fresh start; a connection read or fresh start waits at most 1 s for
-  summaries in flight.
+  a fresh start. A refused replan leaves the plan playing, so its summary
+  waits. A connection read or fresh start waits at most 1 s for summaries and
+  stops in flight.
 
 ### 6.1a Connection-interruption presentation and re-acquisition
 
@@ -732,9 +765,12 @@ Rules:
   renditions so the player can apply the same timing controls on all routes.
 
 **HDR presentation.** Native HDR10 and HLG require AVFoundation HDR playback
-eligibility and a hardware HEVC Main 10 decode entry. Display headroom alone
-does not establish either format. The output snapshot is refreshed on display
-changes and accompanies the device capabilities.
+eligibility, a hardware HEVC Main 10 decode entry and headroom on the display
+the player is on. Eligibility covers every attached display, so an SDR monitor
+beside an HDR one needs its own headroom checked. Headroom alone does not
+establish either format. The output snapshot is refreshed when the player
+changes display or the display changes, and accompanies the device
+capabilities.
 
 Silo v3 §3 also allows local presentation on `original_http`. With a measured
 output, Aether available, hardware 10-bit HEVC and Matroska or MP4-family
@@ -1092,10 +1128,13 @@ fields and `adaptation_reasons` when a server sends them, and `PlaybackLog`
 logs delivery, method, output protocol/container, source and output resolution,
 codecs, timeline numbers and degradations. `first_frame` (with `first_frame_ms`)
 and `plan_summary` route events are sent only when the server advertises
-`playback_route_diagnostics` / `playback_plan_summary_v1`.
+`playback_route_diagnostics` / `playback_plan_summary_v1`. `first_frame_ms`
+runs from the viewer's press and goes only with the start it asked for. An
+automatic start, a recovery or a later plan leaves it out.
 
 Capabilities: `PlaybackOutputProbe` claims HDR10/HLG only from
-`AVPlayer.eligibleForHDRPlayback` ∩ 10-bit HEVC decode, and sends
+`AVPlayer.eligibleForHDRPlayback` ∩ the display's EDR headroom ∩ 10-bit HEVC
+decode, and sends
 `output.display` only with a real panel measurement. `DecodeCapabilities`
 includes UHD 4K60 H.264 (level 5.2) and HEVC bounds (10-bit HEVC), ProRes 4K30
 and hardware AV1 4K60 where VideoToolbox reports it, and the DTS/TrueHD/PCM
@@ -1362,6 +1401,10 @@ surfaced two runtime defects, both fixed:
   and during a scrub or volume drag. Clicking a control or the video calls
   `reveal()` so the quiet period restarts. The pointer hides with the controls
   (`NSCursor.setHiddenUntilMouseMoves(true)`).
+- The controls never hide while VoiceOver or Switch Control is on, because
+  neither moves the pointer to bring them back. The seek and volume tracks
+  answer VoiceOver's increment and decrement with the skip intervals and 10%
+  volume steps.
 - Press `F` or use the full-screen button to toggle full screen.
 
 The full player's timeline shows elapsed time on the left and remaining time
@@ -1410,6 +1453,14 @@ narrow, keeping the transport centred.
 - **Play/Pause** follows the viewer's intent (`wantsToPlay`) as before.
 - **Stop** ends the session through the normal stop lifecycle and returns to
   browsing; playback is never left running in the background.
+- **Playback menu** (`AppMenus`) offers the same actions from the menu bar, and
+  works while the mini player is up. Its ⌘-arrow shortcuts apply only to the
+  full player with no dialog open, because they also move the caret in a text
+  field.
+- **Media keys, headphones and Now Playing** (`PlayerMediaCommands`) get play,
+  pause, seek and speed for every title. An episode with a neighbour in its
+  season adds previous and next. Anything else adds the skip intervals, as Now
+  Playing has room for one pair.
 
 The old Share/Cast route picker was removed from the player chrome; the shared
 AirPlay eligibility rule remains for native playback integration.
@@ -1497,7 +1548,7 @@ adopted:
   `.seeking` is no longer a `showsActivity` wait, so the play/pause button
   stays usable during a seek. A newer seek supersedes an older one in the
   engine and the replan queue; paused seeks stay paused, playing seeks resume.
-- Skip buttons and arrow keys pass Aether a tolerance of a quarter of the
+- Skip buttons and arrow keys pass the engine a tolerance of a quarter of the
   distance, up to two seconds, so a skip in a long GOP needs less decoding.
   The landing event reports the real position. Scrubbing, remote seeks and
   skips to the start or end stay exact. Aether's software route ignores the
@@ -1537,7 +1588,10 @@ episodes with their own state, the season rollups, the series-level watched
 flag and the viewer's intent. For each episode it uses the server's
 `user_data`:
 
-- `played` — the episode is completed. A completed episode never resumes.
+- `played` records a previous completion. Silo clears the position on
+  completion and can save a new position during a rewatch while keeping
+  `played` true. With a watched series or season rollup, only played episodes
+  qualify for resume. This excludes stale first-viewing progress.
 - `position_seconds`/`duration_seconds` — a saved resume point only when past
   the 30-second start grace and not within 5 seconds of the end
   (`PlaybackResumePoint`); `is_in_progress` is not trusted on its own.
@@ -1553,17 +1607,18 @@ episode number, then id (the official `sortedForDisplay`/episode sort).
 
 | State | Target | Start | Label |
 |---|---|---|---|
-| Series/season marked watched, or every episode completed | first regular episode (episode 1) | `0` (resume points ignored) | `Play from episode 1` |
+| Watched series or season without an active rewatch, or explicit Start Over | first regular episode (episode 1) | `0` | `Play from episode 1` |
 | No playback history | first regular episode | `0` | `Play from episode 1` |
-| An incomplete episode exists | the most recently active incomplete episode (season Play: within that season only) | saved resume position | `Resume` |
+| A first viewing or rewatch has a resume point | the most recently active incomplete episode (season Play: within that season only) | saved resume position | `Resume` |
 | Previous episode(s) completed, an unwatched episode remains | first unwatched episode in canonical order | `0` | `Continue S1 E4` (or `Play from episode 1` when nothing was completed yet) |
-| Explicitly chosen episode (thumbnail, episode page) | that episode, never redirected | saved resume position if incomplete, else `0` (unwatched and completed alike) | episode's own `Resume S1 E2` / `Play S1 E2` |
+| Explicitly chosen episode (thumbnail, episode page) | that episode, never redirected | saved position if available, else `0` | episode's own `Resume S1 E2` / `Play S1 E2` |
 
 The resume dialog shows the title and saved position (`m:ss` or `h:mm:ss`)
 above **Start over** and **Resume**. Only the displayed timestamp drops
-fractional seconds. Series, season and episode plans send an **explicit**
-`start_position` (`0` or the saved position) so the server can never silently
-resume an old position the viewer did not ask for.
+fractional seconds. Fresh watch progress takes precedence over the episode
+list, including when a completion has cleared the position. Start Over and
+automatic advancement send `0`. Resume uses the saved position, leaving
+placement of a split title to Silo as described in §17.
 
 ### 18.2 Queue and automatic continuation
 
@@ -1591,8 +1646,8 @@ selection is never overridden by an older continuation.
   start-from-the-beginning. Watched thumbnails are dimmed with a check, and a
   watched episode shows no partial progress bar.
 - **Marking watched** — `markWatched` on a series or season sets the watched
-  flag locally, clears episode resume state and re-reads the page; a watched
-  series therefore offers `Play from episode 1` and starts a new session.
+  flag locally and re-reads the page. Marking a series or season watched
+  clears first-viewing positions and preserves active rewatches.
 - **After playback** — `PlaybackStage` bumps `stateRevision` when an item ends,
   the player stops or it enters the mini (PiP) card; the open title page re-reads
   its playback state, so the Play label and progress follow what happened.

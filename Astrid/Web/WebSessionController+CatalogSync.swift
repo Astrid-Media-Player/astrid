@@ -222,10 +222,9 @@ extension WebSessionController {
         }
     }
 
-    /// `NSWorkspace` posts wake notifications on its own centre only.
     func observeWake() {
         guard catalogSync.wakeObserver == nil else { return }
-        catalogSync.wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+        catalogSync.wakeObserver = workspaceNotifications.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.catalogDidWake() }
@@ -234,7 +233,7 @@ extension WebSessionController {
 
     func stopObservingWake() {
         if let observer = catalogSync.wakeObserver {
-            NSWorkspace.shared.notificationCenter.removeObserver(observer)
+            workspaceNotifications.removeObserver(observer)
         }
         catalogSync.wakeObserver = nil
     }

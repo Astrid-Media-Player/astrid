@@ -1,3 +1,5 @@
+import { Notice } from "../../components/common/Notice";
+import { DialogPresence } from "../../components/common/DialogPresence";
 import { ProfileImage } from "../../components/media/ProfileImage";
 import { Tooltip } from "../../components/common/Tooltip";
 import { ArtworkImage } from "../../components/media/ArtworkImage";
@@ -20,7 +22,7 @@ import { Switch } from "../../components/common/Switch";
 import { Toast, ToastRegion } from "../../components/common/Toast";
 import { ContextMenu } from "../../components/menus/ContextMenu";
 import { t } from "../../i18n";
-import { ProfileDialog } from "./ProfileDialog";
+import { DialogFrame } from "../../components/common/DialogFrame";
 import { ProfileRestrictionsDialog } from "./ProfileRestrictionsDialog";
 
 /** The profile switcher, driven by the native `ProfilePickerModel`.
@@ -343,7 +345,7 @@ export function ProfilePickerScreen({
             : "";
         if (write.kind === "create") setCreateError(message || t("Couldn’t create profile"));
         else if (write.kind === "edit")
-          setEditError(message || t("The profile could not be saved. Please try this again."));
+          setEditError(message || t("The profile could not be saved. Try again."));
         else
           setNotice({ message: t("Couldn't delete {name}", { name: write.name }), tone: "error" });
       });
@@ -489,7 +491,7 @@ export function ProfilePickerScreen({
                 role="alert"
               >
                 <Icon name="warningCircle" size={14} />
-                {t("The PIN was not accepted. Please try again.")}
+                {t("The PIN was not accepted. Try again.")}
               </span>
             ) : null}
           </form>
@@ -508,66 +510,72 @@ export function ProfilePickerScreen({
         </div>
       </div>
 
-      {creatingProfile ? (
-        <NewProfileDialog
-          busy={state?.isCreatingProfile === true}
-          error={createError}
-          onCancel={() => {
-            setCreatingProfile(false);
-            setCreateError(undefined);
-          }}
-          onCreate={(name, isChild) => sendWrite({ kind: "create", name, isChild })}
-        />
-      ) : null}
+      <DialogPresence>
+        {creatingProfile ? (
+          <NewProfileDialog
+            busy={state?.isCreatingProfile === true}
+            error={createError}
+            onCancel={() => {
+              setCreatingProfile(false);
+              setCreateError(undefined);
+            }}
+            onCreate={(name, isChild) => sendWrite({ kind: "create", name, isChild })}
+          />
+        ) : null}
+      </DialogPresence>
 
-      {editingProfile ? (
-        <EditProfileDialog
-          profile={editingProfile}
-          categories={state?.profilePhotoCategories ?? []}
-          busy={state?.isUpdatingProfile === true}
-          error={editError}
-          onCancel={() => {
-            setEditingProfile(null);
-            setEditError(undefined);
-          }}
-          onSave={(changes) =>
-            sendWrite({
-              kind: "edit",
-              profileID: editingProfile.id,
-              name: editingProfile.name,
-              changes,
-            })
-          }
-        />
-      ) : null}
+      <DialogPresence>
+        {editingProfile ? (
+          <EditProfileDialog
+            profile={editingProfile}
+            categories={state?.profilePhotoCategories ?? []}
+            busy={state?.isUpdatingProfile === true}
+            error={editError}
+            onCancel={() => {
+              setEditingProfile(null);
+              setEditError(undefined);
+            }}
+            onSave={(changes) =>
+              sendWrite({
+                kind: "edit",
+                profileID: editingProfile.id,
+                name: editingProfile.name,
+                changes,
+              })
+            }
+          />
+        ) : null}
+      </DialogPresence>
 
-      {restricting?.loaded.restrictions ? (
-        <ProfileRestrictionsDialog
-          profile={restricting.profile}
-          restrictions={restricting.loaded.restrictions}
-          libraries={restricting.loaded.libraries}
-          busy={state?.isUpdatingProfile === true}
-          error={editError}
-          onCancel={() => {
-            setRestricting(undefined);
-            setEditError(undefined);
-          }}
-          onSave={(changes) =>
-            sendWrite({
-              kind: "edit",
-              profileID: restricting.profile.id,
-              name: restricting.profile.name,
-              changes,
-            })
-          }
-        />
-      ) : null}
+      <DialogPresence>
+        {restricting?.loaded.restrictions ? (
+          <ProfileRestrictionsDialog
+            profile={restricting.profile}
+            restrictions={restricting.loaded.restrictions}
+            libraries={restricting.loaded.libraries}
+            busy={state?.isUpdatingProfile === true}
+            error={editError}
+            onCancel={() => {
+              setRestricting(undefined);
+              setEditError(undefined);
+            }}
+            onSave={(changes) =>
+              sendWrite({
+                kind: "edit",
+                profileID: restricting.profile.id,
+                name: restricting.profile.name,
+                changes,
+              })
+            }
+          />
+        ) : null}
+      </DialogPresence>
 
       {deletingProfile ? (
         <ConfirmDialog
           title={t("Delete {name}?", { name: deletingProfile.name })}
           message={t(
-            "The profile and its watch history will be removed from this account. Please be sure as this cannot be undone.",
+            "The profile and its watch history will be removed from this account. This can't be undone.",
           )}
           icon="trash"
           destructive
@@ -583,31 +591,33 @@ export function ProfilePickerScreen({
         />
       ) : null}
 
-      {pendingWrite && state?.managerPINProfileID ? (
-        <ManagerPINDialog
-          profileName={
-            state.profiles.find((entry) => entry.id === state.managerPINProfileID)?.name ?? ""
-          }
-          busy={state.isCheckingManagerPIN === true}
-          rejected={state.managerPINRejected === true}
-          onCancel={() => {
-            setPendingWrite(null);
-            bridge
-              .send<ProfilePickerState>(Commands.profileCancelManagerPIN, {})
-              .then(setState)
-              .catch(() => {});
-          }}
-          onSubmit={(value) => {
-            bridge
-              .send<ProfilePickerState>(Commands.profileSubmitManagerPIN, { pin: value })
-              .then((next) => {
-                setState(next);
-                if (!next.managerPINProfileID) onManagerPINVerified();
-              })
-              .catch(() => {});
-          }}
-        />
-      ) : null}
+      <DialogPresence>
+        {pendingWrite && state?.managerPINProfileID ? (
+          <ManagerPINDialog
+            profileName={
+              state.profiles.find((entry) => entry.id === state.managerPINProfileID)?.name ?? ""
+            }
+            busy={state.isCheckingManagerPIN === true}
+            rejected={state.managerPINRejected === true}
+            onCancel={() => {
+              setPendingWrite(null);
+              bridge
+                .send<ProfilePickerState>(Commands.profileCancelManagerPIN, {})
+                .then(setState)
+                .catch(() => {});
+            }}
+            onSubmit={(value) => {
+              bridge
+                .send<ProfilePickerState>(Commands.profileSubmitManagerPIN, { pin: value })
+                .then((next) => {
+                  setState(next);
+                  if (!next.managerPINProfileID) onManagerPINVerified();
+                })
+                .catch(() => {});
+            }}
+          />
+        ) : null}
+      </DialogPresence>
 
       {confirmingSignOut ? (
         <ConfirmDialog
@@ -825,7 +835,7 @@ export function NewProfileDialog({
   const trimmed = name.trim();
 
   return (
-    <ProfileDialog
+    <DialogFrame
       className="astrid-new-profile"
       titleID="astrid-new-profile-title"
       busy={busy}
@@ -877,12 +887,7 @@ export function NewProfileDialog({
             onChange={setIsChild}
           />
         </div>
-        {error ? (
-          <p className="astrid-profile-dialog__error" role="alert">
-            <Icon name="warningCircle" size={14} />
-            <span>{error}</span>
-          </p>
-        ) : null}
+        {error ? <Notice tone="error">{error}</Notice> : null}
         <div className="astrid-confirm__actions">
           <Button
             type="button"
@@ -902,7 +907,7 @@ export function NewProfileDialog({
           </Button>
         </div>
       </form>
-    </ProfileDialog>
+    </DialogFrame>
   );
 }
 
@@ -965,7 +970,7 @@ export function EditProfileDialog({
   };
 
   return (
-    <ProfileDialog
+    <DialogFrame
       className="astrid-edit-profile"
       titleID="astrid-edit-profile-title"
       busy={busy}
@@ -1086,12 +1091,7 @@ export function EditProfileDialog({
           </div>
         ) : null}
 
-        {error ? (
-          <p className="astrid-profile-dialog__error" role="alert">
-            <Icon name="warningCircle" size={14} />
-            <span>{error}</span>
-          </p>
-        ) : null}
+        {error ? <Notice tone="error">{error}</Notice> : null}
 
         <div className="astrid-confirm__actions">
           <Button
@@ -1112,7 +1112,7 @@ export function EditProfileDialog({
           </Button>
         </div>
       </form>
-    </ProfileDialog>
+    </DialogFrame>
   );
 }
 
@@ -1148,7 +1148,7 @@ export function ManagerPINDialog({
   };
 
   return (
-    <ProfileDialog
+    <DialogFrame
       className="astrid-manager-pin"
       titleID="astrid-manager-pin-title"
       busy={busy}
@@ -1183,7 +1183,7 @@ export function ManagerPINDialog({
         {rejected ? (
           <span className="astrid-profile-pin__error" role="alert">
             <Icon name="warningCircle" size={14} />
-            {t("The PIN was not accepted. Please try again.")}
+            {t("The PIN was not accepted. Try again.")}
           </span>
         ) : null}
         <div className="astrid-confirm__actions">
@@ -1205,7 +1205,7 @@ export function ManagerPINDialog({
           </Button>
         </div>
       </form>
-    </ProfileDialog>
+    </DialogFrame>
   );
 }
 

@@ -1,3 +1,6 @@
+import { Tabs } from "../../components/common/Tabs";
+import { DIALOG_CLOSE_MS } from "../../hooks/useDialogTransition";
+import { DialogPresence } from "../../components/common/DialogPresence";
 import { Button } from "../../components/common/Button";
 import { PageContinuation } from "../../components/common/PageContinuation";
 import { ArtworkImage } from "../../components/media/ArtworkImage";
@@ -130,26 +133,17 @@ export function LibraryScreen(props: LibraryScreenProps) {
         <h2 className="astrid-page__title">{title}</h2>
         {count && <span className="astrid-library__count">{count}</span>}
       </div>
-      <div
-        className="astrid-library__tabs"
-        role="tablist"
-        aria-label={title || t("Library sections")}
-      >
-        {LIBRARY_TABS.map((spec) => (
-          <button
-            key={spec.id}
-            type="button"
-            role="tab"
-            className="astrid-library__tab"
-            id={`astrid-library-tab-${spec.id}`}
-            aria-selected={tab === spec.id}
-            aria-controls={`astrid-library-panel-${spec.id}`}
-            onClick={() => selectTab(spec.id)}
-          >
-            {t(spec.label)}
-          </button>
-        ))}
-      </div>
+      <Tabs
+        ariaLabel={title || t("Library sections")}
+        items={LIBRARY_TABS.map((spec) => ({
+          id: spec.id,
+          label: t(spec.label),
+          tabID: `astrid-library-tab-${spec.id}`,
+          panelID: `astrid-library-panel-${spec.id}`,
+        }))}
+        value={tab}
+        onChange={selectTab}
+      />
     </header>
   );
 
@@ -539,27 +533,34 @@ function CollectionsTab({
         </>
       )}
 
-      {flowOpen ? (
-        <NewCollectionFlow
-          capabilities={capabilities.data}
-          libraries={libraryName ? [{ id: libraryID, name: libraryName }] : []}
-          libraryID={libraryID}
-          onClose={() => setFlowOpen(false)}
-          onCreated={(target) => {
-            setFlowOpen(false);
-            onOpen({
-              id: target.id,
-              title: target.title,
-              posterURL: undefined,
-              itemCount: 0,
-              source: "user",
-            });
-            void collections.reload();
-          }}
-          onRefresh={() => void collections.reload()}
-          onNotice={(message, tone) => setNotice({ message, tone })}
-        />
-      ) : null}
+      <DialogPresence>
+        {flowOpen ? (
+          <NewCollectionFlow
+            capabilities={capabilities.data}
+            libraries={libraryName ? [{ id: libraryID, name: libraryName }] : []}
+            libraryID={libraryID}
+            onClose={() => setFlowOpen(false)}
+            onCreated={(target) => {
+              setFlowOpen(false);
+              // Opening the collection replaces this page, so let the sheet leave.
+              window.setTimeout(
+                () =>
+                  onOpen({
+                    id: target.id,
+                    title: target.title,
+                    posterURL: undefined,
+                    itemCount: 0,
+                    source: "user",
+                  }),
+                DIALOG_CLOSE_MS,
+              );
+              void collections.reload();
+            }}
+            onRefresh={() => void collections.reload()}
+            onNotice={(message, tone) => setNotice({ message, tone })}
+          />
+        ) : null}
+      </DialogPresence>
 
       {notice ? (
         <ToastRegion>

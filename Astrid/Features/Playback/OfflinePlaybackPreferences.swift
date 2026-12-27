@@ -6,7 +6,7 @@
 //  kept locally so offline playback can keep applying the viewer's language,
 //  mode, forced-subtitle, appearance and sync preferences without contacting
 //  the server. Silo remains authoritative; the cache is refreshed on every
-//  successful effective-settings read and subtitle-setting write.
+//  successful effective-settings read, including the one after a write.
 //
 
 import Foundation
@@ -112,43 +112,6 @@ nonisolated struct OfflinePlaybackPreferences: Codable, Equatable, Sendable {
             timeFormat: effective.playerTimeFormat.rawValue)
     }
 
-    /// The subtitle settings from the loaded Settings page groups. Appearance
-    /// is not part of those groups, so the store preserves its previous value.
-    static func from(_ preferences: AccountPreferences?) -> Self? {
-        guard let preferences else { return nil }
-        let items = preferences.groups.flatMap(\.items)
-        func item(_ key: String) -> PreferenceItem? {
-            items.first { $0.key == key }
-        }
-        let language = item("playback.subtitle_language")?.value.stringValue
-        let mode = item("playback.subtitle_mode")?.value.stringValue
-        let forced = item("playback.show_forced_subtitles")?.value.boolValue
-        let sync = EffectiveSettings.syncSeconds(
-            item(EffectiveSettings.subtitleSyncKey)?.value.numberValue)
-        return Self(
-            subtitleLanguage: language,
-            subtitleMode: mode,
-            showForcedSubtitles: forced,
-            subtitleSyncSeconds: sync,
-            autoPlayNext: item("playback.auto_play_next")?.value.boolValue ?? true,
-            nextUpEnabled: item("playback.next_up_enabled")?.value.boolValue ?? true,
-            nextUpPromptSeconds: item("playback.next_up_prompt_seconds")?.value.numberValue
-                ?? PlaybackPromptSettings.defaultNextUpPromptSeconds,
-            skipBackSeconds: item("player.video_skip_back_seconds")?.value.numberValue
-                ?? PlaybackSkipIntervals.defaultBackSeconds,
-            skipForwardSeconds: item("player.video_skip_forward_seconds")?.value.numberValue
-                ?? PlaybackSkipIntervals.defaultForwardSeconds,
-            timeFormat: item("ui.time_format")?.value.stringValue)
-    }
-
-    func preservingAppearance(from previous: Self?) -> Self {
-        var copy = self
-        if copy.subtitleAppearance == nil {
-            copy.subtitleAppearance = previous?.subtitleAppearance
-        }
-        return copy
-    }
-
     /// The sparse effective-settings document `InitialSubtitlePreference`
     /// consumes, reconstructed from the cached values.
     var effectiveSettings: EffectiveSettings {
@@ -239,13 +202,6 @@ nonisolated struct OfflinePlaybackPreferencesStore: @unchecked Sendable {
 
     func record(effective: EffectiveSettings, serverURL: String, profileID: String) {
         save(OfflinePlaybackPreferences.from(effective),
-             serverURL: serverURL, profileID: profileID)
-    }
-
-    func record(preferences: AccountPreferences?, serverURL: String, profileID: String) {
-        guard let fresh = OfflinePlaybackPreferences.from(preferences) else { return }
-        let existing = load(serverURL: serverURL, profileID: profileID)
-        save(fresh.preservingAppearance(from: existing),
              serverURL: serverURL, profileID: profileID)
     }
 }

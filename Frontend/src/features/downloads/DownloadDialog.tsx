@@ -1,3 +1,4 @@
+import { Notice } from "../../components/common/Notice";
 import { Button } from "../../components/common/Button";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -5,6 +6,7 @@ import type { DownloadQualityChoice } from "../../bridge/types";
 import { isBridgeError } from "../../bridge/client";
 import { Icon } from "../../components/common/Icon";
 import { ArtworkImage } from "../../components/media/ArtworkImage";
+import { useDialogTransition } from "../../hooks/useDialogTransition";
 import { useFocusTrap } from "../../hooks/useFocusTrap";
 import { t } from "../../i18n";
 import {
@@ -71,6 +73,7 @@ export function DownloadDialog({
 }) {
   const terminology = terminologyProp ?? downloadTerminology();
   const isChangeQuality = mode === "changeQuality";
+  const { closing, transition } = useDialogTransition();
   const dialogRef = useRef<HTMLDivElement>(null);
   const titleID = useId();
   const initialQuality = (choices: DownloadQualityChoice[]) =>
@@ -103,14 +106,14 @@ export function DownloadDialog({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !busy) {
+      if (event.key === "Escape" && !busy && !closing) {
         event.stopPropagation();
         onClose();
       }
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [busy, onClose]);
+  }, [busy, closing, onClose]);
 
   const availableChoices = useMemo(
     () =>
@@ -185,7 +188,7 @@ export function DownloadDialog({
     <div
       className="astrid-dialog-backdrop"
       role="presentation"
-      data-open={true}
+      {...transition}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !busy) onClose();
       }}
@@ -360,14 +363,14 @@ export function DownloadDialog({
             {t("Showing all available download sizes.")}
           </p>
           {error || !hasAvailableChoice ? (
-            <p className="astrid-download-dialog__error" role="alert">
+            <Notice tone="error">
               {error ??
                 (isChangeQuality
                   ? t("No other download quality is available for this item.")
                   : t(
                       "No download quality is available for this title within the current limits.",
                     ))}
-            </p>
+            </Notice>
           ) : null}
           <div className="astrid-download-dialog__actions">
             <Button type="button" disabled={busy} onClick={onClose}>

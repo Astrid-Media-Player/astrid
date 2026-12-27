@@ -45,14 +45,14 @@ extension SubtitleBrowseDialog {
                 .frame(width: 30, height: 30)
                 .foregroundStyle(AstridTokens.accent)
             Text(L10n.string("Drop to add a subtitle"))
-                .font(AstridFont.primary(size: 17, weight: .semibold))
+                .font(AstridFont.text(.headline, weight: .semibold))
                 .foregroundStyle(AstridTokens.textPrimary)
             Text(String(localized: "Adds the subtitle to \(title) and turns it on right away."))
-                .font(AstridFont.primary(size: 13.5))
+                .font(AstridFont.text(.caption2))
                 .foregroundStyle(AstridTokens.textSecondary)
                 .multilineTextAlignment(.center)
             Text(String(localized: "Supported: \(SubtitleFileFormat.supportedExtensions)"))
-                .font(AstridFont.primary(size: 12.5))
+                .font(AstridFont.text(.caption2))
                 .foregroundStyle(AstridTokens.textTertiary)
         }
         .padding(24)
@@ -77,7 +77,7 @@ extension SubtitleBrowseDialog {
                 uploadZone
                 if let notice = browser.multipleFilesNotice, browser.uploadError == nil {
                     Text(notice)
-                        .font(AstridFont.primary(size: 12.5))
+                        .font(AstridFont.text(.caption2))
                         .foregroundStyle(AstridTokens.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("subtitle-browse-multiple-files")
@@ -88,7 +88,7 @@ extension SubtitleBrowseDialog {
                             .frame(width: 14, height: 14)
                             .foregroundStyle(AstridTokens.danger)
                         Text(error)
-                            .font(AstridFont.primary(size: 13))
+                            .font(AstridFont.text(.caption2))
                             .foregroundStyle(AstridTokens.textPrimary)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
@@ -117,10 +117,10 @@ extension SubtitleBrowseDialog {
                     .foregroundStyle(AstridTokens.textTertiary)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L10n.string("Drag a subtitle file here, or"))
-                        .font(AstridFont.primary(size: 14))
+                        .font(AstridFont.text(.caption))
                         .foregroundStyle(AstridTokens.textSecondary)
                     Text(L10n.string("SRT, VTT, ASS, SSA or SUB · up to 5 MB"))
-                        .font(AstridFont.primary(size: 12.5))
+                        .font(AstridFont.text(.caption2))
                         .foregroundStyle(AstridTokens.textTertiary)
                 }
                 Spacer(minLength: 8)
@@ -146,7 +146,7 @@ extension SubtitleBrowseDialog {
             presentFilePicker()
         } label: {
             Text(L10n.string("Browse Files…"))
-                .font(AstridFont.primary(size: 14, weight: .medium))
+                .font(AstridFont.text(.caption, weight: .medium))
                 .foregroundStyle(AstridTokens.textPrimary)
                 .padding(.horizontal, 14)
                 .frame(height: 32)
@@ -208,11 +208,11 @@ extension SubtitleBrowseDialog {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
                     Text(phaseLabel(phase))
-                        .font(AstridFont.primary(size: 14, weight: .medium))
+                        .font(AstridFont.text(.caption, weight: .medium))
                         .foregroundStyle(AstridTokens.textPrimary)
                     if let fraction = fraction ?? measuredFraction(phase: phase), fraction < 1 {
                         Text("\(Int((fraction * 100).rounded()))%")
-                            .font(AstridFont.primary(size: 13, weight: .medium).monospacedDigit())
+                            .font(AstridFont.text(.caption2, weight: .medium).monospacedDigit())
                             .foregroundStyle(AstridTokens.textSecondary)
                     }
                 }
@@ -220,7 +220,7 @@ extension SubtitleBrowseDialog {
                     uploadProgressBar(fraction)
                 }
                 Text(filename)
-                    .font(AstridFont.primary(size: 12.5))
+                    .font(AstridFont.text(.caption2))
                     .foregroundStyle(AstridTokens.textTertiary)
                     .lineLimit(1)
                     .truncationMode(.middle)

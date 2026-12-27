@@ -339,6 +339,10 @@ final class ProfileSettingsStub: PreferencesReading, SettingsProfileReading, @un
     var updateFailure: Error?
     var uploadedFilename: String?
     var definitions: [SettingsManifestDefinition] = []
+    var settings = ScopedSettings()
+    var deletedScopes: [String] = []
+    var undeletableScope: String?
+    var effectiveFailure: SiloAPIError?
     var farmProfilePhotosSupported = true
     var catalogFailure: SiloAPIError?
     private(set) var catalogReads = 0
@@ -357,12 +361,18 @@ final class ProfileSettingsStub: PreferencesReading, SettingsProfileReading, @un
         SettingsManifest(revision: 1, definitions: definitions)
     }
     func effectiveSettings(_ scope: ProfileScope) async throws -> EffectiveSettings {
-        EffectiveSettings(items: [])
+        if let effectiveFailure { throw effectiveFailure }
+        return settings.effective
     }
     func setSetting(key: String, value: PreferenceValue, scopeName: String, _ scope: ProfileScope) async throws -> SettingValue {
-        SettingValue(key: key, scope: scopeName, value: value.webJSON, revision: 1)
+        settings[key, scopeName] = value.webJSON
+        return SettingValue(key: key, scope: scopeName, value: value.webJSON, revision: 1)
     }
-    func deleteSetting(key: String, scopeName: String, _ scope: ProfileScope) async throws {}
+    func deleteSetting(key: String, scopeName: String, _ scope: ProfileScope) async throws {
+        if scopeName == undeletableScope { throw SiloAPIError.malformedProblem(statusCode: 503) }
+        deletedScopes.append(scopeName)
+        try settings.delete(key, scopeName)
+    }
 
     func branding(_ scope: ProfileScope) async throws -> ServerBranding {
         ServerBranding(serverName: "Silo", loginSubtitle: "")

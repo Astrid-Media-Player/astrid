@@ -91,7 +91,11 @@ nonisolated enum CredentialStoreError: Error, Equatable, Sendable {
 nonisolated struct KeychainCredentials: CredentialStoring {
 
     private func query(_ key: String) -> [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "Astrid.Silo.Sessions", kSecAttrAccount as String: key]
+        [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: AppIdentity.current.credentialService,
+            kSecAttrAccount as String: key
+        ]
     }
 
     func credentials(for serverKey: String) throws -> StoredCredentials? {

@@ -65,7 +65,9 @@ nonisolated struct PlaybackCapabilities: Equatable, Sendable {
     }
 
     var supportsProtocolV3: Bool { protocolVersions.contains(3) }
-    var isAvailable: Bool { isAllowed && state != "not_configured" }
+    /// The protocol-v3 document can omit state. When supplied, only an
+    /// explicit available state permits playback.
+    var isAvailable: Bool { isAllowed && (state == nil || state == "available") }
 
     func has(_ feature: PlaybackCapabilities.Feature) -> Bool {
         features.contains(feature.rawValue)
