@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import type { LiveTVChannel } from "../../bridge/types";
 import { ArtworkImage } from "../../components/media/ArtworkImage";
+import { useStoredChoice } from "../../hooks/useStoredChoice";
 import { t } from "../../i18n";
 
 /** A logo the server is still fetching answers later, so it is asked for again. */
@@ -18,9 +19,16 @@ export function channelInitials(name: string): string {
 export function ChannelLogo({
   channel,
   size = "md",
+  fallback,
+  onFailed,
 }: {
   channel: LiveTVChannel;
-  size?: "xs" | "sm" | "md" | "lg";
+  /** `label` is as wide as the art, to stand where the channel's name would. */
+  size?: "xs" | "sm" | "md" | "lg" | "label";
+  /** Shown until the logo is there, instead of the channel's initials. */
+  fallback?: ReactNode;
+  /** Whether the logo could not be shown, each time that is found out. */
+  onFailed?: (failed: boolean) => void;
 }) {
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
@@ -47,6 +55,7 @@ export function ChannelLogo({
       data-size={size}
       data-color={channel.color}
       data-tone={loaded ? channel.logoTone : undefined}
+      data-loaded={loaded || undefined}
       aria-hidden="true"
     >
       {channel.logoURL && !failed ? (
@@ -58,13 +67,21 @@ export function ChannelLogo({
           draggable={false}
           kind="logo"
           mediaID={channel.id}
-          onLoad={() => setLoaded(true)}
-          onError={() => setFailed(true)}
+          onLoad={() => {
+            setLoaded(true);
+            onFailed?.(false);
+          }}
+          onError={() => {
+            setFailed(true);
+            onFailed?.(true);
+          }}
         />
       ) : null}
-      {loaded && !failed ? null : (
-        <span className="astrid-channel-logo__monogram">{channelInitials(channel.name)}</span>
-      )}
+      {loaded && !failed
+        ? null
+        : (fallback ?? (
+            <span className="astrid-channel-logo__monogram">{channelInitials(channel.name)}</span>
+          ))}
     </span>
   );
 }
@@ -83,6 +100,12 @@ export function ChannelName({ channel }: { channel: LiveTVChannel }) {
   );
 }
 
+/** Whether pictures carry a channel's logo in place of its name, on this Mac. */
+export function useLogoLabels() {
+  const [label, setLabel] = useStoredChoice("astrid.liveTV.channelLabel", ["name", "logo"]);
+  return [label === "logo", (logos: boolean) => setLabel(logos ? "logo" : "name")] as const;
+}
+
 /** The channel in the corner of a picture, as a broadcaster would mark it. */
 export function ChannelChip({
   channel,
@@ -92,6 +115,16 @@ export function ChannelChip({
   /** Off where the picture is the channel's logo already. */
   showsLogo: boolean;
 }) {
+  const [logoLabels] = useLogoLabels();
+  if (logoLabels && channel.logoURL) {
+    // The picture is the logo already, and says enough by itself.
+    if (!showsLogo) return null;
+    return (
+      <span className="astrid-channel-chip" role="img" aria-label={channel.name}>
+        <ChannelLogo channel={channel} size="label" fallback={<ChannelName channel={channel} />} />
+      </span>
+    );
+  }
   return (
     <span className="astrid-channel-chip">
       {showsLogo && channel.logoURL ? <ChannelLogo channel={channel} size="xs" /> : null}

@@ -605,6 +605,33 @@ describe("Live TV on Home", () => {
     expect(payload?.rows).toEqual([expect.objectContaining({ id: "r1", isHidden: true })]);
   });
 
+  it("puts logos in place of names, but only where there is one", async () => {
+    localStorage.removeItem("astrid.liveTV.channelLabel");
+    const now = program("a", { imageURL: "https://silo.test/a.webp" });
+    const withLogo = item("1", { now });
+    withLogo.channel = { ...withLogo.channel, logoURL: "https://silo.test/logo.webp" };
+    await show(screen(), {
+      "tv.onNow": () => ({ items: [withLogo, item("2", { now })], page: page() }),
+      "tv.homeRows": () => ({ rows: [], clockOffsetMs: 0, etag: '"7"' }),
+    });
+    const chips = () => Array.from(document.querySelectorAll(".astrid-channel-chip"));
+    const logo = () => chips()[0]?.querySelector("img") as HTMLImageElement;
+    expect(chips()[0]?.textContent).toContain("Channel 1");
+    await press(labelled("Customise Live TV"));
+    await settle(20);
+    await press(button("Appearance"));
+    await press(document.querySelector('[role="switch"]') as HTMLElement);
+    // The cards behind the sheet follow at once. The name stands in until the logo is there.
+    expect(chips()[0]?.getAttribute("aria-label")).toBe("Channel 1");
+    expect(chips()[0]?.textContent).toContain("Channel 1");
+    await act(async () => void logo().dispatchEvent(new Event("load")));
+    expect(chips()[0]?.textContent).toBe("");
+    expect(chips()[1]?.textContent).toContain("Channel 2");
+    await act(async () => void logo().dispatchEvent(new Event("error")));
+    expect(chips()[0]?.textContent).toContain("Channel 1");
+    localStorage.removeItem("astrid.liveTV.channelLabel");
+  });
+
   it("hides a collection at once", async () => {
     await show(screen(), {
       "tv.homeRows": () => ({ rows: [], clockOffsetMs: 0, etag: '"7"' }),

@@ -267,6 +267,31 @@
   padding: 0;
   font-size: 10px;
 }
+/* In place of the name: the art at its own width, on the label's own ground. */
+.astrid-channel-logo[data-size="label"] {
+  width: auto;
+  min-width: 0;
+  height: 27px;
+  overflow: visible;
+}
+.astrid-channel-logo[data-size="label"]:not([data-tone="dark"]) {
+  background: none;
+}
+.astrid-channel-logo[data-size="label"][data-tone="dark"] {
+  box-shadow: 0 0 0 3px var(--text-primary);
+}
+.astrid-channel-logo[data-size="label"] img {
+  width: 100%;
+  padding: 0;
+  opacity: 0;
+}
+.astrid-channel-logo[data-size="label"][data-loaded] img {
+  position: static;
+  width: auto;
+  max-width: 112px;
+  height: 27px;
+  opacity: 1;
+}
 .astrid-live-card__about {
   display: grid;
   margin-top: 10px;

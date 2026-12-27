@@ -97,6 +97,8 @@ export function LiveTVCard({
   const left = now && !now.isUnlisted ? timeLeft(now.endMs, nowMs) : undefined;
   // Without its picture a card shows the channel's mark, which is underneath.
   const [failedURL, setFailedURL] = useState<string>();
+  // Its corner has to name the channel when the logo in the middle cannot.
+  const [logoFailed, setLogoFailed] = useState(false);
   const hasPicture = Boolean(now?.imageURL && now.imageURL !== failedURL);
   const badge = now && programBadge(now);
   const title = now ? programTitle(now) : t("Nothing on right now");
@@ -116,7 +118,7 @@ export function LiveTVCard({
           >
             <span className="astrid-poster-card__media">
               <span className="astrid-live-card__plate" data-empty={!now || undefined}>
-                <ChannelLogo channel={channel} size="lg" />
+                <ChannelLogo channel={channel} size="lg" onFailed={setLogoFailed} />
               </span>
               {now?.imageURL && hasPicture ? (
                 <ArtworkImage
@@ -129,7 +131,7 @@ export function LiveTVCard({
                   onError={() => setFailedURL(now.imageURL)}
                 />
               ) : null}
-              <ChannelChip channel={channel} showsLogo={hasPicture} />
+              <ChannelChip channel={channel} showsLogo={hasPicture || logoFailed} />
               {channel.isPlayable ? (
                 <PlayDisc />
               ) : (
