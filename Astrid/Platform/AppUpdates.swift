@@ -50,9 +50,10 @@ final class AppUpdates: AutomaticUpdatePreference {
 
     /// Starts Sparkle's updater and forces the launch check when the viewer
     /// has automatic checks enabled. Sparkle handles the scheduled checks and
-    /// presents any available update through its standard user driver.
+    /// presents any available update through its standard user driver. The feed
+    /// is for the released app, so development builds never start the updater.
     func start() {
-        guard !hasStarted, !ProcessInfo.processInfo.isRunningAstridTests else { return }
+        guard !hasStarted, AppIdentity.current.isProduction, !ProcessInfo.processInfo.isRunningAstridTests else { return }
         hasStarted = true
         controller.startUpdater()
         if updater.automaticallyChecksForUpdates {
