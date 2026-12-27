@@ -149,7 +149,7 @@ extension WebSessionController {
                 queue: plan.queue, tracks: tracks,
                 fallbackStartPosition: plan.start.isResume ? plan.start.startPositionSeconds : nil,
                 automaticStarts: automaticStarts, offerResumePrompt: true,
-                resumesRewatch: plan.action == .playEpisode,
+                isEpisodePlay: plan.action == .playEpisode,
                 restorePlayingNextFor: source)
         }
     }

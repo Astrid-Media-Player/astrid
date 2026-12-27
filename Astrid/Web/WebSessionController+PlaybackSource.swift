@@ -66,7 +66,7 @@ extension WebSessionController {
         fallbackStartPosition: Double? = nil,
         automaticStarts: Int = 0,
         offerResumePrompt: Bool = true,
-        resumesRewatch: Bool = false,
+        isEpisodePlay: Bool = false,
         restorePlayingNextFor sourceModel: PlayerModel? = nil
     ) async {
         resumePrompt = nil
@@ -82,6 +82,7 @@ extension WebSessionController {
                     for: local.data.mediaItemID) != nil
                 let resume = localResume
                     ?? (hasLocalProgress ? nil : fallbackStartPosition)
+                let fromBeginning = fromBeginning && !(isEpisodePlay && resume != nil)
                 if offerResumePrompt, !fromBeginning, let position = resume {
                     presentResumePrompt(
                         itemID: local.data.mediaItemID, scope: local.scope,
@@ -95,10 +96,12 @@ extension WebSessionController {
                     local: local, startPosition: start, queue: localQueue,
                     automaticStarts: automaticStarts)
             case .server(let scope, let watch, let serverResume, let localAuthoritative, let positionFileID):
-                // Silo keeps a split title's position through a rewatch.
-                let fromBeginning = fromBeginning && !(resumesRewatch && serverResume != nil
-                    && watch.hasVideoParts && watch.userData?.isPlayed == true)
-                let resume = localAuthoritative ? serverResume : (serverResume ?? fallbackStartPosition)
+                // A fresh position can appear after the episode list was read.
+                // An explicit reset or completion also supersedes the list.
+                let hasProgress = localAuthoritative || watch.userData?.positionSeconds != nil
+                    || watch.userData?.isPlayed == true
+                let resume = hasProgress ? serverResume : fallbackStartPosition
+                let fromBeginning = fromBeginning && !(isEpisodePlay && resume != nil)
                 if offerResumePrompt, !fromBeginning, let position = resume {
                     presentResumePrompt(
                         itemID: itemID, scope: scope, watch: watch,
