@@ -5,30 +5,32 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>Astrid</title>
         <sparkle:bundleIdentifier>lewislarsen.Astrid</sparkle:bundleIdentifier>
         <item>
-            <title>0.8.0</title>
-            <pubDate>Sun, 27 Dec 2026 05:19:26 +0000</pubDate>
-            <link>https://github.com/Astrid-Media-Player/astrid/releases/tag/v0.8.0</link>
-            <sparkle:version>11</sparkle:version>
-            <sparkle:shortVersionString>0.8.0</sparkle:shortVersionString>
+            <title>0.8.1</title>
+            <pubDate>Sun, 27 Dec 2026 06:00:12 +0000</pubDate>
+            <link>https://github.com/Astrid-Media-Player/astrid/releases/tag/v0.8.1</link>
+            <sparkle:version>12</sparkle:version>
+            <sparkle:shortVersionString>0.8.1</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>15.8</sparkle:minimumSystemVersion>
             <description sparkle:format="markdown"><![CDATA[## What's Changed
 
-- You can now edit a saved server’s address in 'Servers' without losing downloads, unsynced offline progress or audio and subtitle preferences. You’ll need to sign in again after changing the address.
-- Astrid now limits cached artwork to 1 GB, removing the oldest files first.
-- Fixed an issue where synchronisation could remove newly created downloads.
-- Fixed a bug where moving the downloads folder could leave files behind.
-- Downloads deleted while an external drive is disconnected are now queued for removal until the drive is reconnected.
-- Fixed an issue where changing download quality could leave the original download unavailable.
-- Fixed a bug where switching servers during a session refresh could sign you out unexpectedly.
-- Fixed an issue where Astrid could lose its device identity and disconnect existing downloads from Silo.
-- Fixed a bug where interrupting Astrid’s first launch could prevent it from opening again.
+- Switching back to a PIN-protected profile now asks for its PIN again.
+- Forgetting a server now also signs you out of it on Silo when the server can be reached.
+- Signing out or forgetting a server now removes its cached artwork and profile photos from your Mac.
+- After a Silo Remote request is denied or ignored, Astrid now waits 30 seconds before showing another.
+- Fixed an issue where some requests could pass a profile's PIN verification to another address if the server redirected them.
+- Fixed a security issue where other software running on your Mac could load its own code into Astrid.
+- Fixed a bug where an invalid number from a server could cause Astrid to quit.
+- Fixed a bug where a malformed subtitle file could cause Astrid to stop responding.
+- Fixed an issue where very large images or responses from a server could use excessive memory.
+- Fixed an issue where server addresses and title identifiers could appear in your Mac's system log.
+- Astrid now applies stricter checks to the artwork and media addresses it receives from a server.
 
-**Full Changelog**: https://github.com/Astrid-Media-Player/astrid/compare/v0.7.0...v0.8.0
+**Full Changelog**: https://github.com/Astrid-Media-Player/astrid/compare/v0.8.0...v0.8.1
 ]]></description>
-            <enclosure url="https://github.com/Astrid-Media-Player/astrid/releases/download/v0.8.0/Astrid-0.8.0.dmg" length="56660535" type="application/octet-stream" sparkle:edSignature="4LfiSJEMatvRqXUzw9gpi+y+gR2ggqClSaGzYydY4uD5Q4VYzDi+NTJuLn9/0mcddXhPBe+EJ0uI5FGgJbDVBQ=="></enclosure>
+            <enclosure url="https://github.com/Astrid-Media-Player/astrid/releases/download/v0.8.1/Astrid-0.8.1.dmg" length="56826282" type="application/octet-stream" sparkle:edSignature="4K4dRWenHbFkhG3VFspJikcdcSONhh/chVM/DiZINit00h/wCe2SRYQk7euy0boOcg21ha4dw05dyQFhKmNTDQ=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: YHiw23jLTE3L4yUj3D0s9WpX6Ez1XCCIqzA8rlycFprPvEIyuAsl9N42WVBL6iIZaeIXJA9BYyTjQZwNaRj8BA==
-length: 2351
+edSignature: NcSgdaW44qAXItuaDJ8+kX9yTVB0K9sz5eiyA3BA5OtPCRUohyTdCLDJ+tjaK09YzlbP1UUv+4tLBtJW+FpTDA==
+length: 2467
 -->
