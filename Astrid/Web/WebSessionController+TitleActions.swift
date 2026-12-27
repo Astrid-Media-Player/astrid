@@ -63,7 +63,7 @@ extension WebSessionController {
         case "seasonWatched":
             watchedItemID = try await applySeasonWatched(fields, to: model)
         default:
-            throw WebBridgeError.invalidPayload("unknown title action \"\(type)\"")
+            watchedItemID = try await applyPersonalAction(type, fields: fields, itemID: itemID, to: model)
         }
         return watchedItemID
     }

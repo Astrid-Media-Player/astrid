@@ -58,6 +58,8 @@ nonisolated struct TitleDetail: Identifiable, Equatable, Sendable {
     var episodes: [TitleEpisode] = []
     /// The viewer's flags: watched and favourite, among others.
     var viewerState: ViewerFlags = ViewerFlags()
+    /// The profile's own rating, 1 to 10 (half stars).
+    var userRating: Int?
     /// The local theme songs the item inherits (`themes`), absent when the
     /// item has none or the server omitted the member.
     var themeSongs: ThemeSongSet?
@@ -266,6 +268,7 @@ extension TitleDetail: Decodable {
         case seriesTitle = "series_title"
         case cast
         case viewerState = "user_state"
+        case userRating = "user_rating"
         case playContentID = "play_content_id"
         case playSeasonNumber = "play_season_number"
         case rollup = "user_data"
@@ -303,6 +306,7 @@ extension TitleDetail: Decodable {
         seriesID = try container.decodeIfPresent(String.self, forKey: .seriesID)
         seriesTitle = try container.decodeIfPresent(String.self, forKey: .seriesTitle) ?? ""
         viewerState = try container.decodeIfPresent(ViewerFlags.self, forKey: .viewerState) ?? ViewerFlags()
+        userRating = try container.decodeIfPresent(Int.self, forKey: .userRating)
         let credits = try container.decodeIfPresent([CastMember].self, forKey: .cast) ?? []
         cast = credits.sorted { $0.order < $1.order }
         playContentID = (try container.decodeIfPresent(String.self, forKey: .playContentID))

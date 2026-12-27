@@ -33,6 +33,9 @@ nonisolated struct WebViewerFlags: Codable, Equatable, Sendable {
     let played: Bool
     let isFavorite: Bool
     let inWatchlist: Bool
+    var isNotInterested = false
+    /// The profile's own rating, 1 to 10.
+    var rating: Int?
 }
 
 /// One local theme song on a title (`ThemeSong` in the item detail's

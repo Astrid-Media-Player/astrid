@@ -1,0 +1,113 @@
+//
+//  PersonalState.swift
+//  Astrid
+//
+//  What a profile says about a title besides its lists: a star rating, Not
+//  Interested, and removing it from the watch history.
+//
+
+import Foundation
+
+/// Which of these the server offers this profile.
+nonisolated struct PersonalStateSupport: Codable, Equatable, Sendable {
+    let ratings: Bool
+    let notInterested: Bool
+}
+
+nonisolated protocol PersonalStateWriting: Sendable {
+    /// `setRating` / `deleteRating`: 1 to 10, or nil to remove it.
+    func setRating(_ rating: Int?, itemID: String, _ scope: ProfileScope) async throws
+    /// `markNotInterested` / `unmarkNotInterested`: a film or series only.
+    func setNotInterested(_ value: Bool, itemID: String, _ scope: ProfileScope) async throws
+}
+
+private nonisolated struct FeatureCapability: Decodable {
+    let state: String
+    let allowed: Bool
+}
+
+extension HomeClient: PersonalStateWriting {
+    /// A server without a capability route does not offer the feature.
+    func personalStateSupport(_ scope: ProfileScope) async -> PersonalStateSupport {
+        func offers(_ name: String) async -> Bool {
+            let url = SiloRequestURL.make(path: "/api/v2/capabilities/\(name)", baseURL: scope.baseURL)
+            let answer = try? await get(url, scope: scope, decoding: FeatureCapability.self)
+            return answer?.allowed == true && answer?.state == "available"
+        }
+        async let ratings = offers("ratings")
+        async let notInterested = offers("not-interested")
+        return await PersonalStateSupport(ratings: ratings, notInterested: notInterested)
+    }
+
+    func setRating(_ rating: Int?, itemID: String, _ scope: ProfileScope) async throws {
+        let url = TitleRequestURL.rating(itemID: itemID, baseURL: scope.baseURL)
+        var request = URLRequest(url: url)
+        request.httpMethod = rating == nil ? "DELETE" : "PUT"
+        if let rating {
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try diagnostics.encodeBody(
+                ["rating": rating], method: "PUT", url: url, context: .profile(scope), operationName: "setRating")
+        }
+        try await sendWithoutResponse(request, scope: scope, operationName: rating == nil ? "deleteRating" : "setRating")
+    }
+
+    func setNotInterested(_ value: Bool, itemID: String, _ scope: ProfileScope) async throws {
+        var request = URLRequest(url: TitleRequestURL.notInterested(itemID: itemID, baseURL: scope.baseURL))
+        request.httpMethod = value ? "PUT" : "DELETE"
+        try await sendWithoutResponse(
+            request, scope: scope, operationName: value ? "markNotInterested" : "unmarkNotInterested")
+    }
+
+    /// `removeHistoryEntries`. Never repeated on a lost answer: a second
+    /// removal could take a viewing that happened in between.
+    func removeFromHistory(itemID: String, wholeShow: Bool, _ scope: ProfileScope) async throws {
+        let url = SiloRequestURL.make(path: "/api/v2/history/remove", baseURL: scope.baseURL)
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try diagnostics.encodeBody(
+            ["targets": [["content_id": itemID, "scope": wholeShow ? "show" : "item"]]],
+            method: "POST", url: url, context: .profile(scope), operationName: "removeHistoryEntries")
+        try await sendWithoutResponse(request, scope: scope, operationName: "removeHistoryEntries")
+    }
+}
+
+extension TitleDetailModel {
+    /// Rates the title from 1 to 10, or removes the rating with nil.
+    @discardableResult
+    func setRating(_ rating: Int?) async -> Bool {
+        await writePersonalState { client, scope in
+            try await client.setRating(rating, itemID: itemID, scope)
+        } apply: { $0.userRating = rating }
+    }
+
+    @discardableResult
+    func setNotInterested(_ value: Bool) async -> Bool {
+        await writePersonalState { client, scope in
+            try await client.setNotInterested(value, itemID: itemID, scope)
+        } apply: { $0.viewerState.isNotInterested = value }
+    }
+
+    private func writePersonalState(
+        _ write: (any PersonalStateWriting, ProfileScope) async throws -> Void,
+        apply: (inout TitleDetail) -> Void
+    ) async -> Bool {
+        guard detail != nil, let writer = client as? any PersonalStateWriting, beginTitleAction() else { return false }
+        defer { endTitleAction() }
+        guard let scope = await scope() else {
+            toast = .failed(LoadFailure(kind: .signedOut))
+            return false
+        }
+        do {
+            try await write(writer, scope)
+            if var current = detail {
+                apply(&current)
+                detail = current
+            }
+            return true
+        } catch {
+            toast = .failed(Self.failure(for: error))
+            return false
+        }
+    }
+}

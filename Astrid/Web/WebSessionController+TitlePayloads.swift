@@ -53,7 +53,9 @@ extension WebSessionController {
             viewerState: WebViewerFlags(
                 played: detail.viewerState.played,
                 isFavorite: detail.viewerState.isFavorite,
-                inWatchlist: detail.viewerState.inWatchlist
+                inWatchlist: detail.viewerState.inWatchlist,
+                isNotInterested: detail.viewerState.isNotInterested,
+                rating: detail.userRating
             ),
             rollup: WebFeatureMapper.rollup(detail.rollup),
             isSeries: detail.isSeries,

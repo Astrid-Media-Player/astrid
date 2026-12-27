@@ -17,9 +17,9 @@ extension WebSessionController {
     func handle(command: String, payload: [String: WebJSON]?) async throws -> WebJSON? {
         do {
             if command.hasPrefix("tv.") { return try await handleLiveTVCommand(command, payload) }
-            return try await command.hasPrefix("playback.")
-                ? handlePlaybackCommand(command, payload)
-                : handleScreenCommand(command, payload)
+            if command.hasPrefix("personal.") { return try await handlePersonalCommand(command, payload) }
+            if command.hasPrefix("playback.") { return try await handlePlaybackCommand(command, payload) }
+            return try await handleScreenCommand(command, payload)
         } catch {
             // A request that could not reach the server is an observed outage
             // (the monitor confirms with a probe before showing the banner).

@@ -139,6 +139,13 @@ export const Commands = {
   homeDismiss: "home.dismiss",
   /** Toggle a card's favourite or watchlist flag. */
   homeToggleCard: "home.toggleCard",
+  /** Which personal actions (ratings, Not Interested) this profile may take. */
+  personalSupport: "personal.support",
+  /** Takes a title, or an episode's whole show, out of the watch history. */
+  personalRemoveHistory: "personal.removeHistory",
+  personalNotInterested: "personal.notInterested",
+  /** Reads, and with `changes` saves, a library's audio and subtitle choices. */
+  personalLibraryPlayback: "personal.libraryPlayback",
   libraryList: "library.list",
   libraryPage: "library.page",
   /** The library's curated collections (Collections tab). */
@@ -1122,7 +1129,7 @@ export interface CatalogGridState {
 /** One criterion applied to a library's title grid. Extend `kind` as more
  * filter criteria are supported; each maps to a documented catalog query. */
 export interface LibraryFilterPayload {
-  kind: "genre";
+  kind: "genre" | "content_rating" | "resolution" | "audio_language" | "subtitle_language";
   value: string;
 }
 
@@ -1132,11 +1139,25 @@ export interface LibraryFiltersState {
   loading: LoadingState;
   failure?: LoadFailurePayload;
   genres: string[];
+  contentRatings?: string[];
+  resolutions?: string[];
+  audioLanguages?: string[];
+  subtitleLanguages?: string[];
 }
 
 /** How a library's title grid is ordered. */
 export interface LibrarySortPayload {
-  field: "title" | "added_at" | "progress" | "plays";
+  field:
+    | "title"
+    | "added_at"
+    | "progress"
+    | "plays"
+    | "release_date"
+    | "year"
+    | "runtime"
+    | "rating_imdb"
+    | "resolution"
+    | "bitrate";
   order: "asc" | "desc";
 }
 
@@ -1228,6 +1249,24 @@ export interface ViewerFlagsPayload {
   played: boolean;
   isFavorite: boolean;
   inWatchlist: boolean;
+  isNotInterested?: boolean;
+  /** The profile's own rating, 1 to 10 (half stars). */
+  rating?: number;
+}
+
+/** One library's audio and subtitle choices, in Silo's own member names. An
+ * absent or empty member follows the profile's settings. */
+export interface LibraryPlaybackPreference {
+  library_id: string;
+  audio_language?: string;
+  subtitle_language?: string;
+  subtitle_mode?: string;
+  show_forced_subtitles?: boolean;
+}
+
+export interface PersonalSupport {
+  ratings: boolean;
+  notInterested: boolean;
 }
 
 export interface TitleTrackOption {

@@ -2,6 +2,7 @@ import { measureBackdropHeight } from "./measureBackdropHeight";
 import { UpcomingEpisodes } from "./UpcomingEpisodes";
 import { ExpandableText } from "../../components/common/ExpandableText";
 import { EpisodeNavigator } from "./EpisodeNavigator";
+import { personalMenuItems } from "./personalMenuItems";
 import { TitleTrackRows, TitleTrackSkeleton } from "./TitleTrackRows";
 import type { TitleTrackChoice } from "../../bridge/types";
 import { Tooltip } from "../../components/common/Tooltip";
@@ -15,6 +16,7 @@ import type {
   DownloadCreateResult,
   DownloadEligibility,
   DownloadPlaybackSource,
+  PersonalSupport,
   DownloadQualityChoice,
   DownloadQualityOptionsPayload,
   DownloadRecord,
@@ -236,6 +238,7 @@ export function TitleDetailScreen({
     };
   }, [bridge, downloadItemID, downloadRevision, itemID]);
   const [tracks, setTracks] = useState<TitleTrackChoice>();
+  const personalSupport = useCommandState<PersonalSupport>(Commands.personalSupport, {});
   useEffect(() => setTracks(undefined), [itemID, detail?.playItemID]);
   const detailKind = title.data?.itemID === itemID ? detail?.kind : undefined;
   useEffect(() => {
@@ -1248,6 +1251,7 @@ export function TitleDetailScreen({
                     icon: "heart",
                     iconFilled: detail.viewerState.isFavorite,
                   },
+                  ...personalMenuItems(detail, personalSupport.data),
                   ...(primaryOfflineDownloadID
                     ? [
                         {
@@ -1322,6 +1326,15 @@ export function TitleDetailScreen({
                 onSelect={(id) => {
                   if (id === "favorite") {
                     void setFavorite(!detail.viewerState.isFavorite);
+                  }
+                  if (id === "notInterested") {
+                    void runAction({
+                      type: "notInterested",
+                      value: !detail.viewerState.isNotInterested,
+                    });
+                  }
+                  if (id.startsWith("rate:")) {
+                    void runAction({ type: "rating", value: Number(id.slice(5)) || null });
                   }
 
                   if (id === "revealDownload" && primaryOfflineDownloadID) {

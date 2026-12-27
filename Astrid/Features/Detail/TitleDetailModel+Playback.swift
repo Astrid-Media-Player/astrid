@@ -94,11 +94,7 @@ extension TitleDetailModel {
         }
         do {
             try await client.setWatched(watched, itemID: itemID, scope)
-            current.viewerState = ViewerFlags(
-                played: watched,
-                isFavorite: current.viewerState.isFavorite,
-                inWatchlist: current.viewerState.inWatchlist
-            )
+            current.viewerState.played = watched
             if current.isSeries || current.kind == "season" {
                 current.rollup = WatchRollup(
                     played: watched,
@@ -161,11 +157,7 @@ extension TitleDetailModel {
         }
         do {
             try await client.setFavorite(favorite, itemID: itemID, scope)
-            current.viewerState = ViewerFlags(
-                played: current.viewerState.played,
-                isFavorite: favorite,
-                inWatchlist: current.viewerState.inWatchlist
-            )
+            current.viewerState.isFavorite = favorite
             detail = current
             toast = favorite ? .favoriteAdded : .favoriteRemoved
         } catch {
@@ -200,11 +192,7 @@ extension TitleDetailModel {
         }
         do {
             try await client.setWatchlist(inWatchlist, itemID: current.id, scope)
-            current.viewerState = ViewerFlags(
-                played: current.viewerState.played,
-                isFavorite: current.viewerState.isFavorite,
-                inWatchlist: inWatchlist
-            )
+            current.viewerState.inWatchlist = inWatchlist
             detail = current
             if current.isEpisode || episodeWatchlist[current.id] != nil {
                 episodeWatchlist[current.id] = inWatchlist
@@ -249,11 +237,7 @@ extension TitleDetailModel {
     /// by the server).
     private func withViewerWatchlist(_ detail: TitleDetail, inWatchlist: Bool) -> TitleDetail {
         var copy = detail
-        copy.viewerState = ViewerFlags(
-            played: detail.viewerState.played,
-            isFavorite: detail.viewerState.isFavorite,
-            inWatchlist: inWatchlist
-        )
+        copy.viewerState.inWatchlist = inWatchlist
         return copy
     }
 
@@ -289,11 +273,7 @@ extension TitleDetailModel {
     /// by the server).
     private func withViewerFavorite(_ detail: TitleDetail, isFavorite: Bool) -> TitleDetail {
         var copy = detail
-        copy.viewerState = ViewerFlags(
-            played: detail.viewerState.played,
-            isFavorite: isFavorite,
-            inWatchlist: detail.viewerState.inWatchlist
-        )
+        copy.viewerState.isFavorite = isFavorite
         return copy
     }
 

@@ -120,12 +120,6 @@ struct AstridPlayerMenu: View {
         }
     }
 
-    static func delayLabel(_ seconds: Double) -> String {
-        if seconds == 0 { return L10n.string("0.0 s") }
-        let sign = seconds > 0 ? "+" : "−"
-        return String(format: "%@%.1f s", sign, abs(seconds))
-    }
-
     private var offRows: [AstridMenuRowModel] {
         [AstridMenuRowModel(
             id: "off",
@@ -344,6 +338,14 @@ struct AstridPlayerMenu: View {
             .fill(AstridTokens.separator)
             .frame(height: 1)
             .padding(.horizontal, 8)
+    }
+}
+
+extension AstridPlayerMenu {
+    static func delayLabel(_ seconds: Double) -> String {
+        if seconds == 0 { return L10n.string("0.0 s") }
+        let sign = seconds > 0 ? "+" : "−"
+        return String(format: "%@%.1f s", sign, abs(seconds))
     }
 }
 
