@@ -99,6 +99,7 @@ extension WebSessionController {
                 self.emitAppCommand(command)
             }
         }
+        observeProfileVerification()
     }
 
     /// Forwards a native menu command (Settings, Switch Profile, Sign Out) to

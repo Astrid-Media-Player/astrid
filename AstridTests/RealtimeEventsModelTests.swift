@@ -252,6 +252,22 @@ struct RealtimeEventsModelTests {
         #expect(!model.isUnavailable)
     }
 
+    /// The PIN changed: the session proves the new one, then events carry on.
+    @Test
+    func aLockedProfileDoesNotEndTheEventsConnection() async {
+        let realtime = ScanRealtimeStub()
+        await realtime.setOpenFailures([SiloAPIError.problem(SiloProblem(
+            type: "https://siloserver.org/docs/api/v2/problems/profile_verification_required",
+            title: "Profile verification required", status: 403, detail: "", instance: ""))])
+        let model = makeModel(realtime)
+        defer { model.reset() }
+
+        model.start()
+        await waitUntilAsync { model.isConnected }
+
+        #expect(!model.isUnavailable)
+    }
+
     @Test(arguments: [403, 404, 501])
     func aServerWithoutEventsIsReportedOnce(status: Int) async {
         let realtime = ScanRealtimeStub()

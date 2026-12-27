@@ -249,7 +249,7 @@ extension WebSessionController {
             return await model.setProfileChild(isChild)
         }
         if let pin = fields["pin"] {
-            return await model.setProfilePIN(try Self.optionalString(pin, field: "pin"))
+            return await setProfilePIN(try Self.optionalString(pin, field: "pin"), in: model)
         }
         if let preset = fields["profilePhotoPreset"] {
             return await model.setProfilePhotoPreset(

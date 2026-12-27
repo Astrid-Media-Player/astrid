@@ -1249,8 +1249,16 @@ closes back off from 1 to 30 seconds with jitter. A connection counts as live
 only after `subscribed`. A ping every 20 seconds finds connections that died
 without a close. Waking the Mac replaces the socket.
 
+**Locked profile.** Silo ends a profile's `X-Profile-Token` when that profile's
+PIN changes. Any request can then answer `403 profile_verification_required`,
+including the ticket for a reconnect. `SiloDiagnostics.send` reports it for every
+client. Astrid drops only that profile's token, leaves its pages and opens its
+PIN entry. A refusal of an older token is ignored. When Settings changes the
+acting profile's own PIN, Astrid calls `verifyProfilePIN` with the new one, so
+the viewer is not asked for it again.
+
 **Without events.** A server that refuses or lacks the events service (403, 404
-or 501) is not asked again in this session. Astrid then checks for changes when
+or 501, apart from a locked profile) is not asked again in this session. Astrid then checks for changes when
 it becomes active and every five minutes while it is in front.
 
 **Not covered.** Search results, person pages and the Collections page do not

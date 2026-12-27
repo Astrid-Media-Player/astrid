@@ -253,6 +253,7 @@ final class WebSessionController {
     var lastSnapshot: WebAppStateSnapshot?
     var redirectObserver: NSObjectProtocol?
     var commandObserver: NSObjectProtocol?
+    var verificationObserver: NSObjectProtocol?
     /// Native bridge, web view and frontend state read by Astrid Diagnostics.
     /// Updated by the hosting web view and bridge; never exposed to the
     /// frontend.

@@ -239,6 +239,9 @@ final class RealtimeEventsModel {
     /// the moment, and a session that truly ended has no scope to retry with.
     private static func end(for error: SiloAPIError) -> ScanRealtimeEnd {
         guard case .problem(let problem) = error else { return .retryable }
+        // The profile's PIN changed. The session either proves the new one or
+        // leaves the profile, which ends this connection.
+        if problem.code == ProfileVerificationRefusal.problemCode { return .retryable }
         return switch problem.status {
         case 401: .credentialInvalid
         case 403, 404, 501: .final
