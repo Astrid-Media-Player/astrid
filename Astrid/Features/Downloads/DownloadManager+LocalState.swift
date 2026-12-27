@@ -38,6 +38,7 @@ extension DownloadManager {
     }
 
     func reloadLocal() {
+        settledBytes.removeAll()
         do {
             try loadLocalRows()
         } catch {

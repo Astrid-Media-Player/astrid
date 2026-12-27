@@ -441,13 +441,7 @@ extension DownloadManager {
             snapshot.fileSize = total
             row.snapshot = snapshot
         }
-        let now = Date()
-        let last = lastProgressNotify[downloadID] ?? .distantPast
-        if now.timeIntervalSince(last) >= 0.5 || written == total {
-            lastProgressNotify[downloadID] = now
-            _ = saveContext()
-            notify()
-        }
+        reportProgress(isComplete: written == total)
     }
 
     private func passReplacementDiskCheck(

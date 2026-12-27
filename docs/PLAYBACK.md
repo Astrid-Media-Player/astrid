@@ -839,6 +839,9 @@ one identity pin, never `seek`, and are fetched with absolute source timestamps.
   keeps alive on any applied sample, so a still sample does count; only skip
   reporting while the window is in the background *and* the media is paused and
   the paused window is already covered.
+- `playback.state` is sent to the page when something the page shows changes,
+  never for the playhead or the buffer level alone. Those move several times a
+  second and would keep the page's process awake behind the video.
 - Memory: no full-file buffering; the original stream is read with ranges by
   AVPlayer; the subtitle sidecar is the only whole document held.
 - The bandwidth probe reads **at most** `min(target × duration, 5 MB)` and

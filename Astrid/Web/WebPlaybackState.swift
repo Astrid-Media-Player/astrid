@@ -271,7 +271,7 @@ extension WebPlaybackStateSnapshot {
             subtitleChoices: model.subtitleChoices.map(Self.map),
             qualityChoices: model.qualityChoices.map(Self.map),
             activeQuality: model.activeQuality,
-            finishTime: model.finishTime().map(Self.iso8601)
+            finishTime: model.finishTime()?.iso8601Seconds
         )
     }
 
@@ -377,9 +377,5 @@ extension WebPlaybackStateSnapshot {
             bitrateKbps: rung.bitrateKbps,
             preservesSource: rung.preservesSource
         )
-    }
-
-    private static func iso8601(_ date: Date) -> String {
-        ISO8601DateFormatter().string(from: date)
     }
 }

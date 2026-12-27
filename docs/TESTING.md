@@ -83,7 +83,8 @@ tree still needs its own lint pass.
   processes run outside the App Sandbox. The launch checks use an isolated
   copy of that same Debug app. The release workflow repeats the launch checks
   on the signed Release build before packaging.
-- Use Instruments for manual launch, artwork and playback profiling.
+- Use Instruments for manual launch, artwork and playback profiling. Compare the
+  results with the [performance budgets](PERFORMANCE.md#budgets).
 
 ## Local Silo server
 

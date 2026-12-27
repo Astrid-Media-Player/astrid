@@ -1,8 +1,8 @@
 import { Button } from "../common/Button";
 import { Tooltip } from "../common/Tooltip";
 import { CardSkeleton } from "./CardSkeleton";
-import { useCallback, useContext, useId, useRef } from "react";
-import type { ReactNode } from "react";
+import { memo, useCallback, useContext, useId, useMemo, useRef } from "react";
+import type { MutableRefObject, ReactNode } from "react";
 import type { CatalogCardPayload } from "../../bridge/types";
 import { Icon } from "../common/Icon";
 import { HorizontalScroller } from "./HorizontalScroller";
@@ -24,6 +24,8 @@ import { useItemRefreshBusy } from "../../features/metadata/useItemMetadataRefre
 import { useAppearance } from "../../appearance";
 import { SPOILER_IMAGE_CLASS } from "../../episodeSpoilers";
 import { useSeriesCounts, useSeriesSubtitle } from "./SeriesCounts";
+import { useLocale } from "../../hooks/useLocale";
+import { sameValue } from "../../utils/sameValue";
 import { t } from "../../i18n";
 
 export { rowScrollEdges } from "./HorizontalScroller";
@@ -399,6 +401,74 @@ function PlayBadge({ onClick }: { onClick: (e: React.MouseEvent) => void }) {
   );
 }
 
+type CardAction = (card: CatalogCardPayload) => void;
+
+/** What a row or grid does for any of its cards. */
+interface CardHandlers {
+  onOpen: (itemID: string) => void;
+  onPlay?: CardAction;
+  onPlayFromBeginning?: CardAction;
+  onToggleFavorite?: CardAction;
+  onToggleWatchlist?: CardAction;
+  onEditMetadata?: CardAction;
+  onMatch?: CardAction;
+  onRefreshMetadata?: CardAction;
+  onRemoveFromContinueWatching?: CardAction;
+  onRemoveFromCollection?: CardAction;
+}
+
+interface ListCardProps {
+  card: CatalogCardPayload;
+  handlers: MutableRefObject<CardHandlers>;
+  /** The names of the handlers the list has, which decide the card's menu. */
+  offers: string;
+  landscape?: boolean;
+  arrived?: boolean;
+  kindLabel?: boolean;
+  removeFromCollectionDisabled?: boolean;
+}
+
+/** Keeps the list's newest handlers without passing new props to its cards. */
+function useCardHandlers(handlers: CardHandlers) {
+  const latest = useRef(handlers);
+  latest.current = handlers;
+  const offers = Object.entries(handlers)
+    .filter(([, handler]) => handler)
+    .map(([name]) => name)
+    .join(" ");
+  return { handlers: latest, offers };
+}
+
+/**
+ * One card of a row or grid.
+ *
+ * A list renders again whenever the shell does, which is several times a
+ * second during a download, and every read answers new card objects. Its cards
+ * render again only when a value they show has changed.
+ */
+const ListCard = memo(function ListCard({ card, handlers, offers, ...rest }: ListCardProps) {
+  // A language change has to reach the cards the list would otherwise skip.
+  useLocale();
+  const actions = useMemo(() => {
+    const names = new Set(offers.split(" "));
+    const action = (name: Exclude<keyof CardHandlers, "onOpen">) =>
+      names.has(name) ? () => handlers.current[name]?.(card) : undefined;
+    return {
+      onOpen: (itemID: string) => handlers.current.onOpen(itemID),
+      onPlay: action("onPlay"),
+      onPlayFromBeginning: action("onPlayFromBeginning"),
+      onToggleFavorite: action("onToggleFavorite"),
+      onToggleWatchlist: action("onToggleWatchlist"),
+      onEditMetadata: action("onEditMetadata"),
+      onMatch: action("onMatch"),
+      onRefreshMetadata: action("onRefreshMetadata"),
+      onRemoveFromContinueWatching: action("onRemoveFromContinueWatching"),
+      onRemoveFromCollection: action("onRemoveFromCollection"),
+    };
+  }, [card, handlers, offers]);
+  return <PosterCard card={card} {...actions} {...rest} />;
+}, sameValue);
+
 /** A horizontal row of poster cards (the native `HorizontalStrip`).
  *
  * The track hides its scrollbar; arrows sit over its edges and are shown only
@@ -454,6 +524,17 @@ export function PosterRow({
 }) {
   // Series cards show their season count under the title ("2 seasons").
   useSeriesCounts(items);
+  const list = useCardHandlers({
+    onOpen,
+    onPlay,
+    onPlayFromBeginning: onPlayFromBeginningCard,
+    onToggleFavorite: onToggleFavoriteCard,
+    onToggleWatchlist: onToggleWatchlistCard,
+    onEditMetadata: onEditMetadataCard,
+    onMatch: onMatchCard,
+    onRefreshMetadata: onRefreshMetadataCard,
+    onRemoveFromContinueWatching: onRemoveCard,
+  });
   return (
     <section
       className="astrid-row"
@@ -493,27 +574,7 @@ export function PosterRow({
           }
           return (
             <div key={card.id} className="astrid-row__item">
-              <PosterCard
-                card={card}
-                onOpen={onOpen}
-                onPlay={onPlay}
-                onPlayFromBeginning={
-                  onPlayFromBeginningCard ? () => onPlayFromBeginningCard(card) : undefined
-                }
-                onToggleFavorite={
-                  onToggleFavoriteCard ? () => onToggleFavoriteCard(card) : undefined
-                }
-                onToggleWatchlist={
-                  onToggleWatchlistCard ? () => onToggleWatchlistCard(card) : undefined
-                }
-                onEditMetadata={onEditMetadataCard ? () => onEditMetadataCard(card) : undefined}
-                onMatch={onMatchCard ? () => onMatchCard(card) : undefined}
-                onRefreshMetadata={
-                  onRefreshMetadataCard ? () => onRefreshMetadataCard(card) : undefined
-                }
-                onRemoveFromContinueWatching={onRemoveCard ? () => onRemoveCard(card) : undefined}
-                landscape={layout === "landscape"}
-              />
+              <ListCard card={card} {...list} landscape={layout === "landscape"} />
             </div>
           );
         })}
@@ -570,6 +631,17 @@ export function PosterGrid({
 }) {
   // Series cards show their season count under the title ("2 seasons").
   useSeriesCounts(items);
+  const list = useCardHandlers({
+    onOpen,
+    onPlay,
+    onPlayFromBeginning,
+    onToggleFavorite,
+    onToggleWatchlist,
+    onEditMetadata,
+    onMatch,
+    onRefreshMetadata,
+    onRemoveFromCollection,
+  });
   const gridRef = useRef<HTMLDivElement>(null);
   if (items.length === 0 && empty) {
     return <>{empty}</>;
@@ -583,20 +655,10 @@ export function PosterGrid({
         axis="y"
       >
         {items.map((card) => (
-          <PosterCard
+          <ListCard
             key={card.id}
             card={card}
-            onOpen={onOpen}
-            onPlay={onPlay}
-            onPlayFromBeginning={onPlayFromBeginning ? () => onPlayFromBeginning(card) : undefined}
-            onToggleFavorite={onToggleFavorite ? () => onToggleFavorite(card) : undefined}
-            onToggleWatchlist={onToggleWatchlist ? () => onToggleWatchlist(card) : undefined}
-            onEditMetadata={onEditMetadata ? () => onEditMetadata(card) : undefined}
-            onMatch={onMatch ? () => onMatch(card) : undefined}
-            onRefreshMetadata={onRefreshMetadata ? () => onRefreshMetadata(card) : undefined}
-            onRemoveFromCollection={
-              onRemoveFromCollection ? () => onRemoveFromCollection(card) : undefined
-            }
+            {...list}
             removeFromCollectionDisabled={removeFromCollectionDisabled?.(card) ?? false}
             arrived={arrivedIDs?.has(card.id) ?? false}
             kindLabel={kindLabel}

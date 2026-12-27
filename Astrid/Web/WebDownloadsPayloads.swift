@@ -363,7 +363,7 @@ nonisolated struct WebDownloadsLibraryState: Codable, Equatable, Sendable {
         subscriptions = manager.subscriptions.map(WebDownloadSubscription.init)
         totalBytes = manager.totalLocalBytes()
         profileBytes = manager.profileBytes()
-        availableDiskBytes = manager.availableDiskBytes()
+        availableDiskBytes = manager.reportedDiskBytes()
         self.downloadDirectory = downloadDirectory
         self.downloadDirectoryIsDefault = downloadDirectoryIsDefault
             ?? (manager.store.root.standardizedFileURL.path

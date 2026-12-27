@@ -223,6 +223,13 @@ img {
 .astrid-skeleton,
 img[data-artwork-loading] {
   background: color-mix(in srgb, var(--text-primary) 12%, var(--surface-inset));
+}
+
+/* A lazy image off screen stays unloaded for as long as the page is open, and
+ * WebKit repaints a colour animation on every frame wherever it is. Only
+ * placeholders in view pulse (utils/placeholderPulse.ts). */
+.astrid-skeleton,
+img[data-artwork-loading][data-in-view] {
   animation: astrid-skeleton-pulse 1.6s ease-in-out infinite;
 }
 
@@ -238,7 +245,7 @@ img[data-artwork-loading] {
 
 @media (prefers-reduced-motion: reduce) {
   .astrid-skeleton,
-  img[data-artwork-loading] {
+  img[data-artwork-loading][data-in-view] {
     animation: none;
   }
 }

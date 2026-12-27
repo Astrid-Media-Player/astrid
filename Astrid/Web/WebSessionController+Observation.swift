@@ -117,9 +117,7 @@ extension WebSessionController {
         withObservationTracking {
             _ = playback.mode
             _ = playback.stateRevision
-            if playback.model != nil {
-                _ = Self.snapshotRead(playback)
-            }
+            if let model = playback.model { Self.trackPageFacts(model) }
         } onChange: { [weak self] in
             // Observation fires before the mutation. Read the completed change
             // so a final volume or mute adjustment reaches Settings even on pause.
@@ -133,11 +131,18 @@ extension WebSessionController {
         }
     }
 
-    /// Reads every field of the live model so observation registers on all of
-    /// them; building the snapshot is the one place every field is read.
-    static func snapshotRead(_ playback: PlaybackStage) -> WebPlaybackStateSnapshot? {
-        guard let model = playback.model else { return nil }
-        return WebPlaybackStateSnapshot(model: model, mode: playback.mode)
+    /// Reads the fields of the live model that a new snapshot is sent for.
+    ///
+    /// The playhead, the buffer level and the finish time derived from them are
+    /// left out on purpose. They move several times a second, the native player
+    /// draws them itself, and following them would keep the page's process
+    /// awake behind the video. A snapshot carries their values as it is sent.
+    static func trackPageFacts(_ model: PlayerModel) {
+        _ = (model.stage, model.durationSeconds, model.isPlaying, model.wantsToPlay)
+        _ = (model.volume, model.isMuted, model.speed, model.canRetry, model.hasVideo)
+        _ = (model.isPictureInPicturePossible, model.isPictureInPictureActive, model.notice)
+        _ = (model.audioOptions, model.selectedAudio, model.subtitleChoices)
+        _ = (model.qualityChoices, model.activeQuality)
     }
 
     func emitPlaybackState() {

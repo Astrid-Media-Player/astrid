@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Events, type CommandName } from "../bridge/types";
 import { isBridgeError } from "../bridge/client";
 import { useBridge } from "../app/BridgeContext";
+import { sameValue } from "../utils/sameValue";
 import { useBridgeEvent } from "./useBridgeEvent";
 
 /** Whether a value is a plain JSON-style override object rather than an event
@@ -210,7 +211,7 @@ export function useCommandState<T>(command: CommandName, payload?: unknown, key?
               continue;
             }
             setState((previous) =>
-              JSON.stringify(previous.data) === JSON.stringify(data)
+              sameValue(previous.data, data)
                 ? previous
                 : {
                     data,
