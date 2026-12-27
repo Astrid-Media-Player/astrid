@@ -107,4 +107,37 @@ describe("series card subtitles", () => {
     mergeSeriesCounts({ "series:severance": { seasonCount: 2, episodeCount: 0 } });
     expect(poster()).toContain('class="astrid-poster-card__subtitle">2 seasons<');
   });
+
+  it("shows the server's sort value instead, and only when it sent one", () => {
+    mergeSeriesCounts({ "series:severance": { seasonCount: 2, episodeCount: 4 } });
+    const subtitle = (overrides: Partial<CatalogCardPayload>) =>
+      /__subtitle">([^<]*)</.exec(
+        renderToStaticMarkup(<PosterCard card={card(overrides)} onOpen={() => {}} />),
+      )?.[1];
+    // The counts say half; the server's ratio wins.
+    const counts = { watchedCount: 2, unplayedCount: 2 };
+    expect(subtitle({ ...counts, sortProgressRatio: 0.25 })).toBe("25% watched");
+    expect(subtitle({ ...counts, sortProgressRatio: 0 })).toBe("0% watched");
+    expect(subtitle({ ...counts, sortProgressRatio: 0.29 })).toBe("29% watched");
+    expect(subtitle({ ...counts, sortProgressRatio: 0.999 })).toBe("99% watched");
+    expect(subtitle({ ...counts, sortPlayCount: 1 })).toBe("1 play");
+    expect(subtitle({ ...counts, sortPlayCount: 1240 })).toBe("1,240 plays");
+    expect(subtitle(counts)).toBe("2 seasons");
+  });
+
+  it("keeps an episode card's link to the episode", () => {
+    const html = renderToStaticMarkup(
+      <PosterCard
+        card={card({
+          kind: "episode",
+          seriesID: "series:severance",
+          subtitle: "S1 E1",
+          sortPlayCount: 3,
+        })}
+        onOpen={() => {}}
+      />,
+    );
+    expect(html).toContain("S1 E1");
+    expect(html).not.toContain("3 plays");
+  });
 });

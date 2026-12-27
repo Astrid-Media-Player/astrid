@@ -984,6 +984,10 @@ export interface CatalogCardPayload {
   playContentID?: string;
   /** Native interpretation of the card's `content_rating` overlay badge. */
   contentRatingGuidance?: ContentRatingGuidancePayload;
+  /** The server's value for a list sorted by progress (0 to 1) or plays.
+   * Absent on other lists, and for a title the server gave no value. */
+  sortProgressRatio?: number;
+  sortPlayCount?: number;
 }
 
 export interface CollectionCardPayload {
@@ -1124,7 +1128,7 @@ export interface LibraryFiltersState {
 
 /** How a library's title grid is ordered. */
 export interface LibrarySortPayload {
-  field: "title" | "added_at";
+  field: "title" | "added_at" | "progress" | "plays";
   order: "asc" | "desc";
 }
 

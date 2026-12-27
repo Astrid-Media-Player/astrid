@@ -53,9 +53,11 @@ nonisolated struct CatalogFilterOptions: Decodable, Equatable, Sendable {
 /// How a library's title grid is ordered. `listCatalogItems` takes one
 /// `sort` parameter (`field` ascending, `-field` descending); the letters
 /// query takes the field and an explicit `order`.
-nonisolated enum LibrarySortField: String, Sendable {
+nonisolated enum LibrarySortField: String, CaseIterable, Sendable {
     case title
     case addedAt = "added_at"
+    case progress
+    case plays
 }
 
 nonisolated enum LibrarySortOrder: String, Sendable {
@@ -72,7 +74,7 @@ nonisolated struct LibrarySort: Equatable, Hashable, Sendable {
     var isTitle: Bool { field == .title }
     var cacheKey: String { "\(field.rawValue):\(order.rawValue)" }
 
-    /// The `sort` query value: `title`/`-title`, `added_at`/`-added_at`.
+    /// The `sort` query value: the field, with a leading `-` for descending.
     var sortParameter: String {
         order == .desc ? "-\(field.rawValue)" : field.rawValue
     }

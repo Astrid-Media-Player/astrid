@@ -2219,8 +2219,9 @@ Operations used (both documented v2 reads, with Bearer authorization,
 `X-Profile-Id` and `X-Profile-Token` when the profile is PIN-locked):
 
 - `listCatalogItems` — `GET /api/v2/catalog?library_id=…&type=movie|series` plus
-  the active filter query parameters, `sort` (`title`, `-title`, `added_at` or
-  `-added_at`; GET has no separate `order` parameter), `seek` for a window
+  the active filter query parameters, `sort` (`title`, `added_at`, `progress` or
+  `plays`, with a leading `-` for descending; GET has no separate `order`
+  parameter), `seek` for a window
   jump, and `limit`/`cursor`/`poster_width`. A
   `genre` parameter is Silo's implicit `{field: "genre", op: "contains"}` rule
   (array containment against the item's genres), so filtering happens on the
@@ -2230,6 +2231,17 @@ Operations used (both documented v2 reads, with Bearer authorization,
   `page.next_cursor`); native models cache one paged list per source and filter
   set, keeping the separate cursors and preserving them when a title is opened
   and Back returns to the filtered library.
+- Sort values: on a list sorted by progress or plays, each card's
+  `sort_metrics` carries `progress_ratio` (0 to 1) or `play_count`. The poster
+  shows it in place of the season count or year, in libraries and in
+  collections whose saved sort applies. Show the server's value unchanged and
+  never derive it from episode counts. A `progress_ratio` of 0 is a started
+  show with no finished episode. Finished and untouched titles have none and
+  sort last, and older servers may omit it; those cards keep their usual
+  subtitle. The smart collection rule `in_progress` is narrower: it needs an
+  episode part way through, so a show between episodes does not match even with
+  a ratio above 0. See Silo's
+  [catalog API](https://github.com/Silo-Server/silo-server/blob/2e56f6df4f84dc3ae25ef10fd17612e4acc4e96a/docs/catalog-api.md).
 - `getCatalogFilters` — `GET /api/v2/catalog/filters?source=query&library_id=…&type=movie|series&skip_technical=true`.
   The `CatalogFilters` document's `genres` list feeds the library's genre
   picker; `skip_technical=true` omits the file-derived resolution/language
@@ -2280,10 +2292,10 @@ Tests: `Frontend/tests/libraryFilters.test.tsx`,
 
 The Library tab also offers a compact vertical `#`, A–Z index on the right of
 the title grid. It is only shown while the library is ordered by title
-(`Title A–Z` or `Title Z–A`); the library's other available order (`Recently
-Added`, `added_at` descending) hides it. The default remains Silo's default
+(`Title A–Z` or `Title Z–A`); the library's other orders (`Recently Added`,
+`Progress` and `Plays`, all descending) hide it. The default remains Silo's default
 for a query-source library browse: title ascending. `GET /api/v2/catalog`
-takes one `sort` parameter (`title` or `-title`; `added_at` or `-added_at`),
+takes one `sort` parameter (the field, with a leading `-` for descending),
 while the letters query body carries `order` (`asc`/`desc`). Every
 `library.browse` request sends the explicit `sort` value and the same order is
 sent to the letter index, so ascending and descending positions stay aligned.
