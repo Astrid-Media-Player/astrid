@@ -2890,9 +2890,7 @@ button.astrid-detail__upcoming:focus-visible {
   color: var(--text-tertiary);
 }
 
-/* The thumbnail itself is the play button, with the same accent play disc the
- * poster cards show on hover: a 38px round accent button in the middle of the
- * still, fading in on hover/focus and growing slightly under the pointer. */
+/* The thumbnail itself is the play button, marked with the shared play disc. */
 .astrid-episode__still--play {
   position: relative;
   padding: 0;
@@ -2904,52 +2902,6 @@ button.astrid-detail__upcoming:focus-visible {
 
 .astrid-episode__still--play:active {
   transform: scale(0.98);
-}
-
-.astrid-episode__still--play > img,
-.astrid-episode__still--play > .astrid-episode__still-fallback {
-  transition: filter var(--motion-fast);
-}
-
-.astrid-episode__still--play:hover > img,
-.astrid-episode__still--play:focus-visible > img {
-  filter: brightness(0.82);
-}
-
-.astrid-episode__still--play:hover > img.astrid-spoiler-image,
-.astrid-episode__still--play:focus-visible > img.astrid-spoiler-image {
-  filter: blur(18px) brightness(0.82);
-}
-
-.astrid-episode__still-veil {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%) scale(0.92);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
-  background: var(--accent);
-  color: var(--accent-contrast);
-  box-shadow: var(--shadow-md);
-  opacity: 0;
-  pointer-events: none;
-  transition:
-    opacity var(--motion-fast),
-    transform var(--motion-fast);
-}
-
-.astrid-episode__still--play:hover .astrid-episode__still-veil,
-.astrid-episode__still--play:focus-visible .astrid-episode__still-veil {
-  opacity: 1;
-  transform: translate(-50%, -50%) scale(1);
-}
-
-.astrid-episode__still--play:hover:active .astrid-episode__still-veil {
-  transform: translate(-50%, -50%) scale(1.08);
 }
 
 .astrid-episode__still-progress {
@@ -4171,7 +4123,9 @@ button.astrid-detail__upcoming:focus-visible {
   font-weight: var(--weight-semibold);
 }
 
-.astrid-poster-card__play {
+/* The one mark for "this picture plays", in the middle of any thumbnail. It
+ * fades in with the card and grows a little under the pointer. */
+.astrid-play-disc {
   position: absolute;
   top: 50%;
   left: 50%;
@@ -4181,6 +4135,7 @@ button.astrid-detail__upcoming:focus-visible {
   justify-content: center;
   width: 38px;
   height: 38px;
+  padding: 0;
   border: none;
   border-radius: 50%;
   background: var(--accent);
@@ -4193,12 +4148,14 @@ button.astrid-detail__upcoming:focus-visible {
     transform var(--motion-fast);
 }
 
-.astrid-poster-card:hover .astrid-poster-card__play,
-.astrid-poster-card__play:focus-visible {
+.astrid-poster-card:hover .astrid-play-disc,
+.astrid-poster-card__open:focus-visible .astrid-play-disc,
+.astrid-episode__still--play:is(:hover, :focus-visible) .astrid-play-disc,
+.astrid-play-disc:focus-visible {
   opacity: 1;
 }
 
-.astrid-poster-card__play:hover {
+.astrid-play-disc:hover {
   transform: translate(-50%, -50%) scale(1.08);
 }
 

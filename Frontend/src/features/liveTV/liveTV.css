@@ -235,18 +235,6 @@
 .astrid-live-card .astrid-channel-logo img {
   object-fit: contain;
 }
-.astrid-live-card__play {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  color: var(--accent-contrast);
-  opacity: 0;
-  transition: opacity var(--motion);
-}
-.astrid-live-card .astrid-poster-card__open:is(:hover, :focus-visible) .astrid-live-card__play {
-  opacity: 1;
-}
 .astrid-live-card .astrid-poster-card__open:disabled {
   cursor: default;
 }

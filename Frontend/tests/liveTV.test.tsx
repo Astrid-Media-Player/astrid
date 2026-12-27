@@ -297,6 +297,7 @@ describe("Live TV page", () => {
     expect(document.querySelector(".astrid-live-card .astrid-channel-chip")?.textContent).toBe(
       "Channel 1Ch 7",
     );
+    expect(document.querySelectorAll(".astrid-live-card .astrid-play-disc")).toHaveLength(1);
     expect(part("heading")?.textContent).toBe(`${now.title}20 min left`);
     expect(part("detail")?.textContent).toBe("NewS1 E1 · Pilot");
     // The title already says what the search found, so the line is about what follows.
@@ -310,6 +311,7 @@ describe("Live TV page", () => {
     });
     expect((labelled("Watch Channel 1") as HTMLButtonElement).disabled).toBe(true);
     expect(text()).toContain("Your server can't play this");
+    expect(document.querySelector(".astrid-play-disc")).toBeNull();
     expect(text()).toContain("Nothing on right now");
   });
 

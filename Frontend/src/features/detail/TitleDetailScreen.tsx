@@ -35,6 +35,7 @@ import { useItemRefreshBusy } from "../metadata/useItemMetadataRefresh";
 import { PosterRow } from "../../components/media/PosterCard";
 import { ContentRatingBadge } from "../../components/media/ContentRatingBadge";
 import { ArtworkImage } from "../../components/media/ArtworkImage";
+import { PlayDisc } from "../../components/media/PlayDisc";
 import { useArtworkImage } from "../../components/media/ArtworkUpdates";
 import { HorizontalScroller } from "../../components/media/HorizontalScroller";
 import { ConfirmDialog } from "../../components/common/ConfirmDialog";
@@ -2435,11 +2436,7 @@ export function EpisodeRow({
               <Icon name="tv" size={20} />
             </span>
           )}
-          {canPlay ? (
-            <span className="astrid-episode__still-veil" aria-hidden="true">
-              <Icon name="play" size={20} weight="fill" />
-            </span>
-          ) : null}
+          {canPlay ? <PlayDisc /> : null}
           {progress !== undefined && progress > 0 && progress < 1 && !episode.isPlayed ? (
             <span className="astrid-episode__still-progress" aria-hidden="true">
               <span style={{ width: `${Math.round(Math.min(Math.max(progress, 0), 1) * 100)}%` }} />

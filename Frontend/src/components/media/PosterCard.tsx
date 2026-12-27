@@ -17,6 +17,7 @@ import {
 } from "./PosterAppearance";
 import { useCardFlags } from "./CardFlags";
 import { ArtworkImage } from "./ArtworkImage";
+import { PlayDiscIcon } from "./PlayDisc";
 import { useCardArtwork } from "./ArtworkUpdates";
 import { useItemMetadataLoading } from "./ItemProcessing";
 import { useItemRefreshBusy } from "../../features/metadata/useItemMetadataRefresh";
@@ -388,11 +389,11 @@ function PlayBadge({ onClick }: { onClick: (e: React.MouseEvent) => void }) {
     <Tooltip label={t("Play")}>
       <button
         type="button"
-        className="astrid-poster-card__play"
+        className="astrid-poster-card__play astrid-play-disc"
         onClick={onClick}
         aria-label={t("Play")}
       >
-        <Icon name="play" size={18} weight="fill" />
+        <PlayDiscIcon />
       </button>
     </Tooltip>
   );

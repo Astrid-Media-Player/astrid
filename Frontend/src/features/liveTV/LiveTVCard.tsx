@@ -3,6 +3,7 @@ import type { LiveTVChannel, LiveTVItem } from "../../bridge/types";
 import { Icon } from "../../components/common/Icon";
 import { Tooltip } from "../../components/common/Tooltip";
 import { ArtworkImage } from "../../components/media/ArtworkImage";
+import { PlayDisc } from "../../components/media/PlayDisc";
 import { ContextMenu, type ContextMenuItem } from "../../components/menus/ContextMenu";
 import { formatClock, t } from "../../i18n";
 import { ChannelChip, ChannelLogo, ChannelName } from "./ChannelLogo";
@@ -131,9 +132,7 @@ export function LiveTVCard({
               <span className="astrid-poster-card__scrim" aria-hidden="true" />
               <ChannelChip channel={channel} showsLogo={hasPicture} />
               {channel.isPlayable ? (
-                <span className="astrid-live-card__play" aria-hidden="true">
-                  <Icon name="play" size={22} weight="fill" />
-                </span>
+                <PlayDisc />
               ) : (
                 <span className="astrid-live-card__note">{t("Your server can't play this")}</span>
               )}
