@@ -5,25 +5,30 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>Astrid</title>
         <sparkle:bundleIdentifier>lewislarsen.Astrid</sparkle:bundleIdentifier>
         <item>
-            <title>0.7.0</title>
-            <pubDate>Sun, 27 Dec 2026 03:55:44 +0000</pubDate>
-            <link>https://github.com/Astrid-Media-Player/astrid/releases/tag/v0.7.0</link>
-            <sparkle:version>10</sparkle:version>
-            <sparkle:shortVersionString>0.7.0</sparkle:shortVersionString>
+            <title>0.8.0</title>
+            <pubDate>Sun, 27 Dec 2026 05:19:26 +0000</pubDate>
+            <link>https://github.com/Astrid-Media-Player/astrid/releases/tag/v0.8.0</link>
+            <sparkle:version>11</sparkle:version>
+            <sparkle:shortVersionString>0.8.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>15.8</sparkle:minimumSystemVersion>
             <description sparkle:format="markdown"><![CDATA[## What's Changed
 
-- Live TV is now available, with a full programme guide, an 'On Now' view, channel favourites and filters.
-- Watch scheduled, tuner and playlist channels, with automatic reconnection and support for pausing and rewinding when timeshifting is enabled.
-- Search now finds channels by name, number and current or upcoming programmes.
-- Episode thumbnails now use the same play button as posters and no longer darken when hovered over.
+- You can now edit a saved server’s address in 'Servers' without losing downloads, unsynced offline progress or audio and subtitle preferences. You’ll need to sign in again after changing the address.
+- Astrid now limits cached artwork to 1 GB, removing the oldest files first.
+- Fixed an issue where synchronisation could remove newly created downloads.
+- Fixed a bug where moving the downloads folder could leave files behind.
+- Downloads deleted while an external drive is disconnected are now queued for removal until the drive is reconnected.
+- Fixed an issue where changing download quality could leave the original download unavailable.
+- Fixed a bug where switching servers during a session refresh could sign you out unexpectedly.
+- Fixed an issue where Astrid could lose its device identity and disconnect existing downloads from Silo.
+- Fixed a bug where interrupting Astrid’s first launch could prevent it from opening again.
 
-**Full Changelog**: https://github.com/Astrid-Media-Player/astrid/compare/v0.6.0...v0.7.0
+**Full Changelog**: https://github.com/Astrid-Media-Player/astrid/compare/v0.7.0...v0.8.0
 ]]></description>
-            <enclosure url="https://github.com/Astrid-Media-Player/astrid/releases/download/v0.7.0/Astrid-0.7.0.dmg" length="56597606" type="application/octet-stream" sparkle:edSignature="P5gCFLwPvnHbTOEb8U01iy4iiDUlie2m4rW4Kwqq/D1r4aU8lAvew06WHoRTCemp5/3G8zqID2d+mJyWyJ9gAw=="></enclosure>
+            <enclosure url="https://github.com/Astrid-Media-Player/astrid/releases/download/v0.8.0/Astrid-0.8.0.dmg" length="56660535" type="application/octet-stream" sparkle:edSignature="4LfiSJEMatvRqXUzw9gpi+y+gR2ggqClSaGzYydY4uD5Q4VYzDi+NTJuLn9/0mcddXhPBe+EJ0uI5FGgJbDVBQ=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: 59TfrIxwzTCjQfw3vgt7p9OFng5SZNEDy2lvFY224+XC7t5dBncuIbyjcteWinAwB37AZtMTFT5JaGGMnU87Dg==
-length: 1839
+edSignature: YHiw23jLTE3L4yUj3D0s9WpX6Ez1XCCIqzA8rlycFprPvEIyuAsl9N42WVBL6iIZaeIXJA9BYyTjQZwNaRj8BA==
+length: 2351
 -->
