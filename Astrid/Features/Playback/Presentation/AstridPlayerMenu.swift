@@ -83,7 +83,7 @@ struct AstridPlayerMenu: View {
     private var delaySection: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(L10n.string("Delay"))
-                .font(AstridFont.primary(size: 13, weight: .medium))
+                .font(AstridFont.text(.caption2, weight: .medium))
                 .foregroundStyle(AstridTokens.textSecondary)
                 .padding(.horizontal, 8)
             if model.isSubtitleDelaySupported {
@@ -92,7 +92,7 @@ struct AstridPlayerMenu: View {
                         model.changeSubtitleDelay(by: -0.5)
                     }
                     Text(Self.delayLabel(model.subtitleDelaySeconds))
-                        .font(AstridFont.primary(size: 14).monospacedDigit())
+                        .font(AstridFont.text(.caption).monospacedDigit())
                         .foregroundStyle(AstridTokens.textPrimary)
                         .frame(minWidth: 74)
                         .accessibilityLabel(L10n.string(
@@ -112,7 +112,7 @@ struct AstridPlayerMenu: View {
                 .accessibilityIdentifier("player-subtitle-delay")
             } else {
                 Text(L10n.string("Timing can be adjusted for subtitles drawn by Astrid."))
-                    .font(AstridFont.primary(size: 12.5))
+                    .font(AstridFont.text(.caption2))
                     .foregroundStyle(AstridTokens.textTertiary)
                     .padding(.horizontal, 8)
                     .fixedSize(horizontal: false, vertical: true)
@@ -204,7 +204,7 @@ struct AstridPlayerMenu: View {
                     }
                     .disabled(local.delaySteps <= -20)
                     Text(Self.delayLabel(local.audioDelay))
-                        .font(AstridFont.primary(size: 14).monospacedDigit())
+                        .font(AstridFont.text(.caption).monospacedDigit())
                         .frame(minWidth: 74)
                     DelayStepButton(icon: .plus, label: L10n.string("Audio later")) {
                         model.onAudioDelaySteps(local.delaySteps + 1)
@@ -265,7 +265,7 @@ struct AstridPlayerMenu: View {
             }
             if let output = model.deliveredQualitySummary {
                 Text(L10n.string("Playing at {output}", arguments: ["output": output]))
-                    .font(AstridFont.primary(size: 12.5))
+                    .font(AstridFont.text(.caption2))
                     .foregroundStyle(AstridTokens.textTertiary)
                     .padding(.horizontal, 8)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -354,12 +354,12 @@ private struct PlayerSettingHeader: View {
         Button(action: action) {
             HStack(spacing: 10) {
                 Text(label)
-                    .font(AstridFont.primary(size: 15, weight: .medium))
+                    .font(AstridFont.text(.callout, weight: .medium))
                     .foregroundStyle(AstridTokens.textPrimary)
                     .layoutPriority(1)
                 Spacer(minLength: 0)
                 Text(value ?? L10n.string("Automatic"))
-                    .font(AstridFont.primary(size: 14))
+                    .font(AstridFont.text(.caption))
                     .lineLimit(1)
                 PhosphorIcon(name: .caretDown)
                     .frame(width: 14, height: 14)
@@ -411,13 +411,13 @@ struct AstridMenuDialogRow<Leading: View>: View {
             leading
             VStack(alignment: .leading, spacing: 1) {
                 Text(row.title)
-                    .font(AstridFont.primary(size: 15, weight: .regular))
+                    .font(AstridFont.text(.callout))
                     .foregroundStyle(row.isEnabled ? AstridTokens.textPrimary : AstridTokens.textTertiary)
                     .lineLimit(1)
                     .truncationMode(.tail)
                 if let detail = row.detail {
                     Text(detail)
-                        .font(AstridFont.primary(size: 13))
+                        .font(AstridFont.text(.caption2))
                         .foregroundStyle(AstridTokens.textTertiary)
                         .fixedSize(horizontal: false, vertical: true)
                 }

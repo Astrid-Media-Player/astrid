@@ -21,7 +21,9 @@ final class PlayerSession {
     let engine: PlaybackEngineRouter
     let coordinator: PlaybackCoordinator
     let nowPlaying: PlayerNowPlaying
-    let installationID: String
+    /// The Silo installation this attempt talks to. A fresh attempt reads it
+    /// again, because a restored or replaced server refuses the old one.
+    var installationID: String
     /// The plan's client capabilities, repeated on every replan so a change is
     /// negotiated against what this Mac really is.
     var capabilities: ClientCapabilities
@@ -54,6 +56,7 @@ final class PlayerSession {
     var summaryTasks: [Task<Void, Never>] = []
     /// How many `plan_summary` posts are still in flight.
     var pendingSummaries = 0
+    var release = SessionRelease()
     /// Increments each time a plan is adopted into the session, so a plan's
     /// summary is posted once even when the same plan id is adopted again.
     var planAdoption: UInt64 = 0
@@ -62,17 +65,18 @@ final class PlayerSession {
     /// The server's advertised features, gating optional diagnostics.
     var serverFeatures: Set<String>
 
-    /// Minted once, so a retried stop replays the same receipt (§2.6). The
+    /// Minted once per attempt, so a retried stop replays the same receipt (§2.6). The
     /// server requires a canonical (lowercase) UUID (`stop_id`), so the
     /// Foundation uppercase spelling is not accepted.
-    let stopID = UUID().uuidString.lowercased()
+    var stopID = UUID().uuidString.lowercased()
     var progress: PlaybackProgressReporter
     var heartbeat: Task<Void, Never>?
     var controlTask: Task<Void, Never>?
     var controlReconnecting = false
-    /// Serialises replans: one in flight at a time, the newest intent queued.
+    /// Serialises replans: one in flight at a time. At most one intent of each
+    /// operation waits, so a new subtitle never discards a pending seek.
     var replanTask: Task<Void, Never>?
-    var queuedReplan: ReplanIntent?
+    var queuedReplans: [ReplanIntent] = []
     var subtitlePreferenceTask: Task<Void, Never>?
     /// The output context of the last `output_change` replan sent for the
     /// current plan, so a burst of screen-change notifications (one display
@@ -105,6 +109,9 @@ final class PlayerSession {
     /// The viewer's remembered playback speed.
     var speedStore = PlayerSpeedStore()
     var started = false
+    /// The last position a session confirmed, kept while a fresh attempt has
+    /// no plan of its own to ask.
+    var recoveryPosition: Double?
     var onServerNotice: ((PlayerServerNotice) -> Void)?
     var onPausedTimeout: ((Double, TitleTrackChoice?) -> Void)?
     var onPartEnded: ((NextPart) -> Void)?
@@ -116,8 +123,13 @@ final class PlayerSession {
     let transport: PlaybackTransport
     /// What this plan did, for the buffering evidence the server records.
     var accounting = PlaybackStallAccounting(planStartedAt: 0)
-    /// When this viewing was requested, for `first_frame_ms`.
-    let requestStartedAt = nowSeconds()
+    /// When the viewer asked for the start in progress, for `first_frame_ms`.
+    /// Nil when nobody asked, or once that start has been reported.
+    var playRequestedAt: Double?
+    /// Watches a stall whose clock has stopped, when no tick arrives to judge it.
+    var stallTask: Task<Void, Never>?
+    /// The audio switch the engine has not confirmed yet.
+    var audioSwitch: AudioSwitch?
     /// The parse of the subtitle document currently drawn by the overlay.
     var subtitleTimeline = SubtitleTimeline()
     var subtitleLoadTask: Task<Void, Never>?
@@ -261,6 +273,7 @@ final class PlayerSession {
         self.serverFeatures = serverFeatures
         self.capabilityProbe = capabilityProbe
         self.progress = PlaybackProgressReporter(installationID: installationID)
+        coordinator.wantsToPlay = { [weak model] in model?.wantsToPlay ?? true }
     }
 
     /// The advertised feature set in the shape the capability probe consumes.
@@ -474,26 +487,3 @@ final class PlayerSession {
         }
     }
 }
-
-nonisolated enum PlaybackStartFailure: Equatable, Sendable {
-    case refused(PlaybackTerminal)
-    case transport(PlaybackTransportError)
-}
-
-nonisolated struct PendingQualityChange: Equatable, Sendable {
-    let preference: String
-    let learnedLimit: String?
-}
-
-/// The state of the overlay's subtitle document fetch.
-nonisolated enum SubtitleArtifactLoadState: Equatable, Sendable {
-    case idle
-    case loading(url: String)
-    /// The document parsed; `cues` is how many timed cues it carries.
-    case loaded(url: String, cues: Int)
-    case failed(url: String)
-}
-
-/// Wall-clock seconds on the reference date, the clock the stall accounting
-/// and backoff arithmetic already use.
-nonisolated func nowSeconds() -> Double { Date().timeIntervalSinceReferenceDate }

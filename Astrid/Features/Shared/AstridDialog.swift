@@ -80,8 +80,8 @@ struct AstridDialogScrim<Content: View>: View {
             .clipShape(RoundedRectangle(cornerRadius: AstridTokens.radiusXl, style: .continuous))
             .overlay(alignment: .topTrailing) {
                 // The same close control the frontend sheets use
-                // (`.astrid-settings__close`): a 28pt rounded disc in the
-                // top-right corner with the Phosphor X, hover wash.
+                // (`.astrid-settings__close`): a plain Phosphor X in
+                // the top-right corner with a hover wash.
                 AstridDialogCloseButton(onClose: onDismiss)
                     .padding(12)
             }
@@ -91,9 +91,8 @@ struct AstridDialogScrim<Content: View>: View {
     }
 }
 
-/// The dialog's top-right close control: a 28pt disc with the Phosphor X, the
-/// same visual language as the frontend's `.astrid-settings__close` — a low
-/// wash at rest, a stronger wash on hover, pointing hand.
+/// The dialog's top-right close control: the Phosphor X on a 28pt target,
+/// like the frontend's `.astrid-settings__close`: plain at rest, a wash on hover.
 struct AstridDialogCloseButton: View {
     let onClose: () -> Void
     @Environment(\.isEnabled) private var isEnabled
@@ -107,7 +106,7 @@ struct AstridDialogCloseButton: View {
                 .frame(width: 28, height: 28)
                 .background(
                     RoundedRectangle(cornerRadius: AstridTokens.radiusMd, style: .continuous)
-                        .fill(isEnabled && isHovered ? AstridTokens.pressedWash : AstridTokens.whiteSoft)
+                        .fill(isEnabled && isHovered ? AstridTokens.hoverWash : .clear)
                 )
                 .contentShape(RoundedRectangle(cornerRadius: AstridTokens.radiusMd, style: .continuous))
         }
@@ -125,13 +124,13 @@ struct AstridDialogCloseButton: View {
     }
 }
 
-/// The dialog title: Nunito 19 semibold, primary text (`.astrid-dialog__title`).
+/// The dialog title: Nunito 19.5 semibold, primary text (`.astrid-dialog__title`).
 struct AstridDialogTitle: View {
     let text: String
     init(_ text: String) { self.text = text }
     var body: some View {
         Text(text)
-            .font(AstridFont.primary(size: 19, weight: .semibold))
+            .font(AstridFont.text(.title3, weight: .semibold))
             .foregroundStyle(AstridTokens.textPrimary)
     }
 }
@@ -162,7 +161,7 @@ struct AstridDialogButton: View {
     var body: some View {
         Button(action: action) {
             Text(label)
-                .font(AstridFont.primary(size: 15, weight: .medium))
+                .font(AstridFont.text(.callout, weight: .medium))
                 .foregroundStyle(foreground)
                 .frame(height: 34)
                 .padding(.horizontal, 16)

@@ -1,3 +1,5 @@
+import { Tabs } from "../../components/common/Tabs";
+import { SearchInput } from "../../components/forms/SearchInput";
 import { Button } from "../../components/common/Button";
 import { ProfileImage } from "../../components/media/ProfileImage";
 // The Account section's editable profile card: display name, profile photo
@@ -116,7 +118,7 @@ export function SettingsProfileCard({
       setLocalError(
         verdict.reason === "type"
           ? t("That photo is not a JPEG, PNG or WebP image.")
-          : t("The photo is larger than 10 MB. Please pick a smaller photo."),
+          : t("The photo is larger than 10 MB. Choose a smaller one."),
       );
       return;
     }
@@ -124,7 +126,7 @@ export function SettingsProfileCard({
     setCropAttempted(false);
     loadImageFile(file)
       .then((loaded) => setCrop(loaded))
-      .catch(() => setLocalError(t("That photo could not be prepared. Please try another one.")));
+      .catch(() => setLocalError(t("That photo could not be prepared. Try another one.")));
   };
 
   const confirmCrop = (file: File) => {
@@ -170,7 +172,7 @@ export function SettingsProfileCard({
 
       <div className="astrid-settings-profile-edit">
         <div className="astrid-settings-photo">
-          <span className="astrid-settings-photo__frame" data-empty={!hasPhoto || undefined}>
+          <span className="astrid-settings-photo__frame">
             <ProfileImage
               id={profile.id}
               url={profile.avatarURL}
@@ -193,7 +195,6 @@ export function SettingsProfileCard({
                 <>
                   <Button
                     type="button"
-                    className="astrid-settings-photo__primary"
                     size="sm"
                     variant="primary"
                     disabled={busyNow}
@@ -219,7 +220,6 @@ export function SettingsProfileCard({
               {totalPresets > 0 ? (
                 <Button
                   type="button"
-                  className="astrid-button--subtle-dark"
                   size="sm"
                   disabled={busyNow}
                   aria-expanded={pickerOpen}
@@ -231,7 +231,7 @@ export function SettingsProfileCard({
               {hasPhoto ? (
                 <Button
                   type="button"
-                  className="astrid-button--subtle-dark astrid-settings-photo__remove"
+                  className="astrid-settings-photo__remove"
                   size="sm"
                   disabled={busyNow}
                   onClick={() => setConfirmingRemovePhoto(true)}
@@ -251,46 +251,28 @@ export function SettingsProfileCard({
           >
             <div className="astrid-settings-photo-picker__head">
               {categories.length > 1 ? (
-                <div
-                  className="astrid-settings-photo-picker__tabs"
-                  role="tablist"
-                  aria-label={t("Profile photo categories")}
-                >
-                  {categories.map((entry) => (
-                    <button
-                      key={entry.id}
-                      type="button"
-                      role="tab"
-                      className="astrid-settings-photo-picker__tab"
-                      aria-selected={entry.id === category?.id}
-                      onClick={() => setActiveCategory(entry.id)}
-                    >
-                      {entry.label}
-                    </button>
-                  ))}
-                </div>
+                <Tabs
+                  ariaLabel={t("Profile photo categories")}
+                  items={categories}
+                  value={category?.id}
+                  onChange={setActiveCategory}
+                />
               ) : (
                 <span className="astrid-settings-photo-picker__label">{category?.label}</span>
               )}
               {totalPresets > 12 ? (
-                <span className="astrid-settings-photo-picker__search">
-                  <Icon name="search" size={13} />
-                  <input
-                    type="search"
-                    className="astrid-input"
-                    value={presetQuery}
-                    placeholder={t("Search profile photos")}
-                    aria-label={t("Search profile photos")}
-                    spellCheck={false}
-                    autoComplete="off"
-                    onChange={(event) => setPresetQuery(event.target.value)}
-                  />
-                </span>
+                <SearchInput
+                  size="sm"
+                  className="astrid-settings-photo-picker__search"
+                  label={t("Search profile photos")}
+                  value={presetQuery}
+                  onChange={setPresetQuery}
+                />
               ) : null}
             </div>
             {visibleCategories.length === 0 ? (
               <span className="astrid-settings-photo-picker__empty">
-                {t("Sorry! No profile photos match this search.")}
+                {t("No profile photos match this search.")}
               </span>
             ) : (
               visibleCategories.map((entry) => (
@@ -409,20 +391,13 @@ export function SettingsProfileCard({
                   }}
                 />
                 {pin.trim() ? (
-                  <Button
-                    type="button"
-                    className="astrid-button--subtle-dark"
-                    size="sm"
-                    disabled={busyNow}
-                    onClick={commitPIN}
-                  >
+                  <Button type="button" size="sm" disabled={busyNow} onClick={commitPIN}>
                     {t("Save PIN")}
                   </Button>
                 ) : null}
                 {profile.hasPIN ? (
                   <Button
                     type="button"
-                    className="astrid-button--subtle-dark"
                     size="sm"
                     disabled={busyNow}
                     onClick={() => setConfirmingRemovePIN(true)}
@@ -451,7 +426,7 @@ export function SettingsProfileCard({
         <ConfirmDialog
           title={t("Remove PIN?")}
           message={t(
-            "Please be aware that anyone using this device will be able to use this profile unrestricted.",
+            "Anyone using this device will be able to use this profile without restrictions.",
           )}
           icon="lock"
           destructive
@@ -469,9 +444,7 @@ export function SettingsProfileCard({
       {confirmingRemovePhoto ? (
         <ConfirmDialog
           title={t("Remove photo?")}
-          message={t(
-            "Are you sure you want to remove this photo? You'll be able to choose another one.",
-          )}
+          message={t("You can choose another one later.")}
           icon="image"
           destructive
           cancelLabel={t("Cancel")}

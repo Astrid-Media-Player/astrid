@@ -30,11 +30,13 @@
   --surface-inset: #1b1512;
   --surface-raised: #2a211c;
   --surface-overlay: #241c18;
+  --sheet-bg: #1b1512;
+  --sheet-sidebar: #120e0c;
 
   /* --- Text --- */
   --text-primary: #f3ece4;
   --text-secondary: rgba(243, 236, 228, 0.66);
-  --text-tertiary: rgba(243, 236, 228, 0.42);
+  --text-tertiary: rgba(243, 236, 228, 0.52);
 
   /* --- Lines ---
    * Borders are a last resort: surfaces separate by tone first. Where a line
@@ -43,6 +45,11 @@
    * recedes into the surface rather than boxing the component in. */
   --border: rgba(243, 236, 228, 0.07);
   --border-strong: rgba(243, 236, 228, 0.13);
+  /* A switch or checkbox reads by its fill. High Contrast adds an edge. */
+  --control-border: transparent;
+  /* A segmented control or tab strip, and its selected option. */
+  --segment-track: rgba(243, 236, 228, 0.055);
+  --segment-selected: rgba(243, 236, 228, 0.14);
   /* Group separators: a hairline that reads as a seam, not an outline. */
   --separator: rgba(243, 236, 228, 0.055);
 
@@ -136,6 +143,7 @@
   --text-subheadline: calc(14px * var(--type-scale, 1));
   --text-caption: calc(14px * var(--type-scale, 1));
   --text-caption2: calc(13.5px * var(--type-scale, 1));
+  --text-badge: calc(11px * var(--type-scale, 1));
   --text-metadata: calc(13.5px * var(--type-scale, 1));
   --text-sidebar: calc(14.5px * var(--type-scale, 1));
   --text-dropdown-item: calc(14px * var(--type-scale, 1));
@@ -229,6 +237,7 @@
   --text-tertiary: #ddd;
   --border: #888;
   --border-strong: #ccc;
+  --control-border: #ccc;
   --separator: #777;
 }
 :root[data-poster-size="compact"] {

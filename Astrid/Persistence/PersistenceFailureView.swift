@@ -70,15 +70,15 @@ struct PersistenceFailureView: View {
         VStack(alignment: .leading, spacing: 20) {
             HStack(alignment: .top, spacing: 14) {
                 Image(systemName: "exclamationmark.triangle")
-                    .font(AstridFont.symbol(size: 26, weight: .medium))
+                    .font(.system(size: 26, weight: .medium))
                     .foregroundStyle(AstridTokens.warning)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(L10n.string("Astrid couldn't open its local database"))
-                        .font(AstridFont.primary(size: 22, weight: .semibold))
+                        .font(AstridFont.text(.title2, weight: .semibold))
                         .foregroundStyle(AstridTokens.textPrimary)
                     Text(message)
-                        .font(AstridFont.primary(size: 14, weight: .regular))
+                        .font(AstridFont.text(.caption))
                         .foregroundStyle(AstridTokens.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -86,7 +86,7 @@ struct PersistenceFailureView: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 Text(L10n.string("Diagnostic details"))
-                    .font(AstridFont.primary(size: 13, weight: .semibold))
+                    .font(AstridFont.text(.caption2, weight: .semibold))
                     .foregroundStyle(AstridTokens.textSecondary)
                 ScrollView {
                     Text(failure.diagnosticDetails)
@@ -126,7 +126,7 @@ struct PersistenceFailureView: View {
             }
             if let recoveryError {
                 Text(recoveryError)
-                    .font(AstridFont.primary(size: 12, weight: .regular))
+                    .font(AstridFont.text(.caption2))
                     .foregroundStyle(AstridTokens.danger)
                     .fixedSize(horizontal: false, vertical: true)
             }

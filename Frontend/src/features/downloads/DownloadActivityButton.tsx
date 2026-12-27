@@ -111,10 +111,7 @@ function DownloadActivityRow({ record }: { record: DownloadRecord }) {
       <Icon
         name={icon}
         size={13}
-        className={[
-          "astrid-activity-row__icon",
-          record.retrying ? "astrid-activity-row__icon--spin" : "",
-        ]
+        className={["astrid-activity-row__icon", record.retrying ? "astrid-spin" : ""]
           .filter(Boolean)
           .join(" ")}
       />

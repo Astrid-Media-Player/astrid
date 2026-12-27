@@ -1,3 +1,4 @@
+import { SegmentedControl } from "../../components/common/SegmentedControl";
 import { Button } from "../../components/common/Button";
 import { useEffect, useRef, useState } from "react";
 import { Commands, Events } from "../../bridge/types";
@@ -175,17 +176,16 @@ export function ConnectionScreen({
 
             {showAdvanced ? (
               <div className="astrid-form">
-                <div className="astrid-segmented" role="tablist" aria-label={t("Protocol")}>
-                  {(["auto", "https", "http"] as const).map((value) => (
-                    <button
-                      key={value}
-                      data-selected={transport === value || undefined}
-                      onClick={() => setTransport(value)}
-                    >
-                      {value === "auto" ? t("Auto") : value.toUpperCase()}
-                    </button>
-                  ))}
-                </div>
+                <SegmentedControl
+                  ariaLabel={t("Protocol")}
+                  options={[
+                    { value: "auto", label: t("Auto") },
+                    { value: "https", label: "HTTPS" },
+                    { value: "http", label: "HTTP" },
+                  ]}
+                  value={transport}
+                  onChange={(next) => setTransport(next as typeof transport)}
+                />
                 <label className="astrid-field">
                   <span>{t("Port")}</span>
                   <input

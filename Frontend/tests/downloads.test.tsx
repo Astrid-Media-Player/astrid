@@ -1436,9 +1436,9 @@ describe("DownloadsScreen", () => {
     });
     expect(container.textContent).toContain(t("Downloaded {date}", { date: "Mar 15, 2026" }));
     const filterButton = (label: string) =>
-      Array.from(container.querySelectorAll<HTMLButtonElement>(".astrid-downloads__filter")).find(
-        (button) => button.textContent?.trim() === label,
-      );
+      Array.from(
+        container.querySelectorAll<HTMLButtonElement>(".astrid-downloads__filters .astrid-chip"),
+      ).find((button) => button.textContent?.trim() === label);
     await act(async () => {
       filterButton("Movies")?.click();
     });
@@ -1598,9 +1598,9 @@ describe("DownloadsScreen", () => {
     });
 
     const filterButton = (label: string) =>
-      Array.from(container.querySelectorAll<HTMLButtonElement>(".astrid-downloads__filter")).find(
-        (button) => button.textContent?.trim() === label,
-      );
+      Array.from(
+        container.querySelectorAll<HTMLButtonElement>(".astrid-downloads__filters .astrid-chip"),
+      ).find((button) => button.textContent?.trim() === label);
     await act(async () => {
       filterButton("Movies")?.click();
     });
@@ -2048,9 +2048,9 @@ describe("DownloadsScreen", () => {
       ],
     });
     const filterButton = (label: string) =>
-      Array.from(container.querySelectorAll<HTMLButtonElement>(".astrid-downloads__filter")).find(
-        (button) => button.textContent?.trim() === label,
-      );
+      Array.from(
+        container.querySelectorAll<HTMLButtonElement>(".astrid-downloads__filters .astrid-chip"),
+      ).find((button) => button.textContent?.trim() === label);
     await act(async () => {
       filterButton("Series")?.click();
     });

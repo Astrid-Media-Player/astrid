@@ -4,6 +4,7 @@
 // the bridge as `app.command` events. The shell owns where each command lands:
 // Settings and Switch Profile are home-screen actions, while Sign Out applies
 // on any signed-in stage and asks for confirmation first.
+import { DialogPresence } from "../components/common/DialogPresence";
 import { ServerManager } from "../features/connection/ServerManager";
 import { ServerManagerContext } from "./ServerManagerContext";
 import { followSystemContrast } from "../appearance";
@@ -90,7 +91,9 @@ export function AppShell({ snapshot }: { snapshot: AppStateSnapshot }) {
           />
         ) : null}
       </div>
-      {managing ? <ServerManager onClose={() => setManaging(false)} /> : null}
+      <DialogPresence>
+        {managing ? <ServerManager onClose={() => setManaging(false)} /> : null}
+      </DialogPresence>
     </ServerManagerContext.Provider>
   );
 }

@@ -1,3 +1,7 @@
+import { Tooltip } from "../../components/common/Tooltip";
+import { Tabs } from "../../components/common/Tabs";
+import { DIALOG_CLOSE_MS } from "../../hooks/useDialogTransition";
+import { DialogPresence } from "../../components/common/DialogPresence";
 import { Button } from "../../components/common/Button";
 import { ArtworkImage } from "../../components/media/ArtworkImage";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -244,7 +248,7 @@ export function CollectionsScreen({ openCollection }: CollectionsScreenProps) {
     content = (
       <StateView
         icon="warningCircle"
-        title={t("Sorry. Unable to load collections")}
+        title={t("Unable to load collections")}
         detail={collections.error.message}
         retry={reload}
       />
@@ -264,27 +268,22 @@ export function CollectionsScreen({ openCollection }: CollectionsScreenProps) {
     content = (
       <>
         {showFilters ? (
-          <div
-            className="astrid-collections__filters"
-            role="tablist"
-            aria-label={t("Show collections")}
-          >
-            {filters.map((option) => (
-              <button
-                key={option.id}
-                type="button"
-                role="tab"
-                aria-selected={filter === option.id}
-                className="astrid-library__tab astrid-collections__filter"
-                onClick={() => setFilter(option.id)}
-              >
-                {option.label}
-                {option.count !== undefined ? (
-                  <span className="astrid-collections__filter-count">{option.count}</span>
-                ) : null}
-              </button>
-            ))}
-          </div>
+          <Tabs
+            ariaLabel={t("Show collections")}
+            items={filters.map((option) => ({
+              id: option.id,
+              label: (
+                <>
+                  {option.label}
+                  {option.count !== undefined ? (
+                    <span className="astrid-segmented__count">{option.count}</span>
+                  ) : null}
+                </>
+              ),
+            }))}
+            value={filter}
+            onChange={setFilter}
+          />
         ) : null}
         {loaded &&
         totalShown === 0 &&
@@ -413,18 +412,21 @@ export function CollectionsScreen({ openCollection }: CollectionsScreenProps) {
 
       {content}
 
-      {pickerOpen && state ? (
-        <NewCollectionFlow
-          capabilities={state.capabilities}
-          onClose={() => setPickerOpen(false)}
-          onCreated={(target) => {
-            setPickerOpen(false);
-            openCollection(target);
-          }}
-          onRefresh={() => void collections.reload()}
-          onNotice={(message, tone) => setNotice({ message, tone })}
-        />
-      ) : null}
+      <DialogPresence>
+        {pickerOpen && state ? (
+          <NewCollectionFlow
+            capabilities={state.capabilities}
+            onClose={() => setPickerOpen(false)}
+            onCreated={(target) => {
+              setPickerOpen(false);
+              // Opening the collection replaces this page, so let the sheet leave.
+              window.setTimeout(() => openCollection(target), DIALOG_CLOSE_MS);
+            }}
+            onRefresh={() => void collections.reload()}
+            onNotice={(message, tone) => setNotice({ message, tone })}
+          />
+        ) : null}
+      </DialogPresence>
 
       {confirmDelete ? (
         <ConfirmDialog
@@ -432,11 +434,9 @@ export function CollectionsScreen({ openCollection }: CollectionsScreenProps) {
           message={
             confirmDelete.isShared
               ? t(
-                  "This deletes the collection for everyone you shared it with. Your media will not be deleted and will remain in your library.",
+                  "This deletes the collection for everyone you shared it with. Your media stays in your library.",
                 )
-              : t(
-                  "This deletes the collection. Your media will remain in your library and won't be affected at all.",
-                )
+              : t("This deletes the collection. Your media stays in your library.")
           }
           icon="trash"
           destructive
@@ -628,25 +628,26 @@ function OwnCollectionCard({
         </button>
         {canReorder ? (
           <div className="astrid-collections__card-actions">
-            <button
-              type="button"
-              className="astrid-collections__drag astrid-tooltip"
-              aria-label={t("Drag to reorder")}
-              data-tooltip={t("Drag to reorder")}
-              disabled={dragging}
-              onClick={(event) => event.stopPropagation()}
-              onKeyDown={(event) => {
-                if (event.key === "ArrowLeft") {
-                  event.preventDefault();
-                  if (canMoveLeft) onMoveLeft();
-                } else if (event.key === "ArrowRight") {
-                  event.preventDefault();
-                  if (canMoveRight) onMoveRight();
-                }
-              }}
-            >
-              <Icon name="dragHandle" size={15} />
-            </button>
+            <Tooltip label={t("Drag to reorder")}>
+              <button
+                type="button"
+                className="astrid-collections__drag"
+                aria-label={t("Drag to reorder")}
+                disabled={dragging}
+                onClick={(event) => event.stopPropagation()}
+                onKeyDown={(event) => {
+                  if (event.key === "ArrowLeft") {
+                    event.preventDefault();
+                    if (canMoveLeft) onMoveLeft();
+                  } else if (event.key === "ArrowRight") {
+                    event.preventDefault();
+                    if (canMoveRight) onMoveRight();
+                  }
+                }}
+              >
+                <Icon name="dragHandle" size={15} />
+              </button>
+            </Tooltip>
           </div>
         ) : null}
       </div>

@@ -29,9 +29,9 @@ extension PlayerSession {
         plan?.effectiveRecipe?.bitrateKbps ?? plan?.source?.bitrateKbps
     }
 
-    /// Whether the plan names a lower quality rung the step-down can reach.
-    func hasLowerRung(for plan: PlaybackPlan?, deliveredKbps: Int?) -> Bool {
-        guard let plan else { return false }
+    /// The highest quality rung the plan names below what it delivers now.
+    func lowerRung(for plan: PlaybackPlan?, deliveredKbps: Int?) -> QualityRung? {
+        guard let plan else { return nil }
         let ceiling: Int? = {
             if let named = plan.activeQuality,
                let rung = plan.availableQualities.first(where: { $0.label == named })?.bitrateKbps,
@@ -40,11 +40,13 @@ extension PlayerSession {
             }
             return deliveredKbps
         }()
-        guard let ceiling else { return false }
-        return plan.availableQualities.contains { rung in
-            guard rung.label != "auto", let bitrate = rung.bitrateKbps, bitrate > 0 else { return false }
-            return bitrate < ceiling
-        }
+        guard let ceiling else { return nil }
+        return plan.availableQualities
+            .filter { rung in
+                guard rung.label != "auto", let bitrate = rung.bitrateKbps, bitrate > 0 else { return false }
+                return bitrate < ceiling
+            }
+            .max { ($0.bitrateKbps ?? 0) < ($1.bitrateKbps ?? 0) }
     }
 
     var isAutoQuality: Bool { PlaybackQualityPreference.isAuto(qualityPreference) }
@@ -66,6 +68,31 @@ extension PlayerSession {
             bufferedAheadSeconds: model.bufferedAheadSeconds,
             onSoftwareRoute: engine.isOnSoftwareDecodeRoute)
         syncHeadroomMeterWithAccounting()
+        watchStall()
+    }
+
+    /// Judges a stall when it becomes a long one, and again while it lasts. A
+    /// stopped clock sends no position ticks, so nothing else would. The task
+    /// ends with the wait.
+    private func watchStall() {
+        guard stallTask == nil else { return }
+        stallTask = Task { [weak self] in
+            while !Task.isCancelled, let delay = self?.reviewStallInProgress() {
+                try? await Task.sleep(for: .seconds(delay))
+            }
+            self?.stallTask = nil
+        }
+    }
+
+    /// Returns when to look again, or nil once the wait is over.
+    private func reviewStallInProgress() -> Double? {
+        guard !finished, accounting.isWaiting, model.stage != .ended else { return nil }
+        if case .failed = model.stage { return nil }
+        let now = nowSeconds()
+        let remaining = PlaybackStallAccounting.longStallSeconds - accounting.inProgressStallSeconds(at: now)
+        guard remaining <= 0 else { return max(0.05, remaining) }
+        evaluateBufferingTrigger(at: now)
+        return 1
     }
 
     /// Playback is running. Ends any wait in progress and evaluates the
@@ -101,7 +128,7 @@ extension PlayerSession {
             linkThroughputKbps: engine.linkThroughputKbps(),
             isAuto: isAutoQuality,
             qualityReductionUnavailable: hasQualityReductionUnavailable(plan),
-            lowerRungAvailable: hasLowerRung(for: plan, deliveredKbps: delivered))
+            lowerRungAvailable: lowerRung(for: plan, deliveredKbps: delivered) != nil)
     }
 
     /// The clean window restarted in the accounting: reset the engine's
@@ -140,7 +167,8 @@ extension PlayerSession {
         handleBufferingTrigger(lowering)
     }
 
-    /// Applies Silo's buffering-quality mode to a fired trigger:
+    /// Applies Silo's buffering-quality mode to a fired trigger. Anything that
+    /// holds it back leaves the stall history alone, so it can fire later:
     ///
     /// - `never` does nothing (the stall is detected and reported only);
     /// - `always` on Auto lowers at once (the undo is the existing
@@ -148,16 +176,22 @@ extension PlayerSession {
     /// - `ask`, and any quality the viewer picked (which is never lowered
     ///   silently), shows the prompt with "Lower quality" and "Keep quality".
     func handleBufferingTrigger(_ lowering: PlaybackStallAccounting.Lowering) {
-        guard !bufferingQualityAnswered, bufferingReofferNotBefore <= nowSeconds() else { return }
+        // A replan in flight may already be the viewer's own pick, and an
+        // outage is the reconnect path's to fix.
+        guard !bufferingQualityAnswered, pendingBufferingLowering == nil,
+              replanTask == nil, !reconnecting, !model.isServerUnavailable else { return }
         switch bufferingQualityMode {
         case .never:
+            guard accounting.action != "ignored" else { return }
+            accounting.action = "ignored"
             PlaybackLog.bufferingLowering(
                 operation: "ignored", estimateKbps: lowering.estimateKbps,
                 observedKbps: lowering.observedThroughputKbps,
                 stallSeconds: accounting.inProgressStallSeconds(at: nowSeconds()))
         case .always where isAutoQuality:
-            sendLowering(lowering)
+            sendLowering(lowering, action: "lowered")
         case .always, .ask:
+            guard bufferingReofferNotBefore <= nowSeconds() else { return }
             promptToLowerQuality(lowering)
         }
     }
@@ -165,10 +199,11 @@ extension PlayerSession {
     /// "Playback keeps buffering" — asks before lowering. The prompt hovers in
     /// the notice bar; "Lower quality" sends the step-down, "Keep quality"
     /// answers the title at this quality, and the 15 s timer running out
-    /// clears stall history and waits 120 s before offering again
-    /// (buffering-quality design doc §"Ask first").
+    /// clears stall history and offers again no sooner than 120 s after this
+    /// prompt appeared (buffering-quality design doc §"Ask first").
     func promptToLowerQuality(_ lowering: PlaybackStallAccounting.Lowering) {
         pendingBufferingLowering = lowering
+        let shownAt = nowSeconds()
         model.show(PlaybackNotice(
             kind: .information,
             message: L10n.string("Playback keeps buffering."),
@@ -177,13 +212,21 @@ extension PlayerSession {
         bufferingPromptTask?.cancel()
         bufferingPromptTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(15))
-            guard !Task.isCancelled, let self else { return }
-            guard self.pendingBufferingLowering != nil else { return }
-            self.pendingBufferingLowering = nil
-            self.bufferingReofferNotBefore = nowSeconds() + 120
-            if self.model.notice?.secondaryActionLabel == L10n.string("Keep quality") {
-                self.model.show(nil)
-            }
+            guard !Task.isCancelled else { return }
+            self?.bufferingPromptExpired(shownAt: shownAt)
+        }
+    }
+
+    /// No answer is not a "no": the title may be asked about again.
+    func bufferingPromptExpired(shownAt: Double) {
+        guard pendingBufferingLowering != nil else { return }
+        pendingBufferingLowering = nil
+        bufferingPromptTask = nil
+        bufferingReofferNotBefore = shownAt + 120
+        accounting.action = "timed_out"
+        accounting.restartHistory(at: nowSeconds())
+        if model.notice?.secondaryActionLabel == L10n.string("Keep quality") {
+            model.show(nil)
         }
     }
 
@@ -193,7 +236,8 @@ extension PlayerSession {
         pendingBufferingLowering = nil
         bufferingPromptTask?.cancel()
         bufferingPromptTask = nil
-        sendLowering(lowering)
+        if model.notice?.secondaryActionLabel == L10n.string("Keep quality") { model.show(nil) }
+        sendLowering(lowering, action: "accepted")
     }
 
     /// The viewer declined the buffering prompt: the title is answered at this
@@ -203,6 +247,7 @@ extension PlayerSession {
         bufferingPromptTask?.cancel()
         bufferingPromptTask = nil
         bufferingQualityAnswered = true
+        accounting.action = "kept"
         model.show(nil)
     }
 
@@ -242,12 +287,22 @@ extension PlayerSession {
     /// `observed_throughput_kbps` travel only when the plan's media measurably
     /// arrived below its delivered bitrate; without that evidence the estimate
     /// goes alone, planning under it without recording a limit.
-    private func sendLowering(_ lowering: PlaybackStallAccounting.Lowering) {
+    ///
+    /// A quality the viewer picked steps down to the next rung by name. That
+    /// lasts for this playback and teaches the server nothing.
+    private func sendLowering(_ lowering: PlaybackStallAccounting.Lowering, action: String) {
+        accounting.noteLowering(at: nowSeconds(), action: action)
         PlaybackLog.bufferingLowering(
             operation: "quality_change",
             estimateKbps: lowering.estimateKbps,
             observedKbps: lowering.observedThroughputKbps,
             stallSeconds: accounting.inProgressStallSeconds(at: nowSeconds()))
+        if !isAutoQuality {
+            let plan = coordinator.currentPlan
+            guard let rung = lowerRung(for: plan, deliveredKbps: deliveredBitrate(of: plan)) else { return }
+            requestReplan(operation: .qualityChange, qualityPreference: rung.label)
+            return
+        }
         keptEstimateKbps = lowering.estimateKbps
         if lowering.hasSlowLinkEvidence {
             requestReplan(
@@ -356,104 +411,4 @@ extension PlayerSession {
         }
         return nil
     }
-
-    // MARK: - Audio
-
-    func applyAudioTracks(for plan: PlaybackPlan, requested: TrackIdentity? = nil) async {
-        func rememberSelection() {
-            guard !finished, !Task.isCancelled, coordinator.currentPlan?.planID == plan.planID,
-                  let requested, plan.selectedTracks.audio == requested,
-                  let version = originalWatch?.versions.first(where: { $0.fileID == plan.effectiveMediaFileID })
-            else { return }
-            episodeAudioStore?.save(requested.index, in: version)
-        }
-        guard plan.delivery == .originalHTTP else {
-            rememberSelection()
-            model.update(audioOptions: applyingAudioSourceFilter(nonDirectAudioOptions(for: plan)))
-            return
-        }
-        let options = await coordinator.audioTrackOptions()
-        guard coordinator.currentPlan?.planID == plan.planID else { return }
-        let wanted = plan.selectedTracks.audio
-        if let wanted, (!options.isEmpty || wanted.index > 0),
-           !options.contains(where: { $0.index == wanted.index }) {
-            guard !coordinator.attemptKeyHistory().contains(plan.planAttemptKey),
-                  coordinator.attemptCount < PlaybackRecoveryPolicy.maximumAttemptCount else {
-                fail(.connectionLost)
-                return
-            }
-            coordinator.excludeCurrentPlan()
-            requestReplan(operation: .failureRecovery, failure: PlaybackFailureReport(
-                classification: "load_failed", message: nil, decoderName: nil))
-            return
-        }
-        if let wanted, options.contains(where: { $0.index == wanted.index && !$0.isSelected }) {
-            accounting.allowMediaToSettle(at: nowSeconds())
-            await coordinator.selectAudio(wanted)
-            guard coordinator.currentPlan?.planID == plan.planID else { return }
-        }
-        rememberSelection()
-        let choices = options.map { option in
-            AudioTrackOption(index: option.index, id: "file:\(plan.effectiveMediaFileID):audio:\(option.index)",
-                             name: option.name, language: option.language,
-                             isSelected: wanted.map { $0.index == option.index } ?? option.isSelected,
-                             isAuxiliary: option.isAuxiliary)
-        }
-        model.update(audioOptions: applyingAudioSourceFilter(choices))
-    }
-
-    /// Applies the Mac-local audio-source filter: when enabled, commentary and
-    /// audio-description tracks are hidden from the audio menu (never removed
-    /// from what actually plays). The filter is a presentation choice.
-    private func applyingAudioSourceFilter(_ options: [AudioTrackOption]) -> [AudioTrackOption] {
-        guard PlayerAudioSourceFilterStore().enabled else { return options }
-        return options.filter { !$0.isAuxiliary }
-    }
-
-    /// The audio menu for a remux or transcode plan, built from `getWatchState`'s
-    /// `versions[].audio_tracks`. The plan names only the selected track, so the
-    /// selectable list and the current selection come from the watch document
-    /// threaded into the request, not from the plan.
-    ///
-    /// Note (verify before shipping): `WatchAudioTrack` carries no explicit index
-    /// field. The ordinal a `track_change` replan addresses (and the plan's
-    /// `selected_tracks.audio.index`) is taken to be the track's array position,
-    /// matching the documented "zero-based audio track ordinal" and the version's
-    /// `effective_audio_track_index`. This must be verified against a real
-    /// multi-audio-track remux/transcode session. The identity id is rebuilt as
-    /// `file:{effective_media_file_id}:audio:{index}`, the same shape the server
-    /// itself emits (`TrackIDV3`).
-    private func nonDirectAudioOptions(for plan: PlaybackPlan) -> [AudioTrackOption] {
-        // The plan's selected ordinal is authoritative once it exists (a track
-        // change re-plans onto it); the version's effective index is the start
-        // selection, and the fallback when the plan omits the index.
-        let version = originalWatch?.versions.first { $0.fileID == plan.effectiveMediaFileID }
-        guard version != nil || originalWatch == nil else { return [] }
-        let fallback = originalWatch == nil ? watchEffectiveAudioTrackIndex : version?.effectiveAudioTrackIndex
-        let selectedIndex = plan.selectedTracks.audio?.index ?? fallback
-        return (version?.audioTracks ?? watchAudioTracks).enumerated().map { index, track in
-            let name = Self.audioTrackName(track, index: index)
-            return AudioTrackOption(
-                index: index,
-                id: "file:\(plan.effectiveMediaFileID):audio:\(index)",
-                name: name,
-                language: track.language,
-                isSelected: index == selectedIndex,
-                isAuxiliary: AudioTrackOption.nameLooksAuxiliary(name))
-        }
-    }
-
-    /// A readable label for one of the file's own audio tracks.
-    static func audioTrackName(_ track: WatchAudioTrack, index: Int) -> String {
-        if let title = track.title, !title.isEmpty { return title }
-        if let embedded = track.embeddedTitle, !embedded.isEmpty { return embedded }
-        let language = track.language.flatMap { value -> String? in
-            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-            return (trimmed.isEmpty || trimmed.lowercased() == "und") ? nil : trimmed.uppercased()
-        }
-        let codec = track.codec?.uppercased()
-        let parts = [language, codec].compactMap { $0 }.filter { !$0.isEmpty }
-        return parts.isEmpty ? L10n.string("Track {number}", arguments: ["number": String(index + 1)]) : parts.joined(separator: " · ")
-    }
-
 }

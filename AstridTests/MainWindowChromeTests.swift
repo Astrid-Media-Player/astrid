@@ -75,7 +75,7 @@ struct MainWindowChromeTests {
             color = NSColor(AstridTokens.textTertiary).usingColorSpace(.sRGB)
         }
         let resolved = try #require(color)
-        #expect(abs(resolved.alphaComponent - 0.42) < 0.01)
+        #expect(abs(resolved.alphaComponent - 0.52) < 0.01)
         #expect(abs(resolved.redComponent - 243.0 / 255) < 0.01)
     }
 }

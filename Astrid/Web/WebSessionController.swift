@@ -262,6 +262,7 @@ final class WebSessionController {
     // MARK: - Playback
 
     var resumePrompt: ResumePrompt?
+    @ObservationIgnored var playbackClaim = PlaybackClaim()
     /// The measured capability probe new starts negotiate with. Injectable for
     /// tests; production measures the current Mac.
     @ObservationIgnored var playbackCapabilityProbe: PlaybackCapabilityProbe?
@@ -448,8 +449,8 @@ final class WebSessionController {
         catalogSync.reset()
         retireDownloadsModel()
         retireLiveTV()
-        // A minimised player still owns the departing profile's control
-        // socket and credentials. Tear it down along with the profile.
+        // A minimised player, or a title still resolving, uses the departing profile.
+        playbackClaim.claim()
         if playback.model != nil, !playback.isOfflinePlayback { playback.stop() }
         libraryAdminModel?.reset()
         itemRefreshModel?.reset()

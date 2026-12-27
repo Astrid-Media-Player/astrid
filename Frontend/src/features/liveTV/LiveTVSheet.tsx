@@ -1,6 +1,7 @@
 // What the profile arranges about Live TV: which collections it sees, and the
 // On Now rows on its Home. Collections switch at once; the rows are saved
 // together, over the rows they were read from.
+import { Notice } from "../../components/common/Notice";
 import { useEffect, useState } from "react";
 import { useBridge } from "../../app/BridgeContext";
 import { isBridgeError } from "../../bridge/client";
@@ -158,11 +159,7 @@ export function LiveTVSheet({
       }
     >
       <CollectionSheetContent>
-        {error ? (
-          <p className="astrid-collection-notice" data-tone="error" role="alert">
-            {error}
-          </p>
-        ) : null}
+        {error ? <Notice tone="error">{error}</Notice> : null}
         {section === "collections" ? (
           <>
             <SheetHeader
