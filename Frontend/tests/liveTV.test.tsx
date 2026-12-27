@@ -341,11 +341,14 @@ describe("Live TV page", () => {
     });
     await press(labelled("Add Channel 1 to Favourites"));
     expect(labelled("Remove Channel 1 from Favourites")).toBeTruthy();
+    expect(onNotice).toHaveBeenLastCalledWith("Added “Channel 1” to favourites", "success");
+    await press(labelled("Remove Channel 1 from Favourites"));
+    expect(onNotice).toHaveBeenLastCalledWith("Removed “Channel 1” from favourites", "success");
     refuse = true;
     await press(labelled("Add Channel 2 to Favourites"));
     await settle();
     expect(labelled("Add Channel 2 to Favourites")).toBeTruthy();
-    expect(onNotice).toHaveBeenCalledWith("Couldn't update your favourites.", "error");
+    expect(onNotice).toHaveBeenLastCalledWith("Unable to add “Channel 2” to favourites", "error");
   });
 
   it("shows the heart only where the viewer wants buttons on cards", async () => {

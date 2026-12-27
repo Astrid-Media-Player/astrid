@@ -39,14 +39,28 @@ export function useChannelActions({
 
   const forget = (channelID: string) =>
     setFavorites(({ [channelID]: _settled, ...others }) => others);
-  const toggleFavorite = (channelID: string, favorite: boolean) => {
+  // Said in the words a poster's heart uses.
+  const toggleFavorite = ({ id: channelID, name: title }: LiveTVChannel, favorite: boolean) => {
     setFavorites((current) => ({ ...current, [channelID]: favorite }));
     bridge
       .send(Commands.liveTVSetFavorite, { channelID, favorite })
-      .then(() => window.setTimeout(() => forget(channelID), SETTLED_MS))
+      .then(() => {
+        window.setTimeout(() => forget(channelID), SETTLED_MS);
+        onNotice?.(
+          favorite
+            ? t("Added “{title}” to favourites", { title })
+            : t("Removed “{title}” from favourites", { title }),
+          "success",
+        );
+      })
       .catch(() => {
         forget(channelID);
-        onNotice?.(t("Couldn't update your favourites."), "error");
+        onNotice?.(
+          favorite
+            ? t("Unable to add “{title}” to favourites", { title })
+            : t("Unable to remove “{title}” from favourites", { title }),
+          "error",
+        );
       });
   };
 

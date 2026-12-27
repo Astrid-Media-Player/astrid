@@ -12,7 +12,7 @@ import { programBadge, programTitle, progressThrough, timeLeft } from "./liveTVT
 export interface LiveTVActions {
   watch: (channelID: string) => void;
   openProgram: (item: LiveTVItem) => void;
-  toggleFavorite: (channelID: string, favorite: boolean) => void;
+  toggleFavorite: (channel: LiveTVChannel, favorite: boolean) => void;
 }
 
 /** The menu a channel carries wherever it is drawn. */
@@ -42,7 +42,7 @@ export function channelMenu(item: LiveTVItem): ContextMenuItem[] {
 export function runChannelAction(action: string, item: LiveTVItem, actions: LiveTVActions) {
   if (action === "watch") actions.watch(item.channel.id);
   else if (action === "details") actions.openProgram(item);
-  else if (action === "favorite") actions.toggleFavorite(item.channel.id, !item.channel.isFavorite);
+  else if (action === "favorite") actions.toggleFavorite(item.channel, !item.channel.isFavorite);
 }
 
 /** The channel watched last, one press away from the top of the page. */
@@ -150,7 +150,7 @@ export function LiveTVCard({
       </ContextMenu>
       <FavoriteQuickAction
         favorite={channel.isFavorite}
-        onClick={() => actions.toggleFavorite(channel.id, !channel.isFavorite)}
+        onClick={() => actions.toggleFavorite(channel, !channel.isFavorite)}
         label={
           channel.isFavorite
             ? t("Remove {channel} from Favourites", { channel: channel.name })
