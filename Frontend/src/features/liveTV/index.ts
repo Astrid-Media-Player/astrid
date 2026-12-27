@@ -1,3 +1,4 @@
+export { useLogoLabels } from "./ChannelLogo";
 export { HomeLiveTVRows } from "./HomeLiveTVRow";
 export { LiveTVScreen } from "./LiveTVScreen";
 export {

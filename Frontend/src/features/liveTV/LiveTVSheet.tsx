@@ -29,10 +29,9 @@ import {
   CollectionSheetNav,
 } from "../collections/CollectionSheet";
 import { rowTitle } from "../home/sectionTitle";
-import { useLogoLabels } from "./ChannelLogo";
 import { sourceFilter } from "./liveTVText";
 
-type Section = "home" | "collections" | "appearance";
+type Section = "home" | "collections";
 const NEW_ROW_LIMIT = 20;
 
 /** What a row is called on Home when nobody gave it a name. */
@@ -59,7 +58,6 @@ export function LiveTVSheet({
   const saved = useCommandState<LiveTVHomeRows>(Commands.liveTVHomeRows, { editing: true });
   const [rows, setRows] = useState<LiveTVHomeRow[]>();
   const [hidden, setHidden] = useState<Record<string, boolean>>({});
-  const [logoLabels, setLogoLabels] = useLogoLabels();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   useEffect(() => setRows(saved.data?.rows), [saved.data]);
@@ -135,7 +133,6 @@ export function LiveTVSheet({
           items={[
             { id: "home", label: t("Home rows"), icon: "home", changed },
             { id: "collections", label: t("Collections"), icon: "collection" },
-            { id: "appearance", label: t("Appearance"), icon: "paintBrush" },
           ]}
           selectedID={section}
           onSelect={(id) => setSection(id as Section)}
@@ -166,20 +163,7 @@ export function LiveTVSheet({
             {error}
           </p>
         ) : null}
-        {section === "appearance" ? (
-          <>
-            <SheetHeader
-              title={t("Appearance")}
-              description={t("How channels look on this Mac.")}
-            />
-            <SwitchRow
-              title={t("Show logos instead of names")}
-              detail={t("Channels without a logo keep their name.")}
-              checked={logoLabels}
-              onChange={setLogoLabels}
-            />
-          </>
-        ) : section === "collections" ? (
+        {section === "collections" ? (
           <>
             <SheetHeader
               title={t("Collections")}

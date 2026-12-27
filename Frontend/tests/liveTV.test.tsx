@@ -16,7 +16,12 @@ import type {
 } from "../src/bridge/types";
 import { channelInitials } from "../src/features/liveTV/ChannelLogo";
 import { guideHours } from "../src/features/liveTV/GuideView";
-import { HomeLiveTVRows, LiveTVScreen, searchesLiveTV } from "../src/features/liveTV";
+import {
+  HomeLiveTVRows,
+  LiveTVScreen,
+  searchesLiveTV,
+  useLogoLabels,
+} from "../src/features/liveTV";
 import { SearchField } from "../src/features/search/SearchField";
 import { SearchScreen } from "../src/features/search/SearchScreen";
 import {
@@ -610,18 +615,21 @@ describe("Live TV on Home", () => {
     const now = program("a", { imageURL: "https://silo.test/a.webp" });
     const withLogo = item("1", { now });
     withLogo.channel = { ...withLogo.channel, logoURL: "https://silo.test/logo.webp" };
-    await show(screen(), {
+    let setLogoLabels: (logos: boolean) => void = () => {};
+    const Setting = () => {
+      [, setLogoLabels] = useLogoLabels();
+      return null;
+    };
+    const livePage = screen();
+    await show(() => [<Setting key="setting" />, <div key="page">{livePage()}</div>], {
       "tv.onNow": () => ({ items: [withLogo, item("2", { now })], page: page() }),
-      "tv.homeRows": () => ({ rows: [], clockOffsetMs: 0, etag: '"7"' }),
     });
     const chips = () => Array.from(document.querySelectorAll(".astrid-channel-chip"));
     const logo = () => chips()[0]?.querySelector("img") as HTMLImageElement;
     expect(chips()[0]?.textContent).toContain("Channel 1");
-    await press(labelled("Customise Live TV"));
-    await settle(20);
-    await press(button("Appearance"));
-    await press(document.querySelector('[role="switch"]') as HTMLElement);
-    // The cards behind the sheet follow at once. The name stands in until the logo is there.
+    // Settings opens over the page, and the cards behind it follow at once.
+    await act(async () => setLogoLabels(true));
+    // The name stands in until the logo is there.
     expect(chips()[0]?.getAttribute("aria-label")).toBe("Channel 1");
     expect(chips()[0]?.textContent).toContain("Channel 1");
     await act(async () => void logo().dispatchEvent(new Event("load")));

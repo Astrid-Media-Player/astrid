@@ -320,3 +320,13 @@ it.each(["storage", "disk space", "downloads"])(
     expect(searchSettings(null, query)[0]).toMatchObject({ id: "downloads" });
   },
 );
+
+it.each(["Show logos instead of channel names", "keep their name"])(
+  "finds the channel logo option for %s without server settings",
+  (query) => {
+    expect(searchSettings(null, query)[0]).toMatchObject({
+      id: "tv",
+      local: { channelLogos: true, dockProgress: false },
+    });
+  },
+);
