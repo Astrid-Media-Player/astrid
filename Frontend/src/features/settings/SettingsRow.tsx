@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Switch } from "../../components/common/Switch";
 
 interface RowProps {
   label: ReactNode;
@@ -61,5 +62,32 @@ export function SettingsRow({
       </div>
       <div className={`astrid-pref-row__control ${controlClassName}`.trim()}>{children}</div>
     </div>
+  );
+}
+
+/** A switch for something this Mac remembers rather than the server. */
+export function ClientSwitchRow({
+  label,
+  detail,
+  checked,
+  disabled,
+  writing = false,
+  onChange,
+}: {
+  label: string;
+  detail: string;
+  checked: boolean;
+  disabled: boolean;
+  writing?: boolean;
+  onChange: (enabled: boolean) => void;
+}) {
+  return (
+    <SettingsRow
+      label={label}
+      details={<span className="astrid-pref-row__detail">{detail}</span>}
+      data-writing={writing || undefined}
+    >
+      <Switch checked={checked} disabled={disabled} label={label} onChange={onChange} />
+    </SettingsRow>
   );
 }

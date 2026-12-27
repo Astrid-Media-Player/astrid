@@ -522,7 +522,12 @@ export function DownloadsScreen({
     (offline
       ? undefined
       : (library.data?.error ??
-        (!serverAvailable && state ? unavailableDetail(state.reason) : undefined)));
+        (!serverAvailable && state ? unavailableDetail(state.reason) : undefined) ??
+        (library.data?.isHeldForNetwork && activeEntries.length > 0
+          ? t(
+              "Downloads are waiting because this Mac is on a hotspot or in Low Data Mode. You can change this in Settings › Downloads.",
+            )
+          : undefined)));
   const removal = removalCopy(pendingRemoval, terminology);
   const detailOpenTitle = offline ? undefined : openTitle;
 

@@ -114,6 +114,11 @@ final class DownloadManager {
         didSet { activity.update(isTransferring: !transferTasks.isEmpty) }
     }
     let activity = DownloadActivity()
+    /// The network is limited, so transfers wait for another one.
+    private(set) var isHeldForNetwork = false
+    var outcomes = DownloadOutcomes()
+    /// Called when no transfer is left running, with how the last ones ended.
+    var onSettled: ((DownloadOutcomes) -> Void)?
     var syncTask: Task<Void, Never>?
     var progressTask: Task<Void, Never>?
     var preparingTask: Task<Void, Never>?
@@ -270,6 +275,13 @@ final class DownloadManager {
         mediaVerificationStamps.removeAll()
         didCleanReplacements = false
         reloadLocal()
+        notify()
+    }
+
+    func setHeldForNetwork(_ isHeld: Bool) {
+        guard isHeld != isHeldForNetwork, !isRetired else { return }
+        isHeldForNetwork = isHeld
+        if isHeld { returnTransfersToQueue() } else { resumeAfterHold() }
         notify()
     }
 

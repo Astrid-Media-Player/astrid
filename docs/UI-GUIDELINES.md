@@ -188,6 +188,11 @@ without the icon and that no tooltip repeats another.
 - Disabled buttons explain themselves through a hint or summary line rather
   than doing nothing silently (e.g. "Add at least one complete rule before
   saving", "Enter the list's link").
+- Follow macOS display settings. Increase Contrast turns on the same
+  `data-contrast="high"` tokens as the profile's High Contrast setting, and
+  brightens `AstridTokens`. Reduce Transparency sets
+  `data-transparency="reduced"`; give a blurred or see-through layer a solid
+  background there.
 - Use `aria-label`s on icon-only buttons, `role="tablist"`/`aria-selected` for
   tabs, `role="switch"` for switches, `aria-pressed` for segmented options.
 

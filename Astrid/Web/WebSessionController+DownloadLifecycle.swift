@@ -51,7 +51,9 @@ extension WebSessionController {
         let monitor = NWPathMonitor()
         monitor.pathUpdateHandler = { [weak self] path in
             let satisfied = path.status == .satisfied
+            let isLimited = path.isExpensive || path.isConstrained
             Task { @MainActor [weak self] in
+                self?.noteDownloadNetwork(isLimited: isLimited)
                 self?.handleDownloadNetworkChange(satisfied: satisfied)
             }
         }

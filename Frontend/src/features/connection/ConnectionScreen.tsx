@@ -5,6 +5,7 @@ import type { ConnectionState, ConnectionTransport } from "../../bridge/types";
 import { useServerManager } from "../../app/ServerManagerContext";
 import { useBridge } from "../../app/BridgeContext";
 import { useBridgeEvent } from "../../hooks/useBridgeEvent";
+import { NearbyServers } from "./NearbyServers";
 import { ServerLink } from "./ServerLink";
 import { AstridLogo } from "../../components/layout/AstridLogo";
 import { Icon } from "../../components/common/Icon";
@@ -127,6 +128,16 @@ export function ConnectionScreen({
                 )}
               </p>
             ) : null}
+            {editing ? null : (
+              <NearbyServers
+                disabled={submitting || !!state?.isConnecting}
+                onPick={(found) => {
+                  setAddress(found);
+                  setTransport("auto");
+                  setPort("");
+                }}
+              />
+            )}
             <label className="astrid-field">
               <span>{t("Server address")}</span>
               <input

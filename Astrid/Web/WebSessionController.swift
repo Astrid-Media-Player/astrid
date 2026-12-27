@@ -245,6 +245,7 @@ final class WebSessionController {
     /// The connection-interruption bookkeeping and monitor for the session
     /// (see WebSessionController+ConnectionInterruption.swift).
     let interruption = ConnectionInterruptionState()
+    @ObservationIgnored let mac = MacFeatures()
 
     // MARK: - Bridge
 

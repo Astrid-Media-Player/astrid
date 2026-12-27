@@ -15,6 +15,7 @@ enum AppCommand: String, Sendable {
     case settings
     case search
     case favorites
+    case downloads
     /// Return to the profile picker so another profile can watch.
     case switchProfile
     /// Sign the account out (confirmed by the interface first).
@@ -23,7 +24,8 @@ enum AppCommand: String, Sendable {
     /// Whether the interface can act on the command where it is now.
     func isAvailable(at stage: WebAppStateSnapshot.Stage, serverIsReachable: Bool) -> Bool {
         switch self {
-        case .settings: stage == .home
+        // Downloads on this Mac open without the server.
+        case .settings, .downloads: stage == .home
         case .signOut: stage == .home || stage == .profilePicker
         case .search, .favorites, .switchProfile: stage == .home && serverIsReachable
         }

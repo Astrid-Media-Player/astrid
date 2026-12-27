@@ -137,6 +137,12 @@ For main window resizing, drag each edge and a corner inward with the sidebar ex
 
 Move and resize the window, quit with ⌘Q and reopen Astrid. It should return to the same place. Repeat after closing the window, after quitting in full screen, and after unplugging the display it was on.
 
+Turn on Increase Contrast and Reduce Transparency in System Settings while Astrid is open. Text and lines should brighten in the pages and the player, and the background behind Settings and dialogs should turn solid. Turn them off again and check that both return.
+
+With no saved server, open the connection screen on the same network as a Silo server. Allow local network access, pick the server under **On your network** and check that its address is filled in. The [local Silo server](#local-silo-server) does not advertise itself. Deny access and check that the screen says where to allow it.
+
+Turn on download notifications in Settings, start a download, switch to another app and wait for it to finish. Click the notification, which should open Downloads. Repeat with Low Data Mode on and check that the download waits.
+
 Toggle a switch in Settings in both directions, including a quick reversal. Check that the thumb slides smoothly as the track changes colour. With macOS Reduce Motion enabled, both should change immediately.
 
 For connection loss, scroll a library, then stop the test server. Verify

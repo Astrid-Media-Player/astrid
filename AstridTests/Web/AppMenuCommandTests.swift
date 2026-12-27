@@ -15,16 +15,16 @@ import Testing
 
 @MainActor
 struct AppMenuCommandTests {
-    /// Search, Favourites and Switch Profile read the server. Settings and
-    /// Sign Out still work through an outage.
+    /// Search, Favourites and Switch Profile read the server. Settings,
+    /// Downloads and Sign Out still work through an outage.
     @Test
     func commandsAreOfferedWhereTheInterfaceCanAnswer() {
         func offered(_ stage: WebAppStateSnapshot.Stage, reachable: Bool) -> [AppCommand] {
-            [AppCommand.settings, .search, .favorites, .switchProfile, .signOut]
+            [AppCommand.settings, .search, .favorites, .downloads, .switchProfile, .signOut]
                 .filter { $0.isAvailable(at: stage, serverIsReachable: reachable) }
         }
-        #expect(offered(.home, reachable: true) == [.settings, .search, .favorites, .switchProfile, .signOut])
-        #expect(offered(.home, reachable: false) == [.settings, .signOut])
+        #expect(offered(.home, reachable: true) == [.settings, .search, .favorites, .downloads, .switchProfile, .signOut])
+        #expect(offered(.home, reachable: false) == [.settings, .downloads, .signOut])
         #expect(offered(.profilePicker, reachable: true) == [.signOut])
         #expect(offered(.signIn, reachable: true).isEmpty)
         #expect(offered(.connection, reachable: true).isEmpty)

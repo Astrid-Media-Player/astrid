@@ -6,6 +6,7 @@
 // on any signed-in stage and asks for confirmation first.
 import { ServerManager } from "../features/connection/ServerManager";
 import { ServerManagerContext } from "./ServerManagerContext";
+import { followSystemContrast } from "../appearance";
 import { installSmoothScrolling } from "../utils/smoothScrolling";
 import { useEffect, useState } from "react";
 import { Commands, Events } from "../bridge/types";
@@ -29,6 +30,12 @@ export function AppShell({ snapshot }: { snapshot: AppStateSnapshot }) {
   useEffect(() => {
     if (snapshot.smoothScrolling) return installSmoothScrolling();
   }, [snapshot.smoothScrolling]);
+  useEffect(followSystemContrast, []);
+  useEffect(() => {
+    document.documentElement.dataset.transparency = snapshot.reducesTransparency
+      ? "reduced"
+      : "normal";
+  }, [snapshot.reducesTransparency]);
   // The home screen is keyed by profile below, so a menu command aimed at it is
   // forwarded through a nonce the current HomeShell watches. Native never
   // reaches into the React tree directly.
@@ -41,11 +48,14 @@ export function AppShell({ snapshot }: { snapshot: AppStateSnapshot }) {
       case "search":
       case "favorites":
       case "settings":
-      case "switchProfile":
-        if (snapshot.stage === "home" && (!unavailable || payload.command === "settings")) {
+      case "downloads":
+      case "switchProfile": {
+        const worksOffline = payload.command === "settings" || payload.command === "downloads";
+        if (snapshot.stage === "home" && (!unavailable || worksOffline)) {
           setHomeCommand({ command: payload.command, nonce: Date.now() });
         }
         break;
+      }
       case "signOut":
         setConfirmingSignOut(true);
         break;

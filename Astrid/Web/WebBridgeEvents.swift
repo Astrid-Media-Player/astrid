@@ -90,4 +90,6 @@ nonisolated enum WebBridgeEvents {
     static let liveTVStateChanged = "tv.stateChanged"
     /// The schedule, the lineup or a TV setting changed: open pages read again.
     static let liveTVChanged = "tv.changed"
+    /// The Silo servers found on the local network changed.
+    static let macServersFound = "mac.serversFound"
 }

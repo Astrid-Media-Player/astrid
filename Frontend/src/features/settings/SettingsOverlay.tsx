@@ -61,7 +61,8 @@ import {
   SettingsAppKeysCard,
   SettingsDevicesCard,
 } from "./SettingsAccountPanel";
-import { SettingsFact, SettingsLabel, SettingsRow } from "./SettingsRow";
+import { DownloadOptionsCard, downloadOptionLabels } from "./DownloadOptionsCard";
+import { ClientSwitchRow, SettingsFact, SettingsLabel, SettingsRow } from "./SettingsRow";
 
 export type SettingsSection =
   | "account"
@@ -270,6 +271,7 @@ export function searchSettings(state: PreferencesState | null | undefined, query
           spec.id === "tv" &&
           !whole &&
           [t("Show logos instead of channel names"), channelLogosDetail()].some(includes),
+        downloadOptions: spec.id === "downloads" && !whole && downloadOptionLabels().some(includes),
         updateChecks:
           spec.id === "updates" &&
           !whole &&
@@ -642,7 +644,10 @@ export function SettingsPanel({
           )}
 
           {active?.id === "downloads" ? (
-            <DownloadsStorageSettings />
+            <>
+              <DownloadsStorageSettings />
+              <DownloadOptionsCard />
+            </>
           ) : active?.id === "updates" ? (
             <UpdatesCard />
           ) : unavailable ? (
@@ -1993,32 +1998,6 @@ function PhoneRemoteCard() {
 }
 
 /** A Mac-local switch row: a label and detail on the left, a toggle on the right. */
-function ClientSwitchRow({
-  label,
-  detail,
-  checked,
-  disabled,
-  writing = false,
-  onChange,
-}: {
-  label: string;
-  detail: string;
-  checked: boolean;
-  disabled: boolean;
-  writing?: boolean;
-  onChange: (enabled: boolean) => void;
-}) {
-  return (
-    <SettingsRow
-      label={label}
-      details={<span className="astrid-pref-row__detail">{detail}</span>}
-      data-writing={writing || undefined}
-    >
-      <Switch checked={checked} disabled={disabled} label={label} onChange={onChange} />
-    </SettingsRow>
-  );
-}
-
 function SettingsContentSkeleton() {
   return (
     <div
