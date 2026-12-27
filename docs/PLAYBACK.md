@@ -1192,9 +1192,10 @@ The official Silo Apple client plays its original-file route through
 AetherEngine (`ApplePlaybackV3Capabilities` / `AppleDecodeCapabilities`), which
 demuxes with FFmpeg and decodes with VideoToolbox, presenting through AVPlayer
 on its loopback route and an `AVSampleBufferDisplayLayer` on its software route.
-Astrid now bundles the same engine (pinned to the published tag
-`7.82.0-silo.1`, revision `03732330b8d8a1b1d423316b7d271ad32cb68498`,
-`Package.resolved` committed; LGPL
+Astrid now bundles the same engine (pinned to revision
+`1900f33bc7d5786b11a8a05dd8008944eae5a1cc`, which is `7.82.0-silo.1` plus the
+[refused local address](#refused-local-addresses) fix and matches Silo Apple's
+pin; `Package.resolved` committed; LGPL
 3.0 with the Apple DRM exception, dynamic FFmpeg frameworks from FFmpegBuild).
 
 **Routing.** `PlaybackEngineRouter` fronts two engines:
@@ -1608,6 +1609,33 @@ viewers about competing streams. Set it when the other stream starts to load
 and restore `nil` afterwards, because the setting persists across loads. Silo
 HLS and Aether's software route ignore it. Physical networks, 4K files and HDR
 were not measured.
+
+### Refused local addresses
+
+Aether's native route serves an original to AVPlayer from a local server. A
+system URL filter, such as a content blocker's, can refuse one segment's
+address by mistake (`NSURLErrorDomain` `-1008`) and refuses it again on every
+retry. The pinned engine reloads the item at a new local address, keeping its
+source, cache and position
+([AetherEngine #43](https://github.com/Silo-Server/AetherEngine/pull/43)).
+Astrid needs no code for this and the Silo session does not change.
+
+Staged on macOS arm64 with a generated H.264 Matroska file. The local server
+dropped one segment's connections, and a patched engine treated the resulting
+`-1005` as a refusal:
+
+| Case | Result |
+|---|---|
+| Segment refused during playback | Longest freeze 0.58 s. `7.82.0-silo.1` was still frozen after 28 s. |
+| Resume at 30 s, first segment refused | Started at 30 s |
+| Seek to a refused segment, playing or paused | Landed on the target. The paused player stayed paused. |
+| Another title loaded during the reloads | New title played from its own start |
+| Every address refused | Five reloads per position, 20 in all as the last media played out, then a stall |
+| Dropped connections not marked as a refusal | Existing stall recovery only |
+| Media playlist unavailable at startup | Engine error, so Astrid's route recovery applies |
+
+A real URL filter on a Mac and playback in Astrid were not tested. The new
+recovery does not cover live streams.
 
 ### Local playback settings
 
