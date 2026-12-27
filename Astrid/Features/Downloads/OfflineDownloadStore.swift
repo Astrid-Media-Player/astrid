@@ -338,7 +338,7 @@ nonisolated struct OfflineDownloadStore: Sendable {
         } catch {
             return nil
         }
-        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        return hasher.finalize().hexString
     }
 
     /// Bytes of one recognised download directory. Files or folders the app
@@ -364,6 +364,6 @@ nonisolated struct OfflineDownloadStore: Sendable {
     }
 
     static func hash(_ value: String) -> String {
-        SHA256.hash(data: Data(value.utf8)).map { String(format: "%02x", $0) }.joined().prefix(24).description
+        String(SHA256.hash(data: Data(value.utf8)).hexString.prefix(24))
     }
 }

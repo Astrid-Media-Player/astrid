@@ -38,7 +38,6 @@ extension DownloadManager {
         retryTasks.removeValue(forKey: downloadID)?.cancel()
         retryAttempts.removeValue(forKey: downloadID)
         transferMetrics.removeValue(forKey: downloadID)
-        lastProgressNotify.removeValue(forKey: downloadID)
     }
 
     /// Queues a waiting download; it starts now when a slot is free.
@@ -59,7 +58,6 @@ extension DownloadManager {
             guard let self else { return }
             self.transferTasks[downloadID] = nil
             self.transferMetrics.removeValue(forKey: downloadID)
-            self.lastProgressNotify.removeValue(forKey: downloadID)
             self.startPendingTransfers()
         }
     }
@@ -214,6 +212,35 @@ extension DownloadManager {
         } else {
             startPendingTransfers()
         }
+    }
+
+    /// Saves and reports transfer progress, at most twice a second however many
+    /// transfers are running. A finished transfer is reported at once.
+    func reportProgress(isComplete: Bool) {
+        let now = Date()
+        guard isComplete || now.timeIntervalSince(lastProgressNotify) >= 0.5 else { return }
+        lastProgressNotify = now
+        _ = saveContext()
+        notify()
+    }
+
+    /// Free space to show beside the library. macOS answers through another
+    /// process, so it is measured off the main actor, at most every ten seconds,
+    /// and a new amount is reported when it arrives.
+    func reportedDiskBytes() -> Int64? {
+        if let availableDiskBytesProvider { return availableDiskBytesProvider() }
+        guard freeSpaceTask == nil, !isRetired, Date().timeIntervalSince(freeSpace.readAt) >= 10
+        else { return freeSpace.bytes }
+        let store = store
+        freeSpaceTask = Task { [weak self] in
+            let bytes = await Task.detached(priority: .utility) { store.availableCapacityBytes() }.value
+            guard let self, !Task.isCancelled else { return }
+            self.freeSpaceTask = nil
+            let isNew = bytes != self.freeSpace.bytes
+            self.freeSpace = (bytes, Date())
+            if isNew { self.notify() }
+        }
+        return freeSpace.bytes
     }
 
     /// Updates the speed sampler from transfer progress. Only samples at

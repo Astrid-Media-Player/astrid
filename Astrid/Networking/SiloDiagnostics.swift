@@ -472,9 +472,7 @@ nonisolated final class SiloDiagnostics: @unchecked Sendable {
     }
 
     static func timestamp(_ date: Date) -> String {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter.string(from: date)
+        date.iso8601Milliseconds
     }
 }
 

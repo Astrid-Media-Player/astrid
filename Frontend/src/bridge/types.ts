@@ -674,7 +674,10 @@ export interface PhoneRemoteSettings extends EnabledPreferencePayload {
   connected: boolean;
 }
 
-/** The playback state snapshot, mirrored as `WebPlaybackStateSnapshot` in Swift. */
+/** The playback state snapshot, mirrored as `WebPlaybackStateSnapshot` in Swift.
+ * Sent when what the player shows or offers changes. `positionSeconds`,
+ * `bufferedAheadSeconds` and `finishTime` are read at that moment and are not
+ * followed as they move. */
 export interface PlaybackStateSnapshot {
   schema: "playback.state.v1";
   mode: PlaybackStageMode;

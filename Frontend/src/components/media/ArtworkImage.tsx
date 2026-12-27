@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { artworkSource } from "../../utils/artworkSource";
+import { pulseWhileInView } from "../../utils/placeholderPulse";
 
 /**
  * An `<img>` for artwork that can change in place (a poster replaced through
@@ -52,6 +53,12 @@ export function ArtworkImage({
   const [shown, setShown] = useState(src);
   const [under, setUnder] = useState<string | undefined>(undefined);
   const keyRef = useRef(imageKey);
+  const imageRef = useRef<HTMLImageElement>(null);
+  const waiting = shown !== undefined && !under && settled !== shown;
+
+  useEffect(() => {
+    if (waiting && imageRef.current) return pulseWhileInView(imageRef.current);
+  }, [waiting, imageKey]);
 
   useEffect(() => {
     if (src === undefined) {
@@ -93,6 +100,7 @@ export function ArtworkImage({
       ) : null}
       <img
         key={`${imageKey ?? 0}`}
+        ref={imageRef}
         src={artworkSource(shown, kind, mediaID)}
         alt={alt}
         loading={loading}
@@ -100,7 +108,7 @@ export function ArtworkImage({
         width={width}
         height={height}
         className={className}
-        data-artwork-loading={(!under && settled !== shown) || undefined}
+        data-artwork-loading={waiting || undefined}
         onLoad={() => {
           setSettled(shown);
           setUnder(undefined);

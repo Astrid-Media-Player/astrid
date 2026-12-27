@@ -423,7 +423,7 @@ extension WebSessionController {
     }
 
     static func iso8601(_ date: Date) -> String {
-        ISO8601DateFormatter().string(from: date)
+        date.iso8601Seconds
     }
 
 }

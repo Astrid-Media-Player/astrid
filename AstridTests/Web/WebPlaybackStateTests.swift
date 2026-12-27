@@ -8,6 +8,8 @@
 //
 
 import Foundation
+import Observation
+import os
 import SwiftData
 import Testing
 
@@ -69,6 +71,32 @@ struct WebPlaybackStateTests {
         #expect(snapshot.seriesID == "series-1")
         #expect(snapshot.positionSeconds == 42.5)
         #expect(snapshot.isPlaying == true)
+    }
+
+    /// Following the playhead would wake the page several times a second for
+    /// values the native player draws itself.
+    @Test
+    func onlyChangesThePageShowsAreFollowed() {
+        let model = PlayerModel(title: "Film", subtitle: nil)
+        model.durationSeconds = 120
+        #expect(!isFollowed(model) { model.update(positionSeconds: 42) })
+        #expect(!isFollowed(model) { model.update(bufferedAheadSeconds: 9) })
+        #expect(isFollowed(model) { model.volume = 0.3 })
+        #expect(isFollowed(model) { model.isMuted = true })
+        #expect(isFollowed(model) { model.update(stage: .paused) })
+        #expect(isFollowed(model) { model.update(isPlaying: true) })
+        #expect(isFollowed(model) { model.show(.connectionLost) })
+    }
+
+    private func isFollowed(_ model: PlayerModel, _ change: () -> Void) -> Bool {
+        let changed = OSAllocatedUnfairLock(initialState: false)
+        withObservationTracking {
+            WebSessionController.trackPageFacts(model)
+        } onChange: {
+            changed.withLock { $0 = true }
+        }
+        change()
+        return changed.withLock { $0 }
     }
 
     @Test

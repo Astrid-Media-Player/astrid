@@ -116,7 +116,14 @@ final class DownloadManager {
     var preparingTask: Task<Void, Never>?
     var syncAgain = false
     var subscriptionSyncTask: Task<Void, Never>?
-    var lastProgressNotify: [String: Date] = [:]
+    /// When transfer progress was last saved and reported. Shared by every
+    /// transfer, because a report carries the state of them all.
+    var lastProgressNotify = Date.distantPast
+    /// The last free space measured for a report (`reportedDiskBytes`).
+    var freeSpace: (bytes: Int64?, readAt: Date) = (nil, .distantPast)
+    var freeSpaceTask: Task<Void, Never>?
+    /// Measured sizes of finished downloads (`profileBytes`).
+    var settledBytes: [String: (updatedAt: Date, bytes: Int64)] = [:]
     var lastRecordRevision: [String: Int] = [:]
     var waits: [String: DownloadWaitRecord] = [:]
     var waitTasks: [String: Task<Void, Never>] = [:]
@@ -226,13 +233,24 @@ final class DownloadManager {
         records.reduce(Int64(0)) { $0 + $1.bytesDownloaded }
     }
 
+    /// Bytes on disk for the profile's downloads. Every progress report asks
+    /// for this, so a finished download is measured once and then only again
+    /// after its row changes or the library is reloaded.
     func profileBytes() -> Int64 {
         records.reduce(Int64(0)) { total, record in
-            total + store.downloadByteCount(
-                serverURL: serverURL, profileID: profileID, downloadID: record.downloadID)
+            let id = record.downloadID
+            let isSettled = record.isPlayable && replacementRecords[id] == nil
+            if isSettled, let known = settledBytes[id], known.updatedAt == record.updatedAt {
+                return total + known.bytes
+            }
+            let bytes = store.downloadByteCount(serverURL: serverURL, profileID: profileID, downloadID: id)
+            settledBytes[id] = isSettled ? (record.updatedAt, bytes) : nil
+            return total + bytes
         }
     }
 
+    /// Asks macOS, which can take tens of milliseconds. Reports use
+    /// `reportedDiskBytes` instead.
     func availableDiskBytes() -> Int64? {
         availableDiskBytesProvider?() ?? store.availableCapacityBytes()
     }
@@ -241,6 +259,9 @@ final class DownloadManager {
     /// persisted record: every reference is derived from the store root.
     func updateStoreRoot(_ root: URL) {
         store = OfflineDownloadStore(root: root)
+        freeSpaceTask?.cancel()
+        freeSpaceTask = nil
+        freeSpace = (nil, .distantPast)
         mediaVerificationStamps.removeAll()
         didCleanReplacements = false
         reloadLocal()
@@ -366,6 +387,8 @@ final class DownloadManager {
         subscriptionSyncTask = nil
         progressTask?.cancel()
         progressTask = nil
+        freeSpaceTask?.cancel()
+        freeSpaceTask = nil
         progressSaveTask?.cancel()
         progressSaveTask = nil
         for task in transferTasks.values { task.cancel() }

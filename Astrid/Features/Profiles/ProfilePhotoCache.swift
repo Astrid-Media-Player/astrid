@@ -28,7 +28,7 @@ actor ProfilePhotoCache {
 
     private nonisolated static func key(_ url: URL) -> String {
         let identity = ArtworkURLResolver.isSignedPreset(url) ? url.path(percentEncoded: true) : url.absoluteString
-        return SHA256.hash(data: Data(identity.utf8)).map { String(format: "%02x", $0) }.joined()
+        return SHA256.hash(data: Data(identity.utf8)).hexString
     }
 
     /// Only a confirmed household list can retire a photo. A late download

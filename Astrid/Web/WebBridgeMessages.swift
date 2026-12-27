@@ -46,7 +46,7 @@ nonisolated enum WebJSON: Equatable, Sendable {
     /// Encodes any Codable value into this tree.
     static func encode<T: Encodable>(_ value: T) throws -> WebJSON {
         let data = try JSONEncoder().encode(value)
-        return try JSONDecoder().decode(WebJSON.self, from: data)
+        return WebJSON(foundation: try JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed))
     }
 
     /// Decodes this tree into a typed Codable value.
@@ -201,25 +201,18 @@ nonisolated enum WebBridgeResponse: Equatable, Sendable {
     }
 }
 
-extension WebBridgeResponse: Encodable {
-    private enum CodingKeys: String, CodingKey {
-        case id
-        case okFlag = "ok"
-        case result
-        case error
-    }
-
-    func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
+extension WebBridgeResponse: WebBridgeMessage {
+    var json: WebJSON {
         switch self {
         case .success(let id, let result):
-            try container.encode(id, forKey: .id)
-            try container.encode(true, forKey: .okFlag)
-            if let result { try container.encode(result, forKey: .result) }
+            var fields: [String: WebJSON] = ["id": .string(id), "ok": .bool(true)]
+            fields["result"] = result
+            return .object(fields)
         case .failure(let id, let error):
-            try container.encode(id, forKey: .id)
-            try container.encode(false, forKey: .okFlag)
-            try container.encode(error, forKey: .error)
+            return .object([
+                "id": .string(id), "ok": .bool(false),
+                "error": .object(["code": .string(error.code.rawValue), "message": .string(error.message)])
+            ])
         }
     }
 }
@@ -232,10 +225,11 @@ nonisolated struct WebBridgeEvent: Equatable, Sendable {
     let payload: WebJSON?
 }
 
-extension WebBridgeEvent: Encodable {
-    private enum CodingKeys: String, CodingKey {
-        case event
-        case payload
+extension WebBridgeEvent: WebBridgeMessage {
+    var json: WebJSON {
+        var fields: [String: WebJSON] = ["event": .string(event)]
+        fields["payload"] = payload
+        return .object(fields)
     }
 }
 

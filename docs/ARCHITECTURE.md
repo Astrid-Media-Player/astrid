@@ -56,6 +56,10 @@ must stay in lockstep; the bridge protocol is:
   example `WebAccountSecurityState`), matching `Frontend/src/bridge/types.ts`.
   `AstridTests/Web/` locks the Swift side by round-trip; `Frontend/tests/`
   locks the TypeScript contract to the same shapes.
+- **Cost**: a message is built and turned into text on the main actor. Use
+  `WebJSON.encode` and `javaScriptText`, never a second `Codable` pass. Do not
+  send an event for a value the page does not show. See the
+  [performance budgets](PERFORMANCE.md#budgets).
 - **Commands and events** are defined in the two bridge files above.
   Update both sides and their contract tests together.
 - **Lifecycle**: React sends `app.ready` when mounted and receives the initial
@@ -101,7 +105,8 @@ Use URLSession and Swift Concurrency. A central networking layer owns base URL
 configuration (including proxy path prefixes), request construction,
 authentication, response decoding, error handling, cancellation and timeouts.
 Keep API-specific models separate from presentation models where that
-distinction is useful. Every Silo request is recorded by `SiloDiagnostics`
+distinction is useful. Page models share one `HomeClient` connection pool, which
+keeps no cookies or responses between requests. Every Silo request is recorded by `SiloDiagnostics`
 (API-INTEGRATION.md §11c).
 **Help ▸ Copy Astrid Diagnostics** builds a fresh, read-only, allowlisted
 diagnostic snapshot in `Astrid/Diagnostics/`; it reuses `SiloDiagnostics` for

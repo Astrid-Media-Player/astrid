@@ -57,7 +57,7 @@ final class WebBridge: NSObject, WKScriptMessageHandler {
     /// native state changes.
     func emit(event: String, payload: WebJSON?) {
         guard hasHandshaken else { return }
-        evaluate(encoded: WebBridgeEvent(event: event, payload: payload))
+        deliver(WebBridgeEvent(event: event, payload: payload))
     }
 
     // MARK: - WKScriptMessageHandler
@@ -174,19 +174,12 @@ final class WebBridge: NSObject, WKScriptMessageHandler {
     // MARK: - Emitting
 
     private func respond(_ response: WebBridgeResponse) {
-        evaluate(encoded: response)
+        deliver(response)
     }
 
-    private func evaluate<T: Encodable>(encoded value: T) {
-        guard let webView else { return }
-        guard let data = try? JSONEncoder().encode(value),
-              let json = String(data: data, encoding: .utf8) else { return }
-        // U+2028/U+2029 are valid JSON but historically line terminators in JS;
-        // escape them so the payload can never break the receive call.
-        let safe = json
-            .replacingOccurrences(of: "\u{2028}", with: "\\u2028")
-            .replacingOccurrences(of: "\u{2029}", with: "\\u2029")
-        webView.evaluateJavaScript("window.__astridReceive && window.__astridReceive(\(safe));", completionHandler: nil)
+    private func deliver(_ message: some WebBridgeMessage) {
+        guard let webView, let text = message.json.javaScriptText else { return }
+        webView.evaluateJavaScript("window.__astridReceive && window.__astridReceive(\(text));", completionHandler: nil)
     }
 }
 

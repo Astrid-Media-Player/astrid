@@ -53,6 +53,7 @@ not load every reference document by default.
 - [Testing](docs/TESTING.md) when adding, modifying or executing tests.
 - [Contributing](CONTRIBUTING.md) when adding or replacing code, changing development conventions or performing contribution workflows.
 - [UI guidelines](docs/UI-GUIDELINES.md) for browsing interface changes.
+- [Performance](docs/PERFORMANCE.md) for changes to the bridge, lists, downloads, images or per-tick work, and for budgets.
 - [Authentication audit](docs/AUTHENTICATION-AUDIT.md) for authentication and credential-handling changes.
 - [Security audit](docs/SECURITY-AUDIT.md) for changes at a security boundary, and for open risks.
 

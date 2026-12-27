@@ -268,13 +268,7 @@ extension DownloadManager {
         if let total, total > 0 { record.fileSize = total }
         updateTransferMetrics(
             downloadID: downloadID, written: written, total: total ?? (record.fileSize > 0 ? record.fileSize : nil))
-        let now = Date()
-        let last = lastProgressNotify[downloadID] ?? .distantPast
-        if now.timeIntervalSince(last) >= 0.5 || written == total {
-            lastProgressNotify[downloadID] = now
-            _ = saveContext()
-            notify()
-        }
+        reportProgress(isComplete: written == total)
     }
 
     @discardableResult

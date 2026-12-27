@@ -80,29 +80,63 @@ nonisolated struct HomeDismissal: Encodable, Equatable, Sendable {
 
 /// Home reads over the same rules as the rest of the app.
 final class HomeClient: HomeReading, @unchecked Sendable {
+    /// One pool for the clients that use the usual timeout. Every page model has
+    /// a client of its own, and with a session each, every page opened new
+    /// connections and, over HTTPS, repeated the TLS handshake. Each request
+    /// carries its own account and profile, so the pool keeps no cookies and no
+    /// responses that could outlive them.
+    private static let sharedSession: URLSession = {
+        let configuration = HomeClient.configuration(timeoutSeconds: defaultTimeoutSeconds)
+        configuration.httpShouldSetCookies = false
+        configuration.httpCookieAcceptPolicy = .never
+        configuration.httpCookieStorage = nil
+        configuration.urlCache = nil
+        // Over HTTP/1.1 a slow read holds its connection. Leave room for the
+        // page on screen beside background reads.
+        configuration.httpMaximumConnectionsPerHost = 12
+        return URLSession(configuration: configuration, delegate: RedirectRefusal(), delegateQueue: nil)
+    }()
+
+    static let defaultTimeoutSeconds: TimeInterval = 30
+
     private let session: URLSession
+    private let ownsSession: Bool
     /// Shared with the feature extensions that encode their own JSON bodies
     /// (collections, settings, metadata) so every request is recorded the same.
     let diagnostics: SiloDiagnostics
 
     /// The app's client. The session is injectable so a test can watch a
     /// request at the wire rather than only the helper that fills it in.
-    init(timeoutSeconds: TimeInterval = 30, session: URLSession? = nil, diagnostics: SiloDiagnostics = .shared) {
+    init(
+        timeoutSeconds: TimeInterval = HomeClient.defaultTimeoutSeconds,
+        session: URLSession? = nil, diagnostics: SiloDiagnostics = .shared
+    ) {
         self.diagnostics = diagnostics
         if let session {
             self.session = session
-            return
+            ownsSession = true
+        } else if timeoutSeconds == Self.defaultTimeoutSeconds {
+            self.session = Self.sharedSession
+            ownsSession = false
+        } else {
+            self.session = URLSession(
+                configuration: Self.configuration(timeoutSeconds: timeoutSeconds),
+                delegate: RedirectRefusal(), delegateQueue: nil)
+            ownsSession = true
         }
+    }
+
+    private static func configuration(timeoutSeconds: TimeInterval) -> URLSessionConfiguration {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = timeoutSeconds
         configuration.timeoutIntervalForResource = timeoutSeconds * 2
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
         configuration.waitsForConnectivity = false
-        self.session = URLSession(configuration: configuration, delegate: RedirectRefusal(), delegateQueue: nil)
+        return configuration
     }
 
     deinit {
-        session.finishTasksAndInvalidate()
+        if ownsSession { session.finishTasksAndInvalidate() }
     }
 
     /// `include_items` is capped at 4 by the contract; the caller passes what
