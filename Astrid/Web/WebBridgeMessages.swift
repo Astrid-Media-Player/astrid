@@ -405,6 +405,7 @@ nonisolated enum WebBridgeCommands {
     static let searchMore = "search.more"
     static let searchSuggestions = "search.suggestions"
     static let searchFacets = "search.facets"
+    static let searchLetters = "search.letters"
 
     static let playbackPlay = "playback.play"
     static let playbackPause = "playback.pause"
@@ -480,7 +481,7 @@ nonisolated enum WebBridgeCommands {
         metadataMatchHints, metadataMatchSearch, metadataMatchApply, metadataImages, metadataImagesApply,
         metadataImagesUpload, metadataImagesFilter, metadataImageSlot,
         wrappedState, wrappedReport, wrappedClaimInvitation, wrappedDismissInvitation,
-        calendarMonth, searchQuery, searchMore, searchSuggestions, searchFacets,
+        calendarMonth, searchQuery, searchMore, searchSuggestions, searchFacets, searchLetters,
         playbackPlay, playbackPause, playbackToggle, playbackSeek, playbackSkip,
         playbackSelectSubtitle, playbackSelectAudio, playbackSelectQuality,
         playbackGetVolume, playbackSetVolume, playbackToggleMute, playbackStop, playbackMinimise,

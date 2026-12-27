@@ -41,17 +41,26 @@ extension WebSessionController {
             searchMode: model.diagnostics?.mode,
             searchProvider: model.diagnostics?.provider,
             genreFilter: model.genreFilter,
+            letterFilter: model.letterFilter?.rawValue,
             offersFacets: model.offersFacets
         )
     }
 
     func handleSearchQuery(_ payload: [String: WebJSON]?) async throws -> WebSearchState {
-        let fields = try Self.requireObject(payload, allowed: ["query", "scope", "genre", "preview"])
+        let fields = try Self.requireObject(payload, allowed: ["query", "scope", "genre", "letter", "preview"])
         let query = fields["query"]?.stringValue ?? ""
         let requestedScope = try Self.searchScope(fields["scope"]?.stringValue)
+        let letter = try Self.searchLetter(fields["letter"]?.stringValue)
         let model = try requireSearchModel(preview: fields["preview"]?.boolValue() ?? false)
-        await model.search(query: query, scope: requestedScope ?? .video, genre: fields["genre"]?.stringValue ?? "")
+        await model.search(
+            query: query, scope: requestedScope ?? .video, genre: fields["genre"]?.stringValue ?? "", letter: letter)
         return searchState(model)
+    }
+
+    /// `search.letters`: whether the search on show can be narrowed by initial.
+    func handleSearchLetters(_ payload: [String: WebJSON]?) async throws -> WebSearchLetters {
+        _ = try Self.requireObject(payload, allowed: [])
+        return try await WebSearchLetters(available: requireSearchModel().loadLetterFilterSupport())
     }
 
     func handleSearchMore(_ payload: [String: WebJSON]?) async throws -> WebSearchState {
@@ -100,6 +109,14 @@ extension WebSessionController {
             throw WebBridgeError.invalidPayload("\"scope\" must be one of \(allowed)")
         }
         return value
+    }
+
+    static func searchLetter(_ raw: String?) throws -> SearchLetter? {
+        guard let raw, !raw.isEmpty else { return nil }
+        guard let letter = SearchLetter(raw) else {
+            throw WebBridgeError.invalidPayload("\"letter\" must be # or a letter A to Z")
+        }
+        return letter
     }
 
     /// `search.facets`: genre facet values for the current scope and query,

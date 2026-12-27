@@ -140,7 +140,14 @@ export type Route =
       from?: Route;
     }
   | { kind: "person"; personID: string; name: string; inheritedSidebar?: SidebarId; from?: Route }
-  | { kind: "search"; query: string; scope?: SearchScope; genre?: string; from?: Route }
+  | {
+      kind: "search";
+      query: string;
+      scope?: SearchScope;
+      genre?: string;
+      letter?: string;
+      from?: Route;
+    }
   | {
       kind: "browse";
       sectionID: string;
@@ -779,6 +786,10 @@ export function HomeShell({
     if (route.kind !== "search") return;
     if (genre === route.genre) return;
     navigate({ ...route, genre });
+  };
+  const setSearchLetter = (letter: string | undefined) => {
+    if (route.kind !== "search" || letter === route.letter) return;
+    navigate({ ...route, letter });
   };
 
   // Clearing the query empties the field and resets the search route in place
@@ -1611,6 +1622,8 @@ export function HomeShell({
                       genre: route.kind === "search" ? route.genre : undefined,
                       onScopeChange: (scope) => submitSearch(searchLocation?.query ?? "", scope),
                       onGenreChange: setSearchGenre,
+                      letter: route.kind === "search" ? route.letter : undefined,
+                      onLetterChange: setSearchLetter,
                     }}
                   />
                 </CardFlagsContext.Provider>
@@ -1923,6 +1936,9 @@ function RouteView({
     genre?: string;
     onScopeChange: (scope: SearchScope) => void;
     onGenreChange: (genre: string | undefined) => void;
+    /** The route's initial filter, kept the same way. */
+    letter?: string;
+    onLetterChange: (letter: string | undefined) => void;
   };
 }) {
   const browseLibraries = firstLibraryDestination
@@ -2040,6 +2056,8 @@ function RouteView({
           onNotice={onNotice}
           onScopeChange={search.onScopeChange}
           onGenreChange={search.onGenreChange}
+          letter={search.letter}
+          onLetterChange={search.onLetterChange}
           onClearSearch={clearSearch}
           openTitle={openTitle}
           openPerson={(personID, name) =>

@@ -353,6 +353,8 @@ export const Commands = {
   liveTVHomeRows: "tv.homeRows",
   liveTVSaveHomeRows: "tv.saveHomeRows",
   searchFacets: "search.facets",
+  /** Whether the search on show can be narrowed by initial. */
+  searchLetters: "search.letters",
 
   // Playback (mirrors PlayerModel intents, PLAYBACK.md §4.1 / ARCHITECTURE.md §3)
   playbackPlay: "playback.play",
@@ -1816,6 +1818,11 @@ export interface SearchSuggestions {
   people: SearchPersonPayload[];
 }
 
+export interface SearchLetters {
+  schema: "search.letters.v1";
+  available: boolean;
+}
+
 export interface SearchState {
   schema: "search.state.v1";
   query: string;
@@ -1836,6 +1843,8 @@ export interface SearchState {
   searchProvider?: string;
   /** The genre facet filter applied, if any. */
   genreFilter?: string;
+  /** The initial the titles are narrowed to (`#` or A to Z), if any. */
+  letterFilter?: string;
   /** Whether the server advertises facet value search. */
   offersFacets: boolean;
 }

@@ -58,6 +58,19 @@ nonisolated struct WebSearchFacets: Codable, Equatable, Sendable {
     }
 }
 
+/// `search.letters`: whether the server narrows a text search by initial.
+nonisolated struct WebSearchLetters: Codable, Equatable, Sendable {
+    static let schemaVersion = "search.letters.v1"
+
+    let schema: String
+    let available: Bool
+
+    init(available: Bool) {
+        schema = Self.schemaVersion
+        self.available = available
+    }
+}
+
 nonisolated struct WebSearchState: Codable, Equatable, Sendable {
     static let schemaVersion = "search.state.v1"
 
@@ -80,6 +93,8 @@ nonisolated struct WebSearchState: Codable, Equatable, Sendable {
     let searchProvider: String?
     /// The genre facet filter applied, if any.
     let genreFilter: String?
+    /// The initial the titles are narrowed to (`#` or A to Z), if any.
+    let letterFilter: String?
     /// Whether the server advertises facet value search.
     let offersFacets: Bool
 
@@ -98,6 +113,7 @@ nonisolated struct WebSearchState: Codable, Equatable, Sendable {
         searchMode: String? = nil,
         searchProvider: String? = nil,
         genreFilter: String? = nil,
+        letterFilter: String? = nil,
         offersFacets: Bool = false
     ) {
         schema = Self.schemaVersion
@@ -115,6 +131,7 @@ nonisolated struct WebSearchState: Codable, Equatable, Sendable {
         self.searchMode = searchMode
         self.searchProvider = searchProvider
         self.genreFilter = genreFilter
+        self.letterFilter = letterFilter
         self.offersFacets = offersFacets
     }
 }

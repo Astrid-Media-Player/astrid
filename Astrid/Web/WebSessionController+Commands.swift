@@ -234,6 +234,8 @@ extension WebSessionController {
             return nil
         case WebBridgeCommands.searchFacets:
             return try await WebJSON.encode(handleSearchFacets(payload))
+        case WebBridgeCommands.searchLetters:
+            return try await WebJSON.encode(handleSearchLetters(payload))
 
         case WebBridgeCommands.appearance:
             _ = try Self.requireObject(payload, allowed: [])

@@ -263,6 +263,22 @@ nonisolated struct SearchRequest: Equatable, Sendable {
     var genre: String?
     var yearMin: Int?
     var yearMax: Int?
+    /// Keeps only matches whose sort title starts with this (`name_prefix`);
+    /// `#` stands for every initial outside A to Z.
+    var namePrefix: String?
+}
+
+/// The initial a text search is narrowed to: `#` or a letter A to Z, matched
+/// by the server against each title's sort title.
+nonisolated struct SearchLetter: Equatable, Sendable {
+    let rawValue: String
+
+    init?(_ raw: String) {
+        guard raw.utf8.count == 1, raw == "#" || ("A"..."Z").contains(raw) else { return nil }
+        rawValue = raw
+    }
+
+    var namePrefix: String { rawValue.lowercased() }
 }
 
 /// Human labels for the search scope chips: the profile's own library names
@@ -390,6 +406,9 @@ extension HomeClient: SearchReading {
         if let genre = request.genre { items.append(URLQueryItem(name: "genre", value: genre)) }
         if let yearMin = request.yearMin { items.append(URLQueryItem(name: "year_min", value: String(yearMin))) }
         if let yearMax = request.yearMax { items.append(URLQueryItem(name: "year_max", value: String(yearMax))) }
+        if let namePrefix = request.namePrefix {
+            items.append(URLQueryItem(name: "name_prefix", value: namePrefix))
+        }
         if let cursor = request.cursor { items.append(URLQueryItem(name: "cursor", value: cursor)) }
         if let posterWidth = request.posterWidth {
             items.append(URLQueryItem(name: "poster_width", value: String(posterWidth)))
