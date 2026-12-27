@@ -227,6 +227,9 @@ for filters, failure handling and the fallback command. The
 [CI workflow](.github/workflows/ci.yml) defines signing flags, SwiftLint,
 native tests and frontend checks, including the committed bundle comparison.
 CI runs on pull requests and on pushes to `main`.
+The macOS job is skipped on a pull request when every changed file is on the
+workflow's list of files that job does not use. GitHub counts the skipped job
+as a passed check.
 
 ## Pull requests
 
