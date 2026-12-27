@@ -60,7 +60,9 @@ extension WebSessionController {
                 return await self.downloadEpisodeFacts(
                     episodeID: episodeID, seriesID: seriesID)
             },
-            isMovingStorage: isMovingDownloads)
+            isMovingStorage: isMovingDownloads,
+            previousServerURLs: ServerAddressHistory(defaults: localPreferences)
+                .previousAddresses(of: home.baseURL.absoluteString))
         manager.serverAvailable = { [weak self] in !(self?.isServerUnavailable ?? false) }
         manager.onChange = { [weak self] in self?.emitDownloadsLibraryChanged() }
         manager.onQualityOutcome = { [weak self] outcome in

@@ -26,6 +26,12 @@ final class ServerConnectionModel {
     /// server already saved, so the two cannot share one local record.
     private(set) var showsAddressConflict = false
 
+    /// The saved address being corrected, or nil when connecting to a server.
+    @ObservationIgnored var editedAddress: String?
+    /// Runs just before local data moves to an edited address, so nothing still
+    /// writes under the old one.
+    @ObservationIgnored var willMoveData: () -> Void = {}
+    @ObservationIgnored var addressHistory = ServerAddressHistory()
     @ObservationIgnored private let retireAddress: (String) throws -> Void
     @ObservationIgnored private let connector: ServerConnector
     @ObservationIgnored var saveHandler: (ModelContext) throws -> Void = { try $0.save() }
@@ -171,6 +177,10 @@ final class ServerConnectionModel {
                 "This address now belongs to a different Silo server than the one saved for it. "
                     + "Remove the saved server first, then connect again."
             )
+        } catch ServerSaveError.notTheEditedServer {
+            errorMessage = L10n.string(
+                "Astrid couldn’t confirm that this is the same Silo server. "
+                    + "To use a different server, add it instead.")
         } catch {
             AstridDiagnosticIssueLog.shared.record(.persistenceSaveFailure)
             errorMessage = L10n.string("Astrid could not connect to this server.")
@@ -190,6 +200,10 @@ final class ServerConnectionModel {
                 error, operation: "connection.save.fetch",
                 storeURL: AstridPersistence.storeURL(for: modelContext.container))
             throw error
+        }
+        if let editedAddress {
+            try saveEdit(of: editedAddress, as: verified, existing: existing, modelContext: modelContext)
+            return
         }
         let current: SavedServer
         var retiredAddressKey: String?
@@ -226,6 +240,46 @@ final class ServerConnectionModel {
             server.isLastUsed = false
         }
         current.isLastUsed = true
+        try commit(modelContext, retiring: retiredAddressKey)
+    }
+
+    /// Points a saved server at a new address and takes its local data along.
+    /// The tokens stay behind: Silo's identity is self-asserted, which is not
+    /// enough to send them to another origin, so the person signs in again.
+    private func saveEdit(
+        of address: String, as verified: VerifiedServer, existing: [SavedServer], modelContext: ModelContext
+    ) throws {
+        guard let server = existing.first(where: { $0.baseURL == address }),
+              server.serverID == nil || server.serverID == verified.serverID else {
+            throw ServerSaveError.notTheEditedServer
+        }
+        let key = verified.address.identityKey
+        guard !existing.contains(where: {
+            $0 !== server && ($0.addressKey == key || $0.belongsToSameDeployment(as: verified))
+        }) else { throw ServerSaveError.addressBelongsToAnotherServer }
+        let newAddress = verified.address.displayString
+        let retiredAddressKey = server.addressKey == key ? nil : server.addressKey
+        if newAddress != address {
+            willMoveData()
+            addressHistory.record(address, replacedBy: newAddress)
+            do {
+                try ServerAddressMove.carryLocalData(from: address, to: newAddress, in: modelContext)
+            } catch {
+                AstridPersistenceDiagnostics.recordReadFailure(
+                    error, operation: "connection.edit.carry",
+                    storeURL: AstridPersistence.storeURL(for: modelContext.container))
+                modelContext.rollback()
+                throw error
+            }
+        }
+        if retiredAddressKey != nil { server.lastProfileID = nil }
+        server.addressKey = key
+        server.baseURL = newAddress
+        server.serverID = verified.serverID ?? server.serverID
+        try commit(modelContext, retiring: retiredAddressKey)
+    }
+
+    private func commit(_ modelContext: ModelContext, retiring retiredAddressKey: String?) throws {
         do {
             try saveHandler(modelContext)
         } catch {

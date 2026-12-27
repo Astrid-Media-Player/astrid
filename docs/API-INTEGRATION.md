@@ -50,6 +50,10 @@ Verified against Silo Server [117e792](https://github.com/Silo-Server/silo-serve
 device approval flow. Discovery yields candidates only. Astrid verifies an
 entered address through its existing Silo connection probe.
 
+A saved server's address can be edited. The new address must report the same
+`getServerIdentity` value as the saved server. Tokens are never carried to it,
+because the identity is self-asserted, so the person signs in again.
+
 All paths below are relative to the saved base plus `/api/v2/auth`. These
 operations are public, unpaginated and use JSON with the usual client and
 device headers. POSTs set `Content-Type: application/json`. No account bearer

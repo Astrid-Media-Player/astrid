@@ -13,14 +13,19 @@ import { t } from "../../i18n";
 /** The "Connect to your server" screen, driven by the native connection model. */
 export function ConnectionScreen({
   embedded = false,
+  editing,
+  onSaved,
   onBusy,
 }: {
   embedded?: boolean;
+  /** The saved address being corrected, when embedded for an edit. */
+  editing?: string;
+  onSaved?: () => void;
   onBusy?: (busy: boolean) => void;
 } = {}) {
   const bridge = useBridge();
   const manageServers = useServerManager();
-  const [address, setAddress] = useState("");
+  const [address, setAddress] = useState(editing ?? "");
   const [transport, setTransport] = useState<ConnectionTransport>("auto");
   const [port, setPort] = useState("");
   const [state, setState] = useState<ConnectionState | null>(null);
@@ -74,9 +79,17 @@ export function ConnectionScreen({
     bridge
       .send<ConnectionState>(
         embedded ? Commands.manageServers : Commands.connect,
-        embedded ? { ...formPayload, action: "connect" } : formPayload,
+        embedded
+          ? {
+              ...formPayload,
+              ...(editing ? { action: "edit", server: editing } : { action: "connect" }),
+            }
+          : formPayload,
       )
-      .then(setState)
+      .then((next) => {
+        setState(next);
+        if (next?.connectedServer) onSaved?.();
+      })
       .catch(() => setConnectionFailed(true))
       .finally(() => {
         setSubmitting(false);
@@ -107,6 +120,13 @@ export function ConnectionScreen({
           <ConnectedState state={state} />
         ) : (
           <div className="astrid-form">
+            {editing ? (
+              <p className="astrid-screen__subtitle">
+                {t(
+                  "Use this when the same server has a new address. Downloads and playback choices on this Mac are kept, but you will need to sign in again.",
+                )}
+              </p>
+            ) : null}
             <label className="astrid-field">
               <span>{t("Server address")}</span>
               <input
@@ -198,7 +218,7 @@ export function ConnectionScreen({
                 </>
               ) : (
                 <Button variant="primary" onClick={connect} disabled={address.trim().length === 0}>
-                  {t("Connect")}
+                  {editing ? t("Save") : t("Connect")}
                 </Button>
               )}
             </div>

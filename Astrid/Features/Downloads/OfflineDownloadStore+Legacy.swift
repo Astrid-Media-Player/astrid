@@ -9,6 +9,18 @@
 import Foundation
 
 extension OfflineDownloadStore {
+    /// Folders are named after the server address; bring one along when the
+    /// address was corrected.
+    func adoptDownload(
+        fromAddresses addresses: [String], serverURL: String, profileID: String, downloadID: String
+    ) {
+        for address in addresses where Self.migrateDownloadIfNeeded(
+            from: root, sourceServerURL: address, to: self, serverURL: serverURL,
+            profileID: profileID, downloadID: downloadID) {
+            return
+        }
+    }
+
     func migrateLegacyDownloadIfNeeded(serverURL: String, profileID: String, downloadID: String) {
         guard isDefaultLocation else { return }
         for legacyRoot in Self.legacyRoots where Self.migrateDownloadIfNeeded(
@@ -23,7 +35,7 @@ extension OfflineDownloadStore {
     /// moving failed, so callers keep the source authoritative).
     @discardableResult
     static func migrateDownloadIfNeeded(
-        from legacyRoot: URL, to destinationStore: OfflineDownloadStore,
+        from legacyRoot: URL, sourceServerURL: String? = nil, to destinationStore: OfflineDownloadStore,
         serverURL: String, profileID: String, downloadID: String
     ) -> Bool {
         let destination = destinationStore.directory(
@@ -31,7 +43,7 @@ extension OfflineDownloadStore {
         guard !FileManager.default.fileExists(atPath: destination.path) else { return false }
         let source = legacyRoot
             .appendingPathComponent(
-                Self.key("profile", serverURL + "\u{0}" + profileID), isDirectory: true)
+                Self.key("profile", (sourceServerURL ?? serverURL) + "\u{0}" + profileID), isDirectory: true)
             .appendingPathComponent(Self.key("dl", downloadID), isDirectory: true)
         guard FileManager.default.fileExists(atPath: source.path) else { return false }
         let parent = destination.deletingLastPathComponent()

@@ -51,4 +51,6 @@ enum ServerSaveError: Error, Sendable, Equatable {
     /// A different Silo deployment already holds this address. Kept separate
     /// so two servers never share one local record.
     case addressBelongsToAnotherServer
+    /// An edited address did not prove to be the server being edited.
+    case notTheEditedServer
 }

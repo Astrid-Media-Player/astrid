@@ -231,6 +231,10 @@ reconciliation when server operations fail.
   stored, but only over the session it replaced. Forgetting a server removes
   its Keychain item before its row, so a refusal leaves a server that can be
   forgotten again.
+- **Edited server addresses**: rows are scoped by server address, and an edit
+  re-scopes them in the save that changes the server (`ServerAddressMove`). Add
+  any new address-scoped model there. Download folders are found under earlier
+  addresses when the library loads, so an unplugged drive catches up later.
 - **Cache limits**: the artwork cache trims its oldest copies past 1 GB.
 - **Durability, caches and interruption**: committed SwiftData rows survive
   abrupt termination through SQLite WAL; download repair reconciles partial and
