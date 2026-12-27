@@ -18,6 +18,9 @@ import type {
   LibrarySortPayload,
   MetadataCapabilities,
   NavigationPayload,
+  LiveTVFilter,
+  LiveTVHomeRows,
+  LiveTVState,
   TitleChangedPayload,
   SearchScope,
 } from "../../bridge/types";
@@ -66,6 +69,7 @@ import { CalendarScreen } from "./CalendarScreen";
 import type { CalendarTarget } from "./calendar";
 import { SearchField } from "../search/SearchField";
 import { SearchScreen } from "../search/SearchScreen";
+import { LiveTVScreen } from "../liveTV";
 import { DownloadsScreen } from "../downloads/DownloadsScreen";
 import { DownloadActivityButton } from "../downloads/DownloadActivityButton";
 import { summarizeDownloadActivity } from "../downloads/downloadActivity";
@@ -105,6 +109,7 @@ type SidebarId =
   | "favorites"
   | "calendar"
   | "history"
+  | "liveTV"
   | "downloads"
   | `library:${string}`;
 
@@ -121,6 +126,8 @@ export type Route =
       libraryID?: string;
       /** An upcoming episode to select and highlight in the calendar. */
       calendarTarget?: CalendarTarget;
+      /** Which channels the Live TV page shows. */
+      liveTVFilter?: LiveTVFilter;
     }
   | {
       kind: "title";
@@ -156,6 +163,8 @@ function secondaryDestinations(): SidebarDestination[] {
     { id: "favorites", title: t("Favourites"), icon: "heart" },
     { id: "calendar", title: t("Calendar"), icon: "calendar" },
     { id: "history", title: t("History"), icon: "history" },
+    // Always offered, like Downloads: the page says why there is nothing to watch.
+    { id: "liveTV", title: t("Live TV"), icon: "liveTV" },
     // Always offered: the page itself reports whether Silo enables downloads
     // for this profile, so the destination never disappears when they are off.
     { id: "downloads", title: t("Downloads"), icon: "download" },
@@ -515,6 +524,15 @@ export function HomeShell({
   // Whether this account may curate metadata (administrator or the
   // `metadata_curation` permission): the card menu offers "Edit Metadata…"
   // only then. The capabilities are re-read when the profile changes.
+  // The On Now rows the server places among the Home sections.
+  const liveTVRows = useCommandState<LiveTVHomeRows>(Commands.liveTVHomeRows, {}, profileID);
+  useBridgeEvent(Events.liveTVChanged, () => void liveTVRows.sync());
+  const liveTVState = useCommandState<LiveTVState>(Commands.liveTVState, undefined, profileID);
+  useBridgeEvent<LiveTVState>(Events.liveTVStateChanged, (state) => {
+    liveTVState.replace(state);
+    void liveTVRows.sync();
+  });
+  const hasLiveTV = liveTVState.data?.availability === "available";
   const metadataCaps = useCommandState<MetadataCapabilities>(
     Commands.metadataCapabilities,
     {},
@@ -539,6 +557,15 @@ export function HomeShell({
   const splashShownAt = useRef(Date.now());
   const homeReady = home.data !== undefined;
   const homeFailed = !homeReady && home.error !== undefined;
+  // Live TV rows can stand at the top of Home, so they get a moment to arrive
+  // before the page is uncovered instead of pushing it down afterwards.
+  const [liveTVLate, setLiveTVLate] = useState(false);
+  useEffect(() => {
+    if (!homeReady) return;
+    const timer = window.setTimeout(() => setLiveTVLate(true), 1_500);
+    return () => window.clearTimeout(timer);
+  }, [homeReady]);
+  const liveTVReady = liveTVRows.settled || liveTVLate;
   useEffect(() => {
     // A pending Home read must never cover the banner or local Downloads.
     if (serverUnavailable) {
@@ -550,6 +577,7 @@ export function HomeShell({
       return () => window.clearTimeout(done);
     }
     if (splash === "gone" || (!homeReady && !homeFailed)) return;
+    if (homeReady && !liveTVReady) return;
     if (homeFailed || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
       setSplash("gone");
       return;
@@ -557,7 +585,7 @@ export function HomeShell({
     const wait = Math.max(0, 700 - (Date.now() - splashShownAt.current));
     const leave = window.setTimeout(() => setSplash("leaving"), wait);
     return () => window.clearTimeout(leave);
-  }, [splash, homeReady, homeFailed, serverUnavailable]);
+  }, [splash, homeReady, homeFailed, liveTVReady, serverUnavailable]);
 
   // A title's backdrop is a header wash painted at the shell level, behind the
   // toolbar and the title's header/cast block, rather than page content. The
@@ -1274,6 +1302,8 @@ export function HomeShell({
                 searchScope === "video" && !scopeOverride ? "video_with_episodes" : searchScope
               }
               movies={home.data?.libraries.find((library) => library.kind === "movies")?.name}
+              hasLiveTV={hasLiveTV}
+              onNotice={(message, tone) => setNotice({ message, tone })}
               onSubmit={submitSearch}
               onClear={() => {
                 setSearchText("");
@@ -1527,6 +1557,14 @@ export function HomeShell({
                     onRefreshMetadata={refreshMetadataAction}
                     onRefreshItemMetadata={refreshItemMetadataAction}
                     terminology={downloadTerms}
+                    liveTV={{
+                      hasChannels: hasLiveTV,
+                      rows: liveTVRows.data,
+                      refresh: liveTVRows.sync,
+                      onOpenAdmin: actingAdmin
+                        ? () => void bridge.send(Commands.openAdmin, {}).catch(() => {})
+                        : undefined,
+                    }}
                     removingIDs={removingIDs}
                     onTitleLoaded={setSidebarTitle}
                     onBackdrop={showBackdrop}
@@ -1774,6 +1812,7 @@ function RouteView({
   onRefreshMetadata,
   onRefreshItemMetadata,
   terminology,
+  liveTV,
   removingIDs,
   onTitleLoaded,
   onBackdrop,
@@ -1814,6 +1853,12 @@ function RouteView({
   onRefreshMetadata?: (card: CatalogCardPayload) => void;
   onRefreshItemMetadata?: (itemID: string, title: string) => void;
   terminology: DownloadTerminology;
+  liveTV: {
+    hasChannels: boolean;
+    rows?: LiveTVHomeRows;
+    refresh: () => Promise<void>;
+    onOpenAdmin?: () => void;
+  };
   removingIDs: ReadonlySet<string>;
   onTitleLoaded: (title: SidebarTitle) => void;
   onBackdrop: (
@@ -1836,6 +1881,8 @@ function RouteView({
   const browseLibraries = firstLibraryDestination
     ? () => openSidebar(firstLibraryDestination)
     : undefined;
+  const openLiveTV = (filter: LiveTVFilter) =>
+    setRoute({ kind: "section", sidebar: "liveTV", liveTVFilter: filter });
   switch (route.kind) {
     case "collection":
       // The collection's own page shows its titles; "Edit collection" opens
@@ -1942,6 +1989,8 @@ function RouteView({
           query={search.query}
           scope={search.scope}
           genre={search.genre}
+          hasLiveTV={liveTV.hasChannels}
+          onNotice={onNotice}
           onScopeChange={search.onScopeChange}
           onGenreChange={search.onGenreChange}
           onClearSearch={clearSearch}
@@ -1987,6 +2036,10 @@ function RouteView({
               onMatch={onMatch}
               onRefreshMetadata={onRefreshMetadata}
               removingIDs={removingIDs}
+              liveTVRows={liveTV.rows}
+              onRefreshLiveTV={liveTV.refresh}
+              onNotice={onNotice}
+              openLiveTV={openLiveTV}
             />
           );
         case "collections":
@@ -2065,6 +2118,17 @@ function RouteView({
               onMatch={onMatch}
               onRefreshMetadata={onRefreshMetadata}
               onBrowseLibraries={browseLibraries}
+            />
+          );
+        case "liveTV":
+          return (
+            <LiveTVScreen
+              filter={route.liveTVFilter}
+              onFilterChange={(filter) => setRoute({ ...route, liveTVFilter: filter })}
+              homeSections={home.data?.rows ?? []}
+              openTitle={openTitle}
+              onNotice={onNotice}
+              onOpenAdmin={liveTV.onOpenAdmin}
             />
           );
         case "downloads":

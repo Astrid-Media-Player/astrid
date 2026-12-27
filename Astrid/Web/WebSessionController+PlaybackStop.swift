@@ -27,6 +27,8 @@ extension WebSessionController {
     /// playback-derived data (Home rows — Continue Watching and Next Up — and
     /// the browsing listings that show progress) is stale from this moment.
     func playbackDidStop(_ request: PlaybackRequest?) {
+        // What played on a TV channel leaves no progress behind.
+        if request?.isBroadcast == true { return }
         if let request, request.isOfflinePlayback, !isServerUnavailable,
            let manager = playbackSourceResolver.downloadManager(),
            manager.pendingProgressCount > 0 {

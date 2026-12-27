@@ -7,7 +7,7 @@ import { ArtworkImage } from "../../components/media/ArtworkImage";
 // suggestions; a query shows grouped results, with automatic paging.
 // Native owns the requests, the query and the scope; React renders the
 // state the bridge returns.
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Commands } from "../../bridge/types";
 import type {
   CatalogCardPayload,
@@ -26,6 +26,7 @@ import { Icon } from "../../components/common/Icon";
 import { Skeleton } from "../../components/common/Skeleton";
 import { StateView } from "../../components/common/StateView";
 import { t } from "../../i18n";
+import { LiveTVSearch, LiveTVSearchGroup, searchesLiveTV } from "../liveTV";
 
 export function SearchScreen({
   query,
@@ -40,6 +41,8 @@ export function SearchScreen({
   onRefreshMetadata,
   genre: genreProp,
   onGenreChange,
+  hasLiveTV = false,
+  onNotice,
 }: {
   query: string;
   scope?: SearchScope;
@@ -61,6 +64,9 @@ export function SearchScreen({
   genre?: string;
   /** Reports a genre change to the route owner (undefined keeps local state). */
   onGenreChange?: (genre: string | undefined) => void;
+  /** The profile has channels to watch, so a search looks among them too. */
+  hasLiveTV?: boolean;
+  onNotice?: (message: string, tone: "success" | "error") => void;
 }) {
   const trimmed = query.trim();
   const hasQuery = trimmed.length > 0;
@@ -128,7 +134,7 @@ export function SearchScreen({
     <div className="astrid-page--scroll astrid-search">
       <div className="astrid-search__header">
         <h2 className="astrid-page__title">{hasQuery ? t("Search") : t("Explore")}</h2>
-        {hasQuery && loaded?.total !== undefined && loaded.totalExact ? (
+        {hasQuery && loaded?.total && loaded.totalExact ? (
           <span className="astrid-carousel__count">
             {t(loaded.total === 1 ? "1 result" : "{count} results", { count: loaded.total })}
           </span>
@@ -180,6 +186,9 @@ export function SearchScreen({
 
       {hasQuery ? (
         <QueryView
+          query={trimmed}
+          searchesChannels={hasLiveTV && searchesLiveTV(scope, genre)}
+          onNotice={onNotice}
           onClearSearch={onClearSearch}
           state={
             loaded &&
@@ -215,7 +224,13 @@ export function SearchScreen({
   );
 }
 
+/** One row, so the titles stay in sight. The Live TV page has the rest. */
+const CHANNEL_RESULTS = 3;
+
 function QueryView({
+  query,
+  searchesChannels,
+  onNotice,
   onClearSearch,
   state,
   error,
@@ -229,6 +244,9 @@ function QueryView({
   onMatch,
   onRefreshMetadata,
 }: {
+  query: string;
+  searchesChannels: boolean;
+  onNotice?: (message: string, tone: "success" | "error") => void;
   onClearSearch?: () => void;
   state?: SearchState;
   error?: { code: string; message: string };
@@ -266,17 +284,16 @@ function QueryView({
       />
     );
   }
-  if (state.items.length === 0 && state.people.length === 0 && !state.hasMore) {
-    return (
-      <StateView
-        icon="search"
-        title={t("No results")}
-        detail={`${t("Nothing matches “{query}”.", { query: state.query })} ${t("Double check the spelling, or try searching for something else.")}`}
-        action={onClearSearch ? { label: t("Clear search"), onClick: onClearSearch } : undefined}
-      />
-    );
-  }
-  return (
+  const isEmpty = state.items.length === 0 && state.people.length === 0 && !state.hasMore;
+  const nothing = (
+    <StateView
+      icon="search"
+      title={t("No results")}
+      detail={`${t("Nothing matches “{query}”.", { query: state.query })} ${t("Double check the spelling, or try searching for something else.")}`}
+      action={onClearSearch ? { label: t("Clear search"), onClick: onClearSearch } : undefined}
+    />
+  );
+  const results = (channels: ReactNode) => (
     <>
       {state.people.length > 0 ? (
         <section className="astrid-search__group" aria-label={t("People")}>
@@ -284,6 +301,7 @@ function QueryView({
           <PeopleRow people={state.people} onOpen={openPerson} />
         </section>
       ) : null}
+      {channels}
       {state.items.length > 0 ? (
         <section className="astrid-search__group" aria-label={t("Titles")}>
           <h3 className="astrid-search__group-title">{t("Titles")}</h3>
@@ -306,6 +324,19 @@ function QueryView({
         <PageContinuation key={state.items.length} shown={state.items.length} loadMore={loadMore} />
       )}
     </>
+  );
+  return (
+    <LiveTVSearch query={query} limit={CHANNEL_RESULTS} enabled={searchesChannels}>
+      {(matches) => {
+        if (matches.isDue) return <SearchSkeleton />;
+        if (isEmpty && matches.items.length === 0) {
+          return matches.settled ? nothing : <SearchSkeleton />;
+        }
+        return results(
+          <LiveTVSearchGroup matches={matches} openTitle={openTitle} onNotice={onNotice} />,
+        );
+      }}
+    </LiveTVSearch>
   );
 }
 

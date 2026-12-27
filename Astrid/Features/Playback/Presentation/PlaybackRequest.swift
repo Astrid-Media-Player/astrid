@@ -82,6 +82,10 @@ nonisolated struct PlaybackRequest: Sendable {
     var mixesOriginalToStereo = false
     var titleTracks: TitleTrackChoice?
 
+    /// Whether this plays what a TV channel has on air. Such a play never
+    /// touches the title's resume point, remembered tracks or local download.
+    var isBroadcast: Bool { startRequest.isBroadcast }
+
     /// The next episode to play automatically after `itemID` finishes, when
     /// the queue holds one.
     func nextInQueue() -> String? {
@@ -227,5 +231,11 @@ nonisolated struct PlaybackPromptSettings: Equatable, Sendable {
         self.nextUpEnabled = nextUpEnabled
         self.nextUpPromptSeconds = nextUpPromptSeconds
         self.bufferingQualityMode = bufferingQualityMode
+    }
+
+    var withoutNextUp: PlaybackPromptSettings {
+        PlaybackPromptSettings(
+            nextUpEnabled: false, nextUpPromptSeconds: nextUpPromptSeconds,
+            bufferingQualityMode: bufferingQualityMode)
     }
 }

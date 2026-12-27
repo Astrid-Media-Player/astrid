@@ -86,4 +86,8 @@ nonisolated enum WebBridgeEvents {
     static let downloadsLibraryChanged = "downloads.libraryChanged"
     /// An explicit download quality replacement completed, failed or was cancelled.
     static let downloadsQualityOutcome = "downloads.qualityOutcome"
+    /// Whether the acting profile has Live TV changed, or stopped being known.
+    static let liveTVStateChanged = "tv.stateChanged"
+    /// The schedule, the lineup or a TV setting changed: open pages read again.
+    static let liveTVChanged = "tv.changed"
 }

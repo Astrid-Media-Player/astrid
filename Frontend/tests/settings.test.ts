@@ -157,6 +157,7 @@ describe("settings screen", () => {
       "audio",
       "subtitles",
       "player",
+      "tv",
       "downloads",
       "navigation",
       "catalog",
@@ -276,6 +277,7 @@ describe("settings search", () => {
     const data = preferences();
     expect(searchSettings(data, "Subtitles")[0]?.preferences?.items).toHaveLength(2);
     expect(searchSettings(data, "no-such-preference")).toEqual([]);
+    expect(searchSettings(data, "live tv")[0]?.id).toBe("tv");
     expect(searchSettings(data, "  ").map((result) => result.id)).toEqual(
       settingsSections(data).map((spec) => spec.id),
     );
@@ -316,5 +318,15 @@ it.each(["storage", "disk space", "downloads"])(
   "finds the local downloads storage section for %s",
   (query) => {
     expect(searchSettings(null, query)[0]).toMatchObject({ id: "downloads" });
+  },
+);
+
+it.each(["Show logos instead of channel names", "keep their name"])(
+  "finds the channel logo option for %s without server settings",
+  (query) => {
+    expect(searchSettings(null, query)[0]).toMatchObject({
+      id: "tv",
+      local: { channelLogos: true, dockProgress: false },
+    });
   },
 );

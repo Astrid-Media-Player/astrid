@@ -13,3 +13,6 @@ DownloadsContractTests uses an inline mixed progress sync response based on
 sync_progress_ok.json and the ProgressSyncFailure schema at Silo Server
 fb5683fed5778c451aabc5714866ed70eba817e8. The catalog denial comes from
 internal/apiv2/progress.go at the same revision.
+
+The TV folder is copied unmodified from
+https://github.com/Silo-Server/silo-server/tree/2e56f6df4f84dc3ae25ef10fd17612e4acc4e96a/contracts/api/v2/fixtures

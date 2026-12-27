@@ -157,7 +157,7 @@ final class PlayerSession {
     var shownFirstFrame = false
     /// Keeps the display (and the Mac) awake while video plays, released as
     /// soon as it pauses or stops so a paused title does not hold the screen on.
-    var activityToken: NSObjectProtocol?
+    let displaySleep = DisplaySleepAssertion()
     /// Whether a subtitle refusal has already been retried with subtitles off.
     var forceSubtitlesOff = false
     /// The start request the session was opened with, kept so a fresh attempt

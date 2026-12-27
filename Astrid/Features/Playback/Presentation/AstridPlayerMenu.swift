@@ -21,9 +21,11 @@ struct AstridPlayerMenu: View {
             .padding(.trailing, 28)
         switch menu {
         case .subtitles:
-            subtitles
+            if model.channel?.isLive == true { PlayerCaptionList(model: model, pick: pick) } else { subtitles }
         case .settings:
             settings
+        case .channels:
+            PlayerChannelList(model: model, pick: pick)
         case .browseSubtitles:
             // Drawn by `SubtitleBrowseDialog`, not the compact menu card.
             EmptyView()
@@ -34,6 +36,7 @@ struct AstridPlayerMenu: View {
         switch menu {
         case .subtitles: L10n.string("Subtitles")
         case .settings: L10n.string("Settings")
+        case .channels: L10n.string("Channels")
         case .browseSubtitles: L10n.string("Browse Subtitles")
         }
     }
@@ -172,7 +175,7 @@ struct AstridPlayerMenu: View {
                 setting(.audio, label: L10n.string("Audio"), rows: audio)
                 separator
             }
-            setting(.speed, label: L10n.string("Speed"), rows: speedRows)
+            if model.channel == nil { setting(.speed, label: L10n.string("Speed"), rows: speedRows) }
             if let local = model.localPlayback { localSettings(local) }
         }
     }
@@ -388,8 +391,9 @@ struct AstridMenuRowModel: Identifiable {
 
 /// One row of the menu dialog: title + detail leading, a trailing Phosphor
 /// check when selected, hover wash, accent-soft when selected.
-private struct AstridMenuDialogRow: View {
+struct AstridMenuDialogRow<Leading: View>: View {
     let row: AstridMenuRowModel
+    @ViewBuilder var leading: Leading
     @State private var isHovered = false
 
     var body: some View {
@@ -404,6 +408,7 @@ private struct AstridMenuDialogRow: View {
 
     private var contents: some View {
         HStack(spacing: 8) {
+            leading
             VStack(alignment: .leading, spacing: 1) {
                 Text(row.title)
                     .font(AstridFont.primary(size: 15, weight: .regular))
@@ -440,6 +445,10 @@ private struct AstridMenuDialogRow: View {
         if isHovered, row.isEnabled { return AstridTokens.hoverWash }
         return .clear
     }
+}
+
+extension AstridMenuDialogRow where Leading == EmptyView {
+    init(row: AstridMenuRowModel) { self.init(row: row) { EmptyView() } }
 }
 
 private struct PlayerTrackStyle: ButtonStyle {

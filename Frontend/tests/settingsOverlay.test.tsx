@@ -355,7 +355,7 @@ describe("SettingsOverlay", () => {
     // The sidebar entries, the first (Profile) selected. Profile comes first;
     // the account sections follow it.
     const items = Array.from(document.querySelectorAll(".astrid-settings__nav-item"));
-    expect(items).toHaveLength(15);
+    expect(items).toHaveLength(16);
     const glyphs = items.map((item) => item.querySelector("svg")?.innerHTML);
     expect(glyphs.every(Boolean)).toBe(true);
     expect(new Set(glyphs).size).toBe(items.length);

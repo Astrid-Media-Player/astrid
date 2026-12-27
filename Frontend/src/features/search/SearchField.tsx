@@ -21,6 +21,7 @@ import {
 import { useCommandState } from "../../hooks/useCommandState";
 import { useTitleChangeRefresh } from "../../hooks/useTitleChangeRefresh";
 import { t } from "../../i18n";
+import { type LiveTVMatches, LiveTVQuickRows, LiveTVSearch, searchesLiveTV } from "../liveTV";
 import "./SearchField.css";
 
 interface Actions {
@@ -29,7 +30,12 @@ interface Actions {
   playCard: (card: CatalogCardPayload) => void;
   scope: SearchScope;
   movies?: string;
+  /** The profile has channels to watch, so a search looks among them too. */
+  hasLiveTV?: boolean;
+  onNotice?: (message: string, tone: "success" | "error") => void;
 }
+
+const QUICK_CHANNELS = 3;
 
 export function recentSearches(previous: string[], query: string) {
   const term = query.trim();
@@ -137,8 +143,16 @@ export function SearchField({
         disabled={disabled}
         className="astrid-search-field__input"
         type="search"
-        placeholder={t("Search titles and people…")}
-        aria-label={t("Search titles and people")}
+        placeholder={
+          actions.hasLiveTV
+            ? t("Search titles, people and channels…")
+            : t("Search titles and people…")
+        }
+        aria-label={
+          actions.hasLiveTV
+            ? t("Search titles, people and channels")
+            : t("Search titles and people")
+        }
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls="quick-search"
@@ -182,7 +196,21 @@ export function SearchField({
           <>
             <div className="astrid-quick-search__list" key={query}>
               {settled === query ? (
-                <Preview key={query + actions.scope} query={query} commit={commit} {...actions} />
+                <LiveTVSearch
+                  query={query}
+                  limit={QUICK_CHANNELS}
+                  enabled={Boolean(actions.hasLiveTV) && searchesLiveTV(actions.scope)}
+                >
+                  {(channels) => (
+                    <Preview
+                      key={query + actions.scope}
+                      query={query}
+                      commit={commit}
+                      channels={channels}
+                      {...actions}
+                    />
+                  )}
+                </LiveTVSearch>
               ) : (
                 <SearchingStatus />
               )}
@@ -272,7 +300,9 @@ function Preview({
   openTitle,
   openPerson,
   playCard,
-}: Actions & { query: string; commit: () => void }) {
+  channels,
+  onNotice,
+}: Actions & { query: string; commit: () => void; channels: LiveTVMatches }) {
   const appearance = useAppearance();
   const { data, error, continuePage, refresh } = useCommandState<SearchState>(
     Commands.searchQuery,
@@ -283,10 +313,20 @@ function Preview({
     },
   );
   useTitleChangeRefresh(refresh);
-  if (error || data?.failure) return <p role="status">{t("Search failed")}</p>;
-  if (!data) return <SearchingStatus />;
-  if (!data.items.length && !data.people.length)
-    return <p role="status">{t("No results found")}</p>;
+  const hasChannels = channels.items.length > 0;
+  const liveTV = <LiveTVQuickRows matches={channels} onPick={commit} onNotice={onNotice} />;
+  if (error || data?.failure)
+    return (
+      <>
+        <p role="status">{t("Search failed")}</p>
+        {liveTV}
+      </>
+    );
+  if (!data || channels.isDue) return <SearchingStatus />;
+  if (!data.items.length && !data.people.length) {
+    if (hasChannels) return liveTV;
+    return channels.settled ? <p role="status">{t("No results found")}</p> : <SearchingStatus />;
+  }
   const titleRow = (card: CatalogCardPayload) => {
     const hideStill =
       card.kind === "episode" &&
@@ -335,12 +375,14 @@ function Preview({
       </div>
     );
   };
-  // Keep people within reach even when a title search spans many pages.
-  const split = data.people.length ? 5 : data.items.length;
+  // Keep people and channels within reach even when a title search spans many pages.
+  const isSplit = data.people.length > 0 || hasChannels;
+  const split = isSplit ? 5 : data.items.length;
   return (
     <>
-      {data.items.length ? <h3>{data.people.length ? t("Top results") : t("Titles")}</h3> : null}
+      {data.items.length ? <h3>{isSplit ? t("Top results") : t("Titles")}</h3> : null}
       {data.items.slice(0, split).map(titleRow)}
+      {liveTV}
       {data.people.length ? <h3>{t("People")}</h3> : null}
       {data.people.map((person) => (
         <div className="quick-row" key={person.id}>

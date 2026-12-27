@@ -215,6 +215,8 @@ nonisolated enum ScanRealtimeUpdate: Equatable, Sendable {
     case userStateChanged(UserStateChangedEvent)
     /// `download` on `user_state`: a prepared artifact became ready or failed.
     case downloadEvent(DownloadRealtimeEvent)
+    /// A frame on the `tv` channel.
+    case tvEvent(TVRealtimeEvent)
     /// The stream ended, and what the model should do next.
     case ended(ScanRealtimeEnd)
 }

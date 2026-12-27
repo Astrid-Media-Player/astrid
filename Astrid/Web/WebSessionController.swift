@@ -68,6 +68,7 @@ final class WebSessionController {
     @ObservationIgnored var downloadsDefaultDirectoryOverride: URL?
     /// Test hook for the macOS Finder reveal call.
     @ObservationIgnored var downloadsRevealHandler: (@MainActor ([URL]) -> Void)?
+    @ObservationIgnored var liveTVModel: LiveTVModel?
     /// The collections client the bridge handlers read through. Injectable so
     /// tests can script a server; production uses the live `HomeClient`.
     @ObservationIgnored var collectionsClient: (any CollectionStore)?
@@ -410,6 +411,7 @@ final class WebSessionController {
         // Creates the local download manager even on an offline launch; the
         // capability read and registry sync are skipped while unavailable.
         refreshDownloadCapability()
+        refreshLiveTVCapability()
         // The profile's interface language (`ui.app_language`) is read with
         // the profile's effective settings and applied before its first
         // screen settles.
@@ -436,6 +438,7 @@ final class WebSessionController {
         stopRealtimeEvents()
         catalogSync.reset()
         retireDownloadsModel()
+        retireLiveTV()
         libraryAdminModel?.reset()
         itemRefreshModel?.reset()
         libraryModels = [:]

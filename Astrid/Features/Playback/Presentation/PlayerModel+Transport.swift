@@ -15,6 +15,25 @@ extension PlayerModel {
         nextEpisode != nil && !isChangingEpisode
     }
 
+    /// False while a live channel plays that may not be paused. Play is always offered.
+    var canTogglePlayback: Bool {
+        !wantsToPlay || channel?.allowsTimeshift != false
+    }
+
+    /// What the play button does, for its tooltip and for VoiceOver.
+    var playbackToggleLabel: String {
+        guard canTogglePlayback else { return L10n.string("This channel can't be paused") }
+        return wantsToPlay ? L10n.string("Pause") : L10n.string("Play")
+    }
+
+    /// What the scrubber covers: the whole title, or a live channel's rewind
+    /// window. Nil when there is nothing to scrub.
+    var scrubbableRange: ClosedRange<Double>? {
+        if let duration = scrubbableDuration, duration > 0 { return 0...duration }
+        guard let window = channel?.window, window.canRewind else { return nil }
+        return window.start...window.end
+    }
+
     /// The Skip Back label/tooltip for the configured interval.
     var skipBackLabel: String {
         L10n.string("Back {seconds} seconds", arguments: ["seconds": Self.skipSecondsText(skipBackSeconds)])

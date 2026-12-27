@@ -73,6 +73,7 @@ Click any screenshot to open it full size.
 - **Favourites, watchlist and history** - keep track of what you love and plan what to watch next, and easily see what you've watched.
 - **Offline downloads** - download movies, episodes, seasons or series, monitor series, and play downloaded titles offline with progress synced on reconnect.
 - **Release calendar** - follow upcoming movie releases and new episodes.
+- **Live TV** - browse what is on now or the full guide, and watch your server's scheduled, tuner and playlist channels.
 - **Profiles and multiple servers** - save several servers, switch between profiles, create new ones and set up profile PINs.
 - **Personalise your setup** - reorder your navigation, crop and upload a profile photo, and more.
 - **Silo Remote** - control the title playing on your Mac from Silo's mobile app.

@@ -104,6 +104,17 @@ final class PlaybackEngineRouter: PlaybackEngine {
         try await activeEngine.load(plan, mediaURL: mediaURL)
     }
 
+    /// Opens a live TV session. Live playlists always play through Aether.
+    func loadLive(_ url: URL, window: Double?) async throws {
+        if surface != .aether {
+            avEngine?.unload()
+            avEngine = nil
+            activeEngine = aetherEngine
+            setSurface(.aether)
+        }
+        try await aetherEngine.loadLive(url, window: window)
+    }
+
     private func setSurface(_ next: Surface) {
         guard surface != next else { return }
         activeEngine.setVolume(volume)

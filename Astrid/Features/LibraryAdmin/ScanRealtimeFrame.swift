@@ -18,7 +18,7 @@ nonisolated enum ScanRealtimeFrame: Equatable, Sendable {
     /// client refreshes Continue Watching as soon as a playback stop's writes
     /// land). A channel the connection does not offer is simply not requested
     /// (`docs/realtime-api.md`).
-    static let requestedChannels = ["scans", "catalog", "user_state"]
+    static let requestedChannels = ["scans", "catalog", "user_state", "tv"]
 
     /// `hello`: the server offered its channels. `available` is the list.
     case hello(availableChannels: [String])
@@ -40,6 +40,8 @@ nonisolated enum ScanRealtimeFrame: Equatable, Sendable {
     case userStateChanged(UserStateChangedEvent)
     /// `download` on `user_state`: a prepared artifact became ready or failed.
     case downloadEvent(DownloadRealtimeEvent)
+    /// A snapshot or event on the `tv` channel.
+    case tvEvent(TVRealtimeEvent)
     /// `access_changed`: the connection's authority changed; reconnect.
     case accessChanged
     /// `error`: the protocol reported a fault; reconnect.
@@ -57,6 +59,7 @@ nonisolated enum ScanRealtimeFrame: Equatable, Sendable {
         case .catalogChanged(let change): .catalogChanged(change)
         case .userStateChanged(let change): .userStateChanged(change)
         case .downloadEvent(let event): .downloadEvent(event)
+        case .tvEvent(let event): .tvEvent(event)
         case .hello, .subscribed, .accessChanged, .error, .ignore: nil
         }
     }
@@ -77,6 +80,9 @@ nonisolated enum ScanRealtimeFrame: Equatable, Sendable {
                 .compactMap { $0["channel"] as? String }
             return .subscribed(rejected: rejected)
         case "snapshot":
+            if object["channel"] as? String == "tv" {
+                return .tvEvent(.snapshot(lineupRevision: lineupRevision(object)))
+            }
             guard object["channel"] as? String == "scans",
                   let runs = decode([ScanRunEvent].self, from: object["data"]) else {
                 return .ignore
@@ -93,9 +99,24 @@ nonisolated enum ScanRealtimeFrame: Equatable, Sendable {
         }
     }
 
+    private static func lineupRevision(_ object: [String: Any]) -> String? {
+        (object["data"] as? [String: Any])?["lineup_revision"] as? String
+    }
+
+    private static func parseTVEvent(_ object: [String: Any]) -> ScanRealtimeFrame {
+        switch object["event"] as? String {
+        case "tv.guide_changed": .tvEvent(.guideChanged(lineupRevision: lineupRevision(object)))
+        case "tv.collections_changed": .tvEvent(.collectionsChanged(lineupRevision: lineupRevision(object)))
+        case "tv.session_ended":
+            decode(TVSessionEndedEvent.self, from: object["data"]).map { .tvEvent(.sessionEnded($0)) } ?? .ignore
+        default: .ignore
+        }
+    }
+
     /// Parses a frame whose `type` is `event` by its `channel`.
     private static func parseEvent(_ object: [String: Any]) -> ScanRealtimeFrame {
         guard let channel = object["channel"] as? String else { return .ignore }
+        if channel == "tv" { return parseTVEvent(object) }
         if channel == "scans" {
             guard let run = decode(ScanRunEvent.self, from: object["data"]) else {
                 return .ignore

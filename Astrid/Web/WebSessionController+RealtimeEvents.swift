@@ -38,6 +38,7 @@ extension WebSessionController {
                 // Silo closes the socket when the account's access changes, so
                 // a reconnect may follow a changed download permission.
                 self?.refreshDownloadCapability()
+                self?.refreshLiveTVCapability()
                 if missedEvents { self?.catalogDidChange(.everything) }
             }
             model.onUnavailable = { [weak self] in self?.startCatalogFallback() }
@@ -56,6 +57,7 @@ extension WebSessionController {
             model.onDownloadEvent = { [weak self] _ in
                 self?.downloadsManager?.handleRealtimeDownloadEvent()
             }
+            model.onTVEvent = { [weak self] in self?.handleTVEvent($0) }
             model.onScanSnapshot = { [weak self] runs in
                 self?.libraryAdminModel?.applyRealtimeScanSnapshot(runs)
             }

@@ -17,7 +17,7 @@ struct PhosphorIcon: View {
     /// The semantic glyph names the native chrome uses. The raw value is the
     /// bundled SVG file name (a Phosphor component name at its `regular`
     /// weight, except the filled transport controls).
-    enum Name: String, CaseIterable {
+    nonisolated enum Name: String, CaseIterable {
         case play
         case playFill
         case pauseFill
@@ -46,6 +46,8 @@ struct PhosphorIcon: View {
         case gearSix
         case spinnerGap
         case check
+        case heart
+        case heartFill
     }
 
     let name: Name

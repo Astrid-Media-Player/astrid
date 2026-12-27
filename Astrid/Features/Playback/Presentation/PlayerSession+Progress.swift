@@ -263,16 +263,11 @@ extension PlayerSession {
     /// released on pause, end, failure and teardown so nothing keeps the
     /// screen lit once playback stops.
     func acquireDisplaySleepAssertion() {
-        guard activityToken == nil else { return }
-        activityToken = ProcessInfo.processInfo.beginActivity(
-            options: [.userInitiated, .idleDisplaySleepDisabled],
-            reason: "Video is playing")
+        displaySleep.hold()
     }
 
     func releaseDisplaySleepAssertion() {
-        guard let activityToken else { return }
-        ProcessInfo.processInfo.endActivity(activityToken)
-        self.activityToken = nil
+        displaySleep.release()
     }
 
     /// Ends the session on the server: a final progress sample and a DELETE

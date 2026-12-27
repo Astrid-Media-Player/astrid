@@ -24,6 +24,7 @@ import {
   type CalendarTarget,
 } from "./calendar";
 import { useLocalDay } from "./useLocalDay";
+import { useStoredChoice } from "../../hooks/useStoredChoice";
 import { artworkSource } from "../../utils/artworkSource";
 import "./calendar.css";
 
@@ -43,30 +44,6 @@ const filters: [string, ...string[]] = ["following", "trending", "everything"];
 const modes: [string, ...string[]] = ["posters", "text"];
 /** How long a calendar entry stays highlighted after arriving from a title. */
 export const CALENDAR_HIGHLIGHT_MS = 1600;
-
-function usePreference(key: string, choices: [string, ...string[]], initial?: string) {
-  const [value, setValue] = useState(() => {
-    if (initial && choices.includes(initial)) return initial;
-    try {
-      const saved = localStorage.getItem(key);
-      if (saved && choices.includes(saved)) return saved;
-    } catch {
-      /* Storage may be disabled. */
-    }
-    return choices[0];
-  });
-  return [
-    value,
-    (next: string) => {
-      setValue(next);
-      try {
-        localStorage.setItem(key, next);
-      } catch {
-        /* Keep the in-memory choice. */
-      }
-    },
-  ] as const;
-}
 
 type OpenTitle = (id: string) => void;
 
@@ -102,12 +79,12 @@ export function CalendarScreen({
   const today = useLocalDay();
   const current = today.day.slice(0, 7);
   const month = selected ?? current;
-  const [filter, setFilter] = usePreference(
+  const [filter, setFilter] = useStoredChoice(
     "astrid.calendar.filter",
     filters,
     target ? "everything" : undefined,
   );
-  const [mode, setMode] = usePreference("astrid.calendar.mode", modes);
+  const [mode, setMode] = useStoredChoice("astrid.calendar.mode", modes);
   const [search, setSearch] = useState("");
   // Title navigation mounts a fresh calendar. Keep the day selected after
   // the shell consumes the one-off request, without changing saved filters.

@@ -69,6 +69,8 @@ extension WebSessionController {
     ) -> WebPreferenceGroup {
         let serverItems = group.items.filter {
             $0.key != StillWatching.key && !WebPreferenceItem.isLocalKey($0.key)
+                // The buffer belongs to servers that say what they add by default.
+                && ($0.key != LiveTVModel.liveBufferKey || liveTVModel?.capability?.liveBufferDefaultSeconds != nil)
         }.map { item in
             WebPreferenceItem(
                 key: item.key,

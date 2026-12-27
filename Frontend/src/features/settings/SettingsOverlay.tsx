@@ -48,6 +48,7 @@ import {
   preferenceTitle,
   preferenceUnsetLabel,
 } from "./settingsText";
+import { useLogoLabels } from "../liveTV";
 import { SettingsDisclosure } from "./SettingsDisclosure";
 import { DownloadsStorageSettings } from "./DownloadsStorageSettings";
 import { SettingsProfileCard } from "./SettingsProfileCard";
@@ -71,6 +72,7 @@ export type SettingsSection =
   | "playback"
   | "downloads"
   | "player"
+  | "tv"
   | "updates"
   | "audio"
   | "subtitles"
@@ -141,6 +143,14 @@ export function settingsSections(state?: PreferencesState | null): SectionSpec[]
       icon: "player",
       group: "profile",
       category: "player",
+    },
+    {
+      id: "tv",
+      label: "Live TV",
+      description: "Guide times, buffering and channel logos.",
+      icon: "liveTV",
+      group: "profile",
+      category: "tv",
     },
     {
       id: "downloads",
@@ -256,6 +266,10 @@ export function searchSettings(state: PreferencesState | null | undefined, query
           spec.id === "player" &&
           !whole &&
           [t("Silo Remote"), remoteDetail(), t("Disconnect phone")].some(includes),
+        channelLogos:
+          spec.id === "tv" &&
+          !whole &&
+          [t("Show logos instead of channel names"), channelLogosDetail()].some(includes),
         updateChecks:
           spec.id === "updates" &&
           !whole &&
@@ -753,7 +767,7 @@ export function SettingsPanel({
                     )}
                   </>,
                 )
-              ) : (active.id === "playback" || active.id === "player") &&
+              ) : ["playback", "player", "tv"].includes(active.id) &&
                 !group?.items.length ? null : (
                 remote(
                   <CategorySettings
@@ -767,6 +781,7 @@ export function SettingsPanel({
               )}
             </>
           )}
+          {active?.id === "tv" && (!local || local.channelLogos) && <ChannelLogosCard />}
           {active?.id === "player" && (!local || local.dockProgress) && <DockProgressCard />}
           {active?.id === "player" && (!local || local.remote) && <PhoneRemoteCard />}
         </div>
@@ -1794,6 +1809,29 @@ function AudioClientSettings({ matches }: { matches?: { downmix: boolean; source
         </span>
       ) : null}
     </section>
+  );
+}
+
+function channelLogosDetail() {
+  return t(
+    "Use logos on Live TV cards and in programme details on this Mac. Channels without a logo keep their name.",
+  );
+}
+
+function ChannelLogosCard() {
+  const [logoLabels, setLogoLabels] = useLogoLabels();
+  return (
+    <div className="astrid-settings-card astrid-settings-card--list">
+      <div className="astrid-pref-list astrid-pref-list--plain">
+        <ClientSwitchRow
+          label={t("Show logos instead of channel names")}
+          detail={channelLogosDetail()}
+          checked={logoLabels}
+          disabled={false}
+          onChange={setLogoLabels}
+        />
+      </div>
+    </div>
   );
 }
 

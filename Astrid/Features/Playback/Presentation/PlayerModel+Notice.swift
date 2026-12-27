@@ -117,7 +117,7 @@ extension PlayerModel {
     var showsArtworkBackdrop: Bool { backdropURL != nil && isWaitingForPlayback }
 
     var isWaitingForPlayback: Bool {
-        guard !hasVideo, wantsToPlay, stage != .ended else { return false }
+        guard !hasVideo, wantsToPlay, stage != .ended, channel?.message == nil else { return false }
         if case .failed = stage { return false }
         return true
     }

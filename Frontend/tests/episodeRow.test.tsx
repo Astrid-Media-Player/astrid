@@ -53,7 +53,7 @@ describe("EpisodeRow", () => {
     expect(html).toContain("View S1 E1: Pilot");
     expect(html).toContain("This episode is not available");
     expect(html).not.toContain("astrid-episode__still--play");
-    expect(html).not.toContain("astrid-episode__still-veil");
+    expect(html).not.toContain("astrid-play-disc");
   });
 
   it("labels the thumbnail for playback and the title for episode details", () => {
@@ -63,7 +63,7 @@ describe("EpisodeRow", () => {
     expect(html).toMatch(
       /<button[^>]*astrid-episode__still--play[^>]*aria-label="Play episode · S1 E1 · Pilot"/,
     );
-    expect(html).toContain("astrid-episode__still-veil");
+    expect(html).toContain("astrid-play-disc");
     expect(html).toMatch(
       /<button[^>]*astrid-episode__title--play[^>]*aria-label="View S1 E1: Pilot"[^>]*>Pilot<\/button>/,
     );

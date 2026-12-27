@@ -31,6 +31,7 @@ export function CollectionSheet({
   children,
   footer,
   labelledBy,
+  sectionsLabel = t("Collection sections"),
 }: {
   title: string;
   /** A secondary line under the title (the collection's name, "New collection"…). */
@@ -41,6 +42,8 @@ export function CollectionSheet({
   children: ReactNode;
   footer?: ReactNode;
   labelledBy?: string;
+  /** Names the sidebar for a sheet that is not about a collection. */
+  sectionsLabel?: string;
 }) {
   // Enter animation: mount hidden, then flip to open on the next frame so the
   // sheet scales and fades in like the Settings / Edit Metadata sheet.
@@ -102,7 +105,7 @@ export function CollectionSheet({
         {sidebar ? (
           <aside
             className="astrid-settings__sidebar astrid-collection-sidebar"
-            aria-label={t("Collection sections")}
+            aria-label={sectionsLabel}
           >
             {title || subtitle ? (
               <div className="astrid-collection-sidebar__heading">
@@ -140,10 +143,12 @@ export function CollectionSheetNav({
   items,
   selectedID,
   onSelect,
+  label = t("Collection sections"),
 }: {
   items: CollectionSheetNavItem[];
   selectedID: string;
   onSelect: (id: string) => void;
+  label?: string;
 }) {
   const rowRefs = useRef(new Map<string, HTMLButtonElement>());
 
@@ -163,7 +168,7 @@ export function CollectionSheetNav({
   };
 
   return (
-    <nav className="astrid-settings__nav" aria-label={t("Collection sections")}>
+    <nav className="astrid-settings__nav" aria-label={label}>
       <div className="astrid-settings__nav-list" role="tablist" aria-orientation="vertical">
         {items.map((item, index) => {
           const selected = item.id === selectedID;

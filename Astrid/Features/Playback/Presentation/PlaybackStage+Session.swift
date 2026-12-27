@@ -64,7 +64,7 @@ extension PlaybackStage {
         session.titleTracks = playback.titleTracks
         session.initialSubtitlePreference = playback.initialSubtitlePreference
         session.subtitleSyncSeconds = playback.subtitleSyncSeconds
-        if let playbackContainer {
+        if let playbackContainer, !playback.isBroadcast {
             let store = SubtitleDelayStore(
                 container: playbackContainer, server: playback.scope.baseURL.absoluteString,
                 profile: playback.scope.profileID, item: playback.itemID)
@@ -95,5 +95,22 @@ extension PlaybackStage {
         } else {
             volumeStore.save(volume: volume, isMuted: volume == 0 && volumeStore.isMuted)
         }
+    }
+
+    /// The viewer asked to play the announced "playing next" item now: a fresh
+    /// start for that item, with the rest of the continuation queue after it.
+    func advanceToPlayingNext(_ current: PlaybackRequest) {
+        guard let model, let next = model.playingNext?.id, next != current.itemID,
+              self.model === model, currentRequest?.itemID == current.itemID,
+              episodeTransitionTask == nil else {
+            if let model, self.model === model { model.restorePlayingNext() }
+            return
+        }
+        let remaining = Array(current.queue.dropFirst())
+        let queue = remaining.isEmpty ? [next] : remaining
+        beginEpisodeTransition(
+            to: next, from: current, model: model,
+            options: EpisodeTransitionOptions(
+                queue: queue, startPosition: 0, restoresPlayingNext: true))
     }
 }

@@ -58,7 +58,7 @@ extension MainWindowDelegate {
         }
 
         if let model = controller.playback.model {
-            if model.stage.isActivePlayback || model.stage == .paused {
+            if model.stage.isActivePlayback || model.stage == .paused, model.canTogglePlayback {
                 let label = model.wantsToPlay ? L10n.string("Pause") : L10n.string("Resume")
                 add(label, #selector(toggleDockPlayback)).representedObject = model
             }

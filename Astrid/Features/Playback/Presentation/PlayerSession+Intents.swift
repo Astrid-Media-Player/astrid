@@ -137,7 +137,7 @@ extension PlayerSession {
     /// Keep writes in pick order without delaying playback or cancelling an
     /// accepted choice when the viewer closes the player.
     func rememberSubtitle(_ track: SubtitleTrack?) {
-        guard let seriesID = model.seriesID, !seriesID.isEmpty else { return }
+        guard originalRequest?.isBroadcast != true, let seriesID = model.seriesID, !seriesID.isEmpty else { return }
         subtitlePreferenceTask = Task { [previous = subtitlePreferenceTask, transport] in
             await previous?.value
             do {

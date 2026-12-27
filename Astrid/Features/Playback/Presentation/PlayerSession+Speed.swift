@@ -13,7 +13,8 @@ extension PlayerSession {
     /// any media is loaded, so the first playback is already at the viewer's
     /// speed.
     func restoreSpeed() {
-        let saved = speedStore.speed
+        // A channel runs at its own pace: faster would run past what is on air.
+        let saved = originalRequest?.isBroadcast == true ? PlayerSpeedStore.defaultSpeed : speedStore.speed
         model.update(speed: saved)
         coordinator.setRate(Float(saved))
         engine.setRate(Float(saved))
@@ -23,6 +24,7 @@ extension PlayerSession {
     /// immediately, is recorded by the coordinator so the next plan load keeps
     /// it, and is remembered for the next launch.
     func setSpeed(_ speed: Double) {
+        guard originalRequest?.isBroadcast != true else { return }
         let normalized = PlayerSpeedStore.normalize(speed)
         model.update(speed: normalized)
         coordinator.setRate(Float(normalized))

@@ -120,6 +120,31 @@ nonisolated struct PlayableVersion: Equatable, Sendable {
     var fileName: String?
     var filePath: String?
     var subtitles: [TitleSubtitle] = []
+    /// The file's intros, recaps, credits and previews, in order.
+    var markers: [MarkerSpan] = []
+}
+
+/// A stretch of a file that is not the programme itself.
+nonisolated struct MarkerSpan: Equatable, Sendable {
+    let start: Double
+    let end: Double
+
+    func contains(_ position: Double) -> Bool { start <= position && position < end }
+
+    init?(dictionary: [String: Any]) {
+        guard let start = (dictionary["start_seconds"] as? NSNumber)?.doubleValue,
+              let end = (dictionary["end_seconds"] as? NSNumber)?.doubleValue,
+              start.isFinite, end.isFinite, start >= 0, end > start else { return nil }
+        self.start = start
+        self.end = end
+    }
+
+    /// The complete list, or one of each kind from a server without it.
+    static func all(in version: [String: Any]) -> [MarkerSpan] {
+        let found = version["marker_segments"] as? [[String: Any]]
+            ?? ["intro", "recap", "credits", "preview"].compactMap { version[$0] as? [String: Any] }
+        return found.compactMap(MarkerSpan.init).sorted { ($0.start, $0.end) < ($1.start, $1.end) }
+    }
 }
 
 /// One audio track of a playable file, from `getWatchState`'s
@@ -224,7 +249,8 @@ nonisolated extension WatchState {
                 filePath: (version["file_path"] as? String).flatMap { $0.isEmpty ? nil : $0 },
                 subtitles: ((version["subtitle_tracks"] as? [[String: Any]])
                     ?? (rawID == rawVersions.first?["file_id"] as? String ? root["subtitles"] as? [[String: Any]] : nil)
-                    ?? []).compactMap(TitleSubtitle.init))
+                    ?? []).compactMap(TitleSubtitle.init),
+                markers: MarkerSpan.all(in: version))
         }
     }
 

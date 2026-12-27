@@ -81,6 +81,21 @@
   --player-black: #000000;
   --player-overlay: rgba(8, 6, 5, 0.66);
 
+  /* --- TV channels ---
+   * A server names a channel's colour from this list, so each client can draw
+   * it from its own theme. Mixed into a warm surface, never used at full. */
+  --channel-red: #dc2626;
+  --channel-orange: #c2410c;
+  --channel-amber: #b45309;
+  --channel-green: #15803d;
+  --channel-teal: #0f766e;
+  --channel-cyan: #0e7490;
+  --channel-blue: #2563eb;
+  --channel-indigo: #4f46e5;
+  --channel-purple: #7e22ce;
+  --channel-pink: #be185d;
+  --channel-slate: #475569;
+
   /* --- Hover wash over primary (`Color.primary.opacity`) --- */
   --hover-wash: rgba(243, 236, 228, 0.07);
   --pressed-wash: rgba(243, 236, 228, 0.12);
