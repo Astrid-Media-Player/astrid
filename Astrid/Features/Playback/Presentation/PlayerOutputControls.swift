@@ -3,7 +3,7 @@
 //  Astrid
 //
 //  What every kind of playback does with this Mac's output: the remembered
-//  volume, and keeping the display awake while a picture moves.
+//  volume.
 //
 
 import Foundation
@@ -40,24 +40,5 @@ struct PlayerVolumeControls {
         model.update(volume: volume, isMuted: isMuted)
         engine.setVolume(model.effectiveVolume)
         store.save(volume: volume, isMuted: isMuted)
-    }
-}
-
-/// Keeps the display, and the Mac, awake while video plays.
-@MainActor
-final class DisplaySleepAssertion {
-    private var token: NSObjectProtocol?
-
-    func hold() {
-        guard token == nil else { return }
-        token = ProcessInfo.processInfo.beginActivity(
-            options: [.userInitiated, .idleDisplaySleepDisabled],
-            reason: "Video is playing")
-    }
-
-    func release() {
-        guard let token else { return }
-        ProcessInfo.processInfo.endActivity(token)
-        self.token = nil
     }
 }

@@ -20,7 +20,7 @@ final class LiveStreamPlayer {
     private let engine: PlaybackEngineRouter
     private let volume: PlayerVolumeControls
     private let nowPlaying = PlayerNowPlaying()
-    private let displaySleep = DisplaySleepAssertion()
+    private let displaySleep = ActivityAssertion.video()
     /// How far back the viewer may go. At 0 they may not pause either.
     private var windowSeconds: Double
     private var hasWindow: Bool { windowSeconds > 0 }

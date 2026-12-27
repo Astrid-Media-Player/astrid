@@ -41,6 +41,15 @@ final class PlayerNowPlaying {
     var onPause: (() -> Void)?
     var onToggle: (() -> Void)?
     var onSeek: ((Double) -> Void)?
+    var onPrevious: (() -> Void)?
+    var onNext: (() -> Void)?
+    /// A relative skip in seconds, negative to go back.
+    var onSkip: ((Double) -> Void)?
+    var onSpeed: ((Double) -> Void)?
+    /// Commands are shared by every player, so only the one described in Now
+    /// Playing may change them.
+    private var isDescribing = false
+    private(set) var offered = PlayerMediaCommands()
 
     init(
         center: any NowPlayingInfoCenterProtocol = MPNowPlayingInfoCenter.default(),
@@ -65,6 +74,8 @@ final class PlayerNowPlaying {
     ) {
         configureRemoteCommandsIfNeeded()
         allow(pausing: true, toggling: true, seeking: true)
+        isDescribing = true
+        applyOffered()
         cancelArtwork()
         var info: [String: Any] = [MPMediaItemPropertyTitle: title]
         if let subtitle { info[MPMediaItemPropertyAlbumTitle] = subtitle }
@@ -115,7 +126,27 @@ final class PlayerNowPlaying {
         }
     }
 
+    /// Adds the commands that depend on what is playing.
+    func offer(_ commands: PlayerMediaCommands) {
+        guard commands != offered else { return }
+        offered = commands
+        if isDescribing { applyOffered() }
+    }
+
+    private func applyOffered() {
+        let centre = MPRemoteCommandCenter.shared()
+        centre.previousTrackCommand.isEnabled = offered.goesToPrevious
+        centre.nextTrackCommand.isEnabled = offered.goesToNext
+        centre.skipBackwardCommand.isEnabled = offered.skipBack != nil
+        centre.skipBackwardCommand.preferredIntervals = offered.skipBack.map { [$0 as NSNumber] } ?? []
+        centre.skipForwardCommand.isEnabled = offered.skipForward != nil
+        centre.skipForwardCommand.preferredIntervals = offered.skipForward.map { [$0 as NSNumber] } ?? []
+        centre.changePlaybackRateCommand.isEnabled = !offered.speeds.isEmpty
+        centre.changePlaybackRateCommand.supportedPlaybackRates = offered.speeds.map { $0 as NSNumber }
+    }
+
     func stop() {
+        isDescribing = false
         cancelArtwork()
         center.nowPlayingInfo = nil
         center.playbackState = .stopped
@@ -183,9 +214,35 @@ final class PlayerNowPlaying {
                 return .success
             }
         }
-        // Skip controls do not map onto a single title, and claiming them would
-        // make the system offer actions the player cannot take.
-        centre.nextTrackCommand.isEnabled = false
-        centre.previousTrackCommand.isEnabled = false
+        centre.previousTrackCommand.addTarget { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.onPrevious?()
+                return .success
+            }
+        }
+        centre.nextTrackCommand.addTarget { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.onNext?()
+                return .success
+            }
+        }
+        for (command, direction) in [(centre.skipBackwardCommand, -1.0), (centre.skipForwardCommand, 1.0)] {
+            command.addTarget { [weak self] event in
+                guard let skip = event as? MPSkipIntervalCommandEvent else { return .commandFailed }
+                let seconds = skip.interval * direction
+                return MainActor.assumeIsolated {
+                    self?.onSkip?(seconds)
+                    return .success
+                }
+            }
+        }
+        centre.changePlaybackRateCommand.addTarget { [weak self] event in
+            guard let change = event as? MPChangePlaybackRateCommandEvent else { return .commandFailed }
+            let speed = Double(change.playbackRate)
+            return MainActor.assumeIsolated {
+                self?.onSpeed?(speed)
+                return .success
+            }
+        }
     }
 }

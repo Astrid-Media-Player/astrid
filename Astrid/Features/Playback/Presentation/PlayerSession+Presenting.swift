@@ -159,6 +159,11 @@ extension PlayerSession {
         nowPlaying.onPause = { [weak self] in self?.pause() }
         nowPlaying.onToggle = { [weak self] in self?.toggle() }
         nowPlaying.onSeek = { [weak self] in self?.seek(toSourcePosition: $0) }
+        nowPlaying.onPrevious = { [weak self] in self?.model.goToPreviousEpisode() }
+        nowPlaying.onNext = { [weak self] in self?.model.goToNextEpisode() }
+        nowPlaying.onSkip = { [weak self] in self?.model.skip(by: $0) }
+        nowPlaying.onSpeed = { [weak self] in self?.model.setSpeed($0) }
+        offerMediaCommands()
     }
 
     private func connectSeekControls() {

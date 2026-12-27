@@ -1418,6 +1418,14 @@ narrow, keeping the transport centred.
 - **Play/Pause** follows the viewer's intent (`wantsToPlay`) as before.
 - **Stop** ends the session through the normal stop lifecycle and returns to
   browsing; playback is never left running in the background.
+- **Playback menu** (`AppMenus`) offers the same actions from the menu bar, and
+  works while the mini player is up. Its ⌘-arrow shortcuts apply only to the
+  full player with no dialog open, because they also move the caret in a text
+  field.
+- **Media keys, headphones and Now Playing** (`PlayerMediaCommands`) get play,
+  pause, seek and speed for every title. An episode with a neighbour in its
+  season adds previous and next. Anything else adds the skip intervals, as Now
+  Playing has room for one pair.
 
 The old Share/Cast route picker was removed from the player chrome; the shared
 AirPlay eligibility rule remains for native playback integration.

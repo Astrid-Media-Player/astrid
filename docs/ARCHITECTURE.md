@@ -62,6 +62,9 @@ must stay in lockstep; the bridge protocol is:
   [performance budgets](PERFORMANCE.md#budgets).
 - **Commands and events** are defined in the two bridge files above.
   Update both sides and their contract tests together.
+- **Menu bar and Dock** commands (`AppCommand`) go through
+  `WebSessionController.perform`, which drops one the current stage cannot
+  answer, collapses the full player and emits `app.command`.
 - **Lifecycle**: React sends `app.ready` when mounted and receives the initial
   `app.snapshot`.
 - **Security**: `WKWebView` loads bundled assets only — no remote content, no
