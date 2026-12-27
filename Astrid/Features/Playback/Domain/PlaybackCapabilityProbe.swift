@@ -152,17 +152,18 @@ nonisolated struct PlaybackCapabilityProbe: Equatable, Sendable {
     /// features the server advertises (protocol §2.1, "Sent by the client in
     /// `deliveries.hls.features` rather than `client_features`").
     ///
-    /// - `hls_variable_substitution_v1`: AVFoundation resolves `EXT-X-DEFINE`,
-    ///   and the feature only changes playlist text.
     /// - `hls_transport_marker_v1`: the player follows playlist URIs as given,
     ///   which is what makes a superseded transport fail cleanly instead of
     ///   driving a generation a replan replaced (§6).
+    ///
+    /// `hls_variable_substitution_v1` is deliberately omitted. AVPlayer resolves
+    /// `EXT-X-DEFINE`, but when it refuses the media Aether reads the playlist
+    /// with its own parser, which does not, and every segment answers 401.
     ///
     /// `hls_copy_mpegts_v1` is deliberately omitted: it makes a copy remux
     /// package H.264/HEVC as MPEG-TS, which is a claim that AVPlayer handles
     /// that packaging for this source. That belongs to the §9.4 matrix.
     static let hlsDeliveryFeatures = [
-        PlaybackCapabilities.HLSDeliveryFeature.variableSubstitution.rawValue,
         PlaybackCapabilities.HLSDeliveryFeature.transportMarker.rawValue
     ]
 

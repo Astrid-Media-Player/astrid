@@ -761,7 +761,7 @@ server plan:
 |---|---|---|
 | `original_http` | enabled, `supported_on_device` from the container/codec table | Zero server CPU; best quality. The preferred route |
 | `progressive` | **disabled** | One forward-only chunked response, which AVPlayer refuses: see below |
-| `hls` | enabled; `hls_variable_substitution_v1`, `hls_transport_marker_v1` in delivery features | Omit `hls_copy_mpegts_v1` pending verification |
+| `hls` | enabled; `hls_transport_marker_v1` in delivery features | Omit `hls_variable_substitution_v1` (§19, Literal HLS playlists) and, pending verification, `hls_copy_mpegts_v1` |
 
 **`progressive` is disabled on evidence.** The server streams a progressive
 remux as a single chunked response with no range support; AVFoundation answers
@@ -1697,6 +1697,32 @@ resume, mini-player and system PiP. Compare time to first motion, CPU,
 memory and energy on the same Mac and source. Generated local media verifies
 the transport mechanics. Live authorisation, server reanchors, system PiP
 and visual quality require a separate manual pass.
+
+### Literal HLS playlists
+
+Astrid does not send `hls_variable_substitution_v1`, so Silo keeps every segment
+URL literal and puts the signed token in the playlist's path. AVPlayer resolves
+`EXT-X-DEFINE`. Aether's own playlist parser does not, and Aether uses it to
+rebuild a finite MPEG-TS stream on its software path after AVPlayer refuses the
+media. With the feature on, that rebuild requested `{$silo_query}`, got a 401
+and ended playback.
+
+Checked on macOS 27.3 with Aether `1900f33bc7d5` and Silo Server `2e56f6df4f84`,
+using five-minute H.264 and HEVC clips and a script that sent its own start
+requests:
+
+- Encoded HLS and keyframe-copy remux played and seeked, also with a 900-byte
+  request query, which each segment URL repeated literally.
+- Every media and subtitle playlist of a master with WebVTT renditions was
+  literal, and its first and last segments answered 200.
+- With AVPlayer's segments corrupted by a proxy, the software rebuild failed
+  with the feature on and played with it off.
+
+A separate transcode node was not tested. A node older than Silo
+[#6056](https://github.com/Silo-Server/silo-server/pull/6056) can still
+substitute without the feature, so update nodes together with the API server.
+Before sending the feature again, check that Aether's `HLSPlaylistParser`
+resolves variables.
 
 ### Updating dependencies
 

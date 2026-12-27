@@ -284,7 +284,7 @@ struct PlaybackCapabilityProbeTests {
     @Test
     func hlsCarriesTheClientSentDeliveryFeatures() {
         let hls = Self.probe.deliveries(server: Self.server)["hls"]
-        #expect(hls?.features.contains("hls_variable_substitution_v1") == true)
+        #expect(hls?.features.contains("hls_variable_substitution_v1") == false)
         #expect(hls?.features.contains("hls_transport_marker_v1") == true)
         // MPEG-TS packaging is a claim about the player, not a default.
         #expect(hls?.features.contains("hls_copy_mpegts_v1") == false)
