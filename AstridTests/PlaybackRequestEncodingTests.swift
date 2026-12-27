@@ -467,6 +467,6 @@ extension PlaybackRequestEncodingTests {
             "progressive": Self.delivery(containers: ["mp4"], embeddedText: false, features: []),
             "hls": Self.delivery(
                 containers: ["hls"], embeddedText: false,
-                features: ["hls_variable_substitution_v1", "hls_transport_marker_v1"])
+                features: ["hls_transport_marker_v1"])
         ])
 }

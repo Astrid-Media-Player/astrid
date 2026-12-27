@@ -145,8 +145,6 @@ nonisolated extension PlaybackCapabilities {
     enum HLSDeliveryFeature: String, Sendable {
         /// A copy of H.264 or HEVC may be packaged as MPEG-TS segments.
         case copyMPEGTS = "hls_copy_mpegts_v1"
-        /// Playlists may carry the media credential once via `EXT-X-DEFINE`.
-        case variableSubstitution = "hls_variable_substitution_v1"
         /// HLS URLs carry `silo_transport` to tell superseded transports apart.
         case transportMarker = "hls_transport_marker_v1"
     }

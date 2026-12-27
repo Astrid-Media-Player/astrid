@@ -155,6 +155,20 @@ struct PlaybackPlanRouteTests {
         #expect(resigned.keepsTransport(from: base))
     }
 
+    /// An HLS URL carries its token in the path, so a re-signed playlist has a
+    /// new path. Another session or transport marker is still a new transport.
+    @Test
+    func aResignedHLSPathTokenKeepsTheTransport() {
+        func plan(_ session: String, _ token: String, _ marker: String) -> PlaybackPlan {
+            Self.plan(delivery: .transcodeHLS,
+                      url: "/playback/transcode/\(session)/st/\(token)/master.m3u8?silo_transport=\(marker)")
+        }
+        let base = plan("session-1", "token-one", "gen-a")
+        #expect(base.keepsTransport(from: plan("session-1", "token-two", "gen-a")))
+        #expect(!base.keepsTransport(from: plan("session-1", "token-two", "gen-b")))
+        #expect(!base.keepsTransport(from: plan("session-2", "token-one", "gen-a")))
+    }
+
     /// An HLS URL's `silo_transport` marker names the transport generation:
     /// a different marker (or a marker only on one side) is a new transport,
     /// even when the playlist path is the same.

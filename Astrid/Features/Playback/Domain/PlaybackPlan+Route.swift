@@ -60,7 +60,7 @@ nonisolated extension PlaybackPlan {
         // A burned-in subtitle lives in the video stream: only a new
         // transport carries it.
         if subtitle.mode == .burnIn || other.subtitle.mode == .burnIn { return false }
-        guard Self.urlPath(stream.url) == Self.urlPath(other.stream.url) else { return false }
+        guard Self.transportPath(stream.url) == Self.transportPath(other.stream.url) else { return false }
         // An HLS URL's transport marker distinguishes the transports of one
         // session that share the same playlist path.
         if delivery.isHLS {
@@ -74,9 +74,18 @@ nonisolated extension PlaybackPlan {
         return true
     }
 
-    /// The address without its query.
-    static func urlPath(_ url: String) -> String {
-        url.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? url
+    /// The address without its query or its signed token. A replan can answer
+    /// the same transport with a new token, and an HLS one is in the path:
+    /// `/playback/transcode/{session_id}/st/{st}/master.m3u8` (§4.2).
+    static func transportPath(_ url: String) -> String {
+        let path = url.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false).first ?? ""
+        var segments = path.split(separator: "/", omittingEmptySubsequences: false)
+        let marker = segments.count - 3
+        if marker >= 2, segments[marker - 2] == "transcode", segments[marker] == "st",
+           segments[marker + 2] == "master.m3u8" {
+            segments.removeSubrange(marker...marker + 1)
+        }
+        return segments.joined(separator: "/")
     }
 
     /// One query parameter's value, if present.
