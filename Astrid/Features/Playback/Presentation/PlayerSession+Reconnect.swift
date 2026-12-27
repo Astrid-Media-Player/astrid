@@ -108,7 +108,6 @@ extension PlayerSession {
         }
         let position = pendingSeekSourcePosition ?? coordinator.sourcePosition()
         let operation: ReplanOperation = plan.delivery == .remuxProgressive ? .seekReanchor : .trackChange
-        reportPlanSummary(for: plan)
         let request = ReplanRequest(
             installationID: installationID,
             sessionID: plan.sessionID,
@@ -158,10 +157,9 @@ extension PlayerSession {
     func handleReconnectDecision(_ decision: PlaybackDecision) async -> ReconnectOutcome {
         switch decision {
         case .playable(let newPlan):
-            let wanted = model.wantsToPlay
-            coordinator.adoptReplan(newPlan)
-            await replaceLoadedPlan(newPlan, resumePlayback: wanted)
-            return .adopted
+            _ = adoptReplacement(newPlan)
+            // A replacement that would not load has already said so.
+            return await replaceLoadedPlan(newPlan) ? .adopted : .stop
         case .unavailable(let terminal):
             await handleTerminal(terminal, wasStart: false)
             return .stop
@@ -169,6 +167,7 @@ extension PlayerSession {
     }
 
     func handleReconnectError(_ error: PlaybackTransportError) async -> ReconnectOutcome {
+        noteSessionLost(error)
         switch coordinator.action(for: .transport(error)) {
         case .leave(let reason):
             await leave(reason: reason)
@@ -179,7 +178,7 @@ extension PlayerSession {
             // cancel the task it is running in.
             reconnecting = false
             reconnectTask = nil
-            await startNewAttempt(at: pendingSeekSourcePosition ?? position ?? coordinator.sourcePosition())
+            await startNewAttempt(at: pendingSeekSourcePosition ?? position)
             return .stop
         case .reconnect, .ignore:
             return .retry

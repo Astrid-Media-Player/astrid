@@ -330,7 +330,11 @@ struct UpstreamReadMeterTests {
         #expect(meter.throughputKbps == nil)
         #expect(meter.headroomKbps == nil)
         meter.note(totalBytes: 0, atMilliseconds: 0)
-        meter.note(totalBytes: 2_000_000, atMilliseconds: 2_000)
+        for second in 1...8 {
+            // Fewer than eight sizeable reads prove nothing about the link.
+            #expect(meter.headroomKbps == nil)
+            meter.note(totalBytes: Int64(second) * 1_000_000, atMilliseconds: second * 1_000)
+        }
         #expect(meter.headroomKbps == 8_000)
         meter.resetRecovery()
         #expect(meter.headroomKbps == nil)

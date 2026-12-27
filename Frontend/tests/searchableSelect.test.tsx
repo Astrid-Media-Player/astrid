@@ -40,7 +40,7 @@ function mount(options: readonly SearchableSelectOption[] = OPTIONS, initial = "
     trigger: () =>
       container.querySelector<HTMLButtonElement>(".astrid-searchable-select__trigger")!,
     input: () =>
-      document.querySelector<HTMLInputElement>(".astrid-searchable-select__search-input"),
+      document.querySelector<HTMLInputElement>(".astrid-searchable-select__search input"),
     menu: () => document.querySelector<HTMLElement>(".astrid-searchable-select-menu"),
     options: () => Array.from(document.querySelectorAll<HTMLElement>('[role="option"]')),
     cleanup: () => {
@@ -63,7 +63,7 @@ describe("SearchableSelect", () => {
     expect(view.menu()).not.toBeNull();
     expect(view.options()).toHaveLength(4);
     expect(document.activeElement).toBe(view.input());
-    expect(document.querySelector(".astrid-searchable-select__clear")).toBeNull();
+    expect(document.querySelector(".astrid-searchable-select__search button")).toBeNull();
 
     const search = view.input()!;
     act(() => {
@@ -72,10 +72,12 @@ describe("SearchableSelect", () => {
       search.dispatchEvent(new Event("input", { bubbles: true }));
     });
     expect(view.options().map((option) => option.textContent)).toEqual(["BananaYellow fruit"]);
-    expect(document.querySelector(".astrid-searchable-select__clear")).not.toBeNull();
+    expect(document.querySelector(".astrid-searchable-select__search button")).not.toBeNull();
 
     act(() => {
-      document.querySelector<HTMLButtonElement>(".astrid-searchable-select__clear")!.click();
+      document
+        .querySelector<HTMLButtonElement>(".astrid-searchable-select__search button")!
+        .click();
     });
     expect(view.input()?.value).toBe("");
     expect(view.options()).toHaveLength(4);

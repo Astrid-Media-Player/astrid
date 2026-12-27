@@ -91,20 +91,6 @@ extension WebSessionController {
                 Task { await self.opened(url) }
             }
         }
-        commandObserver = NotificationCenter.default.addObserver(
-            forName: .astridAppCommand, object: nil, queue: .main
-        ) { [weak self] notification in
-            MainActor.assumeIsolated {
-                guard let self, let command = AppMenuDispatch.command(from: notification) else { return }
-                self.emitAppCommand(command)
-            }
-        }
-    }
-
-    /// Forwards a native menu command (Settings, Switch Profile, Sign Out) to
-    /// the hosted interface, which owns what each one opens or asks.
-    func emitAppCommand(_ command: AppCommand) {
-        emitEvent(WebBridgeEvents.command, WebAppCommandPayload(command: command.rawValue))
     }
 
     func opened(_ url: URL) async {

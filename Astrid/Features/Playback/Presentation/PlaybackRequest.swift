@@ -81,6 +81,9 @@ nonisolated struct PlaybackRequest: Sendable {
     /// Captured with the capabilities so changing preferences affects the next session.
     var mixesOriginalToStereo = false
     var titleTracks: TitleTrackChoice?
+    /// When the viewer asked for this, for start-up timing. Nil when it
+    /// started by itself.
+    var requestedAt: Double?
 
     /// Whether this plays what a TV channel has on air. Such a play never
     /// touches the title's resume point, remembered tracks or local download.

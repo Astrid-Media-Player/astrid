@@ -13,9 +13,7 @@ export function preferenceTitle(item: Pick<PreferenceItemPayload, "key" | "title
 /** The localized description for a preference item. */
 export function preferenceDetail(item: Pick<PreferenceItemPayload, "key" | "detail">): string {
   if (item.key === "astrid.smoothScrolling")
-    return t(
-      "Ease vertical scrolling on this Mac. Please be aware that if Reduce Motion is on it will turn this effect off.",
-    );
+    return t("Ease vertical scrolling on this Mac. Has no effect while Reduce Motion is on.");
   if (item.key === "astrid.posterGlow")
     return t(
       "Fill the window with a glow that matches the poster when viewing a title on this Mac.",

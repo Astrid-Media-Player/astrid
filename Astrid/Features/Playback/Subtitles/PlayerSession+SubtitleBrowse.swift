@@ -236,7 +236,7 @@ extension PlayerSession: SubtitleBrowseActing {
             return .activationFailed(message)
         }
         phase?(.activating)
-        let keptTransport = coordinator.adoptReplan(newPlan, allowReuse: true)
+        let keptTransport = adoptReplacement(newPlan, allowReuse: true)
         if keptTransport {
             // Same stream, same timeline, same recipe: only the plan's
             // subtitle decision moved (§8). The plan is adopted in place
@@ -253,9 +253,8 @@ extension PlayerSession: SubtitleBrowseActing {
             // replacement path loads the plan at the server's timeline,
             // which resumes at the source position; the viewer's pause
             // intent is kept.
-            let resume = model.wantsToPlay
             model.update(plan: newPlan)
-            await replaceLoadedPlan(newPlan, resumePlayback: resume)
+            await replaceLoadedPlan(newPlan)
             return await confirmActivation(of: stored, track: targetTrack, plan: newPlan)
         }
         return await confirmActivation(of: stored, track: targetTrack, plan: newPlan)

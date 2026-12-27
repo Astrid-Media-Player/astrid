@@ -1,53 +1,38 @@
 .astrid-page--scroll.release-calendar {
-  gap: 16px;
+  gap: var(--space-4);
 }
 .release-calendar header {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
 }
 .release-calendar h2,
 .release-calendar h3 {
   margin: 0 auto 0 0;
 }
 .release-calendar h3 {
-  font-size: 19px;
-  letter-spacing: -0.02em;
+  font-size: var(--text-title3);
+  font-weight: var(--weight-section);
+  letter-spacing: -0.005em;
 }
-.release-calendar header > button,
-.release-calendar select {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--surface-raised);
-  color: var(--text-primary);
-  border: 1px solid var(--separator);
-  border-radius: 8px;
-  padding: 0 9px;
-  min-height: 30px;
-  max-width: 180px;
-  font-size: var(--text-callout);
+.release-calendar__select {
+  width: 180px;
 }
-.release-calendar .astrid-search-field {
+.release-calendar__search {
   width: 230px;
-  max-width: 100%;
 }
-.release-calendar :is(button, select):enabled {
+.release-grid button {
   cursor: pointer;
 }
 .release-calendar button :is(img, svg, span) {
   pointer-events: none;
 }
-.release-calendar header > :is(button, select):enabled:hover {
-  background: var(--surface-hover);
-  border-color: var(--accent);
-}
 .release-grid {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   border: 1px solid var(--separator);
-  border-radius: 14px;
+  border-radius: var(--radius-lg);
   overflow: hidden;
   background: var(--surface-inset);
   font-variant-numeric: tabular-nums;
@@ -102,7 +87,7 @@
 .release-grid button {
   position: relative;
   border: none;
-  border-radius: 5px;
+  border-radius: var(--radius-xs);
   overflow: hidden;
   background: var(--surface-raised);
   color: var(--text-primary);
@@ -113,7 +98,7 @@
 }
 .release-grid button:hover,
 .release-grid button:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus-ring);
 }
 .release-grid button:hover {
   background: var(--surface-hover);
@@ -145,7 +130,7 @@
 .release-grid .posters button {
   width: 34px;
   aspect-ratio: 2 / 3;
-  font-size: 10px;
+  font-size: var(--text-badge);
   overflow-wrap: anywhere;
 }
 .release-grid img {

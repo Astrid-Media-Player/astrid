@@ -429,6 +429,12 @@ final class ScriptedSubtitleEngine: PlaybackEngine {
     private(set) var chosenAudio: TrackIdentity?
     func audioTrackOptions() async -> [AudioTrackOption] { audioOptions }
     func selectSubtitle(_ track: SubtitleTrack?) async {}
-    func selectAudio(_ track: TrackIdentity?) async { chosenAudio = track }
+    func selectAudio(_ track: TrackIdentity?) async {
+        chosenAudio = track
+        audioOptions = audioOptions.map {
+            AudioTrackOption(index: $0.index, id: $0.id, name: $0.name, language: $0.language,
+                             isSelected: $0.index == track?.index)
+        }
+    }
     func observe(_ handler: @escaping @Sendable (PlaybackEngineEvent) -> Void) { self.handler = handler }
 }

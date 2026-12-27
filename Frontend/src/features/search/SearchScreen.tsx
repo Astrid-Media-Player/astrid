@@ -1,3 +1,4 @@
+import { FilterChip } from "../../components/common/FilterChip";
 import { PageContinuation } from "../../components/common/PageContinuation";
 import { GridSkeleton } from "../../components/media/CardSkeleton";
 import { ArtworkImage } from "../../components/media/ArtworkImage";
@@ -181,16 +182,13 @@ export function SearchScreen({
       {suggestions.data?.scopesAvailable && scopePayloads.length > 0 ? (
         <div className="astrid-search__scopes" aria-label={t("Search scope")}>
           {scopePayloads.map((item) => (
-            <button
+            <FilterChip
               key={item.id}
-              type="button"
-              className="astrid-chip"
-              aria-pressed={item.id === activeScope}
-              data-selected={item.id === activeScope ? "true" : undefined}
+              selected={item.id === activeScope}
               onClick={() => onScopeChange(item.id)}
             >
               {item.title}
-            </button>
+            </FilterChip>
           ))}
         </div>
       ) : null}
@@ -198,19 +196,16 @@ export function SearchScreen({
       {hasQuery && facetPayloads.length > 0 ? (
         <div className="astrid-search__scopes" aria-label={t("Genre filter")}>
           {facetPayloads.slice(0, 10).map((facet) => (
-            <button
+            <FilterChip
               key={facet.value}
-              type="button"
-              className="astrid-chip"
-              aria-pressed={genre === facet.value}
-              data-selected={genre === facet.value ? "true" : undefined}
+              selected={genre === facet.value}
+              count={facet.count}
               onClick={() =>
                 setGenre((current) => (current === facet.value ? undefined : facet.value))
               }
             >
               {facet.value}
-              <span className="astrid-search__facet-count">{facet.count}</span>
-            </button>
+            </FilterChip>
           ))}
         </div>
       ) : null}

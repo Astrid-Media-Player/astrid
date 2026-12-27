@@ -55,6 +55,7 @@ final class WebSessionController {
     /// lifecycle. Installed when the profile's manager exists.
     @ObservationIgnored var downloadLifecycleObservers: [NSObjectProtocol] = []
     @ObservationIgnored var downloadsPathMonitor: NWPathMonitor?
+    @ObservationIgnored var workspaceNotifications = NSWorkspace.shared.notificationCenter
     @ObservationIgnored var downloadsPathSatisfied = true
     /// Native folder picker injection for tests; production presents NSOpenPanel.
     @ObservationIgnored var downloadsDirectoryPicker: (@MainActor () async -> URL?)?
@@ -244,6 +245,7 @@ final class WebSessionController {
     /// The connection-interruption bookkeeping and monitor for the session
     /// (see WebSessionController+ConnectionInterruption.swift).
     let interruption = ConnectionInterruptionState()
+    @ObservationIgnored let mac = MacFeatures()
 
     // MARK: - Bridge
 
@@ -252,7 +254,6 @@ final class WebSessionController {
     var emit: ((String, WebJSON?) -> Void)?
     var lastSnapshot: WebAppStateSnapshot?
     var redirectObserver: NSObjectProtocol?
-    var commandObserver: NSObjectProtocol?
     /// Native bridge, web view and frontend state read by Astrid Diagnostics.
     /// Updated by the hosting web view and bridge; never exposed to the
     /// frontend.
@@ -261,6 +262,7 @@ final class WebSessionController {
     // MARK: - Playback
 
     var resumePrompt: ResumePrompt?
+    @ObservationIgnored var playbackClaim = PlaybackClaim()
     /// The measured capability probe new starts negotiate with. Injectable for
     /// tests; production measures the current Mac.
     @ObservationIgnored var playbackCapabilityProbe: PlaybackCapabilityProbe?
@@ -447,8 +449,8 @@ final class WebSessionController {
         catalogSync.reset()
         retireDownloadsModel()
         retireLiveTV()
-        // A minimised player still owns the departing profile's control
-        // socket and credentials. Tear it down along with the profile.
+        // A minimised player, or a title still resolving, uses the departing profile.
+        playbackClaim.claim()
         if playback.model != nil, !playback.isOfflinePlayback { playback.stop() }
         libraryAdminModel?.reset()
         itemRefreshModel?.reset()

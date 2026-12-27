@@ -124,12 +124,21 @@ nonisolated final class OfflinePlaybackTransport: PlaybackTransport, @unchecked 
         throw PlaybackTransportError.unavailable
     }
 
+    /// The plan at the position asked for, so a retry carries on from where
+    /// the file stopped instead of where it was first opened.
     func start(_ request: StartRequest) async throws -> PlaybackDecision {
-        .playable(plan)
+        var plan = self.plan
+        if let position = request.startPositionSeconds { plan.timeline.playerStartSeconds = position }
+        if let index = request.audioTrack?.index {
+            plan.selectedTracks.audio = TrackIdentity(
+                id: "file:\(plan.effectiveMediaFileID):audio:\(index)", index: index)
+        }
+        return .playable(plan)
     }
 
+    /// A local file has no other route to offer. The session never asks.
     func replan(_ request: ReplanRequest) async throws -> PlaybackDecision {
-        .playable(plan)
+        throw PlaybackTransportError.unavailable
     }
 
     func reportProgress(_ sample: ProgressSample, sessionID: String) async throws -> ProgressReceipt {

@@ -70,8 +70,8 @@ struct AstridApp: App {
                 }
                 CheckForUpdatesMenuItem(updates: mainWindowDelegate.updates)
             }
-            // The Astrid menu: app-level actions. Session actions (Settings,
-            // Switch Profile, Sign Out) live in the in-app account menu.
+            AppMenus()
+            // The Astrid menu: app-level actions.
             CommandGroup(after: .appInfo) {
                 Divider()
                 Button(L10n.string("Restart Astrid")) {

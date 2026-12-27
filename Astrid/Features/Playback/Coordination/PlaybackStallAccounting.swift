@@ -43,6 +43,9 @@ nonisolated struct PlaybackStallAccounting: Equatable, Sendable {
     /// at a 2 s lead: a wait that comes to hold more than this is the
     /// renderer's until it ends.
     static let rendererAmpleSoftwareSeconds: Double = 5
+    /// `REARM_AFTER_UNADOPTED_MS`: a lowering whose plan was never adopted is
+    /// watched again after this.
+    static let rearmAfterUnadoptedSeconds: Double = 60
     /// `MIN_ESTIMATE_KBPS`.
     static let minimumEstimateKbps = 100
     /// `clean_played_ms` has to reach this before headroom is evidence.
@@ -100,8 +103,8 @@ nonisolated struct PlaybackStallAccounting: Equatable, Sendable {
         /// evidence: a reader that got less shared a fast link, and no learned
         /// limit helps. Nil when the device cannot count.
         var linkThroughputKbps: Int?
-        /// The session's quality preference is `auto`; a quality the viewer
-        /// picked is never lowered.
+        /// The session's quality preference is `auto`. A quality the viewer
+        /// picked steps down one named rung instead of using an estimate.
         let isAuto: Bool
         /// The plan carries `quality_reduction_unavailable`.
         let qualityReductionUnavailable: Bool
@@ -109,7 +112,7 @@ nonisolated struct PlaybackStallAccounting: Equatable, Sendable {
         let lowerRungAvailable: Bool
     }
 
-    /// The lowering a trigger asks for.
+    /// The lowering a trigger offers. The session decides whether to send it.
     struct Lowering: Equatable, Sendable {
         /// `floor(delivered × 7 / 10)` in integer arithmetic.
         let estimateKbps: Int
@@ -145,8 +148,11 @@ nonisolated struct PlaybackStallAccounting: Equatable, Sendable {
     var lastTickAt: Double?
 
     var stalls: [Stall] = []
-    /// Whether a lowering was already issued for this plan.
-    var loweredThisPlan = false
+    /// When a lowering was sent for this plan. Its replacement's adoption
+    /// clears it; without one the plan is watched again after a minute.
+    var loweringSentAt: Double?
+    /// When the stall history last started over on this plan.
+    var historyStartedAt: Double?
 
     // Plan statistics for `plan_summary`.
     var playedSeconds: Double = 0
@@ -157,7 +163,7 @@ nonisolated struct PlaybackStallAccounting: Equatable, Sendable {
     /// Continuous playing time since the latest of adoption, counted stall,
     /// pause/resume, outage or silent-link wait: the `clean_played_ms` window.
     var cleanPlayedSeconds: Double = 0
-    /// `buffering_action` of the current plan: `none` or `lowered`.
+    /// `buffering_action` of the current plan: what was done about its stalls.
     var action = "none"
     /// The clean window restarted since last consumed, so the host can reset
     /// its headroom meter's tallies to the same point.
@@ -216,7 +222,8 @@ nonisolated struct PlaybackStallAccounting: Equatable, Sendable {
         cleanPlayedSeconds = 0
         cleanWindowResetPending = true
         action = "none"
-        loweredThisPlan = false
+        loweringSentAt = nil
+        historyStartedAt = nil
         lastTickAt = time
     }
 
