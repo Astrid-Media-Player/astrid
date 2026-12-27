@@ -257,6 +257,13 @@ extension TitleDetailModel {
         return copy
     }
 
+    /// The favourite and watchlist flags this page shows for the title or one
+    /// of its listed episodes.
+    func viewerFlags(of itemID: String) -> (isFavorite: Bool?, inWatchlist: Bool?) {
+        if detail?.id == itemID { return (detail?.viewerState.isFavorite, detail?.viewerState.inWatchlist) }
+        return (episodeFavorites[itemID], episodeWatchlist[itemID])
+    }
+
     /// Applies a favourites change the server confirmed for `itemID` to this
     /// page's cached state, when this page shows that item: the page's own
     /// title, or an episode in its season listing. Used by the session so an

@@ -388,6 +388,18 @@ extension AccountPreferencesModel {
         return effective
     }
 
+    /// Adopts settings changed on another client, answering the items whose
+    /// value is new. A setting being saved here keeps its own answer.
+    func refreshEffective() async -> [PreferenceItem] {
+        guard let before = preferences, let scope = await scopeProvider(),
+              let effective = await readEffective(scope) else { return [] }
+        let shown = before.groups.flatMap(\.items).filter { !writingKeys.contains($0.key) }
+        for item in shown { adopt(effective, forKey: item.key) }
+        let fresh = Dictionary(
+            uniqueKeysWithValues: (preferences?.groups.flatMap(\.items) ?? []).map { ($0.key, $0) })
+        return shown.compactMap { item in fresh[item.key].flatMap { $0.value == item.value ? nil : $0 } }
+    }
+
     private func adopt(_ effective: EffectiveSettings, forKey key: String) {
         guard let manifest,
               let definition = manifest.definitions.first(where: { $0.key == key }),

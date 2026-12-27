@@ -59,11 +59,18 @@ extension WebSessionController {
     /// client. Ordinary progress (e.g. a periodic heartbeat or a progress
     /// sync) is left to the frontend's own refresh cadence: the server emits
     /// those in bursts and each stop already arrives with its own signal.
-    /// A title marked watched or unwatched refreshes the same surfaces.
+    /// A title marked watched or unwatched refreshes the same surfaces, as do
+    /// a history edit, a dismissed Home card and Not Interested. Favourites and
+    /// the watchlist carry their new value.
     func handleUserStateChanged(_ change: UserStateChangedEvent) {
-        if change.change == "watched", let itemID = change.contentID {
-            scheduleWatchedRefresh(itemID: itemID)
+        switch change.change {
+        case "watched", "history", "home_dismissal", "not_interested":
+            scheduleUserStateRefresh(itemID: change.contentID)
             return
+        case "favorite", "watchlist":
+            adoptListChange(change)
+            return
+        default: break
         }
         guard change.change == "progress", change.playbackStopped else { return }
         invalidatePlaybackSurface()
@@ -74,15 +81,43 @@ extension WebSessionController {
         )
     }
 
+    /// This Mac's own writes come back as events too. They have already reached
+    /// the open title, so only a value it does not show needs a refresh.
+    private func adoptListChange(_ change: UserStateChangedEvent) {
+        guard let itemID = change.contentID else { return scheduleUserStateRefresh(itemID: nil) }
+        var shown = false
+        var changed = false
+        for model in titleModels.values where model.detail?.id == itemID || model.listsEpisode(itemID) {
+            let flags = model.viewerFlags(of: itemID)
+            if let value = change.isFavorite {
+                shown = true
+                changed = changed || flags.isFavorite != value
+                model.applyConfirmedFavorite(value, itemID: itemID)
+            }
+            if let value = change.inWatchlist {
+                shown = true
+                changed = changed || flags.inWatchlist != value
+                model.applyConfirmedWatchlist(value, itemID: itemID)
+            }
+        }
+        favoritesDidChange()
+        watchlistDidChange()
+        if changed || !shown { scheduleUserStateRefresh(itemID: itemID) }
+    }
+
     /// Silo sends one `watched` event per title, so a bulk mark arrives as a
     /// burst. The first event starts the wait and the rest share its refresh.
-    private func scheduleWatchedRefresh(itemID: String) {
+    private func scheduleUserStateRefresh(itemID: String?) {
         guard catalogSync.watchedRefreshTask == nil else { return }
         catalogSync.watchedRefreshTask = Task { [weak self] in
             do { try await Task.sleep(for: CatalogSyncState.watchedRefreshDelay) } catch { return }
             guard let self, !Task.isCancelled else { return }
             self.catalogSync.watchedRefreshTask = nil
-            self.watchedDidChange(itemID: itemID)
+            if let itemID {
+                self.watchedDidChange(itemID: itemID)
+            } else {
+                self.playbackDidStop(itemID: nil, seriesID: nil)
+            }
         }
     }
 

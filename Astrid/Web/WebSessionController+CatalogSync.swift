@@ -45,6 +45,9 @@ final class CatalogSyncState {
     var wakeObserver: NSObjectProtocol?
     /// The refresh waiting on a burst of watched changes from the server.
     var watchedRefreshTask: Task<Void, Never>?
+    /// Settings changed elsewhere, and the refresh waiting on them.
+    var changedSettings: Set<String> = []
+    var settingsRefreshTask: Task<Void, Never>?
 
     /// How often the catalog is checked without an events socket.
     static let fallbackInterval = Duration.seconds(300)
@@ -61,6 +64,9 @@ final class CatalogSyncState {
         fallbackTask = nil
         watchedRefreshTask?.cancel()
         watchedRefreshTask = nil
+        changedSettings = []
+        settingsRefreshTask?.cancel()
+        settingsRefreshTask = nil
     }
 }
 

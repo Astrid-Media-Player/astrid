@@ -443,6 +443,7 @@ export function SettingsPanel({
   // server read (or the sheet remounts).
   const state = synced ?? preferences.data;
   const offline = useServerUnavailable(serverUnavailable);
+  useBridgeEvent<PreferencesState>(Events.preferencesChanged, setSynced);
   useBridgeEvent(Events.connectionRestored, () => {
     accountSecurity.reload();
     if (!state?.syncError) return;
