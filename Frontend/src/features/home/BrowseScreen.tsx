@@ -1,3 +1,4 @@
+import { Button } from "../../components/common/Button";
 import { PageContinuation } from "../../components/common/PageContinuation";
 import { Commands } from "../../bridge/types";
 import type { BrowseGridState, CatalogCardPayload } from "../../bridge/types";
@@ -7,6 +8,7 @@ import { useTitleChangeRefresh } from "../../hooks/useTitleChangeRefresh";
 import { usePlaybackChangeRefresh } from "../../hooks/usePlaybackSurfaceRefresh";
 import { PosterGrid } from "../../components/media/PosterCard";
 import { StateView } from "../../components/common/StateView";
+import { Gift } from "../wrapped";
 import { PosterGridSkeleton } from "./PageSkeletons";
 import { t } from "../../i18n";
 
@@ -39,11 +41,14 @@ export function BrowseScreen({
   onMatch,
   onRefreshMetadata,
   onBrowseLibraries,
+  onOpenWrapped,
 }: {
   kind: BrowsePageKind;
   openTitle: (itemID: string) => void;
   /** Empty states offer one step on: jump to the profile's first library. */
   onBrowseLibraries?: () => void;
+  /** Opens Silo Wrapped, when the profile can. */
+  onOpenWrapped?: (from: Element) => void;
   playCard: (card: CatalogCardPayload) => void;
   playFromBeginning?: (card: CatalogCardPayload) => void;
   /** Resolves true when the server confirmed the toggle. */
@@ -167,7 +172,15 @@ export function BrowseScreen({
 
   return (
     <div className="astrid-page--scroll">
-      <h2 className="astrid-page__title">{t(TITLES[kind] ?? "Watchlist")}</h2>
+      <header className="astrid-page__heading">
+        <h2 className="astrid-page__title">{t(TITLES[kind] ?? "Watchlist")}</h2>
+        {onOpenWrapped ? (
+          <Button type="button" onClick={(event) => onOpenWrapped(event.currentTarget)}>
+            <Gift />
+            {t("Silo Wrapped")}
+          </Button>
+        ) : null}
+      </header>
       <PosterGrid
         items={state.items}
         liveRevision={browse.liveRevision}

@@ -201,3 +201,16 @@ decoration to draw. `SeasonalDecorations` and `seasonal.css` only draw it.
 - Animate only `transform` and `opacity`, keep particles faint enough to read
   text over, and give every decoration a resting position for Reduce Motion.
 - Never draw one while the player is on screen, including Picture in Picture.
+
+## 6. Silo Wrapped
+
+`features/wrapped/` is the one place that leaves the interface palette. The
+recap covers the whole window and plays a scene at a time, each in a bright
+tone from `wrapped.css`. Do not use those colours elsewhere.
+
+- Build scenes from the report's own posters. Leave a scene out when the server
+  sent no data for it.
+- Give each tone an ink that is readable on it.
+- Move things with `transform` and `opacity`. Never flash or strobe, and never
+  play sound.
+- Under Reduce Motion nothing moves and the viewer steps through by hand.

@@ -732,6 +732,13 @@
   gap: var(--space-10);
 }
 
+.astrid-page__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
 .astrid-page__title {
   overflow-wrap: anywhere;
   margin: 0;

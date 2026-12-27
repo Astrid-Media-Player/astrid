@@ -69,6 +69,8 @@ final class WebSessionController {
     /// Test hook for the macOS Finder reveal call.
     @ObservationIgnored var downloadsRevealHandler: (@MainActor ([URL]) -> Void)?
     @ObservationIgnored var liveTVModel: LiveTVModel?
+    /// Silo Wrapped. Injectable so tests can script a server and a date.
+    @ObservationIgnored var wrapped = WrappedModel()
     /// The collections client the bridge handlers read through. Injectable so
     /// tests can script a server; production uses the live `HomeClient`.
     @ObservationIgnored var collectionsClient: (any CollectionStore)?

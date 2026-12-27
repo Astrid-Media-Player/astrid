@@ -2662,6 +2662,38 @@ Inspected at Silo Server `2e56f6df4f84dc3ae25ef10fd17612e4acc4e96a`:
 `master_url` carries a bearer grant in its path. Diagnostics redact it, and
 the player accepts it only below `/api/v2/tv/live/` on the profile's own server.
 
+## 11y. Silo Wrapped
+
+Inspected at Silo Server `f515befee314629ff5737aae5627a611014086c8`:
+`docs/history-api.md`, the `Wrapped*` schemas in `contracts/api/v2/openapi.json`
+and the `*_wrapped_*.json` fixtures. All three operations take the bearer
+token, `X-Profile-Id` and the profile token when the profile is locked.
+
+| Operation | Used for |
+|---|---|
+| `GET /history/wrapped/capabilities` | Whether History offers the recap, and whether invitations work |
+| `GET /history/wrapped` | One year's report, for `year` and the Mac's IANA `tz` |
+| `POST /history/wrapped/invitation` | Claiming or dismissing the seasonal prompt |
+
+- **Availability.** A present on the History page opens the recap all year, and
+  in season it also sits in the toolbar. Both appear only for
+  `state: available` with `allowed: true`. An older server's `404`, an
+  unsupported store and a refused session all hide them.
+- **Report.** Never cached, and never filled in from local history. An answer
+  that arrives after the profile or server changed is dropped. A highlight the
+  server omits has no scene, so it never reads as zero. The story says when time
+  is estimated and what the totals leave out. `first_watched_at` decides whether
+  an earlier year can be opened. Titles carry no catalogue id, so they do not
+  link to their pages.
+- **Invitation.** Offered only with `invitations: true`, from 17 December through
+  16 January in the Mac's time zone. January invites to the year before. The
+  prompt hangs a gift tag on the toolbar present. Astrid claims it once the page
+  is clear of dialogs, menus and the player, because Silo awards one prompt per
+  profile and year. The write is never retried, and a lost answer counts as
+  hidden. A prompt already won is kept in memory until the viewer answers it.
+  Opening the recap first sends `dismiss`.
+- **Not included.** Server Wrapped for administrators, and sharing or export.
+
 ## 12. Source inspection
 
 Use public server source only to clarify the published contract. Never depend

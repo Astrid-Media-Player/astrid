@@ -223,6 +223,15 @@ extension WebSessionController {
             return try await WebJSON.encode(handleSearchSuggestions(payload))
         case WebBridgeCommands.calendarMonth:
             return try await WebJSON.encode(handleCalendarMonth(payload))
+        case WebBridgeCommands.wrappedState:
+            return try await WebJSON.encode(handleWrappedState(payload))
+        case WebBridgeCommands.wrappedReport:
+            return try await WebJSON.encode(handleWrappedReport(payload))
+        case WebBridgeCommands.wrappedClaimInvitation:
+            return try await handleWrappedClaimInvitation(payload)
+        case WebBridgeCommands.wrappedDismissInvitation:
+            try await handleWrappedDismissInvitation(payload)
+            return nil
         case WebBridgeCommands.searchFacets:
             return try await WebJSON.encode(handleSearchFacets(payload))
 

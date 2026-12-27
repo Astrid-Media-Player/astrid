@@ -16,3 +16,6 @@ internal/apiv2/progress.go at the same revision.
 
 The TV folder is copied unmodified from
 https://github.com/Silo-Server/silo-server/tree/2e56f6df4f84dc3ae25ef10fd17612e4acc4e96a/contracts/api/v2/fixtures
+
+The Wrapped folder is copied unmodified from
+https://github.com/Silo-Server/silo-server/tree/f515befee314629ff5737aae5627a611014086c8/contracts/api/v2/fixtures
