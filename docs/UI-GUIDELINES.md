@@ -156,6 +156,7 @@ without the icon and that no tooltip repeats another.
 | Element | Use it for | Component / class |
 |---|---|---|
 | **Poster card** | Titles in grids/rows (posters 2:3). Right-click context menu carries the card actions. | `PosterCard`, `PosterGrid`, `PosterRow` |
+| **Facts line** | A title's rating pill, year and genres. More than two genres fold behind "and more". | `ContentRatingBadge`, `GenreList`, `.astrid-detail__facts` |
 | **Play disc** | The blue disc that appears in the middle of a thumbnail on hover or keyboard focus when it can play. Every card uses this one. | `PlayDisc`, `.astrid-play-disc` |
 | **Channel** | A TV channel: its logo, or its initials on the colour the server names, then its name and number ("Ch 1"). An On Now card and the programme dialog name the channel on the picture (`ChannelChip`) and keep the text below for the programme: title and time left, then episode or genre, then times. Native views use `PlayerChannelBadge`. | `ChannelLogo`, `ChannelName`, `ChannelChip`, `LiveTVCard`, `ProgramDialog` |
 | **Collection card** | A collection poster + name + count (Collections wall, Library Collections tab, Home collections row). | `.astrid-collection-card` |

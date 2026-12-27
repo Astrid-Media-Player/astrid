@@ -292,7 +292,7 @@
   font-variant-numeric: tabular-nums;
 }
 .astrid-live-card .astrid-poster-card__subtitle strong,
-.astrid-live-program__about p strong {
+.astrid-live-program__about .astrid-detail__facts strong {
   margin-right: 6px;
   font-weight: var(--weight-semibold);
   color: var(--accent-text);
@@ -527,6 +527,8 @@
   border-radius: 0;
 }
 .astrid-live-program__about {
+  /* The muted text of a title's own page, for the facts line they share. */
+  --detail-muted: var(--text-secondary);
   display: grid;
   gap: var(--space-1);
 }
@@ -550,6 +552,13 @@
   margin: 0;
   color: var(--text-secondary);
   font-size: var(--text-subheadline);
+}
+.astrid-live-program__about .astrid-detail__facts strong {
+  margin-right: 0;
+}
+/* The dialog's own surface is as light as the pill's is on a page. */
+.astrid-live-program__about .astrid-detail__rating {
+  background: var(--surface-active);
 }
 .astrid-live-program__about .astrid-live-program__episode {
   color: var(--text-primary);

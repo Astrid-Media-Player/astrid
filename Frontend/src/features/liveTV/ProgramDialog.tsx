@@ -12,6 +12,8 @@ import { Icon } from "../../components/common/Icon";
 import { SkeletonText } from "../../components/common/Skeleton";
 import { Tooltip } from "../../components/common/Tooltip";
 import { ArtworkImage } from "../../components/media/ArtworkImage";
+import { ContentRatingBadge } from "../../components/media/ContentRatingBadge";
+import { GenreList } from "../../components/media/GenreList";
 import { useCommandState } from "../../hooks/useCommandState";
 import { useFocusTrap } from "../../hooks/useFocusTrap";
 import { t } from "../../i18n";
@@ -96,12 +98,6 @@ export function ProgramDialog({
   const { data } = detail;
   const shown = data?.program ?? program;
   const isOn = shown.startMs <= nowMs && nowMs < shown.endMs;
-  const facts = [
-    data?.year ? String(data.year) : undefined,
-    ...(data?.genres ?? []).slice(0, 3),
-    shown.rating,
-    data?.starRating,
-  ].filter(Boolean);
   const when = [
     dayLabel(shown.startMs, nowMs, timeZone),
     timeRange(shown.startMs, shown.endMs, timeZone),
@@ -177,12 +173,20 @@ export function ProgramDialog({
             {left ? <span className="astrid-live-program__left">{left}</span> : null}
           </div>
           {data?.episode ? <p className="astrid-live-program__episode">{data.episode}</p> : null}
-          {badge || facts.length > 0 ? (
-            <p>
-              {badge ? <strong>{badge}</strong> : null}
-              {facts.join(" · ")}
-            </p>
-          ) : null}
+          {/* The facts line of a title's own page. */}
+          <div className="astrid-detail__facts">
+            {badge ? <strong>{badge}</strong> : null}
+            {shown.rating ? (
+              <ContentRatingBadge
+                rating={shown.rating}
+                guidance={data?.contentRatingGuidance}
+                className="astrid-detail__rating"
+              />
+            ) : null}
+            {data?.year ? <span>{data.year}</span> : null}
+            <GenreList genres={data?.genres ?? []} />
+            {data?.starRating ? <span>{data.starRating}</span> : null}
+          </div>
           <p className="astrid-live-program__when">{when}</p>
         </div>
         {hasPicture ? null : progress}

@@ -205,6 +205,7 @@ nonisolated struct WebLiveTVProgramDetail: Encodable, Equatable, Sendable {
     let overview: String?
     let year: Int?
     let genres: [String]
+    let contentRatingGuidance: WebContentRatingGuidance?
     let starRating: String?
     let credits: [Credit]
 
@@ -214,6 +215,8 @@ nonisolated struct WebLiveTVProgramDetail: Encodable, Equatable, Sendable {
         overview = summary?.overview ?? program.description
         year = summary?.year ?? program.year
         genres = summary?.genres ?? program.categories ?? []
+        contentRatingGuidance = self.program.rating.flatMap(ContentRatingInterpreter.guidance)
+            .map(WebContentRatingGuidance.init)
         starRating = program.starRating
         credits = (program.credits ?? []).map { Credit(role: $0.role, name: $0.name) }
     }

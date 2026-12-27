@@ -53,6 +53,9 @@ struct LiveTVContractTests {
         let item = WebLiveTVItem(try #require(page.items.first), baseURL: Self.base)
         #expect(item.now?.title == "The Glass Horizon")
         #expect(item.now?.detail == "Science Fiction · Thriller · PG-13")
+        let now = try #require(page.items.first?.now)
+        let detail = WebLiveTVProgramDetail(now.program, summary: now.summary, baseURL: Self.base)
+        #expect(detail.contentRatingGuidance?.original == "PG-13" && detail.genres.count == 2)
         // An episode is named after its series, with its own title beneath.
         #expect(item.next?.title == "The Long Voyage")
         #expect(item.next?.detail == "S2 E5 · Landfall")

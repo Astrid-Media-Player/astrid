@@ -2860,6 +2860,7 @@ export interface LiveTVProgramDetail {
   overview?: string;
   year?: number;
   genres: string[];
+  contentRatingGuidance?: ContentRatingGuidancePayload;
   starRating?: string;
   credits: { role: string; name: string }[];
 }

@@ -535,6 +535,23 @@ describe("Live TV guide", () => {
     expect(button("Show less")?.getAttribute("aria-expanded")).toBe("true");
   });
 
+  it("shows a programme's rating and genres as its own page would", async () => {
+    await openGuide({
+      "tv.program": () => ({
+        program: program("a", { rating: "TV-PG" }),
+        genres: ["Drama", "Crime", "Mystery"],
+        credits: [],
+      }),
+    });
+    await press(cellNamed("Programme a")[0] as HTMLElement);
+    await settle(20);
+    const facts = () => document.querySelector(".astrid-live-program .astrid-detail__facts");
+    expect(facts()?.querySelector(".astrid-detail__rating")?.textContent).toBe("TV-PG");
+    expect(facts()?.textContent).toContain("Drama, Crime and more");
+    await press(button("and more"));
+    expect(facts()?.textContent).toContain("Drama, Crime, Mystery");
+  });
+
   it("opens a programme's details, and its channel from there", async () => {
     await openGuide();
     await press(cellNamed("Programme a")[0] as HTMLElement);

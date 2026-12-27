@@ -7,7 +7,7 @@ import type { TitleTrackChoice } from "../../bridge/types";
 import { Tooltip } from "../../components/common/Tooltip";
 import { Button } from "../../components/common/Button";
 import { useAppearance } from "../../appearance";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Commands, Events } from "../../bridge/types";
 import type {
   CastMemberPayload,
@@ -34,6 +34,7 @@ import { usePlaybackChangeRefresh } from "../../hooks/usePlaybackSurfaceRefresh"
 import { useItemRefreshBusy } from "../metadata/useItemMetadataRefresh";
 import { PosterRow } from "../../components/media/PosterCard";
 import { ContentRatingBadge } from "../../components/media/ContentRatingBadge";
+import { GenreList } from "../../components/media/GenreList";
 import { ArtworkImage } from "../../components/media/ArtworkImage";
 import { PlayDisc } from "../../components/media/PlayDisc";
 import { useArtworkImage } from "../../components/media/ArtworkUpdates";
@@ -211,9 +212,7 @@ export function TitleDetailScreen({
     }
   }, [itemID, title.data?.itemID, title.data?.watchedRevision]);
   const [openSeason, setOpenSeason] = useState<number | null>(null);
-  const [genresExpanded, setGenresExpanded] = useState(false);
   const [revealedOverviewID, setRevealedOverviewID] = useState<string | null>(null);
-  useEffect(() => setGenresExpanded(false), [itemID]);
   useEffect(() => setRevealedOverviewID(null), [itemID]);
 
   const detail = title.data?.detail;
@@ -1159,40 +1158,13 @@ export function TitleDetailScreen({
                   {detail.runtimeMinutes ? (
                     <span>{runtimeLabel(detail.runtimeMinutes)}</span>
                   ) : null}
-                  {detail.genres?.length ? (
-                    <span className="astrid-detail__genres">
-                      {(genresExpanded ? detail.genres : detail.genres.slice(0, 2)).map(
-                        (genre, index) => (
-                          <Fragment key={`${genre}-${index}`}>
-                            {index > 0 ? ", " : null}
-                            {onSelectGenre ? (
-                              <button
-                                type="button"
-                                className="astrid-detail__genre"
-                                onClick={() => onSelectGenre(genre, detail.kind)}
-                              >
-                                {genre}
-                              </button>
-                            ) : (
-                              genre
-                            )}
-                          </Fragment>
-                        ),
-                      )}
-                      {!genresExpanded && detail.genres.length > 2 && (
-                        <>
-                          {" "}
-                          <button
-                            type="button"
-                            className="astrid-detail__genre-toggle"
-                            onClick={() => setGenresExpanded(true)}
-                          >
-                            {t("and more")}
-                          </button>
-                        </>
-                      )}
-                    </span>
-                  ) : null}
+                  <GenreList
+                    key={itemID}
+                    genres={detail.genres ?? []}
+                    onSelect={
+                      onSelectGenre ? (genre) => onSelectGenre(genre, detail.kind) : undefined
+                    }
+                  />
                 </>
               )}
             </div>
