@@ -44,6 +44,7 @@ extension WebSessionController {
                 if missedEvents {
                     self?.catalogDidChange(.everything)
                     self?.refreshOpenPlayerSkipIntervals()
+                    self?.refreshAccess()
                 }
             }
             model.onUnavailable = { [weak self] in self?.startCatalogFallback() }
@@ -73,6 +74,21 @@ extension WebSessionController {
             realtimeEvents = model
         }
         realtimeEvents?.start()
+    }
+
+    /// Reads the account and the household again, so the actions offered
+    /// follow a permission or profile change made elsewhere. Silo still
+    /// decides every request.
+    func refreshAccess() {
+        guard homeModel != nil else { return }
+        Task { [weak self, weak signIn = signInModel, weak model = profileModel] in
+            await signIn?.coordinator?.refreshAccount()
+            guard let model else { return }
+            await model.refreshProfilesInBackground()
+            guard let self, self.profileModel === model else { return }
+            if case .selected(let current) = model.stage { self.homeModel?.updateProfile(current) }
+            self.reconcile()
+        }
     }
 
     /// Stops the session events connection (profile change, sign-out).

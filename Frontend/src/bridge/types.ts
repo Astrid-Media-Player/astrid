@@ -508,6 +508,8 @@ export interface AccountSummary {
   id: string;
   username: string;
   isAdministrator: boolean;
+  /** `metadata_curation`, held without being an administrator. */
+  canCurateMetadata: boolean;
 }
 
 export interface ProfileSummary {

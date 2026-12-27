@@ -162,7 +162,8 @@ extension WebSessionController {
         var account: WebAppStateSnapshot.AccountSummary?
         if let signed = signInModel?.signedInAccount {
             account = WebAppStateSnapshot.AccountSummary(
-                id: signed.id, username: signed.username, isAdministrator: signed.isAdministrator)
+                id: signed.id, username: signed.username, isAdministrator: signed.isAdministrator,
+                canCurateMetadata: signed.canCurateMetadata)
         }
         var profile: WebAppStateSnapshot.ProfileSummary?
         if let profileModel, case .selected(let selected) = profileModel.stage {
