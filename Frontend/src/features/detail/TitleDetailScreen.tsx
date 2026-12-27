@@ -3,6 +3,7 @@ import { UpcomingEpisodes } from "./UpcomingEpisodes";
 import { ExpandableText } from "../../components/common/ExpandableText";
 import { EpisodeNavigator } from "./EpisodeNavigator";
 import { personalMenuItems } from "./personalMenuItems";
+import { TitleBoxSet } from "./TitleBoxSet";
 import { TitleClips } from "./TitleClips";
 import { TitleTrackRows, TitleTrackSkeleton } from "./TitleTrackRows";
 import type { TitleTrackChoice } from "../../bridge/types";
@@ -1518,6 +1519,9 @@ export function TitleDetailScreen({
       ) : null}
 
       <TitleClips extras={detail.extras} trailers={detail.trailers} />
+      {detail.kind === "movie" ? (
+        <TitleBoxSet key={detail.id} itemID={detail.id} openTitle={openTitle} playCard={playCard} />
+      ) : null}
 
       {title.data?.similar?.length ? (
         <PosterRow

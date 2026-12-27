@@ -14,6 +14,7 @@ import type {
   DownloadQualityOutcomePayload,
   HomeState,
   LibraryFilterPayload,
+  PersonalSupport,
   LibraryPayload,
   LibrarySortPayload,
   MetadataCapabilities,
@@ -62,6 +63,8 @@ import { resolveLibraryEntryTab } from "../library/defaultLibraryTab";
 import { genreFilter, normalizeLibraryFilters, normalizeLibrarySort } from "../library/filters";
 import { BrowseScreen } from "./BrowseScreen";
 import { SectionBrowserScreen } from "./SectionBrowserScreen";
+import { InboxDialog } from "../requests/InboxDialog";
+import { RequestsDialog } from "../requests/RequestsDialog";
 import { ConfirmDialog } from "../../components/common/ConfirmDialog";
 import { TitleDetailScreen } from "../detail/TitleDetailScreen";
 import { ShellBackdrop } from "../detail/ShellBackdrop";
@@ -545,6 +548,12 @@ export function HomeShell({
     void liveTVRows.sync();
   });
   const hasLiveTV = liveTVState.data?.availability === "available";
+  const personalSupport = useCommandState<PersonalSupport>(
+    Commands.personalSupport,
+    {},
+    profileID,
+  ).data;
+  const [accountDialog, setAccountDialog] = useState<"requests" | "inbox">();
   const metadataCaps = useCommandState<MetadataCapabilities>(
     Commands.metadataCapabilities,
     {},
@@ -1457,6 +1466,34 @@ export function HomeShell({
                           <Icon name="settings" size={18} />
                           <span>{t("Settings")}</span>
                         </button>
+                        {personalSupport?.requests ? (
+                          <button
+                            className="astrid-account-menu__item"
+                            role="menuitem"
+                            disabled={serverUnavailable}
+                            onClick={() => {
+                              setMenuOpen(false);
+                              setAccountDialog("requests");
+                            }}
+                          >
+                            <Icon name="plus" size={18} />
+                            <span>{t("Requests")}</span>
+                          </button>
+                        ) : null}
+                        {personalSupport?.inbox ? (
+                          <button
+                            className="astrid-account-menu__item"
+                            role="menuitem"
+                            disabled={serverUnavailable}
+                            onClick={() => {
+                              setMenuOpen(false);
+                              setAccountDialog("inbox");
+                            }}
+                          >
+                            <Icon name="info" size={18} />
+                            <span>{t("Notifications")}</span>
+                          </button>
+                        ) : null}
                         <button
                           className="astrid-account-menu__item"
                           role="menuitem"
@@ -1500,6 +1537,13 @@ export function HomeShell({
             </>
           }
         />
+
+        {accountDialog === "requests" ? (
+          <RequestsDialog onClose={() => setAccountDialog(undefined)} openTitle={openTitle} />
+        ) : null}
+        {accountDialog === "inbox" ? (
+          <InboxDialog onClose={() => setAccountDialog(undefined)} openTitle={openTitle} />
+        ) : null}
 
         {editingSidebar ? (
           <SidebarEditor

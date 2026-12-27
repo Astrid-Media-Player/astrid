@@ -58,6 +58,41 @@ struct PersonalStateTests {
         #expect(body == ["audio_language": .null, "subtitle_mode": .string("always")])
     }
 
+    @Test
+    func mediaRequestsUseTheDocumentedCalls() async throws {
+        let sent = try await requests([
+            .json(200, #"""
+            {"page":1,"total_pages":1,"total_results":1,"results":[{"media_type":"movie","tmdb_id":949,"title":"Heat",
+             "year":1995,"availability":"missing","in_watchlist":false,
+             "request":{"requestable":true,"following":false,"requested_by_viewer":false}}]}
+            """#),
+            .noContent, .noContent
+        ]) { client, scope in
+            let found = try #require(try await client.searchRequests("heat & co", scope).first)
+            #expect(found.request.requestable)
+            #expect(found.libraryContentID == nil)
+            try await client.createRequest(
+                mediaType: found.mediaType, tmdbID: found.tmdbID, title: found.title, year: found.year, scope)
+            try await client.cancelRequest(id: "r-1", scope)
+        }
+        #expect(sent.first?.url.query()?.contains("q=heat%20%26%20co") == true)
+        #expect(sent[1].bodyJSON?["tmdb_id"] as? Int == 949)
+        #expect(sent[2].url.path == "/api/v2/requests/r-1/cancel")
+    }
+
+    @Test
+    func readingTheInboxStopsAtWhatWasShown() async throws {
+        let sent = try await requests([.json(200, #"""
+        {"items":[{"id":"n","type":"request.approved","profile_id":"p","reason_flags":{},
+          "created_at":"2026-01-02T03:04:05.678Z","read_at":null}],"read_cutoff":"cut"}
+        """#), .noContent]) { client, scope in
+            let inbox = try await client.inbox(scope)
+            #expect(inbox.items.first?.readAt == nil)
+            try await client.markInboxRead(through: inbox.readCutoff, scope)
+        }
+        #expect(sent.last?.bodyJSON as? [String: String] == ["through": "cut"])
+    }
+
     /// Repeating a removal could take a viewing made in between.
     @Test
     func aFailedHistoryRemovalIsSentOnce() async throws {

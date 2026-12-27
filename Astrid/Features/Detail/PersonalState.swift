@@ -14,6 +14,8 @@ nonisolated struct PersonalStateSupport: Codable, Equatable, Sendable {
     let notInterested: Bool
     /// The kinds of scope the profile may shuffle.
     var shuffle: [String] = []
+    var requests = false
+    var inbox = false
 }
 
 nonisolated protocol PersonalStateWriting: Sendable {
@@ -26,6 +28,15 @@ nonisolated protocol PersonalStateWriting: Sendable {
 private nonisolated struct FeatureCapability: Decodable {
     let state: String
     let allowed: Bool
+}
+
+private nonisolated struct InboxCapability: Decodable, Sendable {
+    struct Channel: Decodable, Sendable { let enabled: Bool }
+
+    let allowed: Bool
+    let channel: Channel
+    var isOffered: Bool { allowed && channel.enabled }
+    private enum CodingKeys: String, CodingKey { case allowed, channel = "in_app" }
 }
 
 private nonisolated struct RatingSources: Decodable {
@@ -45,7 +56,13 @@ extension HomeClient: PersonalStateWriting {
         async let ratings = offers("ratings")
         async let notInterested = offers("not-interested")
         async let shuffle = shuffleKinds(scope)
-        return await PersonalStateSupport(ratings: ratings, notInterested: notInterested, shuffle: shuffle)
+        async let requests = try? requestsStatus(scope)
+        async let inbox = try? get(
+            SiloRequestURL.make(path: "/api/v2/notifications/capabilities", baseURL: scope.baseURL),
+            scope: scope, decoding: InboxCapability.self)
+        return await PersonalStateSupport(
+            ratings: ratings, notInterested: notInterested, shuffle: shuffle,
+            requests: requests?.requestsEnabled == true, inbox: inbox?.isOffered == true)
     }
 
     /// `getRatingsCapability`: which rating sources title pages show.

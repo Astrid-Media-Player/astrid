@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { isSearchableSelectTarget } from "../../components/forms/selectNavigation";
+import { isSearchableSelectTarget } from "../forms/selectNavigation";
 import { useFocusTrap } from "../../hooks/useFocusTrap";
 
-/** The frame the profile picker's dialogs share: a backdrop that fades in,
+/** The frame form dialogs share: a backdrop that fades in,
  * focus kept inside, and Escape or a click outside to cancel. */
-export function ProfileDialog({
+export function DialogFrame({
   className,
   titleID,
   busy,

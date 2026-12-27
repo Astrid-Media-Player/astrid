@@ -8,7 +8,7 @@ import type {
   SettingsLibraryPayload,
 } from "../../bridge/types";
 import { t } from "../../i18n";
-import { ProfileDialog } from "./ProfileDialog";
+import { DialogFrame } from "../../components/common/DialogFrame";
 import { ProfileRestrictionFields } from "./ProfileRestrictionFields";
 
 /** Edits what one household profile may see and play. Nothing is sent until
@@ -53,7 +53,7 @@ export function ProfileRestrictionsDialog({
     !profile.isPrimary && shown.libraryRestrictionsEnabled && shown.allowedLibraryIDs.length === 0;
 
   return (
-    <ProfileDialog
+    <DialogFrame
       className="astrid-edit-profile astrid-profile-restrictions"
       titleID="astrid-profile-restrictions-title"
       busy={busy}
@@ -110,6 +110,6 @@ export function ProfileRestrictionsDialog({
           </Button>
         </div>
       </form>
-    </ProfileDialog>
+    </DialogFrame>
   );
 }

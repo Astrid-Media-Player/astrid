@@ -20,7 +20,7 @@ import { Switch } from "../../components/common/Switch";
 import { Toast, ToastRegion } from "../../components/common/Toast";
 import { ContextMenu } from "../../components/menus/ContextMenu";
 import { t } from "../../i18n";
-import { ProfileDialog } from "./ProfileDialog";
+import { DialogFrame } from "../../components/common/DialogFrame";
 import { ProfileRestrictionsDialog } from "./ProfileRestrictionsDialog";
 
 /** The profile switcher, driven by the native `ProfilePickerModel`.
@@ -825,7 +825,7 @@ export function NewProfileDialog({
   const trimmed = name.trim();
 
   return (
-    <ProfileDialog
+    <DialogFrame
       className="astrid-new-profile"
       titleID="astrid-new-profile-title"
       busy={busy}
@@ -902,7 +902,7 @@ export function NewProfileDialog({
           </Button>
         </div>
       </form>
-    </ProfileDialog>
+    </DialogFrame>
   );
 }
 
@@ -965,7 +965,7 @@ export function EditProfileDialog({
   };
 
   return (
-    <ProfileDialog
+    <DialogFrame
       className="astrid-edit-profile"
       titleID="astrid-edit-profile-title"
       busy={busy}
@@ -1112,7 +1112,7 @@ export function EditProfileDialog({
           </Button>
         </div>
       </form>
-    </ProfileDialog>
+    </DialogFrame>
   );
 }
 
@@ -1148,7 +1148,7 @@ export function ManagerPINDialog({
   };
 
   return (
-    <ProfileDialog
+    <DialogFrame
       className="astrid-manager-pin"
       titleID="astrid-manager-pin-title"
       busy={busy}
@@ -1205,7 +1205,7 @@ export function ManagerPINDialog({
           </Button>
         </div>
       </form>
-    </ProfileDialog>
+    </DialogFrame>
   );
 }
 

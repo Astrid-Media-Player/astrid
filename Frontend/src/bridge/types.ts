@@ -146,6 +146,16 @@ export const Commands = {
   personalNotInterested: "personal.notInterested",
   /** Plays a library, series, season or collection in random order. */
   personalShuffle: "personal.shuffle",
+  /** Media requests: find a title, list one's own, ask and take back. */
+  personalRequestsSearch: "personal.requestsSearch",
+  personalRequests: "personal.requests",
+  personalRequestCreate: "personal.requestCreate",
+  personalRequestCancel: "personal.requestCancel",
+  /** The notification inbox. */
+  personalInbox: "personal.inbox",
+  personalInboxRead: "personal.inboxRead",
+  /** The films of the series a film belongs to, null when it has none. */
+  personalBoxSet: "personal.boxSet",
   /** Reads, and with `changes` saves, a library's audio and subtitle choices. */
   personalLibraryPlayback: "personal.libraryPlayback",
   libraryList: "library.list",
@@ -1274,6 +1284,8 @@ export interface PersonalSupport {
   notInterested: boolean;
   /** The kinds of scope the profile may shuffle. */
   shuffle?: string[];
+  requests?: boolean;
+  inbox?: boolean;
 }
 
 export interface TitleTrackOption {
@@ -1297,6 +1309,44 @@ export interface TitleTrackChoice {
   pinsFile?: boolean;
   audio?: string;
   subtitle?: string;
+}
+
+export interface RequestableTitle {
+  mediaType: string;
+  tmdbID: number;
+  title: string;
+  year?: number;
+  overview: string;
+  /** Set when the title is already in the library. */
+  itemID?: string;
+  requestable: boolean;
+  requested: boolean;
+}
+
+export interface MediaRequestPayload {
+  id: string;
+  title: string;
+  year?: number;
+  state: string;
+  reason?: string;
+  itemID?: string;
+}
+
+export interface InboxPayload {
+  cutoff: string;
+  items: {
+    id: string;
+    type: string;
+    createdAt: string;
+    isRead: boolean;
+    subject: string;
+    itemID?: string;
+  }[];
+}
+
+export interface BoxSetPayload {
+  title: string;
+  items: CatalogCardPayload[];
 }
 
 /** An extra to play (`itemID`) or a trailer to open (`url`). */

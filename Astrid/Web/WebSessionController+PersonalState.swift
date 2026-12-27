@@ -13,10 +13,18 @@ extension WebBridgeCommands {
     static let personalNotInterested = "personal.notInterested"
     static let personalLibraryPlayback = "personal.libraryPlayback"
     static let personalShuffle = "personal.shuffle"
+    static let personalRequestsSearch = "personal.requestsSearch"
+    static let personalRequests = "personal.requests"
+    static let personalRequestCreate = "personal.requestCreate"
+    static let personalRequestCancel = "personal.requestCancel"
+    static let personalInbox = "personal.inbox"
+    static let personalInboxRead = "personal.inboxRead"
+    static let personalBoxSet = "personal.boxSet"
 
     static let personal: Set<String> = [
         personalSupport, personalRemoveHistory, personalNotInterested, personalLibraryPlayback,
-        personalShuffle
+        personalShuffle, personalRequestsSearch, personalRequests, personalRequestCreate, personalRequestCancel,
+        personalInbox, personalInboxRead, personalBoxSet
     ]
 }
 
@@ -42,7 +50,7 @@ extension WebSessionController {
         case WebBridgeCommands.personalLibraryPlayback:
             return try await WebJSON.encode(handleLibraryPlayback(payload))
         default:
-            throw WebBridgeError(.unknownCommand, "unknown command \"\(command)\"")
+            return try await handleRequestsCommand(command, payload)
         }
     }
 
