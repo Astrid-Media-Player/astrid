@@ -129,7 +129,6 @@ export function LiveTVCard({
                   onError={() => setFailedURL(now.imageURL)}
                 />
               ) : null}
-              <span className="astrid-poster-card__scrim" aria-hidden="true" />
               <ChannelChip channel={channel} showsLogo={hasPicture} />
               {channel.isPlayable ? (
                 <PlayDisc />
