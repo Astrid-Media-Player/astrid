@@ -14,8 +14,8 @@ import { ArtworkImage } from "../../components/media/ArtworkImage";
 import { useCommandState } from "../../hooks/useCommandState";
 import { useFocusTrap } from "../../hooks/useFocusTrap";
 import { t } from "../../i18n";
-import { ChannelLogo, ChannelName } from "./ChannelLogo";
-import { dayLabel, progressThrough, timeLeft, timeRange } from "./liveTVText";
+import { ChannelChip } from "./ChannelLogo";
+import { dayLabel, programBadge, progressThrough, timeLeft, timeRange } from "./liveTVText";
 
 /** Matches the `[data-closing]` transition of `.astrid-dialog`. */
 const CLOSE_ANIMATION_MS = 180;
@@ -111,6 +111,22 @@ export function ProgramDialog({
     credits.set(role, [...(credits.get(role) ?? []), credit.name]);
   }
   const mediaItemID = shown.mediaItemID;
+  const left = isOn ? timeLeft(shown.endMs, nowMs) : undefined;
+  const badge = programBadge(shown);
+  const hasPicture = Boolean(shown.imageURL && shown.imageURL !== failedURL);
+  const through = Math.round(progressThrough(shown.startMs, shown.endMs, nowMs) * 100);
+  const progress = isOn ? (
+    <div
+      className="astrid-live-program__progress"
+      role="progressbar"
+      aria-label={t("Programme progress")}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={through}
+    >
+      <span style={{ width: `${through}%` }} />
+    </div>
+  ) : null;
   return createPortal(
     <div
       className="astrid-dialog-backdrop"
@@ -128,7 +144,7 @@ export function ProgramDialog({
         aria-modal="true"
         aria-label={shown.title}
       >
-        {shown.imageURL && shown.imageURL !== failedURL ? (
+        {shown.imageURL && hasPicture ? (
           <div className="astrid-live-program__art">
             <ArtworkImage
               src={shown.imageURL}
@@ -138,8 +154,12 @@ export function ProgramDialog({
               mediaID={mediaItemID ?? shown.id}
               onError={() => setFailedURL(shown.imageURL)}
             />
+            <ChannelChip channel={channel} showsLogo />
+            {progress}
           </div>
-        ) : null}
+        ) : (
+          <ChannelChip channel={channel} showsLogo />
+        )}
         <Tooltip label={t("Close")}>
           <button
             type="button"
@@ -150,32 +170,21 @@ export function ProgramDialog({
             <Icon name="close" size={15} />
           </button>
         </Tooltip>
-        <div className="astrid-live-program__channel">
-          <ChannelLogo channel={channel} size="sm" />
-          <ChannelName channel={channel} />
-        </div>
-        <div className="astrid-live-program__heading">
-          <h2 className="astrid-dialog__title">{shown.title}</h2>
-          {data?.episode ? <p>{data.episode}</p> : null}
-          <p>
-            {[when, isOn ? timeLeft(shown.endMs, nowMs) : undefined].filter(Boolean).join(" · ")}
-          </p>
-          {facts.length > 0 ? <p>{facts.join(" · ")}</p> : null}
-        </div>
-        {isOn ? (
-          <div
-            className="astrid-live-program__progress"
-            role="progressbar"
-            aria-label={t("Programme progress")}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(progressThrough(shown.startMs, shown.endMs, nowMs) * 100)}
-          >
-            <span
-              style={{ width: `${progressThrough(shown.startMs, shown.endMs, nowMs) * 100}%` }}
-            />
+        <div className="astrid-live-program__about">
+          <div className="astrid-live-program__heading">
+            <h2 className="astrid-dialog__title">{shown.title}</h2>
+            {left ? <span className="astrid-live-program__left">{left}</span> : null}
           </div>
-        ) : null}
+          {data?.episode ? <p className="astrid-live-program__episode">{data.episode}</p> : null}
+          {badge || facts.length > 0 ? (
+            <p>
+              {badge ? <strong>{badge}</strong> : null}
+              {facts.join(" · ")}
+            </p>
+          ) : null}
+          <p className="astrid-live-program__when">{when}</p>
+        </div>
+        {hasPicture ? null : progress}
         {data ? (
           <>
             {data.overview ? (

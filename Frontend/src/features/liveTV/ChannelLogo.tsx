@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { LiveTVChannel } from "../../bridge/types";
 import { ArtworkImage } from "../../components/media/ArtworkImage";
+import { t } from "../../i18n";
 
 /** A logo the server is still fetching answers later, so it is asked for again. */
 const RETRY_MS = [3_000, 6_000, 12_000];
@@ -76,6 +77,28 @@ export function ChannelName({ channel }: { channel: LiveTVChannel }) {
         <span className="astrid-channel-name__number">{channel.number}</span>
       ) : null}
       {channel.name}
+    </span>
+  );
+}
+
+/** The channel in the corner of a picture, as a broadcaster would mark it. */
+export function ChannelChip({
+  channel,
+  showsLogo,
+}: {
+  channel: LiveTVChannel;
+  /** Off where the picture is the channel's logo already. */
+  showsLogo: boolean;
+}) {
+  return (
+    <span className="astrid-channel-chip">
+      {showsLogo && channel.logoURL ? <ChannelLogo channel={channel} size="xs" /> : null}
+      <span className="astrid-channel-chip__name">{channel.name}</span>
+      {channel.number ? (
+        <span className="astrid-channel-chip__number">
+          {t("Ch {number}", { number: channel.number })}
+        </span>
+      ) : null}
     </span>
   );
 }

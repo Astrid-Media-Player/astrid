@@ -86,8 +86,6 @@ nonisolated struct WebLiveTVProgram: Encodable, Equatable, Sendable {
     let isLiveBroadcast: Bool
     let rating: String?
     let imageURL: String?
-    /// The title's own lettering, to draw over the picture.
-    let logoURL: String?
     let mediaItemID: String?
     /// No guide says what is on: the title is the channel's own name.
     let isUnlisted: Bool
@@ -105,7 +103,6 @@ nonisolated struct WebLiveTVProgram: Encodable, Equatable, Sendable {
         isLiveBroadcast = program.isLive == true
         self.rating = rating
         imageURL = ArtworkURLResolver.displayString(summary?.backdropURL ?? program.imageURL, against: baseURL)
-        logoURL = ArtworkURLResolver.displayString(summary?.logoURL, against: baseURL)
         mediaItemID = program.mediaItemID
         isUnlisted = program.isUnlisted
     }

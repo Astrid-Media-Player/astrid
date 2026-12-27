@@ -287,7 +287,6 @@ describe("Live TV page", () => {
       detail: "S1 E1 · Pilot",
       isNew: true,
       imageURL: "https://silo.test/a.webp",
-      logoURL: "https://silo.test/logo.webp",
     });
     const found = item("1", { now });
     found.channel = { ...found.channel, number: "7", matchTitle: now.title };
@@ -295,15 +294,13 @@ describe("Live TV page", () => {
       "tv.onNow": () => ({ items: [found], page: page({ total: 1 }) }),
     });
     const part = (name: string) => document.querySelector(`.astrid-live-card__${name}`);
-    expect(part("channel")?.textContent).toBe("Channel 1Ch 7");
+    expect(document.querySelector(".astrid-live-card .astrid-channel-chip")?.textContent).toBe(
+      "Channel 1Ch 7",
+    );
     expect(part("heading")?.textContent).toBe(`${now.title}20 min left`);
     expect(part("detail")?.textContent).toBe("NewS1 E1 · Pilot");
     // The title already says what the search found, so the line is about what follows.
     expect(part("next")?.textContent ?? "").not.toContain("On now");
-    // A title logo that can't load leaves the picture as it is.
-    await act(async () => void part("title-logo")?.dispatchEvent(new Event("error")));
-    expect(part("title-logo")).toBeNull();
-    expect(document.querySelector(".astrid-live-card__plate + img")).toBeTruthy();
   });
 
   it("never offers to play a channel this server can't", async () => {
@@ -509,6 +506,12 @@ describe("Live TV guide", () => {
     await press(cellNamed("Programme a")[0] as HTMLElement);
     await settle(20);
     expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Story");
+    expect(
+      document.querySelector(".astrid-live-program .astrid-channel-chip")?.textContent,
+    ).toContain("Channel 1");
+    expect(document.querySelector(".astrid-live-program__heading")?.textContent).toMatch(
+      /^Programme a.* left$/,
+    );
     await press(button("Watch now"));
     await settle(200);
     expect(requests("tv.watch")[0]?.payload).toEqual({ channelID: "1" });

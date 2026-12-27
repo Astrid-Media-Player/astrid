@@ -2787,8 +2787,6 @@ export interface LiveTVProgram {
   isLiveBroadcast: boolean;
   rating?: string;
   imageURL?: string;
-  /** The title's own lettering, to draw over the picture. */
-  logoURL?: string;
   mediaItemID?: string;
   /** No guide says what is on: the title is the channel's own name. */
   isUnlisted: boolean;

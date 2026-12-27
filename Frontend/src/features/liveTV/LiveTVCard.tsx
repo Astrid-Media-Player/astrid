@@ -5,7 +5,7 @@ import { Tooltip } from "../../components/common/Tooltip";
 import { ArtworkImage } from "../../components/media/ArtworkImage";
 import { ContextMenu, type ContextMenuItem } from "../../components/menus/ContextMenu";
 import { formatClock, t } from "../../i18n";
-import { ChannelLogo, ChannelName } from "./ChannelLogo";
+import { ChannelChip, ChannelLogo, ChannelName } from "./ChannelLogo";
 import { programBadge, programTitle, progressThrough, timeLeft } from "./liveTVText";
 
 export interface LiveTVActions {
@@ -96,7 +96,6 @@ export function LiveTVCard({
   const left = now && !now.isUnlisted ? timeLeft(now.endMs, nowMs) : undefined;
   // Without its picture a card shows the channel's mark, which is underneath.
   const [failedURL, setFailedURL] = useState<string>();
-  const [failedLogo, setFailedLogo] = useState<string>();
   const hasPicture = Boolean(now?.imageURL && now.imageURL !== failedURL);
   const badge = now && programBadge(now);
   const title = now ? programTitle(now) : t("Nothing on right now");
@@ -130,27 +129,7 @@ export function LiveTVCard({
                 />
               ) : null}
               <span className="astrid-poster-card__scrim" aria-hidden="true" />
-              <span className="astrid-live-card__channel">
-                {hasPicture && channel.logoURL ? <ChannelLogo channel={channel} size="xs" /> : null}
-                <span className="astrid-live-card__channel-name">{channel.name}</span>
-                {channel.number ? (
-                  <span className="astrid-live-card__channel-number">
-                    {t("Ch {number}", { number: channel.number })}
-                  </span>
-                ) : null}
-              </span>
-              {hasPicture && now?.logoURL && now.logoURL !== failedLogo && channel.isPlayable ? (
-                <ArtworkImage
-                  className="astrid-live-card__title-logo"
-                  src={now.logoURL}
-                  alt=""
-                  loading="lazy"
-                  draggable={false}
-                  kind="logo"
-                  mediaID={now.mediaItemID ?? now.id}
-                  onError={() => setFailedLogo(now.logoURL)}
-                />
-              ) : null}
+              <ChannelChip channel={channel} showsLogo={hasPicture} />
               {channel.isPlayable ? (
                 <span className="astrid-live-card__play" aria-hidden="true">
                   <Icon name="play" size={22} weight="fill" />
