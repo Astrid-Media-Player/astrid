@@ -6,8 +6,8 @@
 # ---------------
 # Building with `CODE_SIGN_IDENTITY=-` produces an ad-hoc signature. macOS then
 # treats every build as a different program for Keychain purposes, so reading
-# the login session's item (`lewislarsen.Astrid.session`) asks for permission
-# again and again, and an Entered-once "Always Allow" can never stick.
+# the login session's item asks for permission again and again, and an
+# Entered-once "Always Allow" can never stick.
 #
 # Signing with the Apple Development identity the project already configures
 # (Team BP5Z5ZGTG5) gives the app one stable identity, so the same item is read
@@ -43,8 +43,7 @@ fi
 STATE_DIR="$(dev_state_dir "$ROOT")"
 mkdir -p "$STATE_DIR" "$(dev_pids_dir "$ROOT")"
 
-# Replace only this checkout's instance. Close other copies before sign-in
-# so macOS can route the redirect unambiguously.
+# Replace only this checkout's instance.
 dev_stop_app "$ROOT"
 
 if ! dev_build_app "$ROOT" "$STATE_DIR/build.log"; then

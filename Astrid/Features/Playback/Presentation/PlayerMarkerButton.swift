@@ -14,7 +14,7 @@ struct PlayerMarkerButton: View {
     var body: some View {
         Button { model.takeMarkerOffer() } label: {
             Text(label)
-                .font(AstridFont.primary(size: 14, weight: .semibold))
+                .font(AstridFont.text(.caption, weight: .semibold))
                 .foregroundStyle(AstridTokens.textPrimary)
                 .padding(.horizontal, 18)
                 .frame(height: 40)

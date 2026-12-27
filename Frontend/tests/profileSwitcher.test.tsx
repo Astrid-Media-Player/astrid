@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { DIALOG_CLOSE_MS } from "../src/hooks/useDialogTransition";
 import { createRoot } from "react-dom/client";
 import { act } from "react";
 import { BridgeClient } from "../src/bridge/client";
@@ -380,6 +381,13 @@ describe("profile switcher", () => {
     };
     await h.answer(created, Commands.profileCreate);
     expect(document.querySelector(".astrid-toast")?.textContent).toContain("Created profile Robin");
+    // It fades out first, deaf to input, and then goes.
+    expect(
+      document.querySelector(".astrid-new-profile")!.closest("[data-closing][inert]"),
+    ).toBeTruthy();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, DIALOG_CLOSE_MS + 40));
+    });
     expect(document.querySelector(".astrid-new-profile")).toBeNull();
     h.cleanup();
   });
@@ -516,6 +524,13 @@ describe("profile switcher", () => {
     const creates = h.posts.filter((p) => p.command === Commands.profileCreate);
     expect(creates.length).toBe(2);
     expect(creates[creates.length - 1]?.payload).toEqual({ name: "Robin", isChild: false });
+    // It fades out first, deaf to input, and then goes.
+    expect(
+      document.querySelector(".astrid-manager-pin")!.closest("[data-closing][inert]"),
+    ).toBeTruthy();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, DIALOG_CLOSE_MS + 40));
+    });
     expect(document.querySelector(".astrid-manager-pin")).toBeNull();
     h.cleanup();
   });

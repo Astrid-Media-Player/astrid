@@ -24,7 +24,7 @@ extension DownloadManager {
     /// first. A cancellation, failure or completion calls this again to fill
     /// the freed slot.
     func startPendingTransfers() {
-        guard !isRetired, canChangeFiles, serverAvailable() else { return }
+        guard !isRetired, canChangeFiles, serverAvailable(), !isHeldForNetwork else { return }
         let waiting = orderedQueue()
         for record in waiting {
             guard transferTasks.count < maxConcurrentTransfers else { break }
@@ -50,16 +50,55 @@ extension DownloadManager {
     /// Starts one transfer directly. Callers only pass a waiting row; the
     /// concurrency limit is enforced by `startPendingTransfers`.
     func startTransferTask(_ downloadID: String) {
-        guard !isRetired, canChangeFiles, serverAvailable(), transferTasks[downloadID] == nil else { return }
+        guard !isRetired, canChangeFiles, serverAvailable(), !isHeldForNetwork,
+              transferTasks[downloadID] == nil else { return }
         guard let record = storedRecord(downloadID),
               waits[downloadID] == nil, record.phase == .waiting, record.serverStatus != "preparing" else { return }
         transferTasks[downloadID] = Task { [weak self] in
+            let wasPlayable = self?.storedRecord(downloadID)?.isPlayable == true
             await self?.runTransfer(downloadID)
             guard let self else { return }
+            self.noteOutcome(of: downloadID, wasPlayable: wasPlayable)
             self.transferTasks[downloadID] = nil
             self.transferMetrics.removeValue(forKey: downloadID)
             self.startPendingTransfers()
+            self.settleIfIdle()
         }
+    }
+
+    /// A failure that Astrid will retry by itself is not an outcome yet.
+    private func noteOutcome(of downloadID: String, wasPlayable: Bool) {
+        guard let record = storedRecord(downloadID) else { return }
+        if record.isPlayable {
+            if !wasPlayable { outcomes.finished += 1 }
+        } else if record.phase == .failed, !isRetrying(downloadID) {
+            outcomes.failed += 1
+        }
+    }
+
+    private func settleIfIdle() {
+        guard transferTasks.isEmpty, !isRetired, !outcomes.isEmpty else { return }
+        let ended = outcomes
+        outcomes = DownloadOutcomes()
+        onSettled?(ended)
+    }
+
+    /// Stops running transfers and queues them again with their partial files.
+    func returnTransfersToQueue() {
+        for id in Array(transferTasks.keys) {
+            guard let record = storedRecord(id), !record.isPlayable else { continue }
+            cancelTransfer(id, preserveWait: true)
+            if record.phase == .downloading { record.phase = .waiting }
+            record.updatedAt = Date()
+        }
+        // Each clears its own entry once it has stopped writing.
+        replacementTasks.values.forEach { $0.cancel() }
+        saveContext()
+    }
+
+    func resumeAfterHold() {
+        startPendingTransfers()
+        startReplacementWorkIfNeeded()
     }
 
     /// Waiting rows in the order the scheduler will start them: explicit

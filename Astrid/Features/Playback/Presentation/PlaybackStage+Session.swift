@@ -52,6 +52,7 @@ extension PlaybackStage {
             clientFeatures: playback.startRequest.clientFeatures,
             serverFeatures: playback.serverFeatures,
             capabilityProbe: playback.capabilityProbe)
+        session.playRequestedAt = playback.requestedAt
         model.isOfflinePlayback = session.isOffline
         session.watchAudioTracks = playback.audioTracks
         session.watchEffectiveAudioTrackIndex = playback.effectiveAudioTrackIndex

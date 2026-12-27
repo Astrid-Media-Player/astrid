@@ -5,11 +5,12 @@
 // Small confirmation-style dialogs keep using ConfirmDialog instead.
 import { SidebarRow } from "../../components/layout/SidebarRow";
 import { Tooltip } from "../../components/common/Tooltip";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Icon, type IconName } from "../../components/common/Icon";
 import { isSearchableSelectTarget } from "../../components/forms/selectNavigation";
+import { useDialogTransition } from "../../hooks/useDialogTransition";
 import { useFocusTrap } from "../../hooks/useFocusTrap";
 import { t } from "../../i18n";
 
@@ -45,15 +46,9 @@ export function CollectionSheet({
   /** Names the sidebar for a sheet that is not about a collection. */
   sectionsLabel?: string;
 }) {
-  // Enter animation: mount hidden, then flip to open on the next frame so the
-  // sheet scales and fades in like the Settings / Edit Metadata sheet.
-  const [open, setOpen] = useState(false);
+  const { closing, transition } = useDialogTransition();
   const dialogRef = useRef<HTMLDivElement>(null);
   useFocusTrap(dialogRef);
-  useEffect(() => {
-    const frame = window.requestAnimationFrame(() => setOpen(true));
-    return () => window.cancelAnimationFrame(frame);
-  }, []);
 
   // Escape closes unless an action is in flight.
   useEffect(() => {
@@ -64,21 +59,23 @@ export function CollectionSheet({
         event.target.getAttribute("aria-expanded") === "true"
       )
         return;
-      if (event.key === "Escape" && !busy) {
+      // A confirmation on top of the sheet owns Escape.
+      if (document.querySelector(".astrid-dialog-backdrop")) return;
+      if (event.key === "Escape" && !busy && !closing) {
         event.stopPropagation();
         onClose();
       }
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [busy, onClose]);
+  }, [busy, closing, onClose]);
 
   const headingId = labelledBy ?? "astrid-collection-sheet-title";
 
   return createPortal(
     <div
       className="astrid-settings-overlay astrid-collection-overlay"
-      data-open={open || undefined}
+      {...transition}
       role="presentation"
       // The backdrop does not dismiss the sheet: a stray click must not throw
       // away a filled-in form. Close / Cancel are explicit.

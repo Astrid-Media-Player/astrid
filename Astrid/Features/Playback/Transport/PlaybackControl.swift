@@ -83,9 +83,8 @@ nonisolated enum PlaybackControl {
             do {
                 let request = try client.request(method: "POST", path: path + "-ticket",
                     body: ["installation_id": installationID], operationName: "createPlaybackControlSocketTicket")
-                let (body, response) = try await client.session.boundedData(
-                    for: request, maximumBytes: ResponseLimit.document)
-                guard !Task.isCancelled, let http = response as? HTTPURLResponse else { return }
+                guard let (body, http) = try await mintTicket(request, session: client.session),
+                      !Task.isCancelled else { return }
                 if http.statusCode == 410 {
                     let failure = PlaybackAPIClient.mapFailure(status: 410, body: body)
                     await onState(.ended(failure == .sessionPausedTimeout ? .pausedTimeout : .administrator))
@@ -118,6 +117,23 @@ nonisolated enum PlaybackControl {
                 try? await Task.sleep(for: delay)
             }
         }
+    }
+
+    /// The socket outlives the access token it was opened with, so a refused
+    /// mint is repeated once with a renewed one. Only the session that sent the
+    /// refused token can renew it, so a signed-out profile stays signed out.
+    static func mintTicket(
+        _ request: URLRequest, session: URLSession
+    ) async throws -> (Data, HTTPURLResponse)? {
+        let (body, response) = try await session.boundedData(for: request, maximumBytes: ResponseLimit.document)
+        guard let http = response as? HTTPURLResponse else { return nil }
+        guard let token = await SessionCoordinator.replacement(
+            for: request, refusedWith: http.statusCode, body: body) else { return (body, http) }
+        var retry = request
+        retry.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        let (retryBody, retryResponse) = try await session.boundedData(
+            for: retry, maximumBytes: ResponseLimit.document)
+        return (retryResponse as? HTTPURLResponse).map { (retryBody, $0) }
     }
 
     private static func receiveFrames(

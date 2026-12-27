@@ -34,6 +34,38 @@ struct ResumePrompt {
     var positionFileID: Int?
 }
 
+/// Which Play request may reach the player.
+///
+/// Resolving a title waits on the server, so several requests can be on their
+/// way at once and answer in any order. The newest one wins, and the rest are
+/// dropped wherever they had got to.
+struct PlaybackClaim {
+    private(set) var current: UInt64 = 0
+    /// The viewer's own request while it is still being resolved.
+    private var resolving: UInt64?
+
+    /// Supersedes every earlier request.
+    @discardableResult
+    mutating func claim() -> UInt64 {
+        current &+= 1
+        resolving = nil
+        return current
+    }
+
+    /// Claims for a request that has to be resolved first. The next episode
+    /// starting by itself never takes over from a title the viewer just chose.
+    mutating func claimResolution(isAutomatic: Bool) -> UInt64? {
+        if isAutomatic, resolving != nil { return nil }
+        let id = claim()
+        if !isAutomatic { resolving = id }
+        return id
+    }
+
+    mutating func resolved(_ id: UInt64) {
+        if resolving == id { resolving = nil }
+    }
+}
+
 extension WebSessionController {
 
     func scope() async -> ProfileScope? {
@@ -69,7 +101,7 @@ extension WebSessionController {
                 downloadID: downloadID, startPosition: startPosition, queue: prompt.queue)
             return
         }
-        await startPlayback(prompt, startPosition: startPosition)
+        await startPlayback(prompt, startPosition: startPosition, requestedAt: nowSeconds())
     }
 
     /// Presents the one shared Resume Watching prompt for a saved position.
@@ -104,6 +136,8 @@ extension WebSessionController {
 
     func playSeries(_ seriesID: String) {
         Task {
+            guard let request = playbackClaim.claimResolution(isAutomatic: false) else { return }
+            defer { playbackClaim.resolved(request) }
             if isServerUnavailable,
                let localEpisodeID = playbackSourceResolver.localSeriesEpisodeID(seriesID: seriesID) {
                 await startResolvedPlayback(
@@ -111,9 +145,10 @@ extension WebSessionController {
                 return
             }
             guard let scope = await scope() else { return }
-            guard let resolution = await SeriesCardPlayback.load(
-                seriesID: seriesID, client: HomeClient(), scope: scope
-            ) else {
+            let resolution = await SeriesCardPlayback.load(
+                seriesID: seriesID, client: HomeClient(), scope: scope)
+            guard playbackClaim.current == request else { return }
+            guard let resolution else {
                 emitPlaybackFailure(PlaybackStartError.seriesIsNotPlayable.message)
                 return
             }
@@ -164,7 +199,10 @@ extension WebSessionController {
                 downloadID: downloadID, startPosition: prompt.position, queue: prompt.queue)
             return
         }
-        guard let currentScope = await scope() else {
+        let request = playbackClaim.claim()
+        let currentScope = await scope()
+        guard playbackClaim.current == request else { return }
+        guard let currentScope else {
             emitPlaybackFailure(L10n.string("Playback could not start."))
             return
         }
@@ -177,11 +215,12 @@ extension WebSessionController {
             itemID: prompt.itemID, scope: currentScope, watch: prompt.watch,
             position: prompt.position, queue: prompt.queue, tracks: prompt.tracks,
             positionFileID: prompt.positionFileID)
-        await startPlayback(resumed, startPosition: prompt.position)
+        await startPlayback(resumed, startPosition: prompt.position, requestedAt: nowSeconds())
     }
 
     func startPlayback(_ prompt: ResumePrompt, startPosition: Double?, queue: [String]? = nil,
-                       automaticStarts: Int = 0) async {
+                       automaticStarts: Int = 0, requestedAt: Double? = nil) async {
+        playbackClaim.claim()
         resumePrompt = nil
         let loading = playback.prepare(
             watch: prompt.watch, itemID: prompt.itemID, scope: prompt.scope)
@@ -190,6 +229,7 @@ extension WebSessionController {
         do {
             var request = try await makePlaybackRequest(
                 prompt, startPosition: startPosition, queue: queue)
+            request.requestedAt = requestedAt
             playback.reconcileEpisodeSpoilers(of: &request, preparedAt: spoilerRevision)
             playback.reconcileSkipIntervals(of: &request, preparedWith: skipIntervals)
             guard playback.model === loading else { return }

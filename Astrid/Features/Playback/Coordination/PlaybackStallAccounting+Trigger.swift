@@ -8,23 +8,20 @@ import Foundation
 extension PlaybackStallAccounting {
     // MARK: Trigger
 
-    /// Evaluates the trigger at `now`: on a stall ending, and on each
-    /// playback tick while a stall is in progress (the long-stall trigger acts
-    /// while the stall is still going).
+    /// Evaluates the trigger at `now`: on a stall ending, and while a long
+    /// stall is still going.
     ///
-    /// - Returns: the lowering to send, once per plan, and only when the
-    ///   contract says the link is the cause.
+    /// Returning a lowering consumes nothing, so one the session holds back
+    /// (an open prompt, the re-offer wait) is offered again later.
+    /// `noteLowering` records the one that is sent.
+    ///
+    /// - Returns: the lowering to offer, and only when the contract says the
+    ///   link is the cause.
     mutating func reviewTrigger(now: Double, facts: TriggerFacts) -> Lowering? {
-        guard facts.isAuto, !facts.qualityReductionUnavailable, facts.lowerRungAvailable,
-              !loweredThisPlan else { return nil }
-        guard let deliveredKbps = facts.deliveredKbps, deliveredKbps > 0 else { return nil }
-
-        let inProgress = inProgressStallSeconds(at: now)
-        let recent = stalls.filter { now - $0.endedAt <= Self.stallWindowSeconds }
-        let triggered = inProgress >= Self.longStallSeconds
-            || recent.contains { $0.duration >= Self.longStallSeconds }
-            || recent.count >= Self.stallsBeforeTrigger
-        guard triggered else { return nil }
+        guard !isAwaitingLowering(at: now),
+              !facts.qualityReductionUnavailable, facts.lowerRungAvailable,
+              let deliveredKbps = facts.deliveredKbps, deliveredKbps > 0,
+              isTriggered(at: now) else { return nil }
 
         // Evidence that the plan's media arrived more slowly than its
         // delivered bitrate. Before the attempt has played, a trigger needs it;
@@ -43,9 +40,7 @@ extension PlaybackStallAccounting {
         if !attemptHasPlayed, !slowLink { return nil }
 
         let estimate = (deliveredKbps * 7) / 10
-        guard estimate >= Self.minimumEstimateKbps else { return nil }
-        loweredThisPlan = true
-        action = "lowered"
+        guard !facts.isAuto || estimate >= Self.minimumEstimateKbps else { return nil }
         let observed: Int? = {
             guard slowLink else { return nil }
             let figure = facts.linkThroughputKbps ?? facts.measuredThroughputKbps
@@ -55,11 +50,41 @@ extension PlaybackStallAccounting {
         return Lowering(estimateKbps: estimate, observedThroughputKbps: observed)
     }
 
+    /// Whether a sent lowering still holds the trigger. One whose plan never
+    /// came lets go after a minute, with a fresh history.
+    private mutating func isAwaitingLowering(at now: Double) -> Bool {
+        guard let sentAt = loweringSentAt else { return false }
+        if now - sentAt >= Self.rearmAfterUnadoptedSeconds {
+            loweringSentAt = nil
+            restartHistory(at: now)
+        }
+        return true
+    }
+
+    private func isTriggered(at now: Double) -> Bool {
+        let recent = stalls.filter { now - $0.endedAt <= Self.stallWindowSeconds }
+        return inProgressStallSeconds(at: now) >= Self.longStallSeconds
+            || recent.contains { $0.duration >= Self.longStallSeconds }
+            || recent.count >= Self.stallsBeforeTrigger
+    }
+
+    /// The session sent a lowering for this plan.
+    mutating func noteLowering(at now: Double, action: String) {
+        loweringSentAt = now
+        self.action = action
+    }
+
+    /// Forgets the stalls so far. One still in progress is timed from now.
+    mutating func restartHistory(at now: Double) {
+        stalls.removeAll()
+        historyStartedAt = now
+    }
+
     /// Seconds the wait in progress has been a counted stall.
     func inProgressStallSeconds(at now: Double) -> Double {
         guard let wait, wait.kind == .network || wait.kind == .start,
               let from = wait.countedFrom, !wait.recorded else { return 0 }
-        return max(0, now - from)
+        return max(0, now - max(from, historyStartedAt ?? from))
     }
 
     /// A transport tick (e.g. a position sample). Counts playback time, the
@@ -74,6 +99,7 @@ extension PlaybackStallAccounting {
         }
         lastPosition = position
         lastTickAt = time
+        guard inProgressStallSeconds(at: time) >= Self.longStallSeconds else { return nil }
         return reviewTrigger(now: time, facts: facts)
     }
 }

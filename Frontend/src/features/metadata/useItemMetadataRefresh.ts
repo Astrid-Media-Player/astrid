@@ -145,8 +145,7 @@ export function useItemMetadataRefresh(
 
   const announceOutcome = useCallback((itemID: string, state: ItemMetadataRefreshStatePayload) => {
     const title = titles.current.get(itemID) ?? "";
-    const label =
-      title || t("Sorry, this library is no longer available or an error has occurred.");
+    const label = title || t("This library is no longer available, or an error occurred.");
     if (state.phase === "succeeded") {
       const token = `succeeded:${state.detail ?? ""}`;
       if (announced.current.get(itemID) !== token) {
@@ -239,8 +238,7 @@ export function useItemMetadataRefresh(
       if (pending.current.has(itemID)) return;
       if (isItemRefreshing(itemID)) return;
       titles.current.set(itemID, title);
-      const label =
-        title || t("Sorry, this library is no longer available or an error has occurred.");
+      const label = title || t("This library is no longer available, or an error occurred.");
       announced.current.delete(itemID);
       setPending(itemID, true);
       // The item is being submitted: every representation of it reads as

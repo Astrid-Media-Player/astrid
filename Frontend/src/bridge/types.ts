@@ -103,6 +103,12 @@ export const Commands = {
   /** Join the native monitor's recovery attempt. */
   connectionRetry: "connection.retry",
 
+  // This Mac
+  /** Starts or stops listing Silo servers on the local network. */
+  macDiscoverServers: "mac.discoverServers",
+  macGetDownloadOptions: "mac.getDownloadOptions",
+  macSetDownloadOptions: "mac.setDownloadOptions",
+
   // Sign-in
   manageServers: "servers.manage",
   signInStart: "signin.start",
@@ -439,6 +445,8 @@ export const Events = {
   signInChanged: "signin.changed",
   /** The connection model changed (connect attempt completing). */
   connectionChanged: "connection.changed",
+  /** The Silo servers found on the local network changed. */
+  macServersFound: "mac.serversFound",
   /** A resume choice is waiting: Play found a saved position. */
   resume: "playback.resume",
   /** Playback could not start; carry the message. */
@@ -576,6 +584,8 @@ export interface AppStateSnapshot {
    * matched against this build's shipped languages, else the device list,
    * else English). Additive: absent on older hosts. */
   language?: string;
+  /** macOS Reduce Transparency, which WebKit has no media query for. */
+  reducesTransparency?: boolean;
 }
 
 /** `app.languageChanged`: the resolved interface language changed. Mirrors
@@ -799,6 +809,24 @@ export interface ConnectionState {
   candidates: string[];
   attempts: ConnectionAttemptPayload[];
   connectedServer?: ConnectedServerPayload;
+}
+
+/** Silo servers advertised on the local network. Mirrors
+ * `WebDiscoveredServers` in Swift. */
+export interface DiscoveredServersPayload {
+  schema: "mac.servers.v1";
+  servers: { id: string; name: string; address: string }[];
+  /** Astrid may not use the local network. */
+  isDenied: boolean;
+}
+
+/** How downloads behave on this Mac. Mirrors `WebDownloadOptions` in Swift. */
+export interface DownloadOptionsPayload {
+  schema: "mac.downloadOptions.v1";
+  sendsAlerts: boolean;
+  usesLimitedNetworks: boolean;
+  /** macOS refused the notifications just asked for. */
+  alertsDenied: boolean;
 }
 
 // --- Connection interruption ------------------------------------------------
@@ -2291,6 +2319,8 @@ export interface DownloadsLibraryState {
   pendingProgressCount: number;
   isSyncing: boolean;
   error?: string;
+  /** Transfers wait because the network is a hotspot or in Low Data Mode. */
+  isHeldForNetwork?: boolean;
 }
 
 export interface DownloadSubscriptionCreateRequest {
@@ -2560,7 +2590,8 @@ export interface NavigationPayload {
 }
 
 /** The commands the native macOS menu bar can send to the hosted interface. */
-export type AppCommandName = "settings" | "switchProfile" | "signOut" | "search" | "favorites";
+export type AppCommandName =
+  "settings" | "switchProfile" | "signOut" | "search" | "favorites" | "downloads";
 
 /** A native menu command, mirrored as `WebAppCommandPayload` in Swift. */
 export interface AppCommandPayload {

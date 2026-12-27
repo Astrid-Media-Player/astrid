@@ -2,6 +2,9 @@
 // episode's still) from the providers and local artwork the server offers, or
 // upload a local image. Selections apply immediately on the server — not by
 // the dialog's Save button — like Silo's image picker.
+import { Tabs } from "../../components/common/Tabs";
+import { FilterChip } from "../../components/common/FilterChip";
+import { Notice } from "../../components/common/Notice";
 import { Button } from "../../components/common/Button";
 import { ArtworkImage } from "../../components/media/ArtworkImage";
 import { useRef, useState } from "react";
@@ -163,7 +166,7 @@ export function ImagesTab({
       return;
     }
     if (file.size > MAX_UPLOAD_BYTES) {
-      setLocalError(t("Images can be at most 10 MiB. Please try another image."));
+      setLocalError(t("Images can be at most 10 MiB. Try another image."));
       return;
     }
     setLocalError(undefined);
@@ -219,32 +222,26 @@ export function ImagesTab({
       <p className="astrid-metadata-match__hint">{t("Image changes apply immediately.")}</p>
 
       <div className="astrid-metadata-images__toolbar">
-        <div className="astrid-metadata-images__slots" role="tablist" aria-label={t("Image types")}>
-          {images.slots.map((item) => (
-            <button
-              key={item}
-              type="button"
-              role="tab"
-              aria-selected={item === slot}
-              className="astrid-metadata-images__slot"
-              onClick={() => selectSlot(item)}
-            >
-              {t((SLOT_LABELS[item] ?? SLOT_LABELS.poster!).label)}
-            </button>
-          ))}
-        </div>
+        <Tabs
+          ariaLabel={t("Image types")}
+          items={images.slots.map((item) => ({
+            id: item,
+            label: t((SLOT_LABELS[item] ?? SLOT_LABELS.poster!).label),
+          }))}
+          value={slot}
+          onChange={selectSlot}
+        />
         <div className="astrid-metadata-images__actions">
           {slot !== "logo" && slot !== "still" ? (
-            <button
-              type="button"
-              className="astrid-metadata-images__filter"
-              aria-pressed={images.textlessOnly}
+            <FilterChip
+              size="sm"
+              selected={images.textlessOnly}
               onClick={() =>
                 call(Commands.metadataImagesFilter, { textless: !images.textlessOnly })
               }
             >
               {t("Textless")}
-            </button>
+            </FilterChip>
           ) : null}
           <Button
             type="button"
@@ -289,22 +286,21 @@ export function ImagesTab({
           role="group"
           aria-label={t("Filter by provider")}
         >
-          <button
-            type="button"
-            className="astrid-metadata-images__chip"
-            aria-pressed={images.providerFilter === undefined}
+          <FilterChip
+            size="sm"
+            selected={images.providerFilter === undefined}
             onClick={() =>
               call(Commands.metadataImagesFilter, { provider: "", textless: images.textlessOnly })
             }
           >
             {t("All")}
-          </button>
+          </FilterChip>
           {images.providers.map((provider) => (
-            <button
+            <FilterChip
               key={provider.id}
-              type="button"
-              className="astrid-metadata-images__chip"
-              aria-pressed={images.providerFilter === provider.id}
+              size="sm"
+              selected={images.providerFilter === provider.id}
+              count={provider.count}
               onClick={() =>
                 call(Commands.metadataImagesFilter, {
                   provider: provider.id,
@@ -313,33 +309,19 @@ export function ImagesTab({
               }
             >
               {provider.id.toUpperCase() || t("Local")}
-              <span>{provider.count}</span>
-            </button>
+            </FilterChip>
           ))}
         </div>
       ) : null}
 
-      {localError ? (
-        <div className="astrid-metadata-dialog__notice" data-tone="error" role="alert">
-          <Icon name="warningCircle" size={15} />
-          <span>{localError}</span>
-        </div>
-      ) : null}
-      {images.error ? (
-        <div className="astrid-metadata-dialog__notice" data-tone="error" role="alert">
-          <Icon name="warningCircle" size={15} />
-          <span>{images.error}</span>
-        </div>
-      ) : null}
+      {localError ? <Notice tone="error">{localError}</Notice> : null}
+      {images.error ? <Notice tone="error">{images.error}</Notice> : null}
       {providerErrors.length > 0 ? (
-        <div className="astrid-metadata-dialog__notice" data-tone="error" role="status">
-          <Icon name="warningCircle" size={15} />
-          <span>
-            {t("Could not load from {providers}", {
-              providers: providerErrors.map(([key]) => key).join(", "),
-            })}
-          </span>
-        </div>
+        <Notice tone="error" role="status">
+          {t("Could not load from {providers}", {
+            providers: providerErrors.map(([key]) => key).join(", "),
+          })}
+        </Notice>
       ) : null}
 
       {awaitingChoices ? (

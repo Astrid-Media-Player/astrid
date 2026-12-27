@@ -61,8 +61,16 @@ struct PlayerVolumeControl: View {
         .frame(width: 84, height: 16)
         .pointingHand()
         .help(L10n.string("Volume (↑ ↓)"))
+        .accessibilityElement()
         .accessibilityLabel(L10n.string("Volume"))
         .accessibilityValue("\(Int((model.audibleVolume * 100).rounded()))%")
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: model.stepVolume(by: 0.1)
+            case .decrement: model.stepVolume(by: -0.1)
+            @unknown default: break
+            }
+        }
         .accessibilityIdentifier("player-volume-slider")
     }
 

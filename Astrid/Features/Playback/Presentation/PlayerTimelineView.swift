@@ -32,6 +32,7 @@ struct PlayerTimelineView: View {
                 Capsule()
                     .fill(AstridTokens.scrubberTrack)
                     .frame(height: 4)
+                    .accessibilityElement()
                     .accessibilityLabel(L10n.string("Seeking is unavailable"))
             }
             HStack(alignment: .firstTextBaseline) {
@@ -53,14 +54,14 @@ struct PlayerTimelineView: View {
                                     .lineLimit(1)
                             }
                         }
-                        .font(AstridFont.primary(size: 13, weight: .medium).monospacedDigit())
+                        .font(AstridFont.text(.caption2, weight: .medium).monospacedDigit())
                         Text(PlayerControls.remaining(
                             position: scrubbing ?? model.positionSeconds,
                             duration: duration))
                     }
                 }
             }
-            .font(AstridFont.primary(size: 17, weight: .medium).monospacedDigit())
+            .font(AstridFont.text(.headline, weight: .medium).monospacedDigit())
             .foregroundStyle(AstridTokens.textSecondary)
         }
     }
@@ -135,8 +136,17 @@ struct PlayerTimelineView: View {
         }
         .frame(height: 16)
         .pointingHand()
+        .accessibilityElement()
         .accessibilityIdentifier("player-scrubber")
         .accessibilityLabel(L10n.string("Playback position"))
+        .accessibilityValue(model.spokenPosition)
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: model.skipForward()
+            case .decrement: model.skipBack()
+            @unknown default: break
+            }
+        }
     }
 
     /// The thumb's leading-edge offset, clamped so it never leaves the track.

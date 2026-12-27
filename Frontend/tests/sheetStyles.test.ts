@@ -1,0 +1,41 @@
+import { expect, it } from "vitest";
+import base from "../src/styles/base.css?inline";
+import layout from "../src/styles/layout.css?inline";
+import screens from "../src/styles/screens.css?inline";
+import tokens from "../src/styles/tokens.css?inline";
+
+const sheets = [tokens, base, layout, screens].join("\n").replace(/\/\*[\s\S]*?\*\//g, "");
+
+it("lets High Contrast reach sheets by leaving text and lines to the page's tokens", () => {
+  const overlay = /\.astrid-settings-overlay \{([^}]*)\}/.exec(sheets)![1]!;
+  expect(overlay).toContain("--surface-raised:");
+  expect(overlay).not.toMatch(/--(text|border|separator|accent)[\w-]*:/);
+  expect(sheets).not.toContain("--settings-modal");
+});
+
+it("does not restyle shared controls for one kind of sheet", () => {
+  expect(sheets).not.toMatch(
+    /-overlay \.astrid-(button|input|switch|segmented|checkbox|field|chip|notice)\b/,
+  );
+});
+
+it("keeps a closing dialog still under Reduce Motion", () => {
+  // These beat the plain `.astrid-dialog` rule, so they need their own reset.
+  for (const [overlay, dialog] of [
+    [".astrid-settings-overlay", ".astrid-settings"],
+    [".astrid-dialog-backdrop", ".astrid-dialog"],
+  ]) {
+    const rule = new RegExp(`\\${overlay}\\[data-closing\\] \\${dialog} \\{\\s*transform: none;`);
+    expect(sheets).toMatch(rule);
+  }
+});
+
+it("reads only custom properties that something defines", () => {
+  const set = new Set(sheets.match(/--[\w-]+(?=\s*:)/g));
+  // Set from the host page or inline by a component.
+  const given = [/^--accent$/, /^--tooltip-arrow-x$/, /^--slider-fill$/, /^--expandable-lines$/];
+  const unknown = [...sheets.matchAll(/var\((--[\w-]+)\)/g)]
+    .map((match) => match[1]!)
+    .filter((name) => !set.has(name) && !given.some((known) => known.test(name)));
+  expect([...new Set(unknown)]).toEqual([]);
+});

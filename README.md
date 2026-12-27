@@ -65,6 +65,7 @@ Click any screenshot to open it full size.
 
 ## Features
 
+- **Finds your server** - Silo servers on your local network are listed when you connect.
 - **Multiple sign-in methods supported** - sign in with the typical username/password, device code or SSO (needs to be configured on Silo first).
 - **Direct play, remux and transcode** - Astrid follows Silo's chosen playback and is optimised to take advantage of your Mac's native hardware.
 - **Subtitles** - browse, download and upload subtitles via Silo's connected subtitle provider, all in the player.

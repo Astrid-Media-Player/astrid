@@ -161,7 +161,7 @@ function StyleRows({
   };
   if (!Object.keys(fonts).includes(style.fontFamily)) fonts[style.fontFamily] = style.fontFamily;
   return (
-    <div className="astrid-pref-list astrid-pref-list--plain">
+    <div className="astrid-pref-list">
       {choice("fontFamily", t("Font"), fonts)}
       {choice("fontSize", t("Text size"), {
         small: t("Small"),
@@ -349,10 +349,7 @@ export function SubtitleAppearanceSettings({
   return (
     <>
       {(!matches || matches.appearance) && appearanceScope !== "unavailable" && (
-        <section
-          className="astrid-settings-card astrid-settings-card--list"
-          aria-label={t("Subtitle appearance")}
-        >
+        <section className="astrid-settings-card" aria-label={t("Subtitle appearance")}>
           <header className="astrid-settings-card__head">
             <h3>{t("Subtitle appearance")}</h3>
             <p className="astrid-settings-card__hint">
@@ -369,10 +366,7 @@ export function SubtitleAppearanceSettings({
         </section>
       )}
       {(!matches || matches.brightness) && brightnessScope !== "unavailable" && (
-        <section
-          className="astrid-settings-card astrid-settings-card--list"
-          aria-label={t("Subtitle brightness")}
-        >
+        <section className="astrid-settings-card" aria-label={t("Subtitle brightness")}>
           <SettingsDisclosure
             name="subtitle-brightness"
             label={t("Subtitle brightness")}
@@ -385,7 +379,7 @@ export function SubtitleAppearanceSettings({
               </p>
             </header>
             <Preview style={appearance} brightness={brightness[range]} />
-            <div className="astrid-pref-list astrid-pref-list--plain">
+            <div className="astrid-pref-list">
               {(Object.keys(formats) as Range[]).map((key) => (
                 <Percent
                   key={key}

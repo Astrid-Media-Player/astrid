@@ -74,7 +74,7 @@ final class PlaybackStage {
     /// The window the player is hosted in, watched for a move to another
     /// display so the plan's output can be renegotiated.
     @ObservationIgnored weak var hostWindow: NSWindow?
-    @ObservationIgnored private var screenObserver: NSObjectProtocol?
+    @ObservationIgnored private var screenObservers: [NSObjectProtocol] = []
     /// Picture in Picture for the app's one player layer (AVFoundation path).
     @ObservationIgnored private lazy var pictureInPicture = PictureInPictureController(layer: playerLayer)
     /// Picture in Picture for the AetherEngine surface.
@@ -272,24 +272,26 @@ final class PlaybackStage {
     /// hands the same scope provider the rest of playback uses).
     @ObservationIgnored var profileScope: (@MainActor () async -> ProfileScope?)?
 
-    /// Watches the host window for a move to another display. The plan's
-    /// native HDR presentation is decided against the output, so a new display
+    /// Watches the host window for a move to another display, and that display
+    /// for a change such as HDR being turned on. The plan's native HDR presentation is decided against the output, so a new display
     /// is renegotiated through an `output_change` replan rather than left on
     /// the old display's plan.
     private func observeScreenChanges(for window: NSWindow?) {
-        if let screenObserver {
-            NotificationCenter.default.removeObserver(screenObserver)
-            self.screenObserver = nil
-        }
+        screenObservers.forEach(NotificationCenter.default.removeObserver)
+        screenObservers = []
         guard let window else { return }
-        screenObserver = NotificationCenter.default.addObserver(
-            forName: NSWindow.didChangeScreenNotification, object: window, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self, let screen = self.hostWindow?.screen else { return }
-                self.playerLayer.contentsScale = screen.backingScaleFactor
-                self.session?.noteDisplayChanged(screen: screen)
-                self.channel?.outputChanged()
+        let changes: [(Notification.Name, Any?)] = [
+            (NSWindow.didChangeScreenNotification, window),
+            (NSApplication.didChangeScreenParametersNotification, nil)
+        ]
+        screenObservers = changes.map { name, object in
+            NotificationCenter.default.addObserver(forName: name, object: object, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, let screen = self.hostWindow?.screen else { return }
+                    self.playerLayer.contentsScale = screen.backingScaleFactor
+                    self.session?.noteDisplayChanged(screen: screen)
+                    self.channel?.outputChanged()
+                }
             }
         }
     }
@@ -385,10 +387,8 @@ final class PlaybackStage {
         let termination = PlaybackTermination.shared
         if termination.activeStage === self { termination.activeStage = nil }
         let wasPlaying = mode != .hidden
-        if let screenObserver {
-            NotificationCenter.default.removeObserver(screenObserver)
-            self.screenObserver = nil
-        }
+        screenObservers.forEach(NotificationCenter.default.removeObserver)
+        screenObservers = []
         aetherPictureInPicture?.stop()
         aetherPictureInPicture = nil
         let stoppedRequest = currentRequest
