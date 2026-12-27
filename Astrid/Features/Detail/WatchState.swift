@@ -53,7 +53,9 @@ nonisolated struct WatchState: Equatable, Sendable {
     /// of the end (the same rule the official Apple client's detail pages
     /// use). Nil for a fresh item, one played to the end, or an unknown state.
     var savedResumePosition: Double? {
-        let duration = userData?.durationSeconds ?? preferredVersion?.durationSeconds
+        // One part's length says nothing about a position in the whole title.
+        let duration = userData?.durationSeconds
+            ?? preferredVersion.flatMap { $0.isVideoPart ? nil : $0.durationSeconds }
         return PlaybackResumePoint.position(userData?.positionSeconds, duration: duration)
     }
 
@@ -126,6 +128,13 @@ nonisolated struct PlayableVersion: Equatable, Sendable {
     var editionKey = ""
     /// How many files the presentation is split over.
     var partCount = 1
+    /// Which of those files this is, from 1.
+    var partIndex: Int?
+    /// `presentation_kind` and `presentation_group_key`: how the title is split,
+    /// and which files belong together.
+    var presentationKind = ""
+    var presentationKey = ""
+    var isHDR = false
 
     var isSingleFile: Bool { partCount <= 1 }
     var knownDuration: Double? { durationSeconds.flatMap { $0 > 0 ? $0 : nil } }
@@ -245,8 +254,7 @@ nonisolated extension WatchState {
                 fileID: Int(rawID),
                 rawFileID: rawID,
                 resolution: resolution,
-                codecVideo: video,
-                codecAudio: audio,
+                codecVideo: video, codecAudio: audio,
                 container: version["container"] as? String ?? "",
                 durationSeconds: (version["duration_seconds"] as? NSNumber)?.doubleValue,
                 label: parts.isEmpty ? "Original" : parts.joined(separator: " · "),
@@ -259,7 +267,11 @@ nonisolated extension WatchState {
                     ?? []).compactMap(TitleSubtitle.init),
                 markers: MarkerSpan.all(in: version),
                 editionKey: (version["edition_key"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
-                partCount: (version["presentation_part_total"] as? NSNumber)?.intValue ?? 1)
+                partCount: (version["presentation_part_total"] as? NSNumber)?.intValue ?? 1,
+                partIndex: (version["presentation_part_index"] as? NSNumber)?.intValue,
+                presentationKind: version["presentation_kind"] as? String ?? "",
+                presentationKey: version["presentation_group_key"] as? String ?? "",
+                isHDR: version["hdr"] as? Bool ?? false)
         }
     }
 

@@ -40,7 +40,10 @@ extension WebSessionController {
     func mirrorPlaybackProgress(
         request: PlaybackRequest, position: Double, duration: Double
     ) {
+        // The row holds a position in the downloaded file. A part's end written
+        // there could later sync as the end of the whole title.
         guard !request.isOfflinePlayback,
+              !(request.startRequest.usesItemTimeline && request.watch.hasVideoParts),
               let manager = playbackSourceResolver.downloadManager(),
               manager.records.contains(where: {
                   $0.episodeID == request.itemID || ($0.episodeID == nil && $0.contentID == request.itemID)
@@ -63,6 +66,7 @@ extension WebSessionController {
         fallbackStartPosition: Double? = nil,
         automaticStarts: Int = 0,
         offerResumePrompt: Bool = true,
+        resumesRewatch: Bool = false,
         restorePlayingNextFor sourceModel: PlayerModel? = nil
     ) async {
         resumePrompt = nil
@@ -90,25 +94,23 @@ extension WebSessionController {
                 await startOfflinePlayback(
                     local: local, startPosition: start, queue: localQueue,
                     automaticStarts: automaticStarts)
-            case .server(let scope, let watch, let serverResume, let localAuthoritative):
+            case .server(let scope, let watch, let serverResume, let localAuthoritative, let positionFileID):
+                // Silo keeps a split title's position through a rewatch.
+                let fromBeginning = fromBeginning && !(resumesRewatch && serverResume != nil
+                    && watch.hasVideoParts && watch.userData?.isPlayed == true)
                 let resume = localAuthoritative ? serverResume : (serverResume ?? fallbackStartPosition)
                 if offerResumePrompt, !fromBeginning, let position = resume {
                     presentResumePrompt(
                         itemID: itemID, scope: scope, watch: watch,
-                        position: position, queue: queue ?? [itemID], tracks: tracks)
+                        position: position, queue: queue ?? [itemID], tracks: tracks,
+                        positionFileID: positionFileID)
                     return
                 }
-                let start: Double?
-                if fromBeginning {
-                    start = 0
-                } else if localAuthoritative && resume == nil {
-                    start = 0
-                } else {
-                    start = resume
-                }
+                let start: Double? = fromBeginning || (localAuthoritative && resume == nil) ? 0 : resume
                 let prompt = ResumePrompt(
                     itemID: itemID, scope: scope, watch: watch, position: nil,
-                    queue: queue ?? [itemID], tracks: tracks)
+                    queue: queue ?? [itemID], tracks: tracks,
+                    positionFileID: fromBeginning ? nil : positionFileID)
                 await startPlayback(
                     prompt, startPosition: start, queue: queue ?? [itemID],
                     automaticStarts: automaticStarts)

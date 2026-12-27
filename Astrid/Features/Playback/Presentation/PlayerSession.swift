@@ -107,6 +107,7 @@ final class PlayerSession {
     var started = false
     var onServerNotice: ((PlayerServerNotice) -> Void)?
     var onPausedTimeout: ((Double, TitleTrackChoice?) -> Void)?
+    var onPartEnded: ((NextPart) -> Void)?
     var finished = false
     var startup = PlaybackStartup()
     var startupTask: Task<Void, Never>?

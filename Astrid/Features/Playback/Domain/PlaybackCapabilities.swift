@@ -138,6 +138,9 @@ nonisolated extension PlaybackCapabilities {
         /// The server accepts codec-scoped
         /// `client_managed_dynamic_range_<codec>_v1` claims on `original_http`.
         case codecManagedDynamicRange = "codec_managed_dynamic_range_v1"
+        /// The server opens the right part of a split movie or episode and
+        /// saves one position for the whole title.
+        case multipartItemTimeline = "multipart_item_timeline_v1"
     }
 
     /// Delivery feature carried inside `deliveries.hls.features`, not

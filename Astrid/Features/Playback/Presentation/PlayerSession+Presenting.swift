@@ -50,14 +50,15 @@ extension PlayerSession {
     /// - a dismissed card stays down for the announced item
     ///   (`PlayerModel.isPlayingNextDismissed`), and
     ///   `playback.next_up_enabled` false keeps it, the countdown and
-    ///   automatic advance off.
+    ///   automatic advance off;
+    /// - a part that another part follows is not the end of the title.
     func evaluatePlayingNext(at position: Double) {
         guard model.stage != .ended, let duration = model.scrubbableDuration else { return }
         let settings = playingNextPromptSettings
         guard settings.nextUpEnabled else { return }
         if PlayingNextTrigger.isInWindow(
             position: position, duration: duration,
-            promptSeconds: settings.nextUpPromptSeconds) {
+            promptSeconds: settings.nextUpPromptSeconds), nextPart == nil {
             model.showPlayingNext()
         } else {
             // Back before the prompt window: the card closes so it can open
@@ -234,7 +235,9 @@ extension PlayerSession {
                 model.show(plan.degradationWarnings.compactMap(PlaybackNotice.from).first)
             }
             startHeartbeat()
-            let requested = titleTracks?.audio.map { TrackIdentity(id: "file:\(request.fileID):audio:\($0)", index: $0) }
+            let opened = originalWatch?.areDifferentParts(plan.effectiveMediaFileID, request.fileID) == true
+                ? plan.effectiveMediaFileID : request.fileID
+            let requested = titleTracks?.audio.map { TrackIdentity(id: "file:\(opened):audio:\($0)", index: $0) }
             applyInitialSubtitles(for: plan)
             await applyAudioTracks(for: plan, requested: requested)
             applyPendingQualityChangeIfNeeded()
@@ -288,7 +291,7 @@ extension PlayerSession {
         let inventory = plan.subtitle.inventory
         let current = plan.subtitle.isOff ? nil : inventory.first { $0.trackID == plan.subtitle.trackID }
         // Only the negotiated inventory can supply a playback track ID.
-        let choice = titleTracks
+        let choice = originalWatch?.trackChoice(titleTracks, on: plan.effectiveMediaFileID) ?? titleTracks
         titleTracks = nil
         if let choice, choice.fileID == plan.effectiveMediaFileID, !forceSubtitlesOff,
            let subtitle = choice.subtitle {

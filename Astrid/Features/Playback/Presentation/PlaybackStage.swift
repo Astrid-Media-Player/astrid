@@ -149,7 +149,11 @@ final class PlaybackStage {
             self.pausedTimeoutPrompt = ResumePrompt(
                 itemID: request.itemID, scope: request.scope, watch: request.watch,
                 position: position, queue: request.queue, tracks: tracks,
-                offlineDownloadID: offlineDownloadID)
+                offlineDownloadID: offlineDownloadID, positionFileID: tracks?.fileID)
+        }
+        session.onPartEnded = { [weak self, weak session] part in
+            guard let self, self.session === session, let model = self.model, let request = self.currentRequest else { return }
+            self.continueToPart(part, of: request, model: model)
         }
         session.volumeStore = volumeStore
         self.model = model

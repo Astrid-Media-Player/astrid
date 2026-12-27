@@ -29,6 +29,9 @@ struct ResumePrompt {
     /// Set when this prompt came from a completed local download: answering it
     /// starts that file again, never a Silo stream.
     var offlineDownloadID: String?
+    /// The file `position` is inside, when it is not a position in the whole
+    /// title.
+    var positionFileID: Int?
 }
 
 extension WebSessionController {
@@ -57,8 +60,9 @@ extension WebSessionController {
         let fields = try Self.requireObject(payload, allowed: ["itemID", "resume"])
         let itemID = try Self.stringField(fields, "itemID")
         let resume = try Self.boolField(fields, "resume")
-        guard let prompt = resumePrompt, prompt.itemID == itemID else { return }
+        guard var prompt = resumePrompt, prompt.itemID == itemID else { return }
         resumePrompt = nil
+        if !resume { prompt.positionFileID = nil }
         let startPosition: Double? = resume ? prompt.position : 0
         if let downloadID = prompt.offlineDownloadID {
             await startOfflinePlayback(
@@ -71,11 +75,13 @@ extension WebSessionController {
     /// Presents the one shared Resume Watching prompt for a saved position.
     func presentResumePrompt(
         itemID: String, scope: ProfileScope, watch: WatchState, position: Double,
-        queue: [String], tracks: TitleTrackChoice? = nil, offlineDownloadID: String? = nil
+        queue: [String], tracks: TitleTrackChoice? = nil, offlineDownloadID: String? = nil,
+        positionFileID: Int? = nil
     ) {
         resumePrompt = ResumePrompt(
             itemID: itemID, scope: scope, watch: watch, position: position,
-            queue: queue, tracks: tracks, offlineDownloadID: offlineDownloadID)
+            queue: queue, tracks: tracks, offlineDownloadID: offlineDownloadID,
+            positionFileID: positionFileID)
         emitEvent(
             WebBridgeEvents.resume,
             WebResumePrompt(itemID: itemID, title: watch.title, positionSeconds: position))
@@ -143,6 +149,7 @@ extension WebSessionController {
                 queue: plan.queue, tracks: tracks,
                 fallbackStartPosition: plan.start.isResume ? plan.start.startPositionSeconds : nil,
                 automaticStarts: automaticStarts, offerResumePrompt: true,
+                resumesRewatch: plan.action == .playEpisode,
                 restorePlayingNextFor: source)
         }
     }
@@ -168,7 +175,8 @@ extension WebSessionController {
         guard currentScope.addressesSameProfile(as: prompt.scope) else { return }
         let resumed = ResumePrompt(
             itemID: prompt.itemID, scope: currentScope, watch: prompt.watch,
-            position: prompt.position, queue: prompt.queue, tracks: prompt.tracks)
+            position: prompt.position, queue: prompt.queue, tracks: prompt.tracks,
+            positionFileID: prompt.positionFileID)
         await startPlayback(resumed, startPosition: prompt.position)
     }
 
@@ -198,7 +206,8 @@ extension WebSessionController {
         try await playbackSourceResolver.makeStreamRequest(
             PlaybackSourceResolver.StreamRequestSpec(
                 itemID: prompt.itemID, scope: prompt.scope, watch: prompt.watch,
-                startPosition: startPosition, queue: queue ?? prompt.queue, tracks: prompt.tracks))
+                startPosition: startPosition, positionFileID: prompt.positionFileID,
+                queue: queue ?? prompt.queue, tracks: prompt.tracks))
     }
 
     func handleEndOfMedia(_ action: EndOfMediaAction) {

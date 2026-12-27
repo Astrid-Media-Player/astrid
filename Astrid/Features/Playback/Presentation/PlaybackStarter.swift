@@ -26,6 +26,8 @@ nonisolated struct PlaybackStarter: Sendable {
     ///     fresh item, or one with no meaningful saved point) omits
     ///     `start_position` so the server resolves the profile's saved resume
     ///     point; `0` starts over; a value resumes exactly there.
+    ///   - positionFileID: the file `startPosition` is inside, when it is not a
+    ///     position in the whole title.
     ///   - queue: the automatic-continuation queue chosen by
     ///     `PlaybackResolver`, in canonical episode order with `itemID` first.
     ///     Defaults to just `itemID`, so nothing plays after a film.
@@ -38,6 +40,7 @@ nonisolated struct PlaybackStarter: Sendable {
         capabilitiesProbe: PlaybackCapabilityProbe? = nil,
         watch prefetchedWatch: WatchState? = nil,
         startPosition: Double? = nil,
+        positionFileID: Int? = nil,
         queue: [String]? = nil,
         tracks: TitleTrackChoice? = nil,
         container: ModelContainer? = nil,
@@ -65,7 +68,8 @@ nonisolated struct PlaybackStarter: Sendable {
         // rendering and continuation.
         let effective = try await Self.effectiveSettings(client, scope: scope)
         let chosen = broadcast.map { $0.version(in: watch, quality: effective.preferredQuality) } ?? watch.preferredVersion
-        guard let version = chosen else { throw PlaybackStartError.noVersions }
+        let (version, position) = try Self.opening(
+            chosen, of: watch, at: startPosition, in: positionFileID, placesParts: broadcast == nil && server.has(.multipartItemTimeline))
         guard let fileID = version.fileID else {
             // The server named a file Astrid cannot address: an identifier that
             // is not a positive integer cannot be sent as a start's `file_id`.
@@ -90,7 +94,7 @@ nonisolated struct PlaybackStarter: Sendable {
         // instead of guessing. A failed check leaves the start to the server.
         let connection = await PlaybackConnectionProbe.resolve(transport: transport, server: server)
         let scopedProbe = probe.forVersions(watch.versions)
-        let choice = tracks.flatMap { $0.fileID == fileID ? $0 : nil }
+        let choice = watch.trackChoice(tracks, on: fileID)
         var audio = choice?.audioSelection(in: version)
         if audio == nil, broadcast == nil, let container {
             audio = await MainActor.run {
@@ -102,7 +106,7 @@ nonisolated struct PlaybackStarter: Sendable {
             fileID: fileID, scope: scope, attemptID: attemptID, probe: scopedProbe,
             server: server, estimateKbps: connection.estimateKbps,
             // The channel moved on while the reads above were answered.
-            startPositionSeconds: broadcast?.startPosition(in: version, of: watch) ?? startPosition,
+            startPositionSeconds: broadcast?.startPosition(in: version, of: watch) ?? position,
             qualityPreference: effective.preferredQuality, audio: audio, broadcast: broadcast?.selection))
         var request = Self.playbackRequest(
             start: PlaybackFacts(
@@ -113,6 +117,23 @@ nonisolated struct PlaybackStarter: Sendable {
                 capabilityProbe: scopedProbe))
         request.titleTracks = choice
         return request
+    }
+
+    /// The file a start names and the position it sends, when Silo places the
+    /// parts of a split title. The saved point is left to Silo: only a start over
+    /// and a position inside a known part are sent.
+    private static func opening(
+        _ chosen: PlayableVersion?, of watch: WatchState, at position: Double?, in positionFileID: Int?, placesParts: Bool
+    ) throws -> (PlayableVersion, Double?) {
+        guard let chosen else { throw PlaybackStartError.noVersions }
+        guard placesParts, watch.hasVideoParts else { return (chosen, position) }
+        if let positionFileID {
+            if let file = watch.version(positionFileID) { return (file, position) }
+            // The next part is gone. Starting over would replay the first one.
+            guard position != 0 else { throw PlaybackStartError.noVersions }
+        }
+        guard chosen.isVideoPart else { return (chosen, position) }
+        return (watch.firstPart(of: chosen), position == 0 ? 0 : nil)
     }
 
     private static func effectiveSettings(

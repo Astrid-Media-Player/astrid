@@ -192,6 +192,35 @@ A crash or force quit can bypass AppKit entirely. Silo then applies its
 [session expiry rules](https://github.com/Silo-Server/silo-server/blob/e95214f838adb262ba8144377322fdf8d5a4e58b/docs/architecture/playback-lifecycle.md)
 using the last activity and progress it received.
 
+#### Split movies and episodes
+
+A movie on two discs or an episode in several files is one title whose parts
+each play on their own clock. When Silo advertises `multipart_item_timeline_v1`,
+Astrid lists it in `client_features` and Silo opens the right part and saves one
+position for the whole title. `MultipartVideo.swift` picks the file a start names:
+
+| Start | `file_id` | `start_position` |
+|---|---|---|
+| Resume | first part | omitted, so Silo picks the part |
+| Start over | first part | `0` |
+| Next part | that part | `0` |
+| Pause timeout, retry or unsent offline position | the part the position is inside | that position |
+
+- Progress and stop samples stay positions in the playing file. Silo adds up the
+  parts, and only the last one marks the title watched.
+- `user_data` positions are on the whole title. Never send one as a
+  `start_position`, or compare it with one part's length.
+- The end of a part starts the next one without a Next Up card or countdown,
+  even when automatic play of the next episode is off.
+- Silo keeps the position of a rewatch, so Play on a watched split episode
+  offers it.
+- A streamed part does not move the local position of a downloaded copy. A
+  download holds one file, and `syncProgress` cannot say which part it was, so
+  finishing any part offline can still mark the title watched.
+
+An older server gets the same requests as before and saves nothing for a part.
+See [multipart video](https://github.com/Silo-Server/silo-server/blob/1f2c626d9edb25cefe5679489db9f19ebe69c590/docs/progress-api.md#multipart-video).
+
 ### 2.7 Replan
 
 `operation` is one of `failure_recovery`, `seek_failure_recovery`,
@@ -1476,6 +1505,7 @@ the official Apple client's rule) — an alert asks **"Continue Watching?"**
 as `start_position`; Start from Beginning sends `0` (the contract's "start
 over"); Cancel starts nothing. A title with no meaningful saved point omits
 `start_position`, leaving the server's own saved resume point in force. The
+[Split titles](#split-movies-and-episodes) also omit it on Resume. The
 watch state read for the prompt is reused for the start request
 (`PlaybackStarter.prepare(..., watch:startPosition:)`).
 

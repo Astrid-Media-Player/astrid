@@ -24,6 +24,8 @@ final class ReacquireTransport: PlaybackTransport, @unchecked Sendable {
     var startError: PlaybackTransportError?
     var replanError: PlaybackTransportError?
     var capabilityFeatures: Set<String> = []
+    /// The file a start plays, whatever it asked for.
+    var effectiveFileID = 42
 
     func capabilities() async throws -> PlaybackCapabilities {
         PlaybackCapabilities(installationID: "install-1", revision: nil, state: nil,
@@ -39,7 +41,7 @@ final class ReacquireTransport: PlaybackTransport, @unchecked Sendable {
         if let failure { throw failure }
         // The server plans from the requested start position: the same player
         // clock start as the source position on a direct plan.
-        let plan = Self.plan(position: request.startPositionSeconds ?? 0)
+        let plan = Self.plan(position: request.startPositionSeconds ?? 0, file: effectiveFileID)
         return .playable(plan)
     }
 
@@ -66,7 +68,7 @@ final class ReacquireTransport: PlaybackTransport, @unchecked Sendable {
     func reportRouteEvent(_ event: RouteEvent) async throws {}
     func fetchSubtitle(artifactURL: String) async throws -> Data { Data() }
 
-    static func plan(position: Double) -> PlaybackPlan {
+    static func plan(position: Double, file: Int = 42) -> PlaybackPlan {
         PlaybackPlan(
             planID: "plan:1", planAttemptKey: "v3:initial", sessionID: "session-1",
             expiresAt: "2030-01-01T00:00:00Z", delivery: .originalHTTP,
@@ -85,7 +87,7 @@ final class ReacquireTransport: PlaybackTransport, @unchecked Sendable {
             subtitleFidelityPolicy: .allowSimplifiedRendering,
             availableQualities: [], activeQuality: nil, degradationWarnings: [],
             decisionReason: "validated_original_playback",
-            requestedMediaFileID: 42, effectiveMediaFileID: 42,
+            requestedMediaFileID: 42, effectiveMediaFileID: file,
             source: nil, bandwidthLimit: nil, mediaTransport: .regular,
             playbackMethod: nil, adaptationReasons: [])
     }
