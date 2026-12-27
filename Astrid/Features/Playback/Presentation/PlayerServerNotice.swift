@@ -42,8 +42,9 @@ struct PlayerServerBanner: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: notice.warning ? "exclamationmark.triangle.fill" : "info.circle.fill")
-                .foregroundStyle(notice.warning ? Color.orange : Color.accentColor)
+            PhosphorIcon(name: notice.warning ? .warning : .info)
+                .frame(width: 18, height: 18)
+                .foregroundStyle(notice.warning ? AstridTokens.warning : AstridTokens.textSecondary)
                 .accessibilityHidden(true)
             ViewThatFits(in: .vertical) {
                 content.fixedSize(horizontal: false, vertical: true)
@@ -51,13 +52,14 @@ struct PlayerServerBanner: View {
             }
             .frame(maxHeight: 180, alignment: .top)
             .fixedSize(horizontal: false, vertical: true)
-            Button(action: dismiss) { Image(systemName: "xmark") }
-                .buttonStyle(.plain)
-                .accessibilityLabel(L10n.string("Dismiss"))
+            DialogIconButton(icon: .xmark, size: 11, frame: 22, label: L10n.string("Dismiss"), action: dismiss)
         }
         .padding(16)
         .frame(maxWidth: 460)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+        .background(
+            AstridTokens.surfaceOverlay,
+            in: RoundedRectangle(cornerRadius: AstridTokens.radiusLg, style: .continuous))
+        .shadow(color: .black.opacity(0.4), radius: 12, y: 4)
         .padding(.horizontal)
         .task(id: notice.id) {
             do { try await Task.sleep(for: .seconds(12)) } catch { return }
@@ -67,8 +69,14 @@ struct PlayerServerBanner: View {
 
     private var content: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(verbatim: notice.title).font(.headline)
-            if let message = notice.message { Text(verbatim: message) }
+            Text(verbatim: notice.title)
+                .font(AstridFont.text(.callout, weight: .semibold))
+                .foregroundStyle(AstridTokens.textPrimary)
+            if let message = notice.message {
+                Text(verbatim: message)
+                    .font(AstridFont.text(.caption))
+                    .foregroundStyle(AstridTokens.textSecondary)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

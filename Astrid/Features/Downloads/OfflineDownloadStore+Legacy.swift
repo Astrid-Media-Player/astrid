@@ -23,7 +23,7 @@ extension OfflineDownloadStore {
 
     func migrateLegacyDownloadIfNeeded(serverURL: String, profileID: String, downloadID: String) {
         guard isDefaultLocation else { return }
-        for legacyRoot in Self.legacyRoots where Self.migrateDownloadIfNeeded(
+        for legacyRoot in Self.legacyRoots() where Self.migrateDownloadIfNeeded(
             from: legacyRoot, to: self, serverURL: serverURL,
             profileID: profileID, downloadID: downloadID) {
             return

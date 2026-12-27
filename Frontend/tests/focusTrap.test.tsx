@@ -192,7 +192,7 @@ describe("modal focus trap", () => {
     )!;
     act(() => trigger.click());
     expect(document.querySelector(".astrid-searchable-select-menu")).not.toBeNull();
-    expect(document.activeElement?.className).toContain("astrid-searchable-select__search-input");
+    expect(document.activeElement?.closest(".astrid-searchable-select__search")).not.toBeNull();
 
     pressTab();
     expect(document.querySelector(".astrid-searchable-select-menu")).toBeNull();

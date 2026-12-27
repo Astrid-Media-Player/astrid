@@ -1,3 +1,5 @@
+import { FilterChip } from "../../components/common/FilterChip";
+import { DialogPresence } from "../../components/common/DialogPresence";
 import { Button } from "../../components/common/Button";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Skeleton } from "../../components/common/Skeleton";
@@ -400,15 +402,13 @@ export function DownloadsScreen({
             ["show", capitalizeTerm(terminology.shows.plural)],
           ] as const
         ).map(([value, label]) => (
-          <button
+          <FilterChip
             key={value}
-            type="button"
-            className="astrid-downloads__filter"
-            aria-pressed={completedFilter === value}
+            selected={completedFilter === value}
             onClick={() => setCompletedFilter(value)}
           >
             {label}
-          </button>
+          </FilterChip>
         ))}
       </div>
     ) : null;
@@ -792,20 +792,22 @@ export function DownloadsScreen({
         </>
       )}
 
-      {qualityDialog && !offline ? (
-        <DownloadDialog
-          mode="changeQuality"
-          target={qualityDialog.target}
-          qualityChoices={qualityDialog.options.qualityChoices}
-          currentQualityPreset={qualityDialog.options.currentQuality.preset}
-          currentQualityLabel={qualityLabel(qualityDialog.options.currentQuality)}
-          playbackCeiling={qualityDialog.options.playbackCeiling}
-          maxSourceHeight={qualityDialog.options.maxSourceHeight}
-          terminology={terminology}
-          onClose={() => setQualityDialog(null)}
-          onConfirm={confirmQualityChange}
-        />
-      ) : null}
+      <DialogPresence>
+        {qualityDialog && !offline ? (
+          <DownloadDialog
+            mode="changeQuality"
+            target={qualityDialog.target}
+            qualityChoices={qualityDialog.options.qualityChoices}
+            currentQualityPreset={qualityDialog.options.currentQuality.preset}
+            currentQualityLabel={qualityLabel(qualityDialog.options.currentQuality)}
+            playbackCeiling={qualityDialog.options.playbackCeiling}
+            maxSourceHeight={qualityDialog.options.maxSourceHeight}
+            terminology={terminology}
+            onClose={() => setQualityDialog(null)}
+            onConfirm={confirmQualityChange}
+          />
+        ) : null}
+      </DialogPresence>
       {removal ? (
         <ConfirmDialog
           title={removal.title}
@@ -966,11 +968,9 @@ function DownloadsHeader({
       <div className="astrid-downloads__title-row">
         <h2 className="astrid-page__title">{t("Downloads")}</h2>
         {spinning ? (
-          <span
-            className="astrid-spinner astrid-downloads__spinner"
-            role="status"
-            aria-label={t("Updating…")}
-          />
+          <span className="astrid-downloads__spinner" role="status" aria-label={t("Updating…")}>
+            <Icon name="spinner" size={14} className="astrid-spin" />
+          </span>
         ) : null}
         {controls ? <div className="astrid-downloads__header-actions">{controls}</div> : null}
       </div>

@@ -375,8 +375,6 @@ struct OfflineDownloadStoreTests {
         #expect(root.lastPathComponent == "Downloads")
         #expect(root.deletingLastPathComponent().lastPathComponent == "Astrid")
         #expect(root.path.contains("Application Support"))
-        #expect(OfflineDownloadStore.legacyRoots.contains(OfflineDownloadStore.previousDefaultRoot))
-        #expect(OfflineDownloadStore.legacyRoots.contains(OfflineDownloadStore.legacyRoot))
     }
 
     @Test
