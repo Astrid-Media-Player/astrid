@@ -27,8 +27,6 @@ extension PlayerSession {
         /// `clear` removes the device's learned limit on this connection before
         /// planning (the Restore action).
         let learnedLimit: String?
-        /// Whether the caller wants playback to continue after adoption.
-        let resumePlayback: Bool
     }
 
     func requestReplan(
@@ -42,8 +40,7 @@ extension PlayerSession {
         bandwidthEstimateKbps: Int? = nil,
         bandwidthEstimateSource: BandwidthEstimateSource? = nil,
         observedThroughputKbps: Int? = nil,
-        learnedLimit: String? = nil,
-        resumePlayback: Bool = true
+        learnedLimit: String? = nil
     ) {
         if isOffline { return }
         guard coordinator.currentPlan != nil else {
@@ -56,9 +53,9 @@ extension PlayerSession {
             }
             return
         }
-        let intent = ReplanIntent(
+        enqueue(ReplanIntent(
             operation: operation,
-            positionSeconds: positionSeconds ?? coordinator.sourcePosition(),
+            positionSeconds: positionSeconds,
             qualityPreference: qualityPreference,
             failure: failure,
             subtitle: subtitle,
@@ -67,12 +64,9 @@ extension PlayerSession {
             bandwidthEstimateKbps: bandwidthEstimateKbps,
             bandwidthEstimateSource: bandwidthEstimateSource,
             observedThroughputKbps: observedThroughputKbps,
-            learnedLimit: learnedLimit,
-            resumePlayback: resumePlayback)
-        // One replan in flight: a newer intent replaces the queued one; the
-        // in-flight replan finishes first so the server never sees a
+            learnedLimit: learnedLimit))
+        // One replan in flight: it finishes first so the server never sees a
         // `failed_plan_id` that is not the session's current plan.
-        queuedReplan = intent
         guard replanTask == nil else { return }
         replanTask = Task { [weak self] in
             await self?.drainReplans()
@@ -81,11 +75,26 @@ extension PlayerSession {
 
     func drainReplans() async {
         defer { replanTask = nil }
-        while let intent = queuedReplan {
-            queuedReplan = nil
-            guard coordinator.currentPlan != nil else { return }
-            await performReplan(intent)
+        while !queuedReplans.isEmpty {
+            guard coordinator.currentPlan != nil else {
+                queuedReplans = []
+                return
+            }
+            await performReplan(queuedReplans.removeFirst())
         }
+    }
+
+    /// Adds an intent to the queue. A newer intent replaces a waiting one of
+    /// the same operation, except that an audio and a subtitle choice travel
+    /// together. Recovery runs first, then a seek, so whatever follows is
+    /// planned from the position the viewer asked for.
+    private func enqueue(_ intent: ReplanIntent) {
+        if let index = queuedReplans.firstIndex(where: { $0.operation == intent.operation }) {
+            queuedReplans[index] = intent.merged(over: queuedReplans[index])
+            return
+        }
+        let index = queuedReplans.firstIndex { $0.priority > intent.priority } ?? queuedReplans.endIndex
+        queuedReplans.insert(intent, at: index)
     }
 
     /// Applies a quality choice made while a fresh start was in flight, now
@@ -100,12 +109,28 @@ extension PlayerSession {
     }
 
     /// A fresh attempt or a different plan can supersede this request while
-    /// Silo asks us to wait. Never replay against the replacement.
+    /// Silo asks us to wait or before it answers. Never replay against the
+    /// replacement, and never apply a late answer or refusal to it.
     func requestReplanDecision(_ request: ReplanRequest) async throws -> PlaybackDecision {
-        try await transport.replanWithRetry(request) { [self] delay in
-            try await Task.sleep(for: delay)
-            guard await isCurrentReplan(request) else { throw CancellationError() }
+        let decision: PlaybackDecision
+        do {
+            decision = try await transport.replanWithRetry(request) { [self] delay in
+                try await Task.sleep(for: delay)
+                guard await isCurrentReplan(request) else { throw CancellationError() }
+            }
+        } catch {
+            guard isCurrentReplan(request) else { throw CancellationError() }
+            throw error
         }
+        guard isCurrentReplan(request) else {
+            // A replan normally answers with the session it was sent for,
+            // which whoever replaced this plan has already released.
+            if decision.plan?.sessionID != request.sessionID {
+                coordinator.releaseUnadopted(decision, installationID: request.installationID)
+            }
+            throw CancellationError()
+        }
+        return decision
     }
 
     private func isCurrentReplan(_ request: ReplanRequest) -> Bool {
@@ -151,7 +176,7 @@ extension PlayerSession {
             attemptedPlanKeys: coordinator.attemptKeyHistory(),
             attemptCount: max(1, coordinator.attemptCount),
             qualityPreference: intent.qualityPreference ?? qualityPreference,
-            positionSeconds: intent.positionSeconds,
+            positionSeconds: intent.positionSeconds ?? coordinator.sourcePosition(),
             clientFeatures: clientFeatures,
             failure: intent.failure,
             selectedTracks: replanTracks(for: plan, intent: intent),
@@ -162,15 +187,10 @@ extension PlayerSession {
             observedThroughputKbps: source == nil ? nil : intent.observedThroughputKbps,
             learnedLimit: intent.learnedLimit)
         PlaybackLog.replanRequested(intent.operation, quality: intent.qualityPreference)
-        // The plan being replaced stops being the playing plan now: its
-        // summary is posted first so the server plans the replacement from
-        // what the old plan actually did.
-        reportPlanSummary(for: plan)
         do {
             let decision = try await requestReplanDecision(request)
             switch decision {
             case .playable(let newPlan):
-                guard coordinator.currentPlan?.sessionID == plan.sessionID else { return }
                 await adoptReplan(newPlan, intent: intent)
             case .unavailable(let terminal):
                 await handleTerminal(terminal, wasStart: false)
@@ -208,13 +228,22 @@ extension PlayerSession {
         return SelectedTracksSelection(audio: audio, subtitle: subtitle)
     }
 
+    /// Records a replacement plan. When it needs a new transport, the plan it
+    /// replaces has stopped playing and its summary goes out.
+    func adoptReplacement(_ plan: PlaybackPlan, allowReuse: Bool = false) -> Bool {
+        let replaced = coordinator.currentPlan
+        let keptTransport = coordinator.adoptReplan(plan, allowReuse: allowReuse)
+        if !keptTransport, let replaced { reportPlanSummary(for: replaced) }
+        return keptTransport
+    }
+
     /// Adopts a replan's answer. A new plan that names the same transport
     /// (a subtitle switch among the stream's own renditions, or off) is applied
     /// in place; anything else is loaded into the player, resuming at the
     /// plan's own `player_start_seconds` (§6, §8).
     func adoptReplan(_ plan: PlaybackPlan, intent: ReplanIntent) async {
         let priorAudio = coordinator.currentPlan?.selectedTracks.audio
-        let keptTransport = coordinator.adoptReplan(plan, allowReuse: intent.operation != .failureRecovery
+        let keptTransport = adoptReplacement(plan, allowReuse: intent.operation != .failureRecovery
             && intent.operation != .seekFailureRecovery)
         if intent.operation != .outputChange { lastOutputChangeContext = nil }
         if keptTransport {
@@ -237,8 +266,7 @@ extension PlayerSession {
                 applySubtitleLocally(track, plan: plan)
             }
         } else {
-            let resume = intent.resumePlayback && model.wantsToPlay
-            guard await replaceLoadedPlan(plan, resumePlayback: resume, requestedAudio: intent.audio) else { return }
+            guard await replaceLoadedPlan(plan, requestedAudio: intent.audio) else { return }
         }
         // A playable fallback can still have dropped the requested subtitle.
         guard intent.rememberSubtitle, let requested = intent.subtitle,
@@ -251,13 +279,13 @@ extension PlayerSession {
         rememberSubtitle(requested)
     }
 
-    /// Loads a replacement plan into the engine and resumes if the viewer was
-    /// watching. The plan's own timeline carries the start position (a seek
+    /// Loads a replacement plan into the engine and resumes if the viewer
+    /// still wants to watch once it is ready. The plan's own timeline carries the start position (a seek
     /// reanchor's `player_start_seconds` skips copied pre-roll, §5), so no
     /// extra seek is issued here. The engine's startup path reports readiness
     /// and the first frame asynchronously; nothing waits on it here.
     @discardableResult
-    func replaceLoadedPlan(_ plan: PlaybackPlan, resumePlayback: Bool, requestedAudio: TrackIdentity? = nil) async -> Bool {
+    func replaceLoadedPlan(_ plan: PlaybackPlan, requestedAudio: TrackIdentity? = nil) async -> Bool {
         adoptPlanAccounting()
         model.update(plan: plan)
         if plan.subtitle.mode == .off {
@@ -285,6 +313,7 @@ extension PlayerSession {
             }
             return false
         }
+        guard !finished, coordinator.currentPlan?.planID == plan.planID else { return false }
         // An original rejected during load never reached begin's session
         // setup. The replacement is the first playable plan in that case.
         if !started {
@@ -294,9 +323,7 @@ extension PlayerSession {
             applyInitialSubtitles(for: plan)
         }
         monitorStartup()
-        if !resumePlayback {
-            await coordinator.pause()
-        }
+        showPausedIfNeeded()
         await applyAudioTracks(for: plan, requested: requestedAudio)
         if plan.subtitle.mode != .off,
            let track = plan.subtitle.inventory.first(where: { $0.trackID == plan.subtitle.trackID }) {
@@ -307,6 +334,7 @@ extension PlayerSession {
 
     func handleReplanFailure(_ error: PlaybackTransportError, intent: ReplanIntent) async {
         PlaybackLog.replanFailed(error)
+        noteSessionLost(error)
         if case .dependencyUnavailable = error,
            intent.operation == .failureRecovery || intent.operation == .seekFailureRecovery {
             // There is no healthy stream to keep playing after an engine fault.
@@ -353,7 +381,7 @@ extension PlayerSession {
             }
             startReconnectCycle()
         case .startNewAttempt(let position):
-            await startNewAttempt(at: position ?? intent.positionSeconds ?? coordinator.sourcePosition())
+            await startNewAttempt(at: position ?? intent.positionSeconds)
         case .recoverRoute(let classification):
             requestReplan(
                 operation: intent.operation == .seekReanchor ? .seekFailureRecovery : .failureRecovery,
@@ -377,13 +405,23 @@ extension PlayerSession {
 
     // MARK: - Engine faults
 
+    private func giveUpOnMedia() {
+        if isOffline {
+            fail(offlineFailureNotice())
+        } else {
+            failConnectionLost()
+        }
+    }
+
     func handleEngineFault(_ fault: EngineFault, message: String?, beforeFirstFrame: Bool) {
         // A fault that arrives while a replan or replacement load is in flight
         // belongs to the plan being replaced: the replan's answer decides.
         if replanTask != nil || reconnecting { return }
         coordinator.savePositionForRecovery()
         let policyFault: PlaybackFault = .engine(fault)
-        let action = coordinator.action(for: policyFault)
+        // Offline there is no server to ask for another route. Retry reopens
+        // the file at the position reached.
+        let action = isOffline ? .gaveUp : coordinator.action(for: policyFault)
         PlaybackLog.engineFault(fault, message: message, beforeFirstFrame: beforeFirstFrame, action: action)
         switch action {
         case .recoverRoute(let classification):
@@ -392,19 +430,18 @@ extension PlayerSession {
                 operation: .failureRecovery,
                 positionSeconds: coordinator.sourcePosition() ?? model.positionSeconds,
                 failure: PlaybackFailureReport(
-                    classification: classification, message: message, decoderName: nil),
-                resumePlayback: model.wantsToPlay)
+                    classification: classification, message: message, decoderName: nil))
         case .reconnect:
             if fault == .lostStream, model.wantsToPlay {
                 model.update(stage: .rebuffering)
             }
             startReconnectCycle()
         case .gaveUp:
-            failConnectionLost()
+            giveUpOnMedia()
         case .leave(let reason):
             Task { await leave(reason: reason) }
         case .startNewAttempt(let position):
-            Task { await startNewAttempt(at: position ?? coordinator.sourcePosition()) }
+            Task { await startNewAttempt(at: position) }
         case .reanchor(let target):
             requestReplan(operation: .seekReanchor, positionSeconds: target)
         case .downshift(let kbps, let observed):
@@ -413,5 +450,32 @@ extension PlayerSession {
         case .replanInvalidatedPlan, .ignore:
             break
         }
+    }
+}
+
+extension PlayerSession.ReplanIntent {
+    /// Recovery comes before a seek, and a seek before everything else.
+    var priority: Int {
+        switch operation {
+        case .failureRecovery, .seekFailureRecovery: 0
+        case .seekReanchor: 1
+        default: 2
+        }
+    }
+
+    /// This intent with the track choices of the one it replaces, where it
+    /// makes none of its own.
+    func merged(over older: Self) -> Self {
+        guard operation == .trackChange else { return self }
+        let namesSubtitle = if case .some = subtitle { true } else { false }
+        return Self(
+            operation: operation, positionSeconds: positionSeconds,
+            qualityPreference: qualityPreference, failure: failure,
+            subtitle: namesSubtitle ? subtitle : older.subtitle,
+            rememberSubtitle: namesSubtitle ? rememberSubtitle : older.rememberSubtitle,
+            audio: audio ?? older.audio,
+            bandwidthEstimateKbps: bandwidthEstimateKbps,
+            bandwidthEstimateSource: bandwidthEstimateSource,
+            observedThroughputKbps: observedThroughputKbps, learnedLimit: learnedLimit)
     }
 }

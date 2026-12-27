@@ -1,3 +1,4 @@
+import { DialogPresence } from "../../components/common/DialogPresence";
 import { ServerActionsDisabled } from "../../hooks/useServerUnavailable";
 import { ProfileImage } from "../../components/media/ProfileImage";
 import { Tooltip } from "../../components/common/Tooltip";
@@ -1673,38 +1674,57 @@ export function HomeShell({
           />
         ) : null}
 
-        {matchingItemID ? (
-          <MatchItemDialog
-            itemID={matchingItemID}
-            onClose={closeMatchDialog}
-            onOutcome={(outcome) => setNotice(outcome)}
-            onApplied={() => {
-              setMatchingItemID(undefined);
-              // Re-read the screen under the dialog (and Home's cards, through
-              // the shell's `useTitleChangeRefresh`) so every view shows the
-              // matched title's fresh facts.
-              window.dispatchEvent(
-                new CustomEvent("astrid:title-changed", { detail: { itemID: matchingItemID } }),
-              );
-            }}
-          />
-        ) : null}
+        <DialogPresence>
+          {route.kind === "collection" && route.edit ? (
+            <CollectionDetailScreen
+              collectionID={route.collectionID}
+              source={route.source}
+              title={route.title}
+              onBack={() => navigate({ ...route, edit: false })}
+              onDeleted={goBack}
+              onNotice={(message, tone) => setNotice({ message, tone })}
+            />
+          ) : null}
+        </DialogPresence>
 
-        {editingMetadataID ? (
-          <MetadataEditDialog
-            itemID={editingMetadataID}
-            onClose={closeMetadataEditor}
-            onRefresh={(title, mode) => itemRefresh.refresh(editingMetadataID, title, mode)}
-            onMoved={setEditingMetadataID}
-            onChanged={() => {
-              // Re-read the title page (and every screen showing the item) after
-              // a save so the view under the dialog shows the new metadata.
-              window.dispatchEvent(
-                new CustomEvent("astrid:title-changed", { detail: { itemID: editingMetadataID } }),
-              );
-            }}
-          />
-        ) : null}
+        <DialogPresence>
+          {matchingItemID ? (
+            <MatchItemDialog
+              itemID={matchingItemID}
+              onClose={closeMatchDialog}
+              onOutcome={(outcome) => setNotice(outcome)}
+              onApplied={() => {
+                setMatchingItemID(undefined);
+                // Re-read the screen under the dialog (and Home's cards, through
+                // the shell's `useTitleChangeRefresh`) so every view shows the
+                // matched title's fresh facts.
+                window.dispatchEvent(
+                  new CustomEvent("astrid:title-changed", { detail: { itemID: matchingItemID } }),
+                );
+              }}
+            />
+          ) : null}
+        </DialogPresence>
+
+        <DialogPresence>
+          {editingMetadataID ? (
+            <MetadataEditDialog
+              itemID={editingMetadataID}
+              onClose={closeMetadataEditor}
+              onRefresh={(title, mode) => itemRefresh.refresh(editingMetadataID, title, mode)}
+              onMoved={setEditingMetadataID}
+              onChanged={() => {
+                // Re-read the title page (and every screen showing the item) after
+                // a save so the view under the dialog shows the new metadata.
+                window.dispatchEvent(
+                  new CustomEvent("astrid:title-changed", {
+                    detail: { itemID: editingMetadataID },
+                  }),
+                );
+              }}
+            />
+          ) : null}
+        </DialogPresence>
 
         {unwrapping ? (
           <WrappedTakeover
@@ -1948,20 +1968,10 @@ function RouteView({
     setRoute({ kind: "section", sidebar: "liveTV", liveTVFilter: filter });
   switch (route.kind) {
     case "collection":
-      // The collection's own page shows its titles; "Edit collection" opens
-      // the editor sheet over it (same route, `edit` flag).
-      if (route.edit) {
-        return (
-          <CollectionDetailScreen
-            collectionID={route.collectionID}
-            source={route.source}
-            title={route.title}
-            onBack={() => setRoute({ ...route, edit: false })}
-            onDeleted={goBack}
-            onNotice={onNotice}
-          />
-        );
-      }
+      // The collection's own page shows its titles. "Edit collection" opens
+      // the editor sheet (same route, `edit` flag), which the shell draws so
+      // that it can fade out over whichever page comes next.
+      if (route.edit) return null;
       return (
         <CollectionViewScreen
           collectionID={route.collectionID}

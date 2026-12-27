@@ -1,3 +1,4 @@
+import { DialogPresence } from "../../components/common/DialogPresence";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import {
   Commands,
@@ -202,14 +203,16 @@ function LiveTVChannels({
       ) : (
         <OnNowPage {...shared} isFiltered={isFiltered} clear={() => onFilterChange({})} />
       )}
-      {customising && lineup.data ? (
-        <LiveTVSheet
-          lineup={lineup.data}
-          homeSections={homeSections}
-          onClose={() => setCustomising(false)}
-          onSaved={(message) => onNotice?.(message, "success")}
-        />
-      ) : null}
+      <DialogPresence>
+        {customising && lineup.data ? (
+          <LiveTVSheet
+            lineup={lineup.data}
+            homeSections={homeSections}
+            onClose={() => setCustomising(false)}
+            onSaved={(message) => onNotice?.(message, "success")}
+          />
+        ) : null}
+      </DialogPresence>
       {dialog}
     </div>
   );

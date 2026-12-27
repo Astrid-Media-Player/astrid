@@ -106,7 +106,7 @@ struct PlayerStatusCard: View {
                 .frame(height: 26)
             if let status {
                 Text(status)
-                    .font(AstridFont.primary(size: 15, weight: .medium))
+                    .font(AstridFont.text(.callout, weight: .medium))
                     .foregroundStyle(AstridTokens.textPrimary)
                     .monospacedDigit()
             }

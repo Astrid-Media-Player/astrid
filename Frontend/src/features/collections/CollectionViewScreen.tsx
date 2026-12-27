@@ -1,3 +1,4 @@
+import { SearchInput } from "../../components/forms/SearchInput";
 import { Button } from "../../components/common/Button";
 import { PageContinuation } from "../../components/common/PageContinuation";
 import { Tooltip } from "../../components/common/Tooltip";
@@ -330,29 +331,30 @@ export function CollectionViewScreen({
           <div className="astrid-collection-view__title-row">
             <h2 className="astrid-page__title">{displayTitle}</h2>
             {collection ? (
-              <span
-                className="astrid-collection-view__kind astrid-tooltip astrid-tooltip--wrap"
-                data-tooltip={kindHint(collection)}
-                role="img"
-                aria-label={kindHint(collection)}
-              >
-                <Icon name={KIND_ICONS[kindOf(collection.collectionType)]} size={15} />
-              </span>
+              <Tooltip content={kindHint(collection)}>
+                <span
+                  className="astrid-collection-view__kind"
+                  role="img"
+                  aria-label={kindHint(collection)}
+                >
+                  <Icon name={KIND_ICONS[kindOf(collection.collectionType)]} size={15} />
+                </span>
+              </Tooltip>
             ) : null}
           </div>
           <div className="astrid-collection-view__meta">
             <span className="astrid-collection-view__count">{inCollectionLabel(state.total)}</span>
             {canEdit && collection?.isShared ? (
-              <span
-                className="astrid-collection-view__shared astrid-tooltip astrid-tooltip--wrap"
-                data-tooltip={t(
+              <Tooltip
+                content={t(
                   "Other profiles on this account can see this collection but will be unable to make any changes.",
                 )}
-                role="status"
               >
-                <Icon name="share" size={11} />
-                {t("Shared with other profiles")}
-              </span>
+                <span className="astrid-collection-view__shared" role="status">
+                  <Icon name="share" size={11} />
+                  {t("Shared with other profiles")}
+                </span>
+              </Tooltip>
             ) : null}
             {live.refreshing ? (
               <span className="astrid-collection-view__syncing" role="status">
@@ -398,10 +400,8 @@ export function CollectionViewScreen({
       </header>
 
       {!canEdit && source === "user" ? (
-        <div className="astrid-collection-note astrid-collection-note--readonly" role="status">
-          <span className="astrid-collection-note__icon">
-            <Icon name="lock" size={16} />
-          </span>
+        <div className="astrid-collection-note" role="status">
+          <Icon name="lock" size={16} />
           <div className="astrid-collection-note__copy">
             <strong>
               {collection?.creatorName
@@ -488,41 +488,14 @@ export function CollectionViewScreen({
 
       {state.items.length > 0 ? (
         <div className="astrid-collection-view__filter">
-          <div className="astrid-search-field astrid-collection-view__filter-field" role="search">
-            <Icon name="search" size={15} className="astrid-search-field__icon" />
-            <input
-              ref={filterInputRef}
-              className="astrid-search-field__input"
-              type="search"
-              placeholder={t("Search in this collection")}
-              aria-label={t("Search this collection's titles")}
-              value={filterText}
-              spellCheck={false}
-              autoComplete="off"
-              autoCorrect="off"
-              onChange={(event) => setFilterText(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Escape" && filterText) {
-                  event.preventDefault();
-                  setFilterText("");
-                }
-              }}
-            />
-            {filterText ? (
-              <button
-                type="button"
-                className="astrid-search-field__clear astrid-tooltip"
-                aria-label={t("Clear search")}
-                data-tooltip={t("Clear search")}
-                onClick={() => {
-                  setFilterText("");
-                  filterInputRef.current?.focus();
-                }}
-              >
-                <Icon name="close" size={12} />
-              </button>
-            ) : null}
-          </div>
+          <SearchInput
+            className="astrid-collection-view__filter-field"
+            label={t("Search this collection's titles")}
+            placeholder={t("Search in this collection")}
+            value={filterText}
+            onChange={setFilterText}
+            clearsOnEscape
+          />
         </div>
       ) : null}
 
@@ -620,11 +593,9 @@ export function CollectionViewScreen({
           message={
             collection?.isShared
               ? t(
-                  "This deletes the collection for everyone you shared it with. Your media will not be deleted and will remain in your library.",
+                  "This deletes the collection for everyone you shared it with. Your media stays in your library.",
                 )
-              : t(
-                  "This deletes the collection. Your media will remain in your library and won't be affected at all.",
-                )
+              : t("This deletes the collection. Your media stays in your library.")
           }
           icon="trash"
           destructive

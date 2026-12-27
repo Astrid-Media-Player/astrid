@@ -2,17 +2,14 @@
 // top, a title, an optional short message, and two full-width buttons side by
 // side — Cancel on the left, the confirmed action (destructive styling when it
 // is) on the right. Used for Sign out and any other destructive confirmation.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "./Button";
 import { Icon, type IconName } from "./Icon";
 import { isSearchableSelectTarget } from "../forms/selectNavigation";
+import { useDialogTransition } from "../../hooks/useDialogTransition";
 import { useFocusTrap } from "../../hooks/useFocusTrap";
 import { t } from "../../i18n";
-
-/** How long the exit transition runs before the caller's handler fires
- * (matches the 180 ms `[data-closing]` transition in screens.css). */
-const CLOSE_ANIMATION_MS = 180;
 
 export interface ConfirmDialogProps {
   title: string;
@@ -43,44 +40,16 @@ export function ConfirmDialog({
   onConfirm,
   busy = false,
 }: ConfirmDialogProps) {
-  // Enter/exit animation (same choreography as Settings): mount hidden, then
-  // flip to open on the next frame so the backdrop fades in and the dialog
-  // settles with a small scale instead of appearing abruptly. A dismissal
-  // plays the reverse transition first (data-closing) and only then calls the
-  // caller's handler, so the dialog never vanishes in a single frame.
-  const [open, setOpen] = useState(false);
-  const [closing, setClosing] = useState(false);
-  const closeTimer = useRef<number | undefined>(undefined);
-  const pendingAction = useRef<(() => void) | undefined>(undefined);
+  const { closing, requestClose: leave, transition } = useDialogTransition();
   const dialogRef = useRef<HTMLDivElement>(null);
   useFocusTrap(dialogRef);
-
-  useEffect(() => {
-    const frame = window.requestAnimationFrame(() => setOpen(true));
-    return () => window.cancelAnimationFrame(frame);
-  }, []);
-
-  useEffect(
-    () => () => {
-      if (closeTimer.current !== undefined) window.clearTimeout(closeTimer.current);
-    },
-    [],
-  );
 
   /** Plays the exit transition, then runs `action` (the caller closes the dialog). */
   const requestClose = useCallback(
     (action: () => void) => {
-      if (busy || closing || closeTimer.current !== undefined) return;
-      pendingAction.current = action;
-      setClosing(true);
-      closeTimer.current = window.setTimeout(() => {
-        closeTimer.current = undefined;
-        const run = pendingAction.current;
-        pendingAction.current = undefined;
-        run?.();
-      }, CLOSE_ANIMATION_MS);
+      if (!busy && !closing) leave(action);
     },
-    [busy, closing],
+    [busy, closing, leave],
   );
 
   useEffect(() => {
@@ -100,8 +69,7 @@ export function ConfirmDialog({
     <div
       className="astrid-dialog-backdrop"
       role="presentation"
-      data-open={open && !closing ? true : undefined}
-      data-closing={closing || undefined}
+      {...transition}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) requestClose(onCancel);
       }}

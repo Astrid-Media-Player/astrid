@@ -307,7 +307,7 @@ describe("CollectionsScreen", () => {
       ownOnly,
       <CollectionsScreen openCollection={() => {}} />,
     );
-    expect(container.querySelector(".astrid-collections__filters")).toBeNull();
+    expect(container.querySelector("[role='tablist']")).toBeNull();
     expect(container.querySelector(".astrid-collections__subtitle")).toBeNull();
     expect(container.textContent).toContain("Rainy days");
     await unmount();
@@ -504,7 +504,7 @@ describe("CollectionDetailScreen", () => {
     });
     expect(sheetText()).toContain(t("Shared by {name}", { name: "Alex" }));
     expect(sheetText()).toContain(t("Only {name} can change this collection.", { name: "Alex" }));
-    expect(overlay.querySelector(".astrid-collection-note--readonly")).toBeTruthy();
+    expect(overlay.querySelector(".astrid-collection-note")).toBeTruthy();
     await unmount();
   });
 
@@ -816,7 +816,7 @@ describe("New synced list picker", () => {
     expect(picker?.textContent).toContain("Trending Movies");
     // Tabs offer the templates, the account's lists and the popular lists.
     const tabs = Array.from(
-      document.querySelectorAll(".astrid-collection-overlay .astrid-synced-picker__tab"),
+      document.querySelectorAll(".astrid-collection-overlay .astrid-synced-picker [role='tab']"),
     );
     expect(tabs.length).toBe(3);
     // The search field is always present and filters the visible rows.
@@ -843,7 +843,7 @@ describe("New synced list picker", () => {
   it("switches to the account's own MDBList lists", async () => {
     const { unmount } = await openSynced();
     const accountTab = Array.from(
-      document.querySelectorAll(".astrid-collection-overlay .astrid-synced-picker__tab"),
+      document.querySelectorAll(".astrid-collection-overlay .astrid-synced-picker [role='tab']"),
     ).find((node) => node.textContent?.includes(t("Your MDBList lists"))) as
       | HTMLButtonElement
       | undefined;
@@ -1746,7 +1746,7 @@ describe("CollectionViewScreen", () => {
       }) as CollectionDetailState["collection"],
     });
     const view = await renderView(shared);
-    const note = view.container.querySelector(".astrid-collection-note--readonly");
+    const note = view.container.querySelector(".astrid-collection-note");
     expect(note?.textContent).toContain(t("Shared by {name}", { name: "Alex" }));
     expect(note?.textContent).toContain(
       t("Only {name} can change this collection.", { name: "Alex" }),
@@ -1760,8 +1760,7 @@ describe("CollectionViewScreen", () => {
       ".astrid-collection-view__title-row .astrid-collection-view__kind",
     );
     expect(manualKind).toBeTruthy();
-    expect(manualKind?.classList.contains("astrid-tooltip")).toBe(true);
-    expect(manualKind?.getAttribute("data-tooltip")).toBe(
+    expect(manualKind?.getAttribute("aria-label")).toBe(
       t("Manual collection. You search and add the titles yourself."),
     );
     expect(manualKind?.textContent).toBe("");
@@ -1778,7 +1777,7 @@ describe("CollectionViewScreen", () => {
       }) as CollectionDetailState["collection"],
     });
     const smartKind = smart.container.querySelector(".astrid-collection-view__kind");
-    expect(smartKind?.getAttribute("data-tooltip")).toBe(
+    expect(smartKind?.getAttribute("aria-label")).toBe(
       t(
         "Smart collection. Titles are added automatically by configured rules such as matching words.",
       ),
@@ -1791,7 +1790,7 @@ describe("CollectionViewScreen", () => {
       }) as CollectionDetailState["collection"],
     });
     const syncedKind = synced.container.querySelector(".astrid-collection-view__kind");
-    expect(syncedKind?.getAttribute("data-tooltip")).toBe(
+    expect(syncedKind?.getAttribute("aria-label")).toBe(
       t("Synced list. Follows an MDBList or TMDB list, or a TMDB chart."),
     );
     await synced.unmount();
@@ -2436,8 +2435,7 @@ describe("Collection drag reorder", () => {
     ) as HTMLButtonElement | null;
     expect(handle).toBeTruthy();
     // The label uses the app's custom tooltip, not the stock HTML title hint.
-    expect(handle?.classList.contains("astrid-tooltip")).toBe(true);
-    expect(handle?.getAttribute("data-tooltip")).toBe(t("Drag to reorder"));
+    expect(handle?.getAttribute("aria-label")).toBe(t("Drag to reorder"));
     expect(handle?.hasAttribute("title")).toBe(false);
     await act(async () => {
       handle!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));

@@ -23,13 +23,13 @@ struct PlayerPlayingNextCard: View {
             metadataLine
             if !item.title.isEmpty {
                 Text(item.title)
-                    .font(AstridFont.primary(size: 25, weight: .semibold))
+                    .font(AstridFont.text(.title, weight: .semibold))
                     .foregroundStyle(AstridTokens.textPrimary)
                     .lineLimit(2)
             }
             if !item.overview.isEmpty && !hidesOverview {
                 Text(item.overview)
-                    .font(AstridFont.primary(size: 14, weight: .regular))
+                    .font(AstridFont.text(.caption))
                     .foregroundStyle(AstridTokens.textSecondary)
                     .lineLimit(3)
             }
@@ -44,7 +44,7 @@ struct PlayerPlayingNextCard: View {
     private var header: some View {
         HStack(alignment: .center, spacing: 8) {
             Text(model.asksStillWatching ? L10n.string("Still watching?") : L10n.string("Playing Next"))
-                .font(AstridFont.primary(size: 11, weight: .semibold))
+                .font(AstridFont.text(.badge, weight: .semibold))
                 .foregroundStyle(AstridTokens.textSecondary)
             Spacer(minLength: 0)
             if !model.asksStillWatching, model.playingNextCountdownSeconds > 0 {
@@ -58,7 +58,7 @@ struct PlayerPlayingNextCard: View {
     /// Remaining time before automatic playback begins.
     private var countdownBadge: some View {
         Text("\(model.playingNextCountdownSeconds)s")
-            .font(AstridFont.primary(size: 11, weight: .medium).monospacedDigit())
+            .font(AstridFont.text(.badge, weight: .medium).monospacedDigit())
             .foregroundStyle(AstridTokens.textSecondary)
             .frame(width: 36, height: 36)
             .overlay {
@@ -127,7 +127,7 @@ struct PlayerPlayingNextCard: View {
                 Text(runtime)
             }
         }
-        .font(AstridFont.primary(size: 12, weight: .regular))
+        .font(AstridFont.text(.caption2))
         .foregroundStyle(AstridTokens.textSecondary)
         .lineLimit(1)
     }
@@ -157,7 +157,7 @@ struct PlayerPlayingNextCard: View {
                         .frame(width: 14, height: 14)
                         .accessibilityHidden(true)
                     Text(playNowLabel)
-                        .font(AstridFont.primary(size: 13, weight: .medium))
+                        .font(AstridFont.text(.caption2, weight: .medium))
                 }
                 .foregroundStyle(AstridTokens.accentContrast)
                 .frame(height: 38)
@@ -179,7 +179,7 @@ struct PlayerPlayingNextCard: View {
             action: { model.dismissPlayingNext() },
             label: {
                 Text(L10n.string("Dismiss"))
-                    .font(AstridFont.primary(size: 13, weight: .medium))
+                    .font(AstridFont.text(.caption2, weight: .medium))
                     .foregroundStyle(AstridTokens.textSecondary)
                     .frame(height: 38)
                     .padding(.horizontal, 12)

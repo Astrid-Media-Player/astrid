@@ -46,8 +46,8 @@ nonisolated struct PlaybackPlan: Equatable, Sendable {
     let expiresAt: String
     let delivery: PlaybackDelivery
     let stream: PlaybackStream
-    let timeline: PlaybackTimeline
-    let selectedTracks: SelectedTracks
+    var timeline: PlaybackTimeline
+    var selectedTracks: SelectedTracks
     let effectiveRecipe: EffectiveRecipe?
     let claims: PlanClaims?
     let subtitle: SubtitleDecision
@@ -157,7 +157,7 @@ nonisolated struct PlaybackTimeline: Equatable, Sendable {
     /// The source position that byte zero of the transport corresponds to.
     let streamOriginSeconds: Double
     /// Where to seek the player after load.
-    let playerStartSeconds: Double
+    var playerStartSeconds: Double
     /// What to add to a player position to get a source position.
     let timelineOffsetSeconds: Double
     let canSeekAnywhere: Bool
@@ -222,7 +222,7 @@ nonisolated struct TrackIdentity: Equatable, Sendable {
 }
 
 nonisolated struct SelectedTracks: Equatable, Sendable {
-    let audio: TrackIdentity?
+    var audio: TrackIdentity?
     let subtitle: TrackIdentity?
 }
 

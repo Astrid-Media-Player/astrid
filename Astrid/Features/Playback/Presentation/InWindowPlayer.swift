@@ -131,7 +131,7 @@ private struct FullPlayerView: View {
                 .zIndex(4)
             } else if model.openMenu == .browseSubtitles, let browser = model.subtitleBrowser {
                 // The subtitle browser: a large standalone Astrid dialog over
-                // the picture (Settings-card styling, no Settings sidebar).
+                // the picture (sections like a Settings page).
                 // The menu value is treated as open by the chrome and the
                 // keyboard handling, so playback shortcuts stay suppressed.
                 SubtitleBrowseDialog(title: model.title, browser: browser, onDismiss: dismissMenu)

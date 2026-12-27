@@ -31,6 +31,10 @@ import Foundation
 nonisolated struct UpstreamReadMeter: Equatable, Sendable {
     /// A plan's rate needs at least this much receiving time.
     static let minimumReceivingMilliseconds = 1_000
+    /// Headroom needs this many media reads of at least this size, so a few
+    /// small or lucky bursts never count as a link that has recovered.
+    static let minimumHeadroomReads = 8
+    static let minimumHeadroomReadBytes: Int64 = 256 * 1024
     /// A tick this long after the one before does not count.
     static let maximumTickIntervalMilliseconds = 3_000
 
@@ -47,6 +51,7 @@ nonisolated struct UpstreamReadMeter: Equatable, Sendable {
     private var receivingMilliseconds: Int = 0
     private var cleanReceivedBytes: Int64 = 0
     private var cleanReceivingMilliseconds: Int = 0
+    private var cleanReads = 0
     private var cleanRestartedSinceTick = false
     private var arrivedBytes: Int64 = 0
     private var arrivingMilliseconds: Int = 0
@@ -90,7 +95,8 @@ nonisolated struct UpstreamReadMeter: Equatable, Sendable {
             if !shared, !previous.shared {
                 receivedBytes += delta
                 receivingMilliseconds += charged
-                if !crossesCleanRestart {
+                if !crossesCleanRestart, delta >= Self.minimumHeadroomReadBytes {
+                    cleanReads += 1
                     cleanReceivedBytes += delta
                     cleanReceivingMilliseconds += charged
                 }
@@ -109,6 +115,7 @@ nonisolated struct UpstreamReadMeter: Equatable, Sendable {
         receivingMilliseconds = 0
         cleanReceivedBytes = 0
         cleanReceivingMilliseconds = 0
+        cleanReads = 0
         cleanRestartedSinceTick = false
         arrivedBytes = 0
         arrivingMilliseconds = 0
@@ -123,6 +130,7 @@ nonisolated struct UpstreamReadMeter: Equatable, Sendable {
     mutating func resetRecovery() {
         cleanReceivedBytes = 0
         cleanReceivingMilliseconds = 0
+        cleanReads = 0
         cleanRestartedSinceTick = true
     }
 
@@ -134,7 +142,8 @@ nonisolated struct UpstreamReadMeter: Equatable, Sendable {
 
     /// The clean window's rate as `headroom_kbps`.
     var headroomKbps: Int? {
-        rate(bytes: cleanReceivedBytes, overMilliseconds: cleanReceivingMilliseconds)
+        guard cleanReads >= Self.minimumHeadroomReads else { return nil }
+        return rate(bytes: cleanReceivedBytes, overMilliseconds: cleanReceivingMilliseconds)
     }
 
     /// What the link delivered while the plan's media arrived: the counted

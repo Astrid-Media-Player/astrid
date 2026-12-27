@@ -27,16 +27,16 @@ struct PlayerStatsMenu: View {
                         PhosphorIcon(name: showsStats ? .check : .info)
                             .frame(width: 16, height: 16)
                         Text(verbatim: L10n.string("Playback stats"))
-                            .font(.system(size: 13))
+                            .font(AstridFont.text(.caption))
                         Spacer(minLength: 0)
                     }
                     .padding(.horizontal, 8)
                     .frame(maxHeight: .infinity)
-                    .background(hovering ? AstridTokens.hoverWash : Color.clear, in: .rect(cornerRadius: 6))
+                    .background(hovering ? AstridTokens.hoverWash : Color.clear, in: .rect(cornerRadius: AstridTokens.radiusSm))
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(.white)
+                .foregroundStyle(AstridTokens.textPrimary)
                 .accessibilityValue(showsStats ? L10n.string("On") : L10n.string("Off"))
                 .onHover { hovering = $0 }
                 .pointingHand()
@@ -44,7 +44,7 @@ struct PlayerStatsMenu: View {
                 .onDisappear { hovering = false }
                 .padding(6)
                 .frame(width: Self.size.width, height: Self.size.height)
-                .background(AstridTokens.surfaceOverlay, in: .rect(cornerRadius: 12))
+                .background(AstridTokens.surfaceOverlay, in: .rect(cornerRadius: AstridTokens.radiusLg))
                 .shadow(color: .black.opacity(0.4), radius: 12, y: 4)
                 .offset(x: origin.x, y: origin.y)
             }

@@ -126,9 +126,14 @@ Use `Scripts/start-dev.sh --port 5174` or set `ASTRID_WEB_DEV_SERVER_PORT` to
 require a particular port. An occupied override fails before the build.
 
 [Native tests](docs/TESTING.md#14-running-tests-locally) can run concurrently
-in different worktrees through `Scripts/test.sh`. Regular development builds
-still share app data and Keychain access. Keep just one copy open during
-sign-in so macOS can route the redirect to the right app.
+in different worktrees through `Scripts/test.sh`.
+
+Debug builds use the bundle ID `lewislarsen.Astrid.debug`, so their database,
+preferences, downloads and Keychain sessions are separate from the released
+app's. Development builds from different worktrees still share that data with
+each other. macOS sends the browser sign-in redirect to one app only, usually
+the copy in `/Applications`, which discards a redirect it did not start. Use
+password or device sign-in in a Debug build while the released app is installed.
 
 Check `build/dev/` for build, Vite, watcher and app logs. A failed rebuild
 leaves the previous app running. Fix the error and save again.

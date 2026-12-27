@@ -1,9 +1,12 @@
+import { Notice } from "../../components/common/Notice";
+import { DialogPresence } from "../../components/common/DialogPresence";
 import { ProfileImage } from "../../components/media/ProfileImage";
 import { Tooltip } from "../../components/common/Tooltip";
 import { ArtworkImage } from "../../components/media/ArtworkImage";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { isSearchableSelectTarget } from "../../components/forms/selectNavigation";
+import { useDialogTransition } from "../../hooks/useDialogTransition";
 import { useFocusTrap } from "../../hooks/useFocusTrap";
 import { Commands } from "../../bridge/types";
 import type {
@@ -314,7 +317,7 @@ export function ProfilePickerScreen({
             : "";
         if (write.kind === "create") setCreateError(message || t("Couldn’t create profile"));
         else if (write.kind === "edit")
-          setEditError(message || t("The profile could not be saved. Please try this again."));
+          setEditError(message || t("The profile could not be saved. Try again."));
         else
           setNotice({ message: t("Couldn't delete {name}", { name: write.name }), tone: "error" });
       });
@@ -460,7 +463,7 @@ export function ProfilePickerScreen({
                 role="alert"
               >
                 <Icon name="warningCircle" size={14} />
-                {t("The PIN was not accepted. Please try again.")}
+                {t("The PIN was not accepted. Try again.")}
               </span>
             ) : null}
           </form>
@@ -479,44 +482,48 @@ export function ProfilePickerScreen({
         </div>
       </div>
 
-      {creatingProfile ? (
-        <NewProfileDialog
-          busy={state?.isCreatingProfile === true}
-          error={createError}
-          onCancel={() => {
-            setCreatingProfile(false);
-            setCreateError(undefined);
-          }}
-          onCreate={(name, isChild) => sendWrite({ kind: "create", name, isChild })}
-        />
-      ) : null}
+      <DialogPresence>
+        {creatingProfile ? (
+          <NewProfileDialog
+            busy={state?.isCreatingProfile === true}
+            error={createError}
+            onCancel={() => {
+              setCreatingProfile(false);
+              setCreateError(undefined);
+            }}
+            onCreate={(name, isChild) => sendWrite({ kind: "create", name, isChild })}
+          />
+        ) : null}
+      </DialogPresence>
 
-      {editingProfile ? (
-        <EditProfileDialog
-          profile={editingProfile}
-          categories={state?.profilePhotoCategories ?? []}
-          busy={state?.isUpdatingProfile === true}
-          error={editError}
-          onCancel={() => {
-            setEditingProfile(null);
-            setEditError(undefined);
-          }}
-          onSave={(changes) =>
-            sendWrite({
-              kind: "edit",
-              profileID: editingProfile.id,
-              name: editingProfile.name,
-              changes,
-            })
-          }
-        />
-      ) : null}
+      <DialogPresence>
+        {editingProfile ? (
+          <EditProfileDialog
+            profile={editingProfile}
+            categories={state?.profilePhotoCategories ?? []}
+            busy={state?.isUpdatingProfile === true}
+            error={editError}
+            onCancel={() => {
+              setEditingProfile(null);
+              setEditError(undefined);
+            }}
+            onSave={(changes) =>
+              sendWrite({
+                kind: "edit",
+                profileID: editingProfile.id,
+                name: editingProfile.name,
+                changes,
+              })
+            }
+          />
+        ) : null}
+      </DialogPresence>
 
       {deletingProfile ? (
         <ConfirmDialog
           title={t("Delete {name}?", { name: deletingProfile.name })}
           message={t(
-            "The profile and its watch history will be removed from this account. Please be sure as this cannot be undone.",
+            "The profile and its watch history will be removed from this account. This can't be undone.",
           )}
           icon="trash"
           destructive
@@ -532,31 +539,33 @@ export function ProfilePickerScreen({
         />
       ) : null}
 
-      {pendingWrite && state?.managerPINProfileID ? (
-        <ManagerPINDialog
-          profileName={
-            state.profiles.find((entry) => entry.id === state.managerPINProfileID)?.name ?? ""
-          }
-          busy={state.isCheckingManagerPIN === true}
-          rejected={state.managerPINRejected === true}
-          onCancel={() => {
-            setPendingWrite(null);
-            bridge
-              .send<ProfilePickerState>(Commands.profileCancelManagerPIN, {})
-              .then(setState)
-              .catch(() => {});
-          }}
-          onSubmit={(value) => {
-            bridge
-              .send<ProfilePickerState>(Commands.profileSubmitManagerPIN, { pin: value })
-              .then((next) => {
-                setState(next);
-                if (!next.managerPINProfileID) onManagerPINVerified();
-              })
-              .catch(() => {});
-          }}
-        />
-      ) : null}
+      <DialogPresence>
+        {pendingWrite && state?.managerPINProfileID ? (
+          <ManagerPINDialog
+            profileName={
+              state.profiles.find((entry) => entry.id === state.managerPINProfileID)?.name ?? ""
+            }
+            busy={state.isCheckingManagerPIN === true}
+            rejected={state.managerPINRejected === true}
+            onCancel={() => {
+              setPendingWrite(null);
+              bridge
+                .send<ProfilePickerState>(Commands.profileCancelManagerPIN, {})
+                .then(setState)
+                .catch(() => {});
+            }}
+            onSubmit={(value) => {
+              bridge
+                .send<ProfilePickerState>(Commands.profileSubmitManagerPIN, { pin: value })
+                .then((next) => {
+                  setState(next);
+                  if (!next.managerPINProfileID) onManagerPINVerified();
+                })
+                .catch(() => {});
+            }}
+          />
+        ) : null}
+      </DialogPresence>
 
       {confirmingSignOut ? (
         <ConfirmDialog
@@ -770,35 +779,28 @@ export function NewProfileDialog({
 }) {
   const [name, setName] = useState("");
   const [isChild, setIsChild] = useState(false);
-  const [open, setOpen] = useState(false);
+  const { closing, transition } = useDialogTransition();
   const dialogRef = useRef<HTMLDivElement>(null);
   useFocusTrap(dialogRef);
   const trimmed = name.trim();
 
-  // Enter animation: mount hidden, then flip to open on the next frame so the
-  // backdrop fades in and the dialog settles with a small scale.
-  useEffect(() => {
-    const frame = window.requestAnimationFrame(() => setOpen(true));
-    return () => window.cancelAnimationFrame(frame);
-  }, []);
-
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (isSearchableSelectTarget(event.target)) return;
-      if (event.key === "Escape" && !busy) {
+      if (event.key === "Escape" && !busy && !closing) {
         event.stopPropagation();
         onCancel();
       }
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [busy, onCancel]);
+  }, [busy, closing, onCancel]);
 
   return createPortal(
     <div
       className="astrid-dialog-backdrop"
       role="presentation"
-      data-open={open || undefined}
+      {...transition}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !busy) onCancel();
       }}
@@ -856,12 +858,7 @@ export function NewProfileDialog({
               onChange={setIsChild}
             />
           </div>
-          {error ? (
-            <p className="astrid-profile-dialog__error" role="alert">
-              <Icon name="warningCircle" size={14} />
-              <span>{error}</span>
-            </p>
-          ) : null}
+          {error ? <Notice tone="error">{error}</Notice> : null}
           <div className="astrid-confirm__actions">
             <Button
               type="button"
@@ -911,14 +908,10 @@ export function EditProfileDialog({
   const [isChild, setIsChild] = useState(profile.isChild);
   const [pin, setPin] = useState("");
   const [clearPIN, setClearPIN] = useState(false);
-  const [open, setOpen] = useState(false);
+  const { closing, transition } = useDialogTransition();
   const dialogRef = useRef<HTMLDivElement>(null);
   useFocusTrap(dialogRef);
 
-  useEffect(() => {
-    const frame = window.requestAnimationFrame(() => setOpen(true));
-    return () => window.cancelAnimationFrame(frame);
-  }, []);
   // A chosen preset id, or undefined when the profile photo is left as it is.
   const [selectedPreset, setSelectedPreset] = useState<string | undefined>(undefined);
 
@@ -927,14 +920,14 @@ export function EditProfileDialog({
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (isSearchableSelectTarget(event.target)) return;
-      if (event.key === "Escape" && !busy) {
+      if (event.key === "Escape" && !busy && !closing) {
         event.stopPropagation();
         onCancel();
       }
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [busy, onCancel]);
+  }, [busy, closing, onCancel]);
 
   const trimmedName = name.trim();
   const pinTrimmed = pin.trim();
@@ -968,7 +961,7 @@ export function EditProfileDialog({
     <div
       className="astrid-dialog-backdrop"
       role="presentation"
-      data-open={open || undefined}
+      {...transition}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !busy) onCancel();
       }}
@@ -1095,12 +1088,7 @@ export function EditProfileDialog({
             </div>
           ) : null}
 
-          {error ? (
-            <p className="astrid-profile-dialog__error" role="alert">
-              <Icon name="warningCircle" size={14} />
-              <span>{error}</span>
-            </p>
-          ) : null}
+          {error ? <Notice tone="error">{error}</Notice> : null}
 
           <div className="astrid-confirm__actions">
             <Button
@@ -1145,16 +1133,12 @@ export function ManagerPINDialog({
   onSubmit: (pin: string) => void;
 }) {
   const [pin, setPin] = useState("");
-  const [open, setOpen] = useState(false);
+  const { closing, transition } = useDialogTransition();
   const input = useRef<HTMLInputElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   useFocusTrap(dialogRef);
   const length = 4;
 
-  useEffect(() => {
-    const frame = window.requestAnimationFrame(() => setOpen(true));
-    return () => window.cancelAnimationFrame(frame);
-  }, []);
   useEffect(() => {
     if (rejected) setPin("");
     input.current?.focus();
@@ -1162,14 +1146,14 @@ export function ManagerPINDialog({
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (isSearchableSelectTarget(event.target)) return;
-      if (event.key === "Escape" && !busy) {
+      if (event.key === "Escape" && !busy && !closing) {
         event.stopPropagation();
         onCancel();
       }
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [busy, onCancel]);
+  }, [busy, closing, onCancel]);
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
@@ -1181,7 +1165,7 @@ export function ManagerPINDialog({
     <div
       className="astrid-dialog-backdrop"
       role="presentation"
-      data-open={open || undefined}
+      {...transition}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !busy) onCancel();
       }}
@@ -1222,7 +1206,7 @@ export function ManagerPINDialog({
           {rejected ? (
             <span className="astrid-profile-pin__error" role="alert">
               <Icon name="warningCircle" size={14} />
-              {t("The PIN was not accepted. Please try again.")}
+              {t("The PIN was not accepted. Try again.")}
             </span>
           ) : null}
           <div className="astrid-confirm__actions">

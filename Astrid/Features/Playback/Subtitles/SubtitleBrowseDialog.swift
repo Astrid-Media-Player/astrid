@@ -8,14 +8,13 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// The **Browse Subtitles…** dialog: a dedicated, generous Astrid dialog
-/// drawn over the player picture, styled with the Settings card language
-/// (`astrid-settings-card`: `surface`, radius 14, a head with a caption title
-/// and a hairline under it) but without the Settings sidebar.
+/// drawn over the player picture. Its sections sit straight on the dialog, each
+/// under a small label, like a Settings page.
 ///
-/// Layout: a title, a fixed search card (title + year/episode context, the
+/// Layout: a title, a fixed search section (title + year/episode context, the
 /// search field with a language filter and a Search button) that stays put
-/// while the results scroll, and a results card that fills the rest of the
-/// dialog. Large result sets scroll inside the card; the rows reveal a page
+/// while the results scroll, and a results list that fills the rest of the
+/// dialog. Large result sets scroll inside the list; the rows reveal a page
 /// at a time as the list approaches its end.
 ///
 /// It holds no player and no networking: every action goes through the
@@ -129,7 +128,7 @@ struct SubtitleBrowseDialog: View {
             // episode ("Breaking Bad · S2E5"), or the film with its year —
             // never the episode title on its own.
             Text(browser.identity.displayLine)
-                .font(AstridFont.primary(size: 13))
+                .font(AstridFont.text(.caption2))
                 .foregroundStyle(AstridTokens.textSecondary)
                 .lineLimit(1)
                 .truncationMode(.middle)
@@ -149,14 +148,11 @@ struct SubtitleBrowseDialog: View {
             }
             if let message = browser.providerMessage {
                 Text(message)
-                    .font(AstridFont.primary(size: 13))
+                    .font(AstridFont.text(.caption2))
                     .foregroundStyle(AstridTokens.warning)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("subtitle-browse-provider-message")
             }
-            Text(L10n.string("The server searches its connected subtitle providers for this file in the chosen language."))
-                .font(AstridFont.primary(size: 12.5))
-                .foregroundStyle(AstridTokens.textTertiary)
         }
     }
 
@@ -164,7 +160,7 @@ struct SubtitleBrowseDialog: View {
         HStack(spacing: 8) {
             TextField(L10n.string("Filename"), text: $browser.queryText)
                 .textFieldStyle(.plain)
-                .font(AstridFont.primary(size: 15))
+                .font(AstridFont.text(.callout))
                 .foregroundStyle(AstridTokens.textPrimary)
                 .focused($isSearchFocused)
                 .onSubmit { browser.search() }
@@ -209,7 +205,7 @@ struct SubtitleBrowseDialog: View {
         } label: {
             HStack(spacing: 6) {
                 Text(browser.language.displayName)
-                    .font(AstridFont.primary(size: 14, weight: .medium))
+                    .font(AstridFont.text(.caption, weight: .medium))
                     .foregroundStyle(AstridTokens.textPrimary)
                     .lineLimit(1)
                 Image(systemName: "chevron.down")
@@ -244,7 +240,7 @@ struct SubtitleBrowseDialog: View {
                     PhosphorSpinner(size: 15)
                 }
                 Text(browser.isSearching ? L10n.string("Searching…") : L10n.string("Search"))
-                    .font(AstridFont.primary(size: 15, weight: .medium))
+                    .font(AstridFont.text(.callout, weight: .medium))
             }
             .foregroundStyle(AstridTokens.accentContrast)
             .padding(.horizontal, 18)
@@ -288,7 +284,7 @@ struct SubtitleResultRow: View {
             languageBadge
             VStack(alignment: .leading, spacing: 3) {
                 Text(primaryTitle)
-                    .font(AstridFont.primary(size: 15, weight: .regular))
+                    .font(AstridFont.text(.callout))
                     .foregroundStyle(AstridTokens.textPrimary)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -307,12 +303,12 @@ struct SubtitleResultRow: View {
                     }
                     if result.downloads > 0 {
                         Text(downloadsText)
-                            .font(AstridFont.primary(size: 12.5))
+                            .font(AstridFont.text(.caption2))
                             .foregroundStyle(AstridTokens.textTertiary)
                     }
                     if let provider = providerDisplayName {
                         Text(provider)
-                            .font(AstridFont.primary(size: 12.5))
+                            .font(AstridFont.text(.caption2))
                             .foregroundStyle(AstridTokens.textTertiary)
                             .lineLimit(1)
                     }
@@ -321,10 +317,10 @@ struct SubtitleResultRow: View {
             Spacer(minLength: 8)
             trailingState
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 8)
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(background)
+        .background(background, in: .rect(cornerRadius: AstridTokens.radiusSm))
         .overlay {
             if isFocused && isSelectable {
                 RoundedRectangle(cornerRadius: AstridTokens.radiusSm, style: .continuous)
@@ -393,7 +389,7 @@ struct SubtitleResultRow: View {
 
     var languageBadge: some View {
         Text(languageBadgeText)
-            .font(AstridFont.primary(size: 12.5, weight: .semibold))
+            .font(AstridFont.text(.caption2, weight: .semibold))
             .foregroundStyle(AstridTokens.textPrimary)
             .frame(minWidth: 38)
             .padding(.horizontal, 7)
@@ -414,7 +410,7 @@ struct SubtitleResultRow: View {
 
     func tag(_ text: String, tone: TagTone = .neutral) -> some View {
         Text(text)
-            .font(AstridFont.primary(size: 11.5, weight: .medium))
+            .font(AstridFont.text(.badge, weight: .medium))
             .foregroundStyle(foreground(for: tone))
             .padding(.horizontal, 6)
             .frame(height: 18)
