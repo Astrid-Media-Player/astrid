@@ -250,11 +250,13 @@ extension WebSessionController {
     }
 
     /// `profile.update`: edits one household profile (`updateProfile`): its
-    /// name, child flag, PIN (set or clear) and/or preset profile photo. Each member
+    /// name, child flag, PIN (set or clear), preset profile photo and/or
+    /// restrictions. Each member
     /// is optional; absent members stay unchanged. Answers the picker state
     /// carrying the server's list and any refusal in `errorMessage`.
     func handleProfileUpdate(_ payload: [String: WebJSON]?) async throws -> WebProfilePickerState {
-        let fields = try Self.requireObject(payload, allowed: ["profileID", "name", "isChild", "pin", "profilePhotoPreset"])
+        let fields = try Self.requireObject(payload, allowed: Self.profileRestrictionFields.union(
+            ["profileID", "name", "isChild", "pin", "profilePhotoPreset"]))
         let profileID = try Self.stringField(fields, "profileID")
         guard let model = profileModel else { throw WebBridgeError(.internalError, "not on the profile picker") }
         guard let profile = model.profiles.first(where: { $0.id == profileID }) else {
@@ -284,7 +286,7 @@ extension WebSessionController {
         }
         await model.updateProfile(
             profile, name: name, isChild: isChild, pin: pin, clearPIN: clearPIN,
-            profilePhotoPreset: profilePhotoPreset
+            profilePhotoPreset: profilePhotoPreset, restrictions: try Self.profileRestrictions(from: fields)
         )
         reconcile()
         return profileState(model)

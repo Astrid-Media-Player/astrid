@@ -12,11 +12,13 @@ import Foundation
 import Network
 
 extension WebSessionController {
-    /// Installs sleep/wake observers and a network path monitor once per
-    /// downloads-manager lifetime. `retireDownloadsModel` removes them.
+    /// Installs sleep, wake and volume observers and a network path monitor
+    /// once per downloads-manager lifetime. `retireDownloadsModel` removes them.
+    /// macOS posts the workspace events on `NSWorkspace`'s own centre only,
+    /// never on the default one.
     func startObservingDownloadLifecycle() {
         guard downloadLifecycleObservers.isEmpty else { return }
-        let center = NotificationCenter.default
+        let center = workspaceNotifications
         let sleepObserver = center.addObserver(
             forName: NSWorkspace.willSleepNotification, object: nil, queue: .main
         ) { [weak self] _ in
@@ -49,7 +51,9 @@ extension WebSessionController {
         let monitor = NWPathMonitor()
         monitor.pathUpdateHandler = { [weak self] path in
             let satisfied = path.status == .satisfied
+            let isLimited = path.isExpensive || path.isConstrained
             Task { @MainActor [weak self] in
+                self?.noteDownloadNetwork(isLimited: isLimited)
                 self?.handleDownloadNetworkChange(satisfied: satisfied)
             }
         }
@@ -59,7 +63,7 @@ extension WebSessionController {
 
     func stopObservingDownloadLifecycle() {
         for observer in downloadLifecycleObservers {
-            NotificationCenter.default.removeObserver(observer)
+            workspaceNotifications.removeObserver(observer)
         }
         downloadLifecycleObservers.removeAll()
         downloadsPathMonitor?.cancel()

@@ -159,6 +159,11 @@ extension PlayerSession {
         nowPlaying.onPause = { [weak self] in self?.pause() }
         nowPlaying.onToggle = { [weak self] in self?.toggle() }
         nowPlaying.onSeek = { [weak self] in self?.seek(toSourcePosition: $0) }
+        nowPlaying.onPrevious = { [weak self] in self?.model.goToPreviousEpisode() }
+        nowPlaying.onNext = { [weak self] in self?.model.goToNextEpisode() }
+        nowPlaying.onSkip = { [weak self] in self?.model.skip(by: $0) }
+        nowPlaying.onSpeed = { [weak self] in self?.model.setSpeed($0) }
+        offerMediaCommands()
     }
 
     private func connectSeekControls() {
@@ -179,14 +184,7 @@ extension PlayerSession {
             mediaID: model.itemID, server: model.artworkServer)
     }
 
-    func begin(request: StartRequest) async {
-        // The coordinator tracks phase for the policy; the window observes the
-        // same facts for display. `observe` replaces the handler, so the engine
-        // gets one handler that feeds both.
-        observeEngine()
-        originalRequest = request
-        clientFeatures = request.clientFeatures
-        applyStartQualityPreference(request)
+    private func connectControls() {
         connectNowPlayingControls()
 
         // The controls forward here; the session owns the engine and the
@@ -212,21 +210,33 @@ extension PlayerSession {
         model.onNoticeAction = { [weak self] in self?.handleNoticePrimaryAction() }
         model.onNoticeSecondaryAction = { [weak self] in self?.handleNoticeSecondaryAction() }
         model.onRestoreQuality = { [weak self] in self?.restoreQuality() }
+    }
 
+    func begin(request: StartRequest) async {
+        // The coordinator tracks phase for the policy; the window observes the
+        // same facts for display. `observe` replaces the handler, so the engine
+        // gets one handler that feeds both.
+        observeEngine()
+        originalRequest = request
+        clientFeatures = request.clientFeatures
+        applyStartQualityPreference(request)
+        connectControls()
         restoreVolume()
         restoreSpeed()
         startPlayingNextLookup()
         model.update(stage: .connecting)
         syncControlsVisibility()
         accounting.newAttempt(at: nowSeconds())
+        let owner = coordinator.ownerID
         do {
             let decision = try await coordinator.start(request)
-            guard !finished, let plan = decision.plan else { return }
+            guard coordinator.ownerID == owner, let plan = decision.plan else { return }
             started = true
             adoptPlanAccounting()
             model.update(plan: plan)
             publishNowPlaying(duration: plan.sourceDurationSeconds)
             if !model.hasVideo { model.update(stage: .preparing) }
+            showPausedIfNeeded()
             monitorStartup()
             showBandwidthLimitNoticeIfNeeded(plan)
             Task { [weak self] in await self?.readConnectionState() }
@@ -246,6 +256,7 @@ extension PlayerSession {
         } catch let error as PlaybackTerminalError {
             await handleTerminal(error.terminal, wasStart: true)
         } catch {
+            guard coordinator.ownerID == owner else { return }
             noteStartFailure(error)
             // A load failure the engine reported through its event stream has
             // already started recovery (the policy chose `failure_recovery`
@@ -254,7 +265,7 @@ extension PlayerSession {
             if coordinator.currentPlan != nil, replanTask != nil || reconnecting {
                 return
             }
-            fail(startFailureNotice(for: error))
+            fail(isOffline ? offlineFailureNotice() : startFailureNotice(for: error))
         }
     }
 

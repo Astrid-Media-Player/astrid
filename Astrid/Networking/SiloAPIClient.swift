@@ -96,6 +96,15 @@ final class SiloAPIClient: SiloProbing, @unchecked Sendable {
         return serverID
     }
 
+    /// The name the server's owner gave it.
+    func fetchServerName(baseURL: URL) async throws -> String {
+        let body = try await document(for: .themeBranding, baseURL: baseURL)
+        guard let object = body as? [String: Any], let name = object["server_name"] as? String else {
+            throw SiloAPIError.undecodableResponse(.themeBranding)
+        }
+        return name
+    }
+
     /// Fetches one documented operation and returns its decoded JSON body.
     ///
     /// Every exchange is recorded in `SiloDiagnostics` with its status, body,

@@ -77,7 +77,7 @@ struct PlaybackResolverSeasonTests {
     @Test
     func explicitlyPlayingACompletedEpisodeStartsItFromTheBeginning() {
         let episodes = [
-            Self.episode("e1", season: 1, number: 1, played: true, position: 2600, duration: 2700),
+            Self.episode("e1", season: 1, number: 1, played: true, position: 2698, duration: 2700),
             Self.episode("e2", season: 1, number: 2, position: 600, duration: 2700)
         ]
         let resolution = PlaybackResolver.resolve(

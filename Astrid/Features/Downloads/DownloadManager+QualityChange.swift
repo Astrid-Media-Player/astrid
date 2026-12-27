@@ -292,7 +292,7 @@ extension DownloadManager {
 
     private func startReplacementTransfer(_ record: OfflineDownloadRecord) {
         let downloadID = record.downloadID
-        guard !isRetired, canChangeFiles,
+        guard !isRetired, canChangeFiles, !isHeldForNetwork,
               replacementRecords[downloadID]?.phase == .downloading,
               waits[downloadID] == nil, replacementTasks[downloadID] == nil else { return }
         if let row = replacementRecords[downloadID], row.stagingID == nil {
@@ -306,6 +306,8 @@ extension DownloadManager {
             await self?.runReplacementTransfer(downloadID)
             guard let self else { return }
             self.replacementTasks[downloadID] = nil
+            // Stopped by a limited network that has since gone away.
+            if Task.isCancelled { self.startReplacementTransfer(record) }
             self.notify()
         }
     }

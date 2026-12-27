@@ -137,8 +137,8 @@ nonisolated struct SubtitleBrightnessValue: Codable, Equatable, Sendable {
     }
 }
 
-/// Server settings live only for the selected profile. The original local
-/// controls remain a fallback for servers without an appearance definition.
+/// Server settings live only for the selected profile. The size and
+/// opacity saved on this Mac still apply where a server has no appearance definition.
 @MainActor
 @Observable
 final class SubtitleAppearance {
@@ -148,7 +148,6 @@ final class SubtitleAppearance {
     private(set) var brightness = SubtitleBrightnessValue.default
     private var localSize: Double?
     private var localOpacity: Double?
-    var usesLocalControls: Bool { localSize != nil }
     var size: Double { localSize ?? value.pointSize }
     var opacity: Double { localOpacity ?? Double(value.textOpacity) / 100 }
 
@@ -158,17 +157,5 @@ final class SubtitleAppearance {
         let local = state?.appearanceScope == "unavailable" || state == nil
         localSize = local ? store.size : nil
         localOpacity = local ? store.opacity : nil
-    }
-
-    func setSize(_ size: Double) {
-        guard localSize != nil else { return }
-        localSize = PlayerSubtitleStore.clampSize(size)
-        store.save(size: size, opacity: opacity)
-    }
-
-    func setOpacity(_ opacity: Double) {
-        guard localOpacity != nil else { return }
-        localOpacity = PlayerSubtitleStore.clampOpacity(opacity)
-        store.save(size: size, opacity: opacity)
     }
 }

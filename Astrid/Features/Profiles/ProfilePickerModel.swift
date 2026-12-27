@@ -75,6 +75,10 @@ final class ProfilePickerModel {
     @ObservationIgnored let endSession: @MainActor (@escaping @MainActor (URL) -> Void) async -> Void
     /// The token minted for a PIN-locked profile, kept for the session.
     @ObservationIgnored var profileTokens: [String: ProfilePINVerification] = [:]
+    /// The profile whose PIN Settings is changing, and whether Silo refused
+    /// its old proof meanwhile.
+    @ObservationIgnored var renewingVerificationOf: String?
+    @ObservationIgnored var refusedDuringRenewal = false
     /// Writes down the profile now chosen, so the next launch can resume it.
     @ObservationIgnored let rememberProfile: @MainActor (AccountProfile) -> Void
     /// The profile this Mac was last watching as on the server, when one is

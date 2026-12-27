@@ -40,7 +40,7 @@ struct SubtitleBrowseSessionTests {
         let replacement = Self.plan(fileID: 42, position: 590, inventory: [], audio: wanted)
         transport.replanAnswer = { _ in .playable(replacement) }
         harness.session.select(audio: TrackIdentity(id: "French", index: 1))
-        await harness.session.replanTask?.value
+        _ = await (harness.session.replanTask?.value, harness.session.audioSwitch?.task.value)
         #expect(transport.replanRequests.first?.selectedTracks?.audio == TrackSelection(id: wanted.id, index: 1))
         #expect(harness.coordinator.sourcePosition() == 600)
         #expect(engine.loadedPlans.isEmpty)

@@ -9,8 +9,6 @@
 
 import AppKit
 import Foundation
-import Observation
-import SwiftData
 
 extension WebSessionController {
 
@@ -19,9 +17,9 @@ extension WebSessionController {
     func handle(command: String, payload: [String: WebJSON]?) async throws -> WebJSON? {
         do {
             if command.hasPrefix("tv.") { return try await handleLiveTVCommand(command, payload) }
-            return try await command.hasPrefix("playback.")
-                ? handlePlaybackCommand(command, payload)
-                : handleScreenCommand(command, payload)
+            if command.hasPrefix("mac.") { return try await handleMacCommand(command, payload) }
+            if command.hasPrefix("playback.") { return try await handlePlaybackCommand(command, payload) }
+            return try await handleScreenCommand(command, payload)
         } catch {
             // A request that could not reach the server is an observed outage
             // (the monitor confirms with a probe before showing the banner).
@@ -105,6 +103,8 @@ extension WebSessionController {
             return try WebJSON.encode(profileState(profileModel ?? emptyProfileModel()))
         case WebBridgeCommands.profileUpdate:
             return try await WebJSON.encode(handleProfileUpdate(payload))
+        case WebBridgeCommands.profileRestrictions:
+            return try await WebJSON.encode(handleProfileRestrictions(payload))
         case WebBridgeCommands.profileDelete:
             return try await WebJSON.encode(handleProfileDelete(payload))
         case WebBridgeCommands.profileSubmitManagerPIN:

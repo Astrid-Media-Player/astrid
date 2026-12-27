@@ -269,8 +269,10 @@ nonisolated enum WebBridgeCommands {
     static let profileCancelPIN = "profile.cancelPIN"
     static let profileSwitch = "profile.switch"
     /// `updateProfile`: edits one household profile (name, child flag, PIN,
-    /// preset profile photo), answering the refreshed picker state.
+    /// preset profile photo, restrictions), answering the refreshed picker state.
     static let profileUpdate = "profile.update"
+    /// Reads one household profile's restrictions for the editor.
+    static let profileRestrictions = "profile.restrictions"
     /// `deleteProfile`: removes a household profile (never the primary one),
     /// answering the refreshed picker state.
     static let profileDelete = "profile.delete"
@@ -446,7 +448,7 @@ nonisolated enum WebBridgeCommands {
     static let pending: Set<String> = []
 
     /// Commands with a working handler in the session controller.
-    static let implemented = browsing.union(liveTV)
+    static let implemented = browsing.union(liveTV).union(mac)
 
     private static let browsing: Set<String> = [
         ready, getState, getFullScreen, toggleFullScreen, openExternal, openAdmin, adminActivity,
@@ -454,7 +456,7 @@ nonisolated enum WebBridgeCommands {
         connect, connectCancel, connectPreview, connectionCheck, connectionRetry,
         manageServers, signInStart, signInCancel, signOut, signInState,
         profileList, profilePhoto, profileCreate, profileSelect, profileSubmitPIN, profileCancelPIN, profileSwitch,
-        profileUpdate, profileDelete, profileSubmitManagerPIN, profileCancelManagerPIN, profileClearNotice,
+        profileUpdate, profileRestrictions, profileDelete, profileSubmitManagerPIN, profileCancelManagerPIN, profileClearNotice,
         homeLayout, homeDismiss, homeToggleCard, libraryList, libraryPage, libraryCollections,
         libraryBrowse, libraryFilters, libraryLetters, libraryJump, libraryEarlier,
         collectionItems, sectionItems, sectionMore, browseGrid,

@@ -1,3 +1,4 @@
+import { restrictions } from "./restrictionsFixture";
 import { describe, expect, it, vi } from "vitest";
 import { createRoot } from "react-dom/client";
 import { act } from "react";
@@ -28,6 +29,7 @@ function profile(overrides: Partial<SettingsProfilePayload> = {}): SettingsProfi
     isPrimary: true,
     avatar: "preset:farm-cow",
     avatarSource: "preset",
+    restrictions: restrictions(),
     avatarURL: "/profile-avatars/farm-cow.png",
     ...overrides,
   };
@@ -71,7 +73,13 @@ describe("Settings profile", () => {
           {
             id: "animals",
             label: "Animals",
-            presets: [{ id: "farm-cow", label: "Cow", url: "http://10.10.0.2:8090/profile-avatars/farm-cow.png" }],
+            presets: [
+              {
+                id: "farm-cow",
+                label: "Cow",
+                url: "http://10.10.0.2:8090/profile-avatars/farm-cow.png",
+              },
+            ],
           },
         ]}
         uploadEnabled
@@ -115,7 +123,9 @@ describe("Settings profile", () => {
   it("asks for confirmation before removing a photo, then removes an uploaded photo through removePhoto and a preset through the profile", async () => {
     const clickRemove = async () => {
       const remove = Array.from(document.querySelectorAll("button")).find(
-        (button) => button.textContent?.includes("Remove photo") && !button.classList.contains("astrid-confirm__button"),
+        (button) =>
+          button.textContent?.includes("Remove photo") &&
+          !button.classList.contains("astrid-confirm__button"),
       ) as HTMLButtonElement;
       expect(remove).toBeDefined();
       // The first press only asks: nothing is removed until confirmed.
@@ -189,15 +199,15 @@ describe("Settings profile", () => {
         handlers={{ ...noopHandlers, onRemovePhoto, onProfile }}
       />,
     );
-    const remove = Array.from(document.querySelectorAll("button")).find(
-      (button) => button.textContent?.includes("Remove photo"),
+    const remove = Array.from(document.querySelectorAll("button")).find((button) =>
+      button.textContent?.includes("Remove photo"),
     ) as HTMLButtonElement;
     await act(async () => {
       remove.click();
     });
-    const cancel = Array.from(document.querySelectorAll<HTMLButtonElement>(".astrid-confirm__button")).find(
-      (button) => button.textContent === "Cancel",
-    )!;
+    const cancel = Array.from(
+      document.querySelectorAll<HTMLButtonElement>(".astrid-confirm__button"),
+    ).find((button) => button.textContent === "Cancel")!;
     await act(async () => {
       cancel.click();
       await new Promise((resolve) => setTimeout(resolve, 220));
@@ -252,7 +262,11 @@ describe("Settings profile", () => {
       <SettingsProfileCard
         profile={profile()}
         categories={[
-          { id: "animals", label: "Animals", presets: [{ id: "farm-cow", label: "Cow", url: "/a/cow.png" }] },
+          {
+            id: "animals",
+            label: "Animals",
+            presets: [{ id: "farm-cow", label: "Cow", url: "/a/cow.png" }],
+          },
         ]}
         uploadEnabled
         busy={false}
@@ -265,7 +279,9 @@ describe("Settings profile", () => {
     act(() => choose.click());
     const html = document.body.innerHTML;
     // The selected preset is marked by its accent ring, not a glyph badge.
-    expect(document.querySelector(".astrid-settings-photo-picker__preset[data-selected]")).not.toBeNull();
+    expect(
+      document.querySelector(".astrid-settings-photo-picker__preset[data-selected]"),
+    ).not.toBeNull();
     expect(document.querySelector(".astrid-settings-photo-picker__check")).toBeNull();
     expect(html).not.toContain('weight="bold"');
     cleanup();
@@ -294,7 +310,9 @@ describe("Settings profile", () => {
     });
     expect(onProfile).not.toHaveBeenCalled();
     expect(document.querySelector(".astrid-confirm__title")?.textContent).toBe("Remove PIN?");
-    const confirm = document.querySelector<HTMLButtonElement>(".astrid-confirm__button[data-variant='destructive']")!;
+    const confirm = document.querySelector<HTMLButtonElement>(
+      ".astrid-confirm__button[data-variant='destructive']",
+    )!;
     expect(confirm.textContent).toBe("Remove PIN");
     await act(async () => {
       confirm.click();
@@ -319,7 +337,11 @@ describe("Settings profile", () => {
     );
     // No PIN input and no Remove PIN control: the primary profile manages it.
     expect(document.querySelector("#astrid-settings-profile-pin")).toBeNull();
-    expect(Array.from(document.querySelectorAll("button")).some((b) => b.textContent?.includes("Remove PIN"))).toBe(false);
+    expect(
+      Array.from(document.querySelectorAll("button")).some((b) =>
+        b.textContent?.includes("Remove PIN"),
+      ),
+    ).toBe(false);
     const locked = document.querySelector('[data-testid="child-pin-locked"]');
     expect(locked?.textContent).toContain("PIN is set");
     expect(locked?.textContent).toContain("primary profile");
@@ -391,7 +413,12 @@ describe("Profile photo crop geometry", () => {
     expect(metrics.sourceX).toBeCloseTo(250, 5);
     expect(metrics.sourceY).toBeCloseTo(150, 5);
     // Moving the picture right shows more of its left side: source X decreases.
-    const moved = cropMetrics(panBy({ zoom: 2, offsetX: 0, offsetY: 0 }, 20, 0, 800, 600, 200), 800, 600, 200);
+    const moved = cropMetrics(
+      panBy({ zoom: 2, offsetX: 0, offsetY: 0 }, 20, 0, 800, 600, 200),
+      800,
+      600,
+      200,
+    );
     expect(moved.sourceX).toBeCloseTo(250 - 30, 5);
   });
 
@@ -414,14 +441,25 @@ describe("Profile photo crop geometry", () => {
 
 describe("Profile photo file validation", () => {
   it("accepts JPEG, PNG and WebP within the size limit", () => {
-    expect(validateProfilePhotoFile({ name: "a.jpg", size: 1024, type: "image/jpeg" })).toEqual({ ok: true });
-    expect(validateProfilePhotoFile({ name: "a.png", size: 1024, type: "image/png" })).toEqual({ ok: true });
-    expect(validateProfilePhotoFile({ name: "a.webp", size: 1024, type: "image/webp" })).toEqual({ ok: true });
+    expect(validateProfilePhotoFile({ name: "a.jpg", size: 1024, type: "image/jpeg" })).toEqual({
+      ok: true,
+    });
+    expect(validateProfilePhotoFile({ name: "a.png", size: 1024, type: "image/png" })).toEqual({
+      ok: true,
+    });
+    expect(validateProfilePhotoFile({ name: "a.webp", size: 1024, type: "image/webp" })).toEqual({
+      ok: true,
+    });
   });
 
   it("refuses other types and files over 10 MB", () => {
-    expect(validateProfilePhotoFile({ name: "a.gif", size: 1024, type: "image/gif" })).toEqual({ ok: false, reason: "type" });
-    expect(validateProfilePhotoFile({ name: "a.jpg", size: 10 * 1024 * 1024 + 1, type: "image/jpeg" })).toEqual({
+    expect(validateProfilePhotoFile({ name: "a.gif", size: 1024, type: "image/gif" })).toEqual({
+      ok: false,
+      reason: "type",
+    });
+    expect(
+      validateProfilePhotoFile({ name: "a.jpg", size: 10 * 1024 * 1024 + 1, type: "image/jpeg" }),
+    ).toEqual({
       ok: false,
       reason: "size",
     });
@@ -436,9 +474,7 @@ describe("ProfilePhotoCropDialog", () => {
       width: 800,
       height: 600,
     };
-    render(
-      <ProfilePhotoCropDialog image={image} onCancel={() => {}} onConfirm={() => {}} />,
-    );
+    render(<ProfilePhotoCropDialog image={image} onCancel={() => {}} onConfirm={() => {}} />);
     const dialog = document.querySelector(".astrid-crop");
     expect(dialog).not.toBeNull();
     expect(dialog?.getAttribute("aria-modal")).toBe("true");
@@ -459,7 +495,13 @@ describe("ProfilePhotoCropDialog", () => {
       height: 600,
     };
     render(
-      <ProfilePhotoCropDialog image={image} onCancel={() => { cancelled = true; }} onConfirm={() => {}} />,
+      <ProfilePhotoCropDialog
+        image={image}
+        onCancel={() => {
+          cancelled = true;
+        }}
+        onConfirm={() => {}}
+      />,
     );
     act(() => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));

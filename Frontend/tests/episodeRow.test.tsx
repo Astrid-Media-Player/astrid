@@ -74,8 +74,7 @@ describe("EpisodeRow", () => {
       <EpisodeRow episode={episode()} onOpen={noop} onPlay={noop} onToggleWatched={noop} />,
     );
     expect(unwatched).toContain('data-watched="false"');
-    expect(unwatched).toContain("astrid-tooltip");
-    expect(unwatched).toContain('data-tooltip="Not watched yet"');
+    expect(unwatched).toContain('aria-description="Double-click to toggle watched status"');
     expect(unwatched).not.toContain("astrid-episode__still-progress");
 
     const watched = renderRowMarkup(
@@ -87,7 +86,7 @@ describe("EpisodeRow", () => {
       />,
     );
     expect(watched).toContain('data-watched="true"');
-    expect(watched).toContain('data-tooltip="Watched"');
+    expect(watched).toContain('aria-label="Watched"');
   });
 
   it("plays from the thumbnail and opens details from the title", () => {

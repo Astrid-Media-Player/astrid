@@ -72,6 +72,14 @@ nonisolated struct EpisodeSummary: Identifiable, Equatable, Sendable {
         return episode
     }
 
+    /// Bulk Mark Watched completes first viewings and leaves rewatches alone.
+    func applyingContainerWatched(_ watched: Bool) -> EpisodeSummary {
+        if watched, isPlayed { return self }
+        return replacingProgress(EpisodeProgress(
+            played: watched, isInProgress: false, positionSeconds: nil,
+            durationSeconds: progress?.durationSeconds))
+    }
+
     /// What the shared resolver needs from this episode.
     ///
     /// - Parameter lastActivity: when the profile last played it, from the
@@ -128,16 +136,11 @@ nonisolated struct EpisodeProgress: Equatable, Sendable {
         return fraction
     }
 
-    /// The saved position when it is a meaningful resume point: not completed,
-    /// past the start grace and not within 5 seconds of the end
-    /// (`PlaybackResumePoint`). The episode thumbnail's Play resumes exactly
-    /// when this is non-nil, the same rule the shared resolver applies.
+    /// A previous completion can coexist with a new resume point.
     var resumePosition: Double? {
-        guard !played else { return nil }
-        return PlaybackResumePoint.position(positionSeconds, duration: durationSeconds)
+        PlaybackResumePoint.position(positionSeconds, duration: durationSeconds)
     }
 
-    /// Part-way and not finished, with a position worth resuming.
     var isUnfinished: Bool { resumePosition != nil }
 }
 

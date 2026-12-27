@@ -69,6 +69,15 @@ final class SessionCoordinator {
         Self.sessions.add(self)
     }
 
+    /// A new access token for a request Silo refused because its own expired.
+    static func replacement(for request: URLRequest, refusedWith status: Int, body: Data) async -> String? {
+        guard status == 401, !Task.isCancelled,
+              let problem = try? JSONDecoder().decode(SiloProblem.self, from: body),
+              ["token_refresh_required", "session_expired", "authentication_required"].contains(problem.code)
+        else { return nil }
+        return await replacement(for: request)
+    }
+
     /// Only the session that sent this exact bearer to its own API may rotate it.
     static func replacement(for request: URLRequest) async -> String? {
         guard let sent = request.value(forHTTPHeaderField: "Authorization"),

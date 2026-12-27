@@ -6,6 +6,7 @@
 //  deletion, retry, offline playback failure and series monitor commands.
 //
 
+import AppKit
 import Foundation
 import SwiftData
 import Testing
@@ -383,6 +384,28 @@ struct WebSessionControllerDownloadLibraryTests {
 
 @MainActor
 extension WebSessionControllerDownloadLibraryTests {
+    /// macOS posts these events on the workspace's own centre. An observer on
+    /// the default centre never hears them.
+    @Test
+    func wakeReachesDownloadsThroughTheWorkspaceCentre() async throws {
+        let service = ScriptedDownloadService()
+        service.setListSnapshot([DownloadEntry(
+            id: "dl-prep", contentID: "movie:heat", status: "preparing")])
+        let controller = try makeController(service: service)
+        #expect(controller.workspaceNotifications === NSWorkspace.shared.notificationCenter)
+        let centre = NotificationCenter()
+        controller.workspaceNotifications = centre
+        _ = try await controller.handleDownloadsLibrary(["refresh": .bool(true)])
+        await waitForDownload { controller.downloadsManager?.records.first?.downloadID == "dl-prep" }
+
+        service.setListSnapshot([DownloadEntry(
+            id: "dl-awake", contentID: "movie:heat", status: "preparing")])
+        centre.post(name: NSWorkspace.didWakeNotification, object: nil)
+        await waitForDownload { controller.downloadsManager?.records.first?.downloadID == "dl-awake" }
+        #expect(controller.downloadsManager?.records.first?.downloadID == "dl-awake")
+        controller.retireDownloadsModel()
+    }
+
     @Test
     func batchQualityChoicesReflectMixedEpisodeSourceResolutions() async throws {
         let service = ScriptedDownloadService()

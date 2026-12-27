@@ -103,6 +103,12 @@ export const Commands = {
   /** Join the native monitor's recovery attempt. */
   connectionRetry: "connection.retry",
 
+  // This Mac
+  /** Starts or stops listing Silo servers on the local network. */
+  macDiscoverServers: "mac.discoverServers",
+  macGetDownloadOptions: "mac.getDownloadOptions",
+  macSetDownloadOptions: "mac.setDownloadOptions",
+
   // Sign-in
   manageServers: "servers.manage",
   signInStart: "signin.start",
@@ -121,6 +127,8 @@ export const Commands = {
   profileSwitch: "profile.switch",
   /** Edits one household profile (name, child flag, PIN, preset profile photo). */
   profileUpdate: "profile.update",
+  /** Reads one household profile's restrictions for the editor. */
+  profileRestrictions: "profile.restrictions",
   /** Removes a household profile (never the primary one). */
   profileDelete: "profile.delete",
   /** Checks the primary profile's PIN for a household write (creating,
@@ -414,6 +422,8 @@ export const Events = {
   signInChanged: "signin.changed",
   /** The connection model changed (connect attempt completing). */
   connectionChanged: "connection.changed",
+  /** The Silo servers found on the local network changed. */
+  macServersFound: "mac.serversFound",
   /** A resume choice is waiting: Play found a saved position. */
   resume: "playback.resume",
   /** Playback could not start; carry the message. */
@@ -549,6 +559,8 @@ export interface AppStateSnapshot {
    * matched against this build's shipped languages, else the device list,
    * else English). Additive: absent on older hosts. */
   language?: string;
+  /** macOS Reduce Transparency, which WebKit has no media query for. */
+  reducesTransparency?: boolean;
 }
 
 /** `app.languageChanged`: the resolved interface language changed. Mirrors
@@ -772,6 +784,24 @@ export interface ConnectionState {
   candidates: string[];
   attempts: ConnectionAttemptPayload[];
   connectedServer?: ConnectedServerPayload;
+}
+
+/** Silo servers advertised on the local network. Mirrors
+ * `WebDiscoveredServers` in Swift. */
+export interface DiscoveredServersPayload {
+  schema: "mac.servers.v1";
+  servers: { id: string; name: string; address: string }[];
+  /** Astrid may not use the local network. */
+  isDenied: boolean;
+}
+
+/** How downloads behave on this Mac. Mirrors `WebDownloadOptions` in Swift. */
+export interface DownloadOptionsPayload {
+  schema: "mac.downloadOptions.v1";
+  sendsAlerts: boolean;
+  usesLimitedNetworks: boolean;
+  /** macOS refused the notifications just asked for. */
+  alertsDenied: boolean;
 }
 
 // --- Connection interruption ------------------------------------------------
@@ -1560,16 +1590,41 @@ export interface SettingsProfilePayload {
   /** `none`, `preset` or `upload`. */
   avatarSource: string;
   avatarURL?: string;
-  /** Profile restrictions: empty / null / false means no limit. */
-  maxContentRating?: string;
+  restrictions: ProfileRestrictionsPayload;
+}
+
+/** A profile's restrictions. Empty, absent and false mean no limit. */
+export interface ProfileRestrictionsPayload {
+  maxContentRating: string;
   maxAdvisoryAge?: number | null;
-  requireAdvisoryAge?: boolean;
-  requestsAllowed?: boolean;
-  libraryRestrictionsEnabled?: boolean;
-  allowedLibraryIDs?: string[];
-  maxAdvisoryAgeSupported?: boolean;
-  requireAdvisoryAgeSupported?: boolean;
-  requestsAllowedSupported?: boolean;
+  requireAdvisoryAge: boolean;
+  requestsAllowed: boolean;
+  libraryRestrictionsEnabled: boolean;
+  allowedLibraryIDs: string[];
+  /** `1080p`, `2160p` or empty. */
+  maxPlaybackQuality: string;
+  excludedTags: string[];
+  maxAdvisoryAgeSupported: boolean;
+  requireAdvisoryAgeSupported: boolean;
+  requestsAllowedSupported: boolean;
+  excludedTagsSupported: boolean;
+}
+
+/** The changed members of a restrictions edit. Null removes a limit. */
+export type ProfileRestrictionChanges = Partial<
+  Omit<ProfileRestrictionsPayload, "maxContentRating" | "maxPlaybackQuality"> & {
+    maxContentRating: string | null;
+    maxPlaybackQuality: string | null;
+  }
+>;
+
+/** `profile.restrictions`. The restrictions are absent when the primary
+ * profile's PIN is needed first, or the read was refused. */
+export interface HouseholdRestrictionsPayload {
+  picker: ProfilePickerState;
+  profileID: string;
+  restrictions?: ProfileRestrictionsPayload;
+  libraries: SettingsLibraryPayload[];
 }
 
 /** One library the profile may browse, for the library-restrictions picker. */
@@ -2123,6 +2178,8 @@ export interface DownloadsLibraryState {
   pendingProgressCount: number;
   isSyncing: boolean;
   error?: string;
+  /** Transfers wait because the network is a hotspot or in Low Data Mode. */
+  isHeldForNetwork?: boolean;
 }
 
 export interface DownloadSubscriptionCreateRequest {
@@ -2392,7 +2449,8 @@ export interface NavigationPayload {
 }
 
 /** The commands the native macOS menu bar can send to the hosted interface. */
-export type AppCommandName = "settings" | "switchProfile" | "signOut" | "search" | "favorites";
+export type AppCommandName =
+  "settings" | "switchProfile" | "signOut" | "search" | "favorites" | "downloads";
 
 /** A native menu command, mirrored as `WebAppCommandPayload` in Swift. */
 export interface AppCommandPayload {

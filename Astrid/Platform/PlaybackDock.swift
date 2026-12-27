@@ -102,11 +102,14 @@ extension MainWindowDelegate {
     @objc private func favouritesFromDock() { browseFromDock(.favorites) }
 
     private func browseFromDock(_ command: AppCommand) {
-        guard let controller = dockController, controller.currentStage == .home,
-              !controller.isServerUnavailable else { return }
+        guard let controller = dockController, controller.accepts(command) else { return }
         bringWindowForward()
-        controller.playback.minimise()
-        controller.emitAppCommand(command)
+        controller.perform(command)
+    }
+
+    func openDownloads() {
+        bringWindowForward()
+        dockController?.perform(.downloads)
     }
 
     private func bringWindowForward() {
