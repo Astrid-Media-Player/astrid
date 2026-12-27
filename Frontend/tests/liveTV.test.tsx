@@ -293,6 +293,44 @@ describe("Live TV page", () => {
     expect(document.querySelector(".astrid-live-card__plate")?.textContent).toBe("C1");
   });
 
+  it("fades one programme's picture into the next", async () => {
+    let now = program("a", { imageURL: "https://silo.test/a.webp?sig=1" });
+    await show(screen(), {
+      "tv.onNow": () => ({ items: [item("1", { now })], page: page({ total: 1 }) }),
+    });
+    const pictures = () =>
+      Array.from(document.querySelectorAll<HTMLImageElement>(".astrid-crossfade"));
+    const shown = () => pictures().map((picture) => picture.dataset.shown === "true");
+    expect(shown()).toEqual([true]);
+
+    // A renewed signature is the same picture.
+    now = program("a", { imageURL: "https://silo.test/a.webp?sig=2" });
+    await emit("tv.changed", { lineupChanged: false });
+    await settle(1);
+    expect(pictures()).toHaveLength(1);
+    expect(decodeURIComponent(pictures()[0]?.src ?? "")).toContain("sig=2");
+
+    // The old one stays put until the new one is there to fade in over it.
+    now = program("b", { imageURL: "https://silo.test/b.webp" });
+    await emit("tv.changed", { lineupChanged: false });
+    await settle(1);
+    expect(shown()).toEqual([true, false]);
+    await settle(2_000);
+    expect(shown()).toEqual([true, false]);
+    await act(async () => void pictures()[1]?.dispatchEvent(new Event("load")));
+    expect(shown()).toEqual([true, true]);
+    await settle(1_000);
+    expect(pictures()).toHaveLength(1);
+
+    // A programme without one fades out to the channel's mark.
+    now = program("c");
+    await emit("tv.changed", { lineupChanged: false });
+    await settle(1);
+    expect(shown()).toEqual([false]);
+    await settle(1_000);
+    expect(pictures()).toHaveLength(0);
+  });
+
   it("names the channel on the picture and the programme below it", async () => {
     const now = program("a", {
       detail: "S1 E1 · Pilot",

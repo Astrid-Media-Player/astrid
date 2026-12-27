@@ -292,6 +292,15 @@
   height: 27px;
   opacity: 1;
 }
+/* A new programme's bar runs back to its start, and each minute is a small step. */
+.astrid-live-card .astrid-poster-card__progress span {
+  transition: width 900ms ease-in-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .astrid-live-card .astrid-poster-card__progress span {
+    transition: none;
+  }
+}
 .astrid-live-card__about {
   display: grid;
   margin-top: 10px;

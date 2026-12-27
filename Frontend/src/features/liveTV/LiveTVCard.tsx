@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { LiveTVChannel, LiveTVItem } from "../../bridge/types";
 import { Icon } from "../../components/common/Icon";
-import { ArtworkImage } from "../../components/media/ArtworkImage";
+import { CrossfadeArtwork, useFadeOnChange } from "../../components/media/CrossfadeArtwork";
 import { FavoriteQuickAction } from "../../components/media/PosterAppearance";
 import { PlayDisc } from "../../components/media/PlayDisc";
 import { ContextMenu, type ContextMenuItem } from "../../components/menus/ContextMenu";
@@ -99,6 +99,8 @@ export function LiveTVCard({
   const [failedURL, setFailedURL] = useState<string>();
   // Its corner has to name the channel when the logo in the middle cannot.
   const [logoFailed, setLogoFailed] = useState(false);
+  const about = useRef<HTMLDivElement>(null);
+  useFadeOnChange(about, now?.id);
   const hasPicture = Boolean(now?.imageURL && now.imageURL !== failedURL);
   const badge = now && programBadge(now);
   const title = now ? programTitle(now) : t("Nothing on right now");
@@ -120,17 +122,12 @@ export function LiveTVCard({
               <span className="astrid-live-card__plate" data-empty={!now || undefined}>
                 <ChannelLogo channel={channel} size="lg" onFailed={setLogoFailed} />
               </span>
-              {now?.imageURL && hasPicture ? (
-                <ArtworkImage
-                  src={now.imageURL}
-                  alt=""
-                  loading="lazy"
-                  draggable={false}
-                  kind="backdrop"
-                  mediaID={now.mediaItemID ?? now.id}
-                  onError={() => setFailedURL(now.imageURL)}
-                />
-              ) : null}
+              <CrossfadeArtwork
+                src={hasPicture ? now?.imageURL : undefined}
+                kind="backdrop"
+                mediaID={now?.mediaItemID ?? now?.id}
+                onError={() => setFailedURL(now?.imageURL)}
+              />
               <ChannelChip channel={channel} showsLogo={hasPicture || logoFailed} />
               {channel.isPlayable ? (
                 <PlayDisc />
@@ -157,7 +154,7 @@ export function LiveTVCard({
             : t("Add {channel} to Favourites", { channel: channel.name })
         }
       />
-      <div className="astrid-live-card__about">
+      <div className="astrid-live-card__about" ref={about}>
         <div className="astrid-live-card__heading">
           <button
             type="button"

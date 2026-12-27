@@ -1278,6 +1278,22 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   display: block;
 }
 
+/* `CrossfadeArtwork`: one picture gives way to the next, slowly and evenly. */
+.astrid-poster-card__media img.astrid-crossfade {
+  opacity: 0;
+  transition: opacity 900ms ease-in-out;
+}
+
+.astrid-poster-card__media img.astrid-crossfade[data-shown] {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .astrid-poster-card__media img.astrid-crossfade {
+    transition: none;
+  }
+}
+
 .astrid-poster-card__progress {
   position: absolute;
   left: 0;
