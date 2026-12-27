@@ -54,7 +54,7 @@ extension WebSessionController {
     }
 
     func manageServers(_ payload: [String: WebJSON]?) async throws -> WebJSON? {
-        let fields = try Self.requireObject(payload, allowed: ["action", "address", "transport", "port"])
+        let fields = try Self.requireObject(payload, allowed: ["action", "address", "transport", "port", "server"])
         let action = try Self.stringField(fields, "action")
         switch action {
         case "list":
@@ -62,7 +62,14 @@ extension WebSessionController {
         case "preview", "connect":
             var input = fields
             input.removeValue(forKey: "action")
+            input.removeValue(forKey: "server")
             return try await draftConnection(input, preview: action == "preview")
+        case "edit":
+            var input = fields
+            input.removeValue(forKey: "action")
+            input.removeValue(forKey: "server")
+            return try await draftConnection(
+                input, preview: false, editing: try Self.stringField(fields, "server"))
         case "cancel":
             serverDraft?.stop()
             serverDraft = nil
@@ -93,7 +100,7 @@ extension WebSessionController {
         }
     }
 
-    private func draftConnection(_ fields: [String: WebJSON], preview: Bool) async throws -> WebJSON? {
+    private func draftConnection(_ fields: [String: WebJSON], preview: Bool, editing: String? = nil) async throws -> WebJSON? {
         let input = try Self.connectionInput(fields, preview: preview)
         let model = serverDraft ?? ServerConnectionModel()
         model.input = input
@@ -101,11 +108,18 @@ extension WebSessionController {
         serverDraft = model
         if preview { return try WebJSON.encode(connectionState(model)) }
         try requireDownloadsSettled()
+        let editsActiveServer = editing != nil && editing == savedServer?.baseURL.absoluteString
+        model.editedAddress = editing
+        model.addressHistory = ServerAddressHistory(defaults: localPreferences)
+        model.willMoveData = { [weak self] in
+            if editsActiveServer { self?.retireDownloadsModel() }
+        }
         model.connect(modelContext: modelContext)
         await model.waitForResult()
         guard serverDraft === model else { return nil }
         serverDraft = nil
-        if model.connectedServer != nil {
+        // Correcting another server's address leaves the current one in use.
+        if model.connectedServer != nil, editing == nil || editsActiveServer {
             signInModel?.detach()
             reloadServer = true
         }

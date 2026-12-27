@@ -18,6 +18,7 @@ export function ServerManager({ onClose }: { onClose: () => void }) {
   const [servers, setServers] = useState<SavedServerRow[]>();
   const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<SavedServerRow>();
   const [removal, setRemoval] = useState<SavedServerRow>();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -65,8 +66,24 @@ export function ServerManager({ onClose }: { onClose: () => void }) {
 
   const back = () => {
     if (busy || removal) return;
-    if (adding) setAdding(false);
-    else onClose();
+    if (adding || editing) {
+      setAdding(false);
+      setEditing(undefined);
+    } else onClose();
+  };
+
+  // Correcting the active server restarts the session behind this dialog.
+  const saved = async () => {
+    if (editing?.active) {
+      onClose();
+      return;
+    }
+    setEditing(undefined);
+    try {
+      setServers(await bridge.send<SavedServerRow[]>(Commands.manageServers, { action: "list" }));
+    } catch {
+      setFailed(true);
+    }
   };
 
   return createPortal(
@@ -75,7 +92,7 @@ export function ServerManager({ onClose }: { onClose: () => void }) {
         className="astrid-dialog-backdrop astrid-servers"
         data-open={open || undefined}
         onMouseDown={(event) => {
-          if (event.target === event.currentTarget && !adding) back();
+          if (event.target === event.currentTarget && !adding && !editing) back();
         }}
       >
         <div
@@ -93,7 +110,7 @@ export function ServerManager({ onClose }: { onClose: () => void }) {
           }}
         >
           <div className="astrid-servers__heading">
-            {adding ? (
+            {adding || editing ? (
               <Button
                 icon="chevronLeft"
                 variant="subtle"
@@ -104,7 +121,7 @@ export function ServerManager({ onClose }: { onClose: () => void }) {
               />
             ) : null}
             <h2 className="astrid-dialog__title" id="servers-title">
-              {adding ? t("Add server") : t("Servers")}
+              {editing ? t("Edit server address") : adding ? t("Add server") : t("Servers")}
             </h2>
           </div>
           <Button
@@ -115,8 +132,13 @@ export function ServerManager({ onClose }: { onClose: () => void }) {
             disabled={busy}
             onClick={onClose}
           />
-          {adding ? (
-            <ConnectionScreen embedded onBusy={setBusy} />
+          {adding || editing ? (
+            <ConnectionScreen
+              embedded
+              editing={editing?.address}
+              onSaved={editing ? () => void saved() : undefined}
+              onBusy={setBusy}
+            />
           ) : (
             <>
               {!servers && !failed ? <span role="status">{t("Loading…")}</span> : null}
@@ -144,6 +166,17 @@ export function ServerManager({ onClose }: { onClose: () => void }) {
                       </span>
                       {server.active ? <Icon name="check" size={17} /> : null}
                     </Button>
+                    <Button
+                      variant="subtle"
+                      size="sm"
+                      icon="pencil"
+                      disabled={busy}
+                      aria-label={t("Edit address of {address}", { address: server.address })}
+                      onClick={() => {
+                        setFailed(false);
+                        setEditing(server);
+                      }}
+                    />
                     <Button
                       className="astrid-servers__forget"
                       variant="subtle"

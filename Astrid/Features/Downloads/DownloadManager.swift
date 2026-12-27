@@ -61,6 +61,8 @@ typealias DownloadEpisodeFactsResolver = @MainActor (String, String) async -> Do
 final class DownloadManager {
     let serverURL: String
     let profileID: String
+    /// Addresses this server had before, whose folders may still hold files.
+    let previousServerURLs: [String]
     private(set) var store: OfflineDownloadStore
     let service: any DownloadService
     let fileTransfer: any DownloadFileTransferring
@@ -135,8 +137,10 @@ final class DownloadManager {
         maxConcurrentTransfers: Int = 2,
         availableDiskBytesProvider: (@MainActor () -> Int64?)? = nil,
         episodeFactsResolver: DownloadEpisodeFactsResolver? = nil,
-        isMovingStorage: Bool = false
+        isMovingStorage: Bool = false,
+        previousServerURLs: [String] = []
     ) {
+        self.previousServerURLs = previousServerURLs
         self.isMovingStorage = isMovingStorage
         modelContext.autosaveEnabled = false
         self.serverURL = serverURL

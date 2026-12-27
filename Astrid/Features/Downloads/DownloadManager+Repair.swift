@@ -35,6 +35,11 @@ extension DownloadManager {
     func repairLocalFiles() -> Bool {
         var changed = false
         for record in records {
+            if !isMovingStorage {
+                store.adoptDownload(
+                    fromAddresses: previousServerURLs, serverURL: serverURL, profileID: profileID,
+                    downloadID: record.downloadID)
+            }
             store.migrateLegacyDownloadIfNeeded(
                 serverURL: serverURL, profileID: profileID, downloadID: record.downloadID)
             if record.episodeID != nil || record.kind == "episode",
