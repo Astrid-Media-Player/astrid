@@ -55,6 +55,7 @@ final class WebSessionController {
     /// lifecycle. Installed when the profile's manager exists.
     @ObservationIgnored var downloadLifecycleObservers: [NSObjectProtocol] = []
     @ObservationIgnored var downloadsPathMonitor: NWPathMonitor?
+    @ObservationIgnored var workspaceNotifications = NSWorkspace.shared.notificationCenter
     @ObservationIgnored var downloadsPathSatisfied = true
     /// Native folder picker injection for tests; production presents NSOpenPanel.
     @ObservationIgnored var downloadsDirectoryPicker: (@MainActor () async -> URL?)?

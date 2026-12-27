@@ -732,9 +732,12 @@ Rules:
   renditions so the player can apply the same timing controls on all routes.
 
 **HDR presentation.** Native HDR10 and HLG require AVFoundation HDR playback
-eligibility and a hardware HEVC Main 10 decode entry. Display headroom alone
-does not establish either format. The output snapshot is refreshed on display
-changes and accompanies the device capabilities.
+eligibility, a hardware HEVC Main 10 decode entry and headroom on the display
+the player is on. Eligibility covers every attached display, so an SDR monitor
+beside an HDR one needs its own headroom checked. Headroom alone does not
+establish either format. The output snapshot is refreshed when the player
+changes display or the display changes, and accompanies the device
+capabilities.
 
 Silo v3 §3 also allows local presentation on `original_http`. With a measured
 output, Aether available, hardware 10-bit HEVC and Matroska or MP4-family
@@ -1095,7 +1098,8 @@ and `plan_summary` route events are sent only when the server advertises
 `playback_route_diagnostics` / `playback_plan_summary_v1`.
 
 Capabilities: `PlaybackOutputProbe` claims HDR10/HLG only from
-`AVPlayer.eligibleForHDRPlayback` ∩ 10-bit HEVC decode, and sends
+`AVPlayer.eligibleForHDRPlayback` ∩ the display's EDR headroom ∩ 10-bit HEVC
+decode, and sends
 `output.display` only with a real panel measurement. `DecodeCapabilities`
 includes UHD 4K60 H.264 (level 5.2) and HEVC bounds (10-bit HEVC), ProRes 4K30
 and hardware AV1 4K60 where VideoToolbox reports it, and the DTS/TrueHD/PCM
@@ -1362,6 +1366,10 @@ surfaced two runtime defects, both fixed:
   and during a scrub or volume drag. Clicking a control or the video calls
   `reveal()` so the quiet period restarts. The pointer hides with the controls
   (`NSCursor.setHiddenUntilMouseMoves(true)`).
+- The controls never hide while VoiceOver or Switch Control is on, because
+  neither moves the pointer to bring them back. The seek and volume tracks
+  answer VoiceOver's increment and decrement with the skip intervals and 10%
+  volume steps.
 - Press `F` or use the full-screen button to toggle full screen.
 
 The full player's timeline shows elapsed time on the left and remaining time

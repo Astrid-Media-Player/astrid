@@ -35,6 +35,10 @@ final class PlayerControlsVisibility {
     /// controls hide. Paused, ended or failed playback keeps them.
     private(set) var isPlaying = false
 
+    /// VoiceOver or Switch Control is on. Neither moves the pointer, so hidden
+    /// controls would have no way back.
+    private(set) var usesAssistiveNavigation = false
+
     @ObservationIgnored private var cancelTimer: CancelTimer?
     @ObservationIgnored private let delay: Duration
     @ObservationIgnored private let hoverDelay: Duration
@@ -57,7 +61,8 @@ final class PlayerControlsVisibility {
     /// not holding a menu or scrub open.
     var canHide: Bool {
         Self.shouldHide(isShown: isShown, isPlaying: isPlaying,
-                        isMenuOpen: isMenuOpen, isScrubbing: isScrubbing)
+                        isMenuOpen: isMenuOpen, isScrubbing: isScrubbing,
+                        usesAssistiveNavigation: usesAssistiveNavigation)
     }
 
     /// Movement over the player (or any interaction) brings the controls up
@@ -100,6 +105,12 @@ final class PlayerControlsVisibility {
         guard isScrubbing != scrubbing else { return }
         isScrubbing = scrubbing
         if scrubbing { cancelHide() } else { scheduleHide() }
+    }
+
+    func setAssistiveNavigation(_ isOn: Bool) {
+        guard usesAssistiveNavigation != isOn else { return }
+        usesAssistiveNavigation = isOn
+        reveal()
     }
 
     /// Keeps the controls up without a timer (for example, while the player is
@@ -147,8 +158,9 @@ final class PlayerControlsVisibility {
         isShown: Bool,
         isPlaying: Bool,
         isMenuOpen: Bool,
-        isScrubbing: Bool
+        isScrubbing: Bool,
+        usesAssistiveNavigation: Bool = false
     ) -> Bool {
-        isShown && isPlaying && !isMenuOpen && !isScrubbing
+        isShown && isPlaying && !isMenuOpen && !isScrubbing && !usesAssistiveNavigation
     }
 }

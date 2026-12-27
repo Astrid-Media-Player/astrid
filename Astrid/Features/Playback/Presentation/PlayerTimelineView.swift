@@ -32,6 +32,7 @@ struct PlayerTimelineView: View {
                 Capsule()
                     .fill(AstridTokens.scrubberTrack)
                     .frame(height: 4)
+                    .accessibilityElement()
                     .accessibilityLabel(L10n.string("Seeking is unavailable"))
             }
             HStack(alignment: .firstTextBaseline) {
@@ -135,8 +136,17 @@ struct PlayerTimelineView: View {
         }
         .frame(height: 16)
         .pointingHand()
+        .accessibilityElement()
         .accessibilityIdentifier("player-scrubber")
         .accessibilityLabel(L10n.string("Playback position"))
+        .accessibilityValue(model.spokenPosition)
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: model.skipForward()
+            case .decrement: model.skipBack()
+            @unknown default: break
+            }
+        }
     }
 
     /// The thumb's leading-edge offset, clamped so it never leaves the track.
