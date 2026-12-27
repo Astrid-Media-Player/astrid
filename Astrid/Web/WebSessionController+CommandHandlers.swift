@@ -125,8 +125,19 @@ extension WebSessionController {
         if let method = payload?["method"]?.stringValue, let model = signInModel {
             switch method {
             case "password":
-                let fields = try Self.requireObject(payload, allowed: ["method", "username", "password"])
-                model.passwordLogin(username: try Self.stringField(fields, "username"), password: try Self.stringField(fields, "password"))
+                let fields = try Self.requireObject(payload, allowed: ["method", "username", "password", "provider"])
+                let provider = fields["provider"]?.stringValue
+                guard provider == nil || model.offer?.credentialProviders.contains(where: { $0.id == provider }) == true else {
+                    throw WebBridgeError.invalidPayload("no such sign-in provider")
+                }
+                model.passwordLogin(
+                    username: try Self.stringField(fields, "username"),
+                    password: try Self.stringField(fields, "password"), provider: provider)
+            case "resetPassword":
+                let fields = try Self.requireObject(payload, allowed: ["method", "username"])
+                guard await model.requestPasswordReset(login: try Self.stringField(fields, "username")) else {
+                    throw WebBridgeError(.internalError, L10n.string("The reset email could not be requested. Try again."))
+                }
             case "device":
                 _ = try Self.validateObject(payload, allowed: ["method"])
                 model.deviceLogin()

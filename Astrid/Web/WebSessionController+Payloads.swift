@@ -102,6 +102,10 @@ extension WebSessionController {
         )
         state.deviceAvailable = model.offer?.device?.available == true
         state.devicePrompt = model.devicePrompt
+        state.credentialProviders = (model.offer?.credentialProviders ?? []).map {
+            WebSignInProvider(id: $0.id, displayName: $0.displayName, iconURL: nil)
+        }
+        state.passwordResetAvailable = model.offer?.passwordResetAvailable == true
         state.activity = model.activity
         return state
     }

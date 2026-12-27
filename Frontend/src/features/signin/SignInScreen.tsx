@@ -7,12 +7,13 @@ import { useBridgeEvent } from "../../hooks/useBridgeEvent";
 import { SessionTransition } from "../../app/SessionTransition";
 import { Button } from "../../components/common/Button";
 import { ServerLink, serverLabel } from "../connection/ServerLink";
+import { Select } from "../../components/forms/Input";
 import { AstridLogo } from "../../components/layout/AstridLogo";
 import { t } from "../../i18n";
 
 type Login =
   | { providerID: string }
-  | { method: "password"; username: string; password: string }
+  | { method: "password"; username: string; password: string; provider?: string }
   | { method: "device" | "retry" };
 
 export function SignInScreen({ server }: { server?: ServerSummary }) {
@@ -21,6 +22,8 @@ export function SignInScreen({ server }: { server?: ServerSummary }) {
   const [state, setState] = useState<SignInState | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [username, setUsername] = useState("");
+  const [provider, setProvider] = useState("");
+  const [resetNotice, setResetNotice] = useState<string>();
   const choices = useRef<HTMLDivElement>(null);
   const [choiceHeight, setChoiceHeight] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -57,6 +60,22 @@ export function SignInScreen({ server }: { server?: ServerSummary }) {
       if (revision.current === request) setState(next);
     } catch {
       if (revision.current === request) setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const resetPassword = async () => {
+    setBusy(true);
+    setResetNotice(undefined);
+    try {
+      await bridge.send(Commands.signInStart, {
+        method: "resetPassword",
+        username: username.trim(),
+      });
+      // The server never says whether the account exists.
+      setResetNotice(t("If that account exists, a reset link is on its way to its email address."));
+    } catch {
+      setResetNotice(t("The reset email could not be requested. Try again."));
     } finally {
       setBusy(false);
     }
@@ -107,7 +126,12 @@ export function SignInScreen({ server }: { server?: ServerSummary }) {
                   event.preventDefault();
                   const password = String(new FormData(event.currentTarget).get("password") ?? "");
                   if (!busy && username.trim() && password)
-                    void submit({ method: "password", username: username.trim(), password });
+                    void submit({
+                      method: "password",
+                      username: username.trim(),
+                      password,
+                      ...(provider ? { provider } : {}),
+                    });
                 }}
               >
                 <label className="astrid-field">
@@ -149,9 +173,34 @@ export function SignInScreen({ server }: { server?: ServerSummary }) {
                     />
                   </div>
                 </div>
+                {state.credentialProviders?.length ? (
+                  <Select
+                    label={t("Account type")}
+                    value={provider}
+                    onChange={(event) => setProvider(event.target.value)}
+                  >
+                    <option value="">{t("Automatic")}</option>
+                    {state.credentialProviders.map((entry) => (
+                      <option key={entry.id} value={entry.id}>
+                        {entry.displayName}
+                      </option>
+                    ))}
+                  </Select>
+                ) : null}
                 <Button disabled={busy || !username.trim()} variant="primary">
                   {t("Sign in")}
                 </Button>
+                {state.passwordResetAvailable ? (
+                  <Button
+                    type="button"
+                    variant="subtle"
+                    disabled={busy || !username.trim()}
+                    onClick={() => void resetPassword()}
+                  >
+                    {t("Email a password reset link")}
+                  </Button>
+                ) : null}
+                {resetNotice ? <p role="status">{resetNotice}</p> : null}
               </form>
             ) : null}
             {providers.map((provider) => (
