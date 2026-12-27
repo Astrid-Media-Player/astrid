@@ -342,7 +342,14 @@ private final class SettingsStub: PreferencesReading, @unchecked Sendable {
         let scope: String
     }
 
-    var titleArt = false
+    var titleArt = false {
+        didSet { settings["ui.title_art", "profile"] = titleArt ? .bool(true) : nil }
+    }
+    private var settings: ScopedSettings = {
+        var settings = ScopedSettings()
+        settings["ui.theme", "profile"] = .string("dark")
+        return settings
+    }()
     var writeFailure: Error?
     var lastWrite: Write?
     var deletedKey: String?
@@ -378,14 +385,7 @@ private final class SettingsStub: PreferencesReading, @unchecked Sendable {
     }
 
     func effectiveSettings(_ scope: ProfileScope) async throws -> EffectiveSettings {
-        if titleArt {
-            return EffectiveSettings(items: [
-                EffectiveSettingValue(key: "ui.title_art", value: .bool(true), source: "profile", scope: "profile")
-            ])
-        }
-        return EffectiveSettings(items: [
-            EffectiveSettingValue(key: "ui.theme", value: .string("dark"), source: "profile", scope: "profile")
-        ])
+        settings.effective
     }
 
     func setSetting(
@@ -393,12 +393,14 @@ private final class SettingsStub: PreferencesReading, @unchecked Sendable {
     ) async throws -> SettingValue {
         lastWrite = Write(key: key, value: value, scope: scopeName)
         if let writeFailure { throw writeFailure }
+        settings[key, scopeName] = value.webJSON
         return SettingValue(key: key, scope: scopeName, value: value.webJSON, revision: 2)
     }
 
     func deleteSetting(key: String, scopeName: String, _ scope: ProfileScope) async throws {
         deletedKey = key
         deletedScope = scopeName
+        try settings.delete(key, scopeName)
     }
 }
 

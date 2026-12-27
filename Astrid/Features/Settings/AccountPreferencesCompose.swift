@@ -181,7 +181,7 @@ extension AccountPreferencesModel {
         return options
     }
 
-    private nonisolated static func item(
+    nonisolated static func item(
         for definition: SettingsManifestDefinition,
         effective: EffectiveSettingValue?,
         manifest: SettingsManifest

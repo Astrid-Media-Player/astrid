@@ -360,9 +360,6 @@ extension WebSessionController {
             throw WebBridgeError.invalidPayload("unknown setting \"\(key)\"")
         }
         if await model.clearValue(for: item) {
-            if item.category == "appearance" || key == "search.media_scope" {
-                await model.syncFromServer()
-            }
             await preferenceDidChange(key: key, category: item.category, from: model)
         }
         await applyPreferenceEffects(key: key, item: item, model: model)
