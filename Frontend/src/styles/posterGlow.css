@@ -39,8 +39,7 @@
   background: rgba(0, 0, 0, 0.85);
 }
 
-/* Let the glow tint the toolbar and sidebar instead of stopping at them. */
-.astrid-main:has(> .astrid-shell-backdrop[data-glow]) > .astrid-toolbar,
-.astrid-main:has(> .astrid-shell-backdrop[data-glow]) > .astrid-sidebar {
+/* Tint only the toolbar so the sidebar stays opaque across title changes. */
+.astrid-main:has(> .astrid-shell-backdrop[data-glow]) > .astrid-toolbar {
   background: color-mix(in srgb, var(--bg-toolbar) 50%, transparent);
 }
