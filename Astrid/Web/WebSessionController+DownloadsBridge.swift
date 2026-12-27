@@ -94,6 +94,7 @@ extension WebSessionController {
         guard let manager = makeDownloadsManagerIfNeeded() else {
             throw WebBridgeError(.internalError, "not on the home screen")
         }
+        try requireDownloadsSettled()
         await manager.deleteDownload(downloadID)
         return downloadsLibraryState(manager)
     }
@@ -109,6 +110,7 @@ extension WebSessionController {
                 .internalError,
                 manager.storageIssue ?? L10n.string("The download folder isn't available."))
         }
+        try requireDownloadsSettled()
         await manager.retryTransfer(downloadID)
         return downloadsLibraryState(manager)
     }
@@ -166,6 +168,7 @@ extension WebSessionController {
         guard let manager = makeDownloadsManagerIfNeeded() else {
             throw WebBridgeError(.internalError, "not on the home screen")
         }
+        try requireDownloadsSettled()
         await manager.deleteAllDownloads()
         return downloadsLibraryState(manager)
     }

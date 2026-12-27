@@ -96,6 +96,9 @@ final class ScriptedDownloadService: DownloadService, @unchecked Sendable {
     var assetBodies: [String: Data] = [:]
     var preparedEntries: [String: DownloadEntry] = [:]
     var listError: SiloAPIError?
+    /// Runs between the listing being read and its answer arriving.
+    var duringList: (@MainActor () async -> Void)?
+    var listPage: DownloadPageInfo?
     var createError: SiloAPIError?
     var createLimitAtRequest: Int?
     var prepareLimit: DownloadRateLimit?
@@ -149,9 +152,13 @@ final class ScriptedDownloadService: DownloadService, @unchecked Sendable {
         listCursors.append(cursor)
         if let listError { throw listError }
         if let listSnapshot {
+            if let duringList {
+                self.duringList = nil
+                await duringList()
+            }
             return DownloadListResponse(
                 items: listSnapshot,
-                page: DownloadPageInfo(hasMore: false, nextCursor: nil))
+                page: listPage ?? DownloadPageInfo(hasMore: false, nextCursor: nil))
         }
         let items = listPages.isEmpty ? [] : listPages.removeFirst()
         let hasMore = !listPages.isEmpty

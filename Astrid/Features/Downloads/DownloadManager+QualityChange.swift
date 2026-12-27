@@ -72,11 +72,7 @@ extension DownloadManager {
         guard !isRetired else {
             throw DownloadActionFailure(message: L10n.string("Downloads are no longer active."))
         }
-        guard isStorageAvailable else {
-            throw DownloadActionFailure(
-                message: storageIssue
-                    ?? L10n.string("The download folder isn't available. Reconnect the drive or choose another folder in Settings."))
-        }
+        guard canChangeFiles else { throw DownloadActionFailure(message: storageBlockMessage) }
         guard let record = storedRecord(downloadID), record.isPlayable, !record.pendingDelete
         else {
             throw DownloadActionFailure(
@@ -148,9 +144,12 @@ extension DownloadManager {
             existing.updatedAt = Date()
             return existing
         }
-        if entry.revision > existing.revision, existing.phase != .missing {
+        // A listing requested before a newer answer landed describes the past.
+        // Adopting its revision would make the next sync discard this copy.
+        guard entry.revision >= existing.revision else { return existing }
+        let isSuperseded = entry.revision > existing.revision && existing.phase != .missing
+        if isSuperseded {
             cancelTransfer(existing.downloadID)
-            store.removeDownload(serverURL: serverURL, profileID: profileID, downloadID: entry.id)
             existing.bytesDownloaded = 0
             existing.mediaFileName = nil
             existing.hasManifest = false
@@ -162,6 +161,8 @@ extension DownloadManager {
         existing.apply(entry)
         applyExistingFacts(existing, entry: entry, facts: facts)
         existing.updatedAt = Date()
+        // The old copy goes only once the row stops describing it.
+        if isSuperseded, saveContext() { _ = removeLocalFiles(existing.downloadID) }
         return existing
     }
 
@@ -291,7 +292,7 @@ extension DownloadManager {
 
     private func startReplacementTransfer(_ record: OfflineDownloadRecord) {
         let downloadID = record.downloadID
-        guard !isRetired, isStorageAvailable,
+        guard !isRetired, canChangeFiles,
               replacementRecords[downloadID]?.phase == .downloading,
               waits[downloadID] == nil, replacementTasks[downloadID] == nil else { return }
         if let row = replacementRecords[downloadID], row.stagingID == nil {
@@ -377,7 +378,10 @@ extension DownloadManager {
             manifest.integrity.mediaFileHash) {
             let partial = stagingStore.partialURL(
                 serverURL: serverURL, profileID: profileID, downloadID: manifest.downloadID)
-            guard stagingStore.sha256Hex(of: partial) == expectedHash else {
+            guard let hash = stagingStore.sha256Hex(of: partial) else {
+                throw DownloadFileTransferError.localFile
+            }
+            guard hash == expectedHash else {
                 throw DownloadFileTransferError.corrupted
             }
         }

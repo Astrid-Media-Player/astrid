@@ -151,6 +151,8 @@ reconciliation when server operations fail.
   controlled startup error screen with Copy Error Details and Try Again. It
   never deletes, resets or replaces the store and never falls back to an
   in-memory container.
+- **Interrupted first launch**: a database file without any tables holds no
+  data, so startup lets SwiftData finish creating it.
 - **Startup preflight and recovery**: before SwiftData opens an existing
   store, `AstridPersistence` performs a read-only SQLite probe with a short
   busy timeout, checks readability and reads the CoreData model version
@@ -205,16 +207,41 @@ reconciliation when server operations fail.
   completion, subscription create/update/delete) share one save. Local media
   files are removed only after their tombstone is committed; a tombstone left
   by an interrupted deletion removes leftover local directories idempotently
-  on the next sync. Throttled progress reconciliation keeps the newer in-flight
+  on the next sync. A tombstone stays until its files are confirmed gone, so
+  a deletion made while the drive is away finishes when it returns. A
+  superseded revision's files are removed only after the row stops describing
+  them. Throttled progress reconciliation keeps the newer in-flight
   sample pending until its own acknowledgement, so a slow response cannot
   clear a later position.
+- **Registry listings**: a listing speaks only for the rows that existed when
+  it was requested. Rows created meanwhile are not absent, rows deleted
+  meanwhile do not return, and an older revision never replaces a newer one. A
+  listing that says more pages follow without a usable cursor fails instead of
+  passing for complete, because absent rows are removed locally.
+- **Moving the download folder**: `DownloadManager.isMovingStorage` stops
+  transfers, syncs, creations and deletions while the library is copied, and
+  the bridge refuses server switches and further moves. Copies are flushed to
+  the drive before the originals are deleted. A profile opened during the move
+  follows the files. A folder that cannot be listed fails the move rather than
+  counting as empty. Stale security-scoped bookmarks are renewed on use.
+- **Device identity**: Silo registers downloads against the device id. It is
+  kept in a file and mirrored in `UserDefaults`; an unreadable file is never
+  overwritten.
+- **Credentials**: a token rotation that lands after a server switch is still
+  stored, but only over the session it replaced. Forgetting a server removes
+  its Keychain item before its row, so a refusal leaves a server that can be
+  forgotten again.
+- **Cache limits**: the artwork cache trims its oldest copies past 1 GB.
 - **Durability, caches and interruption**: committed SwiftData rows survive
   abrupt termination through SQLite WAL; download repair reconciles partial and
   finalized files on the next launch, and interrupted transfers remain
   resumable. A quality replacement interrupted between its filesystem swap and
   database save restores the original download directory from its backup,
   discards the unverified replacement and marks the replacement failed, so
-  files and rows agree again. Interrupted directory migrations retain the old
+  files and rows agree again. If the original cannot be moved back yet, the row
+  keeps its staging id and the next reload tries again. Replacement folders no
+  row refers to are removed on load, except a backup that may be the only good
+  copy. Media that cannot be read is left alone, not marked damaged. Interrupted directory migrations retain the old
   root until the preference save commits and clean staging on retry.
   Authoritative local state is the SwiftData store (saved servers,
   preferences, playback choices, download records/progress/subscriptions and

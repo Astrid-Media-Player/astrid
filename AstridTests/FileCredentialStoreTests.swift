@@ -134,6 +134,21 @@ struct FileCredentialStoreTests {
     }
 
     @Test
+    func aLegacyFileThatCannotBeRemovedDoesNotHideTheKeychainSession() throws {
+        let (legacy, directory) = try makeStore()
+        let session = StoredCredentials(accessToken: "a", refreshToken: "r")
+        try legacy.save(session, for: serverKey)
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: directory.path)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let store = MigratingCredentials(destination: StubCredentialStore(), legacy: legacy)
+        try store.save(session, for: serverKey)
+        #expect(try store.credentials(for: serverKey) == session)
+    }
+
+    @Test
     func corruptLegacySessionIsDiscardedSoSignInCanStartAgain() throws {
         let (legacy, directory) = try makeStore()
         defer { try? FileManager.default.removeItem(at: directory) }

@@ -257,6 +257,17 @@ struct ServerConnectionModelTests {
     }
 
     @Test
+    func aServerWhoseSessionCannotBeRemovedStaysListed() throws {
+        let context = try makeContext()
+        let server = SavedServer(verified: try verifiedServer(url: "https://one.test", serverID: "one"))
+        context.insert(server)
+        try context.save()
+        let registry = ServerRegistry(context: context, credentials: LockedCredentialStore())
+        #expect(throws: CredentialStoreError.unwritable) { try registry.forget(server) }
+        #expect(try context.fetchCount(FetchDescriptor<SavedServer>()) == 1)
+    }
+
+    @Test
     func managerListsPublicAddressesAndSwitchesOnlyToKnownServers() async throws {
         let context = try makeContext()
         let controller = WebSessionController(modelContext: context, openExternal: { _ in })
@@ -285,6 +296,12 @@ struct ServerConnectionModelTests {
         let address = try #require(ServerAddress(url))
         return VerifiedServer(address: address, needsSetup: false, serverID: serverID)
     }
+}
+
+private nonisolated struct LockedCredentialStore: CredentialStoring {
+    func credentials(for serverKey: String) throws -> StoredCredentials? { nil }
+    func save(_ credentials: StoredCredentials, for serverKey: String) throws {}
+    func remove(for serverKey: String) throws { throw CredentialStoreError.unwritable }
 }
 
 extension ServerConnectionModel {

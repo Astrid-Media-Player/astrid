@@ -263,6 +263,10 @@ enum AstridPersistence {
         }
         defer { sqlite3_close(database) }
         sqlite3_busy_timeout(database, 250)
+        // A first launch interrupted before the schema was written leaves a
+        // file with no tables. It holds nothing to protect, and SwiftData can
+        // finish creating the store in place.
+        if try isEmptyDatabase(database) { return nil }
 
         var statement: OpaquePointer?
         let prepareResult = sqlite3_prepare_v2(
@@ -285,6 +289,24 @@ enum AstridPersistence {
               sqlite3_column_bytes(statement, 0) > 0 else { return nil }
         let metadata = Data(bytes: bytes, count: Int(sqlite3_column_bytes(statement, 0)))
         return schemaVersion(from: metadata)
+    }
+
+    private static func isEmptyDatabase(_ database: OpaquePointer) throws -> Bool {
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(
+            database, "SELECT COUNT(*) FROM sqlite_master;", -1, &statement, nil) == SQLITE_OK,
+            let statement else {
+            throw mapProbeError(
+                sqlite3_extended_errcode(database),
+                message: String(cString: sqlite3_errmsg(database)))
+        }
+        defer { sqlite3_finalize(statement) }
+        guard sqlite3_step(statement) == SQLITE_ROW else {
+            throw mapProbeError(
+                sqlite3_extended_errcode(database),
+                message: String(cString: sqlite3_errmsg(database)))
+        }
+        return sqlite3_column_int(statement, 0) == 0
     }
 
     private static func mapProbeError(

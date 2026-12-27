@@ -6,6 +6,7 @@
 //  migration.
 //
 
+import Darwin
 import Foundation
 
 extension DownloadDirectoryMigrator {
@@ -64,9 +65,15 @@ extension DownloadDirectoryMigrator {
                 completed += Int64(chunk.count)
                 await report(completed)
             }
+            // The original is deleted after the move, so the copy has to be on
+            // the drive rather than in memory by then.
+            try output.synchronize()
         } catch {
             throw MigrationError.copyFailed(source.lastPathComponent)
         }
+        // A partial file carries the validator its resume depends on. Some
+        // volumes cannot store extended attributes; the resume copes without.
+        _ = copyfile(source.path, destination.path, nil, copyfile_flags_t(COPYFILE_XATTR))
     }
 
     nonisolated static func treeBytes(at directory: URL) -> Int64 {

@@ -60,10 +60,10 @@ extension DownloadManager {
             return
         }
         guard recoverInterruptedReplacementsIfNeeded() else { return }
-        do {
-            try repairLocalFiles()
-        } catch {
-            return
+        guard repairLocalFiles() else { return }
+        if !didCleanReplacements, !isMovingStorage {
+            didCleanReplacements = true
+            removeUnreferencedReplacements()
         }
         scheduleWaits()
         startReplacementWorkIfNeeded()
@@ -71,7 +71,7 @@ extension DownloadManager {
 
     private func recoverInterruptedReplacementsIfNeeded() -> Bool {
         var recoveredReplacements: [String] = []
-        for row in Array(replacementRecords.values) where row.phase.isActive {
+        for row in Array(replacementRecords.values) where row.stagingID != nil {
             guard let record = storedRecord(row.downloadID) else { continue }
             if recoverInterruptedReplacement(for: record, row: row) {
                 recoveredReplacements.append(row.downloadID)

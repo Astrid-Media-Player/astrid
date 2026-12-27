@@ -87,7 +87,7 @@ extension DownloadManager {
     }
 
     func scheduleWaits() {
-        guard !isRetired, isStorageAvailable, serverAvailable() else { return }
+        guard !isRetired, canChangeFiles, serverAvailable() else { return }
         for (key, row) in waits where waitTasks[key] == nil {
             let delay = max(0, row.retryAt.timeIntervalSinceNow)
             waitTasks[key] = Task { [weak self] in
@@ -135,7 +135,7 @@ extension DownloadManager {
     }
 
     private var canResumeWaits: Bool {
-        !isRetired && isStorageAvailable && serverAvailable()
+        !isRetired && canChangeFiles && serverAvailable()
     }
 
     private func canReachServer() async -> Bool {

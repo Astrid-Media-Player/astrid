@@ -106,12 +106,35 @@ final class SessionCoordinator {
     }
 
     /// Prevent late results from updating a departed server.
-    func detach() {
+    ///
+    /// A refresh already sent may have rotated the token at the server, so it is
+    /// returned for the caller to let finish: its new pair is still stored for
+    /// the next visit, or the saved session would be a token Silo has retired.
+    @discardableResult
+    func detach() -> Task<Void, Never>? {
         state = .ended
-        refreshTask?.cancel()
         supersededAccessToken = nil
         forcedRefreshToken = nil
         Self.sessions.remove(self)
+        return refreshTask
+    }
+
+    /// Keeps a rotation that arrived after this session was detached. Only the
+    /// session the refresh replaced is updated: a sign-out, a forgotten server
+    /// or a newer sign-in must not be undone.
+    private func storeDetachedRotation(_ pair: RefreshedTokens, replacing refreshToken: String) {
+        guard !pair.accessToken.isEmpty, !pair.refreshToken.isEmpty else { return }
+        do {
+            guard let stored = try store.credentials(for: serverKey),
+                  stored.refreshToken == refreshToken else { return }
+            try store.save(
+                StoredCredentials(
+                    accessToken: pair.accessToken, refreshToken: pair.refreshToken, account: stored.account),
+                for: serverKey)
+        } catch {
+            AstridDiagnosticIssueLog.shared.record(.credentialStorageFailure)
+            SignInLog.signOutStepFailed("keychain save", error: error)
+        }
     }
 
     func refreshIfPossible(force: Bool = false) async {
@@ -131,9 +154,13 @@ final class SessionCoordinator {
         let task = Task {
             defer { refreshTask = nil }
             guard state == .active else { return }
+            let sent = tokens.refreshToken
             do {
-                let pair = try await client.refreshSession(refreshToken: tokens.refreshToken, baseURL: baseURL)
-                guard state == .active else { return }
+                let pair = try await client.refreshSession(refreshToken: sent, baseURL: baseURL)
+                guard state == .active else {
+                    storeDetachedRotation(pair, replacing: sent)
+                    return
+                }
                 guard !pair.accessToken.isEmpty, !pair.refreshToken.isEmpty, pair.expiresIn > 0 else {
                     retryAfter = Date(timeIntervalSinceNow: 15)
                     return
@@ -152,7 +179,7 @@ final class SessionCoordinator {
     /// End local authority before any suspension. Fetch the provider URL before remote logout.
     func signOut() async -> URL? {
         guard state == .active else { return nil }
-        detach()
+        detach()?.cancel()
         removeCredentials()
         let accessToken = tokens.accessToken
         var endSessionURL: URL?

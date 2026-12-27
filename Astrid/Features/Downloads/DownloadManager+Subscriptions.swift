@@ -82,8 +82,11 @@ extension DownloadManager {
         repeat {
             let page = try await service.listDownloadSubscriptions(scope: scope, cursor: cursor)
             items.append(contentsOf: page.items)
-            guard page.page.hasMore, let next = page.page.nextCursor, !next.isEmpty,
-                  seen.insert(next).inserted else { break }
+            guard page.page.hasMore else { break }
+            // Monitors absent from the list are removed locally.
+            guard let next = page.page.nextCursor, !next.isEmpty, seen.insert(next).inserted else {
+                throw IncompleteDownloadListing()
+            }
             cursor = next
         } while cursor != nil
         return items
