@@ -221,6 +221,52 @@ struct WebSessionControllerPlaybackStopTests {
     }
 
     @Test
+    func watchedChangesFromAnotherClientShareOneRefreshOfServerCollections() async throws {
+        let controller = try makeController()
+        let home = try #require(controller.homeModel)
+        await home.load()
+        _ = controller.currentCollectionsModel()
+        _ = controller.collectionEditor(source: "library", collectionID: "server")
+        _ = controller.collectionEditor(source: "user", collectionID: "personal")
+        var emitted: [String] = []
+        controller.emit = { event, _ in emitted.append(event) }
+
+        for index in 0..<40 {
+            controller.handleUserStateChanged(UserStateChangedEvent(
+                profileID: "p-parent", contentID: "movie:\(index)", change: "watched", played: true))
+        }
+        #expect(emitted.isEmpty)
+        await controller.catalogSync.watchedRefreshTask?.value
+
+        #expect(emitted == [WebBridgeEvents.titleChanged])
+        #expect(controller.collectionsModel == nil)
+        #expect(Array(controller.collectionEditors.keys) == ["user/personal"])
+        #expect(home.loading == .idle)
+
+        // A later change gets its own refresh.
+        controller.handleUserStateChanged(UserStateChangedEvent(
+            profileID: "p-parent", contentID: "movie:1", change: "watched", played: false))
+        await controller.catalogSync.watchedRefreshTask?.value
+        #expect(emitted.count == 2)
+    }
+
+    @Test
+    func leavingTheProfileDropsAPendingWatchedRefresh() async throws {
+        let controller = try makeController()
+        var emitted: [String] = []
+        controller.emit = { event, _ in emitted.append(event) }
+        controller.handleUserStateChanged(UserStateChangedEvent(
+            profileID: "p-parent", contentID: "movie:1", change: "watched", played: true))
+        let pending = try #require(controller.catalogSync.watchedRefreshTask)
+
+        controller.clearPageCaches()
+        await pending.value
+
+        #expect(!emitted.contains(WebBridgeEvents.titleChanged))
+        #expect(controller.catalogSync.watchedRefreshTask == nil)
+    }
+
+    @Test
     func ordinaryProgressHeartbeatsDoNotEmitOrInvalidate() async throws {
         let controller = try makeController()
         let home = try #require(controller.homeModel)

@@ -59,7 +59,12 @@ extension WebSessionController {
     /// client. Ordinary progress (e.g. a periodic heartbeat or a progress
     /// sync) is left to the frontend's own refresh cadence: the server emits
     /// those in bursts and each stop already arrives with its own signal.
+    /// A title marked watched or unwatched refreshes the same surfaces.
     func handleUserStateChanged(_ change: UserStateChangedEvent) {
+        if change.change == "watched", let itemID = change.contentID {
+            scheduleWatchedRefresh(itemID: itemID)
+            return
+        }
         guard change.change == "progress", change.playbackStopped else { return }
         invalidatePlaybackSurface()
         emitEvent(
@@ -67,6 +72,18 @@ extension WebSessionController {
             WebPlaybackProgressChangedPayload(
                 itemID: change.contentID, seriesID: change.seriesID, playbackStopped: true)
         )
+    }
+
+    /// Silo sends one `watched` event per title, so a bulk mark arrives as a
+    /// burst. The first event starts the wait and the rest share its refresh.
+    private func scheduleWatchedRefresh(itemID: String) {
+        guard catalogSync.watchedRefreshTask == nil else { return }
+        catalogSync.watchedRefreshTask = Task { [weak self] in
+            do { try await Task.sleep(for: CatalogSyncState.watchedRefreshDelay) } catch { return }
+            guard let self, !Task.isCancelled else { return }
+            self.catalogSync.watchedRefreshTask = nil
+            self.watchedDidChange(itemID: itemID)
+        }
     }
 
     /// Drops the cached pages whose contents are derived from watch progress,
