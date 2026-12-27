@@ -809,8 +809,8 @@ Offline subtitle behaviour follows the `OfflineManifest` v3 layout:
   continues normally.
 - The last effective subtitle preferences from Silo (language, mode, forced
   subtitle setting, appearance/brightness and `player.subtitle_sync_ms`) are
-  cached per server URL and profile after successful online reads and subtitle
-  writes. Offline playback reconstructs the sparse effective-settings document,
+  cached per server URL and profile after successful effective-settings reads,
+  including the read after a Settings change. Offline playback reconstructs the sparse effective-settings document,
   includes the manifest's audio track selector/language for forced-caption
   matching, and applies the cached initial subtitle preference and appearance
   locally. With no cached preferences, playback starts with no auto-selected
@@ -1621,6 +1621,13 @@ revision 35 and `contracts/api/v2/openapi.json`).
   (`GET /api/v2/requests/status`) reports both `requests_enabled` and
   `watchlist_requests` for this viewer. Watch Party is not implemented in
   Astrid, so `watch_party.guest_control_policy` stays hidden.
+  After every write or reset Astrid reads `listEffectiveSettings` again and
+  shows that value. If a profile change is still outranked by this Mac's
+  `profile_device` row, Astrid deletes that row and reads once more. The
+  profile value is stored first, so a failed delete loses nothing and the
+  control reports that this Mac's setting may still apply. Settings that belong
+  to one Mac, such as text scale, are written at `profile_device`. A `404` on
+  delete means nothing was stored there.
 - **Subtitle appearance** — dedicated Subtitles controls read the manifest and
   effective `playback.subtitle_appearance` and `playback.subtitle_brightness`
   objects independently. Sparse objects inherit manifest defaults. Edits use
