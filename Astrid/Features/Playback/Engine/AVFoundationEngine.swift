@@ -61,6 +61,10 @@ final class AVFoundationEngine: PlaybackEngine {
     /// arrives, then playback begins if `play()` was already asked for. This
     /// keeps `load`/`seek`/`play` from racing AVPlayer's preparation.
     var pendingSeek: Double?
+    var pendingSeekTolerance: Double = 0
+    /// The latest subtitle choice. Loading the item's legible group takes a
+    /// while, so an older choice must not be applied over a newer one.
+    private var subtitleChoice: UInt64 = 0
     var prerollDeadline: Task<Void, Never>?
     var isReady = false
     /// The playback speed the viewer chose. Applied on `play()` and when a
@@ -134,23 +138,31 @@ final class AVFoundationEngine: PlaybackEngine {
         observe(item, generation: loadGeneration)
         player.replaceCurrentItem(with: item)
         emit(.preparing)
+        // AVPlayer may turn a subtitle on by itself from the system caption
+        // settings. Only a track the session asks for should show.
+        Task { await clearAutomaticSubtitle(of: item, asset: asset) }
     }
 
     // MARK: - Transport
 
     func seek(toPlayerPosition seconds: Double) async {
+        await seek(toPlayerPosition: seconds, tolerance: 0)
+    }
+
+    func seek(toPlayerPosition seconds: Double, tolerance: Double) async {
         let clamped = max(0, seconds)
         guard isReady, currentItem?.status == .readyToPlay else {
             // AVPlayer ignores or defers a seek on an item that has not
             // finished preparing. Remember the target and apply it on ready.
             pendingSeek = clamped
+            pendingSeekTolerance = tolerance
             emit(.seeking)
             return
         }
-        await performSeek(to: clamped)
+        await performSeek(to: clamped, tolerance: tolerance)
     }
 
-    func performSeek(to clamped: Double) async {
+    func performSeek(to clamped: Double, tolerance: Double) async {
         pendingSeek = nil
         let target = clampedForSeekEnd(clamped)
         let time = CMTime(seconds: target, preferredTimescale: 600)
@@ -158,13 +170,12 @@ final class AVFoundationEngine: PlaybackEngine {
         let seekID = seekGeneration
         isSeeking = true
         emit(.seeking)
-        // A tolerant seek lands on the nearest keyframe/segment boundary. A
-        // zero-tolerance seek makes AVPlayer decode from the preceding sync
-        // sample to the exact frame, which on an HLS transcode or a long-GOP
-        // stream takes seconds and is what makes scrubbing feel sluggish.
-        // The landed position is read back and reported, so the scrubber
-        // tells the truth about where the picture is.
-        await player.seek(to: time, toleranceBefore: .positiveInfinity, toleranceAfter: .positiveInfinity)
+        // The session decides how far a seek may land from its target: a skip
+        // may stop at a nearby picture that is quicker to decode, a scrub or a
+        // resume may not. The landed position is read back and reported, so
+        // the scrubber tells the truth about where the picture is.
+        let allowed = CMTime(seconds: max(0, tolerance), preferredTimescale: 600)
+        await player.seek(to: time, toleranceBefore: allowed, toleranceAfter: allowed)
         guard seekID == seekGeneration else { return }
         isSeeking = false
         let landed = player.currentTime().seconds
@@ -263,73 +274,40 @@ final class AVFoundationEngine: PlaybackEngine {
 
     // MARK: - Subtitles (§8)
 
-    /// Applies the plan's subtitle decision.
-    ///
-    /// The plan is authoritative about *which* track. Subtitles off must be
-    /// chosen explicitly: every HLS rendition is `AUTOSELECT=YES`, so a player
-    /// left alone may turn one on from the system caption settings.
-    func applySubtitleSelection(
-        plan: PlaybackPlan,
-        on item: AVPlayerItem,
-        asset: AVURLAsset
-    ) async {
-        guard let group = try? await asset.loadMediaSelectionGroup(for: .legible) else {
-            return
-        }
-        guard plan.subtitle.mode != .off else {
-            item.select(nil, in: group)
-            emit(.subtitleSelection(nil))
-            return
-        }
-        // An HLS rendition is named by the plan and selectable in the legible
-        // group. Text sidecars are drawn by the app's own overlay, which the
-        // presentation layer owns, so the player is left with nothing selected
-        // rather than a stale choice.
-        guard let rendition = plan.subtitle.hlsRendition ?? plan.subtitle.inventory
-            .first(where: { $0.trackID == plan.subtitle.trackID })?.hlsRendition else {
-            item.select(nil, in: group)
-            return
-        }
-        if let match = group.options.first(where: { $0.displayName == rendition.name }) {
-            item.select(match, in: group)
-        } else {
-            item.select(nil, in: group)
-        }
+    /// Leaves the item with no subtitle unless the session has chosen one since.
+    private func clearAutomaticSubtitle(of item: AVPlayerItem, asset: AVURLAsset) async {
+        let choice = subtitleChoice
+        guard let group = try? await asset.loadMediaSelectionGroup(for: .legible),
+              choice == subtitleChoice, item === currentItem else { return }
+        item.select(nil, in: group)
     }
 
+    /// Shows one of the item's own subtitle tracks, or none. Reports the track
+    /// that is really on, so a missing one is never shown as selected.
     func selectSubtitle(_ track: SubtitleTrack?) async {
-        guard let item = currentItem,
-              let asset = currentAsset,
-              let group = try? await asset.loadMediaSelectionGroup(for: .legible) else {
+        subtitleChoice &+= 1
+        let choice = subtitleChoice
+        guard let item = currentItem, let asset = currentAsset else { return }
+        let group = try? await asset.loadMediaSelectionGroup(for: .legible)
+        guard choice == subtitleChoice, item === currentItem else { return }
+        guard let group else {
+            if track != nil { emit(.subtitleSelection(nil)) }
             return
         }
-        guard let track else {
-            if item.currentMediaSelection.selectedMediaOption(in: group) != nil {
-                item.select(nil, in: group)
-            }
-            emit(.subtitleSelection(nil))
-            return
+        var match: AVMediaSelectionOption?
+        // A sidecar is drawn by the app, so it stays selected without one.
+        var shown = track
+        if let rendition = track?.hlsRendition {
+            match = group.options.first { $0.displayName == rendition.name }
+            if match == nil { shown = nil }
+        } else if let track, track.isNativelySelectable {
+            match = Self.matchLegibleOption(for: track, in: group.options)
+            if match == nil { shown = nil }
         }
-        if let rendition = track.hlsRendition {
-            if let match = group.options.first(where: { $0.displayName == rendition.name }),
-               item.currentMediaSelection.selectedMediaOption(in: group) != match {
-                item.select(match, in: group)
-            }
-            emit(.subtitleSelection(track))
-            return
+        if item.currentMediaSelection.selectedMediaOption(in: group) != match {
+            item.select(match, in: group)
         }
-        if track.isNativelySelectable {
-            let match = Self.matchLegibleOption(for: track, in: group.options)
-            if item.currentMediaSelection.selectedMediaOption(in: group) != match {
-                item.select(match, in: group)
-            }
-            emit(.subtitleSelection(match == nil ? nil : track))
-            return
-        }
-        if item.currentMediaSelection.selectedMediaOption(in: group) != nil {
-            item.select(nil, in: group)
-        }
-        emit(.subtitleSelection(track))
+        emit(.subtitleSelection(shown))
     }
 
     /// Selects an audio track on a direct plan by its source ordinal.
@@ -428,7 +406,8 @@ nonisolated enum EngineLoadError: Error, Equatable {
 extension AVFoundationEngine {
 /// A direct container's native embedded subtitle track can be selected by
 /// matching its language, forced disposition and title against the
-/// legible group AVPlayer loaded from the local/media file.
+/// legible group AVPlayer loaded from the local/media file. Another language,
+/// or a forced track in place of a full one, is not a match.
 static func matchLegibleOption(
     for track: SubtitleTrack, in options: [AVMediaSelectionOption]
 ) -> AVMediaSelectionOption? {
@@ -445,22 +424,12 @@ static func matchLegibleOption(
     }?.lowercased()
     let languagePool: [AVMediaSelectionOption]
     if let targetLanguage {
-        let matching = options.filter { languageCode($0)?.lowercased() == targetLanguage }
-        languagePool = matching.isEmpty ? options : matching
+        languagePool = options.filter { languageCode($0)?.lowercased() == targetLanguage }
     } else {
         languagePool = options
     }
-    let forcedPool = languagePool.filter {
-        $0.hasMediaCharacteristic(.containsOnlyForcedSubtitles)
-    }
-    let pool: [AVMediaSelectionOption]
-    if track.isForced {
-        pool = forcedPool.isEmpty ? languagePool : forcedPool
-    } else {
-        let nonForced = languagePool.filter {
-            !$0.hasMediaCharacteristic(.containsOnlyForcedSubtitles)
-        }
-        pool = nonForced.isEmpty ? languagePool : nonForced
+    let pool = languagePool.filter {
+        $0.hasMediaCharacteristic(.containsOnlyForcedSubtitles) == track.isForced
     }
     if let title = track.label?.trimmingCharacters(in: .whitespacesAndNewlines),
        !title.isEmpty,
