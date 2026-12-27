@@ -349,7 +349,6 @@ nonisolated struct PersonalCollectionUpdate: Encodable, Equatable, Sendable {
     var description: String?
     var isShared: Bool?
     var includeInServerCollections: Bool?
-    var libraryIDs: [String]?
     var maxItems: Int?
     var queryDefinition: WebJSON?
     var displayQueryDefinition: WebJSON?
@@ -361,7 +360,6 @@ nonisolated struct PersonalCollectionUpdate: Encodable, Equatable, Sendable {
         case name, description
         case isShared = "is_shared"
         case includeInServerCollections = "include_in_server_collections"
-        case libraryIDs = "library_ids"
         case maxItems = "max_items"
         case queryDefinition = "query_definition"
         case displayQueryDefinition = "display_query_definition"
@@ -372,7 +370,7 @@ nonisolated struct PersonalCollectionUpdate: Encodable, Equatable, Sendable {
 
     var isEmpty: Bool {
         name == nil && description == nil && isShared == nil && includeInServerCollections == nil
-            && libraryIDs == nil && maxItems == nil && queryDefinition == nil
+            && maxItems == nil && queryDefinition == nil
             && displayQueryDefinition == nil && sortConfig == nil && sourceURL == nil && syncSchedule == nil
     }
 
@@ -382,7 +380,6 @@ nonisolated struct PersonalCollectionUpdate: Encodable, Equatable, Sendable {
         try container.encodeIfPresent(description, forKey: .description)
         try container.encodeIfPresent(isShared, forKey: .isShared)
         try container.encodeIfPresent(includeInServerCollections, forKey: .includeInServerCollections)
-        try container.encodeIfPresent(libraryIDs, forKey: .libraryIDs)
         try container.encodeIfPresent(maxItems, forKey: .maxItems)
         try container.encodeIfPresent(queryDefinition, forKey: .queryDefinition)
         try container.encodeIfPresent(displayQueryDefinition, forKey: .displayQueryDefinition)

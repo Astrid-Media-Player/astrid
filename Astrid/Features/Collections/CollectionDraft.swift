@@ -101,10 +101,9 @@ struct CollectionDraft: Equatable, Sendable {
         guard isSmart else { return }
         let originalQuery = SmartQueryDefinition(json: collection.queryDefinition)
         guard smartQuery != originalQuery else { return }
+        // The query carries its own libraries. Silo refuses a separate
+        // `library_ids` here, which belongs to imported collections.
         body.queryDefinition = smartQuery.json
-        if smartQuery.libraryIDs != originalQuery.libraryIDs || smartQuery.mediaScope != originalQuery.mediaScope {
-            body.libraryIDs = smartQuery.libraryIDs
-        }
     }
 
     private func applyDisplayFilter(to body: inout PersonalCollectionUpdate, from collection: PersonalCollection) {

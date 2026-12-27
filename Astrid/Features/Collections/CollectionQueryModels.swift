@@ -72,7 +72,7 @@ nonisolated struct SmartQueryDefinition: Equatable, Sendable {
             return
         }
         let decodedMatch = object["match"]?.stringValue == "any" ? "any" : "all"
-        let decodedLibraries = Self.stringArray(object["library_ids"])
+        let decodedLibraries = Self.libraryIDs(object["library_ids"])
         let decodedScope = object["media_scope"]?.stringValue ?? ""
         let decodedLimit = object["limit"]?.intValue
         var decodedSort: QuerySort?
@@ -111,7 +111,7 @@ nonisolated struct SmartQueryDefinition: Equatable, Sendable {
             "groups": .array(groups.compactMap(Self.encodeGroup))
         ]
         if !libraryIDs.isEmpty {
-            object["library_ids"] = .array(libraryIDs.map { .string($0) })
+            object["library_ids"] = .array(libraryIDs.map(Self.encodeLibraryID))
         }
         if !mediaScope.isEmpty {
             object["media_scope"] = .string(mediaScope)
@@ -133,9 +133,17 @@ nonisolated struct SmartQueryDefinition: Equatable, Sendable {
         return .object(["match": .string(group.match), "rules": .array(rules)])
     }
 
-    private static func stringArray(_ value: WebJSON?) -> [String] {
+    /// A query's `library_ids` are integers, unlike the string ids in the rest
+    /// of the API.
+    private static func libraryIDs(_ value: WebJSON?) -> [String] {
         guard case .array(let items)? = value else { return [] }
-        return items.compactMap(\.stringValue)
+        return items.compactMap { $0.stringValue ?? $0.intValue.map(String.init) }
+    }
+
+    /// An id that is not a number is sent as it is, so the server refuses the
+    /// query. Dropping it would widen the collection to every library.
+    private static func encodeLibraryID(_ id: String) -> WebJSON {
+        Int(id).map { .number(Double($0)) } ?? .string(id)
     }
 
     /// A rule is complete when it names a field, an operator and a value that
