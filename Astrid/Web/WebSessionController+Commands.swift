@@ -9,8 +9,6 @@
 
 import AppKit
 import Foundation
-import Observation
-import SwiftData
 
 extension WebSessionController {
 
@@ -105,6 +103,8 @@ extension WebSessionController {
             return try WebJSON.encode(profileState(profileModel ?? emptyProfileModel()))
         case WebBridgeCommands.profileUpdate:
             return try await WebJSON.encode(handleProfileUpdate(payload))
+        case WebBridgeCommands.profileRestrictions:
+            return try await WebJSON.encode(handleProfileRestrictions(payload))
         case WebBridgeCommands.profileDelete:
             return try await WebJSON.encode(handleProfileDelete(payload))
         case WebBridgeCommands.profileSubmitManagerPIN:

@@ -489,6 +489,23 @@
   overflow-y: auto;
 }
 
+.astrid-profile-restrictions {
+  width: min(440px, calc(100vw - 32px));
+  max-width: 440px;
+}
+
+.astrid-profile-restrictions .astrid-settings-fact {
+  padding-inline: 0;
+}
+
+.astrid-profile-restrictions .astrid-settings-fact--field dd {
+  flex: 0 1 230px;
+}
+
+.astrid-profile-restrictions .astrid-settings-fact--field dd > * {
+  width: 100%;
+}
+
 .astrid-edit-profile__title {
   text-align: center;
 }

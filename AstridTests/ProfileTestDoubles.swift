@@ -138,6 +138,17 @@ final class ProfileStub: ProfileListing, @unchecked Sendable {
         return catalog
     }
 
+    var household = ProfileCollection(items: [])
+    var libraries: [UserLibrary] = []
+    private(set) var householdCredentials: ProfileCredentials?
+
+    func household(_ credentials: ProfileCredentials) async throws -> ProfileCollection {
+        householdCredentials = credentials
+        return household
+    }
+
+    func libraries(_ credentials: ProfileCredentials) async throws -> [UserLibrary] { libraries }
+
     func updateProfile(
         profileID: String, body: ProfileUpdateBody, credentials: ProfileCredentials
     ) async throws -> ProfileRecord {

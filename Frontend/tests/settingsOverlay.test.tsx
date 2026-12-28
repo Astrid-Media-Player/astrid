@@ -1,3 +1,4 @@
+import { restrictions } from "./restrictionsFixture";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createRoot } from "react-dom/client";
 import { act } from "react";
@@ -97,6 +98,7 @@ function state(): PreferencesState {
       isPrimary: true,
       avatar: "preset:farm-cow",
       avatarSource: "preset",
+      restrictions: restrictions(),
       avatarURL: "/profile-avatars/farm-cow.png",
     },
     profilePhotoCategories: [

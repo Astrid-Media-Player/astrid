@@ -4,12 +4,9 @@ import { ProfileImage } from "../../components/media/ProfileImage";
 import { Tooltip } from "../../components/common/Tooltip";
 import { ArtworkImage } from "../../components/media/ArtworkImage";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { isSearchableSelectTarget } from "../../components/forms/selectNavigation";
-import { useDialogTransition } from "../../hooks/useDialogTransition";
-import { useFocusTrap } from "../../hooks/useFocusTrap";
 import { Commands } from "../../bridge/types";
 import type {
+  HouseholdRestrictionsPayload,
   ProfilePhotoCategoryPayload,
   ProfilePayload,
   ProfilePickerState,
@@ -25,6 +22,8 @@ import { Switch } from "../../components/common/Switch";
 import { Toast, ToastRegion } from "../../components/common/Toast";
 import { ContextMenu } from "../../components/menus/ContextMenu";
 import { t } from "../../i18n";
+import { DialogFrame } from "../../components/common/DialogFrame";
+import { ProfileRestrictionsDialog } from "./ProfileRestrictionsDialog";
 
 /** The profile switcher, driven by the native `ProfilePickerModel`.
  *
@@ -37,14 +36,15 @@ import { t } from "../../i18n";
  *
  * Managing a profile is one click away on the profile itself: a quiet ⋯
  * control on the profile photo (or a right-click anywhere on the tile) opens the app's
- * context menu with Edit profile and — except for the server's primary
+ * context menu with Edit profile, Restrictions and — except for the server's primary
  * profile — Delete profile. Edit opens the profile editor (name, child
  * profile, PIN, preset profile photo); delete asks for confirmation first. Add
  * profile and Sign out stay where they already were. */
 type PendingWrite =
   | { kind: "create"; name: string; isChild: boolean }
   | { kind: "edit"; profileID: string; name: string; changes: Record<string, unknown> }
-  | { kind: "delete"; profileID: string; name: string };
+  | { kind: "delete"; profileID: string; name: string }
+  | { kind: "restrictions"; profile: ProfilePayload };
 
 /** A transient confirmation (or refusal) shown at the bottom of the screen. */
 interface PickerNotice {
@@ -71,6 +71,9 @@ export function ProfilePickerScreen({
   const [creatingProfile, setCreatingProfile] = useState(false);
   const [editingProfile, setEditingProfile] = useState<ProfilePayload | null>(null);
   const [deletingProfile, setDeletingProfile] = useState<ProfilePayload | null>(null);
+  const [restricting, setRestricting] = useState<
+    { profile: ProfilePayload; loaded: HouseholdRestrictionsPayload } | undefined
+  >(undefined);
   // Why the last create or edit was refused, shown inside that dialog.
   const [createError, setCreateError] = useState<string | undefined>(undefined);
   const [editError, setEditError] = useState<string | undefined>(undefined);
@@ -237,10 +240,30 @@ export function ProfilePickerScreen({
       setEditError(undefined);
       setEditingProfile(profile);
     }
+    if (action === "restrictions") openRestrictions(profile);
     if (action === "delete") setDeletingProfile(profile);
   };
 
-  const toastFor = (write: PendingWrite): string => {
+  // Read fresh each time: another client may have changed them.
+  const openRestrictions = (profile: ProfilePayload) => {
+    setEditError(undefined);
+    bridge
+      .send<HouseholdRestrictionsPayload>(Commands.profileRestrictions, { profileID: profile.id })
+      .then((loaded) => {
+        // A refusal is shown once, in the toast.
+        setState({ ...loaded.picker, errorMessage: undefined });
+        if (loaded.picker.managerPINProfileID) setPendingWrite({ kind: "restrictions", profile });
+        else if (loaded.restrictions) setRestricting({ profile, loaded });
+        else
+          setNotice({
+            message: loaded.picker.errorMessage ?? t("Couldn't load restrictions"),
+            tone: "error",
+          });
+      })
+      .catch(() => setNotice({ message: t("Couldn't load restrictions"), tone: "error" }));
+  };
+
+  const toastFor = (write: Exclude<PendingWrite, { kind: "restrictions" }>): string => {
     switch (write.kind) {
       case "create":
         return t("Created profile {name}", { name: write.name });
@@ -255,6 +278,10 @@ export function ProfilePickerScreen({
   // PIN opens the manager PIN prompt and keeps the write to replay after it is
   // verified; anything else is reported where the user made the change.
   const sendWrite = (write: PendingWrite) => {
+    if (write.kind === "restrictions") {
+      openRestrictions(write.profile);
+      return;
+    }
     const command =
       write.kind === "create"
         ? Commands.profileCreate
@@ -289,6 +316,7 @@ export function ProfilePickerScreen({
             setEditError(next.errorMessage);
           } else {
             setEditingProfile(null);
+            setRestricting(undefined);
             setEditError(undefined);
             setNotice({ message: toastFor(write), tone: "success" });
           }
@@ -519,6 +547,30 @@ export function ProfilePickerScreen({
         ) : null}
       </DialogPresence>
 
+      <DialogPresence>
+        {restricting?.loaded.restrictions ? (
+          <ProfileRestrictionsDialog
+            profile={restricting.profile}
+            restrictions={restricting.loaded.restrictions}
+            libraries={restricting.loaded.libraries}
+            busy={state?.isUpdatingProfile === true}
+            error={editError}
+            onCancel={() => {
+              setRestricting(undefined);
+              setEditError(undefined);
+            }}
+            onSave={(changes) =>
+              sendWrite({
+                kind: "edit",
+                profileID: restricting.profile.id,
+                name: restricting.profile.name,
+                changes,
+              })
+            }
+          />
+        ) : null}
+      </DialogPresence>
+
       {deletingProfile ? (
         <ConfirmDialog
           title={t("Delete {name}?", { name: deletingProfile.name })}
@@ -630,6 +682,7 @@ function ProfileTile({
 
   const items = [
     { id: "edit", label: t("Edit profile"), icon: "pencil" as const },
+    { id: "restrictions", label: t("Restrictions"), icon: "lock" as const },
     ...(canDelete
       ? [
           {
@@ -779,108 +832,82 @@ export function NewProfileDialog({
 }) {
   const [name, setName] = useState("");
   const [isChild, setIsChild] = useState(false);
-  const { closing, transition } = useDialogTransition();
-  const dialogRef = useRef<HTMLDivElement>(null);
-  useFocusTrap(dialogRef);
   const trimmed = name.trim();
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (isSearchableSelectTarget(event.target)) return;
-      if (event.key === "Escape" && !busy && !closing) {
-        event.stopPropagation();
-        onCancel();
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [busy, closing, onCancel]);
-
-  return createPortal(
-    <div
-      className="astrid-dialog-backdrop"
-      role="presentation"
-      {...transition}
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !busy) onCancel();
-      }}
+  return (
+    <DialogFrame
+      className="astrid-new-profile"
+      titleID="astrid-new-profile-title"
+      busy={busy}
+      onCancel={onCancel}
     >
-      <div
-        ref={dialogRef}
-        className="astrid-dialog astrid-new-profile"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="astrid-new-profile-title"
+      <span className="astrid-confirm__icon" aria-hidden="true">
+        <Icon name="plus" size={24} />
+      </span>
+      <h2 id="astrid-new-profile-title" className="astrid-confirm__title">
+        {t("New profile")}
+      </h2>
+      <p className="astrid-confirm__message">
+        {t("Who is this profile for? You can change this later at any time.")}
+      </p>
+      <form
+        className="astrid-new-profile__form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (trimmed && !busy) onCreate(trimmed, isChild);
+        }}
       >
-        <span className="astrid-confirm__icon" aria-hidden="true">
-          <Icon name="plus" size={24} />
-        </span>
-        <h2 id="astrid-new-profile-title" className="astrid-confirm__title">
-          {t("New profile")}
-        </h2>
-        <p className="astrid-confirm__message">
-          {t("Who is this profile for? You can change this later at any time.")}
-        </p>
-        <form
-          className="astrid-new-profile__form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (trimmed && !busy) onCreate(trimmed, isChild);
-          }}
-        >
-          <label className="astrid-field" htmlFor="astrid-new-profile-name">
-            <span>{t("Profile name")}</span>
-            <input
-              id="astrid-new-profile-name"
-              className="astrid-input"
-              type="text"
-              value={name}
-              maxLength={64}
-              placeholder={t("e.g. Alex")}
-              autoFocus
-              autoComplete="off"
-              spellCheck={false}
-              disabled={busy}
-              onChange={(event) => setName(event.target.value)}
-            />
-          </label>
-          <div className="astrid-new-profile__toggle">
-            <div className="astrid-new-profile__toggle-text">
-              <span>{t("Child profile")}</span>
-              <span className="astrid-pref-row__detail">
-                {t("Only applies parental controls once it has been configured on your server.")}
-              </span>
-            </div>
-            <Switch
-              checked={isChild}
-              disabled={busy}
-              label={t("Child profile")}
-              onChange={setIsChild}
-            />
+        <label className="astrid-field" htmlFor="astrid-new-profile-name">
+          <span>{t("Profile name")}</span>
+          <input
+            id="astrid-new-profile-name"
+            className="astrid-input"
+            type="text"
+            value={name}
+            maxLength={64}
+            placeholder={t("e.g. Alex")}
+            autoFocus
+            autoComplete="off"
+            spellCheck={false}
+            disabled={busy}
+            onChange={(event) => setName(event.target.value)}
+          />
+        </label>
+        <div className="astrid-new-profile__toggle">
+          <div className="astrid-new-profile__toggle-text">
+            <span>{t("Child profile")}</span>
+            <span className="astrid-pref-row__detail">
+              {t("Only applies parental controls once it has been configured on your server.")}
+            </span>
           </div>
-          {error ? <Notice tone="error">{error}</Notice> : null}
-          <div className="astrid-confirm__actions">
-            <Button
-              type="button"
-              className="astrid-confirm__button"
-              onClick={onCancel}
-              disabled={busy}
-            >
-              {t("Cancel")}
-            </Button>
-            <Button
-              type="submit"
-              className="astrid-confirm__button"
-              variant="primary"
-              disabled={busy || trimmed.length === 0}
-            >
-              {busy ? t("Creating…") : t("Create profile")}
-            </Button>
-          </div>
-        </form>
-      </div>
-    </div>,
-    document.body,
+          <Switch
+            checked={isChild}
+            disabled={busy}
+            label={t("Child profile")}
+            onChange={setIsChild}
+          />
+        </div>
+        {error ? <Notice tone="error">{error}</Notice> : null}
+        <div className="astrid-confirm__actions">
+          <Button
+            type="button"
+            className="astrid-confirm__button"
+            onClick={onCancel}
+            disabled={busy}
+          >
+            {t("Cancel")}
+          </Button>
+          <Button
+            type="submit"
+            className="astrid-confirm__button"
+            variant="primary"
+            disabled={busy || trimmed.length === 0}
+          >
+            {busy ? t("Creating…") : t("Create profile")}
+          </Button>
+        </div>
+      </form>
+    </DialogFrame>
   );
 }
 
@@ -908,26 +935,11 @@ export function EditProfileDialog({
   const [isChild, setIsChild] = useState(profile.isChild);
   const [pin, setPin] = useState("");
   const [clearPIN, setClearPIN] = useState(false);
-  const { closing, transition } = useDialogTransition();
-  const dialogRef = useRef<HTMLDivElement>(null);
-  useFocusTrap(dialogRef);
 
   // A chosen preset id, or undefined when the profile photo is left as it is.
   const [selectedPreset, setSelectedPreset] = useState<string | undefined>(undefined);
 
   const presets = useMemo(() => categories.flatMap((category) => category.presets), [categories]);
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (isSearchableSelectTarget(event.target)) return;
-      if (event.key === "Escape" && !busy && !closing) {
-        event.stopPropagation();
-        onCancel();
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [busy, closing, onCancel]);
 
   const trimmedName = name.trim();
   const pinTrimmed = pin.trim();
@@ -957,161 +969,150 @@ export function EditProfileDialog({
     setPin("");
   };
 
-  return createPortal(
-    <div
-      className="astrid-dialog-backdrop"
-      role="presentation"
-      {...transition}
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !busy) onCancel();
-      }}
+  return (
+    <DialogFrame
+      className="astrid-edit-profile"
+      titleID="astrid-edit-profile-title"
+      busy={busy}
+      onCancel={onCancel}
     >
-      <div
-        ref={dialogRef}
-        className="astrid-dialog astrid-edit-profile"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="astrid-edit-profile-title"
+      <h2
+        id="astrid-edit-profile-title"
+        className="astrid-confirm__title astrid-edit-profile__title"
       >
-        <h2
-          id="astrid-edit-profile-title"
-          className="astrid-confirm__title astrid-edit-profile__title"
-        >
-          {t("Edit profile")}
-        </h2>
-        <form className="astrid-new-profile__form" onSubmit={submit}>
-          <label className="astrid-field" htmlFor="astrid-edit-profile-name">
-            <span>{t("Profile name")}</span>
-            <input
-              id="astrid-edit-profile-name"
-              className="astrid-input"
-              type="text"
-              value={name}
-              maxLength={64}
-              autoComplete="off"
-              spellCheck={false}
-              disabled={busy}
-              onChange={(event) => setName(event.target.value)}
-            />
-          </label>
+        {t("Edit profile")}
+      </h2>
+      <form className="astrid-new-profile__form" onSubmit={submit}>
+        <label className="astrid-field" htmlFor="astrid-edit-profile-name">
+          <span>{t("Profile name")}</span>
+          <input
+            id="astrid-edit-profile-name"
+            className="astrid-input"
+            type="text"
+            value={name}
+            maxLength={64}
+            autoComplete="off"
+            spellCheck={false}
+            disabled={busy}
+            onChange={(event) => setName(event.target.value)}
+          />
+        </label>
 
-          <div className="astrid-new-profile__toggle">
-            <div className="astrid-new-profile__toggle-text">
-              <span>{t("Child profile")}</span>
-              <span className="astrid-pref-row__detail">
-                {t("Only applies parental controls once it has been configured on your server.")}
-              </span>
-            </div>
-            <Switch
-              checked={isChild}
-              disabled={busy}
-              label={t("Child profile")}
-              onChange={setIsChild}
-            />
+        <div className="astrid-new-profile__toggle">
+          <div className="astrid-new-profile__toggle-text">
+            <span>{t("Child profile")}</span>
+            <span className="astrid-pref-row__detail">
+              {t("Only applies parental controls once it has been configured on your server.")}
+            </span>
           </div>
+          <Switch
+            checked={isChild}
+            disabled={busy}
+            label={t("Child profile")}
+            onChange={setIsChild}
+          />
+        </div>
 
-          <div className="astrid-edit-profile__pin">
-            <label className="astrid-edit-profile__field-label" htmlFor="astrid-edit-profile-pin">
-              {t("PIN")}
-            </label>
-            {profile.hasPIN && clearPIN ? (
-              <div className="astrid-edit-profile__pin-clearing">
-                <span>{t("The PIN will be removed.")}</span>
+        <div className="astrid-edit-profile__pin">
+          <label className="astrid-edit-profile__field-label" htmlFor="astrid-edit-profile-pin">
+            {t("PIN")}
+          </label>
+          {profile.hasPIN && clearPIN ? (
+            <div className="astrid-edit-profile__pin-clearing">
+              <span>{t("The PIN will be removed.")}</span>
+              <Button
+                type="button"
+                size="sm"
+                variant="subtle"
+                disabled={busy}
+                onClick={toggleClearPIN}
+              >
+                {t("Cancel")}
+              </Button>
+            </div>
+          ) : (
+            <div className="astrid-edit-profile__pin-row">
+              <input
+                id="astrid-edit-profile-pin"
+                className="astrid-input"
+                type="password"
+                inputMode="numeric"
+                autoComplete="off"
+                value={pin}
+                disabled={busy}
+                placeholder={profile.hasPIN ? t("New PIN") : t("PIN (numbers)")}
+                onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 8))}
+              />
+              {profile.hasPIN ? (
                 <Button
                   type="button"
                   size="sm"
                   variant="subtle"
                   disabled={busy}
-                  onClick={toggleClearPIN}
+                  onClick={() => {
+                    setPin("");
+                    toggleClearPIN();
+                  }}
                 >
-                  {t("Cancel")}
+                  {t("Remove PIN")}
                 </Button>
-              </div>
-            ) : (
-              <div className="astrid-edit-profile__pin-row">
-                <input
-                  id="astrid-edit-profile-pin"
-                  className="astrid-input"
-                  type="password"
-                  inputMode="numeric"
-                  autoComplete="off"
-                  value={pin}
-                  disabled={busy}
-                  placeholder={profile.hasPIN ? t("New PIN") : t("PIN (numbers)")}
-                  onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 8))}
-                />
-                {profile.hasPIN ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="subtle"
-                    disabled={busy}
-                    onClick={() => {
-                      setPin("");
-                      toggleClearPIN();
-                    }}
-                  >
-                    {t("Remove PIN")}
-                  </Button>
-                ) : null}
-              </div>
-            )}
-          </div>
-
-          {presets.length > 0 ? (
-            <div
-              className="astrid-edit-profile__photos"
-              role="group"
-              aria-label={t("Choose preset photo")}
-            >
-              <span className="astrid-edit-profile__field-label">{t("Profile photo")}</span>
-              <div className="astrid-edit-profile__photo-grid">
-                {presets.map((option) => {
-                  const selected = selectedPreset === option.id;
-                  return (
-                    <Tooltip key={option.id} label={option.label}>
-                      <button
-                        type="button"
-                        className="astrid-edit-profile__photo"
-                        data-selected={selected || undefined}
-                        aria-pressed={selected}
-                        aria-label={option.label}
-                        disabled={busy}
-                        onClick={() => setSelectedPreset(option.id)}
-                      >
-                        <ArtworkImage src={option.url} alt="" draggable={false} loading="lazy" />
-                      </button>
-                    </Tooltip>
-                  );
-                })}
-              </div>
+              ) : null}
             </div>
-          ) : null}
+          )}
+        </div>
 
-          {error ? <Notice tone="error">{error}</Notice> : null}
-
-          <div className="astrid-confirm__actions">
-            <Button
-              type="button"
-              className="astrid-confirm__button"
-              onClick={onCancel}
-              disabled={busy}
-            >
-              {t("Cancel")}
-            </Button>
-            <Button
-              type="submit"
-              className="astrid-confirm__button"
-              variant="primary"
-              disabled={!canSave || busy}
-            >
-              {busy ? t("Saving…") : t("Save changes")}
-            </Button>
+        {presets.length > 0 ? (
+          <div
+            className="astrid-edit-profile__photos"
+            role="group"
+            aria-label={t("Choose preset photo")}
+          >
+            <span className="astrid-edit-profile__field-label">{t("Profile photo")}</span>
+            <div className="astrid-edit-profile__photo-grid">
+              {presets.map((option) => {
+                const selected = selectedPreset === option.id;
+                return (
+                  <Tooltip key={option.id} label={option.label}>
+                    <button
+                      type="button"
+                      className="astrid-edit-profile__photo"
+                      data-selected={selected || undefined}
+                      aria-pressed={selected}
+                      aria-label={option.label}
+                      disabled={busy}
+                      onClick={() => setSelectedPreset(option.id)}
+                    >
+                      <ArtworkImage src={option.url} alt="" draggable={false} loading="lazy" />
+                    </button>
+                  </Tooltip>
+                );
+              })}
+            </div>
           </div>
-        </form>
-      </div>
-    </div>,
-    document.body,
+        ) : null}
+
+        {error ? <Notice tone="error">{error}</Notice> : null}
+
+        <div className="astrid-confirm__actions">
+          <Button
+            type="button"
+            className="astrid-confirm__button"
+            onClick={onCancel}
+            disabled={busy}
+          >
+            {t("Cancel")}
+          </Button>
+          <Button
+            type="submit"
+            className="astrid-confirm__button"
+            variant="primary"
+            disabled={!canSave || busy}
+          >
+            {busy ? t("Saving…") : t("Save changes")}
+          </Button>
+        </div>
+      </form>
+    </DialogFrame>
   );
 }
 
@@ -1133,104 +1134,78 @@ export function ManagerPINDialog({
   onSubmit: (pin: string) => void;
 }) {
   const [pin, setPin] = useState("");
-  const { closing, transition } = useDialogTransition();
   const input = useRef<HTMLInputElement>(null);
-  const dialogRef = useRef<HTMLDivElement>(null);
-  useFocusTrap(dialogRef);
   const length = 4;
 
   useEffect(() => {
     if (rejected) setPin("");
     input.current?.focus();
   }, [rejected]);
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (isSearchableSelectTarget(event.target)) return;
-      if (event.key === "Escape" && !busy && !closing) {
-        event.stopPropagation();
-        onCancel();
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [busy, closing, onCancel]);
-
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
     if (pin.length !== length || busy) return;
     onSubmit(pin);
   };
 
-  return createPortal(
-    <div
-      className="astrid-dialog-backdrop"
-      role="presentation"
-      {...transition}
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !busy) onCancel();
-      }}
+  return (
+    <DialogFrame
+      className="astrid-manager-pin"
+      titleID="astrid-manager-pin-title"
+      busy={busy}
+      onCancel={onCancel}
     >
-      <div
-        ref={dialogRef}
-        className="astrid-dialog astrid-manager-pin"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="astrid-manager-pin-title"
-      >
-        <h2 id="astrid-manager-pin-title" className="astrid-confirm__title">
-          {t("Primary profile's PIN")}
-        </h2>
-        <p className="astrid-confirm__message">
-          {profileName
-            ? t("Enter {name}'s PIN to manage profiles.", { name: profileName })
-            : t("Enter the primary profile's PIN to manage profiles.")}
-        </p>
-        <form className="astrid-manager-pin__form" onSubmit={submit}>
-          <label className="astrid-visually-hidden" htmlFor="astrid-manager-pin-input">
-            {t("PIN")}
-          </label>
-          <input
-            ref={input}
-            id="astrid-manager-pin-input"
-            className="astrid-input astrid-manager-pin__input"
-            type="password"
-            inputMode="numeric"
-            autoComplete="off"
-            value={pin}
-            maxLength={length}
-            placeholder={t("PIN")}
+      <h2 id="astrid-manager-pin-title" className="astrid-confirm__title">
+        {t("Primary profile's PIN")}
+      </h2>
+      <p className="astrid-confirm__message">
+        {profileName
+          ? t("Enter {name}'s PIN to manage profiles.", { name: profileName })
+          : t("Enter the primary profile's PIN to manage profiles.")}
+      </p>
+      <form className="astrid-manager-pin__form" onSubmit={submit}>
+        <label className="astrid-visually-hidden" htmlFor="astrid-manager-pin-input">
+          {t("PIN")}
+        </label>
+        <input
+          ref={input}
+          id="astrid-manager-pin-input"
+          className="astrid-input astrid-manager-pin__input"
+          type="password"
+          inputMode="numeric"
+          autoComplete="off"
+          value={pin}
+          maxLength={length}
+          placeholder={t("PIN")}
+          disabled={busy}
+          aria-invalid={rejected || undefined}
+          onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, length))}
+        />
+        {rejected ? (
+          <span className="astrid-profile-pin__error" role="alert">
+            <Icon name="warningCircle" size={14} />
+            {t("The PIN was not accepted. Try again.")}
+          </span>
+        ) : null}
+        <div className="astrid-confirm__actions">
+          <Button
+            type="button"
+            className="astrid-confirm__button"
+            onClick={onCancel}
             disabled={busy}
-            aria-invalid={rejected || undefined}
-            onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, length))}
-          />
-          {rejected ? (
-            <span className="astrid-profile-pin__error" role="alert">
-              <Icon name="warningCircle" size={14} />
-              {t("The PIN was not accepted. Try again.")}
-            </span>
-          ) : null}
-          <div className="astrid-confirm__actions">
-            <Button
-              type="button"
-              className="astrid-confirm__button"
-              onClick={onCancel}
-              disabled={busy}
-            >
-              {t("Cancel")}
-            </Button>
-            <Button
-              type="submit"
-              className="astrid-confirm__button"
-              variant="primary"
-              disabled={pin.length !== length || busy}
-            >
-              {busy ? t("Checking…") : t("Continue")}
-            </Button>
-          </div>
-        </form>
-      </div>
-    </div>,
-    document.body,
+          >
+            {t("Cancel")}
+          </Button>
+          <Button
+            type="submit"
+            className="astrid-confirm__button"
+            variant="primary"
+            disabled={pin.length !== length || busy}
+          >
+            {busy ? t("Checking…") : t("Continue")}
+          </Button>
+        </div>
+      </form>
+    </DialogFrame>
   );
 }
 

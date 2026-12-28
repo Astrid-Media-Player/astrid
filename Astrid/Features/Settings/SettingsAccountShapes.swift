@@ -373,18 +373,25 @@ nonisolated struct SettingsDeviceCollection: Decodable, Equatable, Sendable {
 nonisolated struct UserLibrariesCapability: Decodable, Equatable, Sendable {
     let state: String
     let available: Bool
+    /// Whether the list can include libraries the profile hid itself.
+    let supportsIncludeHidden: Bool
 
-    private enum CodingKeys: String, CodingKey { case state, available }
+    private enum CodingKeys: String, CodingKey {
+        case state, available
+        case supportsIncludeHidden = "supports_include_hidden"
+    }
 
-    init(state: String = "available", available: Bool = true) {
+    init(state: String = "available", available: Bool = true, supportsIncludeHidden: Bool = false) {
         self.state = state
         self.available = available
+        self.supportsIncludeHidden = supportsIncludeHidden
     }
 
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         state = try container.decodeIfPresent(String.self, forKey: .state) ?? "available"
         available = try container.decodeIfPresent(Bool.self, forKey: .available) ?? false
+        supportsIncludeHidden = try container.decodeIfPresent(Bool.self, forKey: .supportsIncludeHidden) ?? false
     }
 
     var isAvailable: Bool { available && state == "available" }

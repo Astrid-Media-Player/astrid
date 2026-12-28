@@ -173,7 +173,7 @@ describe("profile switcher", () => {
     h.cleanup();
   });
 
-  it("offers Edit and Delete on a non-primary profile and only Edit on the primary one", async () => {
+  it("offers Edit, Restrictions and Delete, except Delete on the primary profile", async () => {
     const h = mount();
     await h.render();
     await h.answer(pickerState(), Commands.profileList);
@@ -188,8 +188,8 @@ describe("profile switcher", () => {
     const samMenu = Array.from(document.querySelectorAll(".astrid-context-menu__item")).map(
       (item) => item.textContent,
     );
-    expect(samMenu).toEqual(["Edit profile", "Delete profile"]);
-    // Dismiss, then open Laura's (the primary profile): Edit only.
+    expect(samMenu).toEqual(["Edit profile", "Restrictions", "Delete profile"]);
+    // Dismiss, then open Laura's (the primary profile): no Delete.
     await act(async () => {
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     });
@@ -201,7 +201,7 @@ describe("profile switcher", () => {
     const lauraMenu = Array.from(document.querySelectorAll(".astrid-context-menu__item")).map(
       (item) => item.textContent,
     );
-    expect(lauraMenu).toEqual(["Edit profile"]);
+    expect(lauraMenu).toEqual(["Edit profile", "Restrictions"]);
     h.cleanup();
   });
 

@@ -233,7 +233,7 @@ struct SettingsProfileWriteTests {
     private let base = URL(string: "http://10.10.0.2:8090")!
 
     private func scope() -> ProfileScope {
-        ProfileScope(baseURL: base, accessToken: "token", profileID: "p-owner", profileToken: nil)
+        ProfileScope(baseURL: base, accessToken: "token", profileID: "p1", profileToken: nil)
     }
 
     private func record(name: String = "Laura", avatar: String = "", source: String = "none") -> ProfileRecord {

@@ -71,58 +71,6 @@ extension AccountPreferencesModel {
         return await updateProfile(ProfileUpdateBody(pin: .value(trimmed)))
     }
 
-    /// Sets or clears the content-rating ceiling (`max_content_rating`):
-    /// empty clears it.
-    @discardableResult
-    func setProfileMaxContentRating(_ rating: String) async -> Bool {
-        let trimmed = rating.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed != profile?.maxContentRating else { return false }
-        return await updateProfile(ProfileUpdateBody(
-            maxContentRating: trimmed.isEmpty ? .clear : .value(trimmed)
-        ))
-    }
-
-    /// Sets or clears the advisory-age limit (`max_advisory_age`, 1–21; nil
-    /// removes it).
-    @discardableResult
-    func setProfileMaxAdvisoryAge(_ age: Int?) async -> Bool {
-        let value = age.map { max(1, min(21, $0)) }
-        guard value != profile?.maxAdvisoryAge else { return false }
-        return await updateProfile(ProfileUpdateBody(
-            maxAdvisoryAge: value.map { .value($0) } ?? .clear
-        ))
-    }
-
-    @discardableResult
-    func setProfileRequireAdvisoryAge(_ required: Bool) async -> Bool {
-        guard required != profile?.requireAdvisoryAge else { return false }
-        return await updateProfile(ProfileUpdateBody(requireAdvisoryAge: required))
-    }
-
-    @discardableResult
-    func setProfileRequestsAllowed(_ allowed: Bool) async -> Bool {
-        guard allowed != profile?.requestsAllowed else { return false }
-        return await updateProfile(ProfileUpdateBody(requestsAllowed: allowed))
-    }
-
-    /// Enables or disables the profile's library restrictions. Turning them
-    /// on with no libraries selected allows none; the server enforces the
-    /// allowlist either way.
-    @discardableResult
-    func setProfileLibraryRestrictions(enabled: Bool) async -> Bool {
-        guard enabled != profile?.libraryRestrictionsEnabled else { return false }
-        return await updateProfile(ProfileUpdateBody(libraryRestrictionsEnabled: enabled))
-    }
-
-    /// Replaces the profile's library allowlist (`allowed_library_ids`).
-    @discardableResult
-    func setProfileAllowedLibraries(_ ids: [String]) async -> Bool {
-        var seen = Set<String>()
-        let unique = ids.filter { seen.insert($0).inserted }
-        guard unique != profile?.allowedLibraryIDs else { return false }
-        return await updateProfile(ProfileUpdateBody(allowedLibraryIDs: unique))
-    }
-
     /// Uploads a photo as the profile's profile photo (`uploadProfileAvatar`
     /// in the API).
     @discardableResult

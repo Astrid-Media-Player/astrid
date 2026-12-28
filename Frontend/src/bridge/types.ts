@@ -127,6 +127,8 @@ export const Commands = {
   profileSwitch: "profile.switch",
   /** Edits one household profile (name, child flag, PIN, preset profile photo). */
   profileUpdate: "profile.update",
+  /** Reads one household profile's restrictions for the editor. */
+  profileRestrictions: "profile.restrictions",
   /** Removes a household profile (never the primary one). */
   profileDelete: "profile.delete",
   /** Checks the primary profile's PIN for a household write (creating,
@@ -1586,16 +1588,41 @@ export interface SettingsProfilePayload {
   /** `none`, `preset` or `upload`. */
   avatarSource: string;
   avatarURL?: string;
-  /** Profile restrictions: empty / null / false means no limit. */
-  maxContentRating?: string;
+  restrictions: ProfileRestrictionsPayload;
+}
+
+/** A profile's restrictions. Empty, absent and false mean no limit. */
+export interface ProfileRestrictionsPayload {
+  maxContentRating: string;
   maxAdvisoryAge?: number | null;
-  requireAdvisoryAge?: boolean;
-  requestsAllowed?: boolean;
-  libraryRestrictionsEnabled?: boolean;
-  allowedLibraryIDs?: string[];
-  maxAdvisoryAgeSupported?: boolean;
-  requireAdvisoryAgeSupported?: boolean;
-  requestsAllowedSupported?: boolean;
+  requireAdvisoryAge: boolean;
+  requestsAllowed: boolean;
+  libraryRestrictionsEnabled: boolean;
+  allowedLibraryIDs: string[];
+  /** `1080p`, `2160p` or empty. */
+  maxPlaybackQuality: string;
+  excludedTags: string[];
+  maxAdvisoryAgeSupported: boolean;
+  requireAdvisoryAgeSupported: boolean;
+  requestsAllowedSupported: boolean;
+  excludedTagsSupported: boolean;
+}
+
+/** The changed members of a restrictions edit. Null removes a limit. */
+export type ProfileRestrictionChanges = Partial<
+  Omit<ProfileRestrictionsPayload, "maxContentRating" | "maxPlaybackQuality"> & {
+    maxContentRating: string | null;
+    maxPlaybackQuality: string | null;
+  }
+>;
+
+/** `profile.restrictions`. The restrictions are absent when the primary
+ * profile's PIN is needed first, or the read was refused. */
+export interface HouseholdRestrictionsPayload {
+  picker: ProfilePickerState;
+  profileID: string;
+  restrictions?: ProfileRestrictionsPayload;
+  libraries: SettingsLibraryPayload[];
 }
 
 /** One library the profile may browse, for the library-restrictions picker. */

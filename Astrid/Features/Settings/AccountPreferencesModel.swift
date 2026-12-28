@@ -43,12 +43,7 @@ final class AccountPreferencesModel {
     /// Whether the server accepts profile photo uploads and preset references.
     private(set) var profilePhotoUploadEnabled = false
     private(set) var farmProfilePhotosSupported = false
-    /// Whether profile writes accept the advisory-age and request limits
-    /// (`max_advisory_age_supported`, `require_advisory_age_supported`,
-    /// `requests_allowed_supported` on `listProfiles`).
-    private(set) var maxAdvisoryAgeSupported = false
-    private(set) var requireAdvisoryAgeSupported = false
-    private(set) var requestsAllowedSupported = false
+    private(set) var restrictionSupport = ProfileRestrictionSupport()
     /// The server's public branding (`getBranding`): its name and sign-in line.
     private(set) var branding: ServerBranding?
     /// The server's theme-audio capability (`getThemeSongsCapability`), read
@@ -249,13 +244,12 @@ final class AccountPreferencesModel {
             branding = brandingValue
             themeSongsCapability = themeCapability
             if let collection {
-                profile = collection.items.first { $0.id == context?.profileID } ?? collection.items.first
+                // Edits name this record's id, so never stand in another profile.
+                profile = collection.items.first { $0.id == scope.profileID }
                 profilePhotoUploadEnabled = collection.profilePhotoUploadEnabled
                 farmProfilePhotosSupported = collection.farmProfilePhotosSupported
                 profilePhotoCatalog = catalog
-                maxAdvisoryAgeSupported = collection.maxAdvisoryAgeSupported
-                requireAdvisoryAgeSupported = collection.requireAdvisoryAgeSupported
-                requestsAllowedSupported = collection.requestsAllowedSupported
+                restrictionSupport = collection.restrictionSupport
             } else if profile == nil {
                 profile = nil
             }

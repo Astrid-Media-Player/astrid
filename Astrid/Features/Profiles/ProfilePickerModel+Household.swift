@@ -6,6 +6,13 @@
 import Foundation
 import Observation
 
+/// One profile's restrictions, as the household manager may edit them.
+nonisolated struct HouseholdRestrictions: Equatable, Sendable {
+    let record: ProfileRecord
+    let support: ProfileRestrictionSupport
+    let libraries: [UserLibrary]
+}
+
 @MainActor
 extension ProfilePickerModel {
     /// Reads the catalog once for the editor, or again after a signed image
@@ -52,7 +59,8 @@ extension ProfilePickerModel {
         isChild: Bool? = nil,
         pin: String? = nil,
         clearPIN: Bool = false,
-        profilePhotoPreset: String?? = nil
+        profilePhotoPreset: String?? = nil,
+        restrictions: ProfileUpdateBody = ProfileUpdateBody()
     ) async -> Bool {
         guard !isUpdatingProfile else { return false }
         errorMessage = nil
@@ -66,10 +74,13 @@ extension ProfilePickerModel {
             requestManagerPIN()
             return false
         }
-        guard let body = makeUpdateBody(
-            name: name, isChild: isChild, pin: pin,
-            clearPIN: clearPIN, profilePhotoPreset: profilePhotoPreset
-        ) else { return false }
+        var changes = restrictions
+        if let isChild { changes.isChild = isChild }
+        if let profilePhotoPreset {
+            // The API member is still named `avatar`; nil clears the photo.
+            changes.avatar = profilePhotoPreset.map { .value("preset:\($0)") } ?? .clear
+        }
+        guard let body = makeUpdateBody(changes, name: name, pin: pin, clearPIN: clearPIN) else { return false }
         isUpdatingProfile = true
         defer { isUpdatingProfile = false }
         do {
@@ -95,16 +106,43 @@ extension ProfilePickerModel {
         }
     }
 
-    /// Builds the partial update body for a profile edit, reporting a missing
-    /// name or PIN through `errorMessage`. Returns nil when validation fails.
+    /// Reads a profile's restrictions and the libraries it can be limited to.
+    /// Nil when the manager's PIN is needed first, or when the read failed and
+    /// `errorMessage` says why.
+    func loadRestrictions(of profileID: String) async -> HouseholdRestrictions? {
+        errorMessage = nil
+        guard let credentials = await credentials() else {
+            errorMessage = L10n.string("Your session has ended. Sign in again to choose a profile.")
+            return nil
+        }
+        guard !needsManagerPIN else {
+            requestManagerPIN()
+            return nil
+        }
+        let manager = managerCredentials(accessToken: credentials.accessToken)
+        do {
+            async let household = client.household(manager)
+            async let libraries = client.libraries(manager)
+            let (collection, available) = try await (household, libraries)
+            guard let record = collection.items.first(where: { $0.id == profileID }) else {
+                errorMessage = L10n.string("That profile is no longer on this account.")
+                return nil
+            }
+            return HouseholdRestrictions(
+                record: record, support: collection.restrictionSupport, libraries: available)
+        } catch {
+            errorMessage = Self.describeWrite(
+                error, fallback: L10n.string("The restrictions could not be loaded. Check the server and try again."))
+            return nil
+        }
+    }
+
+    /// Adds the name and PIN to a partial profile update, reporting a missing
+    /// one through `errorMessage`. Returns nil when validation fails.
     func makeUpdateBody(
-        name: String?,
-        isChild: Bool?,
-        pin: String?,
-        clearPIN: Bool,
-        profilePhotoPreset: String??
+        _ changes: ProfileUpdateBody, name: String?, pin: String?, clearPIN: Bool
     ) -> ProfileUpdateBody? {
-        var body = ProfileUpdateBody()
+        var body = changes
         if let name {
             let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else {
@@ -113,7 +151,6 @@ extension ProfilePickerModel {
             }
             body.name = trimmed
         }
-        if let isChild { body.isChild = isChild }
         if clearPIN {
             body.pin = .clear
         } else if let pin {
@@ -123,10 +160,6 @@ extension ProfilePickerModel {
                 return nil
             }
             body.pin = .value(trimmed)
-        }
-        if let profilePhotoPreset {
-            // The API member is still named `avatar`; nil clears the photo.
-            body.avatar = profilePhotoPreset.map { .value("preset:\($0)") } ?? .clear
         }
         return body
     }

@@ -32,13 +32,6 @@ export interface ProfileActionHandlers {
   onRemovePhoto: () => Promise<boolean> | void;
 }
 
-/** The libraries the profile may browse, for the library-restrictions picker. */
-export interface ProfileLibraryOption {
-  id: string;
-  name: string;
-  type: string;
-}
-
 export function SettingsProfileCard({
   profile,
   categories,
@@ -345,7 +338,8 @@ export function SettingsProfileCard({
           <SettingsFact label={t("Child profile")}>
             <Switch
               checked={profile.isChild}
-              disabled={busyNow}
+              // Only the household's primary profile may change this.
+              disabled={busyNow || !profile.isPrimary}
               label={t("Child profile")}
               onChange={(next) => handlers.onProfile({ isChild: next })}
             />

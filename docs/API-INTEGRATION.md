@@ -1589,14 +1589,19 @@ revision 35 and `contracts/api/v2/openapi.json`).
   `updateProfile` PATCH `/api/v2/profiles/{id}`): display name, profile photo
   (preset picker, upload with crop, remove via `uploadProfileAvatar` /
   `deleteProfileAvatar`), child flag and PIN (set/change/remove; a child
-  profile's PIN is managed by the primary profile). Its own **Restrictions**
-  card carries `max_content_rating`, `max_advisory_age` (1–21, supported only
-  when `max_advisory_age_supported`), `require_advisory_age`
-  (`require_advisory_age_supported`), `requests_allowed`
-  (`requests_allowed_supported`), `library_restrictions_enabled` and
-  `allowed_library_ids` (the primary profile cannot be limited). The library
-  choices come from `listUserLibraries` (`GET /api/v2/user/libraries`) and are
-  offered only for a non-primary profile.
+  profile's PIN is managed by the primary profile). If the list does not hold
+  the acting profile, nothing is editable.
+- **Profile restrictions** — Silo accepts `is_child`, `max_content_rating`,
+  `max_advisory_age` (1–21), `require_advisory_age`, `requests_allowed`,
+  `library_restrictions_enabled`, `allowed_library_ids`, `max_playback_quality`
+  and `excluded_tags` only from the household manager: the primary profile with
+  its PIN proved. Restrictions in the profile picker's menu edits any profile
+  that way. It reads `listProfiles` and `listUserLibraries` as the manager,
+  with `include_hidden` when `supports_include_hidden` allows it. Settings lets
+  the primary profile edit its own and shows any other profile its limits
+  without controls. Members with a `*_supported` flag on `listProfiles` are
+  offered only when it is true, because older servers refuse unknown members.
+  The primary profile's libraries cannot be limited.
 - **Preset profile photos** — [Silo’s image contract](https://github.com/Silo-Server/silo-server/blob/f4dd217/docs/images-api.md#profile-avatars)
   and [v2 OpenAPI](https://github.com/Silo-Server/silo-server/blob/f4dd217/contracts/api/v2/openapi.json)
   define two authenticated, unpaginated reads. `listProfiles` (GET
@@ -1715,8 +1720,9 @@ Bridge wire shape (camelCase payloads): ARCHITECTURE.md §3 "Bridge".
 Implementation: `Astrid/Features/Settings/SettingsAccount.swift`
 (client + wire shapes), `AccountPreferences.swift` / `AccountPreferencesCompose.swift`
 / `AccountPreferencesModel.swift` (settings sections, `RequestsStatus`,
-`UserLibrary`), `AccountPreferencesModel+Profile.swift` (restriction writes),
-`Astrid/Web/WebSessionController+Settings.swift` (`settings.*` commands) and
+`UserLibrary`), `AccountPreferencesModel+Profile.swift` (profile writes),
+`Astrid/Web/WebSessionController+Settings.swift` (`settings.*` commands),
+`WebSessionController+ProfileRestrictions.swift` and
 `Frontend/src/features/settings/SettingsAccountPanel.tsx`,
 `SettingsProfileCard.tsx`, `SettingsProfileRestrictions.tsx`,
 `SettingsOverlay.tsx`.

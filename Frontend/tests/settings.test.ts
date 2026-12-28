@@ -1,3 +1,4 @@
+import { restrictions } from "./restrictionsFixture";
 import { describe, expect, it } from "vitest";
 import { Commands } from "../src/bridge/types";
 import type { PreferencesState } from "../src/bridge/types";
@@ -88,6 +89,7 @@ function state(): PreferencesState {
       isPrimary: true,
       avatar: "preset:farm-cow",
       avatarSource: "preset",
+      restrictions: restrictions(),
       avatarURL: "/profile-avatars/farm-cow.png",
     },
     profilePhotoCategories: [
