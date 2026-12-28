@@ -2006,9 +2006,12 @@ floating mini player.
 Known contract gaps: no `forced` flag on search results; no title/filename
 query parameter; no pagination; no upload status endpoint; the upload's
 `language` is left for the server to detect (the dialog offers no per-file
-language choice). The `subtitle_ready` playback-socket event is not
-subscribed to; the freshly downloaded track is selected through the replan
-answer.
+language choice).
+
+**Added elsewhere.** `subtitle_ready` on the playback socket adds the new track
+to the subtitle menu without selecting it. A track that does not take the next
+free ordinal, or an event without one, asks for a new plan with a `track_change`
+replan that keeps the current selection.
 
 ## 11n. Connection interruption
 

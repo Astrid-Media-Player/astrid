@@ -32,12 +32,36 @@ extension PlayerSession {
                   overlaySubtitleActive, let track = model.selectedSubtitle else { return false }
             clearSubtitleArtifact()
             applySubtitleLocally(track, plan: plan)
+        case ("event", "markers_updated"):
+            guard let markers = frame.event?.markers, let fileID = frame.payload?.file_id else { return false }
+            updateMarkers(markers, onFile: fileID)
+        case ("event", "subtitle_ready"):
+            return await listAnnouncedSubtitle(frame)
         case ("command", "plan_invalidated"):
             return await replaceInvalidatedPlan(frame)
         case ("command", _):
             return await handleRemoteCommand(frame)
         default: return false
         }
+        return true
+    }
+
+    /// A subtitle was added to the playing file, here or on another client. It
+    /// joins the menu and is never selected (`docs/subtitles-api.md`,
+    /// "Announcing an added subtitle").
+    private func listAnnouncedSubtitle(_ frame: PlaybackControl.Frame) async -> Bool {
+        // A replan in flight can answer with a list read before this subtitle.
+        await replanTask?.value
+        guard !finished, !Task.isCancelled, let plan = coordinator.currentPlan,
+              plan.sessionID == frame.session_id, let subtitleID = frame.event?.subtitleID,
+              frame.payload?.file_id == plan.effectiveMediaFileID else { return false }
+        if let track = frame.event?.track, track.storedSubtitleID == subtitleID, coordinator.addAnnounced(track) {
+            model.plan = coordinator.currentPlan
+            return true
+        }
+        // The viewer's own download already asks for a new plan.
+        guard !isSubtitleOperationInFlight else { return true }
+        requestReplan(operation: .trackChange)
         return true
     }
 

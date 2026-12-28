@@ -172,6 +172,11 @@ nonisolated final class PlaybackCoordinator: @unchecked Sendable {
         return reuse
     }
 
+    /// Lists an announced subtitle in the current plan. See `SubtitleDecision.add`.
+    func addAnnounced(_ track: SubtitleTrack) -> Bool {
+        currentPlan?.subtitle.add(track) ?? false
+    }
+
     /// Begins a fresh attempt with a new attempt id, resetting the loop guard
     /// and the recorded position. Used when a session is gone or expired.
     func beginNewAttempt(attemptID: String) {

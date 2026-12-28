@@ -50,7 +50,7 @@ nonisolated struct PlaybackPlan: Equatable, Sendable {
     var selectedTracks: SelectedTracks
     let effectiveRecipe: EffectiveRecipe?
     let claims: PlanClaims?
-    let subtitle: SubtitleDecision
+    var subtitle: SubtitleDecision
     let subtitleFidelityPolicy: SubtitleFidelityPolicy
     let availableQualities: [QualityRung]
     let activeQuality: String?

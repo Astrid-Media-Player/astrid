@@ -47,6 +47,15 @@ nonisolated enum PlaybackControl {
         let command_id: String?
         let payload: Payload?
         let reason: String?
+        /// The player state an event carries. No frame has such a member:
+        /// `decode` fills it in.
+        private(set) var event: PlaybackControlEvent?
+
+        static func decode(_ data: Data) -> Frame? {
+            guard var frame = try? JSONDecoder().decode(Frame.self, from: data) else { return nil }
+            if frame.type == "event" { frame.event = PlaybackControlEvent(name: frame.name, frame: data) }
+            return frame
+        }
 
         var endsSession: Bool { type == "command" && (name == "stop" || name == "terminate") }
 
@@ -154,7 +163,7 @@ nonisolated enum PlaybackControl {
                 case .string(let text): data = Data(text.utf8)
                 @unknown default: continue
                 }
-                guard let frame = try? JSONDecoder().decode(Frame.self, from: data),
+                guard let frame = Frame.decode(data),
                       frame.session_id == sessionID else { continue }
                 if frame.type == "event" {
                     _ = await handle(frame)
@@ -177,6 +186,33 @@ nonisolated enum PlaybackControl {
             }
         } onCancel: {
             socket.cancel(with: .goingAway, reason: nil)
+        }
+    }
+}
+
+/// The markers or subtitle an event brings, read as the watch state and the plan
+/// read theirs.
+nonisolated struct PlaybackControlEvent: Decodable, Sendable {
+    /// `markers_updated`: every marked stretch the file now has.
+    private(set) var markers: [MarkerSpan]?
+    /// `subtitle_ready`: the stored subtitle that was added.
+    private(set) var subtitleID: String?
+    /// Its track, when the server could place it.
+    private(set) var track: SubtitleTrack?
+
+    init(from _: any Decoder) throws {}
+
+    init?(name: String, frame: Data) {
+        guard let object = try? JSONSerialization.jsonObject(with: frame) as? [String: Any],
+              let payload = object["payload"] as? [String: Any] else { return nil }
+        switch name {
+        case "markers_updated":
+            markers = MarkerSpan.all(in: payload)
+        case "subtitle_ready":
+            subtitleID = PlaybackContractDecoder.storedSubtitleID(payload["subtitle_id"])
+            track = payload["track"].flatMap { PlaybackContractDecoder.decodeSubtitleTrack($0) }
+        default:
+            return nil
         }
     }
 }
