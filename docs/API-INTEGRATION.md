@@ -50,6 +50,16 @@ Verified against Silo Server [117e792](https://github.com/Silo-Server/silo-serve
 device approval flow. Discovery yields candidates only. Astrid verifies an
 entered address through its existing Silo connection probe.
 
+The connection screen and the server manager list servers found on the local
+network (`ServerDiscovery`), following Silo's
+[server discovery](https://github.com/Silo-Server/silo-server/blob/f515befee314629ff5737aae5627a611014086c8/docs/architecture/server-discovery.md).
+Astrid browses `_silo._tcp` only while a list is on screen, resolves each
+advertisement to an address (IPv4 first, never a `.local` name) and keeps it if
+`getServerIdentity` there matches the advertised `id`. It is labelled with the
+name from `getBranding`. Anything on the network can advertise a server, so
+picking one only fills in the address, with the usual plain HTTP warning.
+Overlay network names such as Tailscale's are not probed.
+
 A saved server's address can be edited. The new address must report the same
 `getServerIdentity` value as the saved server. Tokens are never carried to it,
 because the identity is self-asserted, so the person signs in again.
@@ -616,6 +626,13 @@ row is `preparing`. For each row:
   both capability and registry; `NWPathMonitor` triggers a refresh only when
   the path transitions from unsatisfied to satisfied. App termination saves
   state before exit, leaving partial files for the next launch's recovery.
+- Transfers and quality changes wait on a personal hotspot or in Low Data Mode
+  (`NWPath.isExpensive`, `isConstrained`) and keep their partial files. Running
+  ones stop when the network becomes limited. A Settings switch allows them.
+- Notifications are off until the viewer turns them on in Settings, which is
+  when macOS asks for permission. One is sent when the last running transfer
+  ends while another app is in front. It counts downloads without naming them.
+  Astrid sends it itself, and Silo's push registration is not used.
 - `DownloadActivity` stops macOS napping Astrid while a transfer runs. A
   plugged-in Mac also stays awake until transfers finish. On battery it may
   still sleep, and the wake steps above pick them up.

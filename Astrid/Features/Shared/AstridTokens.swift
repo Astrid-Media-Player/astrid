@@ -11,7 +11,8 @@ import SwiftUI
 /// These are the same colours and radii the hosted frontend draws with, so a
 /// surface, accent or wash drawn natively is indistinguishable from one drawn
 /// by the React layer. The application is always rendered in its dark
-/// appearance, so every token is fixed — there is no light variant.
+/// appearance, so there is no light variant. Text, lines and tracks brighten
+/// with macOS Increase Contrast, to the same values as `data-contrast="high"`.
 enum AstridTokens {
     // MARK: - Surfaces
 
@@ -33,18 +34,18 @@ enum AstridTokens {
     // MARK: - Text
 
     /// `--text-primary`.
-    static let textPrimary = rgb(0xF3ECE4)
+    static let textPrimary = rgb(0xF3ECE4, increased: 0xFFFFFF)
     /// `--text-secondary`.
-    static let textSecondary = rgba(0xF3ECE4, 0.66)
+    static let textSecondary = rgba(0xF3ECE4, 0.66, increased: 0xEEEEEE)
     /// `--text-tertiary`.
-    static let textTertiary = rgba(0xF3ECE4, 0.52)
+    static let textTertiary = rgba(0xF3ECE4, 0.52, increased: 0xDDDDDD)
 
     // MARK: - Lines
 
     /// `--separator`: a hairline that reads as a seam, not an outline.
-    static let separator = rgba(0xF3ECE4, 0.055)
+    static let separator = rgba(0xF3ECE4, 0.055, increased: 0x777777)
     /// `--border`: the thin warm-grey edge on floating menus and inputs.
-    static let border = rgba(0xF3ECE4, 0.07)
+    static let border = rgba(0xF3ECE4, 0.07, increased: 0x888888)
 
     // MARK: - Accent (the Astrid logo blue)
 
@@ -130,9 +131,9 @@ enum AstridTokens {
     // MARK: - Scrubber
 
     /// The empty portion of a scrubber / volume track.
-    static let scrubberTrack = rgba(0xF3ECE4, 0.16)
+    static let scrubberTrack = rgba(0xF3ECE4, 0.16, increased: 0x777777)
     /// The buffered range behind the playhead.
-    static let scrubberBuffered = rgba(0xF3ECE4, 0.35)
+    static let scrubberBuffered = rgba(0xF3ECE4, 0.35, increased: 0xCCCCCC)
 
     // MARK: - Radii
 
@@ -156,5 +157,27 @@ enum AstridTokens {
 
     private static func rgba(_ hex: UInt32, _ alpha: Double) -> Color {
         rgb(hex).opacity(alpha)
+    }
+
+    private static func rgb(_ hex: UInt32, increased: UInt32) -> Color {
+        rgba(hex, 1, increased: increased)
+    }
+
+    private static func rgba(_ hex: UInt32, _ alpha: Double, increased: UInt32) -> Color {
+        // AppKit asks again whenever the appearance changes, so views need no
+        // contrast check of their own.
+        Color(nsColor: NSColor(name: nil) { appearance in
+            let match = appearance.bestMatch(from: [
+                .aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua
+            ])
+            let isIncreased = match == .accessibilityHighContrastAqua || match == .accessibilityHighContrastDarkAqua
+            return isIncreased ? color(increased, 1) : color(hex, alpha)
+        })
+    }
+
+    nonisolated static func color(_ hex: UInt32, _ alpha: Double) -> NSColor {
+        NSColor(
+            srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
+            blue: CGFloat(hex & 0xFF) / 255, alpha: alpha)
     }
 }

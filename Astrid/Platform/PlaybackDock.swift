@@ -107,6 +107,11 @@ extension MainWindowDelegate {
         controller.perform(command)
     }
 
+    func openDownloads() {
+        bringWindowForward()
+        dockController?.perform(.downloads)
+    }
+
     private func bringWindowForward() {
         NSApp.activate()
         if dockWindow?.isMiniaturized == true { dockWindow?.deminiaturize(nil) }

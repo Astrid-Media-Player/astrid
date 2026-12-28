@@ -728,9 +728,9 @@ export function HomeShell({
         searchInput.current?.select();
       });
       return () => cancelAnimationFrame(frame);
-    } else if (menuCommand.command === "favorites") {
+    } else if (menuCommand.command === "favorites" || menuCommand.command === "downloads") {
       setSettingsOpen(false);
-      openSidebar("favorites");
+      openSidebar(menuCommand.command);
     } else if (menuCommand.command === "settings") {
       setSettingsOpen(true);
     } else if (menuCommand.command === "switchProfile") {

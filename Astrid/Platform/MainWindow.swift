@@ -5,6 +5,7 @@
 
 import AppKit
 import SwiftUI
+import UserNotifications
 
 /// Astrid's app delegate: the main window's behaviour, and the URLs the system
 /// opens Astrid for.
@@ -59,6 +60,7 @@ final class MainWindowDelegate: NSObject, NSApplicationDelegate {
         updates.start()
         // Hosted tests have no main window, and theirs must not be zoomed.
         guard !ProcessInfo.processInfo.isRunningAstridTests else { return }
+        UNUserNotificationCenter.current().delegate = self
         // The window exists a moment after the app finishes launching. Poll
         // briefly rather than racing SwiftUI's own window setup.
         DispatchQueue.main.async { [weak self] in
