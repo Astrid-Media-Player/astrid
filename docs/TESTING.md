@@ -9,7 +9,9 @@ temporary files and avoid shared mutable state or real user data.
 
 Run these from the repository root. The developer script checks and the
 formatter regression tests exercise different scripts. Run both when
-changing SwiftFormat tooling on macOS.
+changing SwiftFormat tooling on macOS. See
+[Checks before pushing](../CONTRIBUTING.md#checks-before-pushing) for which
+ones a change needs.
 
 | Check | Command | Environment |
 | --- | --- | --- |
@@ -183,7 +185,8 @@ Never restart a quiet run. Only exit 0 counts as a pass. A timeout or
 interruption leaves the run incomplete.
 
 Read the failing assertion in the log, fix the cause and rerun the affected
-suite before running the full suite once. Report checks run, results,
+suite. If the failure came from a full run, repeat that run once afterwards.
+Report checks run, results,
 skipped checks and limitations.
 
 Direct Xcode runs and the fallback pipeline below use Astrid’s usual identity.
