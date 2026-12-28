@@ -8,7 +8,7 @@ import { useBridge } from "../../app/BridgeContext";
 import { useBridgeEvent } from "../../hooks/useBridgeEvent";
 import { NearbyServers } from "./NearbyServers";
 import { ServerLink } from "./ServerLink";
-import { AstridLogo } from "../../components/layout/AstridLogo";
+import { AuthHeader } from "./AuthHeader";
 import { Icon } from "../../components/common/Icon";
 import { t } from "../../i18n";
 
@@ -107,16 +107,56 @@ export function ConnectionScreen({
     bridge.send<ConnectionState>(Commands.connectCancel, {}).then(setState);
   };
 
+  const advanced = (
+    <>
+      <button
+        className="astrid-provider astrid-advanced"
+        aria-expanded={showAdvanced}
+        onClick={() => setShowAdvanced((v) => !v)}
+      >
+        <span>{t("Advanced options")}</span>
+        <Icon name={showAdvanced ? "chevronDown" : "chevronRight"} size={14} />
+      </button>
+
+      {showAdvanced ? (
+        <div className="astrid-form">
+          <SegmentedControl
+            ariaLabel={t("Protocol")}
+            options={[
+              { value: "auto", label: t("Auto") },
+              { value: "https", label: "HTTPS" },
+              { value: "http", label: "HTTP" },
+            ]}
+            value={transport}
+            onChange={(next) => setTransport(next as typeof transport)}
+          />
+          <label className="astrid-field">
+            <span>{t("Port")}</span>
+            <input
+              className="astrid-input"
+              value={port}
+              placeholder={transport === "auto" ? t("Auto") : transport === "https" ? "443" : "80"}
+              onChange={(e) => setPort(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") connect();
+              }}
+            />
+          </label>
+        </div>
+      ) : null}
+      {showAdvanced && state?.candidates && state.candidates.length > 0 && !state.errorMessage ? (
+        <div className="astrid-note">
+          <Icon name="info" size={14} />
+          <span>{t("Will try {candidates}", { candidates: state.candidates.join(", ") })}</span>
+        </div>
+      ) : null}
+    </>
+  );
+
   return (
     <div className={embedded ? "astrid-servers__editor" : "astrid-screen astrid-auth"}>
       <div className="astrid-screen__inner">
-        {embedded ? null : (
-          <header>
-            <AstridLogo />
-            <p className="astrid-screen__subtitle">{t("A media player for Silo servers.")}</p>
-          </header>
-        )}
-        {!embedded ? <h1 className="astrid-screen__title">{t("Connect to Silo")}</h1> : null}
+        {embedded ? null : <AuthHeader />}
 
         {state?.connectedServer ? (
           <ConnectedState state={state} />
@@ -165,43 +205,7 @@ export function ConnectionScreen({
               </div>
             ) : null}
 
-            <button
-              className="astrid-provider astrid-advanced"
-              aria-expanded={showAdvanced}
-              onClick={() => setShowAdvanced((v) => !v)}
-            >
-              <span>{t("Advanced options")}</span>
-              <Icon name={showAdvanced ? "chevronDown" : "chevronRight"} size={14} />
-            </button>
-
-            {showAdvanced ? (
-              <div className="astrid-form">
-                <SegmentedControl
-                  ariaLabel={t("Protocol")}
-                  options={[
-                    { value: "auto", label: t("Auto") },
-                    { value: "https", label: "HTTPS" },
-                    { value: "http", label: "HTTP" },
-                  ]}
-                  value={transport}
-                  onChange={(next) => setTransport(next as typeof transport)}
-                />
-                <label className="astrid-field">
-                  <span>{t("Port")}</span>
-                  <input
-                    className="astrid-input"
-                    value={port}
-                    placeholder={
-                      transport === "auto" ? t("Auto") : transport === "https" ? "443" : "80"
-                    }
-                    onChange={(e) => setPort(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") connect();
-                    }}
-                  />
-                </label>
-              </div>
-            ) : null}
+            {embedded ? advanced : null}
 
             {state?.transportWarning ? (
               <div className="astrid-note">
@@ -209,18 +213,6 @@ export function ConnectionScreen({
                 <span>{state.transportWarning}</span>
               </div>
             ) : null}
-            {showAdvanced &&
-            state?.candidates &&
-            state.candidates.length > 0 &&
-            !state.errorMessage ? (
-              <div className="astrid-note">
-                <Icon name="info" size={14} />
-                <span>
-                  {t("Will try {candidates}", { candidates: state.candidates.join(", ") })}
-                </span>
-              </div>
-            ) : null}
-
             <div className="astrid-form__actions">
               {state?.isConnecting || submitting ? (
                 <>
@@ -233,6 +225,8 @@ export function ConnectionScreen({
                 </Button>
               )}
             </div>
+
+            {embedded ? null : advanced}
 
             {!embedded && state?.hasSavedServers && !state.isConnecting ? (
               <Button type="button" variant="subtle" onClick={() => manageServers()}>
@@ -255,7 +249,7 @@ function ConnectedState({ state }: { state: ConnectionState }) {
     <div className="astrid-screen__inner">
       <div className="astrid-state astrid-state--connected">
         <Icon name="checkCircle" size={32} />
-        <h1 className="astrid-screen__title">{t("Connected")}</h1>
+        <h2 className="astrid-screen__title">{t("Connected")}</h2>
         <ServerLink address={server.baseURL} />
         {server.needsSetup ? (
           <div className="astrid-screen__error">

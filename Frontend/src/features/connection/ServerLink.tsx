@@ -13,9 +13,12 @@ export function serverLabel(address: string) {
 export function ServerLink({
   address,
   activationURL,
+  label,
 }: {
   address: string;
   activationURL?: string;
+  /** Text to show in place of the address. */
+  label?: string;
 }) {
   const bridge = useBridge();
   const [failed, setFailed] = useState(false);
@@ -24,7 +27,7 @@ export function ServerLink({
   return (
     <span className="astrid-server-link">
       <span className="astrid-server-link__address" dir="ltr">
-        {activationURL && address.startsWith("http://") ? address : serverLabel(address)}
+        {label ?? (activationURL && address.startsWith("http://") ? address : serverLabel(address))}
       </span>
       <Tooltip label={address}>
         <a

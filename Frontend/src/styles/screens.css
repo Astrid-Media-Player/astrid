@@ -7890,22 +7890,23 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   outline-offset: -2px;
 }
 
-/* The mark's wave cuts, run edge to edge. The artwork stretches with the window
- * so all three bands stay in view, and holds still if a tall form scrolls. */
+/* The mark's wave cuts along the foot of the window. They fill a transparent
+ * border, so a tall form scrolls above the artwork and never over it. */
 .astrid-auth {
+  --surface-inset: var(--bg-toolbar);
+  --tide-height: clamp(120px, 21vh, 240px);
+
   justify-content: safe center;
-  background: url("../assets/astrid-tide.svg") no-repeat center / 100% 100%;
+  padding-block: var(--space-6);
+  border-bottom: var(--tide-height) solid transparent;
+  background:
+    url("../assets/astrid-tide.svg") no-repeat bottom / 100% var(--tide-height) border-box;
 }
 
 .astrid-auth > .astrid-screen__inner {
-  max-width: 424px;
+  max-width: 360px;
   flex-shrink: 0;
   overflow-wrap: anywhere;
-  padding: var(--space-8);
-  gap: var(--space-5);
-  border-radius: var(--radius-xl);
-  background: var(--surface);
-  box-shadow: var(--shadow-lg);
 }
 
 .astrid-auth header,
@@ -7916,15 +7917,20 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   text-align: center;
 }
 
-.astrid-auth header .astrid-logo {
-  width: 144px;
-  height: auto;
-  margin-bottom: var(--space-2);
+.astrid-auth__brand {
+  margin: 0;
 }
 
-.astrid-auth header:has(.astrid-logo + p) {
-  padding-bottom: var(--space-5);
-  border-bottom: 1px solid var(--border);
+.astrid-auth__brand .astrid-logo {
+  width: 188px;
+  height: auto;
+}
+
+.astrid-auth__heading {
+  margin: var(--space-3) 0 0;
+  color: var(--text-secondary);
+  font-size: var(--text-callout);
+  font-weight: var(--weight-regular);
 }
 
 .astrid-auth .astrid-screen__title {
@@ -7939,6 +7945,23 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 .astrid-auth .astrid-input,
 .astrid-auth .astrid-form > .astrid-button {
   min-height: 40px;
+}
+
+.astrid-auth .astrid-input:not(:focus) {
+  border-color: var(--border-strong);
+}
+
+.astrid-auth .astrid-field > label {
+  color: inherit;
+  font: inherit;
+}
+
+.astrid-auth [role="group"] > .astrid-screen__subtitle {
+  text-align: start;
+}
+
+.astrid-auth [role="group"] > .astrid-provider {
+  justify-content: space-between;
 }
 
 .astrid-auth__password {
@@ -7963,9 +7986,10 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 }
 
 .astrid-auth .astrid-advanced {
+  align-self: center;
   width: fit-content;
   gap: var(--space-1);
-  margin: calc(-1 * var(--space-2)) 0 calc(-1 * var(--space-2)) calc(-1 * var(--space-2));
+  margin-block: calc(-1 * var(--space-2));
 }
 
 .astrid-auth .astrid-form__actions [data-variant="primary"] {
