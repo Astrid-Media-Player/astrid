@@ -171,7 +171,7 @@ extension AccountPreferencesModel {
         // the metadata language from manifest revision 3; the option set only
         // lists concrete languages.
         if definition.key == "catalog.metadata_language", manifest.revision >= 3 {
-            let original = PreferenceOption(value: "x-silo-original", label: "Original language")
+            let original = PreferenceOption(value: "x-silo-original", label: "Original Language")
             if let existing = options.firstIndex(where: { $0.value == original.value }) {
                 options[existing] = original
             } else {
@@ -242,7 +242,11 @@ extension AccountPreferencesModel {
         current: WebJSON?
     ) -> (kind: String, options: [PreferenceOption])? {
         if definition.key == "ui.card_presentation", schema.type == "object" {
-            return ("enum", ["compact", "standard", "large"].map { PreferenceOption(value: $0, label: $0.capitalized) })
+            return ("enum", [
+                PreferenceOption(value: "compact", label: "Compact"),
+                PreferenceOption(value: "standard", label: "Standard"),
+                PreferenceOption(value: "large", label: "Large")
+            ])
         }
         if definition.key == LiveTVModel.timeZoneKey { return ("enum", []) }
         switch schema.type {
@@ -273,7 +277,7 @@ extension AccountPreferencesModel {
     private nonisolated static func timeZoneOptions(current: String?) -> [PreferenceOption] {
         var names = TimeZone.knownTimeZoneIdentifiers
         if let current, !current.isEmpty, !names.contains(current) { names.insert(current, at: 0) }
-        return [PreferenceOption(value: "", label: "Match this Mac")]
+        return [PreferenceOption(value: "", label: "Match This Mac")]
             + names.map { PreferenceOption(value: $0, label: $0.replacingOccurrences(of: "_", with: " ")) }
     }
 

@@ -89,7 +89,7 @@ struct AstridPlayerMenu: View {
                 .padding(.horizontal, 8)
             if model.isSubtitleDelaySupported {
                 HStack(spacing: 8) {
-                    DelayStepButton(icon: .minus, label: L10n.string("Subtitles earlier")) {
+                    DelayStepButton(icon: .minus, label: L10n.string("Subtitles Earlier")) {
                         model.changeSubtitleDelay(by: -0.5)
                     }
                     Text(Self.delayLabel(model.subtitleDelaySeconds))
@@ -99,7 +99,7 @@ struct AstridPlayerMenu: View {
                         .accessibilityLabel(L10n.string(
                             "Subtitle delay {delay}",
                             arguments: ["delay": Self.delayLabel(model.subtitleDelaySeconds)]))
-                    DelayStepButton(icon: .plus, label: L10n.string("Subtitles later")) {
+                    DelayStepButton(icon: .plus, label: L10n.string("Subtitles Later")) {
                         model.changeSubtitleDelay(by: 0.5)
                     }
                     Spacer(minLength: 0)
@@ -183,29 +183,29 @@ struct AstridPlayerMenu: View {
     private func localSettings(_ local: LocalPlaybackSettings) -> some View {
         if local.canAdjustAudio {
             separator
-            setting(.sound, label: L10n.string("Sound mode"), rows: [
-                AstridMenuRowModel(id: "original", title: L10n.string("Original sound"), detail: nil,
+            setting(.sound, label: L10n.string("Sound Mode"), rows: [
+                AstridMenuRowModel(id: "original", title: L10n.string("Original Sound"), detail: nil,
                     isSelected: !local.dialogueEnhanced, isEnabled: true,
                     action: { model.onDialogueEnhancement(false) }),
-                AstridMenuRowModel(id: "dialogue", title: L10n.string("Enhance dialogue"), detail: nil,
+                AstridMenuRowModel(id: "dialogue", title: L10n.string("Enhance Dialogue"), detail: nil,
                     isSelected: local.dialogueEnhanced, isEnabled: true,
                     action: { model.onDialogueEnhancement(true) })
             ])
             separator
-            PlayerSettingHeader(label: L10n.string("Audio delay"), value: Self.delayLabel(local.audioDelay),
+            PlayerSettingHeader(label: L10n.string("Audio Delay"), value: Self.delayLabel(local.audioDelay),
                                 expanded: expanded == .delay) {
                 expanded = expanded == .delay ? nil : .delay
             }
             if expanded == .delay {
                 HStack(spacing: 8) {
-                    DelayStepButton(icon: .minus, label: L10n.string("Audio earlier")) {
+                    DelayStepButton(icon: .minus, label: L10n.string("Audio Earlier")) {
                         model.onAudioDelaySteps(local.delaySteps - 1)
                     }
                     .disabled(local.delaySteps <= -20)
                     Text(Self.delayLabel(local.audioDelay))
                         .font(AstridFont.text(.caption).monospacedDigit())
                         .frame(minWidth: 74)
-                    DelayStepButton(icon: .plus, label: L10n.string("Audio later")) {
+                    DelayStepButton(icon: .plus, label: L10n.string("Audio Later")) {
                         model.onAudioDelaySteps(local.delaySteps + 1)
                     }
                     .disabled(local.delaySteps >= 20)
@@ -226,7 +226,7 @@ struct AstridPlayerMenu: View {
             case .insufficientFrames: L10n.string("Try again after more video has buffered.")
             default: nil
             }
-            setting(.picture, label: L10n.string("Crop black bars"), rows: [
+            setting(.picture, label: L10n.string("Crop Black Bars"), rows: [
                 AstridMenuRowModel(id: "off", title: L10n.string("Off"), detail: nil,
                     isSelected: local.pictureFit == .off, isEnabled: true,
                     action: { model.onPictureFit(false) }),

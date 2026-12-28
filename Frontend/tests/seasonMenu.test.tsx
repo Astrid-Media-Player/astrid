@@ -59,10 +59,10 @@ describe("SeasonCard context menu", () => {
     const items = Array.from(document.querySelectorAll(".astrid-context-menu [role=menuitem]")).map(
       (el) => el.textContent,
     );
-    expect(items.some((text) => text?.includes("Mark season as watched"))).toBe(true);
+    expect(items.some((text) => text?.includes("Mark Season as Watched"))).toBe(true);
     const watched = Array.from(
       document.querySelectorAll(".astrid-context-menu [role=menuitem]"),
-    ).find((el) => el.textContent?.includes("Mark season as watched")) as HTMLElement;
+    ).find((el) => el.textContent?.includes("Mark Season as Watched")) as HTMLElement;
     act(() => watched.click());
     expect(toggled).toBe(1);
     act(() => root.unmount());
@@ -89,7 +89,7 @@ describe("SeasonCard context menu", () => {
     const items = Array.from(document.querySelectorAll(".astrid-context-menu [role=menuitem]")).map(
       (el) => el.textContent,
     );
-    expect(items.some((text) => text?.includes("Mark season as unwatched"))).toBe(true);
+    expect(items.some((text) => text?.includes("Mark Season as Unwatched"))).toBe(true);
     act(() => root.unmount());
     document.body.innerHTML = "";
   });

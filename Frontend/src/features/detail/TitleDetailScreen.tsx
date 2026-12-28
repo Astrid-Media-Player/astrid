@@ -1281,7 +1281,7 @@ export function TitleDetailScreen({
                         {
                           id: "refreshMetadata",
                           label: detailRefreshing
-                            ? t("Refreshing metadata…")
+                            ? t("Refreshing Metadata…")
                             : t("Refresh Metadata"),
                           icon: "refreshMetadata" as const,
                           disabled: detailRefreshing,
@@ -1295,7 +1295,7 @@ export function TitleDetailScreen({
                     ? [
                         {
                           id: "monitorSeries",
-                          label: t("Download automatically"),
+                          label: t("Download Automatically"),
                           icon: "download" as const,
                           separatorBefore: true,
                           submenu: {
@@ -1306,10 +1306,7 @@ export function TitleDetailScreen({
                             items: monitoringModes.map((mode) => ({
                               id: `monitor:${mode}`,
                               // The menu cannot pick seasons, so it takes the ones there are.
-                              label:
-                                mode === "specific_seasons"
-                                  ? t("Seasons available now")
-                                  : monitorModeLabel(mode),
+                              label: monitorModeLabel(mode, "menu"),
                               icon:
                                 currentMonitor?.mode === mode
                                   ? ("checkCircle" as const)
@@ -1835,8 +1832,8 @@ export function SeasonCard({
   onMatch?: () => void;
 }) {
   const watchedLabel = season.isPlayed
-    ? t("Mark season as unwatched")
-    : t("Mark season as watched");
+    ? t("Mark Season as Unwatched")
+    : t("Mark Season as Watched");
   const posterImage = useArtworkImage(season.id, "poster", season.posterURL);
   const refreshing = useItemRefreshBusy(season.id);
   const partialLabel =
@@ -1865,7 +1862,7 @@ export function SeasonCard({
           {
             id: "download",
             label:
-              offlineState === "some" ? t("Download remaining episodes…") : t("Download season…"),
+              offlineState === "some" ? t("Download Remaining Episodes…") : t("Download Season…"),
             icon: "download" as const,
           },
         ]
@@ -1874,7 +1871,7 @@ export function SeasonCard({
       ? [
           {
             id: "refreshMetadata",
-            label: refreshing ? t("Refreshing metadata…") : t("Refresh Metadata"),
+            label: refreshing ? t("Refreshing Metadata…") : t("Refresh Metadata"),
             icon: "refreshMetadata" as const,
             disabled: refreshing,
             separatorBefore: true,
@@ -2317,7 +2314,7 @@ export function EpisodeRow({
   showDownloadControl?: boolean;
   /** Prefer the downloaded copy's local artwork for the still. */
   offlineArtwork?: boolean;
-  /** Right-click "Remove download" in a downloads-only list. */
+  /** Right-click "Remove Download" in a downloads-only list. */
   onRemoveDownload?: () => void;
 }) {
   const canPlay = episode.hasReadableFile !== false || !!onPlayPreferred;
@@ -2329,8 +2326,8 @@ export function EpisodeRow({
     title: episode.title,
   });
   const watchedLabel = episode.isPlayed
-    ? t("Mark episode as unwatched")
-    : t("Mark episode as watched");
+    ? t("Mark Episode as Unwatched")
+    : t("Mark Episode as Watched");
   const serverUnavailableNow = useServerUnavailable(serverUnavailable);
   const progress = episode.progress?.fraction;
   const isStarted = progress !== undefined && progress > 0 && progress < 1 && !episode.isPlayed;
@@ -2568,7 +2565,7 @@ export function EpisodeRow({
               ? [
                   {
                     id: "retryDownload",
-                    label: t("Retry download"),
+                    label: t("Retry Download"),
                     icon: "refresh" as const,
                   },
                 ]
@@ -2577,7 +2574,7 @@ export function EpisodeRow({
               ? [
                   {
                     id: "downloadAgain",
-                    label: t("Download again"),
+                    label: t("Download Again"),
                     icon: "download" as const,
                   },
                 ]
@@ -2586,7 +2583,7 @@ export function EpisodeRow({
               ? [
                   {
                     id: "download",
-                    label: t("Download episode…"),
+                    label: t("Download Episode…"),
                     icon: "download" as const,
                   },
                 ]
@@ -2628,7 +2625,7 @@ export function EpisodeRow({
               ? [
                   {
                     id: "refreshMetadata",
-                    label: refreshing ? t("Refreshing metadata…") : t("Refresh Metadata"),
+                    label: refreshing ? t("Refreshing Metadata…") : t("Refresh Metadata"),
                     icon: "refreshMetadata" as const,
                     disabled: refreshing,
                     separatorBefore: true,
@@ -2639,7 +2636,7 @@ export function EpisodeRow({
               ? [
                   {
                     id: "removeDownload",
-                    label: t("Remove download"),
+                    label: t("Remove Download"),
                     icon: "trash" as const,
                     destructive: true,
                     separatorBefore: true,

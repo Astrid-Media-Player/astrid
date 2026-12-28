@@ -151,8 +151,8 @@ describe("library sidebar context menu management actions", () => {
     expect(labels.some((label) => label.includes(t("Scan Library Files")))).toBe(true);
     expect(labels.some((label) => label.includes(t("Refresh All Metadata")))).toBe(true);
     // The existing arrangement actions remain.
-    expect(labels.some((label) => label.includes(t("Pin to top")))).toBe(true);
-    expect(labels.some((label) => label.includes(t("Hide from sidebar")))).toBe(true);
+    expect(labels.some((label) => label.includes(t("Pin to Top")))).toBe(true);
+    expect(labels.some((label) => label.includes(t("Hide from Sidebar")))).toBe(true);
     // Both icons resolve to the management glyphs.
     const markup = document.querySelector(".astrid-context-menu")?.innerHTML ?? "";
     expect(markup).toContain("svg");
@@ -167,7 +167,7 @@ describe("library sidebar context menu management actions", () => {
       expect(labels.some((label) => label.includes(t("Scan Library Files")))).toBe(false);
       expect(labels.some((label) => label.includes(t("Refresh All Metadata")))).toBe(false);
       // The ordinary menu actions still work.
-      expect(labels.some((label) => label.includes(t("Pin to top")))).toBe(true);
+      expect(labels.some((label) => label.includes(t("Pin to Top")))).toBe(true);
       expect(harness.posts.some((request) => request.command === "libraryAdmin.state")).toBe(false);
       await harness.unmount();
     }
@@ -245,10 +245,10 @@ describe("library sidebar context menu management actions", () => {
     // The scan item is disabled and says what is running; a press sends nothing.
     const scanItem = harness
       .menuItems()
-      .find((item) => item.textContent?.includes(t("Scanning library files…")));
+      .find((item) => item.textContent?.includes(t("Scanning Library Files…")));
     expect(scanItem).toBeTruthy();
     expect(scanItem?.disabled).toBe(true);
-    await harness.pressMenuItem(t("Scanning library files…"));
+    await harness.pressMenuItem(t("Scanning Library Files…"));
     expect(harness.posts.some((request) => request.command === "libraryAdmin.scan")).toBe(false);
     pendingScan?.(undefined);
     await harness.unmount();

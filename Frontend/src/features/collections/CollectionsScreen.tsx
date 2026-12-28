@@ -148,7 +148,7 @@ export function CollectionsScreen({ openCollection }: CollectionsScreenProps) {
               label: library.libraryName,
               count: library.totalCount,
             })),
-            anyLabel: t("All libraries"),
+            anyLabel: t("All Libraries"),
             onChange: (id) => setFilter(id ? `library:${id}` : "server"),
           },
         ]
@@ -564,21 +564,21 @@ function OwnCollectionCard({
   // Right-click on the card opens its actions menu, the same way poster
   // cards do; the move arrows stay plain buttons.
   const items = [
-    { id: "open", label: t("Open collection"), icon: "collection" as const },
-    { id: "edit", label: t("Edit collection"), icon: "pencil" as const },
-    ...(canSync ? [{ id: "sync", label: t("Sync now"), icon: "refresh" as const }] : []),
+    { id: "open", label: t("Open Collection"), icon: "collection" as const },
+    { id: "edit", label: t("Edit Collection"), icon: "pencil" as const },
+    ...(canSync ? [{ id: "sync", label: t("Sync Now"), icon: "refresh" as const }] : []),
     ...(canShare
       ? [
           {
             id: "share",
-            label: collection.isShared ? t("Stop sharing") : t("Show to other profiles"),
+            label: collection.isShared ? t("Stop Sharing") : t("Show to Other Profiles"),
             icon: "share" as const,
           },
         ]
       : []),
     {
       id: "delete",
-      label: t("Delete collection"),
+      label: t("Delete Collection"),
       icon: "trash" as const,
       destructive: true,
       separatorBefore: true,

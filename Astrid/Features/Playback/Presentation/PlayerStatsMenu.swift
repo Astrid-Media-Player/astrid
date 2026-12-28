@@ -26,7 +26,7 @@ struct PlayerStatsMenu: View {
                     HStack(spacing: 8) {
                         PhosphorIcon(name: showsStats ? .check : .info)
                             .frame(width: 16, height: 16)
-                        Text(verbatim: L10n.string("Playback stats"))
+                        Text(verbatim: L10n.string("Playback Stats"))
                             .font(AstridFont.text(.caption))
                         Spacer(minLength: 0)
                     }

@@ -198,7 +198,7 @@ describe("profile switcher", () => {
     const samMenu = Array.from(document.querySelectorAll(".astrid-context-menu__item")).map(
       (item) => item.textContent,
     );
-    expect(samMenu).toEqual(["Edit profile…", "Restrictions…", "Delete profile…"]);
+    expect(samMenu).toEqual(["Edit Profile…", "Restrictions…", "Delete Profile…"]);
     // Dismiss, then open Laura's (the primary profile): no Delete.
     await act(async () => {
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
@@ -211,7 +211,7 @@ describe("profile switcher", () => {
     const lauraMenu = Array.from(document.querySelectorAll(".astrid-context-menu__item")).map(
       (item) => item.textContent,
     );
-    expect(lauraMenu).toEqual(["Edit profile…", "Restrictions…"]);
+    expect(lauraMenu).toEqual(["Edit Profile…", "Restrictions…"]);
     h.cleanup();
   });
 
@@ -228,7 +228,7 @@ describe("profile switcher", () => {
     });
     const del = Array.from(
       document.querySelectorAll<HTMLButtonElement>(".astrid-context-menu__item"),
-    ).find((item) => item.textContent === "Delete profile…")!;
+    ).find((item) => item.textContent === "Delete Profile…")!;
     await act(async () => {
       del.click();
     });
@@ -261,7 +261,7 @@ describe("profile switcher", () => {
     });
     const edit = Array.from(
       document.querySelectorAll<HTMLButtonElement>(".astrid-context-menu__item"),
-    ).find((item) => item.textContent === "Edit profile…")!;
+    ).find((item) => item.textContent === "Edit Profile…")!;
     await act(async () => {
       edit.click();
     });
@@ -305,7 +305,7 @@ describe("profile switcher", () => {
     });
     const del = Array.from(
       document.querySelectorAll<HTMLButtonElement>(".astrid-context-menu__item"),
-    ).find((item) => item.textContent === "Delete profile…")!;
+    ).find((item) => item.textContent === "Delete Profile…")!;
     await act(async () => {
       del.click();
     });
@@ -340,7 +340,7 @@ describe("profile switcher", () => {
     });
     await act(async () => {
       Array.from(document.querySelectorAll<HTMLButtonElement>(".astrid-context-menu__item"))
-        .find((item) => item.textContent === "Delete profile…")!
+        .find((item) => item.textContent === "Delete Profile…")!
         .click();
     });
     await act(async () => {
@@ -417,7 +417,7 @@ describe("profile switcher", () => {
     });
     await act(async () => {
       Array.from(document.querySelectorAll<HTMLButtonElement>(".astrid-context-menu__item"))
-        .find((item) => item.textContent === "Edit profile…")!
+        .find((item) => item.textContent === "Edit Profile…")!
         .click();
     });
     const nameInput = document.querySelector<HTMLInputElement>("#astrid-edit-profile-name")!;

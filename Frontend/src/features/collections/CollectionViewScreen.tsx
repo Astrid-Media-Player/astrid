@@ -293,12 +293,12 @@ export function CollectionViewScreen({
   const presentIDs = new Set(state.items.map((item) => item.itemID));
   const addResults = state.searchResults.filter((result) => !presentIDs.has(result.itemID));
   const menuItems = [
-    ...(canEdit ? [{ id: "edit", label: t("Edit collection"), icon: "pencil" as const }] : []),
+    ...(canEdit ? [{ id: "edit", label: t("Edit Collection"), icon: "pencil" as const }] : []),
     ...(canEdit && isSynced && caps?.imports === true
       ? [
           {
             id: "sync",
-            label: live.refreshing ? t("Syncing…") : t("Sync now"),
+            label: live.refreshing ? t("Syncing…") : t("Sync Now"),
             icon: live.refreshing ? ("spinner" as const) : ("refresh" as const),
             disabled: live.refreshing,
           },
@@ -308,7 +308,7 @@ export function CollectionViewScreen({
       ? [
           {
             id: "share",
-            label: collection?.isShared ? t("Stop sharing") : t("Show to other profiles"),
+            label: collection?.isShared ? t("Stop Sharing") : t("Show to Other Profiles"),
             icon: "share" as const,
           },
         ]
@@ -317,7 +317,7 @@ export function CollectionViewScreen({
       ? [
           {
             id: "delete",
-            label: t("Delete collection"),
+            label: t("Delete Collection"),
             icon: "trash" as const,
             destructive: true,
             separatorBefore: true,

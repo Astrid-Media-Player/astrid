@@ -27,7 +27,7 @@ export function channelMenu(item: LiveTVItem): ContextMenuItem[] {
       disabled: !channel.isPlayable,
     },
     ...(now && !now.isUnlisted
-      ? [{ id: "details", label: t("Programme details"), icon: "info" as const }]
+      ? [{ id: "details", label: t("Programme Details"), icon: "info" as const }]
       : []),
     {
       id: "favorite",

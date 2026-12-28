@@ -343,7 +343,7 @@ export function PosterCard({
     card.isDirectlyPlayable &&
     (continuesEpisode || hasResumePoint);
   if (canPlayFromBeginning) {
-    items.push({ id: "beginning", label: t("Play from beginning"), icon: "play" });
+    items.push({ id: "beginning", label: t("Play from Beginning"), icon: "play" });
   }
   // Favourite and watchlist are available on every card; the label and the
   // filled icon reflect whether it is already added.
@@ -358,7 +358,7 @@ export function PosterCard({
   if (canToggleWatched) {
     items.push({
       id: "watched",
-      label: card.isWatched ? t("Mark as unwatched") : t("Mark as watched"),
+      label: card.isWatched ? t("Mark as Unwatched") : t("Mark as Watched"),
       icon: card.isWatched ? "watched" : "checkCircle",
       disabled: watched.pending,
       separatorBefore: hasPlaybackActions,
@@ -400,7 +400,7 @@ export function PosterCard({
   if (onRefreshMetadata) {
     items.push({
       id: "refreshMetadata",
-      label: refreshing ? t("Refreshing metadata…") : t("Refresh Metadata"),
+      label: refreshing ? t("Refreshing Metadata…") : t("Refresh Metadata"),
       icon: "refreshMetadata",
       disabled: refreshing,
       separatorBefore: items.length > 0,

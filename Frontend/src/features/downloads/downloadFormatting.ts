@@ -183,18 +183,18 @@ export function downloadRequestedToast(
   return { message: withReason(added, skipped), tone: skipped ? "warning" : "success" };
 }
 
-export function monitorModeLabel(mode: string): string {
+export function monitorModeLabel(mode: string, context: "summary" | "menu" = "summary"): string {
   switch (mode) {
     case "all":
-      return t("All episodes");
+      return context === "menu" ? t("All Episodes") : t("All episodes");
     case "future":
-      return t("Future episodes");
+      return context === "menu" ? t("Future Episodes") : t("Future episodes");
     case "latest_season":
-      return t("Latest season");
+      return context === "menu" ? t("Latest Season") : t("Latest season");
     case "specific_seasons":
-      return t("Selected seasons");
+      return context === "menu" ? t("Seasons Available Now") : t("Selected seasons");
     default:
-      return t("New episodes");
+      return context === "menu" ? t("New Episodes") : t("New episodes");
   }
 }
 

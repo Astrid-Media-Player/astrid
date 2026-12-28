@@ -440,7 +440,7 @@ export function NewCollectionFlow({
                     value={schedule}
                     onChange={(event) => setSchedule(event.target.value)}
                   >
-                    <option value="">{t("Manual only")}</option>
+                    <option value="">{t("Manual Only")}</option>
                     <option value="daily">{t("Daily")}</option>
                     <option value="weekly">{t("Weekly")}</option>
                     <option value="monthly">{t("Monthly")}</option>
@@ -557,11 +557,11 @@ function SyncedSourceFields({
             >
               <option value="trending">{t("Trending")}</option>
               <option value="popular">{t("Popular")}</option>
-              <option value="top_rated">{t("Top rated")}</option>
-              <option value="now_playing">{t("Now playing")}</option>
+              <option value="top_rated">{t("Top Rated")}</option>
+              <option value="now_playing">{t("Now Playing")}</option>
               <option value="upcoming">{t("Upcoming")}</option>
-              <option value="airing_today">{t("Airing today")}</option>
-              <option value="on_the_air">{t("On the air")}</option>
+              <option value="airing_today">{t("Airing Today")}</option>
+              <option value="on_the_air">{t("On the Air")}</option>
             </Select>
           </CollectionField>
           <CollectionField>

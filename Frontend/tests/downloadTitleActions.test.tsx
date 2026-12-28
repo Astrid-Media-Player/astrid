@@ -276,11 +276,11 @@ describe("Title page download actions", () => {
     const items = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).map(
       (button) => button.textContent?.trim(),
     );
-    expect(items).toContain(t("Play from server"));
+    expect(items).toContain(t("Play from Server"));
     expect(items).not.toContain(t("Play offline"));
     const online = Array.from(
       document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
-    ).find((button) => button.textContent?.trim() === t("Play from server"));
+    ).find((button) => button.textContent?.trim() === t("Play from Server"));
     await act(async () => {
       online?.click();
     });
@@ -534,7 +534,7 @@ describe("Title page download actions", () => {
     });
     const monitor = Array.from(
       document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
-    ).find((button) => button.textContent?.trim() === t("Download automatically"));
+    ).find((button) => button.textContent?.trim() === t("Download Automatically"));
     expect(monitor).not.toBeUndefined();
     expect(monitor?.getAttribute("aria-haspopup")).toBe("menu");
     expect(monitor?.querySelector("svg")).not.toBeNull();
@@ -542,6 +542,7 @@ describe("Title page download actions", () => {
       monitor?.click();
     });
     const submenu = document.querySelector(".astrid-context-submenu");
+    expect(submenu?.textContent).toContain(t("Future Episodes"));
     expect(submenu?.textContent).toContain(
       t(
         "Choose which episodes of this {library} to download as they arrive. Pause or stop this in Downloads.",

@@ -1324,7 +1324,7 @@ function DownloadGroupCard({
       ? [
           {
             id: "prioritize",
-            label: t("Download next"),
+            label: t("Download Next"),
             icon: "arrowUp" as const,
           },
         ]
@@ -1333,9 +1333,11 @@ function DownloadGroupCard({
       ? [
           {
             id: "open",
-            label: group.isShow
-              ? t("Go to {library}", { library: terminology.shows.singular })
-              : t("Go to {library}", { library: terminology.movies.singular }),
+            label: t("Go to {library}", {
+              library: group.isShow
+                ? terminology.menu.shows.singular
+                : terminology.menu.movies.singular,
+            }),
             icon: group.isShow ? ("tv" as const) : ("movies" as const),
           },
         ]
@@ -1345,19 +1347,19 @@ function DownloadGroupCard({
       label:
         section === "completed"
           ? entries.length > 1
-            ? t("Remove downloads")
-            : t("Remove download")
+            ? t("Remove Downloads")
+            : t("Remove Download")
           : allMissing
             ? entries.length > 1
-              ? t("Remove downloads")
-              : t("Remove download")
+              ? t("Remove Downloads")
+              : t("Remove Download")
             : allFailed
               ? entries.length > 1
-                ? t("Remove failed downloads")
-                : t("Remove failed download")
+                ? t("Remove Failed Downloads")
+                : t("Remove Failed Download")
               : entries.length > 1
-                ? t("Cancel all downloads")
-                : t("Cancel download"),
+                ? t("Cancel All Downloads")
+                : t("Cancel Download"),
       icon: "trash" as const,
       destructive: true,
       separatorBefore: true,
@@ -2271,7 +2273,7 @@ function DownloadEpisodeRow({
       ? [
           {
             id: "open",
-            label: t("Go to episode"),
+            label: t("Go to Episode"),
             icon: "tv" as const,
           },
         ]
@@ -2280,10 +2282,10 @@ function DownloadEpisodeRow({
       id: "remove",
       label:
         record.isPlayable || record.phase === "missing"
-          ? t("Remove download")
+          ? t("Remove Download")
           : record.phase === "failed" || record.retrying
-            ? t("Remove failed download")
-            : t("Cancel download"),
+            ? t("Remove Failed Download")
+            : t("Cancel Download"),
       icon: "trash" as const,
       destructive: true,
       separatorBefore: true,

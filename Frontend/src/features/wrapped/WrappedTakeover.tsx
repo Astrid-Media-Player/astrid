@@ -60,10 +60,9 @@ export function WrappedTakeover({
 
   const cast = useMemo(() => (state ? castOf(state.report) : []), [state]);
   const terms = useLibraryTerms();
-  const { movies, shows } = terms;
   const scenes = useMemo(
-    () => (state ? buildScenes(state.report, cast, { movies, shows }) : []),
-    [state, cast, movies, shows],
+    () => (state ? buildScenes(state.report, cast, terms) : []),
+    [state, cast, terms],
   );
   const unwrapped = rattled && state !== undefined;
   const empty = unwrapped && state.report.watchSeconds <= 0;

@@ -152,7 +152,7 @@ function StyleRows({
     );
   }
   const fonts: Record<string, string> = {
-    "sans-serif": t("Sans serif"),
+    "sans-serif": t("Sans Serif"),
     serif: t("Serif"),
     monospace: t("Monospace"),
     Georgia: "Georgia",
@@ -167,13 +167,13 @@ function StyleRows({
         small: t("Small"),
         medium: t("Medium"),
         large: t("Large"),
-        xlarge: t("Extra large"),
+        xlarge: t("Extra Large"),
         xxlarge: t("Largest"),
       })}
       {color("fontColor", t("Text colour"))}
       {choice("position", t("Position"), {
         bottom: t("Bottom"),
-        "lower-third": t("Lower third"),
+        "lower-third": t("Lower Third"),
         top: t("Top"),
       })}
       <SettingsDisclosure name="subtitle-style" reveal={reveal}>

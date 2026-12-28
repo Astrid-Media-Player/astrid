@@ -195,7 +195,7 @@ describe("server activity and admin options follow the acting-admin policy", () 
       ".astrid-toolbar__account",
     ) as HTMLButtonElement | null;
     await act(async () => actingTrigger?.click());
-    expect(document.body.textContent).toContain("Admin panel");
+    expect(document.body.textContent).toContain("Admin Panel");
     acting.cleanup();
 
     const nonPrimary = await mountShell(homeSnapshot(true, false));
@@ -203,7 +203,7 @@ describe("server activity and admin options follow the acting-admin policy", () 
       ".astrid-toolbar__account",
     ) as HTMLButtonElement | null;
     await act(async () => trigger?.click());
-    expect(document.body.textContent).not.toContain("Admin panel");
+    expect(document.body.textContent).not.toContain("Admin Panel");
     nonPrimary.cleanup();
   });
 });

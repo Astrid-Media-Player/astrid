@@ -188,7 +188,7 @@ describe("sidebar pin flow", () => {
     expect(document.querySelector<HTMLElement>(".astrid-context-menu")?.dataset.surface).toBe(
       "chrome",
     );
-    await pressMenu(t("Pin to top"));
+    await pressMenu(t("Pin to Top"));
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
     });
@@ -207,7 +207,7 @@ describe("sidebar pin flow", () => {
 
     // The menu now offers unpin; using it removes the pin and confirms.
     await openRowMenu(harness.container, "Watchlist");
-    await pressMenu(t("Unpin from top"));
+    await pressMenu(t("Unpin from Top"));
     expect(readSidebarLayout(SCOPE).pinned).toEqual([]);
     expect(document.querySelector(".astrid-toast")?.textContent).toContain(
       "“Watchlist” has been unpinned from the sidebar.",
@@ -283,7 +283,7 @@ describe("sidebar pin flow", () => {
     writeSidebarLayout(SCOPE, { pinned: ["library:1"], order: null, hidden: [] });
     const harness = await mountShell({ holdHome: true });
     await openRowMenu(harness.container, "History");
-    await pressMenu(t("Pin to top"));
+    await pressMenu(t("Pin to Top"));
     expect(readSidebarLayout(SCOPE).pinned).toEqual(["library:1", "history"]);
     await act(async () => {
       harness.resolveHome();
@@ -296,7 +296,7 @@ describe("sidebar pin flow", () => {
   it("hides from the sidebar context menu and confirms with a toast", async () => {
     const harness = await mountShell();
     await openRowMenu(harness.container, "History");
-    await pressMenu(t("Hide from sidebar"));
+    await pressMenu(t("Hide from Sidebar"));
     expect(readSidebarLayout(SCOPE).hidden).toEqual(["history"]);
     expect(document.querySelector(".astrid-toast")?.textContent).toContain(
       "“History” has been hidden from the sidebar.",
@@ -312,7 +312,7 @@ describe("sidebar pin flow", () => {
     };
     try {
       await openRowMenu(harness.container, "Watchlist");
-      await pressMenu(t("Pin to top"));
+      await pressMenu(t("Pin to Top"));
       await act(async () => {
         await new Promise((resolve) => setTimeout(resolve, 20));
       });
@@ -375,7 +375,7 @@ describe("Sidebar with arranged groups", () => {
     const rows = () =>
       [...harness.container.querySelectorAll(".astrid-sidebar__row")].map((row) => row.textContent);
     await openRowMenu(harness.container, "Watchlist");
-    await pressMenu("Hide from sidebar");
+    await pressMenu("Hide from Sidebar");
     expect(rows()).not.toContain("Watchlist");
     await act(async () =>
       document.querySelector<HTMLButtonElement>(".astrid-toast__action")?.click(),
@@ -399,9 +399,9 @@ describe("Sidebar with arranged groups", () => {
         document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
       });
     await press("ArrowDown");
-    expect(document.activeElement?.textContent).toBe("Pin to top");
+    expect(document.activeElement?.textContent).toBe("Pin to Top");
     await press("ArrowUp");
-    expect(document.activeElement?.textContent).toBe("Hide from sidebar");
+    expect(document.activeElement?.textContent).toBe("Hide from Sidebar");
     await press("Escape");
     expect(document.querySelector(".astrid-context-menu")).toBeNull();
     expect(document.activeElement).toBe(row);

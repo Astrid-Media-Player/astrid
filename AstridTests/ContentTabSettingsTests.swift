@@ -59,7 +59,7 @@ struct ContentTabSettingsTests {
         )["catalog"]?.first { $0.key == key }
         #expect(item?.kind == "language")
         #expect(item?.options.first?.value == "x-silo-original")
-        #expect(item?.options.first?.label == "Original language")
+        #expect(item?.options.first?.label == "Original Language")
         #expect(item?.options.map(\.value) == ["x-silo-original", "en", "fr"])
         #expect(item?.value == .string("x-silo-original"))
 

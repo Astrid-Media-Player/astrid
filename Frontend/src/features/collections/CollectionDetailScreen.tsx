@@ -730,7 +730,7 @@ export function CollectionDetailScreen({
                 value={draft.syncSchedule === "custom" ? "" : draft.syncSchedule}
                 onChange={(event) => updateDraft({ syncSchedule: event.target.value })}
               >
-                <option value="">{t("Manual only")}</option>
+                <option value="">{t("Manual Only")}</option>
                 <option value="daily">{t("Daily")}</option>
                 <option value="weekly">{t("Weekly")}</option>
                 <option value="monthly">{t("Monthly")}</option>

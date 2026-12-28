@@ -495,7 +495,7 @@ describe("Live TV page", () => {
     await show(screen({ filter, onFilterChange }), {});
     expect(
       [...document.querySelectorAll(".astrid-filter-chip")].map((chip) => chip.textContent),
-    ).toEqual(["Channels: Hidden", "Programme type: News"]);
+    ).toEqual(["Channels: Hidden", "Programme Type: News"]);
     await press(labelled("Remove Channels: Hidden"));
     expect(onFilterChange).toHaveBeenCalledWith({ programKind: "news" });
   });

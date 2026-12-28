@@ -14,6 +14,7 @@ export interface LibraryTerm {
 export interface LibraryTerms {
   movies: LibraryTerm;
   shows: LibraryTerm;
+  menu: { movies: LibraryTerm; shows: LibraryTerm };
 }
 
 const SINGULAR_EXCEPTIONS = new Set([
@@ -44,12 +45,10 @@ function singularName(name: string): string {
 function termFromLibrary(
   libraries: ReadonlyArray<{ kind: string; name: string }> | undefined,
   kind: string,
-  fallbackPlural: string,
-  fallbackSingular: string,
-): LibraryTerm {
+): LibraryTerm | undefined {
   const name = libraries?.find((library) => library.kind === kind)?.name.trim();
-  if (!name) return { plural: fallbackPlural, singular: fallbackSingular };
-  return { plural: name, singular: singularName(name) || fallbackSingular };
+  if (!name) return undefined;
+  return { plural: name, singular: singularName(name) || name };
 }
 
 /**
@@ -60,9 +59,16 @@ function termFromLibrary(
 export function libraryTerms(
   libraries?: ReadonlyArray<{ kind: string; name: string }>,
 ): LibraryTerms {
+  const movies = termFromLibrary(libraries, "movies");
+  const shows = termFromLibrary(libraries, "tvShows");
   return {
-    movies: termFromLibrary(libraries, "movies", t("movies"), t("movie")),
-    shows: termFromLibrary(libraries, "tvShows", t("series"), t("series")),
+    movies: movies ?? { plural: t("movies"), singular: t("movie") },
+    shows: shows ?? { plural: t("series"), singular: t("series") },
+    // Only the generic words have menu variants. Keep the profile's spelling.
+    menu: {
+      movies: movies ?? { plural: t("Movies"), singular: t("Movie") },
+      shows: shows ?? { plural: t("Series"), singular: t("Series") },
+    },
   };
 }
 

@@ -1210,7 +1210,7 @@ describe("Collection card context menu", () => {
     const badge = container.querySelector(".astrid-collection-card__shared");
     expect(badge?.textContent).toContain(t("Shared"));
     // The old caption mixed in the full menu label and was truncated.
-    expect(container.textContent).not.toContain(t("Show to other profiles"));
+    expect(container.textContent).not.toContain(t("Show to Other Profiles"));
     expect(container.querySelector(".astrid-collection-card__count")?.textContent).toBe("3 titles");
     await unmount();
   });
@@ -1225,7 +1225,7 @@ describe("Collection card context menu", () => {
   it("offers Edit collection in the right-click menu", async () => {
     const menu = await renderMenu();
     await menu.openContextMenuFor("Rainy days");
-    await menu.pressMenuItem(t("Edit collection"));
+    await menu.pressMenuItem(t("Edit Collection"));
     expect(menu.openCollection).toHaveBeenCalledWith({
       id: "c1",
       source: "user",
@@ -1239,7 +1239,7 @@ describe("Collection card context menu", () => {
     const menu = await renderMenu();
     await menu.openContextMenuFor("Rainy days");
     expect(document.querySelector(".astrid-context-menu")).toBeTruthy();
-    await menu.pressMenuItem(t("Open collection"));
+    await menu.pressMenuItem(t("Open Collection"));
     expect(menu.openCollection).toHaveBeenCalledWith({
       id: "c1",
       source: "user",
@@ -1264,7 +1264,7 @@ describe("Collection card context menu", () => {
   it("asks before showing a collection to other profiles, then confirms with a toast", async () => {
     const menu = await renderMenu();
     await menu.openContextMenuFor("Rainy days");
-    await menu.pressMenuItem(t("Show to other profiles"));
+    await menu.pressMenuItem(t("Show to Other Profiles"));
     // The change waits for the confirmation dialog.
     const dialog = document.querySelector(".astrid-confirm");
     expect(dialog?.textContent).toContain(
@@ -1319,7 +1319,7 @@ describe("Collection card context menu", () => {
     });
     const item = Array.from(
       document.querySelectorAll(".astrid-context-menu [role='menuitem']"),
-    ).find((node) => node.textContent?.includes(t("Stop sharing"))) as
+    ).find((node) => node.textContent?.includes(t("Stop Sharing"))) as
       | HTMLButtonElement
       | undefined;
     expect(item).toBeTruthy();
@@ -1342,7 +1342,7 @@ describe("Collection card context menu", () => {
   it("starts a sync from the synced card's menu and confirms with a toast", async () => {
     const menu = await renderMenu();
     await menu.openContextMenuFor("Trending");
-    await menu.pressMenuItem(t("Sync now"));
+    await menu.pressMenuItem(t("Sync Now"));
     expect(menu.sent).toContain(Commands.collectionSync);
     expect(document.querySelector(".astrid-toast")?.textContent).toContain("Trending");
     await menu.unmount();
@@ -1351,7 +1351,7 @@ describe("Collection card context menu", () => {
   it("asks before deleting from the menu", async () => {
     const menu = await renderMenu();
     await menu.openContextMenuFor("Rainy days");
-    await menu.pressMenuItem(t("Delete collection"));
+    await menu.pressMenuItem(t("Delete Collection"));
     const dialog = document.querySelector(".astrid-confirm");
     expect(dialog).toBeTruthy();
     expect(dialog?.textContent).toContain(t("Delete “{name}”?", { name: "Rainy days" }));
@@ -1983,11 +1983,11 @@ describe("CollectionViewScreen", () => {
     });
     const items = Array.from(document.querySelectorAll(".astrid-context-menu [role='menuitem']"));
     expect(items.map((node) => node.textContent)).toEqual([
-      t("Edit collection"),
-      t("Show to other profiles"),
-      t("Delete collection"),
+      t("Edit Collection"),
+      t("Show to Other Profiles"),
+      t("Delete Collection"),
     ]);
-    const edit = items.find((node) => node.textContent?.includes(t("Edit collection"))) as
+    const edit = items.find((node) => node.textContent?.includes(t("Edit Collection"))) as
       | HTMLButtonElement
       | undefined;
     await act(async () => {
@@ -2007,7 +2007,7 @@ describe("CollectionViewScreen", () => {
     });
     const shareItem = Array.from(
       document.querySelectorAll(".astrid-context-menu [role='menuitem']"),
-    ).find((node) => node.textContent?.includes(t("Show to other profiles"))) as
+    ).find((node) => node.textContent?.includes(t("Show to Other Profiles"))) as
       | HTMLButtonElement
       | undefined;
     expect(shareItem).toBeTruthy();
@@ -2109,7 +2109,7 @@ describe("CollectionViewScreen", () => {
     });
     const syncItem = Array.from(
       document.querySelectorAll(".astrid-context-menu [role='menuitem']"),
-    ).find((node) => node.textContent?.includes(t("Sync now"))) as HTMLButtonElement | undefined;
+    ).find((node) => node.textContent?.includes(t("Sync Now"))) as HTMLButtonElement | undefined;
     expect(syncItem).toBeTruthy();
     expect(syncItem?.disabled).toBe(false);
     await act(async () => {
@@ -2147,7 +2147,7 @@ describe("CollectionViewScreen", () => {
     });
     const unshareItem = Array.from(
       document.querySelectorAll(".astrid-context-menu [role='menuitem']"),
-    ).find((node) => node.textContent?.includes(t("Stop sharing"))) as
+    ).find((node) => node.textContent?.includes(t("Stop Sharing"))) as
       | HTMLButtonElement
       | undefined;
     expect(unshareItem).toBeTruthy();

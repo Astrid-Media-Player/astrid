@@ -1064,7 +1064,7 @@ function PreferenceRow({
       ? item.value
       : undefined;
   const enumOptions = [
-    ...(item.key === "ui.card_quick_actions" ? [{ value: "", label: t("Server default") }] : []),
+    ...(item.key === "ui.card_quick_actions" ? [{ value: "", label: t("Server Default") }] : []),
     ...item.options.map((option) => ({
       value: option.value,
       label: preferenceOptionLabel(item, option, option.label),
@@ -1183,7 +1183,7 @@ function PreferenceRow({
             else onSet(event.target.value === "on");
           }}
         >
-          <option value="unset">{t("Server default")}</option>
+          <option value="unset">{t("Server Default")}</option>
           <option value="on">{t("On")}</option>
           <option value="off">{t("Off")}</option>
         </Select>
@@ -1215,7 +1215,7 @@ function PreferenceRow({
             }
           >
             {item.key === "ui.card_quick_actions" ? (
-              <option value="">{t("Server default")}</option>
+              <option value="">{t("Server Default")}</option>
             ) : null}
             {item.options.map((option) => (
               <option key={option.value} value={option.value}>

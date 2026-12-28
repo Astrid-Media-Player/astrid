@@ -1,4 +1,4 @@
-import { capitalizeTerm, type LibraryTerms } from "../../libraryTerms";
+import type { LibraryTerms } from "../../libraryTerms";
 import type {
   LiveTVFilter,
   LiveTVGuideCell,
@@ -87,8 +87,8 @@ export function cellTitle(cell: LiveTVGuideCell): string {
 /** The kinds the server names, in the order the filter lists them. */
 export function programKinds(terms: LibraryTerms): { value: string; label: string }[] {
   return [
-    { value: "movie", label: capitalizeTerm(terms.movies.plural) },
-    { value: "series", label: capitalizeTerm(terms.shows.plural) },
+    { value: "movie", label: terms.menu.movies.plural },
+    { value: "series", label: terms.menu.shows.plural },
     { value: "sports", label: t("Sport") },
     { value: "news", label: t("News") },
     { value: "documentary", label: t("Documentaries") },
