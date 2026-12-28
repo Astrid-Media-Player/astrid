@@ -168,6 +168,15 @@ struct ScanRealtimeWireTests {
         #expect(ScanRealtimeFrame.parse(Data("not json".utf8)) == .ignore)
     }
 
+    /// Silo sends this when one channel's snapshot fails and keeps the socket
+    /// open. Ending the connection here would repeat the failure on every
+    /// reconnect.
+    @Test
+    func anErrorFrameDoesNotEndTheConnection() {
+        let error = Data(#"{"type":"error","code":"internal_error","message":"Failed to load snapshot"}"#.utf8)
+        #expect(ScanRealtimeFrame.parse(error) == .ignore)
+    }
+
     @Test
     func catalogItemChangedEventsParseForPerItemMetadataState() throws {
         // metadata_updated reaches every subscriber; it tells the frontend the

@@ -46,9 +46,9 @@ nonisolated enum ScanRealtimeFrame: Equatable, Sendable {
     case tvEvent(TVRealtimeEvent)
     /// `access_changed`: the connection's authority changed; reconnect.
     case accessChanged
-    /// `error`: the protocol reported a fault; reconnect.
-    case error
-    /// Anything else (another channel's frame, unknown type): ignore.
+    /// Anything else (another channel's frame, unknown type): ignore. That
+    /// includes `error`: Silo keeps the socket open when one channel's snapshot
+    /// fails, and closes it itself after a fault that ends the connection.
     case ignore
 
     /// What an event or snapshot frame tells the model; nil for the frames
@@ -63,7 +63,7 @@ nonisolated enum ScanRealtimeFrame: Equatable, Sendable {
         case .userSettingsChanged(let change): .userSettingsChanged(change)
         case .downloadEvent(let event): .downloadEvent(event)
         case .tvEvent(let event): .tvEvent(event)
-        case .hello, .subscribed, .accessChanged, .error, .ignore: nil
+        case .hello, .subscribed, .accessChanged, .ignore: nil
         }
     }
 
@@ -95,8 +95,6 @@ nonisolated enum ScanRealtimeFrame: Equatable, Sendable {
             return parseEvent(object)
         case "access_changed":
             return .accessChanged
-        case "error":
-            return .error
         default:
             return .ignore
         }
@@ -285,8 +283,6 @@ final class FrameLoopState: @unchecked Sendable {
         case .accessChanged:
             // The next ticket is minted under the new access.
             return .reconnectNow
-        case .error:
-            return .retryable
         default:
             if let update = frame.update { continuation.yield(update) }
         }
