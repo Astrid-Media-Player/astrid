@@ -99,7 +99,14 @@ actor LibraryAdminStub: LibraryAdminClientProtocol {
 
     func startLibraryScan(libraryID: String, _ scope: ProfileScope) async throws -> LibraryScanStartResponse {
         scanCalls.append(libraryID)
+        await scanGate?.pause()
         return try nextScan().get()
+    }
+
+    private var scanGate: SuspendedRead?
+
+    func holdScan(_ gate: SuspendedRead) {
+        scanGate = gate
     }
 
     func refreshLibraryMetadata(

@@ -21,7 +21,7 @@ extension LibraryAdminModel {
     }
 
     func monitorScan(libraryID: String, baseline: String?) async {
-        let started = ContinuousClock.now
+        var started = ContinuousClock.now
         let limit = Duration.seconds(Self.scanMonitorMaximumSeconds)
         var failures = 0
         // When the monitor starts without a pre-scan baseline (for example
@@ -35,12 +35,18 @@ extension LibraryAdminModel {
                 return
             }
             do {
-                try await sleep(.seconds(Self.defaultPollSeconds))
+                try await sleep(.seconds(hasLiveScanEvents ? Self.liveScanCheckSeconds : Self.defaultPollSeconds))
             } catch {
                 return
             }
-            if Task.isCancelled { return }
-            if !scanStillRunning(libraryID) { return }
+            if Task.isCancelled || !scanStillRunning(libraryID) { return }
+            if hasLiveScanEvents {
+                // Events say when it ends, however long it takes. A run that
+                // finished meanwhile may have moved the timestamp.
+                started = .now
+                baselineValue = nil
+                continue
+            }
             guard let scope = await scope() else {
                 setScan(libraryID, .idle)
                 return
