@@ -1221,18 +1221,16 @@ platform-attested. Astrid makes no bitstream passthrough claim.
   `backdrop_url` / `poster_url` (`WatchState.playerBackdropURL`, with
   root-relative signed routes resolved against the server). `PlaybackRequest`
   carries it to the player; through preparation and startup the full player shows
-  it full-bleed, dimmed and softened, behind one status card (`PlayerLoadingBackdrop`,
-  `PlayerStatusCard`). The card holds one indicator above the current step: when
-  the engine can measure startup, the accent progress bar (`PlayerStartupProgressBar`)
-  replaces the spinner inside the same card; without a fraction (AVFoundation
-  routes, reconnecting, recovering) the card shows the spinner. Connecting,
+  it full-bleed, dimmed and softened. `PlayerStatusCard` shows the accent
+  progress bar in a card when the engine reports a fraction. Otherwise a
+  bare spinner sits above the current step on the artwork. Connecting,
   preparing and ready share “Getting ready to play…”.
   The backdrop shows “Finding your place…” during a seek and “Trying again…”
   during recovery. The stats panel keeps the individual playback stages.
   Once the clock advances with a frame ready it fades out and
   the picture takes over; a replacement load (route change) restores it. The
   floating Picture in Picture card shows the same still as its backdrop until video exists. A title
-  with no artwork keeps the plain black surface and the same status card.
+  with no artwork uses the same indicators on a black surface.
   Buffering without measured progress stays a bare spinner with no card or
   words.
 
@@ -1519,8 +1517,7 @@ click closes the compact dialogs.
 `PlayerStateIndicator` shows a plain spinner only (`PlayerBufferingIndicator`,
 after a 500 ms delay, no capsule or words). The artwork backdrop shows the
 spinner without text during buffering. When the engine reports startup progress,
-`PlayerStatusCard` draws the accent progress bar in place of the spinner inside
-the same card, so the two indicators never appear together. `PlaybackStallAccounting`,
+`PlayerStatusCard` draws the accent progress bar in place of the spinner, so the two indicators never appear together. `PlaybackStallAccounting`,
 `plan_summary`, `PlaybackLog.engineWait` and the buffering-quality trigger are
 unchanged.
 

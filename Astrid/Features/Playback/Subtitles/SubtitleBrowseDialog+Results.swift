@@ -100,7 +100,7 @@ extension SubtitleBrowseDialog {
 
     func searchingState(height: CGFloat) -> some View {
         VStack(spacing: 10) {
-            PhosphorSpinner(size: 26)
+            LoadingSpinner()
                 .foregroundStyle(AstridTokens.textSecondary)
             Text(L10n.string("Searching the server's subtitle providers…"))
                 .font(AstridFont.text(.caption))
@@ -174,10 +174,9 @@ extension SubtitleBrowseDialog {
                     }
                 }
                 if browser.hasMoreRows {
-                    PhosphorSpinner(size: 18)
+                    LoadingSpinner(label: L10n.string("Loading more results"))
                         .foregroundStyle(AstridTokens.textTertiary)
                         .padding(.vertical, 12)
-                        .accessibilityLabel(L10n.string("Loading more results"))
                 }
             }
         }

@@ -1,9 +1,10 @@
+import { Spinner } from "./Spinner";
 import type { ReactNode } from "react";
 import { Icon, type IconName } from "./Icon";
 
 export const noticeIcons = {
   neutral: "info",
-  progress: "spinner",
+  progress: undefined,
   error: "warningCircle",
   warning: "warning",
   success: "checkCircle",
@@ -27,7 +28,7 @@ export function Notice({
 }) {
   return (
     <div className="astrid-notice" data-tone={tone} role={role}>
-      <Icon name={icon} size={15} />
+      {icon ? <Icon name={icon} size={15} /> : <Spinner />}
       <span className="astrid-notice__text">{children}</span>
       {action}
     </div>

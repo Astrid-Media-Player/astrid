@@ -45,7 +45,6 @@ struct PhosphorIcon: View {
         case caretLeft
         case xmark = "x"
         case gearSix
-        case spinnerGap
         case check
         case heart
         case heartFill

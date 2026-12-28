@@ -351,10 +351,11 @@ describe("MetadataEditDialog", () => {
     });
     // While the apply is in flight, the button says so and is disabled.
     expect(typeof pendingApply).toBe("function");
-    const pending = button("Applying…");
+    const pending = button("Apply Poster");
     expect(pending).toBeTruthy();
     expect(pending?.disabled).toBe(true);
     expect(pending?.getAttribute("aria-busy")).toBe("true");
+    expect(pending?.getAttribute("aria-label")).toBe("Applying…");
 
     await act(async () => {
       pendingApply!();
@@ -505,7 +506,7 @@ describe("MetadataEditDialog", () => {
     await harness.render();
     await openTab("images");
     await click(button("Apply Poster"));
-    expect(button("Applying…")?.querySelector(".astrid-spin")).toBeTruthy();
+    expect(button("Apply Poster")?.querySelector(".astrid-spin")).toBeTruthy();
     expect(button("Upload")?.disabled).toBe(true);
     expect(button("Upload")?.querySelector(".astrid-spin")).toBeNull();
     harness.cleanup();

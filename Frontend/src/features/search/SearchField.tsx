@@ -1,3 +1,4 @@
+import { Spinner } from "../../components/common/Spinner";
 import { kindName, type LibraryTerms, useLibraryTerms } from "../../libraryTerms";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import {
@@ -284,7 +285,7 @@ export function resultDetails(card: CatalogCardPayload, terms: LibraryTerms) {
 function SearchingStatus() {
   return (
     <p className="astrid-quick-search__status" role="status">
-      <Icon name="spinner" size={14} className="astrid-spin" />
+      <Spinner />
       {t("Searching…")}
     </p>
   );

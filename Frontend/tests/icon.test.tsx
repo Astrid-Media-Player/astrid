@@ -22,7 +22,6 @@ describe("Icon", () => {
       "warning",
       "checkCircle",
       "xCircle",
-      "spinner",
     ] as const;
     for (const name of names) {
       const markup = renderToStaticMarkup(<Icon name={name} />);
@@ -60,11 +59,17 @@ describe("Icon", () => {
 describe("SidebarRow", () => {
   it("fills only selected icons and keeps their dimensions fixed", () => {
     for (const selected of [false, true]) {
-      const row = renderToStaticMarkup(<SidebarRow icon="home" selected={selected}>Home</SidebarRow>);
+      const row = renderToStaticMarkup(
+        <SidebarRow icon="home" selected={selected}>
+          Home
+        </SidebarRow>,
+      );
       // SidebarRow renders its icon at size 18 (see SidebarRow.tsx), matching
       // the increased icon sizes from UI: increase text/icon sizes. The test
       // must use the same size, otherwise the markup can never contain it.
-      const icon = renderToStaticMarkup(<Icon name="home" size={18} weight={selected ? "fill" : "regular"} />);
+      const icon = renderToStaticMarkup(
+        <Icon name="home" size={18} weight={selected ? "fill" : "regular"} />,
+      );
       expect(row).toContain(icon);
       expect(row.includes('data-selected="true"')).toBe(selected);
     }

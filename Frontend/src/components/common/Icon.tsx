@@ -80,7 +80,6 @@ import {
   PaintBrush,
   SpeakerHigh,
   SpeakerX,
-  SpinnerGap,
   Stack,
   SquaresFour,
   Star,
@@ -147,7 +146,6 @@ export type IconName =
   | "warning"
   | "warningCircle"
   | "info"
-  | "spinner"
   | "wifiSlash"
   // Account / profile
   | "account"
@@ -261,7 +259,6 @@ const ICONS: Record<Exclude<IconName, "finder">, PhosphorIcon> = {
   warning: Warning,
   warningCircle: WarningCircle,
   info: Info,
-  spinner: SpinnerGap,
   wifiSlash: WifiSlash,
 
   account: IdentificationCard,

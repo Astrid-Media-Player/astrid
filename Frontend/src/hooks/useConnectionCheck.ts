@@ -9,7 +9,9 @@ export function useConnectionCheck(
 ) {
   const bridge = useBridge();
   const pending = useRef(false);
-  const [status, setStatus] = useState<"idle" | "checking" | "success" | "failed">("idle");
+  const [status, setStatus] = useState<"idle" | "checking" | "retrying" | "success" | "failed">(
+    "idle",
+  );
   useBridgeEvent(Events.connectionInterrupted, () =>
     setStatus((previous) => (previous === "success" ? "idle" : previous)),
   );
@@ -20,7 +22,7 @@ export function useConnectionCheck(
   const checkConnection = async () => {
     if (pending.current) return;
     pending.current = true;
-    setStatus("checking");
+    setStatus(status === "failed" ? "retrying" : "checking");
     try {
       const { connected } = await bridge.send<Pick<ConnectionRetryResult, "connected">>(
         command,
@@ -33,5 +35,5 @@ export function useConnectionCheck(
       pending.current = false;
     }
   };
-  return { status, checking: status === "checking", checkConnection };
+  return { status, checking: status === "checking" || status === "retrying", checkConnection };
 }

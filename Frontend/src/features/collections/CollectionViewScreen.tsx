@@ -1,3 +1,4 @@
+import { Spinner } from "../../components/common/Spinner";
 import { SearchInput } from "../../components/forms/SearchInput";
 import { FilterToolbar } from "../../components/filters/FilterToolbar";
 import { Button } from "../../components/common/Button";
@@ -299,7 +300,7 @@ export function CollectionViewScreen({
           {
             id: "sync",
             label: live.refreshing ? t("Syncing…") : t("Sync Now"),
-            icon: live.refreshing ? ("spinner" as const) : ("refresh" as const),
+            icon: "refresh" as const,
             disabled: live.refreshing,
           },
         ]
@@ -367,7 +368,7 @@ export function CollectionViewScreen({
             ) : null}
             {live.refreshing ? (
               <span className="astrid-collection-view__syncing" role="status">
-                <Icon name="spinner" size={12} className="astrid-spin" />
+                <Spinner />
                 {t("Syncing…")}
               </span>
             ) : null}

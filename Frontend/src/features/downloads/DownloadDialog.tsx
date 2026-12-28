@@ -375,13 +375,14 @@ export function DownloadDialog({
               {t("Cancel")}
             </Button>
             <Button
+              busyLabel={busy ? (isChangeQuality ? t("Changing…") : t("Starting…")) : undefined}
               type="button"
               variant="primary"
               disabled={busy || !quality || !selectedChoice?.available}
               onClick={submit}
               autoFocus
             >
-              {busy ? (isChangeQuality ? t("Changing…") : t("Starting…")) : confirmLabel}
+              {confirmLabel}
             </Button>
           </div>
         </div>

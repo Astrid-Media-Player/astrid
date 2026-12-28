@@ -5,25 +5,6 @@
 
 import SwiftUI
 
-/// A rotating Phosphor `SpinnerGap` (1 s, linear), replacing `ProgressView`
-/// everywhere the player waits. It takes the surrounding foreground colour.
-struct PhosphorSpinner: View {
-    var size: CGFloat = 20
-
-    @State private var isSpinning = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        PhosphorIcon(name: .spinnerGap)
-            .frame(width: size, height: size)
-            .rotationEffect(.degrees(isSpinning ? 360 : 0))
-            .animation(isSpinning ? .linear(duration: 1).repeatForever(autoreverses: false) : nil, value: isSpinning)
-            // It holds still under Reduce Motion, like the interface's own.
-            .onChange(of: reduceMotion, initial: true) { _, reduced in isSpinning = !reduced }
-            .accessibilityHidden(true)
-    }
-}
-
 /// The centred confirm flash on a play/pause transition: a white play triangle
 /// when playback resumes and a white pause glyph when it pauses, held briefly
 /// then faded out (~0.4 s). Pointer-events disabled — it is a transient signal.

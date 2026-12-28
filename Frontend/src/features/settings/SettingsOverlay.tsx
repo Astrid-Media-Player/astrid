@@ -833,7 +833,8 @@ function OfflineSettings() {
           : t("They'll load when Astrid reconnects to your server.")
       }
       action={{
-        label: checking ? t("Checking…") : t("Check connection"),
+        label: t("Check connection"),
+        busyLabel: checking ? t("Checking…") : undefined,
         onClick: () => void checkConnection(),
       }}
       compact
@@ -850,11 +851,10 @@ function ServerConnectionCheck() {
         type="button"
         size="sm"
         disabled={checking}
-        aria-busy={checking}
+        busyLabel={checking ? t("Checking…") : undefined}
         onClick={checkConnection}
       >
-        {checking && <Icon name="spinner" size={13} className="astrid-spin" />}
-        {checking ? t("Checking…") : t("Check connection")}
+        {t("Check connection")}
       </Button>
       <span className="astrid-server-check__result" role="status" data-status={status}>
         {(status === "success" || status === "failed") && (

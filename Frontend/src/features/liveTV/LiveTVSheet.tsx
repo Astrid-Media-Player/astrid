@@ -155,12 +155,13 @@ export function LiveTVSheet({
             {t("Close")}
           </Button>
           <Button
+            busyLabel={busy ? t("Saving…") : undefined}
             type="button"
             variant="primary"
             disabled={!changed || busy}
             onClick={() => void save()}
           >
-            {busy ? t("Saving…") : t("Save")}
+            {t("Save")}
           </Button>
         </CollectionSheetFooter>
       )}

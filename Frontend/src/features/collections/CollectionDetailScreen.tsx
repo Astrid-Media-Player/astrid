@@ -94,7 +94,8 @@ export function CollectionDetailScreen({
   const requiredName = useRequiredField(draft?.name ?? "", t("Enter a name for the collection."));
   const [draftBase, setDraftBase] = useState<string>("");
   const [schema, setSchema] = useState<CollectionSchemaPayload | undefined>(undefined);
-  const [busy, setBusy] = useState(false);
+  const [operation, setOperation] = useState<"save" | "sync" | "upload" | "other">();
+  const busy = operation !== undefined;
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmRemovePoster, setConfirmRemovePoster] = useState(false);
   const [searchText, setSearchText] = useState("");
@@ -168,7 +169,7 @@ export function CollectionDetailScreen({
       setSection("details");
       return;
     }
-    setBusy(true);
+    setOperation("save");
     send(
       Commands.collectionUpdate,
       { draft },
@@ -180,7 +181,7 @@ export function CollectionDetailScreen({
           onChanged?.();
         }
       })
-      .finally(() => setBusy(false));
+      .finally(() => setOperation(undefined));
   };
 
   const reload = async () => {
@@ -190,7 +191,7 @@ export function CollectionDetailScreen({
 
   const deleteCollection = async () => {
     setConfirmDelete(false);
-    setBusy(true);
+    setOperation("other");
     try {
       await bridge.send(Commands.collectionDeleteRecord, { collectionID, source });
       onChanged?.();
@@ -209,12 +210,12 @@ export function CollectionDetailScreen({
         tone: "error",
       });
     } finally {
-      setBusy(false);
+      setOperation(undefined);
     }
   };
 
   const addItem = (itemID: string) => {
-    setBusy(true);
+    setOperation("other");
     send(
       Commands.collectionAddItem,
       { itemID },
@@ -225,11 +226,11 @@ export function CollectionDetailScreen({
       }),
     )
       .then(() => setSearchText(""))
-      .finally(() => setBusy(false));
+      .finally(() => setOperation(undefined));
   };
 
   const removeItem = (itemID: string) => {
-    setBusy(true);
+    setOperation("other");
     send(
       Commands.collectionRemoveItem,
       { itemID },
@@ -237,7 +238,7 @@ export function CollectionDetailScreen({
         title: state?.items.find((item) => item.itemID === itemID)?.title ?? t("this title"),
         collection: displayTitle,
       }),
-    ).finally(() => setBusy(false));
+    ).finally(() => setOperation(undefined));
   };
 
   const moveItem = (index: number, delta: -1 | 1) => {
@@ -281,7 +282,7 @@ export function CollectionDetailScreen({
       showUnusableImage(file.name);
       return;
     }
-    setBusy(true);
+    setOperation("upload");
     const reader = new FileReader();
     reader.onload = () => {
       const result = typeof reader.result === "string" ? reader.result : "";
@@ -290,31 +291,32 @@ export function CollectionDetailScreen({
         Commands.collectionUploadPoster,
         { data, filename: file.name, contentType },
         t("Could not update the poster for “{name}”.", { name: displayTitle }),
-      ).finally(() => setBusy(false));
+      ).finally(() => setOperation(undefined));
     };
+    reader.onabort = () => setOperation(undefined);
     reader.onerror = () => {
-      setBusy(false);
+      setOperation(undefined);
       showUnusableImage(file.name);
     };
     reader.readAsDataURL(file);
   };
 
   const removePoster = () => {
-    setBusy(true);
+    setOperation("other");
     send(
       Commands.collectionRemovePoster,
       {},
       t("Could not remove the poster for “{name}”.", { name: displayTitle }),
-    ).finally(() => setBusy(false));
+    ).finally(() => setOperation(undefined));
   };
 
   const sync = () => {
-    setBusy(true);
+    setOperation("sync");
     send(
       Commands.collectionSync,
       {},
       t("Could not sync “{name}”.", { name: displayTitle }),
-    ).finally(() => setBusy(false));
+    ).finally(() => setOperation(undefined));
   };
 
   // Sheet heading: "Collection" + the collection's name (or the list title).
@@ -706,9 +708,14 @@ export function CollectionDetailScreen({
           <p className="astrid-collection-detail__hint">{collection.lastSyncMessage}</p>
         ) : null}
         <div className="astrid-form__actions astrid-collection-detail__sync-action">
-          <Button type="button" onClick={sync} disabled={busy}>
+          <Button
+            busyLabel={operation === "sync" ? t("Syncing…") : undefined}
+            type="button"
+            onClick={sync}
+            disabled={busy}
+          >
             <Icon name="refresh" size={15} />
-            {busy ? t("Syncing…") : t("Sync now")}
+            {t("Sync now")}
           </Button>
         </div>
         <CollectionFieldGroup legend={t("Sync")}>
@@ -782,13 +789,14 @@ export function CollectionDetailScreen({
                 }}
               />
               <div className="astrid-collection-detail__artwork-buttons">
-                <Button type="button" onClick={() => fileInput.current?.click()} disabled={busy}>
+                <Button
+                  busyLabel={operation === "upload" ? t("Uploading…") : undefined}
+                  type="button"
+                  onClick={() => fileInput.current?.click()}
+                  disabled={busy}
+                >
                   <Icon name="upload" size={15} />
-                  {busy
-                    ? t("Uploading…")
-                    : hasCustomPoster
-                      ? t("Upload new poster")
-                      : t("Upload poster")}
+                  {hasCustomPoster ? t("Upload new poster") : t("Upload poster")}
                 </Button>
                 {hasCustomPoster ? (
                   <Tooltip label={t("Remove poster")}>
@@ -821,8 +829,14 @@ export function CollectionDetailScreen({
           <Button type="button" onClick={requestClose} disabled={busy}>
             {t("Close")}
           </Button>
-          <Button type="button" variant="primary" disabled={busy || !dirty} onClick={save}>
-            {state.isSaving || (busy && dirty) ? t("Saving…") : t("Save changes")}
+          <Button
+            busyLabel={operation === "save" ? t("Saving…") : undefined}
+            type="button"
+            variant="primary"
+            disabled={busy || !dirty}
+            onClick={save}
+          >
+            {t("Save changes")}
           </Button>
           <Button
             type="button"

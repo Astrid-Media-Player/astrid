@@ -110,13 +110,7 @@ function DownloadActivityRow({ record }: { record: DownloadRecord }) {
 
   return (
     <li className="astrid-activity-row astrid-download-activity-row">
-      <Icon
-        name={icon}
-        size={13}
-        className={["astrid-activity-row__icon", record.retrying ? "astrid-spin" : ""]
-          .filter(Boolean)
-          .join(" ")}
-      />
+      <Icon name={icon} size={13} className="astrid-activity-row__icon" />
       <div className="astrid-activity-row__text">
         <span className="astrid-download-activity-row__heading">
           <span className="astrid-activity-row__title">{title}</span>

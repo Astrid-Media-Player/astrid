@@ -91,10 +91,11 @@ describe("connecting", () => {
     await pressReturn(address);
     await pressReturn(address);
     expect(sent(Commands.connect)).toHaveLength(1);
-    expect(button("Connecting…").getAttribute("aria-busy")).toBe("true");
+    expect(button("Connect").getAttribute("aria-busy")).toBe("true");
 
     act(() => button("Cancel").focus());
     await emit(Events.connectionChanged, connection({ errorMessage: "Nothing answered." }));
+    expect(button("Connect").querySelector(".astrid-spin")).toBeNull();
     expect(document.activeElement).toBe(field("Server address"));
     expect(field("Server address").value).toBe("silo.test");
     expect(document.querySelector('[role="alert"]')?.textContent).toBe("Nothing answered.");
@@ -135,6 +136,7 @@ describe("connecting", () => {
     await pressReturn(field("Server address"));
     await pressEscape();
     expect(sent(Commands.connectCancel)).toHaveLength(1);
+    expect(button("Connect").querySelector(".astrid-spin")).toBeNull();
     expect(button("Connect")).toBeTruthy();
     expect(document.activeElement).toBe(field("Server address"));
   });
@@ -176,7 +178,7 @@ describe("signing in", () => {
     await pressReturn(field("Password"));
     await pressReturn(field("Password"));
     expect(screen.sent(Commands.signInStart)).toHaveLength(1);
-    expect(button("Signing in…")).toBeTruthy();
+    expect(button("Sign in").getAttribute("aria-label")).toBe("Signing in…");
     expect(document.activeElement).toBe(field("Password"));
     return screen;
   }

@@ -140,15 +140,12 @@ struct PlayerStateIndicator: View {
             PlayerBufferingIndicator()
         } else if let label = Self.label(for: stage) {
             HStack(spacing: 8) {
-                PhosphorSpinner(size: 14)
+                LoadingSpinner(size: .inline)
                     .foregroundStyle(.white)
                 Text(label)
                     .font(AstridFont.text(.callout, weight: .medium))
                     .foregroundStyle(.white)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
-            .background(Capsule().fill(AstridTokens.surfaceOverlay))
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("player-state-indicator")
             .allowsHitTesting(false)
@@ -173,25 +170,10 @@ struct PlayerStateIndicator: View {
 struct PlayerBufferingIndicator: View {
     static let showDelay: Duration = .milliseconds(500)
 
-    @State private var isVisible = false
-
     var body: some View {
-        Group {
-            if isVisible {
-                PhosphorSpinner(size: 16)
-                    .foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.5), radius: 8)
-                    .transition(.opacity)
-            }
-        }
-        .animation(.easeOut(duration: 0.2), value: isVisible)
-        .task {
-            try? await Task.sleep(for: Self.showDelay)
-            guard !Task.isCancelled else { return }
-            isVisible = true
-        }
-        .allowsHitTesting(false)
-        .accessibilityLabel(L10n.string("Waiting for video"))
-        .accessibilityIdentifier("player-buffering-indicator")
+        LoadingSpinner(size: .page, delay: Self.showDelay, label: L10n.string("Waiting for video"))
+            .foregroundStyle(.white)
+            .allowsHitTesting(false)
+            .accessibilityIdentifier("player-buffering-indicator")
     }
 }

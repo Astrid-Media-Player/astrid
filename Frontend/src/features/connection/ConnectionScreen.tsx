@@ -267,9 +267,12 @@ export function ConnectionScreen({
                   {t("Cancel")}
                 </Button>
               ) : null}
-              <Button type="submit" variant="primary" aria-busy={pending || undefined}>
-                {pending ? <Icon name="spinner" size={16} className="astrid-spin" /> : null}
-                {pending ? t("Connecting…") : editing ? t("Save") : t("Connect")}
+              <Button
+                type="submit"
+                variant="primary"
+                busyLabel={pending ? t("Connecting…") : undefined}
+              >
+                {editing ? t("Save") : t("Connect")}
               </Button>
               <span className="astrid-visually-hidden" role="status">
                 {pending ? t("Connecting…") : ""}

@@ -157,7 +157,7 @@ Sidebar destinations and menu rows can use a consistent leading symbol to
 identify the destination or command. A trailing external-link indicator
 can accompany a menu destination. Work in progress on a sidebar row, such as
 downloads or a library being scanned or updated, always shows the trailing
-`CircularProgress` ring, turning when the amount is unknown. Artwork, provider logos and temporary
+`CircularProgress` ring, which uses `Spinner` when the amount is unknown. Artwork, provider logos and temporary
 progress spinners convey content or state and stay separate from action icons.
 
 Use `Button icon` for a leading glyph or place an inline `Icon` in reading
@@ -171,6 +171,20 @@ and `.help`. Update both when the action changes (Play/Pause, Pin/Unpin).
 When reviewing a button, check its peers, compact and expanded layouts,
 and both toggle states. Verify that the label still describes the action
 without the icon and that no tooltip repeats another.
+
+### Loading indicators
+
+Use React `Spinner` or SwiftUI `LoadingSpinner` for an unknown wait. Use
+`inline` for controls and rows, `section` for panels and `page` for whole
+windows and the player. The diameters are 14, 20 and 28 with strokes of
+1.75, 2 and 2.5 respectively. Centre the open arc in its slot, inherit the
+foreground colour and leave the background bare.
+
+Show the arc after 200 ms (500 ms for playback stalls). It turns once per
+second or stays still with Reduce Motion. Set `Button.busyLabel` while a
+command runs so its idle content reserves the same space. Give the wait one
+accessible name. Keep skeletons and measured progress where available and
+avoid a second indicator for the same work.
 
 ### 2.3 Filtering a page
 

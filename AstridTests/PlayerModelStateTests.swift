@@ -16,6 +16,14 @@ import Testing
 
 @MainActor
 struct PlayerModelStateTests {
+    @Test func spinnerMetricsMatchBrowsingInterface() {
+        let sizes: [LoadingSpinner.Size] = [.inline, .section, .page]
+        #expect(sizes.map(\.rawValue) == [14, 20, 28])
+        #expect(sizes.map(\.stroke) == [1.75, 2, 2.5])
+        #expect(LoadingSpinner().delay == .milliseconds(200))
+        #expect(PlayerBufferingIndicator.showDelay == .milliseconds(500))
+    }
+
     @Test func subtitleFeedbackPreservesPlaybackDecisions() {
         let model = PlayerModel(title: "Heat", subtitle: nil)
         let message = PlaybackNotice.subtitleFailure(title: model.title, language: "en")

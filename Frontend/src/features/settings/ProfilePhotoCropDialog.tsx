@@ -418,6 +418,7 @@ export function ProfilePhotoCropDialog({
             {t("Cancel")}
           </Button>
           <Button
+            busyLabel={busy || rendering ? t("Saving…") : undefined}
             type="button"
             className="astrid-crop__button"
             variant="primary"
@@ -425,7 +426,7 @@ export function ProfilePhotoCropDialog({
             autoFocus
             onClick={() => void confirm()}
           >
-            {busy || rendering ? t("Saving…") : t("Use photo")}
+            {t("Use photo")}
           </Button>
         </div>
       </div>

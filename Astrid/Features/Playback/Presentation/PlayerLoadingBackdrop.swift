@@ -6,7 +6,7 @@
 import SwiftUI
 
 /// The player's waiting surface: the title's backdrop from Silo, dimmed and
-/// softened, with one status card over it.
+/// softened, with one status indicator over it.
 ///
 /// It covers the player only until the media's first frame arrives. Showing
 /// the film's or show's own artwork while the server plans and the player
@@ -21,8 +21,7 @@ struct PlayerLoadingBackdrop: View {
     /// or nil while it is simply buffering: buffering has no text.
     let status: String?
     /// The engine's measured startup fraction (0...1) when it can report one.
-    /// Its bar replaces the spinner inside the status card; the two never show
-    /// together.
+    /// Its bar replaces the spinner as soon as a measurement is available.
     let progress: Double?
 
     init(
@@ -40,7 +39,7 @@ struct PlayerLoadingBackdrop: View {
     var body: some View {
         ZStack {
             // Full-bleed artwork, scaled to fill and slightly softened so the
-            // status card reads cleanly over any image.
+            // indicator reads cleanly over any image.
             //
             // The image is drawn in an overlay over a flexible `Color.clear`
             // rather than as a ZStack child of its own: a `scaledToFill()`
@@ -71,14 +70,13 @@ struct PlayerLoadingBackdrop: View {
                 .clipped()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            // A dark scrim keeps the status card legible over bright art and
+            // A dark scrim keeps the indicator legible over bright art and
             // anchors the surface to the player's black. Astrid's warm
             // player-overlay token, not a pure black.
             AstridTokens.playerOverlay
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             PlayerStatusCard(status: status, progress: progress)
-                .padding(.bottom, 48)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(.rect)
@@ -89,14 +87,7 @@ struct PlayerLoadingBackdrop: View {
     }
 }
 
-/// The single waiting card for the player: one indicator above the current
-/// step, inside the same rounded surface for every waiting state.
-///
-/// A measured startup fraction draws the accent progress bar in place of the
-/// spinner, so starting a title never shows the two fighting each other.
-/// Without a fraction (AVFoundation routes, reconnecting, recovering) the card
-/// keeps the restrained spinner. A buffering wait without measured progress has
-/// no words and no card: just the spinner over the picture.
+/// Only measured progress uses a card. Indeterminate waits sit directly on the artwork.
 struct PlayerStatusCard: View {
     let status: String?
     let progress: Double?
@@ -104,7 +95,7 @@ struct PlayerStatusCard: View {
     var body: some View {
         VStack(spacing: 14) {
             indicator
-                .frame(height: 26)
+                .frame(height: LoadingSpinner.Size.page.rawValue)
             if let status {
                 Text(status)
                     .font(AstridFont.text(.callout, weight: .medium))
@@ -115,9 +106,7 @@ struct PlayerStatusCard: View {
         .padding(.horizontal, 22)
         .padding(.vertical, 16)
         .background {
-            // Buffering without measured progress stays a bare spinner, not a
-            // card; every labelled or measurable wait uses the same shape.
-            if status != nil || progressFraction != nil {
+            if progressFraction != nil {
                 RoundedRectangle(cornerRadius: AstridTokens.radiusMd, style: .continuous)
                     .fill(AstridTokens.surfaceOverlay.opacity(0.85))
             }
@@ -135,7 +124,7 @@ struct PlayerStatusCard: View {
             PlayerStartupProgressBar(fraction: fraction)
                 .frame(width: 144, height: 4)
         } else {
-            PhosphorSpinner(size: 26)
+            LoadingSpinner(size: .page)
                 .foregroundStyle(.white)
         }
     }

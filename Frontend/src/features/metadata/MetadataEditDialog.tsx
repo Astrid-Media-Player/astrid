@@ -534,19 +534,21 @@ export function MetadataEditDialog({
                     {t("Close")}
                   </Button>
                   <Button
+                    busyLabel={isSaving && !saveAndClose ? t("Saving…") : undefined}
                     type="button"
                     disabled={isSaving || isRefreshing || !dirty}
                     onClick={() => save(false)}
                   >
-                    {isSaving && !saveAndClose ? t("Saving…") : t("Save changes")}
+                    {t("Save changes")}
                   </Button>
                   <Button
+                    busyLabel={isSaving && saveAndClose ? t("Saving…") : undefined}
                     type="button"
                     variant="primary"
                     disabled={isSaving || isRefreshing || !dirty}
                     onClick={() => save(true)}
                   >
-                    {isSaving && saveAndClose ? t("Saving…") : t("Save changes and close")}
+                    {t("Save changes and close")}
                   </Button>
                 </>
               )}

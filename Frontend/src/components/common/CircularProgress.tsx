@@ -1,9 +1,8 @@
+import { Spinner } from "./Spinner";
 /**
  * A compact circular progress ring for download states and activity.
  *
- * The ring is an SVG circle so its stroke can ease between updates, and an
- * indeterminate state rotates a short arc for queued/preparing work whose
- * percentage is not known yet.
+ * Unknown amounts use the same spinner as other waiting states.
  */
 export function CircularProgress({
   value,
@@ -22,23 +21,26 @@ export function CircularProgress({
   label?: string;
   className?: string;
 }) {
+  const classes = ["astrid-circular-progress", className].filter(Boolean).join(" ");
+  if (indeterminate) {
+    return <Spinner label={label} className={classes} />;
+  }
   const clamped = Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0;
   const radius = Math.max(1, (size - stroke) / 2);
   const circumference = 2 * Math.PI * radius;
-  const visible = indeterminate ? 0.28 : Math.max(0.001, clamped);
+  const visible = Math.max(0.001, clamped);
   const dashOffset = circumference * (1 - visible);
   return (
     <svg
-      className={["astrid-circular-progress", className].filter(Boolean).join(" ")}
+      className={classes}
       width={size}
       height={size}
       viewBox={`0 0 ${size} ${size}`}
-      data-indeterminate={indeterminate || undefined}
       role={label ? "progressbar" : undefined}
       aria-label={label}
-      aria-valuemin={label && !indeterminate ? 0 : undefined}
-      aria-valuemax={label && !indeterminate ? 100 : undefined}
-      aria-valuenow={label && !indeterminate ? Math.round(clamped * 100) : undefined}
+      aria-valuemin={label ? 0 : undefined}
+      aria-valuemax={label ? 100 : undefined}
+      aria-valuenow={label ? Math.round(clamped * 100) : undefined}
       aria-hidden={label ? undefined : true}
       focusable="false"
     >

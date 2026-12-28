@@ -202,21 +202,24 @@ extension SubtitleBrowseDialog {
     func uploadingRow(
         filename: String, phase: SubtitleBrowseModel.UploadPhase, fraction: Double?
     ) -> some View {
-        HStack(spacing: 12) {
-            PhosphorSpinner(size: 20)
-                .foregroundStyle(AstridTokens.textPrimary)
+        let progress = fraction ?? measuredFraction(phase: phase)
+        return HStack(spacing: 12) {
+            if progress == nil {
+                LoadingSpinner(size: .inline)
+                    .foregroundStyle(AstridTokens.textPrimary)
+            }
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
                     Text(phaseLabel(phase))
                         .font(AstridFont.text(.caption, weight: .medium))
                         .foregroundStyle(AstridTokens.textPrimary)
-                    if let fraction = fraction ?? measuredFraction(phase: phase), fraction < 1 {
+                    if let fraction = progress, fraction < 1 {
                         Text("\(Int((fraction * 100).rounded()))%")
                             .font(AstridFont.text(.caption2, weight: .medium).monospacedDigit())
                             .foregroundStyle(AstridTokens.textSecondary)
                     }
                 }
-                if let fraction = fraction ?? measuredFraction(phase: phase) {
+                if let fraction = progress {
                     uploadProgressBar(fraction)
                 }
                 Text(filename)
