@@ -65,7 +65,7 @@ extension LibraryAdminModelTests {
 
         let refresh = model.snapshot().libraries.first(where: { $0.libraryID == "1" })?.refresh
         #expect(refresh?.phase == "succeeded")
-        #expect(refresh?.detail == "12 refreshed")
+        #expect(refresh?.detail == "12 items were refreshed.")
         #expect(!model.isRefreshActive("1"))
         // The second poll sent the first poll's ETag as If-None-Match.
         let jobCalls = await client.jobCalls
@@ -379,7 +379,7 @@ extension LibraryAdminModelTests {
         // The monitor follows the restored job to its terminal state.
         await waitUntil { model.snapshot().libraries.first?.refresh.phase == "succeeded" }
         #expect(model.snapshot().libraries.first?.refresh.phase == "succeeded")
-        #expect(model.snapshot().libraries.first?.refresh.detail == "10 refreshed")
+        #expect(model.snapshot().libraries.first?.refresh.detail == "10 items were refreshed.")
         #expect(await client.jobCalls.map(\.jobID) == ["job-9"])
     }
 

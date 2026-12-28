@@ -41,7 +41,7 @@ import {
   unavailableText,
 } from "./liveTVText";
 import { OnNowSkeleton, OnNowView } from "./OnNowView";
-import { type LiveTVNotice, useChannelActions } from "./useChannelActions";
+import { useChannelActions } from "./useChannelActions";
 import { useLiveTVList, useServerNow } from "./useLiveTVList";
 import "./liveTV.css";
 
@@ -65,7 +65,6 @@ export function LiveTVScreen({
   onFilterChange,
   homeSections,
   openTitle,
-  onNotice,
   onOpenAdmin,
 }: {
   filter?: LiveTVFilter;
@@ -73,7 +72,6 @@ export function LiveTVScreen({
   onFilterChange: (filter: LiveTVFilter) => void;
   homeSections: HomeSectionPayload[];
   openTitle: (itemID: string) => void;
-  onNotice?: LiveTVNotice;
   /** Present for an administrator, who can turn Live TV on. */
   onOpenAdmin?: () => void;
 }) {
@@ -89,7 +87,6 @@ export function LiveTVScreen({
         onFilterChange={onFilterChange}
         homeSections={homeSections}
         openTitle={openTitle}
-        onNotice={onNotice}
       />
     );
   }
@@ -126,11 +123,9 @@ function LiveTVChannels({
   onFilterChange,
   homeSections,
   openTitle,
-  onNotice,
 }: Required<Pick<Parameters<typeof LiveTVScreen>[0], "homeSections" | "openTitle">> & {
   filter: LiveTVFilter;
   onFilterChange: (filter: LiveTVFilter) => void;
-  onNotice?: LiveTVNotice;
 }) {
   const pageRef = useRef<HTMLDivElement>(null);
   const [view, setView] = useStoredChoice(VIEW_KEY, VIEWS);
@@ -146,7 +141,6 @@ function LiveTVChannels({
     nowMs: now,
     timeZone: lineup.data?.timeZone,
     openTitle,
-    onNotice,
   });
   const actions = actionsFor(query);
   const last = lineup.data?.lastWatched;
@@ -206,7 +200,6 @@ function LiveTVChannels({
             lineup={lineup.data}
             homeSections={homeSections}
             onClose={() => setCustomising(false)}
-            onSaved={(message) => onNotice?.(message, "success")}
           />
         ) : null}
       </DialogPresence>
@@ -421,7 +414,7 @@ function GuidePage({
             if (cell.program && !cell.program.isUnlisted) {
               actions.openProgram({ channel: row.channel, now: cell.program });
             } else if (row.channel.isPlayable) {
-              actions.watch(row.channel.id);
+              actions.watch(row.channel);
             }
           }}
         />

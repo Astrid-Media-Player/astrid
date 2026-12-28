@@ -1,6 +1,7 @@
 // What the profile arranges about Live TV: which collections it sees, and the
 // On Now rows on its Home. Collections switch at once; the rows are saved
 // together, over the rows they were read from.
+import { showToast } from "../../components/common/toasts";
 import { Notice } from "../../components/common/Notice";
 import { useEffect, useState } from "react";
 import { useBridge } from "../../app/BridgeContext";
@@ -46,13 +47,11 @@ export function LiveTVSheet({
   lineup,
   homeSections,
   onClose,
-  onSaved,
 }: {
   lineup: LiveTVLineup;
   /** The rows of Home a Live TV row can stand after. */
   homeSections: HomeSectionPayload[];
   onClose: () => void;
-  onSaved: (message: string) => void;
 }) {
   const bridge = useBridge();
   const [section, setSection] = useState<Section>("home");
@@ -102,7 +101,7 @@ export function LiveTVSheet({
         etag: saved.data.etag,
         rows: rows.map(({ items: _items, isAvailable: _available, ...row }) => row),
       });
-      onSaved(t("Home rows saved"));
+      showToast({ message: t("Your Live TV rows have been saved."), tone: "success" });
       onClose();
     } catch (failure) {
       setError(isBridgeError(failure) ? failure.message : t("Couldn't save your Home rows."));

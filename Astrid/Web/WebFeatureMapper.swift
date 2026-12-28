@@ -212,20 +212,6 @@ enum WebFeatureMapper {
             resumePosition: progress.resumePosition
         )
     }
-
-    static func toast(_ toast: TitleDetailModel.Toast?) -> WebToast? {
-        guard let toast else { return nil }
-        switch toast {
-        case .watched: return WebToast(kind: "watched", message: L10n.string("Marked as watched"))
-        case .unwatched: return WebToast(kind: "unwatched", message: L10n.string("Marked as unwatched"))
-        case .favoriteAdded: return WebToast(kind: "favoriteAdded", message: L10n.string("Added to favourites"))
-        case .favoriteRemoved: return WebToast(kind: "favoriteRemoved", message: L10n.string("Removed from favourites"))
-        case .watchlistAdded: return WebToast(kind: "watchlistAdded", message: L10n.string("Added to watchlist"))
-        case .watchlistRemoved: return WebToast(kind: "watchlistRemoved", message: L10n.string("Removed from watchlist"))
-        case .failed(let failure):
-            return WebToast(kind: "failed", message: failure.title)
-        }
-    }
 }
 
 // MARK: - WebJSON convenience

@@ -1,3 +1,4 @@
+import { ToastHost } from "../src/components/common/Toast";
 import { afterEach, describe, expect, it } from "vitest";
 import { DIALOG_CLOSE_MS } from "../src/hooks/useDialogTransition";
 import { createRoot } from "react-dom/client";
@@ -55,6 +56,7 @@ function mount(initial: ProfilePickerState = pickerState()) {
       root.render(
         <BridgeProvider bridge={client}>
           <ProfilePickerScreen />
+          <ToastHost />
         </BridgeProvider>,
       );
     });
@@ -312,7 +314,7 @@ describe("profile switcher", () => {
     });
     await h.answer(next, Commands.profileDelete);
     const toast = document.querySelector(".astrid-toast");
-    expect(toast?.textContent).toContain("Deleted profile Alex");
+    expect(toast?.textContent).toContain("The profile “Alex” has been deleted.");
     expect(toast?.getAttribute("data-tone")).toBe("success");
     h.cleanup();
   });
@@ -346,7 +348,7 @@ describe("profile switcher", () => {
       Commands.profileDelete,
     );
     const toast = document.querySelector(".astrid-toast");
-    expect(toast?.textContent).toContain("Couldn't delete Alex");
+    expect(toast?.textContent).toContain("Could not delete the profile “Alex”.");
     expect(toast?.textContent).toContain("cannot be deleted");
     expect(toast?.getAttribute("data-tone")).toBe("error");
     h.cleanup();
@@ -380,7 +382,9 @@ describe("profile switcher", () => {
       ],
     };
     await h.answer(created, Commands.profileCreate);
-    expect(document.querySelector(".astrid-toast")?.textContent).toContain("Created profile Robin");
+    expect(document.querySelector(".astrid-toast")?.textContent).toContain(
+      "The profile “Robin” has been created.",
+    );
     // It fades out first, deaf to input, and then goes.
     expect(
       document.querySelector(".astrid-new-profile")!.closest("[data-closing][inert]"),
@@ -420,7 +424,9 @@ describe("profile switcher", () => {
         .click();
     });
     await h.answer(pickerState(), Commands.profileUpdate);
-    expect(document.querySelector(".astrid-toast")?.textContent).toContain("Saved changes to Alex");
+    expect(document.querySelector(".astrid-toast")?.textContent).toContain(
+      "The changes to “Alex” have been saved.",
+    );
     h.cleanup();
   });
 
@@ -434,13 +440,7 @@ describe("profile switcher", () => {
     const toast = document.querySelector(".astrid-toast");
     expect(toast?.textContent).toContain(notice);
     expect(toast?.getAttribute("data-tone")).toBe("neutral");
-    // Dismissing it clears the notice on the server so it is not shown again.
-    await act(async () => {
-      toast!.querySelector<HTMLButtonElement>(".astrid-toast__close")!.click();
-    });
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 260));
-    });
+    // Native forgets it once it is up, so a later read does not repeat it.
     expect(h.posts.some((request) => request.command === Commands.profileClearNotice)).toBe(true);
     h.cleanup();
   });

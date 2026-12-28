@@ -9,6 +9,8 @@ import { Commands } from "../../bridge/types";
 import type { CollectionsState } from "../../bridge/types";
 import { useBridge } from "../../app/BridgeContext";
 import { ConfirmDialog } from "../../components/common/ConfirmDialog";
+import { reasonFrom, withReason } from "../../components/common/toastMessages";
+import { showToast } from "../../components/common/toasts";
 import { t } from "../../i18n";
 
 /** The collection being shared or unshared. */
@@ -19,8 +21,6 @@ export interface ShareTarget {
 }
 
 export interface CollectionSharingOptions {
-  /** Shows the confirmation or failure toast. */
-  onNotice: (message: string, tone: "success" | "error") => void;
   /** The server answered with the refreshed Collections page. */
   onChanged?: (state: CollectionsState, target: ShareTarget, shared: boolean) => void;
 }
@@ -31,7 +31,7 @@ interface PendingShare {
   shared: boolean;
 }
 
-export function useCollectionSharing({ onNotice, onChanged }: CollectionSharingOptions): {
+export function useCollectionSharing({ onChanged }: CollectionSharingOptions): {
   busy: boolean;
   /** Asks to toggle the collection's sharing: opens the confirmation dialog. */
   requestToggle: (target: ShareTarget) => void;
@@ -57,26 +57,24 @@ export function useCollectionSharing({ onNotice, onChanged }: CollectionSharingO
       .send<CollectionsState>(Commands.collectionsSetShared, { collectionID: target.id, shared })
       .then((next) => {
         onChanged?.(next, target, shared);
-        onNotice(
-          shared
-            ? t("Shared “{name}” with other profiles", { name: target.name })
-            : t("Stopped sharing “{name}”", { name: target.name }),
-          "success",
-        );
+        showToast({
+          message: shared
+            ? t("“{name}” is now shared with other profiles.", { name: target.name })
+            : t("“{name}” is no longer shared with other profiles.", { name: target.name }),
+          tone: "success",
+        });
       })
-      .catch((error: unknown) => {
-        const message =
-          error && typeof error === "object" && "message" in error
-            ? String((error as { message: unknown }).message)
-            : "";
-        onNotice(
-          message ||
-            (shared
-              ? t("Unable to share “{name}”", { name: target.name })
-              : t("Unable to stop sharing “{name}”", { name: target.name })),
-          "error",
-        );
-      })
+      .catch((error: unknown) =>
+        showToast({
+          message: withReason(
+            shared
+              ? t("Could not share “{name}”.", { name: target.name })
+              : t("Could not stop sharing “{name}”.", { name: target.name }),
+            reasonFrom(error),
+          ),
+          tone: "error",
+        }),
+      )
       .finally(() => setBusy(false));
   };
 

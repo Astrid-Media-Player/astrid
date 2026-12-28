@@ -9,7 +9,8 @@ import { useBridgeEvent } from "../../hooks/useBridgeEvent";
 import { useDialogTransition } from "../../hooks/useDialogTransition";
 import { useFocusTrap } from "../../hooks/useFocusTrap";
 import { Icon } from "../../components/common/Icon";
-import { Toast, ToastRegion } from "../../components/common/Toast";
+import { sentence, withReason } from "../../components/common/toastMessages";
+import { showToast } from "../../components/common/toasts";
 import { Tooltip } from "../../components/common/Tooltip";
 import { t } from "../../i18n";
 import { formatTime } from "../../utils";
@@ -19,18 +20,18 @@ import { formatTime } from "../../utils";
 export function PlaybackOverlay() {
   const bridge = useBridge();
   const [prompt, setPrompt] = useState<ResumePromptPayload | null>(null);
-  const [failure, setFailure] = useState<string | null>(null);
 
   useBridgeEvent<ResumePromptPayload>(Events.resume, setPrompt);
-  useBridgeEvent<PlaybackFailurePayload>(Events.playbackFailure, (payload) =>
-    setFailure(payload.message),
-  );
-
-  useEffect(() => {
-    if (!failure) return;
-    const timer = window.setTimeout(() => setFailure(null), 6000);
-    return () => window.clearTimeout(timer);
-  }, [failure]);
+  useBridgeEvent<PlaybackFailurePayload>(Events.playbackFailure, ({ message, title }) => {
+    // The summary already says this much.
+    const reason = message === t("Playback could not start.") ? undefined : message;
+    showToast({
+      message: title
+        ? withReason(t("Could not play “{title}”.", { title }), reason)
+        : sentence(message),
+      tone: "error",
+    });
+  });
 
   const answer = (resume: boolean) => {
     if (!prompt) return;
@@ -56,12 +57,6 @@ export function PlaybackOverlay() {
           onStartOver={() => answer(false)}
           onCancel={dismiss}
         />
-      ) : null}
-
-      {failure ? (
-        <ToastRegion>
-          <Toast message={failure} tone="error" />
-        </ToastRegion>
       ) : null}
     </>
   );

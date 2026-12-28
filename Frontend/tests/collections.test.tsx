@@ -1,3 +1,5 @@
+import { ToastHost } from "../src/components/common/Toast";
+import { currentToasts } from "../src/components/common/toasts";
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { createRoot } from "react-dom/client";
@@ -147,7 +149,12 @@ async function renderWith<T>(result: T, element: React.ReactElement, command = "
   });
   const client = new BridgeClient(bridge);
   await act(async () => {
-    root.render(<BridgeProvider bridge={client}>{element}</BridgeProvider>);
+    root.render(
+      <BridgeProvider bridge={client}>
+        {element}
+        <ToastHost />
+      </BridgeProvider>,
+    );
   });
   return {
     container,
@@ -667,6 +674,7 @@ describe("Library Collections tab", () => {
             playCard={() => {}}
             openCollection={openCollection}
           />
+          <ToastHost />
         </BridgeProvider>,
       );
     });
@@ -822,8 +830,8 @@ describe("New synced list picker", () => {
             onClose={() => {}}
             onCreated={() => {}}
             onRefresh={() => {}}
-            onNotice={() => {}}
           />
+          <ToastHost />
         </BridgeProvider>,
       );
     });
@@ -945,8 +953,8 @@ describe("New collection sheet ergonomics", () => {
             onClose={onClose}
             onCreated={() => {}}
             onRefresh={() => {}}
-            onNotice={() => {}}
           />
+          <ToastHost />
         </BridgeProvider>,
       );
     });
@@ -1101,13 +1109,18 @@ describe("Collection card context menu", () => {
     const sent: string[] = [];
     const { receive, bridge } = createShim((request) => {
       sent.push(request.command);
-      queueMicrotask(() => receive({ id: request.id, ok: true, result: menuState }));
+      const result =
+        request.command === Commands.collectionSync
+          ? detailState({ notice: "“Trending” has been synced. 20 titles were matched." })
+          : menuState;
+      queueMicrotask(() => receive({ id: request.id, ok: true, result }));
     });
     const client = new BridgeClient(bridge);
     await act(async () => {
       root.render(
         <BridgeProvider bridge={client}>
           <CollectionsScreen openCollection={openCollection} />
+          <ToastHost />
         </BridgeProvider>,
       );
     });
@@ -1255,6 +1268,7 @@ describe("Collection card context menu", () => {
       root.render(
         <BridgeProvider bridge={new BridgeClient(bridge)}>
           <CollectionsScreen openCollection={() => {}} />
+          <ToastHost />
         </BridgeProvider>,
       );
     });
@@ -1414,14 +1428,11 @@ describe("CollectionDetailScreen actions", () => {
     document.body.appendChild(container);
     const root = createRoot(container);
     const sent: { command: string; payload?: unknown }[] = [];
-    const notices: { message: string; tone: string }[] = [];
-    const onNotice = (message: string, tone: "success" | "error") =>
-      notices.push({ message, tone });
     const onBack = vi.fn();
     const detail = detailState(overrides);
     const updated = detailState({
       collection: collectionPayload({ name: "Sunny days" }) as CollectionDetailState["collection"],
-      notice: "Saved changes to “Sunny days”",
+      notice: "The changes to “Sunny days” have been saved.",
     });
     const { receive, bridge } = createShim((request) => {
       sent.push({ command: request.command, payload: request.payload });
@@ -1452,8 +1463,8 @@ describe("CollectionDetailScreen actions", () => {
             source="user"
             title="Rainy days"
             onBack={onBack}
-            onNotice={onNotice}
           />
+          <ToastHost />
         </BridgeProvider>,
       );
     });
@@ -1463,7 +1474,6 @@ describe("CollectionDetailScreen actions", () => {
     };
     return {
       sent,
-      notices,
       onBack,
       overlay,
       unmount: async () => {
@@ -1509,10 +1519,8 @@ describe("CollectionDetailScreen actions", () => {
     });
     const update = editor.sent.find((entry) => entry.command === Commands.collectionUpdate);
     expect(update).toBeTruthy();
-    expect(document.body.textContent).toContain(
-      t("Saved changes to “{name}”", { name: "Sunny days" }),
-    );
-    expect(document.body.textContent).toContain("Saved changes to “Sunny days”");
+    expect(document.body.textContent).toContain("The changes to “Sunny days” have been saved.");
+    expect(document.body.textContent).toContain("The changes to “Sunny days” have been saved.");
     await editor.unmount();
   });
 
@@ -1616,11 +1624,10 @@ describe("CollectionDetailScreen actions", () => {
       true,
     );
     expect(editor.onBack).toHaveBeenCalled();
-    // The confirmation toast is handed to the page we return to.
-    expect(editor.notices).toContainEqual({
-      message: t("Deleted “{name}”", { name: "Rainy days" }),
-      tone: "success",
-    });
+    // The confirmation outlives the sheet.
+    expect(currentToasts()).toMatchObject([
+      { message: "“Rainy days” has been deleted.", tone: "success" },
+    ]);
     await editor.unmount();
   });
 });
@@ -1637,7 +1644,6 @@ describe("CollectionViewScreen", () => {
     const onEdit = vi.fn();
     const onBack = vi.fn();
     const onDeleted = vi.fn();
-    const onNotice = vi.fn();
     const openTitle = vi.fn();
     const detail = detailState(overrides);
     const { receive, bridge } = createShim((request) => {
@@ -1668,9 +1674,9 @@ describe("CollectionViewScreen", () => {
             onBack={onBack}
             onEdit={onEdit}
             onDeleted={onDeleted}
-            onNotice={onNotice}
             openTitle={openTitle}
           />
+          <ToastHost />
         </BridgeProvider>,
       );
     });
@@ -1680,7 +1686,6 @@ describe("CollectionViewScreen", () => {
       onEdit,
       onBack,
       onDeleted,
-      onNotice,
       openTitle,
       unmount: async () => {
         await act(async () => root.unmount());
@@ -2022,7 +2027,7 @@ describe("CollectionViewScreen", () => {
         },
       ],
       total: 2,
-      notice: "Synced 2 titles in “Rainy days”",
+      notice: "“Rainy days” has been synced. 2 titles were matched.",
     };
     const container = document.createElement("div");
     document.body.appendChild(container);
@@ -2062,6 +2067,7 @@ describe("CollectionViewScreen", () => {
             title="Rainy days"
             onBack={() => {}}
           />
+          <ToastHost />
         </BridgeProvider>,
       );
     });
@@ -2093,7 +2099,7 @@ describe("CollectionViewScreen", () => {
     expect(arrived?.getAttribute("data-card-id")).toBe("movie:collateral-2004");
     expect(container.querySelector(".astrid-collection-view__syncing")).toBeNull();
     expect(document.querySelector(".astrid-toast")?.textContent).toContain(
-      "Synced 2 titles in “Rainy days”",
+      "“Rainy days” has been synced. 2 titles were matched.",
     );
     await act(async () => root.unmount());
     container.remove();
@@ -2168,6 +2174,7 @@ describe("CollectionViewScreen", () => {
             title="Rainy days"
             onBack={() => {}}
           />
+          <ToastHost />
         </BridgeProvider>,
       );
     });
@@ -2296,6 +2303,7 @@ describe("CollectionViewScreen", () => {
             onEditMetadata={onEditMetadata}
             onMatch={() => {}}
           />
+          <ToastHost />
         </BridgeProvider>,
       );
     });
@@ -2348,6 +2356,7 @@ describe("Collection drag reorder", () => {
       root.render(
         <BridgeProvider bridge={client}>
           <CollectionsScreen openCollection={() => {}} />
+          <ToastHost />
         </BridgeProvider>,
       );
     });

@@ -20,6 +20,7 @@ struct PlayerNoticeBar: View {
             PhosphorIcon(name: icon)
                 .frame(width: 16, height: 16)
                 .foregroundStyle(toneColor)
+                .accessibilityHidden(true)
             Text(notice.message)
                 .font(AstridFont.text(.caption2))
                 .foregroundStyle(AstridTokens.textPrimary)
@@ -52,6 +53,11 @@ struct PlayerNoticeBar: View {
                 .shadow(color: .black.opacity(0.4), radius: 14, y: 5)
         }
         .accessibilityIdentifier("player-notice")
+        .onChange(of: notice.message, initial: true) { _, message in
+            var announcement = AttributedString(message)
+            announcement.accessibilitySpeechAnnouncementPriority = notice.kind == .failure ? .high : .default
+            AccessibilityNotification.Announcement(announcement).post()
+        }
     }
 
     private var icon: PhosphorIcon.Name {

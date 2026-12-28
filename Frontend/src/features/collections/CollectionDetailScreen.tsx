@@ -26,7 +26,9 @@ import { Icon, type IconName } from "../../components/common/Icon";
 import { ArtworkImage } from "../../components/media/ArtworkImage";
 import { useArtworkImage } from "../../components/media/ArtworkUpdates";
 import { ConfirmDialog } from "../../components/common/ConfirmDialog";
-import { Toast, ToastRegion } from "../../components/common/Toast";
+import { reasonFrom, withReason } from "../../components/common/toastMessages";
+import { showToast } from "../../components/common/toasts";
+import { showCollectionOutcome } from "./collectionToasts";
 import { Input, Select, TextArea } from "../../components/forms/Input";
 import { SwitchRow } from "../../components/common/SwitchRow";
 import { useCommandState } from "../../hooks/useCommandState";
@@ -57,9 +59,6 @@ export interface CollectionDetailScreenProps {
   /** Opens another collection (from the "Also in" preview). */
   openCollection?: (target: CollectionOpenTarget) => void;
   onChanged?: () => void;
-  /** Shows a toast on the shell after the sheet closes (a delete's
-   * confirmation belongs to the page we return to). */
-  onNotice?: (message: string, tone: "success" | "error") => void;
   /** Leaves the page after the collection is deleted; defaults to onBack. */
   onDeleted?: () => void;
 }
@@ -73,7 +72,6 @@ export function CollectionDetailScreen({
   title,
   onBack,
   onChanged,
-  onNotice,
   onDeleted,
 }: CollectionDetailScreenProps) {
   const bridge = useBridge();
@@ -96,7 +94,6 @@ export function CollectionDetailScreen({
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmRemovePoster, setConfirmRemovePoster] = useState(false);
-  const [notice, setNotice] = useState<{ message: string; tone: "success" | "error" } | null>(null);
   const [searchText, setSearchText] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
   const searchTimer = useRef<number | undefined>(undefined);
@@ -130,13 +127,6 @@ export function CollectionDetailScreen({
     };
   }, [bridge, source]);
 
-  // The native model's error text arrives on the state; its confirmations
-  // come through `send` below (so the same action twice still re-toasts).
-  useEffect(() => {
-    if (!state?.errorMessage) return;
-    setNotice({ message: state.errorMessage, tone: "error" });
-  }, [state?.errorMessage]);
-
   // A fresh record after save reseeds the draft.
   useEffect(() => {
     if (state?.collection && !state.isSaving && state.notice) {
@@ -151,19 +141,17 @@ export function CollectionDetailScreen({
   const send = (
     command: (typeof Commands)[keyof typeof Commands],
     payload: Record<string, unknown>,
+    failure: string,
   ) =>
     bridge
       .send<CollectionDetailState>(command, { collectionID, source, ...payload })
       .then((next) => {
         detail.replace(next);
-        if (next?.notice) setNotice({ message: next.notice, tone: "success" });
+        showCollectionOutcome(next, failure);
         return next;
       })
-      .catch((error) => {
-        setNotice({
-          message: errorMessage(error, t("Unable to save the collection")),
-          tone: "error",
-        });
+      .catch((error: unknown) => {
+        showToast({ message: withReason(failure, reasonFrom(error)), tone: "error" });
         return undefined;
       });
 
@@ -173,10 +161,13 @@ export function CollectionDetailScreen({
   const save = () => {
     if (!draft || !canEdit) return;
     setBusy(true);
-    send(Commands.collectionUpdate, { draft })
+    send(
+      Commands.collectionUpdate,
+      { draft },
+      t("Could not save the changes to “{name}”.", { name: displayTitle }),
+    )
       .then((next) => {
-        // The confirmation ("Saved changes to “X”") comes through `send`'s
-        // notice; a refusal arrives as `errorMessage` on the state instead.
+        // `send` shows the confirmation or the refusal.
         if (next && !next.errorMessage && !next.hasConflict) {
           onChanged?.();
         }
@@ -196,11 +187,17 @@ export function CollectionDetailScreen({
       await bridge.send(Commands.collectionDeleteRecord, { collectionID, source });
       onChanged?.();
       // The sheet closes: show the confirmation on the page we return to.
-      onNotice?.(t("Deleted “{name}”", { name: displayTitle }), "success");
+      showToast({
+        message: t("“{name}” has been deleted.", { name: displayTitle }),
+        tone: "success",
+      });
       (onDeleted ?? onBack)();
     } catch (error) {
-      setNotice({
-        message: errorMessage(error, t("Unable to delete “{name}”", { name: displayTitle })),
+      showToast({
+        message: withReason(
+          t("Could not delete “{name}”.", { name: displayTitle }),
+          reasonFrom(error),
+        ),
         tone: "error",
       });
     } finally {
@@ -210,27 +207,39 @@ export function CollectionDetailScreen({
 
   const addItem = (itemID: string) => {
     setBusy(true);
-    send(Commands.collectionAddItem, { itemID })
-      .then((next) => {
-        if (next?.notice) setNotice({ message: next.notice, tone: "success" });
-        setSearchText("");
-      })
+    send(
+      Commands.collectionAddItem,
+      { itemID },
+      t("Could not add “{title}” to “{collection}”.", {
+        title:
+          state?.searchResults.find((result) => result.itemID === itemID)?.title ?? t("this title"),
+        collection: displayTitle,
+      }),
+    )
+      .then(() => setSearchText(""))
       .finally(() => setBusy(false));
   };
 
   const removeItem = (itemID: string) => {
     setBusy(true);
-    send(Commands.collectionRemoveItem, { itemID })
-      .then((next) => {
-        if (next?.notice) setNotice({ message: next.notice, tone: "success" });
-      })
-      .finally(() => setBusy(false));
+    send(
+      Commands.collectionRemoveItem,
+      { itemID },
+      t("Could not remove “{title}” from “{collection}”.", {
+        title: state?.items.find((item) => item.itemID === itemID)?.title ?? t("this title"),
+        collection: displayTitle,
+      }),
+    ).finally(() => setBusy(false));
   };
 
   const moveItem = (index: number, delta: -1 | 1) => {
     const target = index + delta;
     if (!state || target < 0 || target >= state.items.length) return;
-    send(Commands.collectionReorderItems, { from: index, to: target });
+    send(
+      Commands.collectionReorderItems,
+      { from: index, to: target },
+      t("Could not save the order of the titles in “{name}”.", { name: displayTitle }),
+    );
   };
 
   const loadMore = () => detail.continuePage(Commands.collectionMore, { collectionID, source });
@@ -239,7 +248,11 @@ export function CollectionDetailScreen({
     setSearchText(text);
     if (searchTimer.current !== undefined) window.clearTimeout(searchTimer.current);
     searchTimer.current = window.setTimeout(() => {
-      void send(Commands.collectionSearchTitles, { query: text });
+      void send(
+        Commands.collectionSearchTitles,
+        { query: text },
+        t("Could not search for titles."),
+      );
     }, 250);
   };
 
@@ -257,7 +270,7 @@ export function CollectionDetailScreen({
             ? "image/webp"
             : "");
     if (!/^image\/(png|jpeg|webp)$/.test(contentType)) {
-      setNotice({ message: t("Choose a PNG, JPEG or WebP image."), tone: "error" });
+      showUnusableImage(file.name);
       return;
     }
     setBusy(true);
@@ -265,29 +278,35 @@ export function CollectionDetailScreen({
     reader.onload = () => {
       const result = typeof reader.result === "string" ? reader.result : "";
       const data = result.includes(",") ? result.slice(result.indexOf(",") + 1) : result;
-      // The native answer carries the confirmation ("Updated the poster for
-      // “X”") through the notice effect; upload only needs to clear busy.
-      send(Commands.collectionUploadPoster, {
-        data,
-        filename: file.name,
-        contentType,
-      }).finally(() => setBusy(false));
+      send(
+        Commands.collectionUploadPoster,
+        { data, filename: file.name, contentType },
+        t("Could not update the poster for “{name}”.", { name: displayTitle }),
+      ).finally(() => setBusy(false));
     };
     reader.onerror = () => {
       setBusy(false);
-      setNotice({ message: t("Choose a PNG, JPEG or WebP image."), tone: "error" });
+      showUnusableImage(file.name);
     };
     reader.readAsDataURL(file);
   };
 
   const removePoster = () => {
     setBusy(true);
-    send(Commands.collectionRemovePoster, {}).finally(() => setBusy(false));
+    send(
+      Commands.collectionRemovePoster,
+      {},
+      t("Could not remove the poster for “{name}”.", { name: displayTitle }),
+    ).finally(() => setBusy(false));
   };
 
   const sync = () => {
     setBusy(true);
-    send(Commands.collectionSync, {}).finally(() => setBusy(false));
+    send(
+      Commands.collectionSync,
+      {},
+      t("Could not sync “{name}”.", { name: displayTitle }),
+    ).finally(() => setBusy(false));
   };
 
   // Sheet heading: "Collection" + the collection's name (or the list title).
@@ -876,18 +895,6 @@ export function CollectionDetailScreen({
           onConfirm={() => void deleteCollection()}
         />
       ) : null}
-
-      {notice ? (
-        <ToastRegion>
-          <Toast
-            message={notice.message}
-            tone={notice.tone}
-            icon={notice.tone === "success" ? "checkCircle" : "warningCircle"}
-            dismissAfter={3500}
-            onDismiss={() => setNotice(null)}
-          />
-        </ToastRegion>
-      ) : null}
     </>
   );
 }
@@ -1162,12 +1169,14 @@ function syncStatusLabel(status: string): string {
   }
 }
 
-function errorMessage(error: unknown, fallback: string): string {
-  if (error && typeof error === "object" && "message" in error) {
-    const message = String((error as { message: unknown }).message);
-    if (message.length > 0) return message;
-  }
-  return fallback;
+function showUnusableImage(filename: string) {
+  showToast({
+    message: withReason(
+      t("Could not use “{filename}”.", { filename }),
+      t("Choose a PNG, JPEG or WebP image."),
+    ),
+    tone: "error",
+  });
 }
 
 export type { CollectionCapabilitiesPayload };

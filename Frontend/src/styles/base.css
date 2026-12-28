@@ -426,11 +426,13 @@ img[data-artwork-loading][data-in-view] {
   --toast-tone-soft: var(--info-soft);
   position: relative;
   display: flex;
-  align-items: center;
+  /* The icon and buttons stay on the first line of a long message. */
+  align-items: flex-start;
   gap: var(--space-3);
-  min-width: 280px;
-  max-width: min(460px, 92vw);
+  min-width: min(280px, 100%);
+  max-width: 460px;
   padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+  pointer-events: auto;
   background: var(--surface-overlay);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
@@ -494,18 +496,24 @@ img[data-artwork-loading][data-in-view] {
   justify-content: center;
   flex: 0 0 auto;
   width: 20px;
-  height: 20px;
+  height: 24px;
   color: var(--toast-tone);
 }
 
+/* Wraps in full: cutting a long title would hide what happened to it. */
 .astrid-toast__message {
   flex: 1;
   min-width: 0;
+  padding-block: 2px;
   line-height: 1.35;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 
 .astrid-toast__action {
   flex: 0 0 auto;
+  /* Taller than one line of text; keep it centred on the first. */
+  margin-block: -2px;
   color: var(--toast-tone);
   font-weight: var(--weight-medium);
 }

@@ -220,6 +220,8 @@ nonisolated struct WebCollectionDetailState: Codable, Equatable, Sendable {
     // Editor state
     let isSaving: Bool
     let errorMessage: String?
+    /// The notice confirms work that left something out.
+    let noticeIsWarning: Bool
     let notice: String?
     let hasConflict: Bool
     // Smart preview
@@ -251,6 +253,7 @@ nonisolated struct WebCollectionDetailState: Codable, Equatable, Sendable {
         itemsOrder: [String],
         isSaving: Bool,
         errorMessage: String?,
+        noticeIsWarning: Bool = false,
         notice: String?,
         hasConflict: Bool,
         preview: WebCollectionPreview?,
@@ -280,6 +283,7 @@ nonisolated struct WebCollectionDetailState: Codable, Equatable, Sendable {
         self.itemsOrder = itemsOrder
         self.isSaving = isSaving
         self.errorMessage = errorMessage
+        self.noticeIsWarning = noticeIsWarning
         self.notice = notice
         self.hasConflict = hasConflict
         self.preview = preview

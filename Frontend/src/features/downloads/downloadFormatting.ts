@@ -1,9 +1,12 @@
 import type {
+  DownloadCreateResult,
   DownloadQuality,
   DownloadQualityOutcomePayload,
   DownloadQualityUnavailableReason,
 } from "../../bridge/types";
-import { t } from "../../i18n";
+import { withReason } from "../../components/common/toastMessages";
+import type { ToastOptions } from "../../components/common/toasts";
+import { formatCount, t } from "../../i18n";
 
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return t("0 MB");
@@ -93,33 +96,91 @@ export function qualityDetail(
   return parts.join(" · ");
 }
 
-/** Toast copy and tone for a native quality replacement outcome. */
-export function qualityOutcomeNotice(
-  payload: DownloadQualityOutcomePayload,
-): { message: string; tone: "success" | "error" | "neutral" } | null {
-  const label = qualityLabel({
-    preset: payload.quality,
-    bitrateKbps: payload.qualityBitrateKbps,
-    maxHeight: payload.qualityMaxHeight,
-  });
-  if (payload.outcome === "completed") {
-    return { message: t("Quality changed to {quality}", { quality: label }), tone: "success" };
+/** The toast for a native quality replacement outcome. */
+export function qualityOutcomeToast(payload: DownloadQualityOutcomePayload): ToastOptions | null {
+  const title = payload.title || t("this download");
+  const operation = `quality:${payload.downloadID}`;
+  switch (payload.outcome) {
+    case "completed": {
+      const quality = qualityLabel({
+        preset: payload.quality,
+        bitrateKbps: payload.qualityBitrateKbps,
+        maxHeight: payload.qualityMaxHeight,
+      });
+      return {
+        message: t("The download quality of “{title}” has been changed to {quality}.", {
+          title,
+          quality,
+        }),
+        tone: "success",
+        operation,
+      };
+    }
+    case "failed":
+      return {
+        message: withReason(
+          t("Could not change the download quality of “{title}”.", { title }),
+          payload.errorMessage ?? t("Your original download is still available."),
+        ),
+        tone: "error",
+        operation,
+      };
+    case "cancelled":
+      return {
+        message: withReason(
+          t("The quality change for “{title}” has been cancelled.", { title }),
+          t("Your original download is still available."),
+        ),
+        tone: "neutral",
+        operation,
+      };
+    default:
+      return null;
   }
-  if (payload.outcome === "failed") {
+}
+
+/** The toast once the server has answered a download request. `isBatch` is a
+ * show or a season, whose episodes are counted. */
+export function downloadRequestedToast(
+  title: string,
+  result: DownloadCreateResult,
+  isBatch: boolean,
+): ToastOptions {
+  const skipped =
+    result.skipped === 0
+      ? undefined
+      : result.skipped === 1
+        ? t("1 episode could not be added.")
+        : t("{count} episodes could not be added.", { count: formatCount(result.skipped) });
+  if (result.queued) {
     return {
-      message:
-        payload.errorMessage ??
-        t("Quality change failed. Your original download is still available."),
-      tone: "error",
+      message: withReason(
+        t("“{title}” is waiting for the server. You can manage it in Downloads.", { title }),
+        skipped,
+      ),
+      tone: skipped ? "warning" : "neutral",
     };
   }
-  if (payload.outcome === "cancelled") {
+  if (result.created === 0) {
     return {
-      message: t("Quality change cancelled. Your original download is still available."),
-      tone: "neutral",
+      message: withReason(
+        isBatch
+          ? t("No episodes of “{title}” were added to your downloads.", { title })
+          : t("“{title}” was not added to your downloads.", { title }),
+        skipped,
+      ),
+      tone: "warning",
     };
   }
-  return null;
+  const added = !isBatch
+    ? t("“{title}” has been added to your downloads.", { title })
+    : result.created === 1
+      ? t("1 episode of “{title}” has been added to your downloads.", { title })
+      : t("{count} episodes of “{title}” have been added to your downloads.", {
+          count: formatCount(result.created),
+          title,
+        });
+  return { message: withReason(added, skipped), tone: skipped ? "warning" : "success" };
 }
 
 export function monitorModeLabel(mode: string): string {

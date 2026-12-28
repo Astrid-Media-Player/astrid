@@ -68,6 +68,31 @@ extension WebSessionController {
         return watchedItemID
     }
 
+    /// What the action was for, as its toast names it.
+    static func titleActionAttempt(
+        _ type: String, fields: [String: WebJSON], in model: TitleDetailModel
+    ) -> TitleActionAttempt? {
+        let value = fields["value"]?.boolValue() ?? false
+        let action: TitleActionAttempt.Action
+        switch type {
+        case "watched", "episodeWatched", "seasonWatched": action = .watched(value)
+        case "favorite", "episodeFavorite": action = .favorite(value)
+        case "watchlist", "episodeWatchlist": action = .watchlist(value)
+        case "rating": action = .rating
+        case "notInterested": action = .notInterested(value)
+        default: return nil
+        }
+        let subject: String? = if let episodeID = fields["episodeID"]?.stringValue {
+            model.episodeName(episodeID)
+        } else if let seasonID = fields["seasonID"]?.stringValue {
+            model.seasonName(seasonID)
+        } else {
+            nil
+        }
+        guard let subject = subject ?? model.detail?.toastName else { return nil }
+        return TitleActionAttempt(action: action, subject: subject)
+    }
+
     /// The action already updated its own page. Ask Home for Silo's new
     /// Continue Watching and Next Up rows, even while Home is off screen.
     func watchedDidChange(itemID: String, excluding updatedTitle: TitleDetailModel? = nil) {
@@ -163,5 +188,31 @@ extension WebSessionController {
         if (model.episodeWatchlist[episodeID] ?? false) != previous {
             changes.watchlist = (episodeID, value)
         }
+    }
+}
+
+private extension TitleDetailModel {
+    func episodeName(_ episodeID: String) -> String? {
+        episodesBySeason.values.lazy.flatMap { $0 }.first { $0.id == episodeID }
+            .map { Self.joined([$0.numbering, $0.title]) }
+    }
+
+    func seasonName(_ seasonID: String) -> String? {
+        seasons.first { $0.id == seasonID }.map { Self.joined([detail?.title ?? "", $0.label]) }
+    }
+
+    static func joined(_ parts: [String]) -> String {
+        parts.filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+}
+
+extension TitleDetail {
+    /// The name a toast uses: an episode with its number, as its card says it,
+    /// and a season with its show.
+    var toastName: String {
+        if isEpisode, let seasonNumber, let episodeNumber {
+            return "S\(seasonNumber) E\(episodeNumber) · \(title)"
+        }
+        return kind == "season" && !seriesTitle.isEmpty ? "\(seriesTitle) · \(title)" : title
     }
 }

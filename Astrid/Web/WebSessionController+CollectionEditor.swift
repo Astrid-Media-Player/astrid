@@ -104,6 +104,8 @@ extension WebSessionController {
             itemsOrder: model.itemsOrder,
             isSaving: model.isSaving,
             errorMessage: model.errorMessage,
+            // Read first: taking the notice clears it.
+            noticeIsWarning: model.noticeIsWarning,
             notice: model.takeNotice(),
             hasConflict: model.hasConflict,
             preview: WebCollectionMapper.preview(model.preview, baseURL: artworkServerBaseURL),

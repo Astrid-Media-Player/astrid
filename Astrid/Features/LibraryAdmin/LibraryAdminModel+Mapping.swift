@@ -50,7 +50,8 @@ static func operation(_ state: LibraryAdminModel.LibraryAdminRefreshState) -> Li
         )
     case .succeeded(let job):
         return .init(
-            phase: "succeeded", progress: 1, detail: refreshDetail(job), message: nil, isBusy: false
+            phase: "succeeded", progress: 1, detail: refreshDetail(job), message: nil, isBusy: false,
+            isPartial: (job.refreshResult?.failed ?? 0) > 0
         )
     case .canceled:
         return .init(
@@ -73,13 +74,14 @@ static func refreshDetail(_ job: LibraryJob) -> String? {
     if result.refreshed == 0 && result.failed == 0 {
         return L10n.string("No items needed refreshing.")
     }
-    if result.failed > 0 {
-        return String(
-            format: L10n.string("%d refreshed, %d failed"),
-            result.refreshed, result.failed
-        )
-    }
-    return String(format: L10n.string("%d refreshed"), result.refreshed)
+    let refreshed = result.refreshed == 1
+        ? L10n.string("1 item was refreshed.")
+        : L10n.string("{count} items were refreshed.", arguments: ["count": L10nFormat.count(result.refreshed)])
+    guard result.failed > 0 else { return refreshed }
+    let failed = result.failed == 1
+        ? L10n.string("1 item could not be refreshed.")
+        : L10n.string("{count} items could not be refreshed.", arguments: ["count": L10nFormat.count(result.failed)])
+    return refreshed + " " + failed
 }
 
 static func jobFailureMessage(_ job: LibraryJob) -> String {

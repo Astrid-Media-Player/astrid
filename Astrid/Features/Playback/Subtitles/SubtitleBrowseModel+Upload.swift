@@ -81,7 +81,7 @@ extension SubtitleBrowseModel {
         switch outcome {
         case .activated(let language):
             uploadState = .idle
-            let message = String(localized: "Subtitle added: \(SubtitleLanguageName.displayName(for: language))")
+            let message = SubtitleBrowseToast.added(language: language)
             model?.closeSubtitleBrowser()
             showToast(SubtitleBrowseToast(kind: .success, message: message))
         case .activationFailed(let message):

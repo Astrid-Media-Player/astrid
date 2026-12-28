@@ -44,17 +44,19 @@ extension WebSessionController {
     /// copy. Reuses the ordinary streamed start, including the shared Resume
     /// Watching prompt, merged progress and server progress reporting.
     func playDownloadFromServer(_ downloadID: String) async {
+        let title = makeDownloadsManagerIfNeeded()?.storedRecord(downloadID)?.title
         guard let manager = makeDownloadsManagerIfNeeded(),
               let record = manager.storedRecord(downloadID),
               record.isPlayable,
               playbackSourceResolver.localDownload(downloadID: downloadID) != nil else {
             emitPlaybackFailure(
-                playbackSourceResolver.localDownloadMissingMessage(downloadID: downloadID))
+                playbackSourceResolver.localDownloadMissingMessage(downloadID: downloadID), title: title)
             return
         }
         guard !isServerUnavailable else {
             emitPlaybackFailure(
-                L10n.string("The server isn't reachable right now. Play from the server needs a connection."))
+                L10n.string("The server isn't reachable right now. Play from the server needs a connection."),
+                title: title)
             return
         }
         resumePrompt = nil
@@ -79,13 +81,15 @@ extension WebSessionController {
             emitPlaybackFailure(L10n.string("The downloaded file is missing. Download it again."))
             return nil
         }
+        let title = manager.storedRecord(downloadID)?.title
         guard manager.isStorageAvailable else {
             emitPlaybackFailure(
-                manager.storageIssue ?? L10n.string("The download folder isn't available."))
+                manager.storageIssue ?? L10n.string("The download folder isn't available."), title: title)
             return nil
         }
         guard let local = playbackSourceResolver.localDownload(downloadID: downloadID) else {
-            emitPlaybackFailure(playbackSourceResolver.localDownloadMissingMessage(downloadID: downloadID))
+            emitPlaybackFailure(
+                playbackSourceResolver.localDownloadMissingMessage(downloadID: downloadID), title: title)
             return nil
         }
         return local

@@ -7,7 +7,7 @@ import { t } from "../../i18n";
 import { ChannelLogo, ChannelName } from "./ChannelLogo";
 import { LiveTVCard, matchText } from "./LiveTVCard";
 import { nextProgramChange, programTitle } from "./liveTVText";
-import { type LiveTVNotice, useChannelActions } from "./useChannelActions";
+import { useChannelActions } from "./useChannelActions";
 import { useLiveTVList, useServerNow } from "./useLiveTVList";
 import "./liveTV.css";
 
@@ -92,11 +92,9 @@ function EnabledSearch({ query, limit, children }: SearchProps) {
 export function LiveTVSearchGroup({
   matches,
   openTitle,
-  onNotice,
 }: {
   matches: LiveTVMatches;
   openTitle: (itemID: string) => void;
-  onNotice?: LiveTVNotice;
 }) {
   const { items, clockOffsetMs, timeZone, showMore, isLoadingMore } = matches;
   const nowMs = useServerNow(clockOffsetMs);
@@ -104,7 +102,6 @@ export function LiveTVSearchGroup({
     nowMs,
     timeZone,
     openTitle,
-    onNotice,
   });
   if (items.length === 0) return null;
   // Up and down go through every channel, not only the ones this search found.
@@ -145,14 +142,12 @@ export function LiveTVSearchGroup({
 export function LiveTVQuickRows({
   matches,
   onPick,
-  onNotice,
 }: {
   matches: LiveTVMatches;
   /** The panel closes before the channel opens. */
   onPick: () => void;
-  onNotice?: LiveTVNotice;
 }) {
-  const { actionsFor } = useChannelActions({ nowMs: 0, openTitle: () => {}, onNotice });
+  const { actionsFor } = useChannelActions({ nowMs: 0, openTitle: () => {} });
   if (matches.items.length === 0) return null;
   const { watch } = actionsFor({});
   return (
@@ -166,7 +161,7 @@ export function LiveTVQuickRows({
             disabled={!channel.isPlayable}
             onClick={() => {
               onPick();
-              watch(channel.id);
+              watch(channel);
             }}
           >
             <ChannelLogo channel={channel} size="sm" />

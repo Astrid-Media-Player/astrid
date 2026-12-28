@@ -261,13 +261,15 @@ extension WebSessionController {
             favoritesDidChange()
         }
         // Only the action reply carries feedback. Cached page reads must never replay it.
-        let toast: WebToast?
+        let outcome: TitleDetailModel.Toast?
         if changes.includesToast {
-            toast = WebFeatureMapper.toast(changes.toast)
+            outcome = changes.toast
         } else {
-            toast = WebFeatureMapper.toast(model.toast)
+            outcome = model.toast
             model.toast = nil
         }
+        let toast = Self.titleActionAttempt(type, fields: fields, in: model)
+            .flatMap { WebFeatureMapper.toast(outcome, for: $0) }
         return titleState(model, toast: toast)
     }
 
@@ -311,18 +313,18 @@ extension WebSessionController {
         case "season":
             play(
                 model.playResolution(forSeason: try Self.intField(fields, "seasonNumber")),
-                preference: preference)
+                itemID: itemID, preference: preference)
         case "episode":
             play(
                 model.playResolution(forEpisode: try Self.stringField(fields, "episodeID")),
-                preference: preference)
+                itemID: itemID, preference: preference)
         default:
             if case .play(let plan) = model.playResolution {
                 play(
                     plan, automaticStarts: 0,
                     tracks: try trackChoice(fields, itemID: itemID), preference: preference)
             } else if let resolution = model.playResolution {
-                play(resolution, preference: preference)
+                play(resolution, itemID: itemID, preference: preference)
             }
         }
         return titleState(model)
@@ -331,11 +333,11 @@ extension WebSessionController {
     /// Runs a resolved Play press: starts the selection, or reports why there is
     /// nothing to play.
     func play(
-        _ resolution: PlaybackResolution, preference: PlaybackSourcePreference = .automatic
+        _ resolution: PlaybackResolution, itemID: String, preference: PlaybackSourcePreference = .automatic
     ) {
         switch resolution {
         case .play(let selection): play(selection, preference: preference)
-        case .unavailable(let reason): emitPlaybackFailure(reason.help)
+        case .unavailable(let reason): emitPlaybackFailure(reason.help, itemID: itemID)
         }
     }
 

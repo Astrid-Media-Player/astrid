@@ -5,7 +5,7 @@ import { t } from "../../i18n";
 import { LiveTVCard } from "./LiveTVCard";
 import { homeRowTitle } from "./LiveTVSheet";
 import { nextProgramChange } from "./liveTVText";
-import { type LiveTVNotice, useChannelActions } from "./useChannelActions";
+import { useChannelActions } from "./useChannelActions";
 import { useRefreshWhenDue, useServerNow } from "./useLiveTVList";
 import "./liveTV.css";
 
@@ -21,20 +21,17 @@ export function HomeLiveTVRows({
   onRefresh,
   openLiveTV,
   openTitle,
-  onNotice,
 }: {
   rows: LiveTVHomeRow[];
   clockOffsetMs: number;
   onRefresh?: () => Promise<void>;
   openLiveTV?: (filter: LiveTVFilter) => void;
   openTitle: (itemID: string) => void;
-  onNotice?: LiveTVNotice;
 }) {
   const now = useServerNow(clockOffsetMs);
   const { actionsFor, withFavorite, dialog } = useChannelActions({
     nowMs: now,
     openTitle,
-    onNotice,
   });
   useRefreshWhenDue(() => void onRefresh?.(), {
     changeMs: nextProgramChange(rows.flatMap((row) => row.items)),

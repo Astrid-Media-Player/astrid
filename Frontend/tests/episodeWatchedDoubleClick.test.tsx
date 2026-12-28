@@ -1,3 +1,4 @@
+import { ToastHost } from "../src/components/common/Toast";
 import { afterEach, describe, expect, it } from "vitest";
 import { createRoot } from "react-dom/client";
 import { act } from "react";
@@ -120,6 +121,7 @@ async function mountSeries() {
     harness.root.render(
       <BridgeProvider bridge={new BridgeClient(harness.bridge)}>
         <TitleDetailScreen itemID="series:severance" openPerson={() => {}} openTitle={() => {}} />
+        <ToastHost />
       </BridgeProvider>,
     );
   });
@@ -169,14 +171,19 @@ describe("Episode double-click watched status", () => {
         result: state({
           episodesBySeason: { "1": [episode({ isPlayed: true })] },
           watchedRevision: 1,
-          toast: { kind: "watched", message: "Marked as watched" },
+          toast: {
+            kind: "watched",
+            message: "“S1 E1 · Good News About Hell” has been marked as watched.",
+          },
         }),
       });
     });
     expect(
       container.querySelector<HTMLElement>(".astrid-episode__check")!.getAttribute("data-watched"),
     ).toBe("true");
-    expect(document.querySelector(".astrid-toast__message")?.textContent).toBe("Marked as watched");
+    expect(document.querySelector(".astrid-toast__message")?.textContent).toBe(
+      "“S1 E1 · Good News About Hell” has been marked as watched.",
+    );
 
     await act(async () => {
       doubleClick(container.querySelector<HTMLElement>(".astrid-episode__check")!);
@@ -196,7 +203,10 @@ describe("Episode double-click watched status", () => {
         result: state({
           episodesBySeason: { "1": [episode({ isPlayed: false })] },
           watchedRevision: 2,
-          toast: { kind: "unwatched", message: "Marked as unwatched" },
+          toast: {
+            kind: "unwatched",
+            message: "“S1 E1 · Good News About Hell” has been marked as unwatched.",
+          },
         }),
       });
     });
@@ -204,7 +214,7 @@ describe("Episode double-click watched status", () => {
       container.querySelector<HTMLElement>(".astrid-episode__check")!.getAttribute("data-watched"),
     ).toBe("false");
     expect(document.querySelector(".astrid-toast__message")?.textContent).toBe(
-      "Marked as unwatched",
+      "“S1 E1 · Good News About Hell” has been marked as unwatched.",
     );
     expect(posts.some((post) => post.command === Commands.titlePlay)).toBe(false);
     act(() => root.unmount());
@@ -242,6 +252,7 @@ describe("Episode double-click watched status", () => {
               openPerson={() => {}}
               openTitle={() => {}}
             />
+            <ToastHost />
           </BridgeProvider>
         </div>,
       );
@@ -297,7 +308,10 @@ describe("Episode double-click watched status", () => {
         result: state({
           episodesBySeason: { "1": [episode({ isPlayed: true })] },
           watchedRevision: 1,
-          toast: { kind: "watched", message: "Marked as watched" },
+          toast: {
+            kind: "watched",
+            message: "“S1 E1 · Good News About Hell” has been marked as watched.",
+          },
         }),
       });
     });
@@ -359,8 +373,10 @@ describe("Episode double-click watched status", () => {
     const after = container.querySelector<HTMLElement>(".astrid-episode__check")!;
     expect(after.getAttribute("data-watched")).toBe("false");
     expect(after.getAttribute("data-pending")).toBeNull();
-    expect(document.querySelector(".astrid-toast__message")?.textContent).toBe("boom");
-    expect(document.querySelector(".astrid-toast")?.getAttribute("role")).toBe("alert");
+    expect(document.querySelector(".astrid-toast__message")?.textContent).toBe(
+      "Could not mark “S1 E1 · Good News About Hell” as watched. Boom.",
+    );
+    expect(document.querySelector(".astrid-toast")?.getAttribute("data-tone")).toBe("error");
     await act(async () => {
       doubleClick(after);
     });
@@ -381,6 +397,7 @@ describe("Episode double-click watched status", () => {
       harness.root.render(
         <BridgeProvider bridge={new BridgeClient(harness.bridge)}>
           <TitleDetailScreen itemID="series:severance" openPerson={() => {}} openTitle={() => {}} />
+          <ToastHost />
         </BridgeProvider>,
       );
     });
@@ -417,7 +434,10 @@ describe("Episode double-click watched status", () => {
             "1": [episode({ isPlayed: true }), { ...second, isPlayed: true }],
           },
           watchedRevision: 2,
-          toast: { kind: "watched", message: "Marked as watched" },
+          toast: {
+            kind: "watched",
+            message: "“S1 E1 · Good News About Hell” has been marked as watched.",
+          },
         }),
       });
     });
@@ -429,7 +449,10 @@ describe("Episode double-click watched status", () => {
           seasons: [season({ episodeCount: 2, isPlayed: true })],
           episodesBySeason: { "1": [episode({ isPlayed: true }), second] },
           watchedRevision: 1,
-          toast: { kind: "watched", message: "Marked as watched" },
+          toast: {
+            kind: "watched",
+            message: "“S1 E1 · Good News About Hell” has been marked as watched.",
+          },
         }),
       });
     });

@@ -214,7 +214,7 @@ function GuideRow({
           className="astrid-guide__channel"
           aria-label={t("Watch {channel}", { channel: channel.name })}
           disabled={!channel.isPlayable}
-          onClick={() => actions.watch(channel.id)}
+          onClick={() => actions.watch(channel)}
         >
           <span className="astrid-guide__channel-number">{channel.number}</span>
           <ChannelLogo channel={channel} size="sm" />

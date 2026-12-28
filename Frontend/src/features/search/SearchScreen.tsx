@@ -51,7 +51,6 @@ export function SearchScreen({
   onLetterChange,
   onClearFilters,
   hasLiveTV = false,
-  onNotice,
 }: {
   query: string;
   scope?: SearchScope;
@@ -80,7 +79,6 @@ export function SearchScreen({
   onClearFilters?: () => void;
   /** The profile has channels to watch, so a search looks among them too. */
   hasLiveTV?: boolean;
-  onNotice?: (message: string, tone: "success" | "error") => void;
 }) {
   const trimmed = query.trim();
   const hasQuery = trimmed.length > 0;
@@ -239,7 +237,6 @@ export function SearchScreen({
           searchesChannels={hasLiveTV && !letter && searchesLiveTV(scope, genre)}
           onClearFilters={genre ? clearFilters : undefined}
           onClearLetter={letter && onLetterChange ? () => onLetterChange(undefined) : undefined}
-          onNotice={onNotice}
           onClearSearch={onClearSearch}
           state={
             loaded &&
@@ -281,7 +278,6 @@ const CHANNEL_RESULTS = 3;
 function QueryView({
   query,
   searchesChannels,
-  onNotice,
   onClearSearch,
   onClearLetter,
   onClearFilters,
@@ -299,7 +295,6 @@ function QueryView({
 }: {
   query: string;
   searchesChannels: boolean;
-  onNotice?: (message: string, tone: "success" | "error") => void;
   onClearSearch?: () => void;
   /** Present while a letter narrows the titles. */
   onClearLetter?: () => void;
@@ -415,9 +410,7 @@ function QueryView({
         if (isEmpty && matches.items.length === 0) {
           return matches.settled ? nothing : <SearchSkeleton />;
         }
-        return results(
-          <LiveTVSearchGroup matches={matches} openTitle={openTitle} onNotice={onNotice} />,
-        );
+        return results(<LiveTVSearchGroup matches={matches} openTitle={openTitle} />);
       }}
     </LiveTVSearch>
   );

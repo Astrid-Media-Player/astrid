@@ -151,7 +151,7 @@ struct SubtitleBrowseUploadModelTests {
         #expect(actor.uploadCalls.first?.1.format == .srt)
         #expect(actor.uploadCalls.first?.1.filename == "Film.en.srt")
         #expect(model.openMenu == nil)
-        #expect(model.notice?.message == "Subtitle added: English")
+        #expect(model.notice?.message == "English subtitles have been added.")
     }
 
     @Test

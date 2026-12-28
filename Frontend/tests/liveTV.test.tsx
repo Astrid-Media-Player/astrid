@@ -1,3 +1,4 @@
+import { currentToasts } from "../src/components/common/toasts";
 import { act, createRef, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -103,6 +104,7 @@ let container: HTMLDivElement;
 let sent: { command: string; payload: Record<string, unknown> }[];
 let receive: (message: never) => void;
 
+const toast = () => currentToasts().slice(-1)[0]?.message;
 const text = () => document.body.textContent ?? "";
 const labelled = (label: string) =>
   document.querySelector<HTMLElement>(`[aria-label="${label}"]`) as HTMLElement;
@@ -369,9 +371,8 @@ describe("Live TV page", () => {
   });
 
   it("fills the heart at once and empties it again when the server refuses", async () => {
-    const onNotice = vi.fn();
     let refuse = false;
-    await show(withCards({ quick_actions_enabled: true }, screen({ onNotice })), {
+    await show(withCards({ quick_actions_enabled: true }, screen()), {
       "tv.setFavorite": () => {
         if (refuse) throw new Error("no");
         return {};
@@ -379,14 +380,17 @@ describe("Live TV page", () => {
     });
     await press(labelled("Add Channel 1 to Favourites"));
     expect(labelled("Remove Channel 1 from Favourites")).toBeTruthy();
-    expect(onNotice).toHaveBeenLastCalledWith("Added “Channel 1” to favourites", "success");
+    expect(toast()).toBe("“Channel 1” has been added to your favourites.");
     await press(labelled("Remove Channel 1 from Favourites"));
-    expect(onNotice).toHaveBeenLastCalledWith("Removed “Channel 1” from favourites", "success");
+    expect(toast()).toBe("“Channel 1” has been removed from your favourites.");
     refuse = true;
     await press(labelled("Add Channel 2 to Favourites"));
     await settle();
     expect(labelled("Add Channel 2 to Favourites")).toBeTruthy();
-    expect(onNotice).toHaveBeenLastCalledWith("Unable to add “Channel 2” to favourites", "error");
+    expect(currentToasts().slice(-1)[0]).toMatchObject({
+      message: "Could not add “Channel 2” to your favourites. No.",
+      tone: "error",
+    });
   });
 
   it("shows the heart only where the viewer wants buttons on cards", async () => {

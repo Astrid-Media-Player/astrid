@@ -1,3 +1,4 @@
+import { currentToasts } from "../src/components/common/toasts";
 import { act, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
@@ -10,11 +11,14 @@ import type {
   MetadataEditState,
   MatchCandidatePayload,
 } from "../src/bridge/types";
-import { MatchItemDialog, type MatchOutcome } from "../src/features/metadata/MatchItemDialog";
+import { MatchItemDialog } from "../src/features/metadata/MatchItemDialog";
 import { useCommandState } from "../src/hooks/useCommandState";
 import { useTitleChangeRefresh } from "../src/hooks/useTitleChangeRefresh";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+/** The first candidate, applied. */
+const MATCHED = "“Local Heat” has been matched to “Heat (1995)”.";
 
 function candidate(index: number): MatchCandidatePayload {
   return {
@@ -107,7 +111,6 @@ interface HarnessOptions {
 
 function mountDialog(options: HarnessOptions = {}) {
   const posts: BridgeRequest[] = [];
-  const outcomes: MatchOutcome[] = [];
   const matched: (string | undefined)[] = [];
   let closed = 0;
   const { receive, bridge } = createShim((request) => {
@@ -161,7 +164,6 @@ function mountDialog(options: HarnessOptions = {}) {
               closed += 1;
             }}
             onApplied={(newItemID) => matched.push(newItemID)}
-            onOutcome={(outcome) => outcomes.push(outcome)}
           />
         </BridgeProvider>,
       );
@@ -169,7 +171,6 @@ function mountDialog(options: HarnessOptions = {}) {
   };
   return {
     posts,
-    outcomes,
     matched,
     closedCount: () => closed,
     render,
@@ -292,9 +293,7 @@ describe("MatchItemDialog", () => {
 
     const applyPost = harness.posts.find((request) => request.command === "metadata.matchApply");
     expect(applyPost?.payload).toEqual({ itemID: "local-1", providerIDs: { tmdb: "949" } });
-    expect(harness.outcomes).toEqual([
-      { message: "Your match has been applied.", tone: "success" },
-    ]);
+    expect(currentToasts()).toMatchObject([{ message: MATCHED, tone: "success" }]);
     expect(harness.matched).toEqual(["movie:tmdb-949"]);
     expect(harness.closedCount()).toBe(1);
     harness.cleanup();
@@ -312,12 +311,12 @@ describe("MatchItemDialog", () => {
     });
     await press("Apply");
 
-    expect(harness.outcomes).toEqual([{ message: "Match applied", tone: "success" }]);
+    expect(currentToasts()).toMatchObject([{ message: MATCHED, tone: "success" }]);
     expect(harness.matched).toEqual([undefined]);
     harness.cleanup();
   });
 
-  it("reports a refused apply as an error toast and keeps the dialog open", async () => {
+  it("reports a refused apply once, in the dialog, and keeps it open", async () => {
     const harness = mountDialog({
       applyFailure: { code: "unknown_command", message: "The provider is unavailable." },
     });
@@ -329,7 +328,7 @@ describe("MatchItemDialog", () => {
     });
     await press("Apply");
 
-    expect(harness.outcomes).toEqual([{ message: "The provider is unavailable.", tone: "error" }]);
+    expect(currentToasts()).toEqual([]);
     expect(harness.matched).toEqual([]);
     expect(harness.closedCount()).toBe(0);
     expect(document.querySelector(".astrid-notice")?.textContent).toContain(
@@ -338,7 +337,7 @@ describe("MatchItemDialog", () => {
     harness.cleanup();
   });
 
-  it("reports a server-side apply error (errorMessage) as a toast", async () => {
+  it("reports a server-side apply error (errorMessage) once, in the dialog", async () => {
     const harness = mountDialog({
       apply: editState({ errorMessage: "That provider ID is already in use." }),
     });
@@ -350,9 +349,10 @@ describe("MatchItemDialog", () => {
     });
     await press("Apply");
 
-    expect(harness.outcomes).toEqual([
-      { message: "That provider ID is already in use.", tone: "error" },
-    ]);
+    expect(currentToasts()).toEqual([]);
+    expect(document.querySelector(".astrid-notice")?.textContent).toContain(
+      "That provider ID is already in use.",
+    );
     expect(harness.closedCount()).toBe(0);
     harness.cleanup();
   });

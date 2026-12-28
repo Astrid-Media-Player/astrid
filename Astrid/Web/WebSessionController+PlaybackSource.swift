@@ -130,7 +130,7 @@ extension WebSessionController {
             } else {
                 message = Self.startFailureMessage(for: error)
             }
-            emitPlaybackFailure(message)
+            emitPlaybackFailure(message, itemID: itemID)
         }
     }
 

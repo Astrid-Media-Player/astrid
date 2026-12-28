@@ -134,8 +134,8 @@ struct PlayerStatsPanel: View {
         pasteboard.clearContents()
         let copied = pasteboard.setString(clipboardText, forType: .string)
         toast = PlaybackNotice(kind: copied ? .success : .failure,
-                               message: copied ? L10n.string("Playback stats copied")
-                                   : L10n.string("Couldn’t copy playback stats"))
+                               message: copied ? L10n.string("The playback stats have been copied.")
+                                   : L10n.string("Could not copy the playback stats."))
         copyCount += 1
     }
 

@@ -1,3 +1,4 @@
+import { ToastHost } from "../src/components/common/Toast";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createRoot } from "react-dom/client";
 import { act } from "react";
@@ -92,6 +93,7 @@ async function mountShell(
     root.render(
       <BridgeProvider bridge={client}>
         <AppShell snapshot={state} />
+        <ToastHost />
       </BridgeProvider>,
     );
   });
@@ -193,7 +195,7 @@ describe("sidebar pin flow", () => {
     expect(harness.container.querySelector(".astrid-sidebar__label")?.textContent).toBe("Home");
     // Toast feedback names the action and the item.
     expect(document.querySelector(".astrid-toast")?.textContent).toContain(
-      t("Pinned “{title}” to the top of the sidebar.", { title: "Watchlist" }),
+      "“Watchlist” has been pinned to the top of the sidebar.",
     );
 
     // The menu now offers unpin; using it removes the pin and confirms.
@@ -201,7 +203,7 @@ describe("sidebar pin flow", () => {
     await pressMenu(t("Unpin from top"));
     expect(readSidebarLayout(SCOPE).pinned).toEqual([]);
     expect(document.querySelector(".astrid-toast")?.textContent).toContain(
-      t("Unpinned “{title}” from the sidebar.", { title: "Watchlist" }),
+      "“Watchlist” has been unpinned from the sidebar.",
     );
     await harness.unmount();
   });
@@ -290,7 +292,7 @@ describe("sidebar pin flow", () => {
     await pressMenu(t("Hide from sidebar"));
     expect(readSidebarLayout(SCOPE).hidden).toEqual(["history"]);
     expect(document.querySelector(".astrid-toast")?.textContent).toContain(
-      t("Hidden “{title}” from the sidebar.", { title: "History" }),
+      "“History” has been hidden from the sidebar.",
     );
     await harness.unmount();
   });
@@ -309,7 +311,7 @@ describe("sidebar pin flow", () => {
       });
       expect(readSidebarLayout(SCOPE).pinned).toEqual([]);
       expect(document.querySelector(".astrid-toast")?.textContent).toContain(
-        t("Couldn't save the sidebar layout on this Mac."),
+        "Could not pin “Watchlist”. The sidebar layout could not be saved on this Mac.",
       );
     } finally {
       Storage.prototype.setItem = original;

@@ -166,6 +166,12 @@ nonisolated struct SubtitleBrowseToast: Equatable, Sendable {
 
     let kind: Kind
     let message: String
+
+    static func added(language: String) -> String {
+        L10n.string(
+            "{language} subtitles have been added.",
+            arguments: ["language": SubtitleLanguageName.displayName(for: language)])
+    }
 }
 
 extension SubtitleBrowseToast.Kind {

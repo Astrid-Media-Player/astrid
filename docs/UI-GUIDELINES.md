@@ -211,7 +211,7 @@ whole when the window is narrow.
 | **Facts list** | Read-only key/value facts (sync status: source, last sync, next sync). | `.astrid-collection-detail__facts` (`dl`) |
 | **Section heading** | The title of a section or row on a page. All of them share one style. | `.astrid-row__title`, `.astrid-detail__section-title` |
 | **Notice / banner** | Inline problem or status inside a page, sheet or dialog. Tone is `error`, `warning` or `success`. | `Notice` |
-| **Toast** | Transient confirmation after an action ("Added to collection", "Synced…"). Auto-dismisses; never carries the only copy of an error. | `Toast`, `ToastRegion` |
+| **Toast** | Transient outcome of an action. Never the only copy of an error the viewer must act on in a form. See [Toasts](#toasts). | `showToast`, `toastMessages` |
 | **StateView** | Full empty / error / unavailable state: one glyph, a short title, a sentence and at most one primary action (e.g. Retry, or "New collection"). | `StateView` from `components/common` |
 | **Skeleton** | Loading placeholder that mirrors the loaded layout's geometry (grid cards, rows), shown only after a short delay so fast answers never flash. | `Skeleton`, `PageSkeletons`, `CollectionsSkeleton` |
 | **Menu / context menu** | Secondary actions on an item (collection card ⋯ menu: open, sync, share, delete; right-click on poster cards). | `ContextMenu`, `.astrid-menu`, `.astrid-account-menu__item` |
@@ -240,6 +240,26 @@ whole when the window is narrow.
   background there.
 - Use `aria-label`s on icon-only buttons, `role="tablist"`/`aria-selected` for
   tabs, `role="switch"` for switches, `aria-pressed` for segmented options.
+
+### Toasts
+
+Call `showToast` from anywhere. `ToastHost` at the app root draws every toast,
+stacks at most three, times them by tone and announces them to VoiceOver. Do
+not render a toast, or keep its timer, in a screen.
+
+- Say what happened to what, in one full sentence: “Heat” has been added to
+  your watchlist. Put names in curly quotes. An episode is “S1 E2 · Title” and
+  a season is “Show · Season 2”.
+- A failure starts with "Could not" and names the same thing, then gives the
+  reason native reported. Join them with `withReason`. When there is no reason,
+  stop there. Never guess one.
+- Say it succeeded only after the server or native confirms it. Until then use a
+  neutral toast that ends in an ellipsis, and give both the same `operation` so
+  the result replaces it.
+- Write one string for one item and another for several.
+- `success` did it, `warning` did part of it, `error` did not do it, and
+  `neutral` reports progress or that nothing changed.
+- When a dialog stays open and shows the error itself, do not raise a toast too.
 
 ## 5. Seasonal decorations
 

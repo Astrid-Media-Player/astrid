@@ -7,6 +7,8 @@ import type {
 } from "../../bridge/types";
 import { useBridge } from "../../app/BridgeContext";
 import { useBridgeEvent } from "../../hooks/useBridgeEvent";
+import { reasonFrom, withReason } from "../../components/common/toastMessages";
+import { showToast } from "../../components/common/toasts";
 import { t } from "../../i18n";
 
 // ---------------------------------------------------------------------------
@@ -116,10 +118,20 @@ export function useItemRefreshBusy(itemID: string | undefined): boolean {
  */
 export type ItemRefreshMode = NonNullable<ItemMetadataRefreshStatePayload["mode"]>;
 
-export interface ItemMetadataRefreshNotice {
-  message: string;
-  tone: "success" | "error" | "neutral";
-  icon?: "spinner" | "checkCircle" | "warningCircle" | "info";
+/** How an item is named in a sentence. */
+const quoted = (title: string | undefined) => (title ? `“${title}”` : t("this title"));
+
+const operationOf = (itemID: string) => `itemRefresh:${itemID}`;
+
+function showFailure(itemID: string, title: string | undefined, reason?: string) {
+  showToast({
+    message: withReason(
+      t("Could not refresh the metadata for {title}.", { title: quoted(title) }),
+      reason,
+    ),
+    tone: "error",
+    operation: operationOf(itemID),
+  });
 }
 
 export interface ItemMetadataRefreshHook {
@@ -135,14 +147,12 @@ export interface ItemMetadataRefreshHook {
  * @param enabled Whether the account may curate metadata (the same guard as
  * "Edit Metadata…"): false keeps the hook inert — no commands are sent, no
  * events are watched, and nothing is toasted.
- * @param onNotice Shows the submission or terminal outcome as a toast.
  * @param onRefreshed Called when an item's refresh reaches a terminal
  * successful state so the screen can re-read the item (the native side also
  * announces `catalog.titleChanged`, which screens already listen to).
  */
 export function useItemMetadataRefresh(
   enabled: boolean,
-  onNotice: (notice: ItemMetadataRefreshNotice) => void,
   onRefreshed?: (itemID: string) => void,
 ): ItemMetadataRefreshHook {
   const bridge = useBridge();
@@ -158,52 +168,38 @@ export function useItemMetadataRefresh(
   // native's).
   const pending = useRef(new Set<string>());
   const [, setPendingVersion] = useState(0);
-  const noticeRef = useRef(onNotice);
-  noticeRef.current = onNotice;
   const refreshedRef = useRef(onRefreshed);
   refreshedRef.current = onRefreshed;
 
   const announceOutcome = useCallback((itemID: string, state: ItemMetadataRefreshStatePayload) => {
-    const title = titles.current.get(itemID) ?? "";
-    const label = title || t("This library is no longer available, or an error occurred.");
+    const name = titles.current.get(itemID);
+    const title = quoted(name);
+    const operation = operationOf(itemID);
     if (state.phase === "succeeded") {
       const token = `succeeded:${state.detail ?? ""}`;
       if (announced.current.get(itemID) !== token) {
         announced.current.set(itemID, token);
-        const detail = state.detail ?? "";
-        noticeRef.current({
-          message:
-            detail.length > 0
-              ? t("Finished refreshing metadata for “{title}”: {detail}.", { title: label, detail })
-              : state.mode === "reset"
-                ? t("“{title}” now has its provider's details.", { title: label })
-                : t("Finished refreshing metadata for “{title}”.", { title: label }),
-          tone: "success",
-          icon: "checkCircle",
-        });
+        const summary =
+          state.mode === "reset"
+            ? t("The metadata for {title} has been reset to its provider's details.", { title })
+            : t("The metadata for {title} has been refreshed.", { title });
+        showToast({ message: withReason(summary, state.detail), tone: "success", operation });
         refreshedRef.current?.(itemID);
       }
     } else if (state.phase === "failed" && state.message) {
       const token = `failed:${state.message}`;
       if (announced.current.get(itemID) !== token) {
         announced.current.set(itemID, token);
-        noticeRef.current({
-          message: t("Couldn't refresh metadata for “{title}”: {message}", {
-            title: label,
-            message: state.message,
-          }),
-          tone: "error",
-          icon: "warningCircle",
-        });
+        showFailure(itemID, name, state.message);
       }
     } else if (state.phase === "canceled") {
       const token = "canceled";
       if (announced.current.get(itemID) !== token) {
         announced.current.set(itemID, token);
-        noticeRef.current({
-          message: t("The metadata refresh of “{title}” was canceled.", { title: label }),
+        showToast({
+          message: t("The metadata refresh for {title} has been cancelled.", { title }),
           tone: "neutral",
-          icon: "info",
+          operation,
         });
       }
     }
@@ -266,7 +262,6 @@ export function useItemMetadataRefresh(
       if (pending.current.has(itemID)) return;
       if (isItemRefreshing(itemID)) return;
       titles.current.set(itemID, title);
-      const label = title || t("This library is no longer available, or an error occurred.");
       announced.current.delete(itemID);
       setPending(itemID, true);
       // The item is being submitted: every representation of it reads as
@@ -277,11 +272,7 @@ export function useItemMetadataRefresh(
         .then((result) => {
           if (!result || !result.state) {
             recordItemRefreshState(itemID, { phase: "idle", isBusy: false });
-            noticeRef.current({
-              message: t("This account can't refresh metadata."),
-              tone: "error",
-              icon: "warningCircle",
-            });
+            showFailure(itemID, title, t("This account can't refresh metadata."));
             return;
           }
           recordItemRefreshState(itemID, result.state);
@@ -291,54 +282,36 @@ export function useItemMetadataRefresh(
             if (result.state.message) {
               announced.current.set(itemID, `failed:${result.state.message}`);
             }
-            noticeRef.current({
-              message:
-                result.state.message &&
-                result.state.message !== t("This account can't refresh metadata.")
-                  ? t("Couldn't refresh metadata for “{title}”: {message}", {
-                      title: label,
-                      message: result.state.message,
-                    })
-                  : t("This account can't refresh metadata."),
-              tone: "error",
-              icon: "warningCircle",
-            });
+            showFailure(itemID, title, result.state.message);
             return;
           }
           if (result.outcome === "alreadyInProgress") {
-            noticeRef.current({
-              message: t("A metadata refresh of “{title}” is already running.", { title: label }),
+            showToast({
+              message: t("A metadata refresh for {title} is already running.", {
+                title: quoted(title),
+              }),
               tone: "neutral",
-              icon: "info",
+              operation: operationOf(itemID),
             });
             return;
           }
           // Accepted: immediate feedback that the request was accepted and the
           // refresh is running. Completion (or failure) is announced later
           // from the monitored job.
-          noticeRef.current({
+          showToast({
             message:
               mode === "reset"
-                ? t("Resetting “{title}” to its provider…", { title: label })
-                : t("Refreshing metadata for “{title}”…", { title: label }),
+                ? t("Resetting the metadata for {title}…", { title: quoted(title) })
+                : t("Refreshing the metadata for {title}…", { title: quoted(title) }),
             tone: "neutral",
             icon: "spinner",
+            operation: operationOf(itemID),
           });
         })
-        .catch((error) => {
+        .catch((error: unknown) => {
           // The submission never reached native's state: stop showing busy.
           recordItemRefreshState(itemID, { phase: "failed", message: "", isBusy: false });
-          const message =
-            error && typeof error === "object" && "message" in error
-              ? String((error as { message: unknown }).message).trim()
-              : "";
-          noticeRef.current({
-            message: message
-              ? t("Couldn't refresh metadata for “{title}”: {message}", { title: label, message })
-              : t("This account can't refresh metadata."),
-            tone: "error",
-            icon: "warningCircle",
-          });
+          showFailure(itemID, title, reasonFrom(error));
         })
         .finally(() => {
           // Native's state (accepted / running / failed) now governs the busy

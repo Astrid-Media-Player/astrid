@@ -14,7 +14,7 @@ import {
   formatBytes,
   formatRemainingTime,
   formatSpeed,
-  qualityOutcomeNotice,
+  qualityOutcomeToast,
 } from "../src/features/downloads";
 import { t } from "../src/i18n";
 
@@ -236,7 +236,7 @@ describe("Download state controls", () => {
 
   it("formats quality replacement completion, failure and cancellation notices", () => {
     expect(
-      qualityOutcomeNotice({
+      qualityOutcomeToast({
         schema: "downloads.qualityOutcome.v1",
         downloadID: "dl-1",
         title: "Heat",
@@ -246,11 +246,12 @@ describe("Download state controls", () => {
         qualityMaxHeight: 1080,
       }),
     ).toEqual({
-      message: t("Quality changed to {quality}", { quality: t("Full HD") }),
+      message: "The download quality of “Heat” has been changed to Full HD.",
       tone: "success",
+      operation: "quality:dl-1",
     });
     expect(
-      qualityOutcomeNotice({
+      qualityOutcomeToast({
         schema: "downloads.qualityOutcome.v1",
         downloadID: "dl-1",
         title: "Heat",
@@ -258,9 +259,12 @@ describe("Download state controls", () => {
         quality: "10mbps",
         errorMessage: "Original kept.",
       }),
-    ).toEqual({ message: "Original kept.", tone: "error" });
+    ).toMatchObject({
+      message: "Could not change the download quality of “Heat”. Original kept.",
+      tone: "error",
+    });
     expect(
-      qualityOutcomeNotice({
+      qualityOutcomeToast({
         schema: "downloads.qualityOutcome.v1",
         downloadID: "dl-1",
         title: "Heat",

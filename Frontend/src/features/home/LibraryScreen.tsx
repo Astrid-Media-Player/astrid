@@ -23,7 +23,6 @@ import { useCatalogChangeRefresh } from "../../hooks/useCatalogItemEvents";
 import { useTitleChangeRefresh } from "../../hooks/useTitleChangeRefresh";
 import { usePlaybackChangeRefresh } from "../../hooks/usePlaybackSurfaceRefresh";
 import { PosterGrid, PosterRow, type CardSelection } from "../../components/media/PosterCard";
-import { Toast, ToastRegion } from "../../components/common/Toast";
 import { StateView } from "../../components/common/StateView";
 import { LibrarySkeleton, PosterGridSkeleton } from "./PageSkeletons";
 import { NewCollectionFlow } from "../collections";
@@ -496,7 +495,6 @@ function CollectionsTab({
     {},
   );
   const [flowOpen, setFlowOpen] = useState(false);
-  const [notice, setNotice] = useState<{ message: string; tone: "success" | "error" } | null>(null);
   const state = collections.data;
 
   if (collections.error) {
@@ -582,22 +580,9 @@ function CollectionsTab({
               void collections.reload();
             }}
             onRefresh={() => void collections.reload()}
-            onNotice={(message, tone) => setNotice({ message, tone })}
           />
         ) : null}
       </DialogPresence>
-
-      {notice ? (
-        <ToastRegion>
-          <Toast
-            message={notice.message}
-            tone={notice.tone}
-            icon={notice.tone === "success" ? "checkCircle" : "warningCircle"}
-            dismissAfter={3500}
-            onDismiss={() => setNotice(null)}
-          />
-        </ToastRegion>
-      ) : null}
     </div>
   );
 }

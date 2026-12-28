@@ -1,3 +1,4 @@
+import { ToastHost } from "../src/components/common/Toast";
 import { describe, expect, it, afterEach } from "vitest";
 import { createRoot } from "react-dom/client";
 import { act } from "react";
@@ -134,6 +135,7 @@ async function mountShell(
     root.render(
       <BridgeProvider bridge={client}>
         <AppShell snapshot={state} />
+        <ToastHost />
       </BridgeProvider>,
     );
   });
@@ -324,9 +326,7 @@ describe("Refresh Metadata in the shell (permission guard, single-item, toasts)"
       });
     });
     const toast = document.querySelector(".astrid-toast");
-    expect(toast?.textContent).toContain(
-      t("Refreshing metadata for “{title}”…", { title: "Other" }),
-    );
+    expect(toast?.textContent).toContain("Refreshing the metadata for “Other”…");
     expect(toast?.getAttribute("data-tone")).toBe("neutral");
     await harness.unmount();
   });
@@ -433,9 +433,7 @@ describe("Refresh Metadata in the shell (permission guard, single-item, toasts)"
       });
     });
     const toast = document.querySelector(".astrid-toast");
-    expect(toast?.textContent).toContain(
-      t("Finished refreshing metadata for “{title}”.", { title: "Heat" }),
-    );
+    expect(toast?.textContent).toContain("The metadata for “Heat” has been refreshed.");
     expect(toast?.getAttribute("data-tone")).toBe("success");
 
     // A repeated terminal state is not toasted again (same toast remains —
@@ -502,10 +500,7 @@ describe("Refresh Metadata in the shell (permission guard, single-item, toasts)"
     });
     const toast = document.querySelector(".astrid-toast");
     expect(toast?.textContent).toContain(
-      t("Couldn't refresh metadata for “{title}”: {message}", {
-        title: "Heat",
-        message: "Provider unavailable",
-      }),
+      "Could not refresh the metadata for “Heat”. Provider unavailable.",
     );
     expect(toast?.getAttribute("data-tone")).toBe("error");
     await harness.unmount();
@@ -576,9 +571,7 @@ describe("Refresh Metadata in the shell (permission guard, single-item, toasts)"
         .click();
     });
     const toast = document.querySelector(".astrid-toast");
-    expect(toast?.textContent).toContain(
-      t("A metadata refresh of “{title}” is already running.", { title: "Heat" }),
-    );
+    expect(toast?.textContent).toContain("A metadata refresh for “Heat” is already running.");
     expect(toast?.getAttribute("data-tone")).toBe("neutral");
     await harness.unmount();
   });
@@ -649,6 +642,7 @@ describe("Refresh Metadata on title, season and episode menus", () => {
               refreshed = [itemID, title];
             }}
           />
+          <ToastHost />
         </BridgeProvider>,
       );
     });

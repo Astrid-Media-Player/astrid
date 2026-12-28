@@ -21,7 +21,9 @@ import { Icon } from "../../components/common/Icon";
 import { ConfirmDialog } from "../../components/common/ConfirmDialog";
 import { ContextMenu } from "../../components/menus/ContextMenu";
 import { PosterGridSkeleton } from "../home/PageSkeletons";
-import { Toast, ToastRegion } from "../../components/common/Toast";
+import { reasonFrom, withReason } from "../../components/common/toastMessages";
+import { showToast } from "../../components/common/toasts";
+import { showCollectionSync, showSyncFailure } from "./collectionToasts";
 import { StateView } from "../../components/common/StateView";
 import { t } from "../../i18n";
 import { useCollections } from "./useCollections";
@@ -62,7 +64,6 @@ export function CollectionsScreen({ openCollection }: CollectionsScreenProps) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<CollectionPayload | null>(null);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<{ message: string; tone: "success" | "error" } | null>(null);
   const [orderedOwn, setOrderedOwn] = useState<CollectionPayload[] | null>(null);
 
   // The drag/reorder edits the list locally until the server confirms.
@@ -162,11 +163,17 @@ export function CollectionsScreen({ openCollection }: CollectionsScreenProps) {
       .send<CollectionsState>(Commands.collectionDelete, { collectionID: collection.id })
       .then((next) => {
         collections.replace(next);
-        setNotice({ message: t("Deleted “{name}”", { name: collection.name }), tone: "success" });
+        showToast({
+          message: t("“{name}” has been deleted.", { name: collection.name }),
+          tone: "success",
+        });
       })
       .catch((error) => {
-        setNotice({
-          message: errorMessage(error, t("Unable to delete “{name}”", { name: collection.name })),
+        showToast({
+          message: withReason(
+            t("Could not delete “{name}”.", { name: collection.name }),
+            reasonFrom(error),
+          ),
           tone: "error",
         });
       })
@@ -176,7 +183,6 @@ export function CollectionsScreen({ openCollection }: CollectionsScreenProps) {
   // Showing / stopping sharing: the shared confirmation flow (used by the
   // collection page's menu too).
   const sharing = useCollectionSharing({
-    onNotice: (message, tone) => setNotice({ message, tone }),
     onChanged: (next) => collections.replace(next),
   });
 
@@ -188,28 +194,11 @@ export function CollectionsScreen({ openCollection }: CollectionsScreenProps) {
         source: "user",
       })
       .then((result) => {
-        if (result?.errorMessage) {
-          // The sync ran but failed: say so rather than claiming success.
-          setNotice({
-            message: errorMessage(
-              { message: result.errorMessage },
-              t("Unable to sync “{name}”", { name: collection.name }),
-            ),
-            tone: "error",
-          });
-        } else {
-          setNotice({
-            message: result?.notice ?? t("Synced “{name}”", { name: collection.name }),
-            tone: "success",
-          });
-        }
+        if (result) showCollectionSync(collection.name, result);
         return collections.reload();
       })
       .catch((error) => {
-        setNotice({
-          message: errorMessage(error, t("Unable to sync “{name}”", { name: collection.name })),
-          tone: "error",
-        });
+        showSyncFailure(collection.name, reasonFrom(error));
       })
       .finally(() => setBusy(false));
   };
@@ -222,8 +211,11 @@ export function CollectionsScreen({ openCollection }: CollectionsScreenProps) {
       .then((fresh) => collections.replace(fresh))
       .catch((error) => {
         setOrderedOwn(null);
-        setNotice({
-          message: errorMessage(error, t("Unable to save the collection")),
+        showToast({
+          message: withReason(
+            t("Could not save the order of your collections."),
+            reasonFrom(error),
+          ),
           tone: "error",
         });
       });
@@ -440,7 +432,6 @@ export function CollectionsScreen({ openCollection }: CollectionsScreenProps) {
               window.setTimeout(() => openCollection(target), DIALOG_CLOSE_MS);
             }}
             onRefresh={() => void collections.reload()}
-            onNotice={(message, tone) => setNotice({ message, tone })}
           />
         ) : null}
       </DialogPresence>
@@ -472,18 +463,6 @@ export function CollectionsScreen({ openCollection }: CollectionsScreenProps) {
           ghost={reorderGrid.ghost}
           elementRef={reorderGrid.ghostElement}
         />
-      ) : null}
-
-      {notice ? (
-        <ToastRegion>
-          <Toast
-            message={notice.message}
-            tone={notice.tone}
-            icon={notice.tone === "success" ? "checkCircle" : "warningCircle"}
-            dismissAfter={3500}
-            onDismiss={() => setNotice(null)}
-          />
-        </ToastRegion>
       ) : null}
     </div>
   );
@@ -528,14 +507,6 @@ function CollectionDragGhost({
     </div>,
     document.body,
   );
-}
-
-function errorMessage(error: unknown, fallback: string): string {
-  if (error && typeof error === "object" && "message" in error) {
-    const message = String((error as { message: unknown }).message);
-    if (message.length > 0) return message;
-  }
-  return fallback;
 }
 
 /** A poster card for a collection. */

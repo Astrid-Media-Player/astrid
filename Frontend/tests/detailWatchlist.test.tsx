@@ -1,3 +1,4 @@
+import { ToastHost } from "../src/components/common/Toast";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createRoot } from "react-dom/client";
 import { act } from "react";
@@ -90,6 +91,7 @@ async function mountWith(
           openTitle={() => {}}
           onWatchlistChanged={onWatchlistChanged}
         />
+        <ToastHost />
       </BridgeProvider>,
     );
   });
@@ -222,7 +224,7 @@ describe("Title detail watchlist action", () => {
   it("does not replay an old action toast when loading a title", async () => {
     const { root } = await mountWith(
       state({
-        toast: { kind: "watchlistAdded", message: "Added to watchlist" },
+        toast: { kind: "watchlistAdded", message: "“Heat” has been added to your watchlist." },
       }),
     );
     expect(document.querySelector(".astrid-toast")).toBeNull();
@@ -263,7 +265,7 @@ describe("Title detail watchlist action", () => {
         ok: true,
         result: state({
           detail: detail({ viewerState: { played: false, isFavorite: false, inWatchlist: true } }),
-          toast: { kind: "watchlistAdded", message: "Added to watchlist" },
+          toast: { kind: "watchlistAdded", message: "“Heat” has been added to your watchlist." },
         }),
       });
     });
@@ -271,7 +273,7 @@ describe("Title detail watchlist action", () => {
       "Remove from Watchlist",
     );
     expect(document.querySelector(".astrid-toast__message")?.textContent).toBe(
-      "Added to watchlist",
+      "“Heat” has been added to your watchlist.",
     );
     expect(changes).toEqual([["movie:heat-1995", true]]);
     act(() => root.unmount());
@@ -292,7 +294,10 @@ describe("Title detail watchlist action", () => {
         ok: true,
         result: state({
           detail: detail({ viewerState: { played: false, isFavorite: false, inWatchlist: false } }),
-          toast: { kind: "watchlistRemoved", message: "Removed from watchlist" },
+          toast: {
+            kind: "watchlistRemoved",
+            message: "“Heat” has been removed from your watchlist.",
+          },
         }),
       });
     });
@@ -300,7 +305,7 @@ describe("Title detail watchlist action", () => {
       "Add to Watchlist",
     );
     expect(document.querySelector(".astrid-toast__message")?.textContent).toBe(
-      "Removed from watchlist",
+      "“Heat” has been removed from your watchlist.",
     );
     act(() => root.unmount());
   });
@@ -426,6 +431,7 @@ describe("Watchlist sync from detail pages to poster cards", () => {
       root.render(
         <BridgeProvider bridge={new BridgeClient(bridge)}>
           <Harness />
+          <ToastHost />
         </BridgeProvider>,
       );
     });
@@ -464,7 +470,7 @@ describe("Watchlist sync from detail pages to poster cards", () => {
         ok: true,
         result: state({
           detail: detail({ viewerState: { played: false, isFavorite: false, inWatchlist: true } }),
-          toast: { kind: "watchlistAdded", message: "Added to watchlist" },
+          toast: { kind: "watchlistAdded", message: "“Heat” has been added to your watchlist." },
         }),
       });
     });
@@ -553,7 +559,7 @@ describe("Watchlist sync from detail pages to poster cards", () => {
           }),
           seasons: [season],
           episodesBySeason: { "1": [{ ...episode, inWatchlist: true }] },
-          toast: { kind: "watchlistAdded", message: "Added to watchlist" },
+          toast: { kind: "watchlistAdded", message: "“Heat” has been added to your watchlist." },
         }),
       });
     });
