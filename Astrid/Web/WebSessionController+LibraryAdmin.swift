@@ -29,6 +29,7 @@ extension WebSessionController {
                 return await home.scope()
             }
         )
+        model.isRealtimeConnected = { [weak self] in self?.realtimeEvents?.isConnected == true }
         model.onChange = { [weak self] in
             self?.emitLibraryAdminChanged()
         }

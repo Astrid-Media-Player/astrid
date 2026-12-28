@@ -1104,7 +1104,8 @@ separate operations, never substituted for one another:
   `scan.failed`, `scan.cancelled`) carry one `ScanRun`
   (`{id, library_id, status, error_message?, …}`). `scan.completed`,
   `scan.failed` and `scan.cancelled` clear the scan indicator for that library
-  id the moment Silo finishes, fails or cancels the scan; a failed scan's
+  id the moment Silo finishes, fails or cancels its last queued or running scan,
+  since a library can have several; a failed scan's
   reason (`error_message`) is reported; the subscription snapshot also restores
   active scans after a socket reconnect. The socket reconnects with backoff
   after a drop; it stops until the session changes when the server offers none
@@ -1114,7 +1115,8 @@ separate operations, never substituted for one another:
   (`GET /api/v2/libraries`) carries `last_scanned_at`, "when a scan of the
   library last finished" (advanced when a full library scan completes); the
   model captures it before the scan and polls `listLibraries` once per scanning
-  library until it advances, stopping after 30 minutes or repeated read
+  library until it advances, never while the socket delivers scan events,
+  stopping after 30 minutes or repeated read
   failures so the indicator can never stay up indefinitely. A scan cannot be
   restored after a model reset without a live socket because Silo has no REST
   scan job; the subscription snapshot restores it on the next connect.

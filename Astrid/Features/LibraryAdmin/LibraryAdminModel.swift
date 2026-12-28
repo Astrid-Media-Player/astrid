@@ -10,9 +10,8 @@
 //
 //  * A filesystem scan (`startLibraryScan`, `POST /api/v2/scan`) is accepted
 //    with `202` and runs asynchronously on the server; Silo exposes no HTTP
-//    job resource for a scan, only realtime socket events Astrid does not
-//    subscribe to, so the model can tell the person it was accepted and is
-//    running, never that it finished.
+//    job resource for a scan, so the realtime `scans` channel says when it
+//    ends. While that channel is down, `last_scanned_at` is polled instead.
 //  * A metadata refresh (`refreshLibraryMetadata`,
 //    `POST /api/v2/libraries/{id}/refresh-metadata`) is accepted with `202`
 //    and the canonical `AdminJob`; the model monitors it to a terminal state
@@ -102,6 +101,9 @@ final class LibraryAdminModel {
     /// timestamp (failed, canceled, or the server changed) must not keep the
     /// indicator up forever.
     static let scanMonitorMaximumSeconds = 30 * 60
+    /// How often a scan's monitor checks that events still arrive. It reads
+    /// nothing while they do.
+    static let liveScanCheckSeconds = 30
     /// Consecutive failed reads after which polling stops and the operation is
     /// no longer shown as running: a monitor that is unavailable must not
     /// display an indicator indefinitely.
@@ -137,6 +139,15 @@ final class LibraryAdminModel {
     /// Libraries whose running refresh had cancellation requested, kept until
     /// the job is terminal so a read that raced the request stays `canceling`.
     @ObservationIgnored var cancelRequested: Set<String> = []
+    /// The scan runs Silo reported as queued or running, by library id. A
+    /// library can have several, and is scanning until the last one ends.
+    @ObservationIgnored var activeScanRuns: [String: Set<String>] = [:]
+    /// Libraries whose scan ended before the request that started it answered.
+    @ObservationIgnored var scansEndedWhileStarting: Set<String> = []
+    /// Whether the `scans` channel has delivered anything to this session.
+    @ObservationIgnored var receivesScanEvents = false
+    /// Whether the events socket is connected now.
+    @ObservationIgnored var isRealtimeConnected: @MainActor () -> Bool = { false }
     /// Scan monitors, keyed by library id: follow `last_scanned_at` until a
     /// scan completes (or the monitor times out / fails).
     @ObservationIgnored var scanMonitorTasks: [String: Task<Void, Never>] = [:]
@@ -241,6 +252,9 @@ final class LibraryAdminModel {
         restoreTask?.cancel()
         restoreTask = nil
         states = [:]
+        activeScanRuns = [:]
+        scansEndedWhileStarting = []
+        receivesScanEvents = false
         cancelRequested = []
         needsRestore = true
         scanSupport = .unknown
@@ -325,6 +339,7 @@ final class LibraryAdminModel {
 
     func performScan(_ libraryID: String) async -> LibraryAdminOutcome {
         setScan(libraryID, .starting)
+        scansEndedWhileStarting.remove(libraryID)
         guard let scope = await scope() else {
             setScan(libraryID, .failed(LoadFailure(kind: .signedOut).message))
             return .failed(message: LoadFailure(kind: .signedOut).message)
@@ -366,6 +381,10 @@ final class LibraryAdminModel {
             // is no scan job resource to monitor; the state reports acceptance
             // and a monitor follows `last_scanned_at` until the scan finishes
             // (or the monitor times out), so the indicator is not indefinite.
+            if scansEndedWhileStarting.remove(libraryID) != nil, activeScanRuns[libraryID] == nil {
+                // The event already set how it ended.
+                return .accepted
+            }
             setScan(libraryID, .accepted(baseline: baseline ?? nil))
             startScanMonitor(libraryID: libraryID, baseline: baseline ?? nil)
             return .accepted

@@ -364,4 +364,58 @@ struct LibraryAdminRealtimeModelTests {
         model.applyRealtimeScanEvent(ScanRunEvent(id: "ext-1", libraryID: "2", status: "completed"))
         #expect(!model.isScanActive("2"))
     }
+
+    /// Silo queues a follow-up for a scan asked for while another runs.
+    @Test(arguments: ["completed", "failed", "cancelled"])
+    func theIndicatorStaysUntilTheLastScanOfALibraryEnds(_ status: String) async {
+        let model = makeModel(LibraryAdminStub())
+        defer { model.reset() }
+
+        model.applyRealtimeScanSnapshot([
+            ScanRunEvent(id: "s1", libraryID: "1", status: "running"),
+            ScanRunEvent(id: "s2", libraryID: "1", status: "accepted")
+        ])
+        model.applyRealtimeScanEvent(ScanRunEvent(id: "s1", libraryID: "1", status: status))
+        #expect(model.isScanActive("1"))
+
+        model.applyRealtimeScanEvent(ScanRunEvent(id: "s2", libraryID: "1", status: "completed"))
+        #expect(!model.isScanActive("1"))
+        #expect(model.scanMonitorTasks["1"] == nil)
+    }
+
+    @Test
+    func aScanThatEndsBeforeItsRequestAnswersIsNotLeftRunning() async {
+        let client = LibraryAdminStub()
+        let model = makeModel(client)
+        defer { model.reset() }
+        let gate = SuspendedRead()
+        await client.holdScan(gate)
+
+        async let outcome = model.scan("1")
+        await gate.waitForRead()
+        model.applyRealtimeScanEvent(ScanRunEvent(id: "s1", libraryID: "1", status: "accepted"))
+        model.applyRealtimeScanEvent(ScanRunEvent(id: "s1", libraryID: "1", status: "completed"))
+        await gate.release()
+
+        #expect(await outcome == .accepted)
+        #expect(!model.isScanActive("1"))
+    }
+
+    @Test
+    func librariesAreReadForAScanOnlyWhileEventsAreDown() async {
+        let client = LibraryAdminStub()
+        let model = makeModel(client)
+        defer { model.reset() }
+        var connected = true
+        model.isRealtimeConnected = { connected }
+
+        model.applyRealtimeScanSnapshot([ScanRunEvent(id: "s1", libraryID: "1", status: "running")])
+        try? await Task.sleep(for: .milliseconds(60))
+        #expect(await client.libraryCalls == 0)
+        #expect(model.isScanActive("1"))
+
+        connected = false
+        await waitUntilAsync { await client.libraryCalls > 0 }
+        #expect(await client.libraryCalls > 0)
+    }
 }
