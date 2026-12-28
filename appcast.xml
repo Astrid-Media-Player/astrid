@@ -5,32 +5,77 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>Astrid</title>
         <sparkle:bundleIdentifier>lewislarsen.Astrid</sparkle:bundleIdentifier>
         <item>
-            <title>0.8.1</title>
-            <pubDate>Sun, 27 Dec 2026 06:00:12 +0000</pubDate>
-            <link>https://github.com/Astrid-Media-Player/astrid/releases/tag/v0.8.1</link>
-            <sparkle:version>12</sparkle:version>
-            <sparkle:shortVersionString>0.8.1</sparkle:shortVersionString>
+            <title>0.9.0</title>
+            <pubDate>Mon, 28 Dec 2026 02:56:26 +0000</pubDate>
+            <link>https://github.com/Astrid-Media-Player/astrid/releases/tag/v0.9.0</link>
+            <sparkle:version>13</sparkle:version>
+            <sparkle:shortVersionString>0.9.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>15.8</sparkle:minimumSystemVersion>
             <description sparkle:format="markdown"><![CDATA[## What's Changed
 
-- Switching back to a PIN-protected profile now asks for its PIN again.
-- Forgetting a server now also signs you out of it on Silo when the server can be reached.
-- Signing out or forgetting a server now removes its cached artwork and profile photos from your Mac.
-- After a Silo Remote request is denied or ignored, Astrid now waits 30 seconds before showing another.
-- Fixed an issue where some requests could pass a profile's PIN verification to another address if the server redirected them.
-- Fixed a security issue where other software running on your Mac could load its own code into Astrid.
-- Fixed a bug where an invalid number from a server could cause Astrid to quit.
-- Fixed a bug where a malformed subtitle file could cause Astrid to stop responding.
-- Fixed an issue where very large images or responses from a server could use excessive memory.
-- Fixed an issue where server addresses and title identifiers could appear in your Mac's system log.
-- Astrid now applies stricter checks to the artwork and media addresses it receives from a server.
+Some features need a recent version of Silo Server. This update also upgrades Astrid's local database, which older versions of Astrid cannot open afterwards.
 
-**Full Changelog**: https://github.com/Astrid-Media-Player/astrid/compare/v0.8.0...v0.8.1
+### New
+
+- 'Edit Home' in the account menu lets you reorder, hide, rename, add and delete Home rows and choose the banner. Silo saves the layout for your profile on every device.
+- Added Silo Wrapped, an animated recap of your profile's year of viewing. It is available from the History page all year and from the toolbar between 17 December and 16 January.
+- The primary profile can now set restrictions for any profile in the household from the profile picker, including content ratings, playback quality, requests, hidden tags and libraries.
+- You can now search for and request missing titles, and read your Silo notifications.
+- Added support for choosing which version of a title to play. By default, Astrid opens the version you last watched or the one Silo recommends.
+- Movies and episodes split across several files now resume in the right part, and each part continues into the next automatically.
+- The player now has a Skip Forward button, buttons to skip intros and recaps, and chapter navigation. The skip buttons and arrow keys use the durations set in Silo.
+- Libraries, series and seasons can now be shuffled.
+- Title pages now show extras, trailers and box sets.
+- You can now rate titles, mark them as 'Not Interested' and remove them from your history.
+- Libraries can now be sorted by progress or plays and filtered by rating, resolution and language. You can also set audio and subtitle languages for each library.
+- Search results can now be narrowed to titles starting with a particular letter, or with a number or symbol.
+- Astrid now lists Silo servers found on your local network when you connect. macOS asks for permission to access the network first.
+- The sign-in screen now lets you choose a sign-in provider or request a password reset email, where your server supports it.
+- Added a Playback menu, along with menu items and shortcuts for Settings, Search, Switch Profile and Sign Out.
+- Media keys and Now Playing controls can now change episode or skip, depending on what is playing.
+- Added an optional notification for when downloads finish or fail while you are using another app.
+- 'Resume at live' in Live TV settings makes Play return to the live broadcast after a pause. It is off by default.
+
+### Improved
+
+- Settings now groups preferences by topic and shows which are saved on this Mac and which are saved by Silo. Settings search also finds setting names and option values.
+- Live TV now appears in the sidebar only when your profile has channels, and scheduled channels can play a different version of a programme when the scheduled file is unsuitable.
+- Downloads now wait on personal hotspots and in Low Data Mode, unless you allow them in Settings.
+- A Mac connected to power now stays awake until downloads finish, and the download folders Astrid manages are excluded from Time Machine backups.
+- Astrid now reopens its window where you left it, instead of filling the screen at every launch.
+- Astrid now follows the Increase Contrast and Reduce Transparency settings in macOS, and High Contrast now applies to Settings and other sheets.
+- Lists and settings changed on another device now update in Astrid without a manual refresh.
+- Astrid now uses less processing power on pages with many posters, during downloads and during playback.
+- When playback cannot start because the server is recovering, Astrid now keeps trying for up to a minute.
+- The connect and sign-in screens have a new wave background, and dialogs, controls and the sidebar's right-click menu have a more consistent appearance.
+
+### Fixed
+
+- Fixed an issue where resuming a partly rewatched episode could start it from the beginning and overwrite your place.
+- Fixed an issue where a stopped title could start playing again after the Silo server restarted.
+- Fixed a bug where closing, pausing or retrying during loading could play the wrong title, ignore the pause, or lose your position, audio and subtitle choices.
+- Fixed an issue where a content blocker's URL filter could freeze a video during playback.
+- Fixed an issue where playback of longer transcoded titles could end with an error instead of recovering.
+- Fixed an issue where media keys and remote commands could resume an old Live TV programme after a new one had started.
+- Fixed an issue where Astrid could report HDR support for an SDR display when an HDR display was also connected.
+- Fixed a bug where changes to playback quality, language and Next Up settings could appear saved but have no effect.
+- Fixed an issue where a title finished offline could remain unwatched if you started it again before reconnecting.
+- Downloads now respond when your Mac wakes or a drive is connected or ejected.
+- Fixed an issue where smart collections limited to particular libraries could not be previewed or saved, or could lose their library limit when edited.
+- Collections now refresh when a title is marked as watched or unwatched on another device.
+- Fixed a bug where retrying a failed search cleared the selected genre, and where loading more results could fail repeatedly.
+- Astrid now asks for a profile's PIN again when it has been changed elsewhere, instead of showing locked pages.
+- On servers with live updates, permission and profile changes now take effect without signing in again.
+- 'Edit Metadata' no longer discards unsaved changes when you click outside it.
+- The player controls now stay visible while VoiceOver or Switch Control is on, and VoiceOver can now adjust the seek and volume bars.
+- Fixed an issue where the sidebar background briefly disappeared when moving between TV shows and episodes.
+
+**Full Changelog**: https://github.com/Astrid-Media-Player/astrid/compare/v0.8.1...v0.9.0
 ]]></description>
-            <enclosure url="https://github.com/Astrid-Media-Player/astrid/releases/download/v0.8.1/Astrid-0.8.1.dmg" length="56826282" type="application/octet-stream" sparkle:edSignature="4K4dRWenHbFkhG3VFspJikcdcSONhh/chVM/DiZINit00h/wCe2SRYQk7euy0boOcg21ha4dw05dyQFhKmNTDQ=="></enclosure>
+            <enclosure url="https://github.com/Astrid-Media-Player/astrid/releases/download/v0.9.0/Astrid-0.9.0.dmg" length="58292828" type="application/octet-stream" sparkle:edSignature="KC/uhm7WK11p0DFF+O0fv9JAT/IKCSTqKx4As8Bn32AGJC+N2jbE0u4m7X+Dcg/kWT99GEInuA7195JJB3dEDA=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: NcSgdaW44qAXItuaDJ8+kX9yTVB0K9sz5eiyA3BA5OtPCRUohyTdCLDJ+tjaK09YzlbP1UUv+4tLBtJW+FpTDA==
-length: 2467
+edSignature: gZTvmg1IMdvNl2lSCEUaAWRAr42dGLngCAQtN65HSctLdioe8SZ8xEXbxSzQ+Yg2xfgbPvYu0c1m24d/j/W7Aw==
+length: 7169
 -->
