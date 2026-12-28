@@ -86,7 +86,7 @@ export function ImagesTab({
         const message =
           error && typeof error === "object" && "message" in error
             ? String((error as { message: unknown }).message)
-            : t("The metadata request failed.");
+            : t("That request failed. Try again.");
         setState((current) =>
           current ? { ...current, images: { ...current.images, error: message } } : current,
         );
@@ -129,7 +129,7 @@ export function ImagesTab({
         const message =
           error && typeof error === "object" && "message" in error
             ? String((error as { message: unknown }).message)
-            : t("The metadata request failed.");
+            : t("That request failed. Try again.");
         setState((current) =>
           current
             ? {
@@ -190,7 +190,7 @@ export function ImagesTab({
           const message =
             error && typeof error === "object" && "message" in error
               ? String((error as { message: unknown }).message)
-              : t("The metadata request failed.");
+              : t("That request failed. Try again.");
           setState((current) =>
             current
               ? {
@@ -207,7 +207,7 @@ export function ImagesTab({
     };
     reader.onerror = () => {
       setApplying(false);
-      setLocalError(t("The metadata request failed."));
+      setLocalError(t("That request failed. Try again."));
     };
     reader.readAsDataURL(file);
   };

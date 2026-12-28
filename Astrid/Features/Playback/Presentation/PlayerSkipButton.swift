@@ -33,7 +33,7 @@ struct PlayerSkipButton: View {
         }
         .buttonStyle(PlayerIconButtonStyle())
         .disabled(!(isBack ? model.canSkipBack : model.canSkipForward))
-        .help(label)
+        .help("\(label) (\(isBack ? "←" : "→"))")
         .accessibilityLabel(label)
         .accessibilityIdentifier(isBack ? "player-skip-back-button" : "player-skip-forward-button")
     }

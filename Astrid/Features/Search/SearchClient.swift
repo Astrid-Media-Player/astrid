@@ -322,7 +322,7 @@ nonisolated struct SearchScopeTitles: Equatable, Sendable {
         case let (nil, shows?):
             return shows
         case (nil, nil):
-            return L10n.string("Movies & Shows")
+            return L10n.string("Movies & Series")
         }
     }
 
@@ -331,7 +331,7 @@ nonisolated struct SearchScopeTitles: Equatable, Sendable {
     }
 
     private var showsTitle: String {
-        shows ?? L10n.string("Shows")
+        shows ?? L10n.string("Series")
     }
 }
 

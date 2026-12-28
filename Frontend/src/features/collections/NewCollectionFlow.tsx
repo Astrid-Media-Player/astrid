@@ -3,6 +3,7 @@
 // beside the form for the chosen kind, with the sheet's grouped fields and
 // footer action bar. Creating opens the new collection's editor.
 import { commandFailure } from "../../components/forms/inputFailure";
+import { capitalizeTerm, useLibraryTerms } from "../../libraryTerms";
 import { Tabs } from "../../components/common/Tabs";
 import { SearchInput } from "../../components/forms/SearchInput";
 import { Notice } from "../../components/common/Notice";
@@ -293,7 +294,7 @@ export function NewCollectionFlow({
     {
       id: "smart",
       label: t("Smart"),
-      detail: t("Titles match rules that are configured, like a genre or a rating."),
+      detail: t("Titles that match your rules, such as a genre or rating."),
     },
     {
       id: "synced",
@@ -323,6 +324,12 @@ export function NewCollectionFlow({
       title=""
       subtitle={libraryID ? libraries[0]?.name : undefined}
       onClose={onClose}
+      dirty={
+        name.trim() !== "" ||
+        description.trim() !== "" ||
+        url.trim() !== "" ||
+        query.groups.length > 0
+      }
       busy={busy}
       sidebar={
         <CollectionSheetNav
@@ -421,7 +428,7 @@ export function NewCollectionFlow({
                 <CollectionField>
                   <Input
                     label={t("Maximum titles")}
-                    hint={t("0 means the whole list.")}
+                    hint={t("Enter 0 for the whole list.")}
                     inputMode="numeric"
                     value={limit}
                     onChange={(event) => setLimit(event.target.value.replace(/[^0-9]/g, ""))}
@@ -523,6 +530,7 @@ function SyncedSourceFields({
   timeWindow: string;
   setTimeWindow: (value: string) => void;
 }) {
+  const terms = useLibraryTerms();
   const tabs = [
     { id: "mdblist" as const, label: t("MDBList list") },
     { id: "tmdb" as const, label: t("TMDB chart") },
@@ -561,8 +569,8 @@ function SyncedSourceFields({
             <SegmentedControl
               value={chartMedia}
               options={[
-                { value: "movie", label: t("Movies") },
-                { value: "tv", label: t("TV shows") },
+                { value: "movie", label: capitalizeTerm(terms.movies.plural) },
+                { value: "tv", label: capitalizeTerm(terms.shows.plural) },
               ]}
               onChange={setChartMedia}
               ariaLabel={t("Media")}

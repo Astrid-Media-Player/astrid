@@ -184,7 +184,7 @@ describe("Favourites page", () => {
     expect(container.querySelector(".astrid-grid")).toBeNull();
     expect(container.querySelector(".astrid-state__title")?.textContent).toBe("No favourites yet");
     expect(container.querySelector(".astrid-state__detail")?.textContent).toBe(
-      "Right-click any film or series and choose Add to Favourites to find it here later.",
+      "Right-click any movie or series and choose Add to Favourites to find it here later.",
     );
     act(() => root.unmount());
   });

@@ -28,8 +28,3 @@ export {
   qualityOutcomeToast,
   qualityUnavailableDetail,
 } from "./downloadFormatting";
-export {
-  capitalizeTerm,
-  downloadTerminology,
-} from "./libraryTerminology";
-export type { DownloadTerminology, LibraryTerm } from "./libraryTerminology";

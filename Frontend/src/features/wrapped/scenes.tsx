@@ -1,3 +1,4 @@
+import { capitalizeTerm, type LibraryTerms, useLibraryTerms } from "../../libraryTerms";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import type { WrappedReport, WrappedTitle } from "../../bridge/types";
 import { ArtworkImage } from "../../components/media/ArtworkImage";
@@ -168,6 +169,7 @@ function Sticker({ order, children }: { order: number; children: ReactNode }) {
 }
 
 function TimeScene({ report, cast }: { report: WrappedReport; cast: WrappedTitle[] }) {
+  const terms = useLibraryTerms();
   const inHours = report.watchSeconds >= 3600;
   const amount = Math.max(1, Math.round(report.watchSeconds / (inHours ? 3600 : 60)));
   const wholeDays = Math.round(report.watchSeconds / 86_400);
@@ -191,8 +193,9 @@ function TimeScene({ report, cast }: { report: WrappedReport; cast: WrappedTitle
         ) : null}
         <div className="wrapped-stickers">
           <Sticker order={7}>
-            {t("{count, plural, one {# film} other {# films}}", {
+            {t("{count} {library}", {
               count: formatCount(report.movies),
+              library: report.movies === 1 ? terms.movies.singular : terms.movies.plural,
             })}
           </Sticker>
           <Sticker order={8}>{episodeCount(report.episodes)}</Sticker>
@@ -266,10 +269,11 @@ function BookendsScene({ first, latest }: { first?: WrappedTitle; latest?: Wrapp
 }
 
 function PodiumScene({ titles }: { titles: WrappedTitle[] }) {
+  const terms = useLibraryTerms();
   return (
     <div className="wrapped-stack">
       <span className="wrapped-rays" aria-hidden="true" />
-      <Line>{t("Your film of the year")}</Line>
+      <Line>{t("Your {library} of the year", { library: terms.movies.singular })}</Line>
       <Line order={1} big>
         {titles[0]?.title}
       </Line>
@@ -293,6 +297,7 @@ function PodiumScene({ titles }: { titles: WrappedTitle[] }) {
 }
 
 function FanScene({ titles }: { titles: WrappedTitle[] }) {
+  const terms = useLibraryTerms();
   return (
     <div className="wrapped-split">
       <div className="wrapped-fan">
@@ -308,7 +313,9 @@ function FanScene({ titles }: { titles: WrappedTitle[] }) {
         })}
       </div>
       <div>
-        <Line order={2}>{t("The series you could not leave")}</Line>
+        <Line order={2}>
+          {t("The {library} you could not leave", { library: terms.shows.singular })}
+        </Line>
         <Line order={3} big>
           {titles[0]?.title}
         </Line>
@@ -524,7 +531,7 @@ function rhythmFacts(report: WrappedReport): Fact[] {
   return facts;
 }
 
-function curiousFacts(report: WrappedReport): Fact[] {
+function curiousFacts(report: WrappedReport, terms: LibraryTerms): Fact[] {
   const facts: Fact[] = [];
   const { seasonTitle, premiereTitle } = report;
   if (seasonTitle) {
@@ -555,7 +562,7 @@ function curiousFacts(report: WrappedReport): Fact[] {
   if (report.series) {
     facts.push({
       id: "series",
-      label: t("Series you tuned in to"),
+      label: t("{library} you tuned in to", { library: capitalizeTerm(terms.shows.plural) }),
       value: formatCount(report.series),
       detail: report.seriesSampled
         ? t("{count} got just one episode", { count: formatCount(report.seriesSampled) })
@@ -597,7 +604,11 @@ function OriginScene({ report }: { report: WrappedReport }) {
   );
 }
 
-export function buildScenes(report: WrappedReport, cast: WrappedTitle[]): Scene[] {
+export function buildScenes(
+  report: WrappedReport,
+  cast: WrappedTitle[],
+  terms: LibraryTerms,
+): Scene[] {
   const scenes: Scene[] = [];
   const add = (id: string, tone: Tone, seconds: number, content: ReactNode) =>
     scenes.push({ id, tone, seconds, content });
@@ -620,7 +631,7 @@ export function buildScenes(report: WrappedReport, cast: WrappedTitle[]): Scene[
   if (rhythm.length) {
     add("rhythm", "teal", 9, <FactsScene heading={t("You have a rhythm")} facts={rhythm} />);
   }
-  const curious = curiousFacts(report);
+  const curious = curiousFacts(report, terms);
   if (curious.length) {
     add("curious", "orange", 9, <FactsScene heading={t("While we are at it")} facts={curious} />);
   }

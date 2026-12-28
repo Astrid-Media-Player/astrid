@@ -42,8 +42,7 @@ function isJSONPayload(payload: unknown): boolean {
   // A React SyntheticEvent carries the native event as `nativeEvent` and is
   // not JSON-serialisable. A DOM Event is likewise never command data.
   const candidate = payload as Record<string, unknown>;
-  const isDOMEvent =
-    typeof globalThis.Event !== "undefined" && payload instanceof globalThis.Event;
+  const isDOMEvent = typeof globalThis.Event !== "undefined" && payload instanceof globalThis.Event;
   if ("nativeEvent" in candidate || isDOMEvent) {
     return false;
   }

@@ -1,4 +1,5 @@
 import type { Selection } from "../../hooks/useSelection";
+import { type LibraryTerms } from "../../libraryTerms";
 import { useMemo, useState } from "react";
 import type {
   CatalogCardPayload,
@@ -18,7 +19,6 @@ import { useDownloadArtwork } from "./downloadArtwork";
 import type { DownloadLayout } from "./downloadLayout";
 import { isSeasonLabel } from "./downloadMetadata";
 import type { DownloadDialogTarget } from "./DownloadDialog";
-import type { DownloadTerminology } from "./libraryTerminology";
 
 export interface DownloadGroup {
   key: string;
@@ -262,7 +262,7 @@ function DownloadMediaCard({
 }: {
   group: DownloadGroup;
   qualityText: (preset: string) => string;
-  terminology: DownloadTerminology;
+  terminology: LibraryTerms;
   offline: boolean;
   openTitle?: (itemID: string) => void;
   onPlay: (downloadID: string) => void;
@@ -344,7 +344,7 @@ function DownloadMediaCard({
   if (canChangeGroupQuality) {
     menuItems.push({
       id: "download-change-quality",
-      label: t("Change Quality"),
+      label: t("Change Quality…"),
       icon: "sparkle",
     });
   }
@@ -435,7 +435,7 @@ export function DownloadMediaLibrary({
   groups: DownloadGroup[];
   layout: DownloadLayout;
   qualityText: (preset: string) => string;
-  terminology: DownloadTerminology;
+  terminology: LibraryTerms;
   offline: boolean;
   openTitle?: (itemID: string) => void;
   onPlay: (downloadID: string) => void;

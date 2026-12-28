@@ -209,6 +209,40 @@ describe("Settings account panel", () => {
     cleanup();
   });
 
+  it("says why a device could not be signed out and lets the viewer try again", async () => {
+    let attempts = 0;
+    const bridge = new BridgeClient({
+      send: () => {
+        attempts += 1;
+        return Promise.reject({ code: "internal_error", message: "The server is busy." });
+      },
+      on: () => () => {},
+    });
+    const { container, root } = render(
+      <SettingsSessionsCard state={securityState()} reload={() => {}} />,
+      bridge,
+    );
+    for (const attempt of [1, 2]) {
+      await act(async () =>
+        container.querySelector<HTMLButtonElement>(".astrid-session button")?.click(),
+      );
+      const confirm = document.querySelector<HTMLButtonElement>(
+        '.astrid-confirm__button[data-variant="destructive"]',
+      );
+      expect(confirm, `dialog ${attempt}`).not.toBeNull();
+      await act(async () => {
+        confirm?.click();
+        await new Promise((resolve) => setTimeout(resolve, 220));
+      });
+      expect(attempts).toBe(attempt);
+      // The dialog is gone rather than left invisible over the page.
+      expect(document.querySelector(".astrid-dialog-backdrop")).toBeNull();
+      expect(container.querySelector('[role="alert"]')?.textContent).toBe("The server is busy.");
+    }
+    act(() => root.unmount());
+    cleanup();
+  });
+
   it("revokes another session and keeps the current one", async () => {
     const calls: { command: string; payload?: unknown }[] = [];
     const bridge = new BridgeClient({

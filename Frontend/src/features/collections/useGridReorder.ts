@@ -77,7 +77,10 @@ function findScroller(element: Element | null): HTMLElement | null {
   let node = element?.parentElement ?? null;
   while (node) {
     const overflowY = window.getComputedStyle(node).overflowY;
-    if ((overflowY === "auto" || overflowY === "scroll") && node.scrollHeight > node.clientHeight + 1) {
+    if (
+      (overflowY === "auto" || overflowY === "scroll") &&
+      node.scrollHeight > node.clientHeight + 1
+    ) {
       return node;
     }
     node = node.parentElement;
@@ -112,8 +115,8 @@ export function useGridReorder<T extends { id: string }>({
 
   const cardsIn = useCallback(
     (container: HTMLElement) =>
-      Array.from(container.querySelectorAll<HTMLElement>("[data-collection-id]")).filter((element) =>
-        element.dataset.collectionId !== undefined,
+      Array.from(container.querySelectorAll<HTMLElement>("[data-collection-id]")).filter(
+        (element) => element.dataset.collectionId !== undefined,
       ),
     [],
   );
@@ -235,7 +238,8 @@ export function useGridReorder<T extends { id: string }>({
         // No layout geometry (e.g. a non-rendered test): fall back to the
         // card under the pointer.
         const under = document.elementFromPoint(clientX, clientY);
-        const target = under instanceof Element ? under.closest<HTMLElement>("[data-collection-id]") : null;
+        const target =
+          under instanceof Element ? under.closest<HTMLElement>("[data-collection-id]") : null;
         const targetID = target?.dataset.collectionId;
         if (!targetID || targetID === state.id) return null;
         const to = current.findIndex((item) => item.id === targetID);
@@ -281,14 +285,17 @@ export function useGridReorder<T extends { id: string }>({
       if (!container) return;
       const rect = container.getBoundingClientRect();
       state.rect = rect;
-      const cards = cardsIn(container).filter((element) => element.dataset.collectionId !== state.id);
+      const cards = cardsIn(container).filter(
+        (element) => element.dataset.collectionId !== state.id,
+      );
       const firstRect = cards[0]?.getBoundingClientRect();
       const style = window.getComputedStyle(container);
       const columnGap = parseFloat(style.columnGap || "0") || 0;
       const rowGap = parseFloat(style.rowGap || "0") || 0;
-      const columns = firstRect && firstRect.width > 0
-        ? Math.max(1, Math.round((rect.width + columnGap) / (firstRect.width + columnGap)))
-        : 1;
+      const columns =
+        firstRect && firstRect.width > 0
+          ? Math.max(1, Math.round((rect.width + columnGap) / (firstRect.width + columnGap)))
+          : 1;
       // Row pitch from two rows of cell rects when available, else the card's
       // own height plus the grid's row gap.
       let pitch = firstRect ? firstRect.height + rowGap : 0;
@@ -360,18 +367,27 @@ export function useGridReorder<T extends { id: string }>({
         state.dragging = true;
         initialOrder.current = latestItems.current;
         state.scroller = findScroller(containerRef.current);
-        const escape = typeof CSS !== "undefined" && typeof CSS.escape === "function"
-          ? CSS.escape(state.id)
-          : state.id.replace(/["\\]/g, "\\$&");
+        const escape =
+          typeof CSS !== "undefined" && typeof CSS.escape === "function"
+            ? CSS.escape(state.id)
+            : state.id.replace(/["\\]/g, "\\$&");
         const dragged = containerRef.current
           ?.querySelector<HTMLElement>(`[data-collection-id="${escape}"]`)
           ?.getBoundingClientRect();
         state.ghostBox = dragged
           ? { left: dragged.left, top: dragged.top, width: dragged.width, height: dragged.height }
-          : { left: event.clientX - state.startX, top: event.clientY - state.startY, width: 0, height: 0 };
+          : {
+              left: event.clientX - state.startX,
+              top: event.clientY - state.startY,
+              width: 0,
+              height: 0,
+            };
         measureGrid(state);
         snapshotRects();
-        ghostTarget.current = { dx: event.clientX - state.startX, dy: event.clientY - state.startY };
+        ghostTarget.current = {
+          dx: event.clientX - state.startX,
+          dy: event.clientY - state.startY,
+        };
         setGhost({ id: state.id, ...state.ghostBox });
         setDraggingID(state.id);
         document.body.classList.add("astrid-collection-dragging");
@@ -382,7 +398,15 @@ export function useGridReorder<T extends { id: string }>({
       if (target !== null) reorderTo(state, target);
       updateAutoScroll(state, event.clientY);
     },
-    [containerRef, measureGrid, moveGhost, reorderTo, snapshotRects, targetIndexFor, updateAutoScroll],
+    [
+      containerRef,
+      measureGrid,
+      moveGhost,
+      reorderTo,
+      snapshotRects,
+      targetIndexFor,
+      updateAutoScroll,
+    ],
   );
 
   const onPointerUp = useCallback(
@@ -445,7 +469,10 @@ export function useGridReorder<T extends { id: string }>({
       const target = event.target as Element | null;
       // The card actions (the drag handle's own controls) keep their own
       // behaviour; pressing the handle itself still starts a drag.
-      if (target?.closest(".astrid-collections__card-actions button:not(.astrid-collections__drag)")) return;
+      if (
+        target?.closest(".astrid-collections__card-actions button:not(.astrid-collections__drag)")
+      )
+        return;
       press.current = {
         pointerID: event.pointerId,
         id,

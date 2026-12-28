@@ -24,6 +24,7 @@ import type {
 } from "../../bridge/types";
 import { SessionTransition } from "../../app/SessionTransition";
 import { Button } from "../../components/common/Button";
+import { PROFILE_PIN_LENGTH, pinDigits } from "./profilePIN";
 import { useServerManager } from "../../app/ServerManagerContext";
 import { useBridge } from "../../app/BridgeContext";
 import { forgetSidebarLayout } from "../../utils/sidebarLayout";
@@ -683,13 +684,13 @@ function ProfileTile({
   const moreRef = useRef<HTMLButtonElement>(null);
 
   const items = [
-    { id: "edit", label: t("Edit profile"), icon: "pencil" as const },
-    { id: "restrictions", label: t("Restrictions"), icon: "lock" as const },
+    { id: "edit", label: t("Edit profile…"), icon: "pencil" as const },
+    { id: "restrictions", label: t("Restrictions…"), icon: "lock" as const },
     ...(canDelete
       ? [
           {
             id: "delete",
-            label: t("Delete profile"),
+            label: t("Delete profile…"),
             icon: "trash" as const,
             destructive: true,
             separatorBefore: true,
@@ -881,7 +882,7 @@ export function NewProfileDialog({
           <div className="astrid-new-profile__toggle-text">
             <span>{t("Child profile")}</span>
             <span className="astrid-pref-row__detail">
-              {t("Only applies parental controls once it has been configured on your server.")}
+              {t("Marks the profile as a child's. Choose what it can watch in Restrictions.")}
             </span>
           </div>
           <Switch
@@ -949,18 +950,18 @@ export function EditProfileDialog({
   const presets = useMemo(() => categories.flatMap((category) => category.presets), [categories]);
 
   const trimmedName = name.trim();
-  const pinTrimmed = pin.trim();
   const required = useRequiredField(name, t("Enter a name for the profile."));
   const [failure, correct] = useCorrectable(error);
   const formError = formMessage(failure, clearPIN ? ["name"] : ["name", "pin"]);
   const pinError = fieldMessage(failure, "pin");
   const nameChanged = trimmedName.length > 0 && trimmedName !== profile.name;
   const childChanged = isChild !== profile.isChild;
-  const pinChanged = pinTrimmed.length > 0;
+  const pinChanged = pin.length > 0;
   const photoChanged = selectedPreset !== undefined;
   const canSave =
     !busy &&
     trimmedName.length > 0 &&
+    (!pinChanged || pin.length === pinLength) &&
     (nameChanged || childChanged || pinChanged || clearPIN || photoChanged);
 
   const submit = (event: React.FormEvent) => {
@@ -969,7 +970,7 @@ export function EditProfileDialog({
     const changes: Record<string, unknown> = {};
     if (nameChanged) changes.name = trimmedName;
     if (childChanged) changes.isChild = isChild;
-    if (pinChanged) changes.pin = pinTrimmed;
+    if (pinChanged) changes.pin = pin;
     else if (clearPIN) changes.pin = null;
     if (photoChanged) changes.profilePhotoPreset = selectedPreset;
     onSave(changes);
@@ -1015,7 +1016,7 @@ export function EditProfileDialog({
           <div className="astrid-new-profile__toggle-text">
             <span>{t("Child profile")}</span>
             <span className="astrid-pref-row__detail">
-              {t("Only applies parental controls once it has been configured on your server.")}
+              {t("Marks the profile as a child's. Choose what it can watch in Restrictions.")}
             </span>
           </div>
           <Switch
@@ -1053,7 +1054,7 @@ export function EditProfileDialog({
                 autoComplete="off"
                 value={pin}
                 disabled={busy}
-                placeholder={profile.hasPIN ? t("New PIN") : t("PIN (numbers)")}
+                placeholder={profile.hasPIN ? t("New 4-digit PIN") : t("4-digit PIN")}
                 {...invalidProps("astrid-edit-profile-pin-error", pinError)}
                 onChange={(event) => {
                   setPin(event.target.value.replace(/\D/g, "").slice(0, pinLength));
@@ -1159,7 +1160,6 @@ export function ManagerPINDialog({
 }) {
   const [pin, setPin] = useState("");
   const input = useRef<HTMLInputElement>(null);
-  const length = 4;
 
   // Typing a new PIN retires the last refusal.
   const pinError = rejected && !pin ? t("Incorrect PIN. Please try again.") : undefined;
@@ -1171,7 +1171,7 @@ export function ManagerPINDialog({
   }, [rejected, busy]);
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
-    if (pin.length !== length || busy) return;
+    if (pin.length !== PROFILE_PIN_LENGTH || busy) return;
     onSubmit(pin);
   };
 
@@ -1202,11 +1202,11 @@ export function ManagerPINDialog({
           inputMode="numeric"
           autoComplete="off"
           value={pin}
-          maxLength={length}
+          maxLength={PROFILE_PIN_LENGTH}
           placeholder={t("PIN")}
           disabled={busy}
           {...invalidProps("astrid-manager-pin-error", pinError)}
-          onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, length))}
+          onChange={(event) => setPin(pinDigits(event.target.value))}
         />
         <FieldError id="astrid-manager-pin-error" message={pinError} />
         {error ? <Notice tone="error">{error}</Notice> : null}
@@ -1223,7 +1223,7 @@ export function ManagerPINDialog({
             type="submit"
             className="astrid-confirm__button"
             variant="primary"
-            disabled={pin.length !== length || busy}
+            disabled={pin.length !== PROFILE_PIN_LENGTH || busy}
           >
             {busy ? t("Checking…") : t("Continue")}
           </Button>

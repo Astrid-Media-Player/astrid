@@ -205,8 +205,8 @@ extension WebSessionController {
             guard let etag = record.etag else {
                 throw SiloAPIError.problem(SiloProblem(
                     type: "https://siloserver.org/docs/api/v2/problems/precondition_required",
-                    title: L10n.string("Precondition required"), status: 428,
-                    detail: L10n.string("The server did not send an ETag for the collection."), instance: ""))
+                    title: L10n.string("Collection out of date"), status: 428,
+                    detail: L10n.string("Reload your collections and try again."), instance: ""))
             }
             try await model.delete(id: collectionID, ifMatch: etag)
             invalidateLibraryCollections()
@@ -235,8 +235,8 @@ extension WebSessionController {
             guard let etag = record.etag else {
                 throw SiloAPIError.problem(SiloProblem(
                     type: "https://siloserver.org/docs/api/v2/problems/precondition_required",
-                    title: L10n.string("Precondition required"), status: 428,
-                    detail: L10n.string("The server did not send an ETag for the collection."), instance: ""))
+                    title: L10n.string("Collection out of date"), status: 428,
+                    detail: L10n.string("Reload your collections and try again."), instance: ""))
             }
             var body = PersonalCollectionUpdate()
             body.isShared = shared
@@ -355,7 +355,7 @@ extension WebSessionController {
         let title = try Self.stringField(fields, "title")
         let capabilities = collectionCapabilities
         if let capabilities, capabilities.isAvailable, !capabilities.imports {
-            throw WebBridgeError(.internalError, L10n.string("This account may not import collections"))
+            throw WebBridgeError(.internalError, L10n.string("This account isn't allowed to import collections."))
         }
         var body = CollectionImportBody(
             url: fields["url"]?.stringValue,

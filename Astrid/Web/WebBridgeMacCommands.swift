@@ -13,8 +13,11 @@ nonisolated extension WebBridgeCommands {
     static let macDiscoverServers = "mac.discoverServers"
     static let macGetDownloadOptions = "mac.getDownloadOptions"
     static let macSetDownloadOptions = "mac.setDownloadOptions"
+    static let macSetCanGoBack = "mac.setCanGoBack"
 
-    static let mac: Set<String> = [macDiscoverServers, macGetDownloadOptions, macSetDownloadOptions]
+    static let mac: Set<String> = [
+        macDiscoverServers, macGetDownloadOptions, macSetDownloadOptions, macSetCanGoBack
+    ]
 }
 
 /// `mac.serversFound`: mirrors `DiscoveredServersPayload` in types.ts.

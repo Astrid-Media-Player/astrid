@@ -120,7 +120,7 @@ extension DownloadManager {
         } catch SiloAPIError.problem(let problem) where problem.status == 409 {
             // The monitor changed under us: a fresh list read replaces the
             // stale validator on the next pass.
-            lastError = L10n.string("A download monitor changed. Refresh to see its latest settings.")
+            lastError = L10n.string("Automatic downloads were changed on another device. The latest settings are shown.")
         } catch {
             lastError = Self.message(for: error, context: .subscription)
         }
@@ -134,7 +134,7 @@ extension DownloadManager {
             throw DownloadActionFailure(message: L10n.string("Downloads are no longer active."))
         }
         let policy = try await monitorPolicy(
-            denied: L10n.string("This profile cannot monitor series downloads right now."))
+            denied: L10n.string("This profile can't download new episodes automatically."))
         try validateMonitor(mode: command.mode, seasonNumbers: command.seasonNumbers, policy: policy)
         guard command.maxStorageBytes >= 0 else {
             throw DownloadActionFailure(message: L10n.string("The storage limit cannot be negative."))
@@ -142,7 +142,7 @@ extension DownloadManager {
         let requestedQuality = command.quality ?? DownloadPolicy.originalPreset
         try validateMonitorQuality(requestedQuality, policy: policy)
         guard let scope = await scope() else {
-            throw DownloadActionFailure(message: L10n.string("Sign in again to monitor a series."))
+            throw DownloadActionFailure(message: L10n.string("Sign in again to download new episodes automatically."))
         }
         let body = DownloadSubscriptionCreate(
             seriesID: command.seriesID, mode: command.mode,
@@ -168,10 +168,10 @@ extension DownloadManager {
 
     func updateSubscription(_ command: DownloadSubscriptionUpdateCommand) async throws {
         guard let record = subscriptions.first(where: { $0.subscriptionID == command.subscriptionID }) else {
-            throw DownloadActionFailure(message: L10n.string("That download monitor is not known here."))
+            throw DownloadActionFailure(message: L10n.string("Those automatic downloads are no longer on this Mac."))
         }
         let policy = try await monitorPolicy(
-            denied: L10n.string("This profile cannot change series downloads right now."))
+            denied: L10n.string("This profile can't change automatic downloads right now."))
         if let mode = command.mode {
             try validateMonitor(
                 mode: mode, seasonNumbers: command.seasonNumbers ?? record.seasonNumbers, policy: policy)
@@ -180,7 +180,7 @@ extension DownloadManager {
             try validateMonitorQuality(quality, policy: policy)
         }
         guard let scope = await scope() else {
-            throw DownloadActionFailure(message: L10n.string("Sign in again to change this monitor."))
+            throw DownloadActionFailure(message: L10n.string("Sign in again to change automatic downloads."))
         }
         let patch = DownloadSubscriptionPatch(
             mode: command.mode,
@@ -202,9 +202,9 @@ extension DownloadManager {
         } catch let failure as DownloadActionFailure {
             throw failure
         } catch SiloAPIError.problem(let problem) where problem.status == 412 || problem.status == 409 {
-            lastError = L10n.string("The monitor changed on the server. Refreshing it.")
+            lastError = L10n.string("Automatic downloads were changed on another device. Refreshing…")
             syncSubscriptionsIfNeeded()
-            throw DownloadActionFailure(message: L10n.string("The monitor changed. Refresh and try again."))
+            throw DownloadActionFailure(message: L10n.string("Automatic downloads were changed on another device. Try again."))
         } catch {
             throw DownloadActionFailure(message: Self.message(for: error, context: .subscription))
         }
@@ -236,10 +236,10 @@ extension DownloadManager {
         mode: String, seasonNumbers: [Int], policy: DownloadPolicy
     ) throws {
         guard (policy.capability.monitoringModes ?? []).contains(mode) else {
-            throw DownloadActionFailure(message: L10n.string("That monitoring option is not available on this server."))
+            throw DownloadActionFailure(message: L10n.string("Your server doesn't offer that choice for automatic downloads."))
         }
         if mode == "specific_seasons", seasonNumbers.isEmpty {
-            throw DownloadActionFailure(message: L10n.string("Choose at least one season to monitor."))
+            throw DownloadActionFailure(message: L10n.string("Choose at least one season to download."))
         }
     }
 
@@ -248,14 +248,14 @@ extension DownloadManager {
             throw DownloadActionFailure(message: L10n.string("That quality is not offered for this profile."))
         }
         if quality != DownloadPolicy.originalPreset, policy.capability.monitorQuality != true {
-            throw DownloadActionFailure(message: L10n.string("This server only monitors series at the original quality."))
+            throw DownloadActionFailure(message: L10n.string("This server only downloads automatically at the original quality."))
         }
     }
 
     func deleteSubscription(id: String) async throws {
         guard let record = subscriptions.first(where: { $0.subscriptionID == id }) else { return }
         guard let scope = await scope() else {
-            throw DownloadActionFailure(message: L10n.string("Sign in again to remove this monitor."))
+            throw DownloadActionFailure(message: L10n.string("Sign in again to stop automatic downloads."))
         }
         do {
             try await service.deleteDownloadSubscription(id: id, etag: record.etag, scope: scope)
@@ -278,7 +278,7 @@ extension DownloadManager {
             notify()
         } catch SiloAPIError.problem(let problem) where problem.status == 412 || problem.status == 409 {
             syncSubscriptionsIfNeeded()
-            throw DownloadActionFailure(message: L10n.string("The monitor changed. Refresh and try again."))
+            throw DownloadActionFailure(message: L10n.string("Automatic downloads were changed on another device. Try again."))
         } catch {
             throw DownloadActionFailure(message: Self.message(for: error, context: .subscription))
         }

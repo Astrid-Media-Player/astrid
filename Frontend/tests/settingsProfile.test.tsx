@@ -300,7 +300,7 @@ describe("Settings profile", () => {
     );
     const html = document.body.innerHTML;
     expect(html).toContain("Remove PIN");
-    expect(html).toContain("A pin is set.");
+    expect(html).toContain("New 4-digit PIN");
     const remove = Array.from(document.querySelectorAll<HTMLButtonElement>("button")).find(
       (button) => button.textContent === "Remove PIN",
     )!;
@@ -321,6 +321,38 @@ describe("Settings profile", () => {
       await new Promise((resolve) => setTimeout(resolve, 220));
     });
     expect(onProfile).toHaveBeenCalledWith({ pin: null });
+    cleanup();
+  });
+
+  it("only takes and saves a four-digit PIN", async () => {
+    const onProfile = vi.fn(() => Promise.resolve(true));
+    render(
+      <SettingsProfileCard
+        profile={profile({ hasPIN: false })}
+        categories={[]}
+        uploadEnabled
+        busy={false}
+        handlers={{ ...noopHandlers, onProfile }}
+      />,
+    );
+    const input = document.querySelector<HTMLInputElement>("#astrid-settings-profile-pin")!;
+    const type = (value: string) =>
+      act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+          input,
+          value,
+        );
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    const save = () =>
+      [...document.querySelectorAll("button")].find((node) => node.textContent === "Save PIN");
+    await type("12a3");
+    expect(input.value).toBe("123");
+    expect(save()?.disabled).toBe(true);
+    await type("123456");
+    expect(input.value).toBe("1234");
+    await act(async () => save()?.click());
+    expect(onProfile).toHaveBeenCalledWith({ pin: "1234" });
     cleanup();
   });
 

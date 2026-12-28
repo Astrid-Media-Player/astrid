@@ -1,3 +1,4 @@
+import { kindName, type LibraryTerms, useLibraryTerms } from "../../libraryTerms";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import {
   Commands,
@@ -29,7 +30,6 @@ interface Actions {
   openPerson: (id: string, name: string) => void;
   playCard: (card: CatalogCardPayload) => void;
   scope: SearchScope;
-  movies?: string;
   /** The profile has channels to watch, so a search looks among them too. */
   hasLiveTV?: boolean;
 }
@@ -260,7 +260,7 @@ export function SearchField({
   );
 }
 
-export function resultDetails(card: CatalogCardPayload, movies?: string) {
+export function resultDetails(card: CatalogCardPayload, terms: LibraryTerms) {
   if (card.kind === "episode")
     return [
       card.seriesTitle,
@@ -273,11 +273,9 @@ export function resultDetails(card: CatalogCardPayload, movies?: string) {
       .filter(Boolean)
       .join(" · ");
   const kind = card.isSeries
-    ? t("TV show")
+    ? kindName("series", terms)
     : card.kind === "movie"
-      ? /\bfilms?\b/i.test(movies ?? "")
-        ? t("Film")
-        : t("Movie")
+      ? kindName("movie", terms)
       : card.subtitle;
   return [card.year, kind].filter(Boolean).join(" · ");
 }
@@ -294,13 +292,13 @@ function SearchingStatus() {
 function Preview({
   query,
   scope,
-  movies,
   commit,
   openTitle,
   openPerson,
   playCard,
   channels,
 }: Actions & { query: string; commit: () => void; channels: LiveTVMatches }) {
+  const terms = useLibraryTerms();
   const appearance = useAppearance();
   const { data, error, continuePage, refresh } = useCommandState<SearchState>(
     Commands.searchQuery,
@@ -355,7 +353,7 @@ function Preview({
           </span>
           <span className="quick-copy">
             <strong>{card.title}</strong>
-            <small>{resultDetails(card, movies)}</small>
+            <small>{resultDetails(card, terms)}</small>
           </span>
         </button>
         {card.isDirectlyPlayable ? (

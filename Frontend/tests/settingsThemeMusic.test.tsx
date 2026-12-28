@@ -205,8 +205,8 @@ describe("Settings theme music", () => {
     const rows = Array.from(document.querySelectorAll(".astrid-pref-row"));
     expect(document.querySelector('input[type="range"][aria-label="Volume"]')).not.toBeNull();
     const themeRow = document.querySelector('[data-key="ui.theme_music_enabled"]');
-    expect(themeRow?.textContent).toContain("Place your own theme.mp3");
-    expect(themeRow?.textContent).toContain("inside a TV show or movie folder");
+    expect(themeRow?.textContent).toContain("Plays the theme.mp3");
+    expect(themeRow?.textContent).toContain("folder on your server");
     const loopRow = rows.find((row) => row.textContent?.includes("Loop theme music")) as
       | HTMLElement
       | undefined;

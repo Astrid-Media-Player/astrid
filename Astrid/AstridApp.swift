@@ -59,7 +59,8 @@ struct AstridApp: App {
                     let paragraph = NSMutableParagraphStyle()
                     paragraph.alignment = .center
                     let credits = NSAttributedString(
-                        string: L10n.string("Astrid is an independent macOS client for Silo Server. Browse your movies and TV shows and pick up where you left off."),
+                        string: L10n.string("Astrid is an independent macOS client for Silo Server. "
+                            + "Browse your libraries and pick up where you left off."),
                         attributes: [
                             .paragraphStyle: paragraph,
                             .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize),

@@ -33,7 +33,7 @@ extension ItemMetadataRefreshModel {
     /// (`docs/admin-catalog-api.md`).
     static func resetRefusal(_ error: SiloAPIError) -> String {
         if case .problem(let problem) = error, problem.errors.contains(where: { $0.code == "reordered_series" }) {
-            return L10n.string("This series uses its own episode order. Reset the series instead.")
+            return L10n.string("These episodes use their own order, so they can't be reset one at a time. Reset the whole title instead.")
         }
         return L10n.string("This server can't reset metadata. Update Silo to use this.")
     }

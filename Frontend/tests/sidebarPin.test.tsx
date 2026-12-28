@@ -6,6 +6,7 @@ import { BridgeProvider } from "../src/app/BridgeContext";
 import { BridgeClient } from "../src/bridge/client";
 import { createShim } from "../src/bridge/shim";
 import { AppShell } from "../src/app/AppShell";
+import { Commands, Events } from "../src/bridge/types";
 import type { AppStateSnapshot, BridgeRequest, HomeState } from "../src/bridge/types";
 import { readSidebarLayout, writeSidebarLayout } from "../src/utils/sidebarLayout";
 import { Sidebar } from "../src/components/layout/Sidebar";
@@ -56,7 +57,12 @@ async function mountShell(
     home?: Partial<HomeState> | (() => unknown);
     onCommand?: (request: BridgeRequest, respond: (result: unknown) => void) => boolean;
   } = {},
-): Promise<Harness & { resolveHome: (result?: unknown) => void }> {
+): Promise<
+  Harness & {
+    resolveHome: (result?: unknown) => void;
+    emit: (event: string, payload: unknown) => Promise<void>;
+  }
+> {
   const state = snapshot();
   const posts: BridgeRequest[] = [];
   let pendingHome: ((result: unknown) => void) | undefined;
@@ -100,6 +106,7 @@ async function mountShell(
   return {
     container,
     posts,
+    emit: (event: string, payload: unknown) => act(async () => receive({ event, payload })),
     resolveHome: (result?: unknown) => pendingHome?.(result ?? homeState()),
     unmount: async () => {
       await act(async () => root.unmount());
@@ -338,6 +345,84 @@ describe("Sidebar with arranged groups", () => {
     await press('.sidebar-editor footer [data-variant="primary"]');
     expect(container.querySelector(".astrid-sidebar")?.hasAttribute("data-compact")).toBe(true);
     expect(readSidebarLayout(SCOPE).pinned).toEqual(["favorites"]);
+    await harness.unmount();
+  });
+
+  it("goes back from the menu bar only while a page is open, and never behind a dialog", async () => {
+    window.localStorage.clear();
+    const harness = await mountShell();
+    const reported = () =>
+      harness.posts.filter((post) => post.command === Commands.macSetCanGoBack).pop()?.payload;
+    const back = () => harness.emit(Events.command, { schema: "app.command.v1", command: "back" });
+    expect(reported()).toEqual({ canGoBack: false });
+
+    await harness.emit(Events.navigation, { itemID: "movie:heat" });
+    expect(reported()).toEqual({ canGoBack: true });
+    const cover = document.createElement("div");
+    cover.setAttribute("aria-modal", "true");
+    document.body.append(cover);
+    await back();
+    expect(reported()).toEqual({ canGoBack: true });
+    cover.remove();
+    await back();
+    expect(reported()).toEqual({ canGoBack: false });
+    await harness.unmount();
+  });
+
+  it("offers to undo hiding a sidebar item", async () => {
+    window.localStorage.clear();
+    const harness = await mountShell();
+    const rows = () =>
+      [...harness.container.querySelectorAll(".astrid-sidebar__row")].map((row) => row.textContent);
+    await openRowMenu(harness.container, "Watchlist");
+    await pressMenu("Hide from sidebar");
+    expect(rows()).not.toContain("Watchlist");
+    await act(async () =>
+      document.querySelector<HTMLButtonElement>(".astrid-toast__action")?.click(),
+    );
+    expect(rows()).toContain("Watchlist");
+    await harness.unmount();
+  });
+
+  it("works a right-click menu from the keyboard and hands focus back", async () => {
+    window.localStorage.clear();
+    const harness = await mountShell();
+    const row = [
+      ...harness.container.querySelectorAll<HTMLButtonElement>(".astrid-sidebar__row"),
+    ].find((node) => node.textContent?.trim() === "Watchlist")!;
+    row.focus();
+    await openRowMenu(harness.container, "Watchlist");
+    const menu = document.querySelector<HTMLElement>(".astrid-context-menu")!;
+    expect(document.activeElement).toBe(menu);
+    const press = (key: string) =>
+      act(async () => {
+        document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+      });
+    await press("ArrowDown");
+    expect(document.activeElement?.textContent).toBe("Pin to top");
+    await press("ArrowUp");
+    expect(document.activeElement?.textContent).toBe("Hide from sidebar");
+    await press("Escape");
+    expect(document.querySelector(".astrid-context-menu")).toBeNull();
+    expect(document.activeElement).toBe(row);
+    await harness.unmount();
+  });
+
+  it("opens the account menu with the keyboard and returns to its button on Escape", async () => {
+    window.localStorage.clear();
+    const harness = await mountShell();
+    const button = harness.container.querySelector<HTMLButtonElement>(".astrid-toolbar__account")!;
+    expect(button.getAttribute("aria-label")).toContain("account menu");
+    await act(async () => button.click());
+    const press = (key: string) =>
+      act(async () => {
+        document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+      });
+    await press("ArrowDown");
+    expect(document.activeElement?.getAttribute("role")).toBe("menuitem");
+    await press("Escape");
+    expect(document.querySelector(".astrid-account-menu")).toBeNull();
+    expect(document.activeElement).toBe(button);
     await harness.unmount();
   });
 

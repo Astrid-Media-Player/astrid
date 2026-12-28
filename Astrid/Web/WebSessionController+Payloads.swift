@@ -120,12 +120,12 @@ extension WebSessionController {
         let mentionsLocalAccount = offer.providers.contains { $0.id.lowercased() == "local" }
         if hasSSO, !offer.passwordLoginAvailable, !mentionsLocalAccount {
             notes.append(Note(id: "password-sign-in-disabled",
-                              text: L10n.string("Signing in with passwords is disabled for this Silo instance.")))
+                              text: L10n.string("This server doesn't use passwords to sign in.")))
         }
         if hasSSO, !offer.nativeSignInServed {
             notes.append(Note(id: "no-native-handoff",
-                              text: L10n.string("Your server serves OAuth sign-in without the app handoff. "
-                                                  + "Sign in through its web page for now.")))
+                              text: L10n.string("This server can only sign you in through its web page. "
+                                                  + "Ask your server admin to update Silo.")))
         }
         return notes
     }

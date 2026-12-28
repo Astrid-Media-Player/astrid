@@ -303,8 +303,8 @@ final class CollectionsModel {
         guard let etag = current.etag else {
             throw SiloAPIError.problem(SiloProblem(
                 type: "https://siloserver.org/docs/api/v2/problems/precondition_required",
-                title: L10n.string("Precondition required"), status: 428,
-                detail: L10n.string("The server did not send an ETag for the collection order."), instance: ""))
+                title: L10n.string("Collection out of date"), status: 428,
+                detail: L10n.string("Reload your collections and try again."), instance: ""))
         }
         let result = try await store.reorderCollections(orderedIDs: orderedIDs, ifMatch: etag, scope)
         let byID = Dictionary(uniqueKeysWithValues: snapshot.own.map { ($0.id, $0) })

@@ -15,6 +15,16 @@ export function isBridgeError(value: unknown): value is BridgeError {
   return typeof candidate.code === "string" && typeof candidate.message === "string";
 }
 
+/** Why an action failed, in the words native sent. A bridge error is a plain
+ * object rather than an `Error`, so test for the message and not the class. */
+export function errorMessage(error: unknown, fallback: string): string {
+  if (typeof error === "object" && error !== null && "message" in error) {
+    const { message } = error as { message: unknown };
+    if (typeof message === "string" && message.trim()) return message;
+  }
+  return fallback;
+}
+
 /** The bridge the Swift host installed. Absent when the host is not present. */
 export function getBridge(): AstridBridge | undefined {
   return window.astridBridge;
@@ -60,10 +70,7 @@ export class BridgeClient {
   }
 
   /** Answers with the next event whose payload matches `matches`, or `fallback`. */
-  async waitFor<T = unknown>(
-    event: EventName,
-    matches: (payload: T) => boolean,
-  ): Promise<T> {
+  async waitFor<T = unknown>(event: EventName, matches: (payload: T) => boolean): Promise<T> {
     return new Promise<T>((resolve) => {
       const unsubscribe = this.on<T>(event, (payload) => {
         if (matches(payload)) {

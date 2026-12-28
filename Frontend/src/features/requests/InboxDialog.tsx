@@ -1,4 +1,3 @@
-import { Notice } from "../../components/common/Notice";
 // The notification inbox: new episodes of followed shows, and what became of
 // requests.
 import { useEffect } from "react";
@@ -7,6 +6,8 @@ import { Commands } from "../../bridge/types";
 import type { InboxPayload } from "../../bridge/types";
 import { Button } from "../../components/common/Button";
 import { DialogFrame } from "../../components/common/DialogFrame";
+import { Notice } from "../../components/common/Notice";
+import { SkeletonText } from "../../components/common/Skeleton";
 import { useCommandState } from "../../hooks/useCommandState";
 import { formatInstant, t } from "../../i18n";
 
@@ -61,8 +62,26 @@ export function InboxDialog({
       <h2 id="astrid-inbox-title" className="astrid-confirm__title">
         {t("Notifications")}
       </h2>
-      {inbox.error ? <Notice tone="error">{inbox.error.message}</Notice> : null}
       <ul className="astrid-requests__list" aria-label={t("Notifications")}>
+        {!inbox.data && !inbox.error ? (
+          <li role="status" aria-label={t("Loading…")}>
+            <SkeletonText lines={3} />
+          </li>
+        ) : null}
+        {inbox.error ? (
+          <li>
+            <Notice
+              tone="error"
+              action={
+                <Button type="button" size="sm" onClick={() => void inbox.reload()}>
+                  {t("Try again")}
+                </Button>
+              }
+            >
+              {inbox.error.message}
+            </Notice>
+          </li>
+        ) : null}
         {inbox.data?.items.length === 0 ? <li>{t("You're all caught up.")}</li> : null}
         {inbox.data?.items.map((item) => (
           <li key={item.id} data-unread={!item.isRead || undefined}>

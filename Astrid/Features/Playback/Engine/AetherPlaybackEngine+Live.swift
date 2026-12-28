@@ -30,7 +30,7 @@ extension AetherPlaybackEngine {
     /// `window` is how far back the viewer may go, or nil for the live edge only.
     func loadLive(_ url: URL, window: Double?) async throws {
         guard let engine else {
-            throw EngineLoadError.itemFailed(L10n.string("The Aether playback engine is unavailable."))
+            throw EngineLoadError.itemFailed(L10n.string("Astrid's player couldn't start. Restart Astrid and try again."))
         }
         let loadGeneration = beginLoad()
         var options = LoadOptions()

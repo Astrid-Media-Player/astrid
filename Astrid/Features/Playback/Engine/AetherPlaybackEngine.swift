@@ -334,7 +334,7 @@ final class AetherPlaybackEngine: PlaybackEngine {
 
     func load(_ plan: PlaybackPlan, mediaURL: URL) async throws {
         guard let engine else {
-            throw EngineLoadError.itemFailed(L10n.string("The Aether playback engine is unavailable."))
+            throw EngineLoadError.itemFailed(L10n.string("Astrid's player couldn't start. Restart Astrid and try again."))
         }
         let loadGeneration = beginLoad()
 

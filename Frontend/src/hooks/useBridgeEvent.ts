@@ -6,10 +6,7 @@ import { useBridge } from "../app/BridgeContext";
  * Subscribes to a bridge event for the component's lifetime. The latest
  * `handler` is always called (no stale closure), because it is stored in a ref.
  */
-export function useBridgeEvent<T = unknown>(
-  event: EventName,
-  handler: (payload: T) => void,
-): void {
+export function useBridgeEvent<T = unknown>(event: EventName, handler: (payload: T) => void): void {
   const bridge = useBridge();
   const handlerRef = useRef(handler);
   handlerRef.current = handler;

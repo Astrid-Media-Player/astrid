@@ -112,7 +112,7 @@ struct AstridPlayerMenu: View {
                 .padding(.horizontal, 8)
                 .accessibilityIdentifier("player-subtitle-delay")
             } else {
-                Text(L10n.string("Timing can be adjusted for subtitles drawn by Astrid."))
+                Text(L10n.string("The timing of these subtitles can't be changed."))
                     .font(AstridFont.text(.caption2))
                     .foregroundStyle(AstridTokens.textTertiary)
                     .padding(.horizontal, 8)
@@ -226,11 +226,11 @@ struct AstridPlayerMenu: View {
             case .insufficientFrames: L10n.string("Try again after more video has buffered.")
             default: nil
             }
-            setting(.picture, label: L10n.string("Fit picture"), rows: [
+            setting(.picture, label: L10n.string("Crop black bars"), rows: [
                 AstridMenuRowModel(id: "off", title: L10n.string("Off"), detail: nil,
                     isSelected: local.pictureFit == .off, isEnabled: true,
                     action: { model.onPictureFit(false) }),
-                AstridMenuRowModel(id: "fit", title: L10n.string("Detect black bars"), detail: detail,
+                AstridMenuRowModel(id: "fit", title: L10n.string("On"), detail: detail,
                     isSelected: local.pictureFit != .off, isEnabled: local.pictureFit != .scanning,
                     action: { model.onPictureFit(true) })
             ])
@@ -382,7 +382,7 @@ private struct PlayerSettingHeader: View {
         .buttonStyle(PlayerTrackStyle())
         .onHover { isHovered = $0 }
         .pointingHand()
-        .accessibilityAddTraits(expanded ? .isSelected : [])
+        .accessibilityValue(expanded ? L10n.string("Expanded") : L10n.string("Collapsed"))
     }
 }
 

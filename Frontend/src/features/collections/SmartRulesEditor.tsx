@@ -1,3 +1,4 @@
+import { capitalizeTerm, useLibraryTerms } from "../../libraryTerms";
 import { FilterChip } from "../../components/common/FilterChip";
 import { Tooltip } from "../../components/common/Tooltip";
 import type {
@@ -25,13 +26,6 @@ function ruleOperatorLabel(op: string, labels: Record<string, string>): string {
   return t(labels[op] ?? op);
 }
 
-const MEDIA_SCOPES = [
-  { value: "", key: "Any" },
-  { value: "movie", key: "Movies" },
-  { value: "series", key: "Series" },
-  { value: "episode", key: "Episodes" },
-];
-
 /**
  * The smart-collection rule builder: groups of `{field, op, value}` rules,
  * combined all / any, with the libraries they draw from and optional media
@@ -49,6 +43,7 @@ export function SmartRulesEditor({
   libraries: { id: string; name: string }[];
   onChange: (next: SmartQueryPayload) => void;
 }) {
+  const terms = useLibraryTerms();
   const fields = schema?.fields ?? [];
   const operatorLabels = schema?.operatorLabels ?? {};
   const update = (patch: Partial<SmartQueryPayload>) => onChange({ ...query, ...patch });
@@ -132,11 +127,10 @@ export function SmartRulesEditor({
           value={query.mediaScope}
           onChange={(event) => update({ mediaScope: event.target.value })}
         >
-          {MEDIA_SCOPES.map((scope) => (
-            <option key={scope.value} value={scope.value}>
-              {t(scope.key)}
-            </option>
-          ))}
+          <option value="">{t("Any")}</option>
+          <option value="movie">{capitalizeTerm(terms.movies.plural)}</option>
+          <option value="series">{capitalizeTerm(terms.shows.plural)}</option>
+          <option value="episode">{t("Episodes")}</option>
         </Select>
       </div>
 
@@ -427,6 +421,7 @@ export function DisplayFilterEditor({
   presets: { watched: string[]; media: string[] };
   onChange: (next: CollectionDisplayFilterPayload) => void;
 }) {
+  const terms = useLibraryTerms();
   const watchedLabels: Record<string, string> = {
     all: t("All"),
     watched: t("Watched"),
@@ -434,8 +429,8 @@ export function DisplayFilterEditor({
   };
   const mediaLabels: Record<string, string> = {
     all: t("All"),
-    movie: t("Movies"),
-    series: t("Series"),
+    movie: capitalizeTerm(terms.movies.plural),
+    series: capitalizeTerm(terms.shows.plural),
   };
   const watchedOptions = (
     presets.watched.length > 0 ? presets.watched : ["all", "watched", "unwatched"]

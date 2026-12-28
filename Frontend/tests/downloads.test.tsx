@@ -1,5 +1,6 @@
+import { libraryTerms, LibraryTermsProvider, type LibraryTerms } from "../src/libraryTerms";
 import { act } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { BridgeProvider } from "../src/app/BridgeContext";
@@ -17,13 +18,11 @@ import type {
 } from "../src/bridge/types";
 import {
   DownloadsScreen,
-  downloadTerminology,
   formatBytes,
   qualityDetail,
   qualityLabel,
   unavailableDetail,
 } from "../src/features/downloads";
-import type { DownloadTerminology } from "../src/features/downloads";
 import { t } from "../src/i18n";
 import { Icon } from "../src/components/common/Icon";
 
@@ -354,7 +353,8 @@ describe("DownloadsScreen", () => {
     capability: DownloadsCapabilityState,
     libraryState: DownloadsLibraryState = emptyLibrary,
     overrides: Record<string, (payload: unknown) => unknown> = {},
-    terminology?: DownloadTerminology,
+    terminology?: LibraryTerms,
+    onOpenSettings?: () => void,
   ) {
     const container = document.createElement("div");
     document.body.appendChild(container);
@@ -389,7 +389,9 @@ describe("DownloadsScreen", () => {
     await act(async () => {
       root.render(
         <BridgeProvider bridge={client}>
-          <DownloadsScreen terminology={terminology} />
+          <LibraryTermsProvider value={terminology}>
+            <DownloadsScreen onOpenSettings={onOpenSettings} />
+          </LibraryTermsProvider>
         </BridgeProvider>,
       );
     });
@@ -481,7 +483,7 @@ describe("DownloadsScreen", () => {
     );
     expect(container.textContent).toContain(t("No downloads yet"));
     expect(container.textContent).toContain(
-      t("Downloads you save will appear here for offline viewing."),
+      t("Open any movie or episode and choose Download to watch it offline."),
     );
     expect(container.querySelector(".astrid-downloads__item")).toBeNull();
     expect(container.textContent).not.toContain("Downloads/Astrid");
@@ -756,7 +758,7 @@ describe("DownloadsScreen", () => {
       },
     );
     await openPosterMenu(container, "Heat");
-    const changeQuality = menuItem(t("Change Quality"));
+    const changeQuality = menuItem(t("Change Quality…"));
     expect(changeQuality).not.toBeUndefined();
     await act(async () => {
       changeQuality?.click();
@@ -797,7 +799,7 @@ describe("DownloadsScreen", () => {
       { ...emptyLibrary, entries: [entry], profileBytes: 1000 },
     );
     await openPosterMenu(noAlternatives.container, "Heat");
-    expect(menuItem(t("Change Quality"))).toBeUndefined();
+    expect(menuItem(t("Change Quality…"))).toBeUndefined();
     await noAlternatives.unmount();
   });
 
@@ -877,7 +879,7 @@ describe("DownloadsScreen", () => {
       },
     );
     await openPosterMenu(container, "Severance");
-    const change = menuItem(t("Change Quality"));
+    const change = menuItem(t("Change Quality…"));
     expect(change).not.toBeUndefined();
     await act(async () => {
       change?.click();
@@ -1007,7 +1009,7 @@ describe("DownloadsScreen", () => {
     expect(container.textContent).toContain("Downloading… 50%");
     expect(container.textContent).toContain("Failed film");
     expect(container.textContent).toContain("The download failed.");
-    expect(container.textContent).toContain(t("Interrupted — retrying automatically…"));
+    expect(container.textContent).toContain(t("Interrupted. Retrying…"));
     expect(container.textContent).toContain(t("500 B / 1000 B"));
     expect(container.textContent).toContain("2.0 KB/s");
     expect(container.textContent).toContain(t("2 min left"));
@@ -1192,7 +1194,7 @@ describe("DownloadsScreen", () => {
     expect(container.textContent).toContain("Heat");
     expect(posterCard(container, "Heat")).not.toBeUndefined();
     expect(container.querySelector(".astrid-download-card__actions")).toBeNull();
-    expect(container.textContent).toContain(t("Offline — showing downloads saved on this Mac."));
+    expect(container.textContent).toContain(t("Offline. Showing the downloads saved on this Mac."));
     expect(container.textContent).not.toContain(
       t(
         "Astrid couldn't check whether downloads are available on this server. Check that the server is reachable, then try again.",
@@ -1258,17 +1260,17 @@ describe("DownloadsScreen", () => {
     const update = commands.find((entry) => entry.command === Commands.downloadsSubscriptionUpdate);
     expect(update?.payload).toEqual({ subscriptionID: "sub-1", active: false });
     const remove = container.querySelector(
-      'button[aria-label="Delete monitor"]',
+      'button[aria-label="Stop automatic downloads"]',
     ) as HTMLButtonElement;
     await act(async () => {
       remove.click();
     });
     expect(document.querySelector(".astrid-confirm__title")?.textContent).toBe(
-      t("Remove series monitor?"),
+      t("Stop automatic downloads?"),
     );
     const confirm = Array.from(
       document.querySelectorAll<HTMLButtonElement>(".astrid-confirm__button"),
-    ).find((node) => node.textContent?.trim() === t("Remove Monitor"));
+    ).find((node) => node.textContent?.trim() === t("Stop Downloading"));
     await act(async () => {
       confirm?.click();
     });
@@ -1311,14 +1313,15 @@ describe("DownloadsScreen", () => {
     await unmount();
   });
   it("uses the profile's own library names for downloads wording", async () => {
-    const terminology = downloadTerminology([
+    const terminology = libraryTerms([
       { kind: "movies", name: "Films" },
       { kind: "tvShows", name: "TV Shows" },
     ]);
+    expect(libraryTerms([{ kind: "movies", name: "Movies" }]).movies.singular).toBe("Movie");
     expect(terminology.movies).toEqual({ plural: "Films", singular: "Film" });
     expect(terminology.shows).toEqual({ plural: "TV Shows", singular: "TV Show" });
-    expect(downloadTerminology().movies).toEqual({ plural: "movies", singular: "movie" });
-    expect(downloadTerminology().shows).toEqual({ plural: "series", singular: "series" });
+    expect(libraryTerms().movies).toEqual({ plural: "movies", singular: "movie" });
+    expect(libraryTerms().shows).toEqual({ plural: "series", singular: "series" });
     const { container, announce, unmount } = await renderWith(
       { ...availableState, canMonitorSeries: true },
       emptyLibrary,
@@ -1330,15 +1333,15 @@ describe("DownloadsScreen", () => {
       ...emptyLibrary,
       subscriptions: [subscription()],
     });
-    expect(container.textContent).toContain("TV Shows monitors");
+    expect(container.textContent).toContain("Automatic downloads");
     const remove = container.querySelector(
-      'button[aria-label="Delete monitor"]',
+      'button[aria-label="Stop automatic downloads"]',
     ) as HTMLButtonElement;
     await act(async () => {
       remove.click();
     });
     expect(document.querySelector(".astrid-confirm__title")?.textContent).toBe(
-      "Remove TV Show monitor?",
+      "Stop automatic downloads?",
     );
     await unmount();
   });
@@ -1379,10 +1382,10 @@ describe("DownloadsScreen", () => {
       entries,
     });
     expect(container.textContent).toContain(t("Queued · position 2"));
-    const pauseAll = container.querySelector<HTMLButtonElement>(
-      `button[aria-label="${t("Pause all downloads")}"]`,
-    );
-    expect(pauseAll).not.toBeNull();
+    const queueButton = (label: string) =>
+      [...container.querySelectorAll("button")].find((node) => node.textContent?.trim() === label);
+    const pauseAll = queueButton(t("Pause all downloads"));
+    expect(pauseAll).toBeDefined();
     await act(async () => {
       pauseAll?.click();
     });
@@ -1392,10 +1395,8 @@ describe("DownloadsScreen", () => {
           entry.command === Commands.downloadsPauseAll && JSON.stringify(entry.payload) === "{}",
       ),
     ).toBe(true);
-    const resumeAll = container.querySelector<HTMLButtonElement>(
-      `button[aria-label="${t("Resume all downloads")}"]`,
-    );
-    expect(resumeAll).not.toBeNull();
+    const resumeAll = queueButton(t("Resume all downloads"));
+    expect(resumeAll).toBeDefined();
     await act(async () => {
       resumeAll?.click();
     });
@@ -1989,7 +1990,9 @@ describe("DownloadsScreen", () => {
       entries: episodes,
     });
     expect(
-      singleGroup.container.querySelector('button[aria-label="Pause all downloads"]'),
+      [...singleGroup.container.querySelectorAll("button")].find(
+        (node) => node.textContent?.trim() === t("Pause all downloads"),
+      ) ?? null,
     ).toBeNull();
     expect(singleGroup.container.querySelector(".astrid-downloads__aggregate")).toBeNull();
     expect(
@@ -2025,11 +2028,7 @@ describe("DownloadsScreen", () => {
         }),
       ],
     });
-    const globalPause = multiple.container.querySelector<HTMLButtonElement>(
-      'button[aria-label="Pause all downloads"]',
-    );
-    expect(globalPause).not.toBeNull();
-    expect(globalPause?.textContent?.trim()).toBe(t("Pause all downloads"));
+    expect(multiple.container.textContent).toContain(t("Pause all downloads"));
     expect(multiple.container.querySelector(".astrid-downloads__aggregate")).not.toBeNull();
     expect(
       multiple.container.querySelector(".astrid-downloads__section-meta")?.textContent,
@@ -2145,7 +2144,7 @@ describe("DownloadsScreen", () => {
         profileBytes: 2000,
       },
     );
-    expect(container.textContent).toContain(t("Offline — showing downloads saved on this Mac."));
+    expect(container.textContent).toContain(t("Offline. Showing the downloads saved on this Mac."));
     await act(async () => {
       posterCard(container, "Severance")
         ?.querySelector<HTMLButtonElement>(".astrid-poster-card__open")
@@ -2167,7 +2166,7 @@ describe("DownloadsScreen", () => {
       container.querySelector<HTMLButtonElement>('button[aria-label="Back to Downloads"]')?.click();
     });
     expect(posterCard(container, "Severance")).not.toBeUndefined();
-    expect(container.textContent).toContain(t("Offline — showing downloads saved on this Mac."));
+    expect(container.textContent).toContain(t("Offline. Showing the downloads saved on this Mac."));
     await unmount();
   });
 
@@ -2208,9 +2207,47 @@ describe("DownloadsScreen", () => {
     await act(async () => {
       container.querySelector<HTMLButtonElement>(".astrid-episode__title")?.click();
     });
-    expect(container.querySelector(".astrid-downloads__notice")?.textContent).toBe(
+    expect(container.querySelector(".astrid-notice__text")?.textContent).toBe(
       "The file is damaged.",
     );
+    await unmount();
+  });
+
+  it("says why native refused a queue action, and lets the message be dismissed", async () => {
+    const { container, unmount } = await renderWith(
+      availableState,
+      {
+        ...emptyLibrary,
+        entries: [record({ downloadID: "dl-1", phase: "downloading", isPlayable: false })],
+      },
+      { [Commands.downloadsPause]: () => new Error("Sign in again to download.") },
+    );
+    const button = (label: string) =>
+      [...container.querySelectorAll("button")].find((node) => node.textContent?.trim() === label);
+    await act(async () => button(t("Pause"))?.click());
+    expect(container.querySelector('.astrid-notice[role="alert"]')?.textContent).toContain(
+      "Sign in again to download.",
+    );
+    await act(async () => button(t("Dismiss"))?.click());
+    expect(container.querySelector(".astrid-notice")).toBeNull();
+    await unmount();
+  });
+
+  it("offers Settings beside a problem that is put right there", async () => {
+    const onOpenSettings = vi.fn();
+    const { container, unmount } = await renderWith(
+      availableState,
+      { ...emptyLibrary, storageAvailable: false, storageIssue: "Reconnect the drive." },
+      {},
+      undefined,
+      onOpenSettings,
+    );
+    await act(async () =>
+      [...container.querySelectorAll("button")]
+        .find((node) => node.textContent === t("Open Settings"))
+        ?.click(),
+    );
+    expect(onOpenSettings).toHaveBeenCalledOnce();
     await unmount();
   });
 

@@ -78,7 +78,7 @@ async function open(answers: Partial<Record<string, unknown[]>>) {
   });
   await act(async () => {
     [...document.querySelectorAll<HTMLButtonElement>(".astrid-context-menu__item")]
-      .find((item) => item.textContent === "Restrictions")!
+      .find((item) => item.textContent === "Restrictions…")!
       .click();
   });
   return posts;

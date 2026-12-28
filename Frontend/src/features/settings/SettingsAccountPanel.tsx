@@ -1,3 +1,4 @@
+import { errorMessage } from "../../bridge/client";
 // The Account settings: the signed-in Silo account (shared by every household
 // profile), the account password, and the Sign-in section's material — linked
 // sign-in providers, signed-in devices, app keys and the acting profile's
@@ -26,7 +27,7 @@ import {
 import { Icon, type IconName } from "../../components/common/Icon";
 import { ConfirmDialog } from "../../components/common/ConfirmDialog";
 import { Switch } from "../../components/common/Switch";
-import { t, formatCount, formatInstant as formatInstantLocalized } from "../../i18n";
+import { t, formatInstant as formatInstantLocalized } from "../../i18n";
 import { SavingStatus, SettingsFact, SettingsRow } from "./SettingsRow";
 
 /** Loads the account-level settings material (password capability, login
@@ -51,7 +52,8 @@ export function useAccountSecurityState(): {
         if (!cancelled) setState(next);
       })
       .catch((cause) => {
-        if (!cancelled) setError(cause?.message ?? t("Could not sync from server"));
+        if (!cancelled)
+          setError(errorMessage(cause, t("Couldn't load your account details. Try again.")));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -354,15 +356,15 @@ export function SettingsIdentitiesCard({
     );
   }
   const unlink = (id: string) => {
+    setPendingID(null);
     setBusy(true);
     setError(null);
     bridge
       .send<AccountSecurityState>(Commands.settingsUnlinkIdentity, { id })
-      .then(() => {
-        setPendingID(null);
-        reload();
-      })
-      .catch((cause) => setError(cause?.message ?? t("Could not sync from server")))
+      .then(() => reload())
+      .catch((cause) =>
+        setError(errorMessage(cause, t("That sign-in provider couldn't be unlinked. Try again."))),
+      )
       .finally(() => setBusy(false));
   };
   return (
@@ -479,15 +481,15 @@ export function SettingsSessionsCard({
   const canRevokeOthers = sessions.capabilities?.revokeOtherSessions ?? true;
   const items = sessions.sessions;
   const revoke = (session: LoginSessionPayload) => {
+    setPending(null);
     setBusy(true);
     setError(null);
     bridge
       .send<AccountSecurityState>(Commands.settingsRevokeSession, { id: session.id })
-      .then(() => {
-        setPending(null);
-        reload();
-      })
-      .catch((cause) => setError(cause?.message ?? t("Could not sync from server")))
+      .then(() => reload())
+      .catch((cause) =>
+        setError(errorMessage(cause, t("That device couldn't be signed out. Try again."))),
+      )
       .finally(() => setBusy(false));
   };
 
@@ -553,7 +555,7 @@ export function SettingsSessionsCard({
       )}
       {sessions.hasMore ? (
         <p className="astrid-settings-card__note">
-          {t("Showing the most recent sessions for your account.")}
+          {t("Only the most recent sign-ins are listed.")}
         </p>
       ) : null}
       {pending ? (
@@ -592,15 +594,15 @@ export function SettingsAppKeysCard({
   if (!state || !appKeys || !appKeys.canList) return null;
   if (appKeys.keys.length === 0) return null;
   const revoke = (id: string) => {
+    setPending(null);
     setBusy(true);
     setError(null);
     bridge
       .send<AccountSecurityState>(Commands.settingsRevokeAppKey, { id })
-      .then(() => {
-        setPending(null);
-        reload();
-      })
-      .catch((cause) => setError(cause?.message ?? t("Could not sync from server")))
+      .then(() => reload())
+      .catch((cause) =>
+        setError(errorMessage(cause, t("That key couldn't be revoked. Try again."))),
+      )
       .finally(() => setBusy(false));
   };
   return (
@@ -723,6 +725,8 @@ export function SettingsDevicesCard({
   if (!state) return null;
   const devices = state.devices ?? [];
   const run = (command: DeviceCommand, device: SettingsDevicePayload, customName?: string) => {
+    setConfirmClear(null);
+    setConfirmForget(null);
     setBusy(true);
     setError(undefined);
     bridge
@@ -732,8 +736,6 @@ export function SettingsDevicesCard({
       })
       .then(() => {
         setEditing(null);
-        setConfirmClear(null);
-        setConfirmForget(null);
         showToast({ message: deviceChanged(command, device, customName), tone: "success" });
         reload();
       })
@@ -791,8 +793,13 @@ export function SettingsDevicesCard({
                       {[
                         device.profileName,
                         device.changedCount > 0
-                          ? t("{count} overrides", { count: formatCount(device.changedCount) })
-                          : t("Using the profile's settings"),
+                          ? t(
+                              "{count, plural, one {# setting of its own} other {# settings of its own}}",
+                              {
+                                count: device.changedCount,
+                              },
+                            )
+                          : t("Uses the profile's settings"),
                         device.lastSeenAt
                           ? t("Last seen {time}", { time: formatInstant(device.lastSeenAt) })
                           : null,
@@ -871,7 +878,7 @@ export function SettingsDevicesCard({
       {confirmClear ? (
         <ConfirmDialog
           title={t("Clear this device's settings?")}
-          message={t("This clears all custom settings for this device.")}
+          message={t("The device goes back to this profile's own settings.")}
           icon="settings"
           destructive
           cancelLabel={t("Cancel")}

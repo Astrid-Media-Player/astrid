@@ -50,8 +50,9 @@ export function AppShell({ snapshot }: { snapshot: AppStateSnapshot }) {
       case "favorites":
       case "settings":
       case "downloads":
+      case "back":
       case "switchProfile": {
-        const worksOffline = payload.command === "settings" || payload.command === "downloads";
+        const worksOffline = ["settings", "downloads", "back"].includes(payload.command);
         if (snapshot.stage === "home" && (!unavailable || worksOffline)) {
           setHomeCommand({ command: payload.command, nonce: Date.now() });
         }

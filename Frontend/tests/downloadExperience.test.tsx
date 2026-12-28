@@ -69,6 +69,28 @@ async function renderElement(element: React.ReactElement) {
 }
 
 describe("Download state controls", () => {
+  it("opens Downloads from a download that needs attention there", async () => {
+    let managed = 0;
+    const failed = record({
+      downloadID: "failed",
+      title: "Failed",
+      phase: "failed",
+      isPlayable: false,
+    });
+    const { container, unmount } = await renderElement(
+      <DownloadActionButton
+        record={failed}
+        onDownload={() => {}}
+        onManage={() => (managed += 1)}
+      />,
+    );
+    const button = container.querySelector<HTMLButtonElement>(".astrid-download-action");
+    expect(button?.disabled).toBe(false);
+    await act(async () => button?.click());
+    expect(managed).toBe(1);
+    await unmount();
+  });
+
   it("transitions the action through available, progress, paused, failed and downloaded", async () => {
     let downloads = 0;
     const states: DownloadRecord[] = [

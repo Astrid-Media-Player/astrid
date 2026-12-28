@@ -273,7 +273,7 @@ struct ItemMetadataRefreshModelTests {
 
     /// `docs/admin-catalog-api.md`: one code names the case a person can act
     /// on; any other 422 means the server predates reset.
-    @Test(arguments: [("reordered_series", "Reset the series"), ("enum", "Update Silo")])
+    @Test(arguments: [("reordered_series", "Reset the whole title"), ("enum", "Update Silo")])
     func aRefusedResetSaysWhy(code: String, expected: String) async {
         let refusal = SiloAPIError.problem(SiloProblem(
             type: "https://siloserver.org/docs/api/v2/problems/validation_failed", title: "Validation failed",

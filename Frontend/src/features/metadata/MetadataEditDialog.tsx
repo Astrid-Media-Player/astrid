@@ -11,6 +11,7 @@
 //
 // Layout: a fixed-size card that never grows past the window — the header,
 // tab strip and footer stay put while only the body scrolls.
+import { kindName, useLibraryTerms } from "../../libraryTerms";
 import { Notice } from "../../components/common/Notice";
 import { Button } from "../../components/common/Button";
 import { SheetHeader } from "../../components/common/SheetHeader";
@@ -19,7 +20,6 @@ import { Tooltip } from "../../components/common/Tooltip";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { isSearchableSelectTarget } from "../../components/forms/selectNavigation";
-import { ConfirmDialog } from "../../components/common/ConfirmDialog";
 import { useDialogTransition } from "../../hooks/useDialogTransition";
 import { useFocusTrap } from "../../hooks/useFocusTrap";
 import { Commands, Events } from "../../bridge/types";
@@ -30,6 +30,8 @@ import type {
   TitleChangedPayload,
 } from "../../bridge/types";
 import { useBridge } from "../../app/BridgeContext";
+import { errorMessage } from "../../bridge/client";
+import { DiscardChangesDialog } from "../../components/common/DiscardChangesDialog";
 import { useBridgeEvent } from "../../hooks/useBridgeEvent";
 import { Icon, type IconName } from "../../components/common/Icon";
 import { Skeleton } from "../../components/common/Skeleton";
@@ -74,14 +76,6 @@ function metadataStateFromPayload(
   };
 }
 
-function bridgeErrorMessage(error: unknown, fallback: string): string {
-  if (error && typeof error === "object" && "message" in error) {
-    const message = String((error as { message: unknown }).message).trim();
-    if (message.length > 0) return message;
-  }
-  return fallback;
-}
-
 const NO_LOCK_CHANGES: ReadonlyMap<number, boolean> = new Map();
 
 export function MetadataEditDialog({
@@ -102,6 +96,7 @@ export function MetadataEditDialog({
   onMoved?: (contentID: string) => void;
 }) {
   const bridge = useBridge();
+  const terms = useLibraryTerms();
   const [state, setState] = useState<MetadataEditState | null>(null);
   const [draft, setDraft] = useState<MetadataDraftPayload | null>(null);
   const [tab, setTab] = useState<MetadataTabID>("details");
@@ -188,7 +183,10 @@ export function MetadataEditDialog({
       .send<MetadataEditState>(Commands.metadataImages, { itemID })
       .then((next) => adopt(next))
       .catch((error: unknown) => {
-        const message = bridgeErrorMessage(error, t("The metadata request failed."));
+        const message = errorMessage(
+          error,
+          t("The title's details couldn't be loaded or saved. Try again."),
+        );
         setState((current) =>
           current
             ? { ...current, images: { ...current.images, loading: "failed", error: message } }
@@ -240,7 +238,10 @@ export function MetadataEditDialog({
       adopt(next);
       return next;
     } catch (error) {
-      const message = bridgeErrorMessage(error, t("The metadata request failed."));
+      const message = errorMessage(
+        error,
+        t("The title's details couldn't be loaded or saved. Try again."),
+      );
       setState((current) => (current ? { ...current, errorMessage: message } : current));
       return undefined;
     } finally {
@@ -384,7 +385,7 @@ export function MetadataEditDialog({
               <span className="astrid-metadata-sidebar__item">
                 {item.title}
                 {item.year ? ` · ${item.year}` : ""}
-                {item.kind ? ` · ${kindLabel(item.kind)}` : ""}
+                {item.kind ? ` · ${kindName(item.kind, terms)}` : ""}
               </span>
             ) : null}
           </div>
@@ -451,9 +452,12 @@ export function MetadataEditDialog({
                 <StateView
                   compact
                   icon="warningCircle"
-                  title={state.failure?.message ?? t("The metadata request failed.")}
+                  title={
+                    state.failure?.message ??
+                    t("The title's details couldn't be loaded or saved. Try again.")
+                  }
                   detail={t(
-                    "Your server didn't answer the metadata request correctly. Close the editor and try again.",
+                    "Your server's answer couldn't be read. Close the editor and try again.",
                   )}
                 />
               ) : state?.canCurate === false ? (
@@ -557,14 +561,10 @@ export function MetadataEditDialog({
     <>
       {createPortal(dialog, document.body)}
       {confirmingDiscard ? (
-        <ConfirmDialog
-          title={t("Discard changes?")}
+        <DiscardChangesDialog
           message={t("Your unsaved edits to this title will be lost.")}
-          destructive
-          cancelLabel={t("Keep editing")}
-          confirmLabel={t("Discard")}
-          onCancel={() => setConfirmingDiscard(false)}
-          onConfirm={() => {
+          onKeep={() => setConfirmingDiscard(false)}
+          onDiscard={() => {
             setConfirmingDiscard(false);
             onClose();
           }}
@@ -674,23 +674,4 @@ export function changedFieldKeys(
     if (draft[key] !== saved[key]) changed.add(key);
   }
   return changed;
-}
-
-function kindLabel(kind: string): string {
-  switch (kind) {
-    case "movie":
-      return t("Movie");
-    case "series":
-      return t("Series");
-    case "season":
-      return t("Season");
-    case "episode":
-      return t("Episode");
-    case "audiobook":
-      return t("Audiobook");
-    case "ebook":
-      return t("Ebook");
-    default:
-      return kind;
-  }
 }

@@ -533,7 +533,7 @@ describe("Watchlist sync from detail pages to poster cards", () => {
     });
     const item = Array.from(
       document.querySelectorAll(".astrid-context-menu [role='menuitem']"),
-    ).find((node) => node.textContent?.includes("Add to watchlist")) as HTMLElement | undefined;
+    ).find((node) => node.textContent?.includes("Add to Watchlist")) as HTMLElement | undefined;
     expect(item).toBeDefined();
     await act(async () => {
       item!.click();

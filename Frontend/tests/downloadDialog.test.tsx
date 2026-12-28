@@ -1,3 +1,4 @@
+import { libraryTerms, LibraryTermsProvider } from "../src/libraryTerms";
 import { act, useState } from "react";
 import { describe, expect, it } from "vitest";
 import { createRoot } from "react-dom/client";
@@ -7,7 +8,7 @@ import type {
   DownloadDialogChoice,
   DownloadDialogTarget,
 } from "../src/features/downloads/DownloadDialog";
-import { downloadTerminology, formatBytes } from "../src/features/downloads";
+import { formatBytes } from "../src/features/downloads";
 import type { DownloadQualityChoice } from "../src/bridge/types";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -33,7 +34,7 @@ function Harness({
   qualityChoices?: DownloadQualityChoice[];
   playbackCeiling?: number;
   maxSourceHeight?: number;
-  terminology?: ReturnType<typeof downloadTerminology>;
+  terminology?: ReturnType<typeof libraryTerms>;
   mode?: "download" | "changeQuality";
   currentQualityPreset?: string;
   currentQualityLabel?: string;
@@ -42,18 +43,19 @@ function Harness({
   const [open, setOpen] = useState(true);
   if (!open) return <p>closed</p>;
   return (
-    <DownloadDialog
-      target={target}
-      qualityChoices={qualityChoices}
-      playbackCeiling={playbackCeiling}
-      maxSourceHeight={maxSourceHeight}
-      terminology={terminology}
-      mode={mode}
-      currentQualityPreset={currentQualityPreset}
-      currentQualityLabel={currentQualityLabel}
-      onClose={() => setOpen(false)}
-      onConfirm={onConfirm}
-    />
+    <LibraryTermsProvider value={terminology}>
+      <DownloadDialog
+        target={target}
+        qualityChoices={qualityChoices}
+        playbackCeiling={playbackCeiling}
+        maxSourceHeight={maxSourceHeight}
+        mode={mode}
+        currentQualityPreset={currentQualityPreset}
+        currentQualityLabel={currentQualityLabel}
+        onClose={() => setOpen(false)}
+        onConfirm={onConfirm}
+      />
+    </LibraryTermsProvider>
   );
 }
 
@@ -290,7 +292,7 @@ describe("DownloadDialog", () => {
   });
 
   it("uses the profile's library names for movie and series actions", async () => {
-    const terminology = downloadTerminology([
+    const terminology = libraryTerms([
       { kind: "movies", name: "Films" },
       { kind: "tvShows", name: "TV Shows" },
     ]);
@@ -300,8 +302,8 @@ describe("DownloadDialog", () => {
     await act(async () => {
       root.render(
         <Harness
-          target={{ itemID: "movie:1", kind: "movie", title: "Heat" }}
           terminology={terminology}
+          target={{ itemID: "movie:1", kind: "movie", title: "Heat" }}
           onConfirm={async () => {}}
         />,
       );
@@ -312,13 +314,13 @@ describe("DownloadDialog", () => {
     await act(async () => {
       root.render(
         <Harness
+          terminology={terminology}
           target={{
             itemID: "series:1",
             kind: "series",
             title: "Severance",
             seasons: [{ seasonNumber: 1, label: "Season 1", episodeCount: 9 }],
           }}
-          terminology={terminology}
           onConfirm={async () => {}}
         />,
       );

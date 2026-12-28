@@ -5,7 +5,7 @@ import { showToast } from "../../components/common/toasts";
 import { Notice } from "../../components/common/Notice";
 import { useEffect, useState } from "react";
 import { useBridge } from "../../app/BridgeContext";
-import { isBridgeError } from "../../bridge/client";
+import { errorMessage } from "../../bridge/client";
 import {
   Commands,
   type HomeSectionPayload,
@@ -104,7 +104,7 @@ export function LiveTVSheet({
       showToast({ message: t("Your Live TV rows have been saved."), tone: "success" });
       onClose();
     } catch (failure) {
-      setError(isBridgeError(failure) ? failure.message : t("Couldn't save your Home rows."));
+      setError(errorMessage(failure, t("Couldn't save your Home rows.")));
       // Someone else's change is what the next save has to be made over.
       await saved.refresh();
     } finally {
@@ -125,6 +125,7 @@ export function LiveTVSheet({
     <CollectionSheet
       title={t("Customise Live TV")}
       onClose={onClose}
+      dirty={changed}
       busy={busy}
       sectionsLabel={t("Live TV sections")}
       sidebar={
@@ -138,12 +139,12 @@ export function LiveTVSheet({
           onSelect={(id) => setSection(id as Section)}
         />
       }
-      footer={
+      footer={(requestClose) => (
         <CollectionSheetFooter>
           <span className="astrid-metadata-dialog__summary">
             {changed ? t("Unsaved changes") : t("No changes")}
           </span>
-          <Button type="button" onClick={onClose} disabled={busy}>
+          <Button type="button" onClick={requestClose} disabled={busy}>
             {t("Close")}
           </Button>
           <Button
@@ -155,7 +156,7 @@ export function LiveTVSheet({
             {busy ? t("Saving…") : t("Save")}
           </Button>
         </CollectionSheetFooter>
-      }
+      )}
     >
       <CollectionSheetContent>
         {error ? <Notice tone="error">{error}</Notice> : null}

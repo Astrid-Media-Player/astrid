@@ -1,6 +1,7 @@
 // The editor's Refresh tab: the three ways Silo can fetch a title's metadata
 // again. Each runs as a job on the server; the shell starts and follows it, so
 // it carries on, and reports its outcome, after the editor is closed.
+import { type LibraryTerms, useLibraryTerms } from "../../libraryTerms";
 import { useState } from "react";
 import type { MetadataItemPayload } from "../../bridge/types";
 import { Button } from "../../components/common/Button";
@@ -10,11 +11,12 @@ import type { ItemRefreshMode } from "./useItemMetadataRefresh";
 
 /** What a reset replaces. Silo keeps each season's and episode's locks apart
  * from the series'. */
-function resetMessage(kind: string): string {
+function resetMessage(kind: string, terms: LibraryTerms): string {
   switch (kind) {
     case "series":
       return t(
-        "This unlocks every field of the series and replaces your edits with the details from your providers. Seasons and episodes keep their own edits.",
+        "This unlocks every field of the {library} and replaces your edits with the details from your providers. Seasons and episodes keep their own edits.",
+        { library: terms.shows.singular },
       );
     case "season":
     case "episode":
@@ -42,6 +44,7 @@ export function RefreshTab({
   disabled: boolean;
   onRefresh: (mode: ItemRefreshMode) => void;
 }) {
+  const terms = useLibraryTerms();
   const [confirmingReset, setConfirmingReset] = useState(false);
   const actions: { mode: ItemRefreshMode; title: string; detail: string; busy: string }[] = [
     {
@@ -98,7 +101,7 @@ export function RefreshTab({
       {confirmingReset ? (
         <ConfirmDialog
           title={t("Reset “{title}” to its provider?", { title: item.title })}
-          message={resetMessage(item.kind)}
+          message={resetMessage(item.kind, terms)}
           destructive
           confirmLabel={t("Reset")}
           onCancel={() => setConfirmingReset(false)}

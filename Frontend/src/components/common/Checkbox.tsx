@@ -6,12 +6,15 @@ import { Icon } from "./Icon";
 // all devices"). Ordinary on/off settings use Switch or SwitchRow instead.
 export function Checkbox({
   checked,
+  indeterminate = false,
   disabled = false,
   label,
   onChange,
   className,
 }: {
   checked: boolean;
+  /** Some of what it stands for is on, and some is not. */
+  indeterminate?: boolean;
   disabled?: boolean;
   /** Visible label text; also names the checkbox. */
   label: ReactNode;
@@ -27,11 +30,18 @@ export function Checkbox({
         type="checkbox"
         className="astrid-checkbox__input"
         checked={checked}
+        ref={(node) => {
+          if (node) node.indeterminate = indeterminate;
+        }}
         disabled={disabled}
         onChange={(event) => onChange(event.target.checked)}
       />
       <span className="astrid-checkbox__box" aria-hidden="true">
-        {checked ? <Icon name="check" size={12} /> : null}
+        {indeterminate ? (
+          <Icon name="minus" size={12} />
+        ) : checked ? (
+          <Icon name="check" size={12} />
+        ) : null}
       </span>
       <span className="astrid-checkbox__label">{label}</span>
     </label>

@@ -76,8 +76,8 @@ export function downloadControlForRecord(record: DownloadRecord): DownloadContro
       state: "retrying",
       progress,
       indeterminate,
-      label: t("Interrupted — retrying automatically…"),
-      tooltip: t("Interrupted — retrying automatically…"),
+      label: t("Interrupted. Retrying…"),
+      tooltip: t("Interrupted. Retrying…"),
     };
   }
   switch (record.phase) {
@@ -117,10 +117,10 @@ export function downloadControlForRecord(record: DownloadRecord): DownloadContro
         progress,
         indeterminate: false,
         label: t("Download paused"),
-        tooltip: t("Download paused — resume or remove it in Downloads"),
+        tooltip: t("Download paused. Open Downloads to resume it"),
       };
     case "failed": {
-      const label = t("Download failed — manage in Downloads");
+      const label = t("Download failed. Open Downloads to try again");
       return { state: "failed", progress, indeterminate: false, label, tooltip: label };
     }
     default:
@@ -200,8 +200,8 @@ export function combinedDownloadControl(
       state: "failed",
       progress,
       indeterminate: false,
-      label: t("Download failed — manage in Downloads"),
-      tooltip: t("Download failed — manage in Downloads"),
+      label: t("Download failed. Open Downloads to try again"),
+      tooltip: t("Download failed. Open Downloads to try again"),
     };
   }
   if (downloading.length > 0) {
@@ -230,8 +230,8 @@ export function combinedDownloadControl(
       state: "retrying",
       progress,
       indeterminate: summary.indeterminate,
-      label: t("Interrupted — retrying automatically…"),
-      tooltip: t("Interrupted — retrying automatically…"),
+      label: t("Interrupted. Retrying…"),
+      tooltip: t("Interrupted. Retrying…"),
     };
   }
   if (waiting) return downloadControlForRecord(waiting);
@@ -241,7 +241,7 @@ export function combinedDownloadControl(
       progress,
       indeterminate: false,
       label: t("Download paused"),
-      tooltip: t("Download paused — resume or remove it in Downloads"),
+      tooltip: t("Download paused. Open Downloads to resume it"),
     };
   }
   return {
@@ -263,6 +263,7 @@ export function DownloadActionButton({
   control,
   canDownload = false,
   onDownload,
+  onManage,
   size = "lg",
   className,
   ariaLabel,
@@ -271,6 +272,8 @@ export function DownloadActionButton({
   control?: DownloadControlModel | null;
   canDownload?: boolean;
   onDownload: () => void;
+  /** Opens Downloads while there is a download there to manage. */
+  onManage?: () => void;
   size?: "sm" | "md" | "lg";
   className?: string;
   ariaLabel?: string;
@@ -282,6 +285,7 @@ export function DownloadActionButton({
   const iconSize = size === "sm" ? 16 : size === "lg" ? 20 : 18;
   const downloaded = resolved.state === "downloaded";
   const available = resolved.state === "available" && canDownload;
+  const manage = available || downloaded || resolved.state === "removing" ? undefined : onManage;
   const percent = Math.round(resolved.progress * 100);
   return (
     <Tooltip label={resolved.tooltip}>
@@ -291,8 +295,8 @@ export function DownloadActionButton({
         data-icon-only="true"
         data-size={size}
         data-download-state={resolved.state}
-        disabled={!available && !downloaded}
-        aria-disabled={!available || undefined}
+        disabled={!available && !downloaded && !manage}
+        aria-disabled={(!available && !manage) || undefined}
         aria-label={ariaLabel ?? resolved.label}
         aria-haspopup={available ? "dialog" : undefined}
         aria-busy={
@@ -308,6 +312,7 @@ export function DownloadActionButton({
         }
         onClick={() => {
           if (available) onDownload();
+          else manage?.();
         }}
       >
         {resolved.state === "available" ? (

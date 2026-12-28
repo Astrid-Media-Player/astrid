@@ -92,13 +92,17 @@ describe("Title detail cast slot", () => {
       state({
         detail: {
           ...detail,
-          cast: [{ name: "Al Pacino", character: "Lieutenant Vincent Hanna", order: 0, personID: "7" }],
+          cast: [
+            { name: "Al Pacino", character: "Lieutenant Vincent Hanna", order: 0, personID: "7" },
+          ],
         },
       }),
     );
     expect(container.querySelector(".astrid-cast-skeleton")).toBeNull();
     expect(container.querySelectorAll(".astrid-cast__member").length).toBe(1);
-    expect(container.querySelector(".astrid-cast__character")?.getAttribute("title")).toBe("Lieutenant Vincent Hanna");
+    expect(container.querySelector(".astrid-cast__character")?.textContent).toBe(
+      "Lieutenant Vincent Hanna",
+    );
     act(() => root.unmount());
     document.body.innerHTML = "";
   });

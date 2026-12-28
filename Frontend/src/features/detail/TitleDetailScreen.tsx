@@ -1,3 +1,5 @@
+import { errorMessage } from "../../bridge/client";
+import { useLibraryTerms } from "../../libraryTerms";
 import { SearchInput } from "../../components/forms/SearchInput";
 import { DialogPresence } from "../../components/common/DialogPresence";
 import { measureBackdropHeight } from "./measureBackdropHeight";
@@ -73,13 +75,12 @@ import {
   downloadRequestedToast,
   combinedDownloadControl,
   downloadControlForRecord,
-  downloadTerminology,
   monitorModeDetail,
   monitorModeLabel,
   qualityLabel,
   unavailableDetail,
 } from "../downloads";
-import type { DownloadControlModel, DownloadTerminology } from "../downloads";
+import type { DownloadControlModel } from "../downloads";
 import { DownloadDialog } from "../downloads/DownloadDialog";
 import { useDownloadArtwork } from "../downloads/downloadArtwork";
 import { useServerUnavailable } from "../../hooks/useServerUnavailable";
@@ -111,7 +112,7 @@ export function TitleDetailScreen({
   openCollection,
   openCalendar,
   onSelectGenre,
-  terminology: terminologyProp,
+  onOpenDownloads,
   serverUnavailable,
 }: {
   itemID: string;
@@ -155,8 +156,8 @@ export function TitleDetailScreen({
   onMatchItem?: (itemID: string) => void;
   /** Per-item "Refresh Metadata" for the title, a season or an episode. */
   onRefreshItemMetadata?: (itemID: string, title: string) => void;
-  /** The profile's library names for movies and shows (generic fallback). */
-  terminology?: DownloadTerminology;
+  /** Opens Downloads, where a waiting, paused or failed download is managed. */
+  onOpenDownloads?: () => void;
   /** Native connection-interruption snapshot: server playback is disabled. */
   serverUnavailable?: boolean;
 }) {
@@ -172,7 +173,7 @@ export function TitleDetailScreen({
   const titleDataRef = useRef<TitleDetailState | undefined>(title.data);
   titleDataRef.current = title.data;
   const latestWatchedRevisionRef = useRef<number | undefined>(undefined);
-  const terminology = terminologyProp ?? downloadTerminology();
+  const terminology = useLibraryTerms();
   const [downloadEligibility, setDownloadEligibility] = useState<DownloadEligibility>();
   const [downloadRevision, setDownloadRevision] = useState(0);
   const [downloadDialog, setDownloadDialog] = useState<DownloadDialogTarget | null>(null);
@@ -863,7 +864,14 @@ export function TitleDetailScreen({
         return next;
       })
       .catch((error) => {
-        if (activeItemIDRef.current === actionItemID) options?.onError?.(error);
+        if (activeItemIDRef.current === actionItemID) {
+          if (options?.onError) return options.onError(error);
+          showToast({
+            tone: "error",
+            operation,
+            message: errorMessage(error, t("Couldn't save that change.")),
+          });
+        }
         return undefined;
       });
   };
@@ -1210,13 +1218,14 @@ export function TitleDetailScreen({
                   if (detail.isSeries) setPendingWatched(value);
                   else setWatched(value);
                 }}
-                aria-label={detail.isFullyWatched ? t("Mark unwatched") : t("Mark watched")}
+                aria-label={detail.isFullyWatched ? t("Mark as unwatched") : t("Mark as watched")}
               />
               <DownloadActionButton
                 record={detail.kind === "movie" || detail.isEpisode ? primaryRecord : undefined}
                 control={primaryDownloadControl}
                 canDownload={canPrimaryDownload}
                 onDownload={openPrimaryDownloadDialog}
+                onManage={onOpenDownloads}
                 size="lg"
               />
               {onEditItemMetadata ? (
@@ -1234,8 +1243,8 @@ export function TitleDetailScreen({
                   {
                     id: "favorite",
                     label: detail.viewerState.isFavorite
-                      ? t("Remove from favourites")
-                      : t("Add to favourites"),
+                      ? t("Remove from Favourites")
+                      : t("Add to Favourites"),
                     icon: "heart",
                     iconFilled: detail.viewerState.isFavorite,
                   },
@@ -1253,8 +1262,8 @@ export function TitleDetailScreen({
                     ? [
                         {
                           id: "changeQuality",
-                          label: t("Change Quality"),
-                          icon: "sparkle" as const,
+                          label: t("Change Quality…"),
+                          icon: "player" as const,
                         },
                       ]
                     : []),
@@ -1280,25 +1289,27 @@ export function TitleDetailScreen({
                       ]
                     : []),
                   ...(onMatchItem
-                    ? [{ id: "matchItem", label: t("Match…"), icon: "search" as const }]
+                    ? [{ id: "matchItem", label: t("Fix Match…"), icon: "search" as const }]
                     : []),
                   ...(monitoringModes.length > 0
                     ? [
                         {
                           id: "monitorSeries",
-                          label: t("Monitor {library}", {
-                            library: terminology.shows.plural,
-                          }),
-                          icon: "calendar" as const,
+                          label: t("Download automatically"),
+                          icon: "download" as const,
                           separatorBefore: true,
                           submenu: {
                             description: t(
-                              "Automatically download episodes of this {library}. You can pause or remove the monitor in Downloads.",
+                              "Choose which episodes of this {library} to download as they arrive. Pause or stop this in Downloads.",
                               { library: terminology.shows.singular },
                             ),
                             items: monitoringModes.map((mode) => ({
                               id: `monitor:${mode}`,
-                              label: monitorModeLabel(mode),
+                              // The menu cannot pick seasons, so it takes the ones there are.
+                              label:
+                                mode === "specific_seasons"
+                                  ? t("Seasons available now")
+                                  : monitorModeLabel(mode),
                               icon:
                                 currentMonitor?.mode === mode
                                   ? ("checkCircle" as const)
@@ -1324,7 +1335,12 @@ export function TitleDetailScreen({
                   if (id === "shuffle") {
                     void bridge
                       .send(Commands.personalShuffle, { kind: "series", id: detail.id })
-                      .catch(() => {});
+                      .catch((error) =>
+                        showToast({
+                          tone: "error",
+                          message: errorMessage(error, t("Couldn't shuffle the episodes.")),
+                        }),
+                      );
                   }
                   if (id.startsWith("rate:")) {
                     void runAction({ type: "rating", value: Number(id.slice(5)) || null });
@@ -1420,6 +1436,7 @@ export function TitleDetailScreen({
                   offlineDownloaded={seasonDownloads.get(season.seasonNumber)?.playable}
                   offlineTotal={seasonDownloads.get(season.seasonNumber)?.expected}
                   downloadControl={seasonDownloadControl(season)}
+                  onManageDownloads={onOpenDownloads}
                   onDownload={
                     canDownloadSeasons && !seasonDownloads.get(season.seasonNumber)?.all
                       ? () => openSeasonDownloadDialog(season)
@@ -1451,6 +1468,7 @@ export function TitleDetailScreen({
                   onOpenEpisode={openTitle}
                   onPlayEpisode={(episodeID) => play("episode", selected.seasonNumber, episodeID)}
                   offlineRecords={offlineEpisodeRecords}
+                  onManageDownloads={onOpenDownloads}
                   onDownloadEpisode={canDownloadEpisodes ? openEpisodeDownloadDialog : undefined}
                   onPlayOffline={playOffline}
                   onPlayServer={playFromServer}
@@ -1527,10 +1545,12 @@ export function TitleDetailScreen({
       {detail.isSeries && pendingWatched !== undefined ? (
         <ConfirmDialog
           title={
-            pendingWatched ? t("Mark entire show as watched?") : t("Mark entire show as unwatched?")
+            pendingWatched
+              ? t("Mark entire {library} as watched?", { library: terminology.shows.singular })
+              : t("Mark entire {library} as unwatched?", { library: terminology.shows.singular })
           }
           message={seriesWatchedMessage(pendingWatched, detail.episodeCount, seasons)}
-          confirmLabel={pendingWatched ? t("Mark watched") : t("Mark unwatched")}
+          confirmLabel={pendingWatched ? t("Mark as watched") : t("Mark as unwatched")}
           onCancel={() => setPendingWatched(undefined)}
           onConfirm={() => {
             setPendingWatched(undefined);
@@ -1546,7 +1566,6 @@ export function TitleDetailScreen({
             qualityChoices={qualityChoicesForEligibility(dialogEligibility)}
             playbackCeiling={dialogEligibility.playbackCeiling}
             maxSourceHeight={dialogEligibility.maxSourceHeight}
-            terminology={terminology}
             onClose={closeDownloadDialog}
             onConfirm={confirmDownload}
           />
@@ -1563,7 +1582,6 @@ export function TitleDetailScreen({
             currentQualityLabel={qualityLabel(qualityDialog.options.currentQuality)}
             playbackCeiling={qualityDialog.options.playbackCeiling}
             maxSourceHeight={qualityDialog.options.maxSourceHeight}
-            terminology={terminology}
             onClose={() => setQualityDialog(null)}
             onConfirm={confirmQualityChange}
           />
@@ -1759,9 +1777,9 @@ function CastTile({
       <span className="astrid-cast__text">
         <span className="astrid-cast__name">{member.name}</span>
         {member.character ? (
-          <span className="astrid-cast__character" title={member.character}>
-            {member.character}
-          </span>
+          <Tooltip label={member.character}>
+            <span className="astrid-cast__character">{member.character}</span>
+          </Tooltip>
         ) : null}
       </span>
     </button>
@@ -1776,6 +1794,7 @@ export function SeasonCard({
   onSelect,
   onToggleWatched,
   onDownload,
+  onManageDownloads,
   downloadControl,
   offlineState = "none",
   offlineDownloaded,
@@ -1791,6 +1810,8 @@ export function SeasonCard({
   onToggleWatched?: () => void;
   /** Right-click "Download season". */
   onDownload?: () => void;
+  /** Opens Downloads for a season that is waiting, paused or failed. */
+  onManageDownloads?: () => void;
   /** Inline download control state for this season's episodes. */
   downloadControl?: DownloadControlModel | null;
   /** Whether some or all episodes of the season are available offline. */
@@ -1806,7 +1827,9 @@ export function SeasonCard({
   /** Right-click "Match…" for the season (curators). */
   onMatch?: () => void;
 }) {
-  const watchedLabel = season.isPlayed ? t("Mark season unwatched") : t("Mark season watched");
+  const watchedLabel = season.isPlayed
+    ? t("Mark season as unwatched")
+    : t("Mark season as watched");
   const posterImage = useArtworkImage(season.id, "poster", season.posterURL);
   const refreshing = useItemRefreshBusy(season.id);
   const partialLabel =
@@ -1861,7 +1884,7 @@ export function SeasonCard({
           },
         ]
       : []),
-    ...(onMatch ? [{ id: "matchItem", label: t("Match…"), icon: "search" as const }] : []),
+    ...(onMatch ? [{ id: "matchItem", label: t("Fix Match…"), icon: "search" as const }] : []),
   ];
   const openButton = (
     <button
@@ -1938,6 +1961,7 @@ export function SeasonCard({
         control={downloadControl}
         canDownload={onDownload !== undefined}
         onDownload={() => onDownload?.()}
+        onManage={onManageDownloads}
         size="sm"
         className="astrid-season-card__download"
       />
@@ -1986,6 +2010,7 @@ export function EpisodesPanel({
   onPlayEpisode,
   offlineRecords,
   onDownloadEpisode,
+  onManageDownloads,
   onPlayOffline,
   onPlayServer,
   serverUnavailable = false,
@@ -2016,6 +2041,8 @@ export function EpisodesPanel({
   onPlayEpisode: (episodeID: string) => void;
   /** Downloads one episode when downloads are offered for this page. */
   onDownloadEpisode?: (episode: TitleDetailState["episodesBySeason"][string][number]) => void;
+  /** Opens Downloads for an episode that is waiting, paused or failed. */
+  onManageDownloads?: () => void;
   /** The acting profile's local rows, keyed by episode id. */
   offlineRecords?: ReadonlyMap<string, DownloadRecord>;
   onPlayOffline?: (downloadID: string) => void;
@@ -2147,6 +2174,7 @@ export function EpisodesPanel({
               }
               offlineRecord={offlineRecord}
               onDownload={onDownloadEpisode ? () => onDownloadEpisode(episode) : undefined}
+              onManageDownloads={onManageDownloads}
               onPlayOffline={
                 downloadID && onPlayOffline ? () => onPlayOffline(downloadID) : undefined
               }
@@ -2219,6 +2247,7 @@ export function EpisodeRow({
   onPlayPreferred,
   offlineRecord,
   onDownload,
+  onManageDownloads,
   onPlayServer,
   serverUnavailable = false,
   onRevealDownload,
@@ -2246,6 +2275,8 @@ export function EpisodeRow({
   onPlayPreferred?: () => void;
   /** Downloads this episode when downloads are offered for this page. */
   onDownload?: () => void;
+  /** Opens Downloads for an episode that is waiting, paused or failed. */
+  onManageDownloads?: () => void;
   /** The local row for this episode, when one exists. */
   offlineRecord?: DownloadRecord;
   onPlayOffline?: () => void;
@@ -2281,7 +2312,9 @@ export function EpisodeRow({
     numbering: episode.numbering,
     title: episode.title,
   });
-  const watchedLabel = episode.isPlayed ? t("Mark episode unwatched") : t("Mark episode watched");
+  const watchedLabel = episode.isPlayed
+    ? t("Mark episode as unwatched")
+    : t("Mark episode as watched");
   const serverUnavailableNow = useServerUnavailable(serverUnavailable);
   const progress = episode.progress?.fraction;
   const localStill = useDownloadArtwork(
@@ -2412,17 +2445,27 @@ export function EpisodeRow({
       <div className="astrid-episode__body">
         <div className="astrid-episode__heading">
           {onToggleWatched ? (
-            <Tooltip label={episode.isPlayed ? t("Watched") : t("Not watched yet")}>
+            <Tooltip
+              label={
+                episode.isPlayed
+                  ? t("Watched. Double-click to mark as unwatched")
+                  : t("Double-click to mark as watched")
+              }
+            >
               <span
                 ref={watchedCheckRef}
                 className="astrid-episode__check"
                 data-watched={episode.isPlayed ? "true" : "false"}
                 data-pending={watchedPending || undefined}
                 aria-busy={watchedPending || undefined}
-                role="img"
-                aria-label={episode.isPlayed ? t("Watched") : watchedLabel}
-                aria-description={t("Double-click to toggle watched status")}
+                role="button"
+                aria-label={watchedLabel}
                 tabIndex={0}
+                onKeyDown={(event) => {
+                  if (event.key !== "Enter" && event.key !== " ") return;
+                  event.preventDefault();
+                  if (!event.repeat) toggleWatchedFromDoubleClick();
+                }}
               >
                 <Icon name={episode.isPlayed ? "watched" : "checkCircle"} size={16} />
               </span>
@@ -2454,6 +2497,7 @@ export function EpisodeRow({
             record={offlineRecord}
             canDownload={onDownload !== undefined}
             onDownload={() => onDownload?.()}
+            onManage={onManageDownloads}
             size="sm"
             className="astrid-episode__download"
           />
@@ -2477,8 +2521,8 @@ export function EpisodeRow({
               ? [
                   {
                     id: "changeQuality",
-                    label: t("Change Quality"),
-                    icon: "sparkle" as const,
+                    label: t("Change Quality…"),
+                    icon: "player" as const,
                   },
                 ]
               : []),
@@ -2536,7 +2580,7 @@ export function EpisodeRow({
               ? [
                   {
                     id: "watchlist",
-                    label: episode.inWatchlist ? t("Remove from watchlist") : t("Add to watchlist"),
+                    label: episode.inWatchlist ? t("Remove from Watchlist") : t("Add to Watchlist"),
                     icon: "watchlist" as const,
                     iconFilled: episode.inWatchlist,
                   },
@@ -2547,8 +2591,8 @@ export function EpisodeRow({
                   {
                     id: "favorite",
                     label: episode.isFavorite
-                      ? t("Remove from favourites")
-                      : t("Add to favourites"),
+                      ? t("Remove from Favourites")
+                      : t("Add to Favourites"),
                     icon: "heart" as const,
                     iconFilled: episode.isFavorite,
                   },

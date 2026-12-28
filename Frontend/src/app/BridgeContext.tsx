@@ -35,7 +35,7 @@ export function useBridge(): BridgeClient {
       send: () =>
         Promise.reject({
           code: "internal_error",
-          message: t("Astrid isn't connected to the bridge yet."),
+          message: t("Astrid is still starting. Try again in a moment."),
         }),
       on: () => () => {},
     });

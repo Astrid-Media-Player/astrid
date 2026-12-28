@@ -31,6 +31,7 @@ import { t } from "../../i18n";
 import { ProfilePhotoCropDialog, loadImageFile, type LoadedImage } from "./ProfilePhotoCropDialog";
 import { validateProfilePhotoFile } from "./profilePhotoCrop";
 import { SettingsFact, SettingsLabel } from "./SettingsRow";
+import { PROFILE_PIN_LENGTH, pinDigits } from "../profiles/profilePIN";
 
 export interface ProfileActionHandlers {
   /** Sends `preferences.profile` with one field. */
@@ -87,7 +88,7 @@ export function SettingsProfileCard({
   };
   const commitPIN = () => {
     const value = pin.trim();
-    if (!value || busy) return;
+    if (value.length !== PROFILE_PIN_LENGTH || busy) return;
     // A refused PIN stays, to be corrected.
     void Promise.resolve(handlers.onProfile({ pin: value })).then((saved) => {
       if (saved !== false) setPin("");
@@ -383,7 +384,7 @@ export function SettingsProfileCard({
               // A child profile's PIN is managed by the household's primary
               // profile: a child cannot remove or replace its own PIN here.
               <div className="astrid-settings-profile-pin-locked" data-testid="child-pin-locked">
-                <span>{profile.hasPIN ? t("PIN is set") : t("No PIN set")}</span>
+                <span>{profile.hasPIN ? t("PIN is set") : t("4-digit PIN")}</span>
                 <span className="astrid-settings-profile-card__hint">
                   {t("Profile PINs are managed by the primary profile.")}
                 </span>
@@ -396,17 +397,14 @@ export function SettingsProfileCard({
                     className="astrid-input"
                     type="password"
                     inputMode="numeric"
+                    maxLength={PROFILE_PIN_LENGTH}
                     autoComplete="new-password"
-                    placeholder={
-                      profile.hasPIN
-                        ? t("A pin is set. To change it, type in a new one.")
-                        : t("No PIN set")
-                    }
+                    placeholder={profile.hasPIN ? t("New 4-digit PIN") : t("No PIN set")}
                     value={pin}
                     disabled={busyNow}
                     {...invalidProps("astrid-settings-profile-pin-error", pinError)}
                     onChange={(event) => {
-                      setPin(event.target.value);
+                      setPin(pinDigits(event.target.value));
                       correct();
                     }}
                     onKeyDown={(event) => {
@@ -416,7 +414,12 @@ export function SettingsProfileCard({
                   <FieldError id="astrid-settings-profile-pin-error" message={pinError} />
                 </div>
                 {pin.trim() ? (
-                  <Button type="button" size="sm" disabled={busyNow} onClick={commitPIN}>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={busyNow || pin.length !== PROFILE_PIN_LENGTH}
+                    onClick={commitPIN}
+                  >
                     {t("Save PIN")}
                   </Button>
                 ) : null}
@@ -435,7 +438,7 @@ export function SettingsProfileCard({
           </SettingsFact>
 
           {profile.isPrimary ? (
-            <SettingsFact label={t("Acting profile")}>{t("Primary profile")}</SettingsFact>
+            <SettingsFact label={t("Profile type")}>{t("Primary profile")}</SettingsFact>
           ) : null}
         </dl>
 
@@ -445,9 +448,7 @@ export function SettingsProfileCard({
       {confirmingRemovePIN ? (
         <ConfirmDialog
           title={t("Remove PIN?")}
-          message={t(
-            "Anyone using this device will be able to use this profile without restrictions.",
-          )}
+          message={t("Anyone signed in to this account will be able to open this profile.")}
           icon="lock"
           destructive
           cancelLabel={t("Cancel")}

@@ -355,9 +355,9 @@ nonisolated enum PlaybackStartError: Error, Equatable {
         case .unavailable:
             L10n.string("Playback is unavailable for this account on this server.")
         case .missingInstallationID:
-            L10n.string("The server did not provide the installation ID needed for playback.")
+            L10n.string("Your server didn't send what Astrid needs to play this. Try again.")
         case .protocolUnsupported:
-            L10n.string("This server does not support the playback version Astrid needs.")
+            L10n.string("This server is too old to play titles in Astrid. Update Silo on the server.")
         }
     }
 }

@@ -75,15 +75,15 @@ function MenuSurface({
   return <div ref={surfaceRef} {...rest} />;
 }
 
-function moveMenuFocus(event: React.KeyboardEvent<HTMLDivElement>) {
+export function moveMenuFocus(event: React.KeyboardEvent<HTMLDivElement>) {
   if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
   event.preventDefault();
   const buttons = Array.from(
     event.currentTarget.querySelectorAll<HTMLButtonElement>("button:enabled"),
   );
   const index = buttons.findIndex((button) => button === document.activeElement);
-  const step = event.key === "ArrowDown" ? 1 : -1;
-  buttons[(index + step + buttons.length) % buttons.length]?.focus();
+  if (event.key === "ArrowDown") buttons[(index + 1) % buttons.length]?.focus();
+  else buttons[index > 0 ? index - 1 : buttons.length - 1]?.focus();
 }
 
 /**
@@ -189,6 +189,9 @@ export function ContextMenu({
     setPosition(clampAnchor(origin, width, height));
     if (trigger === "trigger") {
       menu.querySelector<HTMLButtonElement>("button:enabled")?.focus({ preventScroll: true });
+    } else {
+      // As in a native menu, the arrow keys work but nothing is picked out yet.
+      menu.focus({ preventScroll: true });
     }
   }, [anchor, trigger]);
 
@@ -239,6 +242,9 @@ export function ContextMenu({
     }
     event.preventDefault();
     event.stopPropagation();
+    // Focus goes back to where it was once the menu is dismissed.
+    const focused = document.activeElement;
+    if (!anchor) triggerRef.current = focused instanceof HTMLElement ? focused : null;
     setAnchor({ x: event.clientX, y: event.clientY });
     setSubmenu(null);
   };
@@ -358,11 +364,12 @@ export function ContextMenu({
                 className="astrid-menu astrid-context-menu"
                 data-surface={surface}
                 role="menu"
+                tabIndex={-1}
                 style={style}
                 aria-label={triggerRef.current?.getAttribute("aria-label") ?? undefined}
                 onKeyDown={(event) => {
-                  if (trigger !== "trigger") return;
                   if (event.key === "Tab") {
+                    event.preventDefault();
                     setAnchor(null);
                     setSubmenu(null);
                     triggerRef.current?.focus();

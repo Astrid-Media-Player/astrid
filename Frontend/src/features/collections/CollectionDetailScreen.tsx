@@ -1,4 +1,5 @@
 import { useRequiredField } from "../../components/forms/inputFailure";
+import { kindName, useLibraryTerms } from "../../libraryTerms";
 import { Notice } from "../../components/common/Notice";
 import { Button } from "../../components/common/Button";
 import { SheetHeader } from "../../components/common/SheetHeader";
@@ -319,11 +320,16 @@ export function CollectionDetailScreen({
   // Sheet heading: "Collection" + the collection's name (or the list title).
   const displayTitle = collection?.name ?? title ?? "";
 
-  const shell = (content: React.ReactNode, footer?: React.ReactNode, sidebar?: React.ReactNode) => (
+  const shell = (
+    content: React.ReactNode,
+    footer?: (requestClose: () => void) => React.ReactNode,
+    sidebar?: React.ReactNode,
+  ) => (
     <CollectionSheet
       title={t("Collections")}
       subtitle={displayTitle || undefined}
       onClose={onBack}
+      dirty={canEdit && dirty}
       busy={busy || state?.isSaving === true}
       sidebar={sidebar}
       footer={footer}
@@ -407,12 +413,12 @@ export function CollectionDetailScreen({
     sync: t("Sync"),
   };
   const sectionDescription: Record<SectionID, string> = {
-    details: t("The collection's name, description and who is able to see it."),
-    titles: t("The titles in this collection and their ordering."),
+    details: t("Its name, description and who can see it."),
+    titles: t("The titles in this collection and their order."),
     rules: t("The rules that choose which titles the collection shows."),
     display: t("Choose which of the collection's titles show on its page."),
     poster: t("The collection's poster."),
-    sync: t("Where the list comes from, how many titles and when it should sync."),
+    sync: t("Where the list comes from, how much of it to keep and when to update it."),
   };
 
   const syncStatusText = (status: string) => syncStatusLabel(status);
@@ -451,7 +457,7 @@ export function CollectionDetailScreen({
               <span>
                 {collection?.creatorName
                   ? t("Only {name} can change this collection.", { name: collection.creatorName })
-                  : t("You can browse the collection, but you cannot change anything about it.")}
+                  : t("You can browse this collection but not change it.")}
               </span>
             </div>
           </div>
@@ -567,7 +573,7 @@ export function CollectionDetailScreen({
             title={t("This collection is empty")}
             detail={
               canEdit && isManual
-                ? t("Pick a title from the results to add to the collection.")
+                ? t("Search for a title above to add it.")
                 : t("No titles have been added to this collection yet.")
             }
           />
@@ -656,7 +662,7 @@ export function CollectionDetailScreen({
     panel = (
       <>
         <p className="astrid-collection-detail__hint">
-          {t("Limit what this collection shows. This won't change what it holds.")}
+          {t("Hides titles from view without removing them from the collection.")}
         </p>
         <CollectionFieldGroup legend={t("Display")} wide>
           <DisplayFilterEditor
@@ -703,7 +709,7 @@ export function CollectionDetailScreen({
           <CollectionField>
             <Input
               label={t("Maximum titles")}
-              hint={t("0 means the whole list.")}
+              hint={t("Enter 0 for the whole list.")}
               inputMode="numeric"
               value={String(draft.maxItems)}
               onChange={(event) =>
@@ -799,16 +805,18 @@ export function CollectionDetailScreen({
     );
   }
 
-  const footer = (
+  const footer = (requestClose: () => void) => (
     <CollectionSheetFooter>
       {canEdit ? (
         <>
-          <span className="astrid-metadata-dialog__spacer" />
-          <Button type="button" onClick={onBack} disabled={busy}>
+          <span className="astrid-metadata-dialog__summary">
+            {dirty ? t("Unsaved changes") : t("No changes")}
+          </span>
+          <Button type="button" onClick={requestClose} disabled={busy}>
             {t("Close")}
           </Button>
           <Button type="button" variant="primary" disabled={busy || !dirty} onClick={save}>
-            {busy ? t("Saving…") : t("Save changes")}
+            {state.isSaving || (busy && dirty) ? t("Saving…") : t("Save changes")}
           </Button>
           <Button
             type="button"
@@ -849,7 +857,7 @@ export function CollectionDetailScreen({
               }
             >
               <strong>{t("This collection has changed since you last opened it.")}</strong>{" "}
-              {t("Reload the collection to take the server's version, then reapply your changes.")}
+              {t("Reload to see the latest version, then make your changes again.")}
             </Notice>
           ) : null}
 
@@ -949,6 +957,7 @@ function CollectionTitleCard({
   onRemove: () => void;
   onMove: (delta: -1 | 1) => void;
 }) {
+  const terms = useLibraryTerms();
   const poster = useArtworkImage(item.itemID, "poster", item.posterURL);
   const appearance = useAppearance();
   const hideStill =
@@ -985,7 +994,7 @@ function CollectionTitleCard({
         </span>
         <span className="astrid-collection-card__title">{item.title}</span>
         <span className="astrid-collection-card__count">
-          {item.year ?? (item.isSeries ? t("TV show") : t("Film"))}
+          {item.year ?? kindName(item.isSeries ? "series" : "movie", terms)}
         </span>
       </div>
       {canEdit ? (

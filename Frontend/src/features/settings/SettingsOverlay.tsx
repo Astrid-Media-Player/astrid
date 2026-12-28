@@ -79,6 +79,7 @@ import {
   SettingsLabel,
   SettingsRow,
 } from "./SettingsRow";
+import type { SettingsSection } from "./settingsSections";
 
 /** Settings rendered as a full-screen sheet over the window. Escape, the
  * Close button or a click outside the dialog closes it (unless a write is in
@@ -86,9 +87,12 @@ import {
 export function SettingsOverlay({
   onClose,
   serverUnavailable,
+  initialSection,
 }: {
   onClose: () => void;
   serverUnavailable?: boolean;
+  /** Opens here instead of the section that was open last. */
+  initialSection?: SettingsSection;
 }) {
   const { requestClose: leave, transition } = useDialogTransition();
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -158,6 +162,7 @@ export function SettingsOverlay({
         onClose={requestClose}
         trackWrite={trackWrite}
         serverUnavailable={serverUnavailable}
+        initialSection={initialSection}
       />
     </div>
   );
@@ -188,9 +193,11 @@ export function SettingsPanel({
   onClose,
   trackWrite,
   serverUnavailable,
+  initialSection,
 }: {
   onClose: () => void;
   serverUnavailable?: boolean;
+  initialSection?: SettingsSection;
   /** Counts a write as pending while it runs (absent when rendered alone). */
   trackWrite?: <T>(run: () => Promise<T>) => Promise<T>;
 }) {
@@ -202,6 +209,7 @@ export function SettingsPanel({
   const [section, setSection] = useStoredChoice(
     "astrid.settings.section",
     serverUnavailable ? macSectionChoices : sectionChoices,
+    initialSection,
   );
   const [searchSelection, setSearchSelection] = useState<string>();
   const [query, setQuery] = useState("");
@@ -501,7 +509,7 @@ export function SettingsPanel({
                       </div>
                     )}
                     {(!local || local.downmix || local.sources) && (
-                      <AudioClientSettings reveal={!!target} matches={local} />
+                      <AudioClientSettings matches={local} />
                     )}
                   </>
                 )}
@@ -571,14 +579,26 @@ export function SettingsPanel({
               )}
               {active.id === "account" ? (
                 remote(<AccountSection state={state} accountSecurity={accountSecurity} />)
+              ) : (active.id === "sessions" || active.id === "devices") &&
+                !accountSecurity.state ? (
+                accountSecurity.loading ? (
+                  <SettingsContentSkeleton />
+                ) : (
+                  <StateView
+                    icon="warningCircle"
+                    title={t("Account details are unavailable.")}
+                    detail={accountSecurity.error ?? undefined}
+                    retry={accountSecurity.reload}
+                  />
+                )
               ) : active.id === "sessions" ? (
                 remote(
                   <div className="astrid-settings-tab">
-                    <SettingsIdentitiesCard
+                    <SettingsSessionsCard
                       state={accountSecurity.state}
                       reload={accountSecurity.reload}
                     />
-                    <SettingsSessionsCard
+                    <SettingsIdentitiesCard
                       state={accountSecurity.state}
                       reload={accountSecurity.reload}
                     />
@@ -704,7 +724,7 @@ function AccountSection({
       <StateView
         icon="account"
         title={t("Account details are unavailable.")}
-        detail={t("Your server did not report any profile preferences at this time.")}
+        detail={t("Close Settings and open it again to retry.")}
       />
     );
   }
@@ -730,12 +750,7 @@ function AccountSection({
   ];
   return (
     <div className="astrid-settings-tab">
-      <SettingsCard
-        title={t("Account")}
-        hint={t(
-          "Your account details are managed by your server admin and cannot be changed inside Astrid.",
-        )}
-      >
+      <SettingsCard title={t("Account")} hint={t("Your server admin manages these details.")}>
         <dl data-setting="account" className="astrid-settings-facts">
           {rows.map((row) => (
             <SettingsFact key={row.label} label={row.label}>
@@ -777,7 +792,7 @@ function ProfileSection({
       <StateView
         icon="profile"
         title={t("Profile details are currently unavailable.")}
-        detail={t("Your server did not report any profile preferences at this time.")}
+        detail={t("Close Settings and open it again to retry.")}
       />
     );
   }
@@ -855,12 +870,13 @@ function ServerConnectionCheck() {
 
 function ServerDetails({ server }: { server?: SettingsServerPayload }) {
   const bridge = useBridge();
+  const [linkFailed, setLinkFailed] = useState(false);
   if (!server || !server.baseURL) {
     return (
       <StateView
         icon="servers"
         title={t("Server details are unavailable.")}
-        detail={t("Your server did not report any profile preferences at this time.")}
+        detail={t("Close Settings and open it again to retry.")}
       />
     );
   }
@@ -878,17 +894,17 @@ function ServerDetails({ server }: { server?: SettingsServerPayload }) {
       ? [{ label: t("API version"), value: String(server.apiMajor) }]
       : []),
     ...(server.manifestRevision !== undefined
-      ? [{ label: t("Settings manifest revision"), value: String(server.manifestRevision) }]
+      ? [{ label: t("Settings revision"), value: String(server.manifestRevision) }]
       : []),
     ...(server.definitionCount !== undefined
-      ? [{ label: t("Setting definitions"), value: formatCount(server.definitionCount) }]
+      ? [{ label: t("Settings available"), value: formatCount(server.definitionCount) }]
       : []),
     ...(server.contractDigest
-      ? [{ label: t("Contract digest"), value: server.contractDigest, mono: true }]
+      ? [{ label: t("Settings digest"), value: server.contractDigest, mono: true }]
       : []),
   ];
   const links: { label: string; url: string }[] = [
-    ...(server.openAPIURL ? [{ label: t("Open API document"), url: server.openAPIURL }] : []),
+    ...(server.openAPIURL ? [{ label: t("OpenAPI document"), url: server.openAPIURL }] : []),
     ...(server.apiDocsURL ? [{ label: t("API documentation"), url: server.apiDocsURL }] : []),
   ];
   const facts = (items: typeof rows) => (
@@ -912,9 +928,12 @@ function ServerDetails({ server }: { server?: SettingsServerPayload }) {
           <button
             type="button"
             className="astrid-settings-link"
-            onClick={() => void bridge.send(Commands.openAdmin, {}).catch(() => {})}
+            onClick={() => {
+              setLinkFailed(false);
+              bridge.send(Commands.openAdmin, {}).catch(() => setLinkFailed(true));
+            }}
           >
-            <SettingsLabel>{t("Manage admin")}</SettingsLabel>
+            <SettingsLabel>{t("Admin panel")}</SettingsLabel>
             <Icon name="externalLink" size={13} />
           </button>
           <span className="astrid-settings-link__hint astrid-pref-row__detail">
@@ -931,9 +950,12 @@ function ServerDetails({ server }: { server?: SettingsServerPayload }) {
                 key={link.label}
                 type="button"
                 className="astrid-settings-link"
-                onClick={() =>
-                  void bridge.send(Commands.openExternal, { url: link.url }).catch(() => {})
-                }
+                onClick={() => {
+                  setLinkFailed(false);
+                  bridge
+                    .send(Commands.openExternal, { url: link.url })
+                    .catch(() => setLinkFailed(true));
+                }}
               >
                 <SettingsLabel>{link.label}</SettingsLabel>
                 <Icon name="externalLink" size={13} />
@@ -942,6 +964,9 @@ function ServerDetails({ server }: { server?: SettingsServerPayload }) {
           </div>
         </SettingsDisclosure>
       )}
+      {linkFailed ? (
+        <Notice tone="error">{t("That page couldn't be opened in your web browser.")}</Notice>
+      ) : null}
     </div>
   );
 }
@@ -1079,7 +1104,7 @@ function PreferenceRow({
             <div>
               {item.writeScope === "profile" && (
                 <p className="astrid-pref-row__detail">
-                  {t("Choosing This Mac removes the title art preference from your Silo profile.")}
+                  {t("Choosing This Mac clears the choice saved for your other devices.")}
                 </p>
               )}
               <SegmentedControl
@@ -1114,9 +1139,7 @@ function PreferenceRow({
           ) : null}
           {item.key === "ui.theme_music_enabled" ? (
             <span className="astrid-pref-row__detail">
-              {t(
-                "Place your own theme.mp3 file inside a TV show or movie folder. Astrid cannot fetch any theme music on demand.",
-              )}
+              {t("Plays the theme.mp3 file kept in a title's folder on your server.")}
             </span>
           ) : null}
           {unshippedLanguage ? (
@@ -1388,7 +1411,7 @@ function ThemeMusicServerNote({ state }: { state: PreferencesState }) {
       </header>
       <p className="astrid-settings-card__hint">
         {t(
-          "This server cannot serve theme music to this profile right now. The switches above are saved to the server and will apply when theme music becomes available.",
+          "Your server can't play theme music for this profile right now. Your choices above are kept for when it can.",
         )}
       </p>
     </section>
@@ -1420,7 +1443,7 @@ function PlayerVolumeRow() {
         setPercent(confirmed.current);
       })
       .catch((err) => {
-        if (!cancelled) setError(err?.message ?? t("Could not sync from server"));
+        if (!cancelled) setError(err?.message ?? t("The volume couldn't be read. Try again."));
       });
     return () => {
       cancelled = true;
@@ -1439,7 +1462,7 @@ function PlayerVolumeRow() {
       .catch((err) => {
         if (pending.current === 1) {
           setPercent(confirmed.current);
-          setError(err?.message ?? t("Could not sync from server"));
+          setError(err?.message ?? t("The volume couldn't be changed. Try again."));
         }
       })
       .finally(() => {
@@ -1476,13 +1499,7 @@ function PlayerVolumeRow() {
   );
 }
 
-function AudioClientSettings({
-  matches,
-  reveal,
-}: {
-  reveal: boolean;
-  matches?: { downmix: boolean; sources: boolean };
-}) {
+function AudioClientSettings({ matches }: { matches?: { downmix: boolean; sources: boolean } }) {
   const bridge = useBridge();
   const [downmix, setDownmix] = useState<EnabledPreferencePayload | null>(null);
   const [sourceFilter, setSourceFilter] = useState<EnabledPreferencePayload | null>(null);
@@ -1505,7 +1522,7 @@ function AudioClientSettings({
         if (valid(filterResult)) setSourceFilter(filterResult);
       })
       .catch((err) => {
-        if (!cancelled) setError(err?.message ?? t("Could not sync from server"));
+        if (!cancelled) setError(err?.message ?? t("These settings couldn't be read. Try again."));
       });
     return () => {
       cancelled = true;
@@ -1524,7 +1541,7 @@ function AudioClientSettings({
         if (valid(kept)) setDownmix(kept);
       })
       .catch((err) => {
-        setError(err?.message ?? t("Could not sync from server"));
+        setError(err?.message ?? t("Could not save this setting. Try again."));
       });
   };
 
@@ -1537,40 +1554,30 @@ function AudioClientSettings({
         if (valid(kept)) setSourceFilter(kept);
       })
       .catch((err) => {
-        setError(err?.message ?? t("Could not sync from server"));
+        setError(err?.message ?? t("Could not save this setting. Try again."));
       });
   };
 
   return (
     <section className="astrid-settings-card" aria-label={t("Audio options")}>
-      <header className="astrid-settings-card__head">
-        <h3>{t("Audio options")}</h3>
-        <p className="astrid-settings-card__hint">
-          {t("These settings apply only to this Mac and are not synced with your server.")}
-        </p>
-      </header>
       <div className="astrid-pref-list">
-        {(!matches || matches.downmix || matches.sources) && (
-          <SettingsDisclosure name="audio-output" reveal={!!matches || reveal}>
-            {(!matches || matches.downmix) && (
-              <ClientSwitchRow
-                data-setting="downmix"
-                {...localSettings.downmix()}
-                checked={downmix?.enabled ?? false}
-                disabled={!downmix}
-                onChange={writeDownmix}
-              />
-            )}
-            {(!matches || matches.sources) && (
-              <ClientSwitchRow
-                data-setting="sources"
-                {...localSettings.sources()}
-                checked={sourceFilter?.enabled ?? false}
-                disabled={!sourceFilter}
-                onChange={writeSourceFilter}
-              />
-            )}
-          </SettingsDisclosure>
+        {(!matches || matches.downmix) && (
+          <ClientSwitchRow
+            data-setting="downmix"
+            {...localSettings.downmix()}
+            checked={downmix?.enabled ?? false}
+            disabled={!downmix}
+            onChange={writeDownmix}
+          />
+        )}
+        {(!matches || matches.sources) && (
+          <ClientSwitchRow
+            data-setting="sources"
+            {...localSettings.sources()}
+            checked={sourceFilter?.enabled ?? false}
+            disabled={!sourceFilter}
+            onChange={writeSourceFilter}
+          />
         )}
       </div>
       {error ? (
@@ -1635,7 +1642,7 @@ function UpdatesCard() {
       </div>
       {(failed || automaticChecks.error) && (
         <span className="astrid-pref-row__error" role="alert">
-          {t("Couldn’t update automatic update checks.")}
+          {t("Couldn’t change this setting. Try again.")}
         </span>
       )}
     </div>
@@ -1676,7 +1683,7 @@ function DockProgressCard() {
       </div>
       {(failed || progress.error) && (
         <span className="astrid-pref-row__error" role="alert">
-          {t("Couldn’t update Dock progress.")}
+          {t("Couldn’t change this setting. Try again.")}
         </span>
       )}
     </div>
@@ -1727,7 +1734,7 @@ function PhoneRemoteCard() {
       </div>
       {(failed || remote.error) && (
         <span className="astrid-pref-row__error" role="alert">
-          {t("Couldn’t update Silo Remote.")}
+          {t("Couldn’t change this setting. Try again.")}
         </span>
       )}
     </section>

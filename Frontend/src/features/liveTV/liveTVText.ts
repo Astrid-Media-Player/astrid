@@ -1,3 +1,4 @@
+import { capitalizeTerm, type LibraryTerms } from "../../libraryTerms";
 import type {
   LiveTVFilter,
   LiveTVGuideCell,
@@ -84,10 +85,10 @@ export function cellTitle(cell: LiveTVGuideCell): string {
 }
 
 /** The kinds the server names, in the order the filter lists them. */
-export function programKinds(): { value: string; label: string }[] {
+export function programKinds(terms: LibraryTerms): { value: string; label: string }[] {
   return [
-    { value: "movie", label: t("Movies") },
-    { value: "series", label: t("TV shows") },
+    { value: "movie", label: capitalizeTerm(terms.movies.plural) },
+    { value: "series", label: capitalizeTerm(terms.shows.plural) },
     { value: "sports", label: t("Sport") },
     { value: "news", label: t("News") },
     { value: "documentary", label: t("Documentaries") },
@@ -124,21 +125,21 @@ export function unavailableText(
       return {
         title: t("Live TV is turned off"),
         detail: isAdmin
-          ? t("Turn it on in the server admin to watch channels here.")
+          ? t("Turn it on in the admin panel to watch channels here.")
           : t("Your server admin can turn it on."),
       };
     case "notConfigured":
       return {
         title: t("Live TV isn't set up yet"),
         detail: isAdmin
-          ? t("Add some channels in the server admin to watch them here.")
+          ? t("Add some channels in the admin panel to watch them here.")
           : t("Your server admin needs to add some channels first."),
       };
     case "notAllowed":
       return {
         title: t("No channels for this profile"),
         detail: isAdmin
-          ? t("You can give it access in the server admin.")
+          ? t("You can give it access in the admin panel.")
           : t("Your server admin can give it access."),
       };
     case "unsupported":

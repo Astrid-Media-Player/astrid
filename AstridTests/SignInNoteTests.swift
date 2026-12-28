@@ -42,7 +42,7 @@ struct SignInNoteTests {
     @Test
     func aServerWithoutALocalProviderAndWithoutPasswordLoginSaysPasswordsAreDisabled() {
         let note = passwordDisabledNote
-        #expect(note?.text == "Signing in with passwords is disabled for this Silo instance.")
+        #expect(note?.text == "This server doesn't use passwords to sign in.")
     }
 
     /// A fresh server lists no `local` provider and answers `password_login:

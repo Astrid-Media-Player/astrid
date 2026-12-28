@@ -1,4 +1,5 @@
 import { ToastHost } from "../src/components/common/Toast";
+import { libraryTerms, LibraryTermsProvider } from "../src/libraryTerms";
 import { act } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { createRoot } from "react-dom/client";
@@ -16,7 +17,6 @@ import type {
 } from "../src/bridge/types";
 import { TitleDetailScreen } from "../src/features/detail/TitleDetailScreen";
 import { t } from "../src/i18n";
-import { downloadTerminology } from "../src/features/downloads";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -160,7 +160,7 @@ async function mount(
   library: DownloadsLibraryState,
   eligibilityOverride: DownloadEligibility = eligibility,
   seasons: TitleDetailState["seasons"] = [],
-  terminology = downloadTerminology(),
+  terminology = libraryTerms(),
   overrides: Record<string, unknown> = {},
 ) {
   const requests: BridgeRequest[] = [];
@@ -180,12 +180,9 @@ async function mount(
   await act(async () => {
     root.render(
       <BridgeProvider bridge={new BridgeClient(bridge)}>
-        <TitleDetailScreen
-          itemID={detail.id}
-          openPerson={() => {}}
-          openTitle={() => {}}
-          terminology={terminology}
-        />
+        <LibraryTermsProvider value={terminology}>
+          <TitleDetailScreen itemID={detail.id} openPerson={() => {}} openTitle={() => {}} />
+        </LibraryTermsProvider>
         <ToastHost />
       </BridgeProvider>,
     );
@@ -207,7 +204,7 @@ describe("Title page download actions", () => {
     const labels = Array.from(
       container.querySelectorAll<HTMLButtonElement>(".astrid-detail__actions button"),
     ).map((button) => button.getAttribute("aria-label") ?? button.textContent?.trim());
-    const watchedIndex = labels.indexOf(t("Mark watched"));
+    const watchedIndex = labels.indexOf(t("Mark as watched"));
     const downloadIndex = labels.indexOf(t("Download…"));
     expect(watchedIndex).toBeGreaterThanOrEqual(0);
     expect(downloadIndex).toBeGreaterThan(watchedIndex);
@@ -414,7 +411,7 @@ describe("Title page download actions", () => {
       { ...emptyLibrary, entries: [local], profileBytes: 1000 },
       eligibility,
       [],
-      downloadTerminology(),
+      libraryTerms(),
       {
         [Commands.downloadsQualityOptions]: options,
         [Commands.downloadsChangeQuality]: changedLibrary,
@@ -428,7 +425,7 @@ describe("Title page download actions", () => {
     });
     const change = Array.from(
       document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
-    ).find((button) => button.textContent?.trim() === t("Change Quality"));
+    ).find((button) => button.textContent?.trim() === t("Change Quality…"));
     expect(change).not.toBeUndefined();
     await act(async () => {
       change?.click();
@@ -518,7 +515,7 @@ describe("Title page download actions", () => {
       availableQualities: [{ preset: "original" }],
       monitoringModes: ["all", "future", "latest_season", "specific_seasons"],
     };
-    const terminology = downloadTerminology([
+    const terminology = libraryTerms([
       { kind: "movies", name: "Films" },
       { kind: "tvShows", name: "TV Shows" },
     ]);
@@ -537,9 +534,7 @@ describe("Title page download actions", () => {
     });
     const monitor = Array.from(
       document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
-    ).find(
-      (button) => button.textContent?.trim() === t("Monitor {library}", { library: "TV Shows" }),
-    );
+    ).find((button) => button.textContent?.trim() === t("Download automatically"));
     expect(monitor).not.toBeUndefined();
     expect(monitor?.getAttribute("aria-haspopup")).toBe("menu");
     expect(monitor?.querySelector("svg")).not.toBeNull();
@@ -549,7 +544,7 @@ describe("Title page download actions", () => {
     const submenu = document.querySelector(".astrid-context-submenu");
     expect(submenu?.textContent).toContain(
       t(
-        "Automatically download episodes of this {library}. You can pause or remove the monitor in Downloads.",
+        "Choose which episodes of this {library} to download as they arrive. Pause or stop this in Downloads.",
         { library: "TV Show" },
       ),
     );
@@ -622,7 +617,7 @@ describe("Title page download actions", () => {
         availableQualities: [{ preset: "original" }],
       },
       [],
-      downloadTerminology(),
+      libraryTerms(),
       { [Commands.downloadsCreate]: { created: 0, skipped: 0, queued: true } },
     );
     const button = container.querySelector<HTMLButtonElement>(

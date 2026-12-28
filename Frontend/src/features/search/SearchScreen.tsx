@@ -1,3 +1,4 @@
+import { useLibraryTerms } from "../../libraryTerms";
 import { SegmentedControl } from "../../components/common/SegmentedControl";
 import { FilterToolbar, type FilterField } from "../../components/filters/FilterToolbar";
 import { PageContinuation } from "../../components/common/PageContinuation";
@@ -30,6 +31,7 @@ import { useSeriesCounts } from "../../components/media/SeriesCounts";
 import { Icon } from "../../components/common/Icon";
 import { Skeleton } from "../../components/common/Skeleton";
 import { StateView } from "../../components/common/StateView";
+import { Tooltip } from "../../components/common/Tooltip";
 import { t } from "../../i18n";
 import { ALPHABET_LETTERS } from "../library/alphabet";
 import { LiveTVSearch, LiveTVSearchGroup, searchesLiveTV } from "../liveTV";
@@ -215,10 +217,12 @@ export function SearchScreen({
           </span>
         ) : null}
         {hasQuery && loaded?.semanticUsed ? (
-          <span className="astrid-search__semantic" aria-label={t("Ranked with semantic search")}>
-            <Icon name="sparkle" size={12} />
-            {t("Semantic")}
-          </span>
+          <Tooltip label={t("Includes titles that fit what you described, not only exact words")}>
+            <span className="astrid-search__semantic">
+              <Icon name="sparkle" size={12} />
+              {t("Matched by meaning")}
+            </span>
+          </Tooltip>
         ) : null}
       </div>
 
@@ -361,7 +365,7 @@ function QueryView({
     <StateView
       icon="search"
       title={t("No results")}
-      detail={`${t("Nothing matches “{query}”.", { query: state.query })} ${t("Double check the spelling, or try searching for something else.")}`}
+      detail={`${t("Nothing matches “{query}”.", { query: state.query })} ${t("Check the spelling, or try something else.")}`}
       action={onClearSearch ? { label: t("Clear search"), onClick: onClearSearch } : undefined}
     />
   );
@@ -435,6 +439,7 @@ function SuggestionsView({
   onMatch?: (card: CatalogCardPayload) => void;
   onRefreshMetadata?: (card: CatalogCardPayload) => void;
 }) {
+  const terms = useLibraryTerms();
   useSeriesCounts(data?.topResults ?? []);
   const titles = useTitleSelection({
     items: data?.topResults ?? [],
@@ -449,7 +454,10 @@ function SuggestionsView({
       <StateView
         icon="search"
         title={t("Search your library")}
-        detail={t("Find films and series by title, or cast and crew by name.")}
+        detail={t("Find {movies} and {shows} by title, or cast and crew by name.", {
+          movies: terms.movies.plural,
+          shows: terms.shows.plural,
+        })}
       />
     );
   }

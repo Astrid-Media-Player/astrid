@@ -251,6 +251,11 @@ export function SignInScreen({ server }: { server?: ServerSummary }) {
         ) : null}
         {state && offered ? (
           <div key="choices" className="astrid-form" ref={choices}>
+            {state.notes.map((note) => (
+              <p key={note.id} className="astrid-screen__subtitle">
+                {note.text}
+              </p>
+            ))}
             {state.passwordLoginAvailable ? (
               <form
                 ref={form}

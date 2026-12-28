@@ -1,3 +1,4 @@
+import { capitalizeTerm, useLibraryTerms } from "../../libraryTerms";
 import {
   useCallback,
   useEffect,
@@ -57,7 +58,12 @@ export function WrappedTakeover({
   const [autoplay] = useState(() => !prefersReducedMotion());
 
   const cast = useMemo(() => (state ? castOf(state.report) : []), [state]);
-  const scenes = useMemo(() => (state ? buildScenes(state.report, cast) : []), [state, cast]);
+  const terms = useLibraryTerms();
+  const { movies, shows } = terms;
+  const scenes = useMemo(
+    () => (state ? buildScenes(state.report, cast, { movies, shows }) : []),
+    [state, cast, movies, shows],
+  );
   const unwrapped = rattled && state !== undefined;
   const empty = unwrapped && state.report.watchSeconds <= 0;
   const last = scenes.length + 1;
@@ -300,7 +306,7 @@ function Opening({
           <>
             <p className="wrapped-big">{t("Nothing in {year} yet", { year: String(year) })}</p>
             <p className="wrapped-line">
-              {t("Stream a film or an episode from this server and look in here again.")}
+              {t("Stream something from this server and look in here again.")}
             </p>
             {onEarlier ? (
               <button type="button" className="wrapped-action" onClick={onEarlier}>
@@ -336,14 +342,15 @@ function Finale({
   onYear: (year: number) => void;
   onClose: () => void;
 }) {
+  const terms = useLibraryTerms();
   const report: WrappedReport = state.report;
   const { year } = report;
   const rows: [string, string | undefined][] = [
-    [t("Films"), formatCount(report.movies)],
+    [capitalizeTerm(terms.movies.plural), formatCount(report.movies)],
     [t("Episodes"), formatCount(report.episodes)],
     [t("Active days"), formatCount(report.activeDays)],
-    [t("Top film"), report.topMovies?.[0]?.title],
-    [t("Top series"), report.topSeries?.[0]?.title],
+    [t("Top {library}", { library: terms.movies.singular }), report.topMovies?.[0]?.title],
+    [t("Top {library}", { library: terms.shows.singular }), report.topSeries?.[0]?.title],
     [t("Top genre"), report.genre],
   ];
   const strip = fill(cast, 9);
@@ -393,7 +400,8 @@ function Finale({
         <small>
           {report.estimated ? `${t("Some watch time is estimated.")} ` : null}
           {t(
-            "Counts films and episodes streamed from this server. Imported history, offline viewing, titles marked as watched and anything removed from History are not included.",
+            "Counts {movies} and episodes streamed from this server. Imported history, offline viewing, titles marked as watched and anything removed from History are not included.",
+            { movies: terms.movies.plural },
           )}
         </small>
       </div>

@@ -63,7 +63,7 @@ async function openMenu(kind: BrowsePageKind, card: CatalogCardPayload) {
 describe("personal card actions", () => {
   it("removes a whole show from History only after confirmation", async () => {
     const { posts, choose } = await openMenu("history", episode);
-    await choose("Remove Whole Show from History");
+    await choose("Remove Whole Series from History");
     const sent = () => posts.find((post) => post.command === "personal.removeHistory");
     expect(sent()).toBeUndefined();
     await act(async () => {

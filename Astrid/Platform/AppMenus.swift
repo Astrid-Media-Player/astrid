@@ -26,6 +26,11 @@ struct AppMenus: Commands {
             CommandMenuItem(title: L10n.string("Search"), command: .search)
                 .keyboardShortcut("f")
         }
+        CommandGroup(before: .toolbar) {
+            CommandMenuItem(title: L10n.string("Back"), command: .back)
+                .keyboardShortcut("[")
+            Divider()
+        }
         CommandMenu(L10n.string("Playback")) {
             PlaybackMenuItems()
         }

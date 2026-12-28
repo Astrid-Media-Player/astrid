@@ -427,6 +427,38 @@ describe("CollectionDetailScreen", () => {
     return overlays[overlays.length - 1]?.textContent ?? "";
   };
 
+  it("asks before unsaved changes are lost", async () => {
+    const onBack = vi.fn();
+    const { unmount } = await renderWith(
+      detailState(),
+      <CollectionDetailScreen collectionID="c1" source="user" title="Rainy days" onBack={onBack} />,
+    );
+    const button = (label: string, scope = ".astrid-collection-overlay") =>
+      [...document.querySelectorAll<HTMLElement>(`${scope} button`)].find(
+        (node) => node.textContent?.trim() === label,
+      );
+    await act(async () => button("Details")?.click());
+    const name = document.querySelector<HTMLInputElement>(".astrid-collection-form input")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+        name,
+        "Sunny",
+      );
+      name.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(sheetText()).toContain("Unsaved changes");
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(onBack).not.toHaveBeenCalled();
+    await act(async () => {
+      button("Discard", ".astrid-confirm")?.click();
+      await new Promise((resolve) => setTimeout(resolve, 220));
+    });
+    expect(onBack).toHaveBeenCalledOnce();
+    await unmount();
+  });
+
   it("opens on the collection's titles (into the collection), with the editing sections in the sidebar", async () => {
     const { unmount } = await renderWith(
       detailState(),
@@ -440,7 +472,7 @@ describe("CollectionDetailScreen", () => {
     expect(sheetText()).toContain("Rainy days");
     // Landing page is the collection's contents, not its edit form.
     expect(sheetText()).toContain("Heat");
-    expect(sheetText()).toContain(t("The titles in this collection and their ordering."));
+    expect(sheetText()).toContain(t("The titles in this collection and their order."));
     // The owner's sidebar offers every editing section.
     for (const label of [t("Details"), t("Titles"), t("Display"), t("Poster")]) {
       expect(sheetText()).toContain(label);
@@ -479,7 +511,7 @@ describe("CollectionDetailScreen", () => {
       displayTab?.click();
     });
     expect(sheetText()).toContain(
-      t("Limit what this collection shows. This won't change what it holds."),
+      t("Hides titles from view without removing them from the collection."),
     );
     expect(sheetText()).not.toContain("Default sort");
     expect(sheetText()).not.toContain("Sort by");
@@ -1633,7 +1665,7 @@ describe("CollectionDetailScreen actions", () => {
 });
 
 // A collection's own page: its poster heading, the titles grid with the
-// standard poster-card right-click menu plus "Remove from collection", and
+// standard poster-card right-click menu plus "Remove from Collection", and
 // the ⋯ menu with Edit collection / Delete collection.
 describe("CollectionViewScreen", () => {
   async function renderView(overrides: Partial<CollectionDetailState> = {}) {
@@ -1821,9 +1853,7 @@ describe("CollectionViewScreen", () => {
     });
     const smartKind = smart.container.querySelector(".astrid-collection-view__kind");
     expect(smartKind?.getAttribute("aria-label")).toBe(
-      t(
-        "Smart collection. Titles are added automatically by configured rules such as matching words.",
-      ),
+      t("Smart collection. Titles that match its rules are added automatically."),
     );
     await smart.unmount();
 
@@ -2191,7 +2221,7 @@ describe("CollectionViewScreen", () => {
     });
     const remove = Array.from(
       document.querySelectorAll(".astrid-context-menu [role='menuitem']"),
-    ).find((node) => node.textContent?.includes(t("Remove from collection"))) as
+    ).find((node) => node.textContent?.includes(t("Remove from Collection"))) as
       | HTMLButtonElement
       | undefined;
     expect(remove).toBeTruthy();
@@ -2216,7 +2246,7 @@ describe("CollectionViewScreen", () => {
     container.remove();
   });
 
-  it("keeps Remove from collection visible but greyed out on a smart or read-only collection", async () => {
+  it("keeps Remove from Collection visible but greyed out on a smart or read-only collection", async () => {
     for (const overrides of [
       {
         collection: collectionPayload({
@@ -2251,7 +2281,7 @@ describe("CollectionViewScreen", () => {
       });
       const remove = Array.from(
         document.querySelectorAll(".astrid-context-menu [role='menuitem']"),
-      ).find((node) => node.textContent?.includes(t("Remove from collection"))) as
+      ).find((node) => node.textContent?.includes(t("Remove from Collection"))) as
         | HTMLButtonElement
         | undefined;
       expect(remove).toBeTruthy();
@@ -2324,7 +2354,7 @@ describe("CollectionViewScreen", () => {
     expect(labels.some((label) => label.includes(t("Add to Favourites")))).toBe(true);
     expect(labels.some((label) => label.includes(t("Add to Watchlist")))).toBe(true);
     expect(labels.some((label) => label.includes(t("Edit Metadata…")))).toBe(true);
-    expect(labels.some((label) => label.includes(t("Remove from collection")))).toBe(true);
+    expect(labels.some((label) => label.includes(t("Remove from Collection")))).toBe(true);
     await act(async () => root.unmount());
     container.remove();
   });
@@ -2483,7 +2513,9 @@ describe("Collection drag reorder", () => {
     ) as HTMLButtonElement | null;
     expect(handle).toBeTruthy();
     // The label uses the app's custom tooltip, not the stock HTML title hint.
-    expect(handle?.getAttribute("aria-label")).toBe(t("Drag to reorder"));
+    expect(handle?.getAttribute("aria-label")).toBe(
+      t("Drag to reorder, or use the left and right arrow keys"),
+    );
     expect(handle?.hasAttribute("title")).toBe(false);
     await act(async () => {
       handle!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));

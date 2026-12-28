@@ -1,3 +1,4 @@
+import { kindName, useLibraryTerms } from "../../libraryTerms";
 import { Button } from "../common/Button";
 import { Tooltip } from "../common/Tooltip";
 import { CardSkeleton } from "./CardSkeleton";
@@ -61,7 +62,7 @@ export function PosterCard({
    * bottom scrim behind the progress bar. */
   landscape?: boolean;
   /** True on grids that mix films and shows (History): the line above the
-   * subtitle names the kind ("TV show" / "Film"), so a show is never mistaken
+   * subtitle names the kind ("TV Show" / "Film"), so a show is never mistaken
    * for a film. A show card still keeps its season count / episode line below. */
   kindLabel?: boolean;
   onOpen: (itemID: string) => void;
@@ -136,7 +137,8 @@ export function PosterCard({
   const isTelevision =
     card.isTelevision ??
     (card.isSeries || card.kind === "series" || card.kind === "season" || card.kind === "episode");
-  const kindText = kindLabel ? (isTelevision ? t("TV show") : t("Film")) : undefined;
+  const terms = useLibraryTerms();
+  const kindText = kindLabel ? kindName(isTelevision ? "series" : "movie", terms) : undefined;
   // An episode card names two things: the show on the headline/poster and
   // the episode itself on the line underneath. Each name opens its own page:
   // the show's headline (and poster) opens the series, and the episode line
@@ -257,7 +259,7 @@ export function PosterCard({
           watched={watched}
         />
       ) : null}
-      {watched.failed ? <span role="alert">{t("Could not sync from server")}</span> : null}
+      {watched.failed ? <span role="alert">{t("Couldn't update. Try again.")}</span> : null}
       {/* The title and subtitle are their own clickable targets, so the
           lettering opens the title just like the poster does. For an episode
           the title is the show and the subtitle is the episode itself. */}
@@ -385,7 +387,7 @@ export function PosterCard({
   if (onMatch) {
     items.push({
       id: "matchItem",
-      label: t("Match…"),
+      label: t("Fix Match…"),
       icon: "search",
       separatorBefore: !onEditMetadata && items.length > 0,
     });
@@ -402,7 +404,7 @@ export function PosterCard({
   if (onRemoveFromCollection) {
     items.push({
       id: "removeFromCollection",
-      label: t("Remove from collection"),
+      label: t("Remove from Collection"),
       icon: "trash",
       destructive: true,
       disabled: removeFromCollectionDisabled,
@@ -758,7 +760,7 @@ export function PosterGrid({
   arrivedIDs?: ReadonlySet<string>;
   /** `CommandState.liveRevision`, to settle live changes into the grid. */
   liveRevision?: number;
-  /** Name each card's kind under its title ("TV show" / "Film"), for mixed grids. */
+  /** Name each card's kind under its title ("TV Show" / "Film"), for mixed grids. */
   kindLabel?: boolean;
   empty?: ReactNode;
   /** From `useTitleSelection`: the cards can be selected together. */

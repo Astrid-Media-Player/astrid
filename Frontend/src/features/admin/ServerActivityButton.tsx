@@ -1,5 +1,6 @@
 import { Button } from "../../components/common/Button";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { usePopover } from "../../hooks/usePopover";
 import { createPortal } from "react-dom";
 import { Commands, Events } from "../../bridge/types";
 import type { AdminActivityState } from "../../bridge/types";
@@ -151,7 +152,7 @@ export function ServerActivityButton({ openTitle }: { openTitle: (itemID: string
     // Re-arm when the popover opens/closes so the cadence follows it.
   }, [refresh, open]);
 
-  // Position the popover under the button and close on outside press / Escape.
+  // Position the popover under the button.
   useEffect(() => {
     if (!open) return;
     const trigger = triggerRef.current;
@@ -159,29 +160,21 @@ export function ServerActivityButton({ openTitle }: { openTitle: (itemID: string
       const rect = trigger.getBoundingClientRect();
       setAnchor({ top: rect.bottom + POPOVER_GAP_PX, right: window.innerWidth - rect.right });
     }
-    const onPointerDown = (event: MouseEvent) => {
-      const target = event.target as Node;
-      if (popoverRef.current?.contains(target)) return;
-      if (triggerRef.current?.contains(target)) return;
-      setOpen(false);
-    };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", onPointerDown, true);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onPointerDown, true);
-      document.removeEventListener("keydown", onKey);
-    };
   }, [open]);
+  usePopover({ open, onClose: () => setOpen(false), trigger: triggerRef, popover: popoverRef });
 
   const watching = state?.watchingCount ?? 0;
   const activeJobs = state?.jobs.length ?? 0;
   const hasActivity = watching > 0 || activeJobs > 0;
-  const tooltip = hasActivity
-    ? `${t("Server activity")} · ${t(watching === 1 ? "1 stream playing" : "{count} streams playing", { count: watching })}`
-    : t("Server activity");
+  const tooltip = [
+    t("Server activity"),
+    ...(watching > 0
+      ? [t(watching === 1 ? "1 stream playing" : "{count} streams playing", { count: watching })]
+      : []),
+    ...(activeJobs > 0
+      ? [t("{count, plural, one {# task running} other {# tasks running}}", { count: activeJobs })]
+      : []),
+  ].join(" · ");
 
   // The server refused the acting-admin read: the control leaves the toolbar.
   // Checked after every hook so the hook order never changes.
@@ -213,6 +206,7 @@ export function ServerActivityButton({ openTitle }: { openTitle: (itemID: string
             <div
               ref={popoverRef}
               className="astrid-activity-popover"
+              tabIndex={-1}
               role="dialog"
               aria-label={t("Server activity")}
               style={{
@@ -238,10 +232,10 @@ export function ServerActivityButton({ openTitle }: { openTitle: (itemID: string
                 <div className="astrid-activity-popover__quiet">
                   <Icon name="activity" size={20} className="astrid-activity-popover__quiet-icon" />
                   <p className="astrid-activity-popover__empty">
-                    {t("Nothing playing right now.")}
+                    {t("Nothing is happening right now.")}
                   </p>
                   <p className="astrid-activity-popover__hint">
-                    {t("When a stream is started that uses your server, it will show up here.")}
+                    {t("Streams and tasks on your server appear here.")}
                   </p>
                 </div>
               ) : (

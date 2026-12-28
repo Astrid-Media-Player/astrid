@@ -619,6 +619,13 @@ img[data-artwork-loading][data-in-view] {
 }
 
 /* --- Menus --- */
+/* An open menu or popover holds focus until the keyboard picks something in it,
+ * so only the control inside shows a ring. */
+.astrid-menu:focus,
+.astrid-activity-popover:focus {
+  outline: none;
+}
+
 .astrid-menu {
   min-width: 180px;
   padding: 6px;
@@ -1244,7 +1251,7 @@ html {
     border-color var(--motion-fast);
 }
 
-.astrid-checkbox__input:checked + .astrid-checkbox__box {
+.astrid-checkbox__input:is(:checked, :indeterminate) + .astrid-checkbox__box {
   border-color: var(--accent);
   background: var(--accent);
 }
@@ -1253,7 +1260,9 @@ html {
   border-color: color-mix(in srgb, var(--accent) 60%, var(--border-strong));
 }
 
-.astrid-checkbox:hover .astrid-checkbox__input:not(:disabled):checked + .astrid-checkbox__box {
+.astrid-checkbox:hover
+  .astrid-checkbox__input:not(:disabled):is(:checked, :indeterminate)
+  + .astrid-checkbox__box {
   border-color: var(--accent-hover);
   background: var(--accent-hover);
 }

@@ -12,6 +12,7 @@
 //
 // Outcome feedback: the dialog reports each search/apply outcome to the shell
 // (`onOutcome`), which raises a toast that outlives the dialog closing.
+import { kindName, useLibraryTerms } from "../../libraryTerms";
 import { Notice } from "../../components/common/Notice";
 import { showToast } from "../../components/common/toasts";
 import { Button } from "../../components/common/Button";
@@ -26,19 +27,11 @@ import { useFocusTrap } from "../../hooks/useFocusTrap";
 import { Commands } from "../../bridge/types";
 import type { MetadataEditState, MetadataItemPayload } from "../../bridge/types";
 import { useBridge } from "../../app/BridgeContext";
+import { errorMessage } from "../../bridge/client";
 import { Icon } from "../../components/common/Icon";
 import { Input } from "../../components/forms/Input";
 import { StateView } from "../../components/common/StateView";
 import { formatCount, t } from "../../i18n";
-
-/** Native error text for a rejected bridge call, bounded to a sentence. */
-function bridgeErrorMessage(error: unknown, fallback: string): string {
-  if (error && typeof error === "object" && "message" in error) {
-    const message = String((error as { message: unknown }).message).trim();
-    if (message.length > 0 && message.length <= 240) return message;
-  }
-  return fallback;
-}
 
 export function MatchItemDialog({
   itemID,
@@ -53,6 +46,7 @@ export function MatchItemDialog({
   onApplied?: (newItemID?: string) => void;
 }) {
   const bridge = useBridge();
+  const terms = useLibraryTerms();
   const sheet = useRef<HTMLDivElement>(null);
   useFocusTrap(sheet);
 
@@ -69,6 +63,7 @@ export function MatchItemDialog({
 
   const [state, setState] = useState<MetadataEditState | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [selectedID, setSelectedID] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const { closing, transition } = useDialogTransition();
@@ -94,6 +89,7 @@ export function MatchItemDialog({
   useEffect(() => {
     let cancelled = false;
     setLoadFailed(false);
+    setLocalError(undefined);
     bridge
       .send<MetadataEditState>(Commands.metadataLoad, { itemID })
       .then((next) => {
@@ -102,13 +98,13 @@ export function MatchItemDialog({
       .catch((error: unknown) => {
         if (!cancelled) {
           setLoadFailed(true);
-          setLocalError(bridgeErrorMessage(error, t("The metadata request failed.")));
+          setLocalError(errorMessage(error, t("That request failed. Try again.")));
         }
       });
     return () => {
       cancelled = true;
     };
-  }, [bridge, itemID, adopt]);
+  }, [bridge, itemID, adopt, attempt]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -155,7 +151,7 @@ export function MatchItemDialog({
         // empty list is visible there too, so no toast is needed for it.
       })
       .catch((error: unknown) => {
-        const message = bridgeErrorMessage(error, t("The metadata request failed."));
+        const message = errorMessage(error, t("That request failed. Try again."));
         setLocalError(message);
       })
       .finally(() => setBusy(false));
@@ -195,7 +191,7 @@ export function MatchItemDialog({
         onClose();
       })
       .catch((error: unknown) => {
-        const message = bridgeErrorMessage(error, t("The metadata request failed."));
+        const message = errorMessage(error, t("That request failed. Try again."));
         setLocalError(message);
       })
       .finally(() => setBusy(false));
@@ -209,7 +205,7 @@ export function MatchItemDialog({
   const loading = !state || state.loading === "loading" || state.loading === "idle";
   const failure = loadFailed || (state?.loading === "failed" && !item);
   const candidates = state?.matchResults?.candidates ?? [];
-  const errorMessage = localError ?? state?.errorMessage;
+  const shownError = localError ?? state?.errorMessage;
 
   const dialog = (
     <div
@@ -242,7 +238,7 @@ export function MatchItemDialog({
         <div className="astrid-match">
           <header className="astrid-match__header">
             <h2 id="astrid-match-dialog-title" className="astrid-match__title">
-              {t("Match Item")}
+              {t("Fix match")}
             </h2>
             {item ? (
               <p className="astrid-match__current">
@@ -251,14 +247,14 @@ export function MatchItemDialog({
                   <span className="astrid-match__current-year">({item.year})</span>
                 ) : null}
                 {item.kind ? (
-                  <span className="astrid-match__kind">{kindLabel(item.kind)}</span>
+                  <span className="astrid-match__kind">{kindName(item.kind, terms)}</span>
                 ) : null}
               </p>
             ) : null}
             {item ? <MatchFolders paths={item.folderPaths ?? []} /> : null}
           </header>
 
-          {errorMessage ? <Notice tone="error">{errorMessage}</Notice> : null}
+          {shownError && !failure ? <Notice tone="error">{shownError}</Notice> : null}
 
           <div className="astrid-match__body">
             {loading && !loadFailed ? (
@@ -275,9 +271,13 @@ export function MatchItemDialog({
                 <Skeleton width={110} height={32} />
               </div>
             ) : failure ? (
-              <p className="astrid-metadata-match__hint">
-                {state?.failure?.message ?? errorMessage ?? t("The metadata request failed.")}
-              </p>
+              <StateView
+                compact
+                icon="warningCircle"
+                title={t("Unable to load this title")}
+                detail={state?.failure?.message ?? shownError}
+                retry={() => setAttempt((count) => count + 1)}
+              />
             ) : state ? (
               <>
                 <form
@@ -291,7 +291,7 @@ export function MatchItemDialog({
                   <div className="astrid-match__fields">
                     <Input
                       type="text"
-                      label={t("Match title")}
+                      label={t("Title")}
                       placeholder={t("Title to search for")}
                       value={state.matchQuery}
                       onChange={(event) => setQuery(event.target.value)}
@@ -299,8 +299,7 @@ export function MatchItemDialog({
                     <Input
                       type="text"
                       inputMode="numeric"
-                      label={t("Match year")}
-                      placeholder={t("Year")}
+                      label={t("Year")}
                       value={state.matchYear}
                       onChange={(event) => setYear(event.target.value)}
                       className="astrid-match__fields__year"
@@ -360,11 +359,9 @@ export function MatchItemDialog({
                       <StateView
                         compact
                         icon="search"
-                        title={t(
-                          "No provider matches were found. Try entering a different title or another year.",
-                        )}
+                        title={t("No matches found")}
                         detail={t(
-                          "Use the title that is listed by the providers, or leave the year blank to widen the search criteria.",
+                          "Try a different title, or leave the year blank to widen the search.",
                         )}
                       />
                     ) : (
@@ -447,7 +444,7 @@ export function MatchItemDialog({
                     )
                   ) : (
                     <p className="astrid-metadata-match__hint">
-                      {t("Search the providers and then choose the title this item should match.")}
+                      {t("Search for the correct title, then choose it from the results.")}
                     </p>
                   )}
                 </div>
@@ -487,7 +484,7 @@ function MatchFolders({ paths }: { paths: string[] }) {
         <span className="astrid-match__folder astrid-match__folder--empty">
           <Icon name="lock" size={13} />
           <span className="astrid-match__folder-path">
-            {t("Folder path is unable to be shown right now.")}
+            {t("The folder can't be shown right now.")}
           </span>
         </span>
       </div>
@@ -507,19 +504,4 @@ function MatchFolders({ paths }: { paths: string[] }) {
       </ul>
     </div>
   );
-}
-
-function kindLabel(kind: string): string {
-  switch (kind) {
-    case "movie":
-      return t("Movie");
-    case "series":
-      return t("Series");
-    case "season":
-      return t("Season");
-    case "episode":
-      return t("Episode");
-    default:
-      return kind;
-  }
 }
