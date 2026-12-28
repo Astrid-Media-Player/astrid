@@ -61,7 +61,7 @@ struct WebBridgeContractTests {
         let snapshot = WebAppStateSnapshot(
             stage: .profilePicker,
             server: .init(baseURL: "http://10.0.0.2:8090", serverID: "deployment-1"),
-            account: .init(id: "a1", username: "sam", isAdministrator: false),
+            account: .init(id: "a1", username: "sam", isAdministrator: false, canCurateMetadata: false),
             profile: .init(id: "p1", name: "Sam", hasPIN: true, isChild: false),
             smoothScrolling: false, posterGlow: true, seasonalDecoration: .newYear
         )
@@ -76,7 +76,7 @@ struct WebBridgeContractTests {
         let snapshot = WebAppStateSnapshot(
             stage: .profilePicker,
             server: .init(baseURL: "http://silo.local", serverID: "deployment-1"),
-            account: .init(id: "a1", username: "sam", isAdministrator: false),
+            account: .init(id: "a1", username: "sam", isAdministrator: false, canCurateMetadata: false),
             profile: .init(id: "p1", name: "Sam", hasPIN: true, isChild: false)
         )
         let object = try Self.asObject(try Self.encode(snapshot))
@@ -87,7 +87,7 @@ struct WebBridgeContractTests {
         #expect(server.map { Set($0.keys) } ?? [] == ["baseURL", "serverID"])
         #expect(server?["baseURL"] as? String == "http://silo.local")
         let account = object["account"] as? [String: Any]
-        #expect(account.map { Set($0.keys) } ?? [] == ["id", "username", "isAdministrator"])
+        #expect(account.map { Set($0.keys) } ?? [] == ["id", "username", "isAdministrator", "canCurateMetadata"])
         let profile = object["profile"] as? [String: Any]
         #expect(profile.map { Set($0.keys) } ?? [] == ["id", "name", "hasPIN", "isChild", "isPrimary"])
         #expect(profile?["isPrimary"] as? Bool == false)

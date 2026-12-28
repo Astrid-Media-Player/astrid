@@ -10,6 +10,7 @@ import { PosterGrid } from "../../components/media/PosterCard";
 import { StateView } from "../../components/common/StateView";
 import { Gift } from "../wrapped";
 import { PosterGridSkeleton } from "./PageSkeletons";
+import { usePersonalCardActions } from "./usePersonalCardActions";
 import { t } from "../../i18n";
 
 const TITLES: Record<string, string> = {
@@ -67,6 +68,7 @@ export function BrowseScreen({
   // re-read this list quietly so its cards show the fresh facts.
   useTitleChangeRefresh(() => browse.refresh());
   usePlaybackChangeRefresh(() => browse.refresh());
+  const personal = usePersonalCardActions(kind);
   const state = browse.data;
   // Removing an item from the watchlist grid takes it off the list: re-read
   // the grid quietly after the server confirmed the change. The native side
@@ -192,6 +194,8 @@ export function BrowseScreen({
         onEditMetadata={onEditMetadata}
         onMatch={onMatch}
         onRefreshMetadata={onRefreshMetadata}
+        menuItems={personal.menuItems}
+        onMenuItem={personal.onMenuItem}
         kindLabel={kind === "history"}
         empty={empty}
       />
@@ -202,6 +206,7 @@ export function BrowseScreen({
           loadMore={() => browse.refresh({ kind, more: true })}
         />
       )}
+      {personal.dialogs}
     </div>
   );
 }

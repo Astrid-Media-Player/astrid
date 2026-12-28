@@ -50,6 +50,16 @@ Verified against Silo Server [117e792](https://github.com/Silo-Server/silo-serve
 device approval flow. Discovery yields candidates only. Astrid verifies an
 entered address through its existing Silo connection probe.
 
+The connection screen and the server manager list servers found on the local
+network (`ServerDiscovery`), following Silo's
+[server discovery](https://github.com/Silo-Server/silo-server/blob/f515befee314629ff5737aae5627a611014086c8/docs/architecture/server-discovery.md).
+Astrid browses `_silo._tcp` only while a list is on screen, resolves each
+advertisement to an address (IPv4 first, never a `.local` name) and keeps it if
+`getServerIdentity` there matches the advertised `id`. It is labelled with the
+name from `getBranding`. Anything on the network can advertise a server, so
+picking one only fills in the address, with the usual plain HTTP warning.
+Overlay network names such as Tailscale's are not probed.
+
 A saved server's address can be edited. The new address must report the same
 `getServerIdentity` value as the saved server. Tokens are never carried to it,
 because the identity is self-asserted, so the person signs in again.
@@ -616,6 +626,18 @@ row is `preparing`. For each row:
   both capability and registry; `NWPathMonitor` triggers a refresh only when
   the path transitions from unsatisfied to satisfied. App termination saves
   state before exit, leaving partial files for the next launch's recovery.
+- Transfers and quality changes wait on a personal hotspot or in Low Data Mode
+  (`NWPath.isExpensive`, `isConstrained`) and keep their partial files. Running
+  ones stop when the network becomes limited. A Settings switch allows them.
+- Notifications are off until the viewer turns them on in Settings, which is
+  when macOS asks for permission. One is sent when the last running transfer
+  ends while another app is in front. It counts downloads without naming them.
+  Astrid sends it itself, and Silo's push registration is not used.
+- `DownloadActivity` stops macOS napping Astrid while a transfer runs. A
+  plugged-in Mac also stays awake until transfers finish. On battery it may
+  still sleep, and the wake steps above pick them up.
+- Each profile's download folder is excluded from Time Machine, since Silo
+  still has the files. A folder the viewer chose is never marked itself.
 - Download controls keep fixed icon/action footprints with reduced-motion CSS
   fallbacks, focus-visible outlines, aria-busy/progress labels, keyboard-
   reachable priority and global queue controls, and per-state accessibility
@@ -809,8 +831,8 @@ Offline subtitle behaviour follows the `OfflineManifest` v3 layout:
   continues normally.
 - The last effective subtitle preferences from Silo (language, mode, forced
   subtitle setting, appearance/brightness and `player.subtitle_sync_ms`) are
-  cached per server URL and profile after successful online reads and subtitle
-  writes. Offline playback reconstructs the sparse effective-settings document,
+  cached per server URL and profile after successful effective-settings reads,
+  including the read after a Settings change. Offline playback reconstructs the sparse effective-settings document,
   includes the manifest's audio track selector/language for forced-caption
   matching, and applies the cached initial subtitle preference and appearance
   locally. With no cached preferences, playback starts with no auto-selected
@@ -983,6 +1005,12 @@ indicator (`Layout.tsx`, `ServerActivity.tsx`), the `/admin/*` routes
 (`RequireAdmin`) and the admin bypass of `hasPermission` for
 `metadata_curation`; the primary-profile-or-admin routes (`RequirePrimaryOrAdmin`)
 gate account settings, signed-in sessions and profile management.
+
+**Account access.** A role change makes Silo refuse the access token with
+`token_refresh_required`; renewing the session also reads `getAccountMe`. A
+changed permission or access group does not, so Astrid reads `getAccountMe` and
+`listProfiles` after every reconnect and after an outage. Admin and metadata
+actions follow the answer.
 
 Astrid mirrors this policy in both presentations and in its bridge so no
 admin option is shown where the server would refuse it, and nothing about
@@ -1249,8 +1277,16 @@ closes back off from 1 to 30 seconds with jitter. A connection counts as live
 only after `subscribed`. A ping every 20 seconds finds connections that died
 without a close. Waking the Mac replaces the socket.
 
+**Locked profile.** Silo ends a profile's `X-Profile-Token` when that profile's
+PIN changes. Any request can then answer `403 profile_verification_required`,
+including the ticket for a reconnect. `SiloDiagnostics.send` reports it for every
+client. Astrid drops only that profile's token, leaves its pages and opens its
+PIN entry. A refusal of an older token is ignored. When Settings changes the
+acting profile's own PIN, Astrid calls `verifyProfilePIN` with the new one, so
+the viewer is not asked for it again.
+
 **Without events.** A server that refuses or lacks the events service (403, 404
-or 501) is not asked again in this session. Astrid then checks for changes when
+or 501, apart from a locked profile) is not asked again in this session. Astrid then checks for changes when
 it becomes active and every five minutes while it is in front.
 
 **Not covered.** Search results, person pages and the Collections page do not
@@ -1559,14 +1595,19 @@ revision 35 and `contracts/api/v2/openapi.json`).
   `updateProfile` PATCH `/api/v2/profiles/{id}`): display name, profile photo
   (preset picker, upload with crop, remove via `uploadProfileAvatar` /
   `deleteProfileAvatar`), child flag and PIN (set/change/remove; a child
-  profile's PIN is managed by the primary profile). Its own **Restrictions**
-  card carries `max_content_rating`, `max_advisory_age` (1–21, supported only
-  when `max_advisory_age_supported`), `require_advisory_age`
-  (`require_advisory_age_supported`), `requests_allowed`
-  (`requests_allowed_supported`), `library_restrictions_enabled` and
-  `allowed_library_ids` (the primary profile cannot be limited). The library
-  choices come from `listUserLibraries` (`GET /api/v2/user/libraries`) and are
-  offered only for a non-primary profile.
+  profile's PIN is managed by the primary profile). If the list does not hold
+  the acting profile, nothing is editable.
+- **Profile restrictions** — Silo accepts `is_child`, `max_content_rating`,
+  `max_advisory_age` (1–21), `require_advisory_age`, `requests_allowed`,
+  `library_restrictions_enabled`, `allowed_library_ids`, `max_playback_quality`
+  and `excluded_tags` only from the household manager: the primary profile with
+  its PIN proved. Restrictions in the profile picker's menu edits any profile
+  that way. It reads `listProfiles` and `listUserLibraries` as the manager,
+  with `include_hidden` when `supports_include_hidden` allows it. Settings lets
+  the primary profile edit its own and shows any other profile its limits
+  without controls. Members with a `*_supported` flag on `listProfiles` are
+  offered only when it is true, because older servers refuse unknown members.
+  The primary profile's libraries cannot be limited.
 - **Preset profile photos** — [Silo’s image contract](https://github.com/Silo-Server/silo-server/blob/f4dd217/docs/images-api.md#profile-avatars)
   and [v2 OpenAPI](https://github.com/Silo-Server/silo-server/blob/f4dd217/contracts/api/v2/openapi.json)
   define two authenticated, unpaginated reads. `listProfiles` (GET
@@ -1603,11 +1644,19 @@ revision 35 and `contracts/api/v2/openapi.json`).
   page cannot edit (theme vars, library page state, card overlay documents,
   primary menu/shortcuts, sidebar pins, hidden library list/order, metadata
   overrides, card presentation/quick actions, next-up mode, and the
-  intro/credits marker settings Astrid's player does not implement) stay hidden.
+  marker settings the player does not follow) stay hidden. `playback.intro_skip_mode`
+  and `playback.auto_skip_recap` are shown.
   `requests.watchlist_auto_request` is shown under Content only when `getRequestStatus`
   (`GET /api/v2/requests/status`) reports both `requests_enabled` and
   `watchlist_requests` for this viewer. Watch Party is not implemented in
   Astrid, so `watch_party.guest_control_policy` stays hidden.
+  After every write or reset Astrid reads `listEffectiveSettings` again and
+  shows that value. If a profile change is still outranked by this Mac's
+  `profile_device` row, Astrid deletes that row and reads once more. The
+  profile value is stored first, so a failed delete loses nothing and the
+  control reports that this Mac's setting may still apply. Settings that belong
+  to one Mac, such as text scale, are written at `profile_device`. A `404` on
+  delete means nothing was stored there.
 - **Subtitle appearance** — dedicated Subtitles controls read the manifest and
   effective `playback.subtitle_appearance` and `playback.subtitle_brightness`
   objects independently. Sparse objects inherit manifest defaults. Edits use
@@ -1678,8 +1727,9 @@ Bridge wire shape (camelCase payloads): ARCHITECTURE.md §3 "Bridge".
 Implementation: `Astrid/Features/Settings/SettingsAccount.swift`
 (client + wire shapes), `AccountPreferences.swift` / `AccountPreferencesCompose.swift`
 / `AccountPreferencesModel.swift` (settings sections, `RequestsStatus`,
-`UserLibrary`), `AccountPreferencesModel+Profile.swift` (restriction writes),
-`Astrid/Web/WebSessionController+Settings.swift` (`settings.*` commands) and
+`UserLibrary`), `AccountPreferencesModel+Profile.swift` (profile writes),
+`Astrid/Web/WebSessionController+Settings.swift` (`settings.*` commands),
+`WebSessionController+ProfileRestrictions.swift` and
 `Frontend/src/features/settings/SettingsAccountPanel.tsx`,
 `SettingsProfileCard.tsx`, `SettingsProfileRestrictions.tsx`,
 `SettingsOverlay.tsx`.
@@ -2259,10 +2309,9 @@ Operations used (both documented v2 reads, with Bearer authorization,
   episode part way through, so a show between episodes does not match even with
   a ratio above 0. See Silo's
   [catalog API](https://github.com/Silo-Server/silo-server/blob/2e56f6df4f84dc3ae25ef10fd17612e4acc4e96a/docs/catalog-api.md).
-- `getCatalogFilters` — `GET /api/v2/catalog/filters?source=query&library_id=…&type=movie|series&skip_technical=true`.
-  The `CatalogFilters` document's `genres` list feeds the library's genre
-  picker; `skip_technical=true` omits the file-derived resolution/language
-  facets Astrid does not show. The list is cached natively per library until
+- `getCatalogFilters` — `GET /api/v2/catalog/filters?source=query&library_id=…&type=movie|series`.
+  Its `genres`, `content_ratings` and `technical` lists feed the library's
+  filter pickers. The lists are cached natively per library until
   catalog pages are invalidated (profile change, sign out, metadata change or
   playback state refresh).
 
@@ -2270,7 +2319,8 @@ The filter UI is a compact genre `SearchableSelect` and removable active-filter
 chips with a `Clear all` action; filtered empty results offer `Clear filters`
 while loading skeletons and failure retries follow the existing library states.
 The bridge validates `filters` as an array of `{kind, value}` objects with
-known kinds (only `genre` today), non-empty values and one criterion per kind;
+known kinds (`genre`, `content_rating`, `resolution`, `audio_language`,
+`subtitle_language`; all but `genre` are sent as `groups` rules), non-empty values and one criterion per kind;
 unknown criteria are a typed `invalid_payload` error rather than an
 undocumented request. The `WebCatalogGridState` failure is surfaced by the grid
 so a failed filtered read offers a retry instead of looking like an empty
@@ -2800,6 +2850,42 @@ on users and a proposed documented API addition. Avoid undocumented workarounds.
 
 Record the upstream SHA or contract revision where practical. Update models,
 fixtures and tests together. Review compatibility, authentication and playback.
+
+## 15a. Personal actions, requests and shuffle
+
+These go through the `personal.*` bridge commands
+(`WebSessionController+PersonalState.swift`). `personal.support` reads the
+capability documents first, and an action the server does not offer is not shown.
+
+| Feature | Operations |
+|---|---|
+| Star rating | `getRatingsCapability`, `setRating`, `deleteRating` (1 to 10, shown as half stars) |
+| Not Interested | `getNotInterestedCapability`, `markNotInterested`, `unmarkNotInterested`; films and series only |
+| Remove from History | `removeHistoryEntries` with `item` or `show`. Never repeated on a lost answer, since a second removal could take a newer viewing |
+| Audio and subtitles by library | `listLibraryPlaybackPreferences`, `updateLibraryPlaybackPreference`; null inherits |
+| Media requests | `getRequestStatus`, `searchRequestMedia`, `listMyRequests`, `createRequest`, `cancelRequest` |
+| Notifications | `getNotificationCapabilities`, `listNotifications`, `markNotificationsRead` up to the page's `read_cutoff` |
+| Box set on a film's page | `getCatalogItemBoxSet` |
+| Shuffle | `getShuffleCapability`, `createShuffle`, `advanceShuffle` |
+| Edit Home | `getProfileSectionSettings`, `listProfileSectionOverrides`, `replaceProfileSectionOverrides`, `resetProfileSectionOverrides`, `listSectionRecipes` |
+
+`getRatingsCapability` also names the rating sources the administrator shows.
+Collection sorts by any other are not offered, because Silo ignores them.
+
+Edit Home keeps nothing on the Mac. A save reads the page again, applies only
+what the viewer changed and names only those rows in `listed_ids`, so Silo keeps
+every other override. It needs `scoped_override_replace` from
+`getProfileSectionFlags`. Silo sends no event for a Home change, so other clients
+show it when they next read Home. Rows that need titles, rules or collections
+picked first cannot be added in Astrid, and On Now rows are not editable there.
+
+Sign-in offers a provider choice when `listAuthProviders` has more than one that
+takes a password, and `requestPasswordReset` when `getPasswordResetCapability`
+allows it. Silo does not say whether the account exists, and neither does Astrid.
+
+`user_state` events for favourites, the watchlist, history, dismissed Home cards
+and Not Interested, and `user_settings` events for any setting, refresh what is
+on screen after half a second without a repeat.
 
 ## 16. Verification
 

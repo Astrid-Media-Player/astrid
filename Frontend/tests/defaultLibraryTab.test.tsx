@@ -1,3 +1,4 @@
+import { restrictions } from "./restrictionsFixture";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it } from "vitest";
@@ -315,7 +316,7 @@ describe("entering a library uses the preference", () => {
       schema: "app.state.v1",
       stage: "home",
       server: { baseURL: "http://10.10.0.2:8090", serverID: "srv-1" },
-      account: { id: "a1", username: "laura", isAdministrator: false },
+      account: { id: "a1", username: "laura", isAdministrator: false, canCurateMetadata: false },
       profile: { id: "p1", name: "Laura", hasPIN: false, isChild: false, isPrimary: true },
       ...overrides,
     };
@@ -437,6 +438,7 @@ function preferences(optionValues: string[], value: string): PreferencesState {
       isPrimary: true,
       avatar: "preset:farm-cow",
       avatarSource: "preset",
+      restrictions: restrictions(),
     },
     profilePhotoCategories: [],
     profilePhotoUploadEnabled: false,

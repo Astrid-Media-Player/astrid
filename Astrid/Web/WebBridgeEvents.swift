@@ -35,6 +35,8 @@ nonisolated enum WebBridgeEvents {
     static let playbackProgressChanged = "playback.progressChanged"
     static let appearanceChanged = "preferences.appearanceChanged"
     static let homePreferencesChanged = "home.preferencesChanged"
+    /// Settings changed on another client; carries the whole settings state.
+    static let preferencesChanged = "preferences.changed"
     static let navigation = "navigation.openTitle"
     /// A native menu command for the hosted interface (Settings, Switch
     /// Profile, Sign Out), forwarded after the menu bar posts it.
@@ -90,4 +92,6 @@ nonisolated enum WebBridgeEvents {
     static let liveTVStateChanged = "tv.stateChanged"
     /// The schedule, the lineup or a TV setting changed: open pages read again.
     static let liveTVChanged = "tv.changed"
+    /// The Silo servers found on the local network changed.
+    static let macServersFound = "mac.serversFound"
 }

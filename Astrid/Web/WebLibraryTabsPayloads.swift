@@ -62,12 +62,23 @@ nonisolated struct WebLibraryFiltersState: Codable, Equatable, Sendable {
     let loading: WebLoadingState
     let failure: WebLoadFailure?
     let genres: [String]
+    let contentRatings: [String]
+    let resolutions: [String]
+    let audioLanguages: [String]
+    let subtitleLanguages: [String]
 
-    init(loading: WebLoadingState, failure: WebLoadFailure?, genres: [String]) {
+    init(
+        loading: WebLoadingState, failure: WebLoadFailure?,
+        options: CatalogFilterOptions = CatalogFilterOptions(genres: [])
+    ) {
         schema = Self.schemaVersion
         self.loading = loading
         self.failure = failure
-        self.genres = genres
+        genres = options.genres
+        contentRatings = options.contentRatings
+        resolutions = options.resolutions
+        audioLanguages = options.audioLanguages
+        subtitleLanguages = options.subtitleLanguages
     }
 }
 

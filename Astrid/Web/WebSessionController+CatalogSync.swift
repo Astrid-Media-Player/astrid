@@ -45,6 +45,11 @@ final class CatalogSyncState {
     var wakeObserver: NSObjectProtocol?
     /// The refresh waiting on a burst of watched changes from the server.
     var watchedRefreshTask: Task<Void, Never>?
+    /// Settings changed elsewhere, and the refresh waiting on them.
+    var changedSettings: Set<String> = []
+    var settingsRefreshTask: Task<Void, Never>?
+    /// The shuffle being played, until something else is chosen.
+    var shuffle: Shuffle?
 
     /// How often the catalog is checked without an events socket.
     static let fallbackInterval = Duration.seconds(300)
@@ -61,6 +66,10 @@ final class CatalogSyncState {
         fallbackTask = nil
         watchedRefreshTask?.cancel()
         watchedRefreshTask = nil
+        changedSettings = []
+        settingsRefreshTask?.cancel()
+        settingsRefreshTask = nil
+        shuffle = nil
     }
 }
 
@@ -222,10 +231,9 @@ extension WebSessionController {
         }
     }
 
-    /// `NSWorkspace` posts wake notifications on its own centre only.
     func observeWake() {
         guard catalogSync.wakeObserver == nil else { return }
-        catalogSync.wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+        catalogSync.wakeObserver = workspaceNotifications.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.catalogDidWake() }
@@ -234,7 +242,7 @@ extension WebSessionController {
 
     func stopObservingWake() {
         if let observer = catalogSync.wakeObserver {
-            NSWorkspace.shared.notificationCenter.removeObserver(observer)
+            workspaceNotifications.removeObserver(observer)
         }
         catalogSync.wakeObserver = nil
     }

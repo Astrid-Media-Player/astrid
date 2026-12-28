@@ -53,7 +53,9 @@ extension WebSessionController {
             viewerState: WebViewerFlags(
                 played: detail.viewerState.played,
                 isFavorite: detail.viewerState.isFavorite,
-                inWatchlist: detail.viewerState.inWatchlist
+                inWatchlist: detail.viewerState.inWatchlist,
+                isNotInterested: detail.viewerState.isNotInterested,
+                rating: detail.userRating
             ),
             rollup: WebFeatureMapper.rollup(detail.rollup),
             isSeries: detail.isSeries,
@@ -66,8 +68,8 @@ extension WebSessionController {
             playUnavailableReason: playUnavailableReason,
             themes: themeSongsPayload(detail.themeSongs),
             contentRatingGuidance: ContentRatingInterpreter.guidance(for: detail.contentRating)
-                .map(WebContentRatingGuidance.init)
-        )
+                .map(WebContentRatingGuidance.init),
+            extras: detail.extras.map(WebTitleClip.init), trailers: detail.trailers.map(WebTitleClip.init))
     }
 
     private static func themeSongsPayload(_ themeSongs: ThemeSongSet?) -> WebThemeSongSet? {

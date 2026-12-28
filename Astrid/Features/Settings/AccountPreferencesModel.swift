@@ -43,12 +43,7 @@ final class AccountPreferencesModel {
     /// Whether the server accepts profile photo uploads and preset references.
     private(set) var profilePhotoUploadEnabled = false
     private(set) var farmProfilePhotosSupported = false
-    /// Whether profile writes accept the advisory-age and request limits
-    /// (`max_advisory_age_supported`, `require_advisory_age_supported`,
-    /// `requests_allowed_supported` on `listProfiles`).
-    private(set) var maxAdvisoryAgeSupported = false
-    private(set) var requireAdvisoryAgeSupported = false
-    private(set) var requestsAllowedSupported = false
+    private(set) var restrictionSupport = ProfileRestrictionSupport()
     /// The server's public branding (`getBranding`): its name and sign-in line.
     private(set) var branding: ServerBranding?
     /// The server's theme-audio capability (`getThemeSongsCapability`), read
@@ -71,6 +66,9 @@ final class AccountPreferencesModel {
     /// The last profile-write failure, shown on the profile card.
     internal(set) var profileError: String?
 
+    /// The manifest behind the loaded page, for rebuilding one item.
+    @ObservationIgnored private var manifest: SettingsManifest?
+    @ObservationIgnored private var effectiveReads = 0
     @ObservationIgnored let client: any PreferencesReading
     @ObservationIgnored let scopeProvider: @MainActor () async -> ProfileScope?
     @ObservationIgnored private let detailsProvider: @MainActor () -> SettingsContext?
@@ -126,7 +124,8 @@ final class AccountPreferencesModel {
             "playback.preferred_quality", "playback.auto_play_next",
             "playback.next_up_enabled", StillWatching.key,
             "playback.buffering_quality_mode", "playback.max_bitrate_kbps",
-            "playback.next_up_prompt_seconds"
+            "playback.next_up_prompt_seconds",
+            "playback.intro_skip_mode", "playback.auto_skip_recap"
         ],
         "audio": audioKeys,
         "subtitles": subtitleKeys,
@@ -155,11 +154,9 @@ final class AccountPreferencesModel {
     /// are left off this page. Library visibility and order are edited by this
     /// page's dedicated library picker (the `ui.disabled_library_ids` and
     /// `ui.library_order` keys are written from there, never as a raw field).
-    /// Also hides the marker-segment settings (`show_marker_confidence`,
-    /// `show_marker_source`, `auto_skip_credits`, `auto_skip_recap`,
-    /// `intro_skip_mode`, `auto_play_next_preview`): Astrid's player does not
-    /// implement intro/credits detection, so surfacing them would offer
-    /// controls that do nothing.
+    /// Also hides the marker settings the player does not act on
+    /// (`show_marker_confidence`, `show_marker_source`, `auto_skip_credits`,
+    /// `auto_play_next_preview`), which would offer controls that do nothing.
     ///
     /// The Next Up settings (`playback.next_up_enabled`,
     /// `playback.next_up_prompt_seconds`), `playback.buffering_quality_mode`,
@@ -172,8 +169,7 @@ final class AccountPreferencesModel {
         "playback.subtitle_appearance", "playback.subtitle_brightness",
         "player.audiobook_skip_back_seconds", "player.audiobook_skip_forward_seconds",
         "playback.show_marker_confidence", "playback.show_marker_source",
-        "playback.auto_skip_credits", "playback.auto_skip_recap",
-        "playback.intro_skip_mode", "playback.auto_play_next_preview",
+        "playback.auto_skip_credits", "playback.auto_play_next_preview",
         "watch_party.guest_control_policy"
     ]
 
@@ -246,16 +242,16 @@ final class AccountPreferencesModel {
             branding = brandingValue
             themeSongsCapability = themeCapability
             if let collection {
-                profile = collection.items.first { $0.id == context?.profileID } ?? collection.items.first
+                // Edits name this record's id, so never stand in another profile.
+                profile = collection.items.first { $0.id == scope.profileID }
                 profilePhotoUploadEnabled = collection.profilePhotoUploadEnabled
                 farmProfilePhotosSupported = collection.farmProfilePhotosSupported
                 profilePhotoCatalog = catalog
-                maxAdvisoryAgeSupported = collection.maxAdvisoryAgeSupported
-                requireAdvisoryAgeSupported = collection.requireAdvisoryAgeSupported
-                requestsAllowedSupported = collection.requestsAllowedSupported
+                restrictionSupport = collection.restrictionSupport
             } else if profile == nil {
                 profile = nil
             }
+            self.manifest = manifest
             preferences = Self.compose(
                 account: account, manifest: manifest, effective: effective,
                 info: info, context: context, branding: brandingValue,
@@ -286,95 +282,138 @@ final class AccountPreferencesModel {
         let catalog = try? await ProfilePhotoCatalog.read { try await reader.profilePhotoCatalog(scope) }
         return (collection, catalog)
     }
+}
 
-    /// Writes one setting to the server and applies the answer in place. The
-    /// write is optimistic in the control (it shows the new value while the
-    /// request runs) and reverts to the server's state on refusal.
+// MARK: - Writes
+
+extension AccountPreferencesModel {
+    /// Saves one setting, then shows the value Silo resolves for this Mac. The
+    /// control shows the new value while the request runs and reverts on refusal.
     @discardableResult
     func setValue(_ value: PreferenceValue, for item: PreferenceItem, allDevices: Bool? = nil) async -> Bool {
-        guard preferences != nil, !writingKeys.contains(item.key) else { return false }
-        let previous = item.value
-        applyValue(value, forKey: item.key)
-        writingKeys.insert(item.key)
-        writeErrors[item.key] = nil
-        defer { writingKeys.remove(item.key) }
-
-        guard let scope = await scopeProvider() else {
-            applyValue(previous, forKey: item.key, restoring: item)
-            writeErrors[item.key] = LoadFailure(kind: .signedOut).message
-            return false
-        }
-        do {
-            let target = allDevices.map { $0 ? "profile" : "profile_device" } ?? item.writeScope
+        let target = allDevices.map { $0 ? "profile" : "profile_device" } ?? item.writeScope
+        return await commit(item, showing: value, target: target) { [client] scope in
             let stored = try await client.setSetting(key: item.key, value: value, scopeName: target, scope)
             if allDevices == false {
                 // Keep this Mac's choice before releasing the profile override.
-                try await client.deleteSetting(key: item.key, scopeName: "profile", scope)
+                try await client.clearSetting(key: item.key, scopeName: "profile", scope)
             }
-            // Apply the server's normalized value (it may differ from what was
-            // sent: trimmed text, normalized numbers).
-            applyValue(PreferenceValue.display(stored.value, key: item.key), forKey: item.key, storedScope: target)
-            offlinePlaybackPreferencesStore.record(
-                preferences: preferences, serverURL: scope.baseURL.absoluteString,
-                profileID: scope.profileID)
-            return true
-        } catch {
-            applyValue(previous, forKey: item.key, restoring: item)
-            writeErrors[item.key] = Self.describeWriteFailure(error)
-            return false
+            // The server may normalise what was sent.
+            return PreferenceValue.display(stored.value, key: item.key)
         }
     }
 
-    /// Clears the stored value (or the profile's explicit value) so the
-    /// setting inherits its default again.
+    /// Clears the stored value so the setting inherits again.
     @discardableResult
     func clearValue(for item: PreferenceItem) async -> Bool {
+        await commit(item, showing: item.defaultValue, target: item.writeScope) { [client] scope in
+            if item.isSet {
+                try await client.clearSetting(key: item.key, scopeName: item.writeScope, scope)
+            }
+            return nil
+        }
+    }
+
+    private func commit(
+        _ item: PreferenceItem, showing value: PreferenceValue, target: String,
+        write: (ProfileScope) async throws -> PreferenceValue?
+    ) async -> Bool {
         guard preferences != nil, !writingKeys.contains(item.key) else { return false }
-        let previous = item.value
-        applyValue(item.defaultValue, forKey: item.key)
+        replaceItem(item.key) { $0.showing(value) }
         writingKeys.insert(item.key)
         writeErrors[item.key] = nil
         defer { writingKeys.remove(item.key) }
+
         guard let scope = await scopeProvider() else {
-            applyValue(previous, forKey: item.key, restoring: item)
+            replaceItem(item.key) { _ in item }
             writeErrors[item.key] = LoadFailure(kind: .signedOut).message
             return false
         }
         do {
-            if item.isSet {
-                try await client.deleteSetting(key: item.key, scopeName: item.writeScope, scope)
+            if let stored = try await write(scope) {
+                replaceItem(item.key) { $0.showing(stored, storedAt: target) }
             }
-            applyValue(item.defaultValue, forKey: item.key)
-            offlinePlaybackPreferencesStore.record(
-                preferences: preferences, serverURL: scope.baseURL.absoluteString,
-                profileID: scope.profileID)
-            return true
         } catch {
-            applyValue(previous, forKey: item.key, restoring: item)
+            replaceItem(item.key) { _ in item }
             writeErrors[item.key] = Self.describeWriteFailure(error)
             return false
         }
+        return await settle(item, target: target, scope)
     }
 
-    /// Replaces one item's value in the loaded groups, leaving its placement.
-    private func applyValue(_ value: PreferenceValue, forKey key: String, storedScope: String? = nil, restoring original: PreferenceItem? = nil) {
+    /// A profile write does not change anything on this Mac while a device
+    /// override outranks it, so the override is cleared after the profile
+    /// value is safely stored.
+    private func settle(_ item: PreferenceItem, target: String, _ scope: ProfileScope) async -> Bool {
+        guard let effective = await readEffective(scope) else {
+            // The write landed. Only a known override makes its value doubtful.
+            guard target == "profile", item.source == "profile_device" else { return true }
+            replaceItem(item.key) { _ in item }
+            writeErrors[item.key] = Self.overrideRemains
+            return false
+        }
+        let source = effective.items.first { $0.key == item.key }?.source
+        guard target == "profile", source == "profile_device" else {
+            adopt(effective, forKey: item.key)
+            return true
+        }
+        do {
+            try await client.clearSetting(key: item.key, scopeName: "profile_device", scope)
+        } catch {
+            adopt(effective, forKey: item.key)
+            writeErrors[item.key] = Self.overrideRemains
+            return false
+        }
+        if let cleared = await readEffective(scope) { adopt(cleared, forKey: item.key) }
+        return true
+    }
+
+    private static var overrideRemains: String {
+        L10n.string("This Mac's own setting may still apply. Sync from the server, then try again.")
+    }
+
+    /// Reads the resolved settings and keeps them for offline playback. An
+    /// answer overtaken by a newer read does not replace the offline copy.
+    private func readEffective(_ scope: ProfileScope) async -> EffectiveSettings? {
+        effectiveReads += 1
+        let read = effectiveReads
+        guard let effective = try? await client.effectiveSettings(scope) else { return nil }
+        if read == effectiveReads {
+            offlinePlaybackPreferencesStore.record(
+                effective: effective, serverURL: scope.baseURL.absoluteString,
+                profileID: scope.profileID)
+        }
+        return effective
+    }
+
+    /// Adopts settings changed on another client, answering the items whose
+    /// value is new. A setting being saved here keeps its own answer.
+    func refreshEffective() async -> [PreferenceItem] {
+        guard let before = preferences, let scope = await scopeProvider(),
+              let effective = await readEffective(scope) else { return [] }
+        let shown = before.groups.flatMap(\.items).filter { !writingKeys.contains($0.key) }
+        for item in shown { adopt(effective, forKey: item.key) }
+        let fresh = Dictionary(
+            uniqueKeysWithValues: (preferences?.groups.flatMap(\.items) ?? []).map { ($0.key, $0) })
+        return shown.compactMap { item in fresh[item.key].flatMap { $0.value == item.value ? nil : $0 } }
+    }
+
+    private func adopt(_ effective: EffectiveSettings, forKey key: String) {
+        guard let manifest,
+              let definition = manifest.definitions.first(where: { $0.key == key }),
+              let fresh = Self.item(
+                  for: definition, effective: effective.items.first { $0.key == key }, manifest: manifest)
+        else { return }
+        replaceItem(key) { _ in fresh }
+    }
+
+    /// Replaces one item in the loaded groups, leaving its placement.
+    private func replaceItem(_ key: String, with change: (PreferenceItem) -> PreferenceItem) {
         guard let preferences else { return }
-        let groups = preferences.groups.map { group -> PreferenceGroup in
-            let items = group.items.map { existing -> PreferenceItem in
-                guard existing.key == key else { return existing }
-                if let original { return original }
-                let isSet = storedScope != nil || value != existing.defaultValue
-                let target = storedScope ?? existing.writeScope
-                return PreferenceItem(
-                    key: existing.key, title: existing.title, detail: existing.detail,
-                    category: existing.category, kind: existing.kind, options: existing.options,
-                    value: value, defaultValue: existing.defaultValue, isSet: isSet,
-                    source: isSet ? target : "default", writeScope: target,
-                    unsetLabel: existing.unsetLabel, minimum: existing.minimum, maximum: existing.maximum,
-                    step: existing.step, unit: existing.unit, nullable: existing.nullable
-                )
-            }
-            return PreferenceGroup(id: group.id, title: group.title, items: items)
+        let groups = preferences.groups.map { group in
+            PreferenceGroup(
+                id: group.id, title: group.title,
+                items: group.items.map { $0.key == key ? change($0) : $0 })
         }
         self.preferences = AccountPreferences(
             account: preferences.account, server: preferences.server,

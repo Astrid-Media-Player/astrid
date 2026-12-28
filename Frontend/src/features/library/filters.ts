@@ -1,12 +1,12 @@
 // Library filtering primitives.
 //
 // A library's title grid carries a small list of filter criteria. Each
-// criterion names the server filter it maps to (`genre` today) and its value;
+// criterion names the server filter it maps to and its value;
 // adding another criterion means extending the `LibraryFilter` union and the
 // native query mapping, while the route state, chips, clearing and cache keys
 // keep working unchanged.
 import type { LibraryFilterPayload, LibrarySortPayload } from "../../bridge/types";
-import { t } from "../../i18n";
+import { languageName, t } from "../../i18n";
 
 export type LibraryFilter = LibraryFilterPayload;
 export type LibrarySort = LibrarySortPayload;
@@ -27,6 +27,21 @@ export const LIBRARY_SORT_OPTIONS: readonly LibrarySortOption[] = [
   { id: "added_at:desc", label: "Recently Added", sort: { field: "added_at", order: "desc" } },
   { id: "progress:desc", label: "Progress", sort: { field: "progress", order: "desc" } },
   { id: "plays:desc", label: "Plays", sort: { field: "plays", order: "desc" } },
+  {
+    id: "release_date:desc",
+    label: "Newest Release",
+    sort: { field: "release_date", order: "desc" },
+  },
+  {
+    id: "release_date:asc",
+    label: "Oldest Release",
+    sort: { field: "release_date", order: "asc" },
+  },
+  { id: "rating_imdb:desc", label: "IMDb Rating", sort: { field: "rating_imdb", order: "desc" } },
+  { id: "runtime:asc", label: "Shortest", sort: { field: "runtime", order: "asc" } },
+  { id: "runtime:desc", label: "Longest", sort: { field: "runtime", order: "desc" } },
+  { id: "resolution:desc", label: "Resolution", sort: { field: "resolution", order: "desc" } },
+  { id: "bitrate:desc", label: "Bitrate", sort: { field: "bitrate", order: "desc" } },
 ];
 
 /** Canonical library sort: only the supported sorts and orders survive. */
@@ -34,7 +49,7 @@ export function normalizeLibrarySort(sort?: LibrarySortPayload | null): LibraryS
   if (sort?.field === "title") {
     return { field: "title", order: sort.order === "desc" ? "desc" : "asc" };
   }
-  if (sort?.field === "added_at" || sort?.field === "progress" || sort?.field === "plays") {
+  if (sort && LIBRARY_SORT_OPTIONS.some((option) => option.sort.field === sort.field)) {
     return { field: sort.field, order: sort.order === "asc" ? "asc" : "desc" };
   }
   return DEFAULT_LIBRARY_SORT;
@@ -91,14 +106,21 @@ export function genreFilter(genre: string): LibraryFilter {
   return { kind: "genre", value: genre };
 }
 
-/** Sets or replaces the genre criterion; an empty genre clears it. */
-export function withGenreSelection(
+/** Sets or replaces one criterion; an empty value clears it. */
+export function withFilterValue(
   filters: readonly LibraryFilter[] | undefined,
-  genre: string,
+  kind: LibraryFilter["kind"],
+  value: string,
 ): LibraryFilter[] | undefined {
-  const rest = (filters ?? []).filter((filter) => filter.kind !== "genre");
-  if (!genre.trim()) return normalizeLibraryFilters(rest);
-  return normalizeLibraryFilters([...rest, genreFilter(genre)]);
+  const rest = (filters ?? []).filter((filter) => filter.kind !== kind);
+  return normalizeLibraryFilters([...rest, { kind, value }]);
+}
+
+/** A filter value as people read it: a language's name, "4K" for 2160p. */
+export function filterValueLabel({ kind, value }: LibraryFilter): string {
+  if (kind === "resolution") return value.toLowerCase() === "2160p" ? "4K" : value;
+  if (kind !== "audio_language" && kind !== "subtitle_language") return value;
+  return languageName(value);
 }
 
 export function removeLibraryFilter(
@@ -135,5 +157,13 @@ export function libraryFilterLabel(filter: LibraryFilter): string {
   switch (filter.kind) {
     case "genre":
       return t("Genre: {genre}", { genre: filter.value });
+    case "content_rating":
+      return t("Rated: {rating}", { rating: filter.value });
+    case "resolution":
+      return t("Resolution: {resolution}", { resolution: filterValueLabel(filter) });
+    case "audio_language":
+      return t("Audio: {language}", { language: filterValueLabel(filter) });
+    case "subtitle_language":
+      return t("Subtitles: {language}", { language: filterValueLabel(filter) });
   }
 }

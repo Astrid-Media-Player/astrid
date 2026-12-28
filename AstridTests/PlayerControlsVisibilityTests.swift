@@ -45,6 +45,24 @@ struct PlayerControlsVisibilityTests {
         #expect(!controls.isHideScheduled)
     }
 
+    /// VoiceOver never moves the pointer, so controls that hid could not return.
+    @Test
+    func controlsStayUpForAssistiveNavigation() {
+        let timer = ManualControlsTimer()
+        let controls = PlayerControlsVisibility(delay: .milliseconds(20), scheduleTimer: timer.schedule)
+        controls.setPlaying(true)
+        timer.advance(by: .milliseconds(20))
+        #expect(!controls.isShown)
+
+        controls.setAssistiveNavigation(true)
+        #expect(controls.isShown)
+        #expect(!controls.isHideScheduled)
+
+        controls.setAssistiveNavigation(false)
+        timer.advance(by: .milliseconds(20))
+        #expect(!controls.isShown)
+    }
+
     @Test
     func movingThePointerBringsHiddenControlsBack() {
         let timer = ManualControlsTimer()

@@ -24,23 +24,29 @@ nonisolated struct WebTitleTracks: Encodable {
     let audio: [String]
     let audioIndex: Int
     let subtitles: [WebTrackOption]
+    /// The files to choose between, when there is more than one.
+    let versions: [WebTrackOption]
 }
 
 extension WebSessionController {
     func handleTitleTracks(_ payload: [String: WebJSON]?) async throws -> WebTitleTracks? {
-        let fields = try Self.requireObject(payload, allowed: ["itemID", "browseFileID"])
+        let fields = try Self.requireObject(payload, allowed: ["itemID", "browseFileID", "fileID"])
         let itemID = try Self.stringField(fields, "itemID")
         guard let model = titleModels[itemID], case .play(let plan) = model.playResolution,
               let scope = await scope() else { return nil }
         if fields["browseFileID"] != nil {
             let file = try Self.stringField(fields, "browseFileID")
-            guard let watch = trackWatches[itemID], watch.preferredVersion?.rawFileID == file,
+            guard let watch = trackWatches[itemID], let version = watch.versions.first(where: { $0.rawFileID == file }),
                   titleSubtitleBrowser == nil else { throw WebBridgeError.invalidPayload("stale file") }
-            openTitleBrowser(watch: watch, scope: scope)
+            openTitleBrowser(watch: watch, version: version, scope: scope)
             return nil
         }
-        let watch = try await HomeClient().watchState(itemID: plan.targetEpisodeID, scope: scope)
-        guard let version = watch.preferredVersion, let fileID = version.fileID, fileID > 0 else { return nil }
+        let client = HomeClient()
+        async let effective = try? client.effectiveSettings(scope)
+        let watch = try await client.watchState(itemID: plan.targetEpisodeID, scope: scope)
+        let picked = fields["fileID"]?.stringValue.flatMap { id in watch.versions.first { $0.rawFileID == id } }
+        let recommended = watch.recommendedVersion(quality: await effective?.preferredQuality)
+        guard let version = picked ?? recommended, let fileID = version.fileID, fileID > 0 else { return nil }
         let file = version.rawFileID
         let stored = try? await SubtitleBrowseClient().storedSubtitles(mediaFileID: file, scope: scope)
         guard titleModels[itemID] === model, case .play(let current) = model.playResolution,
@@ -59,13 +65,23 @@ extension WebSessionController {
             audio: audio.isEmpty && !version.codecAudio.isEmpty ? [version.codecAudio.uppercased()] : audio,
             audioIndex: EpisodeAudioStore(container: modelContext.container, scope: scope, watch: watch)?.load(version)
                 ?? version.effectiveAudioTrackIndex ?? version.audioTracks.firstIndex(where: \.isDefault) ?? 0,
-            subtitles: subtitles)
+            subtitles: subtitles,
+            versions: Self.versionOptions(watch.startingVersions))
+    }
+
+    static func versionOptions(_ versions: [PlayableVersion]) -> [WebTrackOption] {
+        guard versions.count > 1 else { return [] }
+        return versions.map { version in
+            WebTrackOption(id: version.rawFileID, label: [
+                version.editionName, version.label, version.isHDR ? "HDR" : ""
+            ].filter { !$0.isEmpty }.joined(separator: " · "))
+        }
     }
 
     func trackChoice(_ fields: [String: WebJSON], itemID: String) throws -> TitleTrackChoice? {
         guard fields["fileID"] != nil else { return nil }
         let file = try Self.stringField(fields, "fileID")
-        guard let version = trackWatches[itemID]?.preferredVersion, file == version.rawFileID,
+        guard let version = trackWatches[itemID]?.versions.first(where: { $0.rawFileID == file }),
               let fileID = version.fileID else { return nil }
         var audio: Int?
         if fields["audio"] != nil {
@@ -89,7 +105,8 @@ extension WebSessionController {
                 throw WebBridgeError.invalidPayload("invalid subtitle track")
             }
         }
-        return TitleTrackChoice(fileID: fileID, audio: audio, subtitle: subtitle)
+        return TitleTrackChoice(
+            fileID: fileID, audio: audio, subtitle: subtitle, pinsFile: fields["pinsFile"]?.boolValue() == true)
     }
 
     func dismissTitleBrowser() {
@@ -97,8 +114,7 @@ extension WebSessionController {
         titleSubtitleBrowser = nil
     }
 
-    private func openTitleBrowser(watch: WatchState, scope: ProfileScope) {
-        guard let version = watch.preferredVersion else { return }
+    private func openTitleBrowser(watch: WatchState, version: PlayableVersion, scope: ProfileScope) {
         let file = version.rawFileID
         let actor = TitleSubtitleBrowser(scope: scope, file: file)
         let identity = SubtitleMediaIdentity.from(watch: watch, mediaFileID: file,

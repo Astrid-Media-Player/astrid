@@ -1,3 +1,4 @@
+import { DialogPresence } from "../../components/common/DialogPresence";
 import { ServerActionsDisabled } from "../../hooks/useServerUnavailable";
 import { ProfileImage } from "../../components/media/ProfileImage";
 import { Tooltip } from "../../components/common/Tooltip";
@@ -14,6 +15,7 @@ import type {
   DownloadQualityOutcomePayload,
   HomeState,
   LibraryFilterPayload,
+  PersonalSupport,
   LibraryPayload,
   LibrarySortPayload,
   MetadataCapabilities,
@@ -62,6 +64,9 @@ import { resolveLibraryEntryTab } from "../library/defaultLibraryTab";
 import { genreFilter, normalizeLibraryFilters, normalizeLibrarySort } from "../library/filters";
 import { BrowseScreen } from "./BrowseScreen";
 import { SectionBrowserScreen } from "./SectionBrowserScreen";
+import { HomeLayoutDialog } from "./HomeLayoutDialog";
+import { InboxDialog } from "../requests/InboxDialog";
+import { RequestsDialog } from "../requests/RequestsDialog";
 import { ConfirmDialog } from "../../components/common/ConfirmDialog";
 import { TitleDetailScreen } from "../detail/TitleDetailScreen";
 import { ShellBackdrop } from "../detail/ShellBackdrop";
@@ -534,7 +539,8 @@ export function HomeShell({
   });
   // Whether this account may curate metadata (administrator or the
   // `metadata_curation` permission): the card menu offers "Edit Metadata…"
-  // only then. The capabilities are re-read when the profile changes.
+  // only then. The capabilities are re-read when the profile or the account's
+  // authority changes.
   // The On Now rows the server places among the Home sections.
   const liveTVRows = useCommandState<LiveTVHomeRows>(Commands.liveTVHomeRows, {}, profileID);
   useBridgeEvent(Events.liveTVChanged, () => void liveTVRows.sync());
@@ -544,10 +550,16 @@ export function HomeShell({
     void liveTVRows.sync();
   });
   const hasLiveTV = liveTVState.data?.availability === "available";
+  const personalSupport = useCommandState<PersonalSupport>(
+    Commands.personalSupport,
+    {},
+    profileID,
+  ).data;
+  const [accountDialog, setAccountDialog] = useState<"requests" | "inbox" | "homeLayout">();
   const metadataCaps = useCommandState<MetadataCapabilities>(
     Commands.metadataCapabilities,
     {},
-    profileID,
+    JSON.stringify([profileID, actingAdmin, account?.canCurateMetadata]),
   );
   // The recap's year and season follow the Mac's date and time zone.
   const wrapped = useCommandState<WrappedState>(
@@ -727,9 +739,9 @@ export function HomeShell({
         searchInput.current?.select();
       });
       return () => cancelAnimationFrame(frame);
-    } else if (menuCommand.command === "favorites") {
+    } else if (menuCommand.command === "favorites" || menuCommand.command === "downloads") {
       setSettingsOpen(false);
-      openSidebar("favorites");
+      openSidebar(menuCommand.command);
     } else if (menuCommand.command === "settings") {
       setSettingsOpen(true);
     } else if (menuCommand.command === "switchProfile") {
@@ -1462,6 +1474,46 @@ export function HomeShell({
                           disabled={serverUnavailable}
                           onClick={() => {
                             setMenuOpen(false);
+                            setAccountDialog("homeLayout");
+                          }}
+                        >
+                          <Icon name="home" size={18} />
+                          <span>{t("Edit Home")}</span>
+                        </button>
+                        {personalSupport?.requests ? (
+                          <button
+                            className="astrid-account-menu__item"
+                            role="menuitem"
+                            disabled={serverUnavailable}
+                            onClick={() => {
+                              setMenuOpen(false);
+                              setAccountDialog("requests");
+                            }}
+                          >
+                            <Icon name="plus" size={18} />
+                            <span>{t("Requests")}</span>
+                          </button>
+                        ) : null}
+                        {personalSupport?.inbox ? (
+                          <button
+                            className="astrid-account-menu__item"
+                            role="menuitem"
+                            disabled={serverUnavailable}
+                            onClick={() => {
+                              setMenuOpen(false);
+                              setAccountDialog("inbox");
+                            }}
+                          >
+                            <Icon name="info" size={18} />
+                            <span>{t("Notifications")}</span>
+                          </button>
+                        ) : null}
+                        <button
+                          className="astrid-account-menu__item"
+                          role="menuitem"
+                          disabled={serverUnavailable}
+                          onClick={() => {
+                            setMenuOpen(false);
                             void bridge.send(Commands.profileSwitch, {}).catch(() => {});
                           }}
                         >
@@ -1499,6 +1551,16 @@ export function HomeShell({
             </>
           }
         />
+
+        <DialogPresence>
+          {accountDialog === "homeLayout" ? (
+            <HomeLayoutDialog onClose={() => setAccountDialog(undefined)} />
+          ) : accountDialog === "requests" ? (
+            <RequestsDialog onClose={() => setAccountDialog(undefined)} openTitle={openTitle} />
+          ) : accountDialog === "inbox" ? (
+            <InboxDialog onClose={() => setAccountDialog(undefined)} openTitle={openTitle} />
+          ) : null}
+        </DialogPresence>
 
         {editingSidebar ? (
           <SidebarEditor
@@ -1673,38 +1735,57 @@ export function HomeShell({
           />
         ) : null}
 
-        {matchingItemID ? (
-          <MatchItemDialog
-            itemID={matchingItemID}
-            onClose={closeMatchDialog}
-            onOutcome={(outcome) => setNotice(outcome)}
-            onApplied={() => {
-              setMatchingItemID(undefined);
-              // Re-read the screen under the dialog (and Home's cards, through
-              // the shell's `useTitleChangeRefresh`) so every view shows the
-              // matched title's fresh facts.
-              window.dispatchEvent(
-                new CustomEvent("astrid:title-changed", { detail: { itemID: matchingItemID } }),
-              );
-            }}
-          />
-        ) : null}
+        <DialogPresence>
+          {route.kind === "collection" && route.edit ? (
+            <CollectionDetailScreen
+              collectionID={route.collectionID}
+              source={route.source}
+              title={route.title}
+              onBack={() => navigate({ ...route, edit: false })}
+              onDeleted={goBack}
+              onNotice={(message, tone) => setNotice({ message, tone })}
+            />
+          ) : null}
+        </DialogPresence>
 
-        {editingMetadataID ? (
-          <MetadataEditDialog
-            itemID={editingMetadataID}
-            onClose={closeMetadataEditor}
-            onRefresh={(title, mode) => itemRefresh.refresh(editingMetadataID, title, mode)}
-            onMoved={setEditingMetadataID}
-            onChanged={() => {
-              // Re-read the title page (and every screen showing the item) after
-              // a save so the view under the dialog shows the new metadata.
-              window.dispatchEvent(
-                new CustomEvent("astrid:title-changed", { detail: { itemID: editingMetadataID } }),
-              );
-            }}
-          />
-        ) : null}
+        <DialogPresence>
+          {matchingItemID ? (
+            <MatchItemDialog
+              itemID={matchingItemID}
+              onClose={closeMatchDialog}
+              onOutcome={(outcome) => setNotice(outcome)}
+              onApplied={() => {
+                setMatchingItemID(undefined);
+                // Re-read the screen under the dialog (and Home's cards, through
+                // the shell's `useTitleChangeRefresh`) so every view shows the
+                // matched title's fresh facts.
+                window.dispatchEvent(
+                  new CustomEvent("astrid:title-changed", { detail: { itemID: matchingItemID } }),
+                );
+              }}
+            />
+          ) : null}
+        </DialogPresence>
+
+        <DialogPresence>
+          {editingMetadataID ? (
+            <MetadataEditDialog
+              itemID={editingMetadataID}
+              onClose={closeMetadataEditor}
+              onRefresh={(title, mode) => itemRefresh.refresh(editingMetadataID, title, mode)}
+              onMoved={setEditingMetadataID}
+              onChanged={() => {
+                // Re-read the title page (and every screen showing the item) after
+                // a save so the view under the dialog shows the new metadata.
+                window.dispatchEvent(
+                  new CustomEvent("astrid:title-changed", {
+                    detail: { itemID: editingMetadataID },
+                  }),
+                );
+              }}
+            />
+          ) : null}
+        </DialogPresence>
 
         {unwrapping ? (
           <WrappedTakeover
@@ -1948,20 +2029,10 @@ function RouteView({
     setRoute({ kind: "section", sidebar: "liveTV", liveTVFilter: filter });
   switch (route.kind) {
     case "collection":
-      // The collection's own page shows its titles; "Edit collection" opens
-      // the editor sheet over it (same route, `edit` flag).
-      if (route.edit) {
-        return (
-          <CollectionDetailScreen
-            collectionID={route.collectionID}
-            source={route.source}
-            title={route.title}
-            onBack={() => setRoute({ ...route, edit: false })}
-            onDeleted={goBack}
-            onNotice={onNotice}
-          />
-        );
-      }
+      // The collection's own page shows its titles. "Edit collection" opens
+      // the editor sheet (same route, `edit` flag), which the shell draws so
+      // that it can fade out over whichever page comes next.
+      if (route.edit) return null;
       return (
         <CollectionViewScreen
           collectionID={route.collectionID}

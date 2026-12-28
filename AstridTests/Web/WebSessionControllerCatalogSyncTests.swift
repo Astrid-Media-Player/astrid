@@ -404,6 +404,36 @@ struct WebSessionControllerCatalogSyncTests {
         controller.catalogSync.reset()
     }
 
+    /// Silo closes the socket when access changes, so a reconnect reads the
+    /// household again.
+    @Test
+    func reconnectingAdoptsAChangedProfile() async throws {
+        let controller = try await makeController(films: ChangingCatalog(["a"]))
+        let before = try #require(controller.homeModel?.profile)
+        #expect(before.isPrimary)
+        let demoted = AccountProfile(
+            id: before.id, name: before.name, avatarURL: nil, hasPIN: false, isChild: false, isPrimary: false)
+        let picker = ProfilePickerModel(
+            client: ProfileListStub(profiles: [demoted]),
+            baseURL: try #require(URL(string: "http://10.0.0.2:8090")), accountName: "laura",
+            accessToken: { "token" }, endSession: { _ in })
+        picker.profiles = [before]
+        picker.stage = .selected(before)
+        controller.profileModel = picker
+        controller.didResumeProfile = true
+        controller.realtimeClient = ScanRealtimeStub()
+        controller.startRealtimeEventsIfNeeded()
+        await waitUntilAsync { controller.realtimeEvents?.isConnected == true }
+        #expect(controller.homeModel?.profile.isPrimary == true)
+
+        controller.catalogDidWake()
+        await waitUntilAsync { controller.homeModel?.profile.isPrimary == false }
+
+        #expect(controller.homeModel?.profile.isPrimary == false)
+        controller.stopRealtimeEvents()
+        controller.catalogSync.reset()
+    }
+
     @Test
     func aServerWithoutEventsIsCheckedWhenAstridComesForward() async throws {
         let controller = try await makeController(films: ChangingCatalog(["a"]))

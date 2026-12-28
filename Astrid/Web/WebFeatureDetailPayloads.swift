@@ -33,6 +33,9 @@ nonisolated struct WebViewerFlags: Codable, Equatable, Sendable {
     let played: Bool
     let isFavorite: Bool
     let inWatchlist: Bool
+    var isNotInterested = false
+    /// The profile's own rating, 1 to 10.
+    var rating: Int?
 }
 
 /// One local theme song on a title (`ThemeSong` in the item detail's
@@ -96,6 +99,26 @@ nonisolated struct WebContentRatingGuidance: Codable, Equatable, Sendable {
     }
 }
 
+/// An extra to play (`itemID`) or a trailer to open (`url`).
+nonisolated struct WebTitleClip: Codable, Equatable, Sendable {
+    let title: String
+    let kind: String
+    var itemID: String?
+    var url: String?
+
+    init(_ extra: TitleExtra) {
+        title = extra.title
+        kind = extra.kind
+        itemID = extra.id
+    }
+
+    init(_ trailer: TitleTrailer) {
+        title = trailer.name
+        kind = trailer.site
+        url = trailer.url?.absoluteString
+    }
+}
+
 nonisolated struct WebTitleDetailPayload: Codable, Equatable, Sendable {
     let id: String
     let kind: String
@@ -141,6 +164,8 @@ nonisolated struct WebTitleDetailPayload: Codable, Equatable, Sendable {
     /// Native interpretation of `contentRating` for its badge tooltip. Nil when
     /// the title has no content rating.
     var contentRatingGuidance: WebContentRatingGuidance?
+    var extras: [WebTitleClip] = []
+    var trailers: [WebTitleClip] = []
 }
 
 nonisolated struct WebSeasonSummary: Codable, Equatable, Sendable {

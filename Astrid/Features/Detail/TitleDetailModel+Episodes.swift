@@ -374,11 +374,7 @@ extension TitleDetailModel {
             // When this page is the episode itself, its own flag follows the
             // write without waiting for a re-read.
             if detail?.id == episodeID, var current = detail {
-                current.viewerState = ViewerFlags(
-                    played: current.viewerState.played,
-                    isFavorite: current.viewerState.isFavorite,
-                    inWatchlist: inWatchlist
-                )
+                current.viewerState.inWatchlist = inWatchlist
                 detail = current
             }
             toast = inWatchlist ? .watchlistAdded : .watchlistRemoved

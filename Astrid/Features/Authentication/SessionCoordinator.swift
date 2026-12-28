@@ -69,6 +69,15 @@ final class SessionCoordinator {
         Self.sessions.add(self)
     }
 
+    /// A new access token for a request Silo refused because its own expired.
+    static func replacement(for request: URLRequest, refusedWith status: Int, body: Data) async -> String? {
+        guard status == 401, !Task.isCancelled,
+              let problem = try? JSONDecoder().decode(SiloProblem.self, from: body),
+              ["token_refresh_required", "session_expired", "authentication_required"].contains(problem.code)
+        else { return nil }
+        return await replacement(for: request)
+    }
+
     /// Only the session that sent this exact bearer to its own API may rotate it.
     static func replacement(for request: URLRequest) async -> String? {
         guard let sent = request.value(forHTTPHeaderField: "Authorization"),
@@ -167,7 +176,7 @@ final class SessionCoordinator {
                 }
                 hasRefreshed = true
                 apply(pair)
-                await updateAccount(using: pair)
+                await updateAccount()
             } catch {
                 if state == .active { handleRefreshFailure(error) }
             }
@@ -197,6 +206,13 @@ final class SessionCoordinator {
         return endSessionURL
     }
 
+    /// Reads the account again. Silo renews the session after a role change,
+    /// but a changed permission or access group reaches only this read.
+    func refreshAccount() async {
+        guard await accessToken() != nil else { return }
+        await updateAccount()
+    }
+
     // MARK: - Private
 
     private func removeCredentials() {
@@ -213,14 +229,15 @@ final class SessionCoordinator {
         Date(timeIntervalSinceNow: Self.refreshMargin) >= accessTokenExpiry
     }
 
-    private func updateAccount(using pair: RefreshedTokens) async {
+    private func updateAccount() async {
         guard let reader = client as? any AccountReading, let account else { return }
         do {
-            let latest = try await reader.currentUser(accessToken: pair.accessToken, baseURL: baseURL)
+            let latest = try await reader.currentUser(accessToken: tokens.accessToken, baseURL: baseURL)
             guard state == .active, latest.id == account.id, latest != account else { return }
             self.account = latest
             onAccountChanged?(latest)
-            try store.save(StoredCredentials(accessToken: pair.accessToken, refreshToken: pair.refreshToken,
+            // The pair may have rotated during the read. Keep the current one.
+            try store.save(StoredCredentials(accessToken: tokens.accessToken, refreshToken: tokens.refreshToken,
                                              account: latest), for: serverKey)
         } catch {
             SignInLog.refreshDeferred(SignInLog.describe(error))

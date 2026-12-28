@@ -65,7 +65,9 @@ nonisolated struct PlaybackCapabilities: Equatable, Sendable {
     }
 
     var supportsProtocolV3: Bool { protocolVersions.contains(3) }
-    var isAvailable: Bool { isAllowed && state != "not_configured" }
+    /// The protocol-v3 document can omit state. When supplied, only an
+    /// explicit available state permits playback.
+    var isAvailable: Bool { isAllowed && (state == nil || state == "available") }
 
     func has(_ feature: PlaybackCapabilities.Feature) -> Bool {
         features.contains(feature.rawValue)
@@ -141,6 +143,8 @@ nonisolated extension PlaybackCapabilities {
         /// The server opens the right part of a split movie or episode and
         /// saves one position for the whole title.
         case multipartItemTimeline = "multipart_item_timeline_v1"
+        /// A start can insist on the file it names.
+        case fixedMediaFile = "fixed_media_file_v1"
     }
 
     /// Delivery feature carried inside `deliveries.hls.features`, not

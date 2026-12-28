@@ -7,6 +7,7 @@
 //  focused, lintable size.
 //
 
+import AppKit
 import Foundation
 
 extension WebSessionController {
@@ -64,4 +65,13 @@ extension WebSessionController {
         case .failed: .failed
         }
     }
+
+    static var posterWidthInPixels: Int? {
+        guard let scale = NSScreen.main?.backingScaleFactor else { return nil }
+        return Int((150 * scale).rounded())
+    }
+
+    /// A harmless fallback for error paths that need a base URL but have no
+    /// saved server; never used to make a request.
+    static let fallbackBaseURL = URL(string: "http://127.0.0.1:8090") ?? URL(fileURLWithPath: "/")
 }

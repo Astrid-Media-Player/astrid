@@ -42,6 +42,26 @@ struct SignInModelTests {
     }
 
     @Test
+    func aChosenProviderAndAResetRequestUseTheDocumentedCalls() async throws {
+        let host = "signin-\(UUID().uuidString.lowercased()).test"
+        SiloStubRegistry.shared.register(host, [
+            .json(200, #"{"state":"available","allowed":true}"#), .noContent, SiloStubResponse(status: 401)
+        ])
+        defer { SiloStubRegistry.shared.remove(host: host) }
+        let base = try #require(URL(string: "http://\(host):8090"))
+        let client = AuthenticationClient(session: SiloStubProtocol.session(), diagnostics: SiloDiagnostics())
+        #expect(await client.offersPasswordReset(baseURL: base))
+        try await client.requestPasswordReset(login: "laura", baseURL: base)
+        _ = try? await client.passwordLogin("laura", password: "secret", provider: "ldap", baseURL: base)
+        let sent = SiloStubRegistry.shared.captured(host: host)
+        #expect(sent.map(\.url.path) == [
+            "/api/v2/capabilities/password-reset", "/api/v2/password-resets", "/api/v2/auth/login"
+        ])
+        #expect(sent[1].bodyJSON as? [String: String] == ["login": "laura"])
+        #expect(sent[2].bodyJSON?["provider"] as? String == "ldap")
+    }
+
+    @Test
     func passwordSignInRestoresOnlyOnTheOriginalServer() async throws {
         let harness = makeModel()
         await harness.model.loadOffer()

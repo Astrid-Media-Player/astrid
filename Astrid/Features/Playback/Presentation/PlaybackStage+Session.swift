@@ -52,13 +52,15 @@ extension PlaybackStage {
             clientFeatures: playback.startRequest.clientFeatures,
             serverFeatures: playback.serverFeatures,
             capabilityProbe: playback.capabilityProbe)
+        session.playRequestedAt = playback.requestedAt
         model.isOfflinePlayback = session.isOffline
         session.watchAudioTracks = playback.audioTracks
         session.watchEffectiveAudioTrackIndex = playback.effectiveAudioTrackIndex
         session.originalScope = playback.scope
         session.originalWatch = playback.watch
+        model.skipper.settings = playback.markerSkips
         session.playbackArtwork = playback.artwork
-        let preferredVersion = playback.watch.preferredVersion
+        let preferredVersion = playback.watch.version(playback.startRequest.fileID)
         session.originalFilePath = preferredVersion?.filePath ?? preferredVersion?.fileName
         session.originalPreferredSubtitleLanguage = playback.preferredSubtitleLanguage
         session.titleTracks = playback.titleTracks

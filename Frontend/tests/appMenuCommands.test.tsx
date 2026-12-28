@@ -20,7 +20,12 @@ function snapshot(stage: AppStateSnapshot["stage"]): AppStateSnapshot {
     server: { baseURL: "http://10.10.0.2:8090", serverID: "srv-1" },
   };
   if (stage === "signIn" || stage === "profilePicker" || stage === "home") {
-    base.account = { id: "a1", username: "laura", isAdministrator: false };
+    base.account = {
+      id: "a1",
+      username: "laura",
+      isAdministrator: false,
+      canCurateMetadata: false,
+    };
   }
   if (stage === "home") {
     base.profile = { id: "p1", name: "Laura", hasPIN: false, isChild: false, isPrimary: true };
@@ -72,7 +77,9 @@ describe("native menu commands", () => {
     expect(document.querySelector(".astrid-confirm__title")?.textContent).toBe("Sign out?");
     expect(h.posts.some((request) => request.command === "signin.signOut")).toBe(false);
 
-    const confirm = document.querySelector(".astrid-confirm__button[data-variant='destructive']") as HTMLButtonElement | null;
+    const confirm = document.querySelector(
+      ".astrid-confirm__button[data-variant='destructive']",
+    ) as HTMLButtonElement | null;
     expect(confirm).not.toBeNull();
     await act(async () => {
       confirm?.click();

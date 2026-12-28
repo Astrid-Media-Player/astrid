@@ -1,3 +1,4 @@
+import { restrictions } from "./restrictionsFixture";
 import { describe, expect, it } from "vitest";
 import { Commands } from "../src/bridge/types";
 import type { PreferencesState } from "../src/bridge/types";
@@ -88,6 +89,7 @@ function state(): PreferencesState {
       isPrimary: true,
       avatar: "preset:farm-cow",
       avatarSource: "preset",
+      restrictions: restrictions(),
       avatarURL: "/profile-avatars/farm-cow.png",
     },
     profilePhotoCategories: [
@@ -262,9 +264,7 @@ describe("settings search", () => {
     expect(
       searchSettings(
         state(),
-        t(
-          "Play multichannel audio as stereo on this Mac. Please be aware this only applies to new playback sessions.",
-        ),
+        t("Play multichannel audio as stereo. Applies the next time you start playback."),
       )[0]?.local,
     ).toMatchObject({ downmix: true, sources: false });
     expect(searchSettings(state(), t("Font"))[0]?.local).toMatchObject({

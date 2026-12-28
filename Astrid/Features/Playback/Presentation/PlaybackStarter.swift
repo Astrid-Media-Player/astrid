@@ -46,12 +46,6 @@ nonisolated struct PlaybackStarter: Sendable {
         container: ModelContainer? = nil,
         broadcast: Broadcast? = nil
     ) async throws -> PlaybackRequest {
-        let probe: PlaybackCapabilityProbe
-        if let capabilitiesProbe {
-            probe = capabilitiesProbe
-        } else {
-            probe = await Self.defaultProbe()
-        }
         PlaybackLog.prepareStarted(itemID: itemID, server: scope.baseURL)
         let watch: WatchState
         if let prefetchedWatch {
@@ -61,13 +55,18 @@ nonisolated struct PlaybackStarter: Sendable {
         }
         PlaybackLog.watchState(watch)
         let server = try await client.capabilities(scope: scope)
-        guard server.supportsProtocolV3 else {
-            throw PlaybackStartError.protocolUnsupported
+        try Self.validate(server)
+        let probe: PlaybackCapabilityProbe
+        if let capabilitiesProbe {
+            probe = capabilitiesProbe
+        } else {
+            probe = await Self.defaultProbe()
         }
         // One device-aware read for the choice of version, planning, subtitle
         // rendering and continuation.
         let effective = try await Self.effectiveSettings(client, scope: scope)
-        let chosen = broadcast.map { $0.version(in: watch, quality: effective.preferredQuality) } ?? watch.preferredVersion
+        let chosen = Self.chosenVersion(in: watch, broadcast: broadcast, tracks: tracks, quality: effective.preferredQuality)
+        let pinsFile = tracks?.pinsFile == true && tracks?.fileID == chosen?.fileID && server.has(.fixedMediaFile)
         let (version, position) = try Self.opening(
             chosen, of: watch, at: startPosition, in: positionFileID, placesParts: broadcast == nil && server.has(.multipartItemTimeline))
         guard let fileID = version.fileID else {
@@ -107,7 +106,8 @@ nonisolated struct PlaybackStarter: Sendable {
             server: server, estimateKbps: connection.estimateKbps,
             // The channel moved on while the reads above were answered.
             startPositionSeconds: broadcast?.startPosition(in: version, of: watch) ?? position,
-            qualityPreference: effective.preferredQuality, audio: audio, broadcast: broadcast?.selection))
+            qualityPreference: effective.preferredQuality, audio: audio, broadcast: broadcast?.selection,
+            pinsFile: pinsFile))
         var request = Self.playbackRequest(
             start: PlaybackFacts(
                 startRequest: startRequest, transport: transport, server: server,
@@ -117,6 +117,30 @@ nonisolated struct PlaybackStarter: Sendable {
                 capabilityProbe: scopedProbe))
         request.titleTracks = choice
         return request
+    }
+
+    private static func validate(_ server: PlaybackCapabilities) throws {
+        guard server.state != "not_configured" else {
+            throw PlaybackStartError.notConfigured
+        }
+        guard server.isAvailable else {
+            throw PlaybackStartError.unavailable
+        }
+        guard !server.installationID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw PlaybackStartError.missingInstallationID
+        }
+        guard server.supportsProtocolV3 else {
+            throw PlaybackStartError.protocolUnsupported
+        }
+    }
+
+    /// What the channel has on, the file the viewer was shown, or Silo's own
+    /// recommendation.
+    private static func chosenVersion(
+        in watch: WatchState, broadcast: Broadcast?, tracks: TitleTrackChoice?, quality: String?
+    ) -> PlayableVersion? {
+        if let broadcast { return broadcast.version(in: watch, quality: quality) }
+        return tracks.flatMap { watch.version($0.fileID) } ?? watch.recommendedVersion(quality: quality)
     }
 
     /// The file a start names and the position it sends, when Silo places the
@@ -167,6 +191,7 @@ nonisolated struct PlaybackStarter: Sendable {
         let audio: TrackSelection?
         /// How a channel's version was chosen; nil for a library play.
         let broadcast: Broadcast.Selection?
+        let pinsFile: Bool
     }
 
     private struct PlaybackFacts {
@@ -210,7 +235,7 @@ nonisolated struct PlaybackStarter: Sendable {
             capabilities: facts.probe.capabilities(server: facts.server),
             playbackContext: facts.probe.context(server: facts.server),
             isBroadcast: facts.broadcast != nil,
-            allowsAlternateVersions: facts.broadcast != .pinned)
+            allowsAlternateVersions: facts.broadcast != .pinned && !facts.pinsFile)
     }
 
     private static func playbackRequest(start facts: PlaybackFacts) -> PlaybackRequest {
@@ -243,6 +268,7 @@ nonisolated struct PlaybackStarter: Sendable {
             prompts: facts.startRequest.isBroadcast
                 ? facts.effective.playbackPrompts.withoutNextUp : facts.effective.playbackPrompts,
             skipIntervals: facts.effective.videoSkipIntervals,
+            markerSkips: facts.effective.markerSkips,
             timeFormat: facts.effective.playerTimeFormat,
             transport: facts.transport,
             installationID: facts.server.installationID,
@@ -309,6 +335,9 @@ nonisolated enum PlaybackStartError: Error, Equatable {
     case noVersions
     /// The server named a file whose identifier cannot be sent to a start.
     case unaddressableFile(String)
+    case notConfigured
+    case unavailable
+    case missingInstallationID
     /// The server does not speak the playback contract Astrid implements.
     case protocolUnsupported
 
@@ -321,6 +350,12 @@ nonisolated enum PlaybackStartError: Error, Equatable {
             L10n.string("There is no playable file for this title.")
         case .unaddressableFile:
             L10n.string("This title's file cannot be played from Astrid.")
+        case .notConfigured:
+            L10n.string("Playback is not configured on this server.")
+        case .unavailable:
+            L10n.string("Playback is unavailable for this account on this server.")
+        case .missingInstallationID:
+            L10n.string("The server did not provide the installation ID needed for playback.")
         case .protocolUnsupported:
             L10n.string("This server does not support the playback version Astrid needs.")
         }

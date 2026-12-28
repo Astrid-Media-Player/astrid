@@ -34,7 +34,7 @@ final class SignInModel {
     var onChange: (() -> Void)?
     private(set) var errorMessage: String?
 
-    @ObservationIgnored private let flow: SignInFlow
+    @ObservationIgnored let flow: SignInFlow
     /// The saved server this screen signs in to. The view resolves a
     /// provider's relative icon path against it.
     @ObservationIgnored let baseURL: URL
@@ -376,7 +376,7 @@ extension SignInModel {
         await loadOffer()
     }
 
-    func passwordLogin(username: String, password: String) {
+    func passwordLogin(username: String, password: String, provider: String? = nil) {
         let name = username.trimmingCharacters(in: .whitespacesAndNewlines)
         guard offer?.passwordLoginAvailable == true else { return }
         guard !name.isEmpty, name.count <= 254, (1...1024).contains(password.count) else {
@@ -384,7 +384,7 @@ extension SignInModel {
             return
         }
         performLogin("password") { [flow, baseURL] in
-            try await flow.client.passwordLogin(name, password: password, baseURL: baseURL)
+            try await flow.client.passwordLogin(name, password: password, provider: provider, baseURL: baseURL)
         }
     }
 

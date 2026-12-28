@@ -141,9 +141,27 @@ extension PlaybackTransport {
                 try Task.checkCancellation()
                 return decision
             } catch let error as PlaybackTransportError {
-                guard let delay = error.decisionRetryDelay(after: retries, isStart: false) else { throw error }
+                guard let delay = error.replanRetryDelay(after: retries) else { throw error }
                 try await sleep(delay)
                 retries += 1
+            }
+        }
+    }
+
+    /// Sends a stop, best effort. One retry with the same `stop_id` replays the
+    /// identical request, and a session the server already forgot needs no
+    /// retry (§2.6).
+    func sendStop(_ request: StopRequest, sessionID: String) async {
+        for attempt in 0..<2 {
+            do {
+                _ = try await stop(request, sessionID: sessionID)
+                return
+            } catch let error as PlaybackTransportError {
+                if case .sessionGone = error { return }
+                if attempt == 1 { return }
+                try? await Task.sleep(for: .seconds(1))
+            } catch {
+                return
             }
         }
     }

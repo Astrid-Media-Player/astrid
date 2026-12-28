@@ -2,7 +2,11 @@ import Foundation
 
 nonisolated protocol InteractiveLogin: Sendable {
     func deviceCapability(baseURL: URL) async throws -> DeviceCapability
-    func passwordLogin(_ username: String, password: String, baseURL: URL) async throws -> AuthSession
+    /// - Parameter provider: the credential provider to ask, or nil to let
+    ///   Silo find the account's own.
+    func passwordLogin(_ username: String, password: String, provider: String?, baseURL: URL) async throws -> AuthSession
+    func offersPasswordReset(baseURL: URL) async -> Bool
+    func requestPasswordReset(login: String, baseURL: URL) async throws
     func startDevice(baseURL: URL) async throws -> DeviceStart
     func pollDevice(_ code: String, baseURL: URL) async throws -> DevicePoll
     func cancelDevice(_ code: String, baseURL: URL) async throws
@@ -10,7 +14,12 @@ nonisolated protocol InteractiveLogin: Sendable {
 
 extension InteractiveLogin {
     func deviceCapability(baseURL: URL) async throws -> DeviceCapability { throw SignInError.nothingToOffer }
-    func passwordLogin(_ username: String, password: String, baseURL: URL) async throws -> AuthSession { throw SignInError.nothingToOffer }
+    func passwordLogin(_ username: String, password: String, provider: String?, baseURL: URL) async throws -> AuthSession {
+        throw SignInError.nothingToOffer
+    }
+
+    func offersPasswordReset(baseURL: URL) async -> Bool { false }
+    func requestPasswordReset(login: String, baseURL: URL) async throws { throw SignInError.nothingToOffer }
     func startDevice(baseURL: URL) async throws -> DeviceStart { throw SignInError.nothingToOffer }
     func pollDevice(_ code: String, baseURL: URL) async throws -> DevicePoll { throw SignInError.nothingToOffer }
     func cancelDevice(_ code: String, baseURL: URL) async throws {}

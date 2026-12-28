@@ -2,8 +2,8 @@
 //  AppMenuCommandTests.swift
 //  AstridTests
 //
-//  The native menu commands reach the hosted interface as `app.command`
-//  bridge events, and the Help destinations point to Astrid's project and Silo
+//  The menu bar and Dock commands reach the hosted interface as `app.command`
+//  bridge events when it can act on them, and the Help destinations point to Astrid's project and Silo
 //  Server's website.
 //
 
@@ -13,89 +13,37 @@ import Testing
 
 @testable import Astrid
 
-/// Serialized: every controller observes the shared `NotificationCenter`, so
-/// two tests running at once would each receive the other's posted menu
-/// commands and the event counts would interleave.
 @MainActor
-@Suite(.serialized)
 struct AppMenuCommandTests {
-    private func makeController() throws -> WebSessionController {
+    /// Search, Favourites and Switch Profile read the server. Settings,
+    /// Downloads and Sign Out still work through an outage.
+    @Test
+    func commandsAreOfferedWhereTheInterfaceCanAnswer() {
+        func offered(_ stage: WebAppStateSnapshot.Stage, reachable: Bool) -> [AppCommand] {
+            [AppCommand.settings, .search, .favorites, .downloads, .switchProfile, .signOut]
+                .filter { $0.isAvailable(at: stage, serverIsReachable: reachable) }
+        }
+        #expect(offered(.home, reachable: true) == [.settings, .search, .favorites, .downloads, .switchProfile, .signOut])
+        #expect(offered(.home, reachable: false) == [.settings, .downloads, .signOut])
+        #expect(offered(.profilePicker, reachable: true) == [.signOut])
+        #expect(offered(.signIn, reachable: true).isEmpty)
+        #expect(offered(.connection, reachable: true).isEmpty)
+    }
+
+    /// A dimmed item's shortcut can still arrive before the menu updates.
+    @Test
+    func aCommandTheInterfaceCannotAnswerIsDropped() throws {
         let container = try ModelContainer(
-            for: SavedServer.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
-        )
-        return WebSessionController(
-            modelContext: ModelContext(container),
-            openExternal: { _ in }
-        )
-    }
-
-    private func decodeEvent(_ payload: WebJSON?, as type: WebAppCommandPayload.Type) throws -> WebAppCommandPayload {
-        try #require(payload).decode(WebAppCommandPayload.self)
-    }
-
-    /// Lets the main queue deliver the notification observer's callback.
-    private func drainMainQueue() async {
-        await withCheckedContinuation { continuation in
-            DispatchQueue.main.async { continuation.resume() }
-        }
-        try? await Task.sleep(for: .milliseconds(20))
-    }
-
-    /// Each menu command is forwarded as a typed `app.command` event with the
-    /// same name the account menu uses.
-    @Test
-    func menuCommandsAreForwardedAsBridgeEvents() async throws {
-        let controller = try makeController()
+            for: SavedServer.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let controller = WebSessionController(modelContext: ModelContext(container), openExternal: { _ in })
         defer { controller.stop() }
-        var events: [(String, WebJSON?)] = []
-        controller.emit = { event, payload in events.append((event, payload)) }
-
-        for command in [AppCommand.settings, .switchProfile, .signOut, .search, .favorites] {
-            AppMenuDispatch.post(command)
-        }
-        await drainMainQueue()
-
-        #expect(events.count == 5)
-        #expect(events.allSatisfy { $0.0 == WebBridgeEvents.command })
-        let payloads = try events.map { try decodeEvent($0.1, as: WebAppCommandPayload.self) }
-        #expect(payloads.map(\.command) == ["settings", "switchProfile", "signOut", "search", "favorites"])
-        #expect(payloads.allSatisfy { $0.schema == WebAppCommandPayload.schemaVersion })
-    }
-
-    /// A notification that is not a known menu command is ignored.
-    @Test
-    func unrelatedNotificationsAreIgnored() async throws {
-        let controller = try makeController()
-        defer { controller.stop() }
-        var events: [(String, WebJSON?)] = []
-        controller.emit = { event, payload in events.append((event, payload)) }
-
-        NotificationCenter.default.post(name: .astridAppCommand, object: "not-a-command")
-        NotificationCenter.default.post(name: .astridAppCommand, object: nil)
-        await drainMainQueue()
-
-        #expect(events.isEmpty)
-    }
-
-    /// Stopping the controller removes the menu observer, so a torn-down window
-    /// never receives commands. (`stop()` also emits a playback-state event;
-    /// only menu commands are counted here.)
-    @Test
-    func stopRemovesTheMenuObserver() async throws {
-        let controller = try makeController()
         var commands = 0
         controller.emit = { event, _ in
             if event == WebBridgeEvents.command { commands += 1 }
         }
-        AppMenuDispatch.post(.settings)
-        await drainMainQueue()
-        #expect(commands == 1)
-
-        controller.stop()
-        AppMenuDispatch.post(.settings)
-        await drainMainQueue()
-        #expect(commands == 1)
+        #expect(!controller.accepts(.settings))
+        controller.perform(.settings)
+        #expect(commands == 0)
     }
 
     /// The Help destinations are the Astrid repository and Silo Server's site.

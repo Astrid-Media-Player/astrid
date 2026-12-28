@@ -23,10 +23,11 @@ export function TitleTrackRows({
   onChange: (value: TitleTrackChoice) => void;
 }) {
   const bridge = useBridge();
+  const picked = choice?.pinsFile ? choice.fileID : undefined;
   const { data, replace, settled } = useCommandState<TitleTracks | null>(
     Commands.titleTracks,
-    { itemID },
-    itemID,
+    picked ? { itemID, fileID: picked } : { itemID },
+    JSON.stringify([itemID, picked]),
   );
   const selected = choice?.fileID === data?.fileID ? choice : undefined;
   useBridgeEvent<{ fileID: string; track: TitleTrackOption }>(
@@ -40,14 +41,26 @@ export function TitleTrackRows({
       onChange({ ...selected, fileID, subtitle: track.id });
     },
   );
-  if (!settled) return <TitleTrackSkeleton />;
+  if (!settled && !data) return <TitleTrackSkeleton />;
   if (!data) return null;
-  const { fileID, video, audio, audioIndex, subtitles } = data;
+  const { fileID, video, audio, audioIndex, subtitles, versions } = data;
   const none = t("None");
   return (
     <dl className="astrid-detail__tracks">
       <dt>{t("Video")}</dt>
-      <dd>{video || "—"}</dd>
+      <dd>
+        {versions.length > 1 ? (
+          <TrackPicker
+            label={t("Version")}
+            value={fileID}
+            options={versions}
+            // The tracks belong to a file, so choices for another do not carry over.
+            onSelect={(fileID) => onChange({ fileID, pinsFile: true })}
+          />
+        ) : (
+          video || "—"
+        )}
+      </dd>
       <dt>{t("Audio")}</dt>
       <dd>
         {audio.length < 2 ? (
@@ -78,12 +91,9 @@ export function TitleTrackRows({
                 .send(Commands.titleTracks, { itemID, browseFileID: fileID })
                 .catch(() => {});
             } else {
-              const next = { ...selected, fileID, subtitle };
-              if (subtitle === "auto") {
-                onChange(selected?.audio ? { fileID, audio: selected.audio } : { fileID });
-              } else {
-                onChange(next);
-              }
+              const next: TitleTrackChoice = { ...selected, fileID, subtitle };
+              if (subtitle === "auto") delete next.subtitle;
+              onChange(next);
             }
           }}
         />

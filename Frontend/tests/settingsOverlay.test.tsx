@@ -1,3 +1,4 @@
+import { restrictions } from "./restrictionsFixture";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createRoot } from "react-dom/client";
 import { act } from "react";
@@ -97,6 +98,7 @@ function state(): PreferencesState {
       isPrimary: true,
       avatar: "preset:farm-cow",
       avatarSource: "preset",
+      restrictions: restrictions(),
       avatarURL: "/profile-avatars/farm-cow.png",
     },
     profilePhotoCategories: [
@@ -410,12 +412,10 @@ describe("SettingsOverlay", () => {
     await render(true);
     const card = document.querySelector(".astrid-settings-profile-card, .astrid-settings-card")!;
     expect(card.closest("[inert]")).not.toBeNull();
-    expect(document.querySelector(".astrid-settings__banner")?.textContent).toContain(
-      "Connection lost.",
-    );
+    expect(document.querySelector(".astrid-notice")?.textContent).toContain("Connection lost.");
     await render(false);
     expect(document.querySelector(".astrid-settings__remote[inert]")).toBeNull();
-    expect(document.querySelector(".astrid-settings__banner")).toBeNull();
+    expect(document.querySelector(".astrid-notice")).toBeNull();
     act(() => root.unmount());
     document.body.innerHTML = "";
   });
@@ -438,7 +438,7 @@ describe("SettingsOverlay", () => {
         </BridgeProvider>,
       );
     });
-    const search = document.querySelector(".astrid-settings__search-input") as HTMLInputElement;
+    const search = document.querySelector(".astrid-settings__search input") as HTMLInputElement;
     expect(search).not.toBeNull();
     await act(async () => {
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
@@ -472,7 +472,7 @@ describe("SettingsOverlay", () => {
         </BridgeProvider>,
       );
     });
-    const search = document.querySelector(".astrid-settings__search-input") as HTMLInputElement;
+    const search = document.querySelector(".astrid-settings__search input") as HTMLInputElement;
     const setQuery = async (value: string) => {
       await act(async () => {
         const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
@@ -482,7 +482,7 @@ describe("SettingsOverlay", () => {
     };
 
     await setQuery("no-such-setting");
-    expect(document.querySelector(".astrid-settings__search-clear")).not.toBeNull();
+    expect(document.querySelector(".astrid-settings__search button")).not.toBeNull();
     const clearState = Array.from(document.querySelectorAll("button")).find(
       (button) => button.textContent === "Clear search",
     ) as HTMLButtonElement | undefined;
@@ -498,7 +498,7 @@ describe("SettingsOverlay", () => {
 
     await setQuery("theme");
     const clearField = document.querySelector(
-      ".astrid-settings__search-clear",
+      ".astrid-settings__search button",
     ) as HTMLButtonElement | null;
     expect(clearField).not.toBeNull();
     act(() => clearField?.click());
@@ -713,7 +713,7 @@ describe("SettingsOverlay", () => {
     expect(byValue.es?.getAttribute("aria-disabled")).toBe("true");
     // The dropdown's search filters the long language list and its x clears it.
     const search = document.querySelector<HTMLInputElement>(
-      ".astrid-searchable-select__search-input",
+      ".astrid-searchable-select__search input",
     );
     expect(search).not.toBeNull();
     await act(async () => {
@@ -727,12 +727,14 @@ describe("SettingsOverlay", () => {
         (option) => option.dataset.value,
       ),
     ).toEqual(["ja"]);
-    const clear = document.querySelector<HTMLButtonElement>(".astrid-searchable-select__clear");
+    const clear = document.querySelector<HTMLButtonElement>(
+      ".astrid-searchable-select__search button",
+    );
     expect(clear).not.toBeNull();
     await act(async () => clear?.click());
     expect(search?.value).toBe("");
     // The stored unsupported value explains that English is shown instead.
-    expect(row?.textContent ?? "").toContain("fallen back to English for now");
+    expect(row?.textContent ?? "").toContain("so it uses English");
     act(() => root.unmount());
     document.body.innerHTML = "";
   });
@@ -851,7 +853,7 @@ describe("SettingsOverlay", () => {
     expect(trigger).not.toBeNull();
     await act(async () => trigger?.click());
     const search = document.querySelector<HTMLInputElement>(
-      ".astrid-searchable-select__search-input",
+      ".astrid-searchable-select__search input",
     )!;
     await act(async () => {
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;

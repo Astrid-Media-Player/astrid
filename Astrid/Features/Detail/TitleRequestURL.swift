@@ -54,6 +54,16 @@ nonisolated enum TitleRequestURL {
         SiloRequestURL.make(path: "/api/v2/favorites/\(escaped(itemID))", baseURL: baseURL)
     }
 
+    /// `setRating` / `deleteRating`: `/api/v2/ratings/{item_id}`.
+    static func rating(itemID: String, baseURL: URL) -> URL {
+        SiloRequestURL.make(path: "/api/v2/ratings/\(escaped(itemID))", baseURL: baseURL)
+    }
+
+    /// `markNotInterested` / `unmarkNotInterested`: `/api/v2/not-interested/{item_id}`.
+    static func notInterested(itemID: String, baseURL: URL) -> URL {
+        SiloRequestURL.make(path: "/api/v2/not-interested/\(escaped(itemID))", baseURL: baseURL)
+    }
+
     /// `addWatchlistItem` / `removeWatchlistItem`: `/api/v2/watchlist/{item_id}`.
     static func watchlist(itemID: String, baseURL: URL) -> URL {
         SiloRequestURL.make(path: "/api/v2/watchlist/\(escaped(itemID))", baseURL: baseURL)

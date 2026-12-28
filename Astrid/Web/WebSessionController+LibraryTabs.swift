@@ -253,7 +253,7 @@ extension WebSessionController {
         )
     }
 
-    /// `library.filters`: the genres available to filter a library's titles
+    /// `library.filters`: the values available to filter a library's titles
     /// (`getCatalogFilters` for the library's media scope).
     func handleLibraryFilters(_ payload: [String: WebJSON]?) async throws -> WebLibraryFiltersState {
         let fields = try Self.requireObject(payload, allowed: ["libraryID"])
@@ -263,24 +263,24 @@ extension WebSessionController {
             throw WebBridgeError.invalidPayload("no such library \"\(libraryID)\"")
         }
         if let cached = libraryFilterOptions[libraryID] {
-            return WebLibraryFiltersState(loading: .loaded, failure: nil, genres: cached.genres)
+            return WebLibraryFiltersState(loading: .loaded, failure: nil, options: cached)
         }
         guard let scope = await home.scope() else {
             let failure = LoadFailure(kind: .signedOut)
-            return WebLibraryFiltersState(loading: .failed, failure: WebLoadFailure(failure), genres: [])
+            return WebLibraryFiltersState(loading: .failed, failure: WebLoadFailure(failure))
         }
         do {
             let options = try await HomeClient().catalogFilterOptions(
                 libraryID: libraryID, kind: library.kind, scope
             )
             libraryFilterOptions[libraryID] = options
-            return WebLibraryFiltersState(loading: .loaded, failure: nil, genres: options.genres)
+            return WebLibraryFiltersState(loading: .loaded, failure: nil, options: options)
         } catch {
             if LibraryCatalogModel.isCancellation(error) {
-                return WebLibraryFiltersState(loading: .idle, failure: nil, genres: [])
+                return WebLibraryFiltersState(loading: .idle, failure: nil)
             }
             let failure = LoadFailure.describe(error)
-            return WebLibraryFiltersState(loading: .failed, failure: WebLoadFailure(failure), genres: [])
+            return WebLibraryFiltersState(loading: .failed, failure: WebLoadFailure(failure))
         }
     }
 

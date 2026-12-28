@@ -1,3 +1,4 @@
+import { restrictions } from "./restrictionsFixture";
 import { describe, expect, it } from "vitest";
 import { createRoot } from "react-dom/client";
 import { act } from "react";
@@ -29,10 +30,21 @@ function securityState(overrides: Partial<AccountSecurityState> = {}): AccountSe
         addPassword: false,
         revision: "rev-1",
       },
-      policy: { minimumLength: 8, maximumBytes: 72, requireUppercase: false, requireSpecial: false },
+      policy: {
+        minimumLength: 8,
+        maximumBytes: 72,
+        requireUppercase: false,
+        requireSpecial: false,
+      },
     },
     sessions: {
-      capabilities: { state: "available", available: true, lastSeen: true, revokeOtherSessions: true, revision: "rev-1" },
+      capabilities: {
+        state: "available",
+        available: true,
+        lastSeen: true,
+        revokeOtherSessions: true,
+        revision: "rev-1",
+      },
       sessions: [
         {
           id: "s3",
@@ -122,6 +134,24 @@ function cleanup() {
   document.body.innerHTML = "";
 }
 
+function restrictedProfile(isPrimary: boolean): SettingsProfilePayload {
+  return {
+    id: "p1",
+    name: "Kid",
+    hasPIN: false,
+    isChild: true,
+    isPrimary,
+    avatar: "",
+    avatarSource: "none",
+    restrictions: restrictions({
+      maxContentRating: "PG-13",
+      maxAdvisoryAge: 13,
+      libraryRestrictionsEnabled: !isPrimary,
+      allowedLibraryIDs: isPrimary ? [] : ["12"],
+    }),
+  };
+}
+
 describe("Settings account panel", () => {
   it("submits a password change with the documented payload", async () => {
     const calls: { command: string; payload?: unknown }[] = [];
@@ -140,10 +170,16 @@ describe("Settings account panel", () => {
     // interpolated as "undefined".
     expect(container.textContent).toContain("At least 8 characters");
     expect(container.textContent).not.toContain("undefined");
-    const current = container.querySelector("#astrid-settings-current-password") as HTMLInputElement;
+    const current = container.querySelector(
+      "#astrid-settings-current-password",
+    ) as HTMLInputElement;
     const next = container.querySelector("#astrid-settings-new-password") as HTMLInputElement;
-    const confirm = container.querySelector("#astrid-settings-confirm-password") as HTMLInputElement;
-    const button = container.querySelector(".astrid-settings-card__actions button") as HTMLButtonElement;
+    const confirm = container.querySelector(
+      "#astrid-settings-confirm-password",
+    ) as HTMLInputElement;
+    const button = container.querySelector(
+      ".astrid-settings-card__actions button",
+    ) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
     await act(async () => {
@@ -209,7 +245,9 @@ describe("Settings account panel", () => {
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 260));
     });
-    expect(calls.find((call) => call.command === Commands.settingsRevokeSession)?.payload).toEqual({ id: "s3" });
+    expect(calls.find((call) => call.command === Commands.settingsRevokeSession)?.payload).toEqual({
+      id: "s3",
+    });
     act(() => root.unmount());
     cleanup();
   });
@@ -230,7 +268,10 @@ describe("Settings account panel", () => {
     act(() => blocked.root.unmount());
     cleanup();
 
-    const allowed = render(<SettingsIdentitiesCard state={securityState()} reload={() => {}} />, bridge);
+    const allowed = render(
+      <SettingsIdentitiesCard state={securityState()} reload={() => {}} />,
+      bridge,
+    );
     expect(allowed.container.querySelector("button")?.textContent).toContain("Unlink");
     act(() => allowed.root.unmount());
     cleanup();
@@ -245,22 +286,27 @@ describe("Settings account panel", () => {
       },
       on: () => () => {},
     });
-    const { container, root } = render(<SettingsDevicesCard state={securityState()} reload={() => {}} />, bridge);
+    const { container, root } = render(
+      <SettingsDevicesCard state={securityState()} reload={() => {}} />,
+      bridge,
+    );
     const renameButton = Array.from(container.querySelectorAll("button")).find((b) =>
       b.textContent?.includes("Rename"),
     ) as HTMLButtonElement;
     await act(async () => {
       renameButton.click();
     });
-    const input = container.querySelector(".astrid-settings-inline-field input") as HTMLInputElement;
+    const input = container.querySelector(
+      ".astrid-settings-inline-field input",
+    ) as HTMLInputElement;
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
     await act(async () => {
       setter?.call(input, "Desk Mac");
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    const save = Array.from(container.querySelectorAll(".astrid-settings-inline-field button")).find((b) =>
-      b.textContent?.includes("Save"),
-    ) as HTMLButtonElement;
+    const save = Array.from(
+      container.querySelectorAll(".astrid-settings-inline-field button"),
+    ).find((b) => b.textContent?.includes("Save")) as HTMLButtonElement;
     await act(async () => {
       save.click();
     });
@@ -273,7 +319,10 @@ describe("Settings account panel", () => {
   });
 
   it("shows app keys only when the session may list them", () => {
-    const bridge = new BridgeClient({ send: () => Promise.resolve(securityState()), on: () => () => {} });
+    const bridge = new BridgeClient({
+      send: () => Promise.resolve(securityState()),
+      on: () => () => {},
+    });
     const hidden = render(
       <SettingsAppKeysCard
         state={securityState({ appKeys: { canList: false, canManage: false, keys: [] } })}
@@ -290,45 +339,48 @@ describe("Settings account panel", () => {
     cleanup();
   });
 
-  it("writes profile restriction changes through preferences.profile", async () => {
-    const sent: Record<string, unknown>[] = [];
-    const profile: SettingsProfilePayload = {
-      id: "p1",
-      name: "Kid",
-      hasPIN: false,
-      isChild: true,
-      isPrimary: false,
-      avatar: "",
-      avatarSource: "none",
-      maxContentRating: "",
-      maxAdvisoryAge: null,
-      requireAdvisoryAge: false,
-      requestsAllowed: true,
-      libraryRestrictionsEnabled: false,
-      allowedLibraryIDs: [],
-      maxAdvisoryAgeSupported: true,
-      requireAdvisoryAgeSupported: true,
-      requestsAllowedSupported: true,
-    };
+  it("shows a secondary profile its restrictions without controls", () => {
     const { container, root } = render(
       <SettingsProfileRestrictions
-        profile={profile}
+        profile={restrictedProfile(false)}
         libraries={[{ id: "12", name: "Movies", type: "movies" }]}
         busy={false}
-        onProfile={(payload) => { sent.push(payload); return Promise.resolve(true); }}
+        onProfile={() => {
+          throw new Error("a secondary profile cannot write");
+        }}
       />,
       new BridgeClient({ send: () => Promise.resolve(null), on: () => () => {} }),
     );
-    const rating = container.querySelector("#astrid-settings-profile-rating") as HTMLInputElement;
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-    await act(async () => {
-      setter?.call(rating, "PG-13");
-      rating.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    await act(async () => {
-      rating.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
-    });
-    expect(sent).toContainEqual({ maxContentRating: "PG-13" });
+    expect(container.textContent).toContain("Restrictions are managed by the primary profile.");
+    expect(container.textContent).toContain("PG-13 / TV-14");
+    expect(container.textContent).toContain("Ages 13 and under");
+    expect(container.textContent).toContain("Movies");
+    expect(container.querySelector("input, [role=switch], [role=combobox]")).toBeNull();
+    act(() => root.unmount());
+    cleanup();
+  });
+
+  it("writes the primary profile's own restrictions as they change", async () => {
+    const sent: unknown[] = [];
+    const { container, root } = render(
+      <SettingsProfileRestrictions
+        profile={restrictedProfile(true)}
+        libraries={[]}
+        busy={false}
+        onProfile={(changes) => {
+          sent.push(changes);
+        }}
+      />,
+      new BridgeClient({ send: () => Promise.resolve(null), on: () => () => {} }),
+    );
+    // Silo never limits the primary profile's libraries.
+    expect(container.textContent).not.toContain("Limit libraries");
+    await act(async () =>
+      container
+        .querySelector<HTMLButtonElement>('[role="switch"][aria-label="Allow requests"]')!
+        .click(),
+    );
+    expect(sent).toEqual([{ requestsAllowed: false }]);
     act(() => root.unmount());
     cleanup();
   });

@@ -97,7 +97,7 @@ export function useLibraryAdmin(
     const name = names.current.get(libraryID);
     const libraryLabel = name
       ? `“${name}”`
-      : t("Sorry, this library is no longer available or an error has occurred.");
+      : t("This library is no longer available, or an error occurred.");
 
     if (library.scan.phase === "failed" && library.scan.message) {
       const token = `failed:${library.scan.message}`;

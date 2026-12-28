@@ -48,6 +48,20 @@ extension PlayerModel {
         canSkipBack && (plan != nil || channel?.window?.isAtEdge != true)
     }
 
+    /// Where playback is, as VoiceOver reads it from the scrubber.
+    var spokenPosition: String {
+        let position = Self.spokenTime(positionSeconds)
+        guard let duration = scrubbableDuration, duration > 0 else { return position }
+        return L10n.string(
+            "{position} of {duration}",
+            arguments: ["position": position, "duration": Self.spokenTime(duration)])
+    }
+
+    private nonisolated static func spokenTime(_ seconds: Double) -> String {
+        Duration.seconds(Int(saturating: max(0, seconds).rounded()))
+            .formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide).locale(L10nFormat.locale))
+    }
+
     /// The Skip Back label/tooltip for the configured interval.
     var skipBackLabel: String {
         L10n.string("Back {seconds} seconds", arguments: ["seconds": Self.skipSecondsText(skipBackSeconds)])
@@ -78,6 +92,14 @@ extension PlayerModel {
         guard canSkipForward else { return }
         skip(by: skipForwardSeconds)
     }
+
+    /// Follows the skip button on screen.
+    func takeMarkerOffer() {
+        guard let target = skipper.take() else { return }
+        seek(toSourcePosition: target)
+    }
+
+    var currentChapter: PlaybackChapter? { chapters.last { $0.start <= positionSeconds } }
 
     /// Moves to the previous episode within the current season. The stage
     /// resolves and starts the target; the model latches the transition so

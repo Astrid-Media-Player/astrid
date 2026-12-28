@@ -1,3 +1,4 @@
+import { Notice } from "../../components/common/Notice";
 import { Button } from "../../components/common/Button";
 import { SheetHeader } from "../../components/common/SheetHeader";
 import { PageContinuation } from "../../components/common/PageContinuation";
@@ -413,10 +414,8 @@ export function CollectionDetailScreen({
               {t("This collection has no description.")}
             </p>
           )}
-          <div className="astrid-collection-note astrid-collection-note--readonly" role="status">
-            <span className="astrid-collection-note__icon">
-              <Icon name="lock" size={16} />
-            </span>
+          <div className="astrid-collection-note" role="status">
+            <Icon name="lock" size={16} />
             <div className="astrid-collection-note__copy">
               <strong>
                 {collection?.creatorName
@@ -815,18 +814,17 @@ export function CollectionDetailScreen({
           />
 
           {state.hasConflict ? (
-            <div className="astrid-collection-notice" data-tone="warning" role="alert">
-              <Icon name="warning" size={15} />
-              <span>
-                <strong>{t("This collection has changed since you last opened it.")}</strong>{" "}
-                {t(
-                  "Reload the collection to take the server's version, then reapply your changes.",
-                )}
-              </span>
-              <Button type="button" size="sm" onClick={() => void reload()}>
-                {t("Reload")}
-              </Button>
-            </div>
+            <Notice
+              tone="warning"
+              action={
+                <Button type="button" size="sm" onClick={() => void reload()}>
+                  {t("Reload")}
+                </Button>
+              }
+            >
+              <strong>{t("This collection has changed since you last opened it.")}</strong>{" "}
+              {t("Reload the collection to take the server's version, then reapply your changes.")}
+            </Notice>
           ) : null}
 
           {panel}
@@ -866,11 +864,9 @@ export function CollectionDetailScreen({
           message={
             collection?.isShared
               ? t(
-                  "This deletes the collection for everyone you shared it with. Your media will not be deleted and will remain in your library.",
+                  "This deletes the collection for everyone you shared it with. Your media stays in your library.",
                 )
-              : t(
-                  "This deletes the collection. Your media will remain in your library and won't be affected at all.",
-                )
+              : t("This deletes the collection. Your media stays in your library.")
           }
           icon="trash"
           destructive

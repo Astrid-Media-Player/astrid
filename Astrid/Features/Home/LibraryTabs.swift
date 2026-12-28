@@ -197,10 +197,7 @@ extension HomeClient: LibraryTabsReading {
             query.append(URLQueryItem(name: "source", value: kind == "user" ? "user_collection" : "library_collection"))
             query.append(URLQueryItem(name: "collection_id", value: collectionID))
         }
-        // Documented listCatalogItems filters (genre today; extensible).
-        for filter in request.filters {
-            query.append(filter.queryItem)
-        }
+        query.append(contentsOf: try LibraryFilter.queryItems(for: request.filters))
         query.append(contentsOf: request.sort.queryItems)
         if let seek = request.seek, seek > 0 {
             query.append(URLQueryItem(name: "seek", value: String(seek)))
@@ -247,9 +244,7 @@ extension HomeClient: LibraryTabsReading {
         )
     }
 
-    /// `getCatalogFilters`: the genre values available in the library's scope.
-    /// `skip_technical=true` avoids the file-derived facet lists the filter
-    /// picker does not show.
+    /// `getCatalogFilters`: the filter values available in the library's scope.
     func catalogFilterOptions(
         libraryID: String,
         kind: Library.Kind,
@@ -261,8 +256,7 @@ extension HomeClient: LibraryTabsReading {
         )
         var query = [
             URLQueryItem(name: "source", value: "query"),
-            URLQueryItem(name: "library_id", value: libraryID),
-            URLQueryItem(name: "skip_technical", value: "true")
+            URLQueryItem(name: "library_id", value: libraryID)
         ]
         if let mediaType = Self.mediaType(kind) {
             query.append(URLQueryItem(name: "type", value: mediaType))

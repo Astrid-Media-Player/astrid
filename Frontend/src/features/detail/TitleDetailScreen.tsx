@@ -1,7 +1,12 @@
+import { SearchInput } from "../../components/forms/SearchInput";
+import { DialogPresence } from "../../components/common/DialogPresence";
 import { measureBackdropHeight } from "./measureBackdropHeight";
 import { UpcomingEpisodes } from "./UpcomingEpisodes";
 import { ExpandableText } from "../../components/common/ExpandableText";
 import { EpisodeNavigator } from "./EpisodeNavigator";
+import { personalMenuItems } from "./personalMenuItems";
+import { TitleBoxSet } from "./TitleBoxSet";
+import { TitleClips } from "./TitleClips";
 import { TitleTrackRows, TitleTrackSkeleton } from "./TitleTrackRows";
 import type { TitleTrackChoice } from "../../bridge/types";
 import { Tooltip } from "../../components/common/Tooltip";
@@ -15,6 +20,7 @@ import type {
   DownloadCreateResult,
   DownloadEligibility,
   DownloadPlaybackSource,
+  PersonalSupport,
   DownloadQualityChoice,
   DownloadQualityOptionsPayload,
   DownloadRecord,
@@ -236,6 +242,7 @@ export function TitleDetailScreen({
     };
   }, [bridge, downloadItemID, downloadRevision, itemID]);
   const [tracks, setTracks] = useState<TitleTrackChoice>();
+  const personalSupport = useCommandState<PersonalSupport>(Commands.personalSupport, {});
   useEffect(() => setTracks(undefined), [itemID, detail?.playItemID]);
   const detailKind = title.data?.itemID === itemID ? detail?.kind : undefined;
   useEffect(() => {
@@ -1248,6 +1255,7 @@ export function TitleDetailScreen({
                     icon: "heart",
                     iconFilled: detail.viewerState.isFavorite,
                   },
+                  ...personalMenuItems(detail, personalSupport.data),
                   ...(primaryOfflineDownloadID
                     ? [
                         {
@@ -1322,6 +1330,20 @@ export function TitleDetailScreen({
                 onSelect={(id) => {
                   if (id === "favorite") {
                     void setFavorite(!detail.viewerState.isFavorite);
+                  }
+                  if (id === "notInterested") {
+                    void runAction({
+                      type: "notInterested",
+                      value: !detail.viewerState.isNotInterested,
+                    });
+                  }
+                  if (id === "shuffle") {
+                    void bridge
+                      .send(Commands.personalShuffle, { kind: "series", id: detail.id })
+                      .catch(() => {});
+                  }
+                  if (id.startsWith("rate:")) {
+                    void runAction({ type: "rating", value: Number(id.slice(5)) || null });
                   }
 
                   if (id === "revealDownload" && primaryOfflineDownloadID) {
@@ -1498,6 +1520,11 @@ export function TitleDetailScreen({
         />
       ) : null}
 
+      <TitleClips extras={detail.extras} trailers={detail.trailers} />
+      {detail.kind === "movie" ? (
+        <TitleBoxSet key={detail.id} itemID={detail.id} openTitle={openTitle} playCard={playCard} />
+      ) : null}
+
       {title.data?.similar?.length ? (
         <PosterRow
           title={t("More like this")}
@@ -1528,32 +1555,36 @@ export function TitleDetailScreen({
         />
       ) : null}
 
-      {downloadDialog && dialogEligibility ? (
-        <DownloadDialog
-          target={downloadDialog}
-          qualityChoices={qualityChoicesForEligibility(dialogEligibility)}
-          playbackCeiling={dialogEligibility.playbackCeiling}
-          maxSourceHeight={dialogEligibility.maxSourceHeight}
-          terminology={terminology}
-          onClose={closeDownloadDialog}
-          onConfirm={confirmDownload}
-        />
-      ) : null}
+      <DialogPresence>
+        {downloadDialog && dialogEligibility ? (
+          <DownloadDialog
+            target={downloadDialog}
+            qualityChoices={qualityChoicesForEligibility(dialogEligibility)}
+            playbackCeiling={dialogEligibility.playbackCeiling}
+            maxSourceHeight={dialogEligibility.maxSourceHeight}
+            terminology={terminology}
+            onClose={closeDownloadDialog}
+            onConfirm={confirmDownload}
+          />
+        ) : null}
+      </DialogPresence>
 
-      {qualityDialog ? (
-        <DownloadDialog
-          mode="changeQuality"
-          target={qualityDialog.target}
-          qualityChoices={qualityDialog.options.qualityChoices}
-          currentQualityPreset={qualityDialog.options.currentQuality.preset}
-          currentQualityLabel={qualityLabel(qualityDialog.options.currentQuality)}
-          playbackCeiling={qualityDialog.options.playbackCeiling}
-          maxSourceHeight={qualityDialog.options.maxSourceHeight}
-          terminology={terminology}
-          onClose={() => setQualityDialog(null)}
-          onConfirm={confirmQualityChange}
-        />
-      ) : null}
+      <DialogPresence>
+        {qualityDialog ? (
+          <DownloadDialog
+            mode="changeQuality"
+            target={qualityDialog.target}
+            qualityChoices={qualityDialog.options.qualityChoices}
+            currentQualityPreset={qualityDialog.options.currentQuality.preset}
+            currentQualityLabel={qualityLabel(qualityDialog.options.currentQuality)}
+            playbackCeiling={qualityDialog.options.playbackCeiling}
+            maxSourceHeight={qualityDialog.options.maxSourceHeight}
+            terminology={terminology}
+            onClose={() => setQualityDialog(null)}
+            onConfirm={confirmQualityChange}
+          />
+        ) : null}
+      </DialogPresence>
 
       {toast ? (
         <ToastRegion>
@@ -1866,14 +1897,11 @@ export function SeasonCard({
           </span>
         )}
         {season.isPlayed ? (
-          <span
-            className="astrid-watched-badge astrid-tooltip"
-            data-tooltip={t("Watched")}
-            role="img"
-            aria-label={t("Watched")}
-          >
-            <Icon name="watched" size={18} />
-          </span>
+          <Tooltip label={t("Watched")}>
+            <span className="astrid-watched-badge" role="img" aria-label={t("Watched")}>
+              <Icon name="watched" size={18} />
+            </span>
+          </Tooltip>
         ) : null}
       </div>
       <span className="astrid-season-card__label">{season.label}</span>
@@ -2055,42 +2083,16 @@ export function EpisodesPanel({
         <div className="astrid-episodes-panel__heading">
           <h4 className="astrid-episodes-panel__title">{season.label}</h4>
           <div className="astrid-episodes-panel__tools">
-            <div className="astrid-search-field astrid-episodes-panel__search" role="search">
-              <Icon name="search" size={14} className="astrid-search-field__icon" />
-              <input
-                ref={searchRef}
-                className="astrid-search-field__input"
-                type="search"
-                placeholder={t("Search episodes")}
-                aria-label={t("Search episodes")}
-                value={query}
-                spellCheck={false}
-                autoComplete="off"
-                autoCorrect="off"
-                onChange={(event) => setQuery(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Escape" && query) {
-                    event.preventDefault();
-                    setQuery("");
-                  }
-                }}
-              />
-              {query ? (
-                <Tooltip label={t("Clear episode search")}>
-                  <button
-                    type="button"
-                    className="astrid-search-field__clear"
-                    aria-label={t("Clear episode search")}
-                    onClick={() => {
-                      setQuery("");
-                      searchRef.current?.focus();
-                    }}
-                  >
-                    <Icon name="close" size={12} />
-                  </button>
-                </Tooltip>
-              ) : null}
-            </div>
+            <SearchInput
+              size="sm"
+              className="astrid-episodes-panel__search"
+              inputRef={searchRef}
+              label={t("Search episodes")}
+              clearLabel={t("Clear episode search")}
+              value={query}
+              onChange={setQuery}
+              clearsOnEscape
+            />
             {showClose ? (
               <Tooltip label={t("Close")}>
                 <button
@@ -2419,20 +2421,21 @@ export function EpisodeRow({
       <div className="astrid-episode__body">
         <div className="astrid-episode__heading">
           {onToggleWatched ? (
-            <span
-              ref={watchedCheckRef}
-              className="astrid-episode__check astrid-tooltip"
-              data-watched={episode.isPlayed ? "true" : "false"}
-              data-tooltip={episode.isPlayed ? t("Watched") : t("Not watched yet")}
-              data-pending={watchedPending || undefined}
-              aria-busy={watchedPending || undefined}
-              role="img"
-              aria-label={episode.isPlayed ? t("Watched") : watchedLabel}
-              aria-description={t("Double-click to toggle watched status")}
-              tabIndex={0}
-            >
-              <Icon name={episode.isPlayed ? "watched" : "checkCircle"} size={16} />
-            </span>
+            <Tooltip label={episode.isPlayed ? t("Watched") : t("Not watched yet")}>
+              <span
+                ref={watchedCheckRef}
+                className="astrid-episode__check"
+                data-watched={episode.isPlayed ? "true" : "false"}
+                data-pending={watchedPending || undefined}
+                aria-busy={watchedPending || undefined}
+                role="img"
+                aria-label={episode.isPlayed ? t("Watched") : watchedLabel}
+                aria-description={t("Double-click to toggle watched status")}
+                tabIndex={0}
+              >
+                <Icon name={episode.isPlayed ? "watched" : "checkCircle"} size={16} />
+              </span>
+            </Tooltip>
           ) : null}
           <span className="astrid-episode__number">{episode.numbering}</span>
           <Tooltip label={viewLabel}>

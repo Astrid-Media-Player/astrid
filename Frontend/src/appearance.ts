@@ -43,6 +43,32 @@ const empty: Appearance = {};
 export const AppearanceContext = createContext<Appearance>(empty);
 export const useAppearance = () => useContext(AppearanceContext);
 
+// High contrast is on when either the profile or macOS Increase Contrast asks
+// for it. The Mac's setting also covers the screens before a profile is chosen.
+let profileContrast = false;
+let systemContrast = false;
+
+function applyContrast() {
+  document.documentElement.dataset.contrast = profileContrast || systemContrast ? "high" : "normal";
+}
+
+export function setProfileContrast(high: boolean) {
+  profileContrast = high;
+  applyContrast();
+}
+
+export function followSystemContrast() {
+  const query = window.matchMedia?.("(prefers-contrast: more)");
+  if (!query) return () => {};
+  const update = () => {
+    systemContrast = query.matches;
+    applyContrast();
+  };
+  update();
+  query.addEventListener("change", update);
+  return () => query.removeEventListener("change", update);
+}
+
 export function useProfileAppearance(profileID?: string) {
   const request = useCommandState<Appearance>(Commands.appearance, {}, profileID);
   useBridgeEvent(Events.appearanceChanged, () => void request.refresh());
@@ -52,20 +78,14 @@ export function useProfileAppearance(profileID?: string) {
     const root = document.documentElement.dataset;
     root.textScale = settings["ui.text_scale"] ?? "default";
     root.textWeight = settings["ui.text_weight"] ?? "default";
-    root.contrast = settings["ui.high_contrast"] === true ? "high" : "normal";
+    setProfileContrast(settings["ui.high_contrast"] === true);
     root.posterSize = settings["ui.card_presentation"]?.poster_size ?? "standard";
     root.dateFormat = settings["ui.date_format"] ?? "auto";
     root.timeFormat = settings["ui.time_format"] ?? "auto";
     setActive(settings);
     return () => {
-      for (const key of [
-        "textScale",
-        "textWeight",
-        "contrast",
-        "posterSize",
-        "dateFormat",
-        "timeFormat",
-      ])
+      setProfileContrast(false);
+      for (const key of ["textScale", "textWeight", "posterSize", "dateFormat", "timeFormat"])
         delete root[key];
     };
   }, [request.data, profileID]);

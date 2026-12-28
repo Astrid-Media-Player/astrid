@@ -68,6 +68,8 @@ nonisolated struct PlaybackRequest: Sendable {
     /// The profile's configured video skip intervals, read once at start from
     /// the effective settings document.
     var skipIntervals: PlaybackSkipIntervals
+    /// Whether intros and recaps are skipped, offered or left alone.
+    var markerSkips = MarkerSkipSettings()
     let timeFormat: PlayerTimeFormat
     let transport: PlaybackTransport
     let installationID: String
@@ -81,6 +83,9 @@ nonisolated struct PlaybackRequest: Sendable {
     /// Captured with the capabilities so changing preferences affects the next session.
     var mixesOriginalToStereo = false
     var titleTracks: TitleTrackChoice?
+    /// When the viewer asked for this, for start-up timing. Nil when it
+    /// started by itself.
+    var requestedAt: Double?
 
     /// Whether this plays what a TV channel has on air. Such a play never
     /// touches the title's resume point, remembered tracks or local download.

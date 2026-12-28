@@ -103,6 +103,12 @@ export const Commands = {
   /** Join the native monitor's recovery attempt. */
   connectionRetry: "connection.retry",
 
+  // This Mac
+  /** Starts or stops listing Silo servers on the local network. */
+  macDiscoverServers: "mac.discoverServers",
+  macGetDownloadOptions: "mac.getDownloadOptions",
+  macSetDownloadOptions: "mac.setDownloadOptions",
+
   // Sign-in
   manageServers: "servers.manage",
   signInStart: "signin.start",
@@ -121,6 +127,8 @@ export const Commands = {
   profileSwitch: "profile.switch",
   /** Edits one household profile (name, child flag, PIN, preset profile photo). */
   profileUpdate: "profile.update",
+  /** Reads one household profile's restrictions for the editor. */
+  profileRestrictions: "profile.restrictions",
   /** Removes a household profile (never the primary one). */
   profileDelete: "profile.delete",
   /** Checks the primary profile's PIN for a household write (creating,
@@ -137,6 +145,29 @@ export const Commands = {
   homeDismiss: "home.dismiss",
   /** Toggle a card's favourite or watchlist flag. */
   homeToggleCard: "home.toggleCard",
+  /** Which personal actions (ratings, Not Interested) this profile may take. */
+  personalSupport: "personal.support",
+  /** Takes a title, or an episode's whole show, out of the watch history. */
+  personalRemoveHistory: "personal.removeHistory",
+  personalNotInterested: "personal.notInterested",
+  /** Plays a library, series, season or collection in random order. */
+  personalShuffle: "personal.shuffle",
+  /** Media requests: find a title, list one's own, ask and take back. */
+  personalRequestsSearch: "personal.requestsSearch",
+  personalRequests: "personal.requests",
+  personalRequestCreate: "personal.requestCreate",
+  personalRequestCancel: "personal.requestCancel",
+  /** The notification inbox. */
+  personalInbox: "personal.inbox",
+  personalInboxRead: "personal.inboxRead",
+  /** The films of the series a film belongs to, null when it has none. */
+  personalBoxSet: "personal.boxSet",
+  /** The rows of Home as the profile arranged them, kept by Silo. */
+  personalHomeLayout: "personal.homeLayout",
+  personalHomeLayoutSave: "personal.homeLayoutSave",
+  personalHomeLayoutReset: "personal.homeLayoutReset",
+  /** Reads, and with `changes` saves, a library's audio and subtitle choices. */
+  personalLibraryPlayback: "personal.libraryPlayback",
   libraryList: "library.list",
   libraryPage: "library.page",
   /** The library's curated collections (Collections tab). */
@@ -414,6 +445,8 @@ export const Events = {
   signInChanged: "signin.changed",
   /** The connection model changed (connect attempt completing). */
   connectionChanged: "connection.changed",
+  /** The Silo servers found on the local network changed. */
+  macServersFound: "mac.serversFound",
   /** A resume choice is waiting: Play found a saved position. */
   resume: "playback.resume",
   /** Playback could not start; carry the message. */
@@ -430,6 +463,8 @@ export const Events = {
   /** Silo confirmed a change to the profile’s Home rows. */
   appearanceChanged: "preferences.appearanceChanged",
   homePreferencesChanged: "home.preferencesChanged",
+  /** Settings changed on another client; carries the whole settings state. */
+  preferencesChanged: "preferences.changed",
   /** The native player asked to open a title (its header click). */
   navigation: "navigation.openTitle",
   /** A native macOS menu command for the hosted interface. */
@@ -506,6 +541,8 @@ export interface AccountSummary {
   id: string;
   username: string;
   isAdministrator: boolean;
+  /** `metadata_curation`, held without being an administrator. */
+  canCurateMetadata: boolean;
 }
 
 export interface ProfileSummary {
@@ -547,6 +584,8 @@ export interface AppStateSnapshot {
    * matched against this build's shipped languages, else the device list,
    * else English). Additive: absent on older hosts. */
   language?: string;
+  /** macOS Reduce Transparency, which WebKit has no media query for. */
+  reducesTransparency?: boolean;
 }
 
 /** `app.languageChanged`: the resolved interface language changed. Mirrors
@@ -772,6 +811,24 @@ export interface ConnectionState {
   connectedServer?: ConnectedServerPayload;
 }
 
+/** Silo servers advertised on the local network. Mirrors
+ * `WebDiscoveredServers` in Swift. */
+export interface DiscoveredServersPayload {
+  schema: "mac.servers.v1";
+  servers: { id: string; name: string; address: string }[];
+  /** Astrid may not use the local network. */
+  isDenied: boolean;
+}
+
+/** How downloads behave on this Mac. Mirrors `WebDownloadOptions` in Swift. */
+export interface DownloadOptionsPayload {
+  schema: "mac.downloadOptions.v1";
+  sendsAlerts: boolean;
+  usesLimitedNetworks: boolean;
+  /** macOS refused the notifications just asked for. */
+  alertsDenied: boolean;
+}
+
 // --- Connection interruption ------------------------------------------------
 
 /** The server became unavailable while the app was in use
@@ -830,6 +887,9 @@ export interface SignInState {
   schema: "signin.state.v1";
   stage: SignInStage;
   providers: SignInProviderPayload[];
+  /** The providers that take a password, when there is more than one. */
+  credentialProviders?: SignInProviderPayload[];
+  passwordResetAvailable?: boolean;
   passwordLoginAvailable: boolean;
   nativeSignInServed: boolean;
   notes: SignInNotePayload[];
@@ -1116,7 +1176,7 @@ export interface CatalogGridState {
 /** One criterion applied to a library's title grid. Extend `kind` as more
  * filter criteria are supported; each maps to a documented catalog query. */
 export interface LibraryFilterPayload {
-  kind: "genre";
+  kind: "genre" | "content_rating" | "resolution" | "audio_language" | "subtitle_language";
   value: string;
 }
 
@@ -1126,11 +1186,25 @@ export interface LibraryFiltersState {
   loading: LoadingState;
   failure?: LoadFailurePayload;
   genres: string[];
+  contentRatings?: string[];
+  resolutions?: string[];
+  audioLanguages?: string[];
+  subtitleLanguages?: string[];
 }
 
 /** How a library's title grid is ordered. */
 export interface LibrarySortPayload {
-  field: "title" | "added_at" | "progress" | "plays";
+  field:
+    | "title"
+    | "added_at"
+    | "progress"
+    | "plays"
+    | "release_date"
+    | "year"
+    | "runtime"
+    | "rating_imdb"
+    | "resolution"
+    | "bitrate";
   order: "asc" | "desc";
 }
 
@@ -1222,6 +1296,28 @@ export interface ViewerFlagsPayload {
   played: boolean;
   isFavorite: boolean;
   inWatchlist: boolean;
+  isNotInterested?: boolean;
+  /** The profile's own rating, 1 to 10 (half stars). */
+  rating?: number;
+}
+
+/** One library's audio and subtitle choices, in Silo's own member names. An
+ * absent or empty member follows the profile's settings. */
+export interface LibraryPlaybackPreference {
+  library_id: string;
+  audio_language?: string;
+  subtitle_language?: string;
+  subtitle_mode?: string;
+  show_forced_subtitles?: boolean;
+}
+
+export interface PersonalSupport {
+  ratings: boolean;
+  notInterested: boolean;
+  /** The kinds of scope the profile may shuffle. */
+  shuffle?: string[];
+  requests?: boolean;
+  inbox?: boolean;
 }
 
 export interface TitleTrackOption {
@@ -1235,15 +1331,92 @@ export interface TitleTracks {
   audio: string[];
   audioIndex: number;
   subtitles: TitleTrackOption[];
+  /** The files to choose between, empty when there is only one. */
+  versions: TitleTrackOption[];
 }
 
 export interface TitleTrackChoice {
   fileID: string;
+  /** The viewer picked this version, so no other may stand in for it. */
+  pinsFile?: boolean;
   audio?: string;
   subtitle?: string;
 }
 
+export interface RequestableTitle {
+  mediaType: string;
+  tmdbID: number;
+  title: string;
+  year?: number;
+  overview: string;
+  /** Set when the title is already in the library. */
+  itemID?: string;
+  requestable: boolean;
+  requested: boolean;
+}
+
+export interface HomeLayoutRow {
+  id: string;
+  title: string;
+  /** The name a rename can go back to; empty for a saved row of the profile's own. */
+  defaultTitle: string;
+  own: boolean;
+  hidden: boolean;
+  hero: boolean;
+  canBeHero: boolean;
+}
+
+export interface HomeLayoutPayload {
+  rows: HomeLayoutRow[];
+  presets: { id: string; title: string; detail: string }[];
+}
+
+export interface HomeLayoutEdit {
+  /** Present only when rows were moved. */
+  order?: string[];
+  /** An empty title goes back to the original name. */
+  changes: Record<string, { hidden?: boolean; title?: string; hero?: boolean }>;
+  added: { id: string; presetID: string }[];
+  deleted: string[];
+}
+
+export interface MediaRequestPayload {
+  id: string;
+  title: string;
+  year?: number;
+  state: string;
+  reason?: string;
+  itemID?: string;
+}
+
+export interface InboxPayload {
+  cutoff: string;
+  items: {
+    id: string;
+    type: string;
+    createdAt: string;
+    isRead: boolean;
+    subject: string;
+    itemID?: string;
+  }[];
+}
+
+export interface BoxSetPayload {
+  title: string;
+  items: CatalogCardPayload[];
+}
+
+/** An extra to play (`itemID`) or a trailer to open (`url`). */
+export interface TitleClip {
+  title: string;
+  kind: string;
+  itemID?: string;
+  url?: string;
+}
+
 export interface TitleDetailPayload {
+  extras?: TitleClip[];
+  trailers?: TitleClip[];
   logoURL?: string;
   id: string;
   kind: string;
@@ -1558,16 +1731,41 @@ export interface SettingsProfilePayload {
   /** `none`, `preset` or `upload`. */
   avatarSource: string;
   avatarURL?: string;
-  /** Profile restrictions: empty / null / false means no limit. */
-  maxContentRating?: string;
+  restrictions: ProfileRestrictionsPayload;
+}
+
+/** A profile's restrictions. Empty, absent and false mean no limit. */
+export interface ProfileRestrictionsPayload {
+  maxContentRating: string;
   maxAdvisoryAge?: number | null;
-  requireAdvisoryAge?: boolean;
-  requestsAllowed?: boolean;
-  libraryRestrictionsEnabled?: boolean;
-  allowedLibraryIDs?: string[];
-  maxAdvisoryAgeSupported?: boolean;
-  requireAdvisoryAgeSupported?: boolean;
-  requestsAllowedSupported?: boolean;
+  requireAdvisoryAge: boolean;
+  requestsAllowed: boolean;
+  libraryRestrictionsEnabled: boolean;
+  allowedLibraryIDs: string[];
+  /** `1080p`, `2160p` or empty. */
+  maxPlaybackQuality: string;
+  excludedTags: string[];
+  maxAdvisoryAgeSupported: boolean;
+  requireAdvisoryAgeSupported: boolean;
+  requestsAllowedSupported: boolean;
+  excludedTagsSupported: boolean;
+}
+
+/** The changed members of a restrictions edit. Null removes a limit. */
+export type ProfileRestrictionChanges = Partial<
+  Omit<ProfileRestrictionsPayload, "maxContentRating" | "maxPlaybackQuality"> & {
+    maxContentRating: string | null;
+    maxPlaybackQuality: string | null;
+  }
+>;
+
+/** `profile.restrictions`. The restrictions are absent when the primary
+ * profile's PIN is needed first, or the read was refused. */
+export interface HouseholdRestrictionsPayload {
+  picker: ProfilePickerState;
+  profileID: string;
+  restrictions?: ProfileRestrictionsPayload;
+  libraries: SettingsLibraryPayload[];
 }
 
 /** One library the profile may browse, for the library-restrictions picker. */
@@ -2121,6 +2319,8 @@ export interface DownloadsLibraryState {
   pendingProgressCount: number;
   isSyncing: boolean;
   error?: string;
+  /** Transfers wait because the network is a hotspot or in Low Data Mode. */
+  isHeldForNetwork?: boolean;
 }
 
 export interface DownloadSubscriptionCreateRequest {
@@ -2390,7 +2590,8 @@ export interface NavigationPayload {
 }
 
 /** The commands the native macOS menu bar can send to the hosted interface. */
-export type AppCommandName = "settings" | "switchProfile" | "signOut" | "search" | "favorites";
+export type AppCommandName =
+  "settings" | "switchProfile" | "signOut" | "search" | "favorites" | "downloads";
 
 /** A native menu command, mirrored as `WebAppCommandPayload` in Swift. */
 export interface AppCommandPayload {

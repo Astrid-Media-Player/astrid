@@ -95,8 +95,31 @@ final class AuthenticationClient: Authenticating, AccountReading, @unchecked Sen
         try await get(.deviceCapability, baseURL: baseURL, operationName: "getDeviceLoginCapability")
     }
 
-    func passwordLogin(_ username: String, password: String, baseURL: URL) async throws -> AuthSession {
-        try await submit(.passwordLogin, ["username": username, "password": password], baseURL, "login")
+    func passwordLogin(_ username: String, password: String, provider: String?, baseURL: URL) async throws -> AuthSession {
+        var body = ["username": username, "password": password]
+        body["provider"] = provider
+        return try await submit(.passwordLogin, body, baseURL, "login")
+    }
+
+    private struct Capability: Decodable {
+        let state: String
+        let allowed: Bool
+    }
+
+    func offersPasswordReset(baseURL: URL) async -> Bool {
+        let answer: Capability? = try? await get(
+            .passwordResetCapability, baseURL: baseURL, operationName: "getPasswordResetCapability")
+        return answer?.allowed == true && answer?.state == "available"
+    }
+
+    /// Silo answers the same whether or not an account matches.
+    func requestPasswordReset(login: String, baseURL: URL) async throws {
+        var request = makeRequest(.passwordResets, baseURL: baseURL)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(["login": login])
+        try await sendIgnoringBody(
+            request, context: .account(baseURL: baseURL, hasAccessToken: false), operationName: "requestPasswordReset")
     }
 
     func startDevice(baseURL: URL) async throws -> DeviceStart {

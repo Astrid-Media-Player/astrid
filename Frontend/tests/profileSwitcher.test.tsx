@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { DIALOG_CLOSE_MS } from "../src/hooks/useDialogTransition";
 import { createRoot } from "react-dom/client";
 import { act } from "react";
 import { BridgeClient } from "../src/bridge/client";
@@ -6,7 +7,11 @@ import { createShim } from "../src/bridge/shim";
 import { BridgeProvider } from "../src/app/BridgeContext";
 import { Commands } from "../src/bridge/types";
 import type { BridgeRequest, ProfilePickerState } from "../src/bridge/types";
-import { ProfilePickerScreen, EditProfileDialog, profileSecondary } from "../src/features/profiles/ProfilePickerScreen";
+import {
+  ProfilePickerScreen,
+  EditProfileDialog,
+  profileSecondary,
+} from "../src/features/profiles/ProfilePickerScreen";
 
 // The profile switcher: a Netflix-style lineup of household faces with the
 // PIN prompt on its own line beneath, and per-profile management (edit and,
@@ -56,7 +61,13 @@ function mount(initial: ProfilePickerState = pickerState()) {
   };
   /** Answers the latest unanswered request with `result`. */
   const answer = async (result: unknown, command?: string) => {
-    const pending = [...posts].reverse().find((request) => !(request as { answered?: boolean }).answered && (!command || request.command === command));
+    const pending = [...posts]
+      .reverse()
+      .find(
+        (request) =>
+          !(request as { answered?: boolean }).answered &&
+          (!command || request.command === command),
+      );
     if (!pending) throw new Error("no pending request");
     (pending as { answered?: boolean }).answered = true;
     await act(async () => {
@@ -83,7 +94,9 @@ describe("profile switcher", () => {
     expect(tiles.length).toBe(4); // three profiles + Add profile
     expect(document.querySelector(".astrid-profile-grid")).toBeTruthy();
     // No card/wrapper element around the grid.
-    expect(document.querySelector(".astrid-profile-grid")?.parentElement?.className).toContain("astrid-screen__inner");
+    expect(document.querySelector(".astrid-profile-grid")?.parentElement?.className).toContain(
+      "astrid-screen__inner",
+    );
     expect(document.body.textContent).toContain("Laura");
     expect(document.body.textContent).toContain("Sam");
     expect(document.body.textContent).toContain("Child profile · PIN protected");
@@ -101,7 +114,9 @@ describe("profile switcher", () => {
     await act(async () => {
       alexTile.click();
     });
-    expect(document.querySelectorAll(".astrid-profile-tile")[2]!.getAttribute("data-active")).toBe("true");
+    expect(document.querySelectorAll(".astrid-profile-tile")[2]!.getAttribute("data-active")).toBe(
+      "true",
+    );
     const select = h.posts.find((request) => request.command === Commands.profileSelect);
     expect(select?.payload).toEqual({ profileID: "p-alex" });
     h.cleanup();
@@ -121,9 +136,13 @@ describe("profile switcher", () => {
     expect(prompt).toBeTruthy();
     expect(prompt?.closest(".astrid-profile-tile")).toBeNull();
     expect(prompt?.textContent).toContain("Enter the PIN for Sam");
-    expect(document.querySelector(".astrid-profile-tile[data-active]")?.textContent).toContain("Sam");
+    expect(document.querySelector(".astrid-profile-tile[data-active]")?.textContent).toContain(
+      "Sam",
+    );
     // Other profiles wait while the PIN is being entered.
-    expect(document.querySelectorAll(".astrid-profile-tile")[0]!.getAttribute("data-disabled")).toBe("true");
+    expect(
+      document.querySelectorAll(".astrid-profile-tile")[0]!.getAttribute("data-disabled"),
+    ).toBe("true");
 
     const input = document.querySelector<HTMLInputElement>("#astrid-profile-pin-input")!;
     const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
@@ -144,12 +163,17 @@ describe("profile switcher", () => {
   it("shows the refusal for a wrong PIN", async () => {
     const h = mount();
     await h.render();
-    await h.answer(pickerState({ unlockingProfileID: "p-sam", pinRejected: true }), Commands.profileList);
-    expect(document.querySelector(".astrid-profile-pin__error")?.textContent).toContain("not accepted");
+    await h.answer(
+      pickerState({ unlockingProfileID: "p-sam", pinRejected: true }),
+      Commands.profileList,
+    );
+    expect(document.querySelector(".astrid-profile-pin__error")?.textContent).toContain(
+      "not accepted",
+    );
     h.cleanup();
   });
 
-  it("offers Edit and Delete on a non-primary profile and only Edit on the primary one", async () => {
+  it("offers Edit, Restrictions and Delete, except Delete on the primary profile", async () => {
     const h = mount();
     await h.render();
     await h.answer(pickerState(), Commands.profileList);
@@ -157,19 +181,27 @@ describe("profile switcher", () => {
     expect(moreButtons.length).toBe(3);
     // Open the menu on Sam (non-primary): Edit + Delete.
     await act(async () => {
-      moreButtons[1]!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: 100, clientY: 100 }));
+      moreButtons[1]!.dispatchEvent(
+        new MouseEvent("contextmenu", { bubbles: true, clientX: 100, clientY: 100 }),
+      );
     });
-    const samMenu = Array.from(document.querySelectorAll(".astrid-context-menu__item")).map((item) => item.textContent);
-    expect(samMenu).toEqual(["Edit profile", "Delete profile"]);
-    // Dismiss, then open Laura's (the primary profile): Edit only.
+    const samMenu = Array.from(document.querySelectorAll(".astrid-context-menu__item")).map(
+      (item) => item.textContent,
+    );
+    expect(samMenu).toEqual(["Edit profile", "Restrictions", "Delete profile"]);
+    // Dismiss, then open Laura's (the primary profile): no Delete.
     await act(async () => {
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     });
     await act(async () => {
-      moreButtons[0]!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: 100, clientY: 100 }));
+      moreButtons[0]!.dispatchEvent(
+        new MouseEvent("contextmenu", { bubbles: true, clientX: 100, clientY: 100 }),
+      );
     });
-    const lauraMenu = Array.from(document.querySelectorAll(".astrid-context-menu__item")).map((item) => item.textContent);
-    expect(lauraMenu).toEqual(["Edit profile"]);
+    const lauraMenu = Array.from(document.querySelectorAll(".astrid-context-menu__item")).map(
+      (item) => item.textContent,
+    );
+    expect(lauraMenu).toEqual(["Edit profile", "Restrictions"]);
     h.cleanup();
   });
 
@@ -178,19 +210,23 @@ describe("profile switcher", () => {
     await h.render();
     await h.answer(pickerState(), Commands.profileList);
     await act(async () => {
-      document.querySelectorAll<HTMLButtonElement>(".astrid-profile-tile__more")[2]!.dispatchEvent(
-        new MouseEvent("contextmenu", { bubbles: true, clientX: 100, clientY: 100 }),
-      );
+      document
+        .querySelectorAll<HTMLButtonElement>(".astrid-profile-tile__more")[2]!
+        .dispatchEvent(
+          new MouseEvent("contextmenu", { bubbles: true, clientX: 100, clientY: 100 }),
+        );
     });
-    const del = Array.from(document.querySelectorAll<HTMLButtonElement>(".astrid-context-menu__item")).find(
-      (item) => item.textContent === "Delete profile",
-    )!;
+    const del = Array.from(
+      document.querySelectorAll<HTMLButtonElement>(".astrid-context-menu__item"),
+    ).find((item) => item.textContent === "Delete profile")!;
     await act(async () => {
       del.click();
     });
     expect(document.querySelector(".astrid-confirm__title")?.textContent).toBe("Delete Alex?");
     expect(h.posts.some((request) => request.command === Commands.profileDelete)).toBe(false);
-    const confirm = document.querySelector<HTMLButtonElement>(".astrid-confirm__button[data-variant='destructive']")!;
+    const confirm = document.querySelector<HTMLButtonElement>(
+      ".astrid-confirm__button[data-variant='destructive']",
+    )!;
     await act(async () => {
       confirm.click();
     });
@@ -207,13 +243,15 @@ describe("profile switcher", () => {
     await h.render();
     await h.answer(pickerState(), Commands.profileList);
     await act(async () => {
-      document.querySelectorAll<HTMLButtonElement>(".astrid-profile-tile__more")[1]!.dispatchEvent(
-        new MouseEvent("contextmenu", { bubbles: true, clientX: 100, clientY: 100 }),
-      );
+      document
+        .querySelectorAll<HTMLButtonElement>(".astrid-profile-tile__more")[1]!
+        .dispatchEvent(
+          new MouseEvent("contextmenu", { bubbles: true, clientX: 100, clientY: 100 }),
+        );
     });
-    const edit = Array.from(document.querySelectorAll<HTMLButtonElement>(".astrid-context-menu__item")).find(
-      (item) => item.textContent === "Edit profile",
-    )!;
+    const edit = Array.from(
+      document.querySelectorAll<HTMLButtonElement>(".astrid-context-menu__item"),
+    ).find((item) => item.textContent === "Edit profile")!;
     await act(async () => {
       edit.click();
     });
@@ -249,23 +287,29 @@ describe("profile switcher", () => {
     await h.render();
     await h.answer(pickerState(), Commands.profileList);
     await act(async () => {
-      document.querySelectorAll<HTMLButtonElement>(".astrid-profile-tile__more")[2]!.dispatchEvent(
-        new MouseEvent("contextmenu", { bubbles: true, clientX: 100, clientY: 100 }),
-      );
+      document
+        .querySelectorAll<HTMLButtonElement>(".astrid-profile-tile__more")[2]!
+        .dispatchEvent(
+          new MouseEvent("contextmenu", { bubbles: true, clientX: 100, clientY: 100 }),
+        );
     });
-    const del = Array.from(document.querySelectorAll<HTMLButtonElement>(".astrid-context-menu__item")).find(
-      (item) => item.textContent === "Delete profile",
-    )!;
+    const del = Array.from(
+      document.querySelectorAll<HTMLButtonElement>(".astrid-context-menu__item"),
+    ).find((item) => item.textContent === "Delete profile")!;
     await act(async () => {
       del.click();
     });
     await act(async () => {
-      document.querySelector<HTMLButtonElement>(".astrid-confirm__button[data-variant='destructive']")!.click();
+      document
+        .querySelector<HTMLButtonElement>(".astrid-confirm__button[data-variant='destructive']")!
+        .click();
     });
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 220));
     });
-    const next = pickerState({ profiles: pickerState().profiles.filter((entry) => entry.id !== "p-alex") });
+    const next = pickerState({
+      profiles: pickerState().profiles.filter((entry) => entry.id !== "p-alex"),
+    });
     await h.answer(next, Commands.profileDelete);
     const toast = document.querySelector(".astrid-toast");
     expect(toast?.textContent).toContain("Deleted profile Alex");
@@ -278,9 +322,11 @@ describe("profile switcher", () => {
     await h.render();
     await h.answer(pickerState(), Commands.profileList);
     await act(async () => {
-      document.querySelectorAll<HTMLButtonElement>(".astrid-profile-tile__more")[2]!.dispatchEvent(
-        new MouseEvent("contextmenu", { bubbles: true, clientX: 100, clientY: 100 }),
-      );
+      document
+        .querySelectorAll<HTMLButtonElement>(".astrid-profile-tile__more")[2]!
+        .dispatchEvent(
+          new MouseEvent("contextmenu", { bubbles: true, clientX: 100, clientY: 100 }),
+        );
     });
     await act(async () => {
       Array.from(document.querySelectorAll<HTMLButtonElement>(".astrid-context-menu__item"))
@@ -288,12 +334,17 @@ describe("profile switcher", () => {
         .click();
     });
     await act(async () => {
-      document.querySelector<HTMLButtonElement>(".astrid-confirm__button[data-variant='destructive']")!.click();
+      document
+        .querySelector<HTMLButtonElement>(".astrid-confirm__button[data-variant='destructive']")!
+        .click();
     });
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 220));
     });
-    await h.answer(pickerState({ errorMessage: "The primary profile cannot be deleted." }), Commands.profileDelete);
+    await h.answer(
+      pickerState({ errorMessage: "The primary profile cannot be deleted." }),
+      Commands.profileDelete,
+    );
     const toast = document.querySelector(".astrid-toast");
     expect(toast?.textContent).toContain("Couldn't delete Alex");
     expect(toast?.textContent).toContain("cannot be deleted");
@@ -317,11 +368,26 @@ describe("profile switcher", () => {
       nameInput.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await act(async () => {
-      document.querySelector<HTMLButtonElement>('.astrid-new-profile button[type="submit"]')!.click();
+      document
+        .querySelector<HTMLButtonElement>('.astrid-new-profile button[type="submit"]')!
+        .click();
     });
-    const created = { ...pickerState(), profiles: [...pickerState().profiles, { id: "p-new", name: "Robin", hasPIN: false, isChild: false, isPrimary: false }] };
+    const created = {
+      ...pickerState(),
+      profiles: [
+        ...pickerState().profiles,
+        { id: "p-new", name: "Robin", hasPIN: false, isChild: false, isPrimary: false },
+      ],
+    };
     await h.answer(created, Commands.profileCreate);
     expect(document.querySelector(".astrid-toast")?.textContent).toContain("Created profile Robin");
+    // It fades out first, deaf to input, and then goes.
+    expect(
+      document.querySelector(".astrid-new-profile")!.closest("[data-closing][inert]"),
+    ).toBeTruthy();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, DIALOG_CLOSE_MS + 40));
+    });
     expect(document.querySelector(".astrid-new-profile")).toBeNull();
     h.cleanup();
   });
@@ -331,9 +397,11 @@ describe("profile switcher", () => {
     await h.render();
     await h.answer(pickerState(), Commands.profileList);
     await act(async () => {
-      document.querySelectorAll<HTMLButtonElement>(".astrid-profile-tile__more")[2]!.dispatchEvent(
-        new MouseEvent("contextmenu", { bubbles: true, clientX: 100, clientY: 100 }),
-      );
+      document
+        .querySelectorAll<HTMLButtonElement>(".astrid-profile-tile__more")[2]!
+        .dispatchEvent(
+          new MouseEvent("contextmenu", { bubbles: true, clientX: 100, clientY: 100 }),
+        );
     });
     await act(async () => {
       Array.from(document.querySelectorAll<HTMLButtonElement>(".astrid-context-menu__item"))
@@ -347,7 +415,9 @@ describe("profile switcher", () => {
       nameInput.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await act(async () => {
-      document.querySelector<HTMLButtonElement>('.astrid-edit-profile button[type="submit"]')!.click();
+      document
+        .querySelector<HTMLButtonElement>('.astrid-edit-profile button[type="submit"]')!
+        .click();
     });
     await h.answer(pickerState(), Commands.profileUpdate);
     expect(document.querySelector(".astrid-toast")?.textContent).toContain("Saved changes to Alex");
@@ -355,7 +425,8 @@ describe("profile switcher", () => {
   });
 
   it("shows the server's restored-profile notice as a toast once, then clears it", async () => {
-    const notice = "The profile you were watching as is no longer on this server. Choose another one.";
+    const notice =
+      "The profile you were watching as is no longer on this server. Choose another one.";
     const state = pickerState({ restoredProfileNotice: notice });
     const h = mount(state);
     await h.render();
@@ -380,9 +451,9 @@ describe("profile switcher", () => {
     await h.answer(pickerState(), Commands.profileList);
     // Open the Add profile tile.
     await act(async () => {
-      Array.from(document.querySelectorAll<HTMLButtonElement>(".astrid-profile-tile")).find((b) =>
-        b.textContent?.includes("Add profile"),
-      )!.click();
+      Array.from(document.querySelectorAll<HTMLButtonElement>(".astrid-profile-tile"))
+        .find((b) => b.textContent?.includes("Add profile"))!
+        .click();
     });
     const nameInput = document.querySelector<HTMLInputElement>("#astrid-new-profile-name")!;
     const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
@@ -391,17 +462,23 @@ describe("profile switcher", () => {
       nameInput.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await act(async () => {
-      document.querySelector<HTMLButtonElement>('.astrid-new-profile button[type="submit"]')!.click();
+      document
+        .querySelector<HTMLButtonElement>('.astrid-new-profile button[type="submit"]')!
+        .click();
     });
     // The server refuses (as it does for a non-manager, or a missing primary PIN).
     await h.answer(
-      pickerState({ errorMessage: "Profile management requires the primary profile or admin access" }),
+      pickerState({
+        errorMessage: "Profile management requires the primary profile or admin access",
+      }),
       Commands.profileCreate,
     );
     // The dialog stays open and carries the reason itself.
     const dialog = document.querySelector(".astrid-new-profile");
     expect(dialog).toBeTruthy();
-    expect(dialog?.querySelector('[role="alert"]')?.textContent).toContain("Profile management requires the primary profile");
+    expect(dialog?.querySelector('[role="alert"]')?.textContent).toContain(
+      "Profile management requires the primary profile",
+    );
     h.cleanup();
   });
 
@@ -412,9 +489,9 @@ describe("profile switcher", () => {
     await h.render();
     await h.answer(state, Commands.profileList);
     await act(async () => {
-      Array.from(document.querySelectorAll<HTMLButtonElement>(".astrid-profile-tile")).find((b) =>
-        b.textContent?.includes("Add profile"),
-      )!.click();
+      Array.from(document.querySelectorAll<HTMLButtonElement>(".astrid-profile-tile"))
+        .find((b) => b.textContent?.includes("Add profile"))!
+        .click();
     });
     const nameInput = document.querySelector<HTMLInputElement>("#astrid-new-profile-name")!;
     const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
@@ -423,7 +500,9 @@ describe("profile switcher", () => {
       nameInput.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await act(async () => {
-      document.querySelector<HTMLButtonElement>('.astrid-new-profile button[type="submit"]')!.click();
+      document
+        .querySelector<HTMLButtonElement>('.astrid-new-profile button[type="submit"]')!
+        .click();
     });
     // Native answers "needs the primary's PIN": the prompt appears naming Laura.
     const needsPIN = { ...state, managerPINProfileID: "p-owner" };
@@ -445,6 +524,13 @@ describe("profile switcher", () => {
     const creates = h.posts.filter((p) => p.command === Commands.profileCreate);
     expect(creates.length).toBe(2);
     expect(creates[creates.length - 1]?.payload).toEqual({ name: "Robin", isChild: false });
+    // It fades out first, deaf to input, and then goes.
+    expect(
+      document.querySelector(".astrid-manager-pin")!.closest("[data-closing][inert]"),
+    ).toBeTruthy();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, DIALOG_CLOSE_MS + 40));
+    });
     expect(document.querySelector(".astrid-manager-pin")).toBeNull();
     h.cleanup();
   });
@@ -454,7 +540,9 @@ describe("profile switcher", () => {
     expect(profileSecondary(plain, undefined)).toBeUndefined();
     expect(profileSecondary(plain, "pending")).toBe("Signing in…");
     expect(profileSecondary(plain, "signedIn")).toBe("Signed in");
-    expect(profileSecondary({ ...plain, isChild: true, hasPIN: true }, undefined)).toBe("Child profile · PIN protected");
+    expect(profileSecondary({ ...plain, isChild: true, hasPIN: true }, undefined)).toBe(
+      "Child profile · PIN protected",
+    );
   });
 
   it("marks the currently signed-in profile with a quiet indicator", async () => {
@@ -486,12 +574,16 @@ describe("profile switcher", () => {
     await h.answer(unlocking, Commands.profileSelect);
     let tiles = document.querySelectorAll<HTMLButtonElement>(".astrid-profile-tile");
     expect(tiles[1]!.getAttribute("data-active")).toBe("true");
-    expect(tiles[1]!.querySelector(".astrid-profile-tile__meta")?.textContent).toBe("Signing in… · Child profile");
+    expect(tiles[1]!.querySelector(".astrid-profile-tile__meta")?.textContent).toBe(
+      "Signing in… · Child profile",
+    );
     expect(tiles[2]!.getAttribute("data-active")).toBeNull();
     expect(tiles[2]!.getAttribute("data-signed-in")).toBeNull();
     // Cancel: the signed-in profile is marked again.
     await act(async () => {
-      document.querySelector<HTMLButtonElement>(".astrid-profile-pin button[type='button']")!.click();
+      document
+        .querySelector<HTMLButtonElement>(".astrid-profile-pin button[type='button']")!
+        .click();
     });
     await h.answer(pickerState({ activeProfileID: "p-alex" }), Commands.profileCancelPIN);
     tiles = document.querySelectorAll<HTMLButtonElement>(".astrid-profile-tile");
@@ -519,7 +611,13 @@ describe("EditProfileDialog", () => {
             {
               id: "animals",
               label: "Animals",
-              presets: [{ id: "farm-cow", label: "Cow", url: "http://10.10.0.2:8090/profile-avatars/farm-cow.png" }],
+              presets: [
+                {
+                  id: "farm-cow",
+                  label: "Cow",
+                  url: "http://10.10.0.2:8090/profile-avatars/farm-cow.png",
+                },
+              ],
             },
           ]}
           busy={false}

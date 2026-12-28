@@ -12,7 +12,7 @@ export {
   groupedSections,
 } from "./SettingsOverlay";
 export { SettingsProfileCard } from "./SettingsProfileCard";
-export type { ProfileActionHandlers, ProfileLibraryOption } from "./SettingsProfileCard";
+export type { ProfileActionHandlers } from "./SettingsProfileCard";
 export { SettingsProfileRestrictions } from "./SettingsProfileRestrictions";
 export { ProfilePhotoCropDialog, loadImageFile } from "./ProfilePhotoCropDialog";
 export {

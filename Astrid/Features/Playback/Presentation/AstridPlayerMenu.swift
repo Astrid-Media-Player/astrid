@@ -13,7 +13,7 @@ import SwiftUI
 struct AstridPlayerMenu: View {
     let menu: PlayerModel.PlayerMenu
     @Bindable var model: PlayerModel
-    private enum Setting { case quality, audio, speed, sound, delay, picture }
+    private enum Setting { case quality, audio, chapters, speed, sound, delay, picture }
     @State private var expanded: Setting?
 
     var body: some View {
@@ -83,7 +83,7 @@ struct AstridPlayerMenu: View {
     private var delaySection: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(L10n.string("Delay"))
-                .font(AstridFont.primary(size: 13, weight: .medium))
+                .font(AstridFont.text(.caption2, weight: .medium))
                 .foregroundStyle(AstridTokens.textSecondary)
                 .padding(.horizontal, 8)
             if model.isSubtitleDelaySupported {
@@ -92,7 +92,7 @@ struct AstridPlayerMenu: View {
                         model.changeSubtitleDelay(by: -0.5)
                     }
                     Text(Self.delayLabel(model.subtitleDelaySeconds))
-                        .font(AstridFont.primary(size: 14).monospacedDigit())
+                        .font(AstridFont.text(.caption).monospacedDigit())
                         .foregroundStyle(AstridTokens.textPrimary)
                         .frame(minWidth: 74)
                         .accessibilityLabel(L10n.string(
@@ -112,18 +112,12 @@ struct AstridPlayerMenu: View {
                 .accessibilityIdentifier("player-subtitle-delay")
             } else {
                 Text(L10n.string("Timing can be adjusted for subtitles drawn by Astrid."))
-                    .font(AstridFont.primary(size: 12.5))
+                    .font(AstridFont.text(.caption2))
                     .foregroundStyle(AstridTokens.textTertiary)
                     .padding(.horizontal, 8)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-    }
-
-    static func delayLabel(_ seconds: Double) -> String {
-        if seconds == 0 { return L10n.string("0.0 s") }
-        let sign = seconds > 0 ? "+" : "−"
-        return String(format: "%@%.1f s", sign, abs(seconds))
     }
 
     private var offRows: [AstridMenuRowModel] {
@@ -175,6 +169,10 @@ struct AstridPlayerMenu: View {
                 setting(.audio, label: L10n.string("Audio"), rows: audio)
                 separator
             }
+            if model.chapters.count > 1 {
+                setting(.chapters, label: L10n.string("Chapters"), rows: model.chapterRows)
+                separator
+            }
             if model.channel == nil { setting(.speed, label: L10n.string("Speed"), rows: speedRows) }
             if let local = model.localPlayback { localSettings(local) }
         }
@@ -204,7 +202,7 @@ struct AstridPlayerMenu: View {
                     }
                     .disabled(local.delaySteps <= -20)
                     Text(Self.delayLabel(local.audioDelay))
-                        .font(AstridFont.primary(size: 14).monospacedDigit())
+                        .font(AstridFont.text(.caption).monospacedDigit())
                         .frame(minWidth: 74)
                     DelayStepButton(icon: .plus, label: L10n.string("Audio later")) {
                         model.onAudioDelaySteps(local.delaySteps + 1)
@@ -265,7 +263,7 @@ struct AstridPlayerMenu: View {
             }
             if let output = model.deliveredQualitySummary {
                 Text(L10n.string("Playing at {output}", arguments: ["output": output]))
-                    .font(AstridFont.primary(size: 12.5))
+                    .font(AstridFont.text(.caption2))
                     .foregroundStyle(AstridTokens.textTertiary)
                     .padding(.horizontal, 8)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -343,6 +341,14 @@ struct AstridPlayerMenu: View {
     }
 }
 
+extension AstridPlayerMenu {
+    static func delayLabel(_ seconds: Double) -> String {
+        if seconds == 0 { return L10n.string("0.0 s") }
+        let sign = seconds > 0 ? "+" : "−"
+        return String(format: "%@%.1f s", sign, abs(seconds))
+    }
+}
+
 private struct PlayerSettingHeader: View {
     let label: String
     let value: String?
@@ -354,12 +360,12 @@ private struct PlayerSettingHeader: View {
         Button(action: action) {
             HStack(spacing: 10) {
                 Text(label)
-                    .font(AstridFont.primary(size: 15, weight: .medium))
+                    .font(AstridFont.text(.callout, weight: .medium))
                     .foregroundStyle(AstridTokens.textPrimary)
                     .layoutPriority(1)
                 Spacer(minLength: 0)
                 Text(value ?? L10n.string("Automatic"))
-                    .font(AstridFont.primary(size: 14))
+                    .font(AstridFont.text(.caption))
                     .lineLimit(1)
                 PhosphorIcon(name: .caretDown)
                     .frame(width: 14, height: 14)
@@ -411,13 +417,13 @@ struct AstridMenuDialogRow<Leading: View>: View {
             leading
             VStack(alignment: .leading, spacing: 1) {
                 Text(row.title)
-                    .font(AstridFont.primary(size: 15, weight: .regular))
+                    .font(AstridFont.text(.callout))
                     .foregroundStyle(row.isEnabled ? AstridTokens.textPrimary : AstridTokens.textTertiary)
                     .lineLimit(1)
                     .truncationMode(.tail)
                 if let detail = row.detail {
                     Text(detail)
-                        .font(AstridFont.primary(size: 13))
+                        .font(AstridFont.text(.caption2))
                         .foregroundStyle(AstridTokens.textTertiary)
                         .fixedSize(horizontal: false, vertical: true)
                 }

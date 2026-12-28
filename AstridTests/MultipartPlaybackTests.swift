@@ -84,9 +84,10 @@ struct MultipartPlaybackTests {
         }
     }
 
-    @Test func anOlderServerKeepsTheOldStart() async throws {
+    /// It cannot place the position, so an unknown part means the first one.
+    @Test func anOlderServerKeepsTheExplicitPosition() async throws {
         let start = try await Self.request(Self.watch(position: 5000), server: Fixtures.capabilities, at: 5000).startRequest
-        #expect(start.fileID == 42)
+        #expect(start.fileID == 41)
         #expect(start.startPositionSeconds == 5000)
         #expect(!start.clientFeatures.contains(Self.feature))
     }
@@ -232,16 +233,31 @@ struct MultipartPlaybackTests {
         #expect(next.startRequest.startPositionSeconds == 0)
     }
 
-    /// A rewatch keeps a split episode's position, so its Play offers it.
     @Test(arguments: [true, false])
-    func aWatchedSplitEpisodeOffersItsRewatchPosition(isSplit: Bool) async throws {
+    func episodePlayOffersAFreshRewatchPosition(isSplit: Bool) async throws {
         let watch = isSplit
             ? try Self.watch(itemID: "episode:1", position: 5000, played: true, kind: "split_episode")
             : try episodeWatch(id: "episode:1", number: 1, position: 5000, duration: 7200, played: true)
         let harness = try harness(watch: watch)
         defer { harness.cleanup() }
         await harness.controller.startResolvedPlayback(
-            itemID: "episode:1", preference: .server, fromBeginning: true, resumesRewatch: true)
-        #expect((harness.controller.resumePrompt?.position == 5000) == isSplit)
+            itemID: "episode:1", preference: .server, fromBeginning: true, isEpisodePlay: true)
+        #expect(harness.controller.resumePrompt?.position == 5000)
+    }
+
+    @Test
+    func aCompletedRewatchOverridesAnOlderEpisodeListPosition() async throws {
+        let watch = try episodeWatch(id: "episode:1", number: 1, position: 0, duration: 7200, played: true)
+        let harness = try harness(watch: watch)
+        defer { harness.cleanup() }
+        let play = Task {
+            await harness.controller.startResolvedPlayback(
+                itemID: "episode:1", preference: .server, fallbackStartPosition: 5000)
+        }
+        await waitUntilAsync { harness.controller.playback.model != nil }
+        #expect(harness.controller.resumePrompt == nil)
+        // There is no server to start on, so do not wait out the retries.
+        harness.controller.playback.stop()
+        await play.value
     }
 }
