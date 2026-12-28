@@ -6,9 +6,9 @@ import { useBridge } from "../../app/BridgeContext";
 import { useBridgeEvent } from "../../hooks/useBridgeEvent";
 import { SessionTransition } from "../../app/SessionTransition";
 import { Button } from "../../components/common/Button";
+import { AuthHeader } from "../connection/AuthHeader";
 import { ServerLink, serverLabel } from "../connection/ServerLink";
 import { Select } from "../../components/forms/Input";
-import { AstridLogo } from "../../components/layout/AstridLogo";
 import { t } from "../../i18n";
 
 type Login =
@@ -93,22 +93,17 @@ export function SignInScreen({ server }: { server?: ServerSummary }) {
   const device = state?.activity === "device";
   const providers = state?.nativeSignInServed ? state.providers : [];
   const empty = !providers.length && !state?.deviceAvailable && !state?.passwordLoginAvailable;
+  const heading = server
+    ? t("Sign in to {server}", { server: serverLabel(server.baseURL) })
+    : t("Sign in");
   return (
     <div className="astrid-screen astrid-auth">
       <div className="astrid-screen__inner">
-        <header>
-          <AstridLogo />
-          <h1 className="astrid-screen__title">{t("Sign in")}</h1>
-          <p className="astrid-screen__subtitle">
-            {server ? (
-              device ? (
-                serverLabel(server.baseURL)
-              ) : (
-                <ServerLink address={server.baseURL} />
-              )
-            ) : null}
-          </p>
-        </header>
+        <AuthHeader>
+          <h2 className="astrid-auth__heading">
+            {server && !device ? <ServerLink address={server.baseURL} label={heading} /> : heading}
+          </h2>
+        </AuthHeader>
         {server?.baseURL.startsWith("http://") && state?.stage === "ready" ? (
           <p className="astrid-screen__subtitle">{t("This connection uses unencrypted HTTP.")}</p>
         ) : null}
