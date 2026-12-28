@@ -1276,6 +1276,8 @@ within 10 seconds. `4002` and a rejected ticket (401) wait 30 seconds. Other
 closes back off from 1 to 30 seconds with jitter. A connection counts as live
 only after `subscribed`. A ping every 20 seconds finds connections that died
 without a close. Waking the Mac replaces the socket.
+An `error` frame is ignored: Silo keeps the socket open when one channel's
+snapshot fails, and closes it itself after a fatal fault.
 
 **Locked profile.** Silo ends a profile's `X-Profile-Token` when that profile's
 PIN changes. Any request can then answer `403 profile_verification_required`,
