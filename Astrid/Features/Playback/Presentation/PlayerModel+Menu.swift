@@ -122,18 +122,18 @@ extension PlayerModel {
 
     /// The player menus, drawn as Astrid dialogs over the picture.
     ///
-    /// `browseSubtitles` is a full dialog with its own model; the two menu
-    /// values are the compact menus the controls open. `openMenu` only ever
-    /// holds a compact menu, so the controls' menu handling is unchanged.
+    /// `browseSubtitles` is a full dialog with its own model, and `episodes`
+    /// is the panel above the controls. The rest are compact menus.
     enum PlayerMenu: String, Identifiable, Equatable {
         case subtitles
         case settings
         case channels
         case browseSubtitles
+        case episodes
         var id: String { rawValue }
 
         var isCompactMenu: Bool {
-            self != .browseSubtitles
+            self != .browseSubtitles && self != .episodes
         }
     }
 

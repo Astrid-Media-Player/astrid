@@ -381,8 +381,13 @@ final class TitleDetailModel {
 /// buttons make.
 nonisolated protocol TitlePageClient: TitleReading, TitleActing, PlaybackActivityReading {}
 
+nonisolated protocol SeriesSeasonsReading: Sendable {
+    /// `listSeriesSeasons`: a series' seasons.
+    func seasons(seriesID: String, _ scope: ProfileScope) async throws -> [SeasonSummary]
+}
+
 /// The reads a title page makes.
-nonisolated protocol TitleReading: Sendable {
+nonisolated protocol TitleReading: SeriesSeasonsReading {
     /// `getCatalogItem`: the title's own page of facts.
     func item(
         itemID: String,
@@ -390,8 +395,6 @@ nonisolated protocol TitleReading: Sendable {
         posterWidth: Int?,
         backdropWidth: Int?
     ) async throws -> TitleDetail
-    /// `listSeriesSeasons`: a series' seasons.
-    func seasons(seriesID: String, _ scope: ProfileScope) async throws -> [SeasonSummary]
     /// `listSeasonEpisodes`: one season's episodes.
     func episodes(seriesID: String, season: Int, _ scope: ProfileScope) async throws -> [EpisodeSummary]
     /// `listSimilar`: titles like this one, for the row under the credits.

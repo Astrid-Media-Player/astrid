@@ -53,6 +53,8 @@ final class PlayerModel {
     /// draws it as an Astrid dialog over the picture rather than a native
     /// popover.
     var openMenu: PlayerMenu?
+    /// The series' episodes, while an episode plays.
+    var episodeSwitcher: EpisodeSwitcherModel?
     /// The source file's audible tracks, when the engine enumerated them.
     var audioOptions: [AudioTrackOption] = []
     /// The audio track the plan selects, for the audio menu.

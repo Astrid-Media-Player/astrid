@@ -26,8 +26,8 @@ struct AstridPlayerMenu: View {
             settings
         case .channels:
             PlayerChannelList(model: model, pick: pick)
-        case .browseSubtitles:
-            // Drawn by `SubtitleBrowseDialog`, not the compact menu card.
+        case .browseSubtitles, .episodes:
+            // Drawn by `SubtitleBrowseDialog` and `EpisodeSwitcherPanel`.
             EmptyView()
         }
     }
@@ -38,6 +38,7 @@ struct AstridPlayerMenu: View {
         case .settings: L10n.string("Settings")
         case .channels: L10n.string("Channels")
         case .browseSubtitles: L10n.string("Browse Subtitles")
+        case .episodes: L10n.string("Episodes")
         }
     }
 

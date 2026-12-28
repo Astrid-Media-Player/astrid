@@ -50,14 +50,8 @@ nonisolated enum EpisodeNavigationPlanner {
         guard let seasonNumber else { return .none }
         let season = episodes.filter { $0.seasonNumber == seasonNumber }
         guard !season.isEmpty else { return .none }
-        guard let index = season.firstIndex(where: { row in
-            if row.id == currentEpisodeID { return true }
-            guard let episodeNumber else { return false }
-            let end = row.episodeNumberEnd.map { max($0, row.episodeNumber) } ?? row.episodeNumber
-            return row.episodeNumber...end ~= episodeNumber
-        }) else {
-            return .none
-        }
+        guard let index = rowIndex(
+            currentEpisodeID: currentEpisodeID, episodeNumber: episodeNumber, in: season) else { return .none }
         let previous = season[..<index].last(where: \.hasReadableFile)
             .map(EpisodeNavigationTarget.init)
         let next = season[(index + 1)...].first(where: \.hasReadableFile)
@@ -66,6 +60,31 @@ nonisolated enum EpisodeNavigationPlanner {
             previous: previous,
             next: next,
             seasonEpisodeIDs: season.filter(\.hasReadableFile).map(\.id))
+    }
+
+    /// The row of a season that plays an episode: its own, or the
+    /// multi-episode row whose range covers it.
+    static func rowIndex(
+        currentEpisodeID: String, episodeNumber: Int?, in season: [EpisodeSummary]
+    ) -> Int? {
+        if let index = season.firstIndex(where: { $0.id == currentEpisodeID }) { return index }
+        guard let episodeNumber else { return nil }
+        return season.firstIndex { row in
+            let end = row.episodeNumberEnd.map { max($0, row.episodeNumber) } ?? row.episodeNumber
+            return row.episodeNumber...end ~= episodeNumber
+        }
+    }
+
+    /// The continuation queue after a jump to another season. What the current
+    /// queue holds before the target would replay or skip seasons, so only the
+    /// part that follows it is kept. Otherwise the target's own season plays
+    /// on, and the Next Up lookup finds the season after it.
+    static func queue(
+        jumpingTo targetEpisodeID: String, currentQueue: [String], seasonEpisodeIDs: [String]
+    ) -> [String] {
+        if let index = currentQueue.firstIndex(of: targetEpisodeID) { return Array(currentQueue[index...]) }
+        guard let index = seasonEpisodeIDs.firstIndex(of: targetEpisodeID) else { return [targetEpisodeID] }
+        return Array(seasonEpisodeIDs[index...])
     }
 
     /// Builds the automatic-continuation queue for a manual episode choice:

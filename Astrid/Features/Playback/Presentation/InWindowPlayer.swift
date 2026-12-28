@@ -140,6 +140,16 @@ private struct FullPlayerView: View {
                     .zIndex(4)
             }
 
+            // A click on the picture closes the episode panel instead of
+            // pausing. The controls above this stay live.
+            if model.openMenu == .episodes {
+                Color.clear
+                    .contentShape(.rect)
+                    .onTapGesture { model.closeEpisodes() }
+                    .accessibilityHidden(true)
+                    .zIndex(2.9)
+            }
+
             // The chrome: the header above, the controls below, over the
             // picture. It fades as one; hidden, it takes no clicks and the
             // picture is the whole player.
@@ -151,10 +161,12 @@ private struct FullPlayerView: View {
                 // surface underneath owns that gesture), and a pointer over the
                 // picture never pins the controls.
                 Spacer(minLength: 0)
-                    .frame(maxWidth: .infinity)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                     // Follow the actual bar heights, including wrapped controls.
                     .pointingHand(!model.isWaitingForPlayback && model.openMenu == nil && statsAnchor == nil)
                     .allowsHitTesting(false)
+                    .overlay(alignment: .bottomTrailing) { EpisodeSwitcherLayer(model: model) }
+                    .zIndex(1)
                 PlayerControls(model: model,
                                onToggleFullScreen: toggleFullScreen,
                                onOpenItem: openItem,
@@ -171,6 +183,7 @@ private struct FullPlayerView: View {
             .zIndex(3)
 
             if let offer = model.skipper.offer, !model.showsPlayingNext, !model.isWaitingForPlayback,
+               model.openMenu != .episodes,
                controls.isShown || offer.isProminent(at: model.positionSeconds) {
                 PlayerMarkerButton(model: model, offer: offer)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
@@ -181,7 +194,7 @@ private struct FullPlayerView: View {
                     .zIndex(3.4)
             }
 
-            if model.showsPlayingNext, let next = model.playingNext {
+            if model.showsPlayingNext, model.openMenu != .episodes, let next = model.playingNext {
                 GeometryReader { proxy in
                     PlayerPlayingNextCard(model: model, item: next)
                         .frame(width: min(520, proxy.size.width * 0.43), height: max(0, proxy.size.height - 224))
@@ -217,6 +230,8 @@ private struct FullPlayerView: View {
                 stage.stop()
             } else if statsAnchor != nil {
                 statsAnchor = nil
+            } else if model.openMenu == .episodes {
+                model.stepBackFromEpisodes()
             } else if model.openMenu != nil {
                 dismissMenu()
             } else if model.showsPlayingNext {
@@ -260,7 +275,12 @@ private struct FullPlayerView: View {
         .onChange(of: usesVoiceOver || usesSwitchControl, initial: true) { _, isOn in
             controls.setAssistiveNavigation(isOn)
         }
+        // The countdown to the next episode has to be seen to be stopped.
+        .onChange(of: model.showsPlayingNext && model.stage == .ended) { _, isCountingDown in
+            if isCountingDown { model.closeEpisodes() }
+        }
         .onDisappear {
+            model.closeEpisodes()
             if statsAnchor != nil { controls.setMenuOpen(false) }
         }
     }
