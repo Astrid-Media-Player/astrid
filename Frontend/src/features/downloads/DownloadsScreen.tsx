@@ -1,3 +1,4 @@
+import { Spinner } from "../../components/common/Spinner";
 import { Notice } from "../../components/common/Notice";
 import { Checkbox } from "../../components/common/Checkbox";
 import { capitalizeTerm, type LibraryTerms, useLibraryTerms } from "../../libraryTerms";
@@ -146,7 +147,7 @@ export function DownloadsScreen({
     if (selectedSeriesKey && !selectedSeriesGroup) setSelectedSeriesKey(null);
   }, [selectedSeriesKey, selectedSeriesGroup]);
   const activity = useMemo(() => summarizeDownloadActivity(entries), [entries]);
-  const spinning = useDelayedFlag(library.data?.isSyncing === true, 280);
+  const spinning = library.data?.isSyncing === true;
   const offline =
     serverUnavailable ||
     ((capability.error !== undefined || state?.reason === "error" || state?.reason === "unknown") &&
@@ -1018,7 +1019,7 @@ function DownloadsHeader({
         <h1 className="astrid-page__title">{t("Downloads")}</h1>
         {spinning ? (
           <span className="astrid-downloads__spinner" role="status" aria-label={t("Updating…")}>
-            <Icon name="spinner" size={14} className="astrid-spin" />
+            <Spinner />
           </span>
         ) : null}
       </div>
@@ -2505,20 +2506,6 @@ function SubscriptionRow({
       </div>
     </li>
   );
-}
-
-/** A delayed flag so a fast sync does not flash a spinner. */
-function useDelayedFlag(active: boolean, delay: number): boolean {
-  const [shown, setShown] = useState(false);
-  useEffect(() => {
-    if (!active) {
-      setShown(false);
-      return;
-    }
-    const timer = window.setTimeout(() => setShown(true), delay);
-    return () => window.clearTimeout(timer);
-  }, [active, delay]);
-  return shown;
 }
 
 /** The friendly explanation for a reason the server gave. */

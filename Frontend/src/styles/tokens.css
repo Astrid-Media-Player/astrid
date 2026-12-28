@@ -20,6 +20,7 @@
 
 :root {
   color-scheme: dark;
+  --spinner-delay: 200ms;
 
   /* --- Surfaces --- */
   --bg: #17120f;

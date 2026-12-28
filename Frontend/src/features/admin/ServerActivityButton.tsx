@@ -1,3 +1,4 @@
+import { Spinner } from "../../components/common/Spinner";
 import { useFocusTrap } from "../../hooks/useFocusTrap";
 import { Button } from "../../components/common/Button";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -277,11 +278,7 @@ export function ServerActivityButton({ openTitle }: { openTitle: (itemID: string
                   })}
                   {state.jobs.map((job) => (
                     <li key={job.id} className="astrid-activity-row">
-                      <Icon
-                        name="refresh"
-                        size={13}
-                        className="astrid-activity-row__icon astrid-spin"
-                      />
+                      <Spinner className="astrid-activity-row__icon" />
                       <span className="astrid-activity-row__text">
                         <span className="astrid-activity-row__title">{job.title}</span>
                         {job.progressLabel ? (

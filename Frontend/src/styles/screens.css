@@ -1273,7 +1273,7 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
 
 /* Per-item metadata loading (Plex-style): a newly discovered item whose Silo
  * status is still `pending` shows a slightly faded, desaturated poster with a
- * small, faded rotating refresh glyph over the artwork's top-right corner.
+ * small spinner over the artwork's top-right corner.
  * Enabled only by `data-metadata-loading` on the card, which comes from the
  * item's own Silo status — never from a library-wide scan or refresh — so
  * established items are untouched. The overlay is decoration-only
@@ -1300,12 +1300,8 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   justify-content: center;
   width: 24px;
   height: 24px;
-  border-radius: 50%;
-  background: rgba(17, 13, 11, 0.42);
-  color: color-mix(in srgb, var(--accent) 72%, #ffffff 28%);
-  opacity: 0.78;
+  color: var(--text-primary);
   pointer-events: none;
-  animation: astrid-poster-processing-in 260ms ease-out both;
 }
 
 .astrid-poster-card__offline {
@@ -1317,29 +1313,7 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   color: var(--text-primary);
 }
 
-.astrid-poster-card__processing-spinner {
-  animation: astrid-spin 2.8s linear infinite;
-  transform-origin: center;
-}
-
-@keyframes astrid-poster-processing-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 0.78;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  /* No rotation for people who prefer reduced motion: the glyph stays as a
-   * still, subtle status mark, and the artwork cross-fades instantly. */
-  .astrid-poster-card__processing {
-    animation: none;
-  }
-  .astrid-poster-card__processing-spinner {
-    animation: none;
-  }
   .astrid-poster-card[data-metadata-loading] .astrid-poster-card__media img,
   .astrid-poster-card[data-metadata-loading]
     .astrid-poster-card__media

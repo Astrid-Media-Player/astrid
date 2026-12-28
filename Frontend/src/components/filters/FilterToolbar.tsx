@@ -1,3 +1,4 @@
+import { Spinner } from "../common/Spinner";
 import {
   useId,
   useLayoutEffect,
@@ -107,11 +108,7 @@ function FilterButton({
         {icon ? <Icon name={icon} size={14} /> : null}
         {label}
         {count ? <span className="astrid-filter-button__count">{count}</span> : null}
-        <Icon
-          name={loading ? "spinner" : "chevronDown"}
-          size={12}
-          className={loading ? "astrid-spin" : undefined}
-        />
+        {loading ? <Spinner /> : <Icon name="chevronDown" size={14} />}
       </button>
       {open && ref.current ? children(ref.current, id, () => setOpen(false)) : null}
     </>

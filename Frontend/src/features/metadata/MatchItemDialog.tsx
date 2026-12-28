@@ -54,7 +54,8 @@ export function MatchItemDialog({
   const [loadFailed, setLoadFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [selectedID, setSelectedID] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<"searching" | "applying">();
+  const busy = pending !== undefined;
   const { closing, transition } = useDialogTransition();
   const [imdb, setImdb] = useState("");
   const [tmdb, setTmdb] = useState("");
@@ -110,13 +111,13 @@ export function MatchItemDialog({
   const item: MetadataItemPayload | undefined = state?.item;
   const isVideo = ["movie", "series", "season", "episode"].includes(item?.kind ?? "movie");
   const matchBusy = busy || state?.matchPhase === "searching" || state?.matchPhase === "applying";
-  const matchPhase = state?.matchPhase ?? "idle";
+  const matchPhase = pending ?? state?.matchPhase ?? "idle";
 
   const search = () => {
     if (!state || matchBusy) return;
     setSelectedID(null);
     setLocalError(undefined);
-    setBusy(true);
+    setPending("searching");
     const providerIDs: Record<string, string> = {};
     if (!isVideo && genericProvider.trim() && genericValue.trim()) {
       providerIDs[genericProvider.trim().toLowerCase()] = genericValue.trim();
@@ -143,14 +144,14 @@ export function MatchItemDialog({
         const message = errorMessage(error, t("That request failed. Try again."));
         setLocalError(message);
       })
-      .finally(() => setBusy(false));
+      .finally(() => setPending(undefined));
   };
 
   const apply = () => {
     const candidate = state?.matchResults?.candidates.find((entry) => entry.id === selectedID);
     if (!candidate || matchBusy) return;
     setLocalError(undefined);
-    setBusy(true);
+    setPending("applying");
     bridge
       .send<MetadataEditState>(Commands.metadataMatchApply, {
         itemID,
@@ -183,7 +184,7 @@ export function MatchItemDialog({
         const message = errorMessage(error, t("That request failed. Try again."));
         setLocalError(message);
       })
-      .finally(() => setBusy(false));
+      .finally(() => setPending(undefined));
   };
 
   const setQuery = (value: string) =>
@@ -336,9 +337,14 @@ export function MatchItemDialog({
                       />
                     </div>
                   )}
-                  <Button type="submit" variant="primary" disabled={matchBusy}>
+                  <Button
+                    busyLabel={matchPhase === "searching" ? t("Searching…") : undefined}
+                    type="submit"
+                    variant="primary"
+                    disabled={matchBusy}
+                  >
                     <Icon name="search" size={16} />
-                    {matchPhase === "searching" ? t("Searching…") : t("Search")}
+                    {t("Search")}
                   </Button>
                 </form>
 
@@ -449,12 +455,13 @@ export function MatchItemDialog({
               {t("Cancel")}
             </Button>
             <Button
+              busyLabel={matchPhase === "applying" ? t("Applying…") : undefined}
               type="button"
               variant="primary"
               disabled={!selectedID || matchBusy}
               onClick={apply}
             >
-              {matchPhase === "applying" ? t("Applying…") : t("Apply")}
+              {t("Apply")}
             </Button>
           </div>
         </div>

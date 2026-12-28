@@ -134,11 +134,9 @@ private struct EpisodeSwitcherPanel: View {
     private var episodes: some View {
         switch switcher.phase {
         case .loading:
-            PhosphorSpinner()
+            LoadingSpinner(label: L10n.string("Loading episodes"))
                 .foregroundStyle(AstridTokens.textSecondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .accessibilityElement()
-                .accessibilityLabel(L10n.string("Loading episodes"))
         case .loaded where switcher.episodes.isEmpty:
             message(L10n.string("This season has no episodes yet."))
         case .loaded:
@@ -263,7 +261,7 @@ private struct EpisodeSwitcherRow: View {
             }
             if isStarting {
                 AstridTokens.playerOverlay
-                PhosphorSpinner().foregroundStyle(AstridTokens.textPrimary)
+                LoadingSpinner().foregroundStyle(AstridTokens.textPrimary)
             }
         }
         .frame(width: Self.stillSize.width, height: Self.stillSize.height)

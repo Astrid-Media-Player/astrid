@@ -1,3 +1,4 @@
+import { Spinner } from "./Spinner";
 import { Button } from "./Button";
 import { Tooltip } from "./Tooltip";
 import { useEffect, useState, useSyncExternalStore } from "react";
@@ -41,7 +42,7 @@ function Toast({ id, message, detail, tone, action, durationMS }: ToastEntry) {
       onBlur={() => setFocused(false)}
     >
       <span className="astrid-toast__icon" aria-hidden="true">
-        <Icon name={noticeIcons[tone]} size={18} />
+        {tone === "progress" ? <Spinner /> : <Icon name={noticeIcons[tone]} size={18} />}
       </span>
       <span className="astrid-toast__message">
         {message}

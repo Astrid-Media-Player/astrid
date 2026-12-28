@@ -1,3 +1,4 @@
+import { Spinner } from "./Spinner";
 import { Tooltip } from "./Tooltip";
 import { forwardRef, useImperativeHandle, useRef } from "react";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
@@ -9,6 +10,8 @@ export type ButtonVariant = "default" | "primary" | "subtle" | "destructive";
 export type ButtonSize = "sm" | "md" | "lg";
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  /** Keep the idle content in layout while the action is pending. */
+  busyLabel?: string;
   variant?: ButtonVariant;
   size?: ButtonSize;
   /** Leading icon by semantic name. */
@@ -22,6 +25,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 /** The forwarded ref and native button attributes belong to the main action. */
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   {
+    busyLabel,
     variant = "default",
     size = "md",
     icon,
@@ -41,6 +45,14 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   const { isHeld, props: disabledProps } = useHeldDisabled(button, disabled);
   const iconOnly = icon !== undefined && (children === undefined || children === null);
   const classes = ["astrid-button", className].filter(Boolean).join(" ");
+  const content = (
+    <>
+      {icon ? (
+        <Icon name={icon} weight={iconWeight} size={size === "sm" ? 16 : size === "lg" ? 20 : 18} />
+      ) : null}
+      {children}
+    </>
+  );
   const action = (
     <button
       ref={button}
@@ -49,13 +61,20 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       data-size={size}
       data-icon-only={iconOnly || undefined}
       {...rest}
+      {...(busyLabel && { "aria-busy": true, "aria-label": busyLabel })}
       {...disabledProps}
       onClick={isHeld ? (event) => event.preventDefault() : onClick}
     >
-      {icon ? (
-        <Icon name={icon} weight={iconWeight} size={size === "sm" ? 16 : size === "lg" ? 20 : 18} />
-      ) : null}
-      {children}
+      {busyLabel ? (
+        <>
+          <span className="astrid-button__idle" aria-hidden="true">
+            {content}
+          </span>
+          <Spinner />
+        </>
+      ) : (
+        content
+      )}
     </button>
   );
   const tooltip = title ?? (iconOnly ? rest["aria-label"] : undefined);

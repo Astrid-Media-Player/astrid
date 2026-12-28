@@ -1,6 +1,6 @@
+import { Spinner } from "../../components/common/Spinner";
 import { useId } from "react";
 import { FieldDescriptionContext } from "../../components/forms/fieldDescription";
-import { Icon } from "../../components/common/Icon";
 import { t } from "../../i18n";
 import type { ReactNode } from "react";
 import { Switch } from "../../components/common/Switch";
@@ -119,7 +119,7 @@ export function ClientSwitchRow({
 export function SavingStatus() {
   return (
     <span className="astrid-settings__saving" role="status">
-      <Icon name="spinner" className="astrid-spin" size={13} />
+      <Spinner />
       {t("Saving…")}
     </span>
   );

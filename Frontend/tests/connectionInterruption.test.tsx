@@ -243,7 +243,8 @@ describe("connection banner", () => {
     expect(button.disabled).toBe(true);
     expect(button.getAttribute("aria-busy")).toBe("true");
 
-    expect(button.textContent).toBe(t("Checking…"));
+    expect(button.getAttribute("aria-label")).toBe(t("Checking…"));
+    expect(button.querySelector(".astrid-spin")).not.toBeNull();
     await act(async () => {
       h.receive({
         id: retries[0]!.id,

@@ -10,6 +10,10 @@ it("keeps short boot, sign-in and profile handoffs free of intermediate text and
     <SignInScreen key="signin" />,
     <ProfilePickerScreen key="profiles" />,
   ]) {
-    expect(renderToStaticMarkup(screen)).toBe('<div class="astrid-boot"></div>');
+    const markup = renderToStaticMarkup(screen);
+    expect(markup).toContain('class="astrid-boot"');
+    expect(markup).not.toContain("<button");
+    expect(markup.replace(/<[^>]*>/g, "")).toBe("");
+    expect(markup.match(/class="astrid-spin"/g)).toHaveLength(1);
   }
 });

@@ -237,20 +237,16 @@ struct SubtitleBrowseDialog: View {
         Button {
             browser.search()
         } label: {
-            HStack(spacing: 6) {
-                if browser.isSearching {
-                    PhosphorSpinner(size: 15)
-                }
-                Text(browser.isSearching ? L10n.string("Searching…") : L10n.string("Search"))
-                    .font(AstridFont.text(.callout, weight: .medium))
-            }
-            .foregroundStyle(AstridTokens.accentContrast)
-            .padding(.horizontal, 18)
-            .frame(height: 36)
-            .background(
-                RoundedRectangle(cornerRadius: AstridTokens.radiusMd, style: .continuous)
-                    .fill(searchButtonBackground)
-            )
+            Text(L10n.string("Search"))
+                .font(AstridFont.text(.callout, weight: .medium))
+                .accessibilityLabel(browser.isSearching ? L10n.string("Searching…") : L10n.string("Search"))
+                .foregroundStyle(AstridTokens.accentContrast)
+                .padding(.horizontal, 18)
+                .frame(height: 36)
+                .background(
+                    RoundedRectangle(cornerRadius: AstridTokens.radiusMd, style: .continuous)
+                        .fill(searchButtonBackground)
+                )
         }
         .buttonStyle(.plain)
         .disabled(!browser.canSearch)
@@ -447,9 +443,8 @@ struct SubtitleResultRow: View {
     var trailingState: some View {
         switch state {
         case .retrieving:
-            PhosphorSpinner(size: 18)
+            LoadingSpinner(size: .inline, label: L10n.string("Adding subtitle"))
                 .foregroundStyle(AstridTokens.textPrimary)
-                .accessibilityLabel(L10n.string("Adding subtitle"))
         case .stored:
             tag(L10n.string("Already on server"), tone: .neutral)
         case .activationFailed(let message):

@@ -90,16 +90,22 @@ describe("per-item metadata loading state", () => {
 
 describe("PosterCard per-item loading treatment", () => {
   it("shows the treatment only on the pending item, not on established items", () => {
-    const pending = renderToStaticMarkup(<PosterCard card={card("movie:new", "New Show", "pending")} onOpen={noop} />);
+    const pending = renderToStaticMarkup(
+      <PosterCard card={card("movie:new", "New Show", "pending")} onOpen={noop} />,
+    );
     expect(pending).toContain("astrid-poster-card__processing");
-    expect(pending).toContain("astrid-poster-card__processing-spinner");
-    expect(pending).toContain("data-metadata-loading=\"true\"");
+    expect(pending).toContain("astrid-spin");
+    expect(pending).toContain('data-metadata-loading="true"');
 
-    const matched = renderToStaticMarkup(<PosterCard card={card("movie:old", "Old Show", "matched")} onOpen={noop} />);
+    const matched = renderToStaticMarkup(
+      <PosterCard card={card("movie:old", "Old Show", "matched")} onOpen={noop} />,
+    );
     expect(matched).not.toContain("astrid-poster-card__processing");
     expect(matched).not.toContain("data-metadata-loading");
 
-    const noStatus = renderToStaticMarkup(<PosterCard card={card("movie:plain", "Plain")} onOpen={noop} />);
+    const noStatus = renderToStaticMarkup(
+      <PosterCard card={card("movie:plain", "Plain")} onOpen={noop} />,
+    );
     expect(noStatus).not.toContain("astrid-poster-card__processing");
   });
 
@@ -116,8 +122,8 @@ describe("PosterCard per-item loading treatment", () => {
       root.render(<PosterGrid items={cards} onOpen={noop} />);
     });
     const loadingIDs = () =>
-      Array.from(container.querySelectorAll(".astrid-poster-card[data-metadata-loading]")).map((node) =>
-        node.getAttribute("data-card-id"),
+      Array.from(container.querySelectorAll(".astrid-poster-card[data-metadata-loading]")).map(
+        (node) => node.getAttribute("data-card-id"),
       );
     expect(loadingIDs()).toEqual(["movie:new-a", "movie:new-b"]);
     // Both new items animate simultaneously; the old one never does.
@@ -136,7 +142,9 @@ describe("PosterCard per-item loading treatment", () => {
 
   it("derives the treatment from the central store, so a remounted (virtualised) card is correct", () => {
     const pending = card("movie:new", "New", "pending");
-    expect(renderToStaticMarkup(<PosterCard card={pending} onOpen={noop} />)).toContain("astrid-poster-card__processing");
+    expect(renderToStaticMarkup(<PosterCard card={pending} onOpen={noop} />)).toContain(
+      "astrid-poster-card__processing",
+    );
     markItemMetadataUpdated("movie:new");
     // A card mounted fresh after completion reads the store and shows nothing.
     expect(renderToStaticMarkup(<PosterCard card={pending} onOpen={noop} />)).not.toContain(
@@ -144,12 +152,16 @@ describe("PosterCard per-item loading treatment", () => {
     );
     resetItemProcessing();
     // A card mounted fresh while the item is still pending shows the treatment.
-    expect(renderToStaticMarkup(<PosterCard card={pending} onOpen={noop} />)).toContain("astrid-poster-card__processing");
+    expect(renderToStaticMarkup(<PosterCard card={pending} onOpen={noop} />)).toContain(
+      "astrid-poster-card__processing",
+    );
   });
 
   it("keeps the poster button the card's only clickable target (overlay is passive)", () => {
-    const html = renderToStaticMarkup(<PosterCard card={card("movie:new", "New", "pending")} onOpen={noop} />);
+    const html = renderToStaticMarkup(
+      <PosterCard card={card("movie:new", "New", "pending")} onOpen={noop} />,
+    );
     expect(html).toContain('aria-hidden="true"><svg');
-    expect(html).not.toContain("astrid-poster-card__processing\" role");
+    expect(html).not.toContain('astrid-poster-card__processing" role');
   });
 });

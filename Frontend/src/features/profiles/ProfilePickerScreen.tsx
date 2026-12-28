@@ -486,11 +486,12 @@ export function ProfilePickerScreen({
                 }}
               />
               <Button
+                busyLabel={state?.isCheckingPIN ? t("Checking…") : undefined}
                 type="submit"
                 variant="primary"
                 disabled={pin.length !== pinLength || state?.isCheckingPIN === true}
               >
-                {state?.isCheckingPIN ? t("Checking…") : t("Continue")}
+                {t("Continue")}
               </Button>
               <Button
                 type="button"
@@ -905,12 +906,13 @@ export function NewProfileDialog({
             {t("Cancel")}
           </Button>
           <Button
+            busyLabel={busy ? t("Creating…") : undefined}
             type="submit"
             className="astrid-confirm__button"
             variant="primary"
             disabled={busy || trimmed.length === 0}
           >
-            {busy ? t("Creating…") : t("Create profile")}
+            {t("Create profile")}
           </Button>
         </div>
       </form>
@@ -1127,12 +1129,13 @@ export function EditProfileDialog({
             {t("Cancel")}
           </Button>
           <Button
+            busyLabel={busy ? t("Saving…") : undefined}
             type="submit"
             className="astrid-confirm__button"
             variant="primary"
             disabled={!canSave || busy}
           >
-            {busy ? t("Saving…") : t("Save changes")}
+            {t("Save changes")}
           </Button>
         </div>
       </form>
@@ -1222,12 +1225,13 @@ export function ManagerPINDialog({
             {t("Cancel")}
           </Button>
           <Button
+            busyLabel={busy ? t("Checking…") : undefined}
             type="submit"
             className="astrid-confirm__button"
             variant="primary"
             disabled={pin.length !== PROFILE_PIN_LENGTH || busy}
           >
-            {busy ? t("Checking…") : t("Continue")}
+            {t("Continue")}
           </Button>
         </div>
       </form>

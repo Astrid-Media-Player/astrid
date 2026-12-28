@@ -42,23 +42,6 @@
   color: var(--text-secondary);
 }
 
-/* The one spinner. It holds still under Reduce Motion. */
-.astrid-spin {
-  animation: astrid-spin 1s linear infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .astrid-spin {
-    animation: none;
-  }
-}
-
-@keyframes astrid-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 /* --- Problem page: the logo and one calm line, centred on the window --- */
 .astrid-problem {
   display: flex;

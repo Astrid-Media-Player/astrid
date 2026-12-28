@@ -30,7 +30,7 @@ export function StateView({
   /** Overrides the retry button's label where a more specific verb fits. */
   retryLabel?: string;
   /** The one primary action for an empty state (e.g. "Search titles"). */
-  action?: { label: string; onClick: () => void };
+  action?: { label: string; busyLabel?: string; onClick: () => void };
   /** An optional quiet second path (e.g. "Browse libraries"). */
   secondary?: { label: string; onClick: () => void };
   /** Tighter layout for dialog-sized slots. */
@@ -54,7 +54,12 @@ export function StateView({
       {primary || secondary ? (
         <div className="astrid-state__actions">
           {primary ? (
-            <Button type="button" variant="primary" onClick={primary.onClick}>
+            <Button
+              type="button"
+              variant="primary"
+              busyLabel={action?.busyLabel}
+              onClick={primary.onClick}
+            >
               {primary.label}
             </Button>
           ) : null}

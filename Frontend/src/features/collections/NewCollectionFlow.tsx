@@ -493,8 +493,14 @@ export function NewCollectionFlow({
         <Button type="button" onClick={onClose} disabled={busy}>
           {t("Cancel")}
         </Button>
-        <Button type="button" variant="primary" disabled={busy || !canSubmit} onClick={create}>
-          {busy ? t("Creating…") : t("Create collection")}
+        <Button
+          busyLabel={busy ? t("Creating…") : undefined}
+          type="button"
+          variant="primary"
+          disabled={busy || !canSubmit}
+          onClick={create}
+        >
+          {t("Create collection")}
         </Button>
       </CollectionSheetFooter>
     </CollectionSheet>

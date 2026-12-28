@@ -96,12 +96,13 @@ export function ProfileRestrictionsDialog({
             {t("Cancel")}
           </Button>
           <Button
+            busyLabel={busy ? t("Saving…") : undefined}
             type="submit"
             className="astrid-confirm__button"
             variant="primary"
             disabled={busy || Object.keys(changed).length === 0}
           >
-            {busy ? t("Saving…") : t("Save changes")}
+            {t("Save changes")}
           </Button>
         </div>
       </form>

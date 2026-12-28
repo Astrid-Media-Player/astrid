@@ -337,9 +337,12 @@ export function SignInScreen({ server }: { server?: ServerSummary }) {
                       {t("Cancel")}
                     </Button>
                   ) : null}
-                  <Button type="submit" variant="primary" aria-busy={signingIn || undefined}>
-                    {signingIn ? <Icon name="spinner" size={16} className="astrid-spin" /> : null}
-                    {signingIn ? t("Signing in…") : t("Sign in")}
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    busyLabel={signingIn ? t("Signing in…") : undefined}
+                  >
+                    {t("Sign in")}
                   </Button>
                   <span className="astrid-visually-hidden" role="status">
                     {signingIn ? t("Signing in…") : ""}

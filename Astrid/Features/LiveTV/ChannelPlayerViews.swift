@@ -137,7 +137,7 @@ struct PlayerChannelMessage: View {
     var body: some View {
         VStack(spacing: 12) {
             if message.isWaiting {
-                PhosphorSpinner(size: 26).foregroundStyle(AstridTokens.textSecondary)
+                LoadingSpinner(size: .page).foregroundStyle(AstridTokens.textSecondary)
             } else {
                 PhosphorIcon(name: message.icon)
                     .frame(width: 30, height: 30)

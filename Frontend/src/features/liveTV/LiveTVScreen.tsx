@@ -1,3 +1,4 @@
+import { Spinner } from "../../components/common/Spinner";
 import { useLibraryTerms } from "../../libraryTerms";
 import { DialogPresence } from "../../components/common/DialogPresence";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
@@ -15,7 +16,6 @@ import {
   type LiveTVState,
 } from "../../bridge/types";
 import { Button } from "../../components/common/Button";
-import { Icon } from "../../components/common/Icon";
 import { SegmentedControl } from "../../components/common/SegmentedControl";
 import { StateView } from "../../components/common/StateView";
 import { Select } from "../../components/forms/Input";
@@ -432,7 +432,7 @@ function dayIndex(days: number[], ms: number, timeZone?: string): number {
 function Busy({ label }: { label: string }) {
   return (
     <span className="astrid-live__busy" role="status" aria-label={label}>
-      <Icon name="spinner" size={14} className="astrid-spin" />
+      <Spinner />
     </span>
   );
 }
@@ -442,7 +442,7 @@ function ChannelCount({ total, isPartial }: { total: number; isPartial: boolean 
     <span className="astrid-library__count astrid-live__count" role="status">
       {isPartial ? (
         <>
-          <Icon name="spinner" size={13} className="astrid-spin" />
+          <Spinner />
           {t("Still searching…")}
         </>
       ) : total === 1 ? (

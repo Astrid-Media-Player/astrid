@@ -340,12 +340,7 @@ export function ContextMenu({
             aria-hidden="true"
             data-filled={item.iconFilled || undefined}
           >
-            <Icon
-              name={item.icon}
-              size={14}
-              weight={item.iconFilled ? "fill" : "regular"}
-              className={item.icon === "spinner" ? "astrid-spin" : undefined}
-            />
+            <Icon name={item.icon} size={14} weight={item.iconFilled ? "fill" : "regular"} />
           </span>
         ) : null}
         <span className="astrid-context-menu__label">

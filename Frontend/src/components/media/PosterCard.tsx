@@ -1,3 +1,4 @@
+import { Spinner } from "../common/Spinner";
 import { kindName, useLibraryTerms } from "../../libraryTerms";
 import { Button } from "../common/Button";
 import { Tooltip } from "../common/Tooltip";
@@ -236,7 +237,7 @@ export function PosterCard({
               // Decorative: the item's loading state is presentational, and the
               // card button keeps its own name for assistive tech.
               <span className="astrid-poster-card__processing" aria-hidden="true">
-                <Icon name="refresh" size={14} className="astrid-poster-card__processing-spinner" />
+                <Spinner />
               </span>
             ) : null}
             {hasResumePoint ? (

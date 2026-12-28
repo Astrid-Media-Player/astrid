@@ -21,13 +21,13 @@ export function ConnectionBanner() {
         </span>
       </span>
       <Button
+        busyLabel={checking ? t("Checking…") : undefined}
         size="sm"
         disabled={checking}
-        aria-busy={checking}
         onClick={checkConnection}
         data-testid="connection-interruption-retry"
       >
-        {checking ? t("Checking…") : status === "failed" ? t("Try again") : t("Check connection")}
+        {status === "failed" || status === "retrying" ? t("Try again") : t("Check connection")}
       </Button>
     </div>
   );

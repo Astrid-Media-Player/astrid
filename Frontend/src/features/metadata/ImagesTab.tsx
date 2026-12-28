@@ -205,6 +205,7 @@ export function ImagesTab({
           );
         });
     };
+    reader.onabort = () => setApplying(false);
     reader.onerror = () => {
       setApplying(false);
       setLocalError(t("That request failed. Try again."));
@@ -246,15 +247,11 @@ export function ImagesTab({
           <Button
             type="button"
             size="sm"
-            aria-busy={uploading || undefined}
+            busyLabel={uploading ? t(slotLabels.upload) : undefined}
             disabled={pending}
             onClick={() => fileInput.current?.click()}
           >
-            <Icon
-              name={uploading ? "spinner" : "upload"}
-              size={13}
-              className={uploading ? "astrid-spin" : undefined}
-            />
+            <Icon name="upload" size={13} />
             {t("Upload")}
           </Button>
           <input
@@ -269,12 +266,11 @@ export function ImagesTab({
               type="button"
               size="sm"
               variant="primary"
-              aria-busy={applying || undefined}
+              busyLabel={applying ? t("Applying…") : undefined}
               disabled={pending}
               onClick={apply}
             >
-              {applying ? <Icon name="spinner" size={13} className="astrid-spin" /> : null}
-              {applying ? t("Applying…") : t(slotLabels.apply)}
+              {t(slotLabels.apply)}
             </Button>
           ) : null}
         </div>
