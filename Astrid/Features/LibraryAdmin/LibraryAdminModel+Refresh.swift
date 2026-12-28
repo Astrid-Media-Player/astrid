@@ -75,7 +75,8 @@ extension LibraryAdminModel {
         var failures = 0
         while !Task.isCancelled {
             do {
-                try await sleep(.seconds(delaySeconds))
+                try await AdminRealtimeEvents.wait(
+                    for: jobID, delay: .seconds(delaySeconds), events: jobEvents, sleep: sleep)
             } catch {
                 return
             }

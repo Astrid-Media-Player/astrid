@@ -1023,6 +1023,14 @@ admin-only activity leaks:
   `available: false` without asking the server for anyone else; `system.openAdmin`
   refuses a caller who is not the acting administrator. The app-state snapshot's
   `profile` carries `isPrimary` so the frontend can apply the same policy.
+- Events: for the acting administrator the events socket also carries `sessions`
+  and `jobs` (`AdminRealtimeEvents`). They are cues, never state, because a
+  session event need not carry its row and a job event has another shape than
+  `AdminJob`. `admin.activityChanged` tells the activity button to read
+  `admin.activity` again, with a two-minute timer in case an event is lost. A
+  metadata refresh reads its job when the job ends, no sooner than `Retry-After`
+  while it only progresses, and after a minute without an event. While either
+  channel is down, or for an account without them, both poll as before.
 - Frontend: `Frontend/src/utils/actingAdmin.ts` exports `isActingAdmin(account,
   profile)`; `HomeShell` gates the server activity button and the "Manage admin"
   account-menu item on it, `ServerActivityButton` hides itself and stops

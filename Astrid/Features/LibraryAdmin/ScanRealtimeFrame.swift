@@ -18,7 +18,7 @@ nonisolated enum ScanRealtimeFrame: Equatable, Sendable {
     /// client refreshes Continue Watching as soon as a playback stop's writes
     /// land). A channel the connection does not offer is simply not requested
     /// (`docs/realtime-api.md`).
-    static let requestedChannels = ["scans", "catalog", "user_state", "user_settings", "tv"]
+    static let requestedChannels = ["scans", "catalog", "user_state", "user_settings", "tv", "sessions", "jobs"]
 
     /// `hello`: the server offered its channels. `available` is the list.
     case hello(availableChannels: [String])
@@ -44,6 +44,8 @@ nonisolated enum ScanRealtimeFrame: Equatable, Sendable {
     case downloadEvent(DownloadRealtimeEvent)
     /// A snapshot or event on the `tv` channel.
     case tvEvent(TVRealtimeEvent)
+    /// A snapshot or event on the admin-only `sessions` or `jobs` channel.
+    case adminChanged(AdminRealtimeChange)
     /// `access_changed`: the connection's authority changed; reconnect.
     case accessChanged
     /// Anything else (another channel's frame, unknown type): ignore. That
@@ -63,6 +65,7 @@ nonisolated enum ScanRealtimeFrame: Equatable, Sendable {
         case .userSettingsChanged(let change): .userSettingsChanged(change)
         case .downloadEvent(let event): .downloadEvent(event)
         case .tvEvent(let event): .tvEvent(event)
+        case .adminChanged(let change): .adminChanged(change)
         case .hello, .subscribed, .accessChanged, .ignore: nil
         }
     }
@@ -83,14 +86,7 @@ nonisolated enum ScanRealtimeFrame: Equatable, Sendable {
                 .compactMap { $0["channel"] as? String }
             return .subscribed(rejected: rejected)
         case "snapshot":
-            if object["channel"] as? String == "tv" {
-                return .tvEvent(.snapshot(lineupRevision: lineupRevision(object)))
-            }
-            guard object["channel"] as? String == "scans",
-                  let runs = decode([ScanRunEvent].self, from: object["data"]) else {
-                return .ignore
-            }
-            return .snapshot(runs)
+            return parseSnapshot(object)
         case "event":
             return parseEvent(object)
         case "access_changed":
@@ -98,6 +94,27 @@ nonisolated enum ScanRealtimeFrame: Equatable, Sendable {
         default:
             return .ignore
         }
+    }
+
+    private static func parseSnapshot(_ object: [String: Any]) -> ScanRealtimeFrame {
+        switch object["channel"] as? String {
+        case "tv":
+            return .tvEvent(.snapshot(lineupRevision: lineupRevision(object)))
+        case "sessions":
+            return .adminChanged(.sessionsSubscribed)
+        case "jobs":
+            return .adminChanged(.jobsSubscribed)
+        case "scans":
+            return decode([ScanRunEvent].self, from: object["data"]).map(ScanRealtimeFrame.snapshot) ?? .ignore
+        default:
+            return .ignore
+        }
+    }
+
+    private static func parseAdminEvent(_ object: [String: Any]) -> ScanRealtimeFrame {
+        if object["channel"] as? String == "sessions" { return .adminChanged(.sessionsChanged) }
+        guard let id = (object["data"] as? [String: Any])?["id"] as? String else { return .ignore }
+        return .adminChanged(.jobChanged(id: id, isProgress: object["event"] as? String == "job.progress"))
     }
 
     private static func lineupRevision(_ object: [String: Any]) -> String? {
@@ -125,6 +142,7 @@ nonisolated enum ScanRealtimeFrame: Equatable, Sendable {
         guard let channel = object["channel"] as? String else { return .ignore }
         if channel == "tv" { return parseTVEvent(object) }
         if channel == "user_settings" { return parseUserSettingsEvent(object) }
+        if channel == "sessions" || channel == "jobs" { return parseAdminEvent(object) }
         if channel == "scans" {
             guard let run = decode(ScanRunEvent.self, from: object["data"]) else {
                 return .ignore

@@ -86,6 +86,8 @@ final class WebSessionController {
     /// The live library-management state for the acting administrator, made on
     /// first use and reset with the page caches (profile change, sign out).
     @ObservationIgnored var libraryAdminModel: LibraryAdminModel?
+    /// Cues from Silo's admin channels, shared by everything that would poll.
+    @ObservationIgnored lazy var adminEvents = makeAdminEvents()
     /// The session-level realtime events connection (Silo's events socket:
     /// the `catalog` channel for every profile, plus the admin-only `scans`
     /// channel). Started when a profile's Home becomes active and reset with

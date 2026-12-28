@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -9,6 +9,7 @@ import { BridgeClient } from "../src/bridge/client";
 import { createShim } from "../src/bridge/shim";
 import type { AppStateSnapshot, BridgeRequest } from "../src/bridge/types";
 import { Icon } from "../src/components/common/Icon";
+import { ServerActivityButton } from "../src/features/admin/ServerActivityButton";
 import { t } from "../src/i18n";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -135,6 +136,95 @@ describe("server activity button", () => {
     expect(fallback).not.toBeNull();
     expect(fallback?.closest(".astrid-activity-row")?.textContent).toContain("Good News");
 
+    act(() => root.unmount());
+  });
+});
+
+describe("server activity cadence", () => {
+  afterEach(() => vi.useRealTimers());
+
+  /** Answers each read only when told to, so a test can act during one. */
+  async function mount(isLive: boolean) {
+    vi.useFakeTimers();
+    const pending: string[] = [];
+    let reads = 0;
+    const { receive, bridge } = createShim((request) => {
+      reads += 1;
+      pending.push(request.id);
+    });
+    const root = createRoot(document.body.appendChild(document.createElement("div")));
+    await act(async () =>
+      root.render(
+        <BridgeProvider bridge={new BridgeClient(bridge)}>
+          <ServerActivityButton openTitle={() => {}} />
+        </BridgeProvider>,
+      ),
+    );
+    const advance = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
+    const answer = (available = true) =>
+      act(async () => {
+        const id = pending.shift();
+        if (!id) throw new Error("nothing is being read");
+        receive({
+          id,
+          ok: true,
+          result: {
+            schema: "admin.activity.v1",
+            available,
+            streams: [],
+            jobs: [],
+            watchingCount: 0,
+            isLive,
+          },
+        });
+      });
+    const announce = () =>
+      act(async () => receive({ event: "admin.activityChanged", payload: {} }));
+    await advance(0);
+    return { reads: () => reads, advance, answer, announce, root };
+  }
+
+  it("reads on an event and rarely otherwise while events arrive", async () => {
+    const { reads, advance, answer, announce, root } = await mount(true);
+    await answer();
+    await advance(119_000);
+    expect(reads()).toBe(1);
+    await announce();
+    expect(reads()).toBe(2);
+    await answer();
+    await advance(119_000);
+    expect(reads()).toBe(2);
+    await advance(1_000);
+    expect(reads()).toBe(3);
+    act(() => root.unmount());
+  });
+
+  it("keeps polling without events", async () => {
+    const { reads, advance, answer, root } = await mount(false);
+    await answer();
+    await advance(30_000);
+    expect(reads()).toBe(2);
+    act(() => root.unmount());
+  });
+
+  it("reads once more for changes announced during a read", async () => {
+    const { reads, answer, announce, root } = await mount(true);
+    await announce();
+    await announce();
+    expect(reads()).toBe(1);
+    await answer();
+    expect(reads()).toBe(2);
+    await answer();
+    expect(reads()).toBe(2);
+    act(() => root.unmount());
+  });
+
+  it("stops for good once the server refuses the profile", async () => {
+    const { reads, advance, answer, announce, root } = await mount(true);
+    await answer(false);
+    await announce();
+    await advance(300_000);
+    expect(reads()).toBe(1);
     act(() => root.unmount());
   });
 });

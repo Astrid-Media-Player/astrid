@@ -30,6 +30,7 @@ extension WebSessionController {
             }
         )
         model.isRealtimeConnected = { [weak self] in self?.realtimeEvents?.isConnected == true }
+        model.jobEvents = adminEvents
         model.onChange = { [weak self] in
             self?.emitLibraryAdminChanged()
         }

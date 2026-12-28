@@ -477,6 +477,8 @@ export const Events = {
   /** Localized media changed (the profile's `catalog.metadata_language` was
    * written or reset): screens showing catalog text re-read it. */
   localizationChanged: "catalog.localizationChanged",
+  /** The server's streams or running jobs changed: read `admin.activity` again. */
+  adminActivityChanged: "admin.activityChanged",
   /** One item's artwork changed through the metadata editor's Images tab:
    * carries that item's fresh (cache-busted) poster/backdrop/still URLs so
    * every mounted representation of that item swaps to the new image; no
@@ -1588,6 +1590,8 @@ export interface AdminActivityState {
   streams: AdminStreamPayload[];
   jobs: AdminJobPayload[];
   watchingCount: number;
+  /** Whether `admin.activityChanged` announces every change right now. */
+  isLive?: boolean;
 }
 
 // --- Library management (administrators) -----------------------------------

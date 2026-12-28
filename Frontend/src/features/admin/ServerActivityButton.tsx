@@ -1,9 +1,10 @@
 import { Button } from "../../components/common/Button";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Commands } from "../../bridge/types";
+import { Commands, Events } from "../../bridge/types";
 import type { AdminActivityState } from "../../bridge/types";
 import { useBridge } from "../../app/BridgeContext";
+import { useBridgeEvent } from "../../hooks/useBridgeEvent";
 import { Icon } from "../../components/common/Icon";
 import { Tooltip } from "../../components/common/Tooltip";
 import { Skeleton } from "../../components/common/Skeleton";
@@ -11,8 +12,10 @@ import { ArtworkImage } from "../../components/media/ArtworkImage";
 import { useArtworkImage } from "../../components/media/ArtworkUpdates";
 import { t } from "../../i18n";
 
-/** Poll cadence matching the native heartbeat: quicker while activity is
- * happening or the popover is open, slower when quiet. */
+/** Poll cadence. Silo's events announce changes while they arrive, so the
+ * timer only covers a lost one. Without them it is quicker while activity is
+ * happening or the popover is open, and slower when quiet. */
+const LIVE_INTERVAL_MS = 120_000;
 const ACTIVE_INTERVAL_MS = 10_000;
 const QUIET_INTERVAL_MS = 30_000;
 const FAILED_INTERVAL_MS = 60_000;
@@ -81,6 +84,9 @@ export function ServerActivityButton({ openTitle }: { openTitle: (itemID: string
   const triggerRef = useRef<HTMLDivElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
   const polling = useRef<{ open: boolean } | null>(null);
+  // Reads now, instead of when the timer is next due.
+  const readNow = useRef<() => void>(() => {});
+  const latest = useRef<AdminActivityState | null>(null);
   // The server answered `available: false`: this profile is not the acting
   // administrator, so the control leaves the toolbar.
   const unavailable = useRef(false);
@@ -95,6 +101,7 @@ export function ServerActivityButton({ openTitle }: { openTitle: (itemID: string
       });
       if (polling.current !== request) return;
       unavailable.current = next.available === false;
+      latest.current = next;
       setState(next);
     } catch {
       // A transient read failure keeps the last known state on screen.
@@ -103,22 +110,36 @@ export function ServerActivityButton({ openTitle }: { openTitle: (itemID: string
     }
   }, [bridge, open]);
 
+  useBridgeEvent(Events.adminActivityChanged, () => readNow.current());
+
   // Poll while mounted (only the acting administrator reaches this button).
   useEffect(() => {
     let cancelled = false;
     let timer: number | undefined;
+    let reading = false;
+    let changed = false;
     const tick = async () => {
-      await refresh();
-      if (cancelled) return;
       // The server said this profile is not the acting administrator: stop
       // asking rather than polling a refused read forever.
       if (unavailable.current) return;
-      timer = window.setTimeout(tick, nextInterval());
+      // A change announced during a read may not be in its answer.
+      changed = true;
+      if (reading) return;
+      reading = true;
+      window.clearTimeout(timer);
+      while (changed && !cancelled && !unavailable.current) {
+        changed = false;
+        await refresh();
+      }
+      reading = false;
+      if (!cancelled && !unavailable.current) timer = window.setTimeout(tick, nextInterval());
     };
+    readNow.current = () => void tick();
     const nextInterval = () => {
-      const current = state;
+      const current = latest.current;
       if (!current) return QUIET_INTERVAL_MS;
       if (current.failure) return FAILED_INTERVAL_MS;
+      if (current.isLive) return LIVE_INTERVAL_MS;
       if (open || current.watchingCount > 0 || current.jobs.length > 0) return ACTIVE_INTERVAL_MS;
       return QUIET_INTERVAL_MS;
     };
@@ -128,7 +149,6 @@ export function ServerActivityButton({ openTitle }: { openTitle: (itemID: string
       if (timer !== undefined) window.clearTimeout(timer);
     };
     // Re-arm when the popover opens/closes so the cadence follows it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refresh, open]);
 
   // Position the popover under the button and close on outside press / Escape.

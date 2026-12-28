@@ -52,6 +52,9 @@ nonisolated enum WebBridgeEvents {
     /// cache-busted for that item only, so every mounted representation of the
     /// item swaps to the new image without any listing being re-read.
     static let artworkChanged = "catalog.artworkChanged"
+    /// The server's streams or running jobs changed: the activity button reads
+    /// `admin.activity` again.
+    static let adminActivityChanged = "admin.activityChanged"
     /// A library's management operations (filesystem scan, metadata refresh)
     /// changed state: the sidebar updates its active-operation indicator.
     static let libraryAdminChanged = "library.adminChanged"

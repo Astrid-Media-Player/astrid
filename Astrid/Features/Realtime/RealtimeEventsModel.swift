@@ -26,6 +26,8 @@
 //    once.
 //  * `user_settings` (every authenticated account): `user_settings.changed`
 //    names a changed setting, never its value.
+//  * `sessions` and `jobs` (acting administrator only): cues to read the
+//    server's activity and running jobs again (`AdminRealtimeEvents`).
 //
 //  Silo ends every connection after five minutes, so a replacement is opened
 //  shortly before and nothing is missed. Otherwise the connection reconnects by
@@ -70,6 +72,8 @@ final class RealtimeEventsModel {
     /// A `tv` frame: the profile's schedule or lineup changed, or one of its
     /// live sessions ended.
     @ObservationIgnored var onTVEvent: (@MainActor (TVRealtimeEvent) -> Void)?
+    /// A `sessions` or `jobs` frame, for the acting administrator.
+    @ObservationIgnored var onAdminChanged: (@MainActor (AdminRealtimeChange) -> Void)?
     /// The active scans snapshot sent when the `scans` subscription begins.
     @ObservationIgnored var onScanSnapshot: (@MainActor ([ScanRunEvent]) -> Void)?
     /// One `scan.*` status change on the `scans` channel.
@@ -321,6 +325,7 @@ final class RealtimeEventsModel {
         case .userSettingsChanged(let change): onUserSettingsChanged?(change)
         case .downloadEvent(let event): onDownloadEvent?(event)
         case .tvEvent(let event): onTVEvent?(event)
+        case .adminChanged(let change): onAdminChanged?(change)
         case .subscribed, .ended: break
         }
     }
