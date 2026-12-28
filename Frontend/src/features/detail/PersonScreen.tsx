@@ -4,6 +4,7 @@ import { ArtworkImage } from "../../components/media/ArtworkImage";
 import { Commands } from "../../bridge/types";
 import type { CatalogCardPayload, PersonState } from "../../bridge/types";
 import { useBridge } from "../../app/BridgeContext";
+import { useTitleSelection } from "../selection/useTitleSelection";
 import { useCommandState } from "../../hooks/useCommandState";
 import { useTitleChangeRefresh } from "../../hooks/useTitleChangeRefresh";
 import { usePlaybackChangeRefresh } from "../../hooks/usePlaybackSurfaceRefresh";
@@ -175,6 +176,12 @@ export function PersonScreen({
   useTitleChangeRefresh(() => person.refresh());
   usePlaybackChangeRefresh(() => person.refresh());
 
+  const titles = useTitleSelection({
+    items: person.data?.credits ?? [],
+    scope: personID,
+    canRefreshMetadata: onRefreshMetadata !== undefined,
+  });
+
   if (person.loading && !person.data) {
     return (
       <div className="astrid-detail" role="status" aria-busy="true" aria-label={t("Loading…")}>
@@ -284,7 +291,12 @@ export function PersonScreen({
 
       {person.data.credits.length > 0 ? (
         <section>
-          <h3 className="astrid-detail__section-title">{t("Titles")}</h3>
+          {titles.toolbar(
+            <div className="astrid-page__heading">
+              <h3 className="astrid-detail__section-title">{t("Titles")}</h3>
+              {titles.button}
+            </div>,
+          )}
           <PosterGrid
             items={person.data.credits}
             onOpen={openTitle}
@@ -295,6 +307,7 @@ export function PersonScreen({
             onEditMetadata={onEditMetadata}
             onMatch={onMatch}
             onRefreshMetadata={onRefreshMetadata}
+            selection={titles.cards}
           />
         </section>
       ) : null}

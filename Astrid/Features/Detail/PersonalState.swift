@@ -92,13 +92,13 @@ extension HomeClient: PersonalStateWriting {
 
     /// `removeHistoryEntries`. Never repeated on a lost answer: a second
     /// removal could take a viewing that happened in between.
-    func removeFromHistory(itemID: String, wholeShow: Bool, _ scope: ProfileScope) async throws {
+    func removeFromHistory(itemIDs: [String], wholeShow: Bool, _ scope: ProfileScope) async throws {
         let url = SiloRequestURL.make(path: "/api/v2/history/remove", baseURL: scope.baseURL)
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try diagnostics.encodeBody(
-            ["targets": [["content_id": itemID, "scope": wholeShow ? "show" : "item"]]],
+            ["targets": itemIDs.map { ["content_id": $0, "scope": wholeShow ? "show" : "item"] }],
             method: "POST", url: url, context: .profile(scope), operationName: "removeHistoryEntries")
         try await sendWithoutResponse(request, scope: scope, operationName: "removeHistoryEntries")
     }

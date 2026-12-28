@@ -167,7 +167,8 @@ img {
   font-size: var(--text-caption);
 }
 
-.astrid-button:disabled {
+.astrid-button:disabled,
+.astrid-selection-bar .astrid-button[aria-disabled="true"] {
   opacity: 0.45;
   cursor: default;
 }

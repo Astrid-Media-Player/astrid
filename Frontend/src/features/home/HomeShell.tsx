@@ -111,7 +111,12 @@ import {
   useSidebarLayout,
   type SidebarLayoutScope,
 } from "../../utils/sidebarLayout";
-import { CardFlagsContext, type CardFlagOverrides } from "../../components/media/CardFlags";
+import {
+  CardFlagsContext,
+  UpdateCardFlagsContext,
+  type CardFlagOverride,
+  type CardFlagOverrides,
+} from "../../components/media/CardFlags";
 import { YearNavigationContext } from "../../components/media/YearLink";
 import { invalidateSeriesCounts, resetSeriesCounts } from "../../components/media/SeriesCounts";
 import { t } from "../../i18n";
@@ -1040,6 +1045,12 @@ export function HomeShell({
       [itemID]: { ...current[itemID], isFavorite },
     }));
   }, []);
+  const updateCardFlags = useCallback((cardIDs: string[], change: CardFlagOverride) => {
+    setCardFlags((current) => ({
+      ...current,
+      ...Object.fromEntries(cardIDs.map((id) => [id, { ...current[id], ...change }])),
+    }));
+  }, []);
   const editMetadataAction = canEditMetadata ? editMetadata : undefined;
   const matchItemAction = canEditMetadata ? matchItem : undefined;
   const editItemMetadataAction = canEditMetadata ? editItemMetadata : undefined;
@@ -1695,58 +1706,61 @@ export function HomeShell({
             >
               <ServerActionsDisabled.Provider value={serverPageDisabled}>
                 <CardFlagsContext.Provider value={cardFlags}>
-                  <YearNavigationContext.Provider value={yearNavigation}>
-                    <RouteView
-                      route={route}
-                      setRoute={(next) => navigate(next)}
-                      goBack={goBack}
-                      onNotice={(message, tone) => setNotice({ message, tone })}
-                      clearSearch={clearSearch}
-                      openSidebar={openSidebar}
-                      firstLibraryDestination={firstLibraryDestination}
-                      home={home}
-                      openTitle={openTitle}
-                      openWrapped={openWrapped}
-                      openCollection={openCollection}
-                      openSection={openSection}
-                      playCard={playCard}
-                      removeFromContinueWatching={removeFromContinueWatching}
-                      playFromBeginning={playFromBeginning}
-                      toggleFavorite={toggleFavorite}
-                      toggleWatchlist={toggleWatchlist}
-                      onWatchlistChanged={watchlistChanged}
-                      onFavoriteChanged={favoriteChanged}
-                      onEditMetadata={editMetadataAction}
-                      onMatch={matchItemAction}
-                      onEditItemMetadata={editItemMetadataAction}
-                      onMatchItem={matchItemByIDAction}
-                      onRefreshMetadata={refreshMetadataAction}
-                      onRefreshItemMetadata={refreshItemMetadataAction}
-                      terminology={downloadTerms}
-                      liveTV={{
-                        hasChannels: hasLiveTV,
-                        rows: hasLiveTV ? liveTVRows.data : undefined,
-                        refresh: liveTVRows.sync,
-                        onOpenAdmin: actingAdmin
-                          ? () => void bridge.send(Commands.openAdmin, {}).catch(() => {})
-                          : undefined,
-                      }}
-                      removingIDs={removingIDs}
-                      onTitleLoaded={setSidebarTitle}
-                      onBackdrop={showBackdrop}
-                      serverUnavailable={serverUnavailable}
-                      search={{
-                        query: searchLocation?.query ?? "",
-                        scope: searchLocation?.scope ?? searchScope,
-                        genre: route.kind === "search" ? route.genre : undefined,
-                        onScopeChange: (scope) => submitSearch(searchLocation?.query ?? "", scope),
-                        onGenreChange: setSearchGenre,
-                        letter: route.kind === "search" ? route.letter : undefined,
-                        onLetterChange: setSearchLetter,
-                        onClearFilters: clearSearchFilters,
-                      }}
-                    />
-                  </YearNavigationContext.Provider>
+                  <UpdateCardFlagsContext.Provider value={updateCardFlags}>
+                    <YearNavigationContext.Provider value={yearNavigation}>
+                      <RouteView
+                        route={route}
+                        setRoute={(next) => navigate(next)}
+                        goBack={goBack}
+                        onNotice={(message, tone) => setNotice({ message, tone })}
+                        clearSearch={clearSearch}
+                        openSidebar={openSidebar}
+                        firstLibraryDestination={firstLibraryDestination}
+                        home={home}
+                        openTitle={openTitle}
+                        openWrapped={openWrapped}
+                        openCollection={openCollection}
+                        openSection={openSection}
+                        playCard={playCard}
+                        removeFromContinueWatching={removeFromContinueWatching}
+                        playFromBeginning={playFromBeginning}
+                        toggleFavorite={toggleFavorite}
+                        toggleWatchlist={toggleWatchlist}
+                        onWatchlistChanged={watchlistChanged}
+                        onFavoriteChanged={favoriteChanged}
+                        onEditMetadata={editMetadataAction}
+                        onMatch={matchItemAction}
+                        onEditItemMetadata={editItemMetadataAction}
+                        onMatchItem={matchItemByIDAction}
+                        onRefreshMetadata={refreshMetadataAction}
+                        onRefreshItemMetadata={refreshItemMetadataAction}
+                        terminology={downloadTerms}
+                        liveTV={{
+                          hasChannels: hasLiveTV,
+                          rows: hasLiveTV ? liveTVRows.data : undefined,
+                          refresh: liveTVRows.sync,
+                          onOpenAdmin: actingAdmin
+                            ? () => void bridge.send(Commands.openAdmin, {}).catch(() => {})
+                            : undefined,
+                        }}
+                        removingIDs={removingIDs}
+                        onTitleLoaded={setSidebarTitle}
+                        onBackdrop={showBackdrop}
+                        serverUnavailable={serverUnavailable}
+                        search={{
+                          query: searchLocation?.query ?? "",
+                          scope: searchLocation?.scope ?? searchScope,
+                          genre: route.kind === "search" ? route.genre : undefined,
+                          onScopeChange: (scope) =>
+                            submitSearch(searchLocation?.query ?? "", scope),
+                          onGenreChange: setSearchGenre,
+                          letter: route.kind === "search" ? route.letter : undefined,
+                          onLetterChange: setSearchLetter,
+                          onClearFilters: clearSearchFilters,
+                        }}
+                      />
+                    </YearNavigationContext.Provider>
+                  </UpdateCardFlagsContext.Provider>
                 </CardFlagsContext.Provider>
               </ServerActionsDisabled.Provider>
             </div>

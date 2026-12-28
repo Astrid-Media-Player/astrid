@@ -8,6 +8,7 @@ import { useTitleChangeRefresh } from "../../hooks/useTitleChangeRefresh";
 import { usePlaybackChangeRefresh } from "../../hooks/usePlaybackSurfaceRefresh";
 import { PosterGrid } from "../../components/media/PosterCard";
 import { StateView } from "../../components/common/StateView";
+import { useTitleSelection } from "../selection/useTitleSelection";
 import { PosterGridSkeleton } from "./PageSkeletons";
 import { formatCount, t } from "../../i18n";
 
@@ -67,6 +68,13 @@ export function SectionBrowserScreen({
       (previous, next) => (next.items.length < previous.items.length ? previous : next),
     );
 
+  const titles = useTitleSelection({
+    items: state?.items ?? [],
+    scope: `${location.scope}/${location.libraryID ?? "-"}/${location.sectionID}`,
+    hasMore: state?.hasMore,
+    canRefreshMetadata: onRefreshMetadata !== undefined,
+  });
+
   const titleWidth = Math.min(Math.max(location.title.length * 13, 120), 320);
 
   if (section.error) {
@@ -93,14 +101,17 @@ export function SectionBrowserScreen({
 
   return (
     <div className="astrid-page--scroll">
-      <div className="astrid-section-browser__header">
-        <h2 className="astrid-page__title">{state.title}</h2>
-        {total !== undefined ? (
-          <span className="astrid-section-browser__count">
-            {t(total === 1 ? "1 title" : "{count} titles", { count: formatCount(total) })}
-          </span>
-        ) : null}
-      </div>
+      {titles.toolbar(
+        <div className="astrid-section-browser__header">
+          <h2 className="astrid-page__title">{state.title}</h2>
+          {total !== undefined ? (
+            <span className="astrid-section-browser__count">
+              {t(total === 1 ? "1 title" : "{count} titles", { count: formatCount(total) })}
+            </span>
+          ) : null}
+          <span className="astrid-selection-start">{titles.button}</span>
+        </div>,
+      )}
       <PosterGrid
         items={state.items}
         liveRevision={section.liveRevision}
@@ -112,6 +123,7 @@ export function SectionBrowserScreen({
         onEditMetadata={onEditMetadata}
         onMatch={onMatch}
         onRefreshMetadata={onRefreshMetadata}
+        selection={titles.cards}
       />
       {hasMore && !state.isLoadingMore && (
         <PageContinuation key={shown} shown={shown} loadMore={loadMore} />

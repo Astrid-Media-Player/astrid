@@ -9582,3 +9582,166 @@ button.astrid-settings__nav-heading {
     transition: none;
   }
 }
+
+/* --- Selecting several titles ---
+ * The selection bar lies over the page's own toolbar, which keeps its place,
+ * so no card moves when selection starts or ends. */
+.astrid-selection-slot {
+  display: grid;
+  align-items: center;
+  min-width: 0;
+}
+
+.astrid-selection-slot > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.astrid-selection-slot[data-active] {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--bg);
+}
+
+.astrid-selection-slot[data-active] > .astrid-selection-slot__page {
+  visibility: hidden;
+}
+
+.astrid-selection-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.astrid-selection-bar__count {
+  min-width: 88px;
+  font-size: var(--text-callout);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.astrid-selection-bar__divider {
+  width: 1px;
+  height: 18px;
+  background: var(--border-strong);
+}
+
+.astrid-selection-bar__end,
+.astrid-selection-start {
+  margin-left: auto;
+}
+
+.astrid-selection-bar__end {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.astrid-page__heading-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.astrid-poster-card__select {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1.5px solid rgb(255 255 255 / 80%);
+  border-radius: var(--radius-sm);
+  background: rgb(0 0 0 / 55%);
+  color: var(--accent-contrast);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--motion-fast);
+}
+
+.astrid-poster-card:is(:hover, [data-selecting], :has(:focus-visible)) .astrid-poster-card__select {
+  opacity: 1;
+}
+
+.astrid-poster-card[data-selected] .astrid-poster-card__select {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+/* The square and a badge in the same corner would cover each other. */
+.astrid-poster-card:is(:hover, [data-selecting], :has(:focus-visible)):has(
+    .astrid-poster-card__select
+  )
+  .astrid-badges[data-position="top-left"] {
+  opacity: 0;
+}
+
+.astrid-poster-card[data-selecting] {
+  cursor: pointer;
+  user-select: none;
+}
+
+.astrid-poster-card[data-selecting] .astrid-poster-card__artwork:hover {
+  transform: none;
+}
+
+.astrid-poster-card[data-selected] .astrid-poster-card__media {
+  outline: 3px solid var(--accent-hover);
+  outline-offset: 2px;
+}
+
+.astrid-poster-card__subtitle--failed {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--warning);
+}
+
+/* A list row is outlined as a whole, with room around its artwork. */
+.astrid-download-library--list .astrid-poster-card {
+  width: calc(100% + 2 * var(--space-2));
+  max-width: none;
+  margin-inline: calc(-1 * var(--space-2));
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-md);
+}
+
+.astrid-download-library--list .astrid-poster-card[data-selected] {
+  outline: 2px solid var(--accent-hover);
+  outline-offset: -3px;
+  background: var(--accent-soft);
+}
+
+.astrid-download-library--list .astrid-poster-card[data-selected] .astrid-poster-card__media {
+  outline: none;
+}
+
+.astrid-collection-picker__list {
+  display: flex;
+  flex-direction: column;
+  max-height: 320px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.astrid-collection-picker__list .astrid-menu-item {
+  justify-content: space-between;
+  width: 100%;
+}
+
+.astrid-collection-picker__list small {
+  color: var(--text-tertiary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .astrid-poster-card__select {
+    transition: none;
+  }
+}

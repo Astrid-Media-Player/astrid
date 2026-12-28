@@ -30,7 +30,7 @@ struct PersonalStateTests {
             try await client.setRating(nil, itemID: "movie:1", scope)
             try await client.setNotInterested(true, itemID: "movie:1", scope)
             try await client.setNotInterested(false, itemID: "movie:1", scope)
-            try await client.removeFromHistory(itemID: "episode:1", wholeShow: true, scope)
+            try await client.removeFromHistory(itemIDs: ["episode:1"], wholeShow: true, scope)
         }
         #expect(sent.map { "\($0.method) \($0.url.path)" } == [
             "PUT /api/v2/ratings/movie:1", "DELETE /api/v2/ratings/movie:1",
@@ -98,7 +98,7 @@ struct PersonalStateTests {
     func aFailedHistoryRemovalIsSentOnce() async throws {
         let sent = try await requests([SiloStubResponse(status: 503)]) { client, scope in
             await #expect(throws: SiloAPIError.self) {
-                try await client.removeFromHistory(itemID: "movie:1", wholeShow: false, scope)
+                try await client.removeFromHistory(itemIDs: ["movie:1"], wholeShow: false, scope)
             }
         }
         #expect(sent.count == 1)

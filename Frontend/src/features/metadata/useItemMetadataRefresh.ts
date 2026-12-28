@@ -61,6 +61,26 @@ function refreshBusy(state: ItemMetadataRefreshStatePayload | undefined): boolea
 /** Clears every per-item refresh record (sign-out, profile change, tests). */
 export function resetItemRefreshStates(): void {
   refreshStates.clear();
+  bulkRefreshes.clear();
+}
+
+// Titles whose refresh was asked for with a whole selection, by item id. The
+// selection reports which ones started, so only a later failure needs a toast.
+const bulkRefreshes = new Map<string, { title: string; started: boolean }>();
+
+/** Names the titles of a refresh about to be asked for together. */
+export function followBulkRefresh(titles: [itemID: string, title: string][]): void {
+  for (const [itemID, title] of titles) bulkRefreshes.set(itemID, { title, started: false });
+}
+
+/** Says which of them the server accepted. The rest are forgotten. */
+export function settleBulkRefresh(asked: string[], startedIDs: string[]): void {
+  const started = new Set(startedIDs);
+  for (const itemID of asked) {
+    const entry = bulkRefreshes.get(itemID);
+    if (entry && started.has(itemID)) entry.started = true;
+    else bulkRefreshes.delete(itemID);
+  }
 }
 
 /**
@@ -192,6 +212,14 @@ export function useItemMetadataRefresh(
   const applyState = useCallback(
     (itemID: string, state: ItemMetadataRefreshStatePayload) => {
       recordItemRefreshState(itemID, state);
+      const bulk = bulkRefreshes.get(itemID);
+      if (bulk && !refreshBusy(state)) {
+        bulkRefreshes.delete(itemID);
+        if (state.phase === "succeeded") refreshedRef.current?.(itemID);
+        if (state.phase === "succeeded" || !bulk.started) return;
+        titles.current.set(itemID, bulk.title);
+        announced.current.delete(itemID);
+      }
       announceOutcome(itemID, state);
     },
     [announceOutcome],

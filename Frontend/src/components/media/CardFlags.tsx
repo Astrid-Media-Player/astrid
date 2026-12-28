@@ -13,6 +13,11 @@ export type CardFlagOverrides = Record<string, CardFlagOverride>;
 
 export const CardFlagsContext = createContext<CardFlagOverrides>({});
 
+/** Merges a confirmed change into the flags of many cards. */
+export const UpdateCardFlagsContext = createContext<
+  (cardIDs: string[], change: CardFlagOverride) => void
+>(() => {});
+
 export function useCardFlags(cardID: string): CardFlagOverride | undefined {
   const overrides = useContext(CardFlagsContext);
   return overrides[cardID];

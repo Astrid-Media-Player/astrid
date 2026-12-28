@@ -53,6 +53,7 @@ export function PosterCard({
   contextMenuOnCard = false,
   extraMenuItems,
   onExtraMenuSelect,
+  selection,
 }: {
   card: CatalogCardPayload;
   /** Landscape presentation for stills-led rows (Continue Watching): the 16:9
@@ -99,6 +100,15 @@ export function PosterCard({
   extraMenuItems?: ContextMenuItem[];
   /** Handles an item selected from `extraMenuItems`. */
   onExtraMenuSelect?: (id: string) => void;
+  /** The card can be selected with others on its page. */
+  selection?: {
+    /** Selection mode is on: a click anywhere on the card selects it. */
+    active: boolean;
+    selected: boolean;
+    /** The last action on the selection could not change this title. */
+    failed?: boolean;
+    onSelect: (range: boolean) => void;
+  };
 }) {
   const offline = useContext(ServerActionsDisabled);
   const watched = useWatchedAction(card);
@@ -147,9 +157,21 @@ export function PosterCard({
 
   const progress = card.progress ?? 0;
   const hasResumePoint = !card.isWatched && progress > 0 && progress < 1;
+  const selecting = selection?.active === true;
+  // Taking the click on its way down keeps selecting from ever opening or
+  // playing a title, whichever part of the card is under the pointer.
+  const selectOnClick = (event: React.MouseEvent) => {
+    if (!selection || !(selecting || event.metaKey || event.shiftKey)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    selection.onSelect(event.shiftKey);
+  };
   const body = (
     <div
       className="astrid-poster-card"
+      data-selecting={selecting || undefined}
+      data-selected={(selecting && selection?.selected) || undefined}
+      onClickCapture={selection ? selectOnClick : undefined}
       data-card-id={card.id}
       data-arrived={arrived || undefined}
       data-layout={landscape ? "landscape" : undefined}
@@ -161,6 +183,8 @@ export function PosterCard({
           className="astrid-poster-card__open"
           onClick={handleOpen}
           aria-label={card.headline}
+          role={selecting ? "checkbox" : undefined}
+          aria-checked={selecting ? selection?.selected : undefined}
           aria-describedby={contentRatingDescription ? contentRatingDescriptionID : undefined}
         >
           <div className="astrid-poster-card__media">
@@ -205,14 +229,27 @@ export function PosterCard({
             {!landscape ? <PosterIndicators card={card} /> : null}
           </div>
         </button>
-        {onPlay && card.isPlayable ? <PlayBadge onClick={handlePlay} /> : null}
+        {selection ? (
+          <button
+            type="button"
+            className="astrid-poster-card__select"
+            aria-label={t("Select {title}", { title: card.headline })}
+            // In selection mode the poster itself is the checkbox.
+            aria-hidden={selecting || undefined}
+            tabIndex={selecting ? -1 : undefined}
+            onClick={() => selection.onSelect(false)}
+          >
+            {selecting && selection.selected ? <Icon name="check" size={14} /> : null}
+          </button>
+        ) : null}
+        {onPlay && card.isPlayable && !selecting ? <PlayBadge onClick={handlePlay} /> : null}
       </div>
       {contentRatingDescription ? (
         <span id={contentRatingDescriptionID} className="astrid-visually-hidden">
           {contentRatingDescription}
         </span>
       ) : null}
-      {quickActions ? (
+      {quickActions && !selecting ? (
         <QuickActions
           card={card}
           favorite={flags?.isFavorite ?? card.userState?.isFavorite === true}
@@ -224,23 +261,34 @@ export function PosterCard({
       {/* The title and subtitle are their own clickable targets, so the
           lettering opens the title just like the poster does. For an episode
           the title is the show and the subtitle is the episode itself. */}
-      <button type="button" className="astrid-poster-card__title" onClick={handleOpen}>
+      <button
+        type="button"
+        className="astrid-poster-card__title"
+        tabIndex={selecting ? -1 : undefined}
+        onClick={handleOpen}
+      >
         {card.headline}
       </button>
       {kindText ? <span className="astrid-poster-card__kind">{kindText}</span> : null}
-      {subtitle ? (
+      {selecting && selection?.selected && selection.failed ? (
+        <span className="astrid-poster-card__subtitle astrid-poster-card__subtitle--failed">
+          <Icon name="warningCircle" size={13} />
+          {t("Not changed")}
+        </span>
+      ) : subtitle ? (
         seriesID ? (
           <button
             type="button"
             className="astrid-poster-card__subtitle astrid-poster-card__subtitle--link"
             onClick={handleOpenEpisode}
             aria-label={subtitle}
+            tabIndex={selecting ? -1 : undefined}
           >
             {subtitle}
           </button>
         ) : (
           <span className="astrid-poster-card__subtitle">
-            {card.year !== undefined && subtitle === String(card.year) ? (
+            {!selecting && card.year !== undefined && subtitle === String(card.year) ? (
               <YearLink year={card.year} kind={card.kind} />
             ) : (
               subtitle
@@ -366,6 +414,7 @@ export function PosterCard({
   // The poster, its play control and the title open the card’s menu.
   return (
     <ContextMenu
+      disabled={selecting}
       openOnSelector={
         contextMenuOnCard
           ? undefined
@@ -426,6 +475,25 @@ function PlayBadge({ onClick }: { onClick: (e: React.MouseEvent) => void }) {
   );
 }
 
+/** What a grid needs to draw a selection on its cards. */
+export interface CardSelection {
+  active: boolean;
+  has: (id: string) => boolean;
+  /** A selected title that the last action could not change. */
+  hasFailed: (id: string) => boolean;
+  toggle: (id: string, range?: boolean) => void;
+}
+
+/** One card's part in its grid's selection. */
+export function cardSelection(selection: CardSelection, cardID: string) {
+  return {
+    active: selection.active,
+    selected: selection.has(cardID),
+    failed: selection.hasFailed(cardID),
+    onSelect: (range: boolean) => selection.toggle(cardID, range),
+  };
+}
+
 type CardAction = (card: CatalogCardPayload) => void;
 
 /** What a row or grid does for any of its cards. */
@@ -443,6 +511,7 @@ interface CardHandlers {
   /** Actions of the page's own, after the shared ones in each card's menu. */
   menuItems?: (card: CatalogCardPayload) => ContextMenuItem[];
   onMenuItem?: (id: string, card: CatalogCardPayload) => void;
+  onSelect?: (cardID: string, range: boolean) => void;
 }
 
 interface ListCardProps {
@@ -454,6 +523,9 @@ interface ListCardProps {
   arrived?: boolean;
   kindLabel?: boolean;
   removeFromCollectionDisabled?: boolean;
+  selecting?: boolean;
+  selected?: boolean;
+  selectionFailed?: boolean;
 }
 
 /** Keeps the list's newest handlers without passing new props to its cards. */
@@ -474,13 +546,22 @@ function useCardHandlers(handlers: CardHandlers) {
  * second during a download, and every read answers new card objects. Its cards
  * render again only when a value they show has changed.
  */
-const ListCard = memo(function ListCard({ card, handlers, offers, ...rest }: ListCardProps) {
+const ListCard = memo(function ListCard({
+  card,
+  handlers,
+  offers,
+  selecting = false,
+  selected = false,
+  selectionFailed,
+  ...rest
+}: ListCardProps) {
   // A language change has to reach the cards the list would otherwise skip.
   useLocale();
   const actions = useMemo(() => {
     const names = new Set(offers.split(" "));
-    const action = (name: Exclude<keyof CardHandlers, "onOpen" | "menuItems" | "onMenuItem">) =>
-      names.has(name) ? () => handlers.current[name]?.(card) : undefined;
+    const action = (
+      name: Exclude<keyof CardHandlers, "onOpen" | "menuItems" | "onMenuItem" | "onSelect">,
+    ) => (names.has(name) ? () => handlers.current[name]?.(card) : undefined);
     return {
       onOpen: (itemID: string) => handlers.current.onOpen(itemID),
       onPlay: action("onPlay"),
@@ -499,6 +580,16 @@ const ListCard = memo(function ListCard({ card, handlers, offers, ...rest }: Lis
       card={card}
       {...actions}
       {...rest}
+      selection={
+        offers.split(" ").includes("onSelect")
+          ? {
+              active: selecting,
+              selected,
+              failed: selectionFailed,
+              onSelect: (range) => handlers.current.onSelect?.(card.id, range),
+            }
+          : undefined
+      }
       extraMenuItems={handlers.current.menuItems?.(card)}
       onExtraMenuSelect={(id) => handlers.current.onMenuItem?.(id, card)}
     />
@@ -638,6 +729,7 @@ export function PosterGrid({
   liveRevision,
   kindLabel = false,
   empty,
+  selection,
 }: {
   items: CatalogCardPayload[];
   onOpen: (itemID: string) => void;
@@ -669,6 +761,8 @@ export function PosterGrid({
   /** Name each card's kind under its title ("TV show" / "Film"), for mixed grids. */
   kindLabel?: boolean;
   empty?: ReactNode;
+  /** From `useTitleSelection`: the cards can be selected together. */
+  selection?: CardSelection;
 }) {
   // Series cards show their season count under the title ("2 seasons").
   useSeriesCounts(items);
@@ -684,6 +778,7 @@ export function PosterGrid({
     onRemoveFromCollection,
     menuItems,
     onMenuItem,
+    onSelect: selection?.toggle,
   });
   const gridRef = useRef<HTMLDivElement>(null);
   if (items.length === 0 && empty) {
@@ -705,6 +800,9 @@ export function PosterGrid({
             removeFromCollectionDisabled={removeFromCollectionDisabled?.(card) ?? false}
             arrived={arrivedIDs?.has(card.id) ?? false}
             kindLabel={kindLabel}
+            selecting={selection?.active}
+            selected={selection?.has(card.id)}
+            selectionFailed={selection?.hasFailed(card.id)}
           />
         ))}
       </LiveItems>

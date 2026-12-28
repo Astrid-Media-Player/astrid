@@ -26,6 +26,7 @@ import { Toast, ToastRegion } from "../../components/common/Toast";
 import { ContextMenu } from "../../components/menus/ContextMenu";
 import { Input } from "../../components/forms/Input";
 import { PosterGrid } from "../../components/media/PosterCard";
+import { useTitleSelection } from "../selection/useTitleSelection";
 import { useCommandState } from "../../hooks/useCommandState";
 import { useLiveRefresh } from "../../hooks/useLiveRefresh";
 import { useTitleChangeRefresh } from "../../hooks/useTitleChangeRefresh";
@@ -236,6 +237,27 @@ export function CollectionViewScreen({
 
   const loadMore = () => detail.continuePage(Commands.collectionMore, { collectionID, source });
 
+  // The in-collection filter narrows the visible titles by name.
+  const filterQuery = filterText.trim().toLowerCase();
+  const filtering = filterQuery.length > 0;
+  const visibleItems = filtering
+    ? (state?.items ?? []).filter((item) => item.title.toLowerCase().includes(filterQuery))
+    : (state?.items ?? []);
+  const cards = visibleItems.map(itemToCard);
+  const titles = useTitleSelection({
+    items: cards,
+    scope: `${source}/${collectionID}/${filterQuery}`,
+    hasMore: state?.hasMoreItems,
+    canRefreshMetadata: onRefreshMetadata !== undefined,
+    collection:
+      source === "user" && canEdit && isManual
+        ? { id: collectionID, name: displayTitle }
+        : undefined,
+    onChanged: (action) => {
+      if (action === "collection") void detail.refresh();
+    },
+  });
+
   if (detail.error) {
     return (
       <div className="astrid-page--scroll astrid-collection-view">
@@ -274,13 +296,6 @@ export function CollectionViewScreen({
     );
   }
 
-  // The in-collection filter narrows the visible titles by name.
-  const filterQuery = filterText.trim().toLowerCase();
-  const filtering = filterQuery.length > 0;
-  const visibleItems = filtering
-    ? state.items.filter((item) => item.title.toLowerCase().includes(filterQuery))
-    : state.items;
-  const cards = visibleItems.map(itemToCard);
   // Titles the collection already holds are not offered for adding again.
   const presentIDs = new Set(state.items.map((item) => item.itemID));
   const addResults = state.searchResults.filter((result) => !presentIDs.has(result.itemID));
@@ -487,21 +502,25 @@ export function CollectionViewScreen({
         </div>
       ) : null}
 
-      {state.items.length > 0 ? (
-        <FilterToolbar
-          label={t("Collection filters")}
-          leading={
-            <SearchInput
-              inputRef={filterInputRef}
-              label={t("Search this collection's titles")}
-              placeholder={t("Search in this collection")}
-              value={filterText}
-              onChange={setFilterText}
-              clearsOnEscape
-            />
-          }
-        />
-      ) : null}
+      {state.items.length > 0
+        ? titles.toolbar(
+            <FilterToolbar
+              label={t("Collection filters")}
+              leading={
+                <SearchInput
+                  inputRef={filterInputRef}
+                  label={t("Search this collection's titles")}
+                  placeholder={t("Search in this collection")}
+                  value={filterText}
+                  onChange={setFilterText}
+                  clearsOnEscape
+                />
+              }
+            >
+              {titles.button}
+            </FilterToolbar>,
+          )
+        : null}
 
       {state.itemsError ? (
         <StateView
@@ -545,6 +564,7 @@ export function CollectionViewScreen({
             return !canRemoveItem(item);
           }}
           arrivedIDs={live.arrivedIDs}
+          selection={titles.cards}
           kindLabel
           empty={
             state.hasMoreItems ? null : (

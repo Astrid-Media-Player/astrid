@@ -18,6 +18,8 @@ import type {
   DownloadSubscriptionUpdateRequest,
 } from "../../bridge/types";
 import { useBridgeEvent } from "../../hooks/useBridgeEvent";
+import { useSelection } from "../../hooks/useSelection";
+import { SelectButton, SelectionBar, SelectionSlot } from "../selection/SelectionToolbar";
 import { useCommandState } from "../../hooks/useCommandState";
 import { useBridge } from "../../app/BridgeContext";
 import { ContextMenu } from "../../components/menus/ContextMenu";
@@ -27,7 +29,7 @@ import { SegmentedControl } from "../../components/common/SegmentedControl";
 import { CardSkeleton } from "../../components/media/CardSkeleton";
 import { PosterFallback } from "../../components/media/PosterCard";
 import { StateView } from "../../components/common/StateView";
-import { formatDate, t } from "../../i18n";
+import { formatCount, formatDate, t } from "../../i18n";
 import {
   formatBytes,
   formatRemainingTime,
@@ -130,6 +132,13 @@ export function DownloadsScreen({
     () => groupDownloads(filteredCompletedEntries),
     [filteredCompletedEntries],
   );
+  const selection = useSelection({
+    items: completedGroups,
+    idOf: (group) => group.key,
+    scope: completedFilter,
+    // The list on this Mac is complete: a title that leaves it was removed.
+    keepsMissing: false,
+  });
   const selectedSeriesGroup = selectedSeriesKey
     ? completedGroups.find((group) => group.key === selectedSeriesKey && group.isShow)
     : undefined;
@@ -331,10 +340,31 @@ export function DownloadsScreen({
           library.replace(result);
         } else {
           let last: DownloadsLibraryState | undefined;
+          const refusals: unknown[] = [];
           for (const downloadID of request.ids) {
-            last = await bridge.send<DownloadsLibraryState>(Commands.downloadsDelete, {
-              downloadID,
-            });
+            try {
+              last = await bridge.send<DownloadsLibraryState>(Commands.downloadsDelete, {
+                downloadID,
+              });
+            } catch (error: unknown) {
+              refusals.push(error);
+            }
+          }
+          if (refusals.length > 0) {
+            // The rest are gone. Those that stayed are still selected.
+            setActionError(
+              [
+                t(
+                  "{count, plural, one {# download wasn't removed.} other {# downloads weren't removed.}}",
+                  { count: formatCount(refusals.length) },
+                ),
+                isBridgeError(refusals[0]) ? refusals[0].message : "",
+              ]
+                .filter(Boolean)
+                .join(" "),
+            );
+          } else if (selection.active) {
+            selection.end();
           }
           if (last) {
             library.replace(last);
@@ -368,6 +398,28 @@ export function DownloadsScreen({
       ),
     });
   };
+
+  const layoutControl = (
+    <SegmentedControl
+      value={layout}
+      onChange={(next) => changeLayout(next as DownloadLayout)}
+      ariaLabel={t("Download layout")}
+      options={[
+        {
+          value: "list",
+          label: <Icon name="list" size={15} />,
+          ariaLabel: t("List view"),
+          tooltip: t("List view"),
+        },
+        {
+          value: "grid",
+          label: <Icon name="grid" size={15} />,
+          ariaLabel: t("Grid view"),
+          tooltip: t("Grid view"),
+        },
+      ]}
+    />
+  );
 
   // The initial skeleton is driven by whether the two authoritative reads
   // have data yet, not by transient pending flags during later refreshes.
@@ -652,48 +704,54 @@ export function DownloadsScreen({
               className="astrid-downloads__section astrid-downloads__library-section"
               aria-label={activeGroups.length > 0 ? t("Completed") : t("Downloaded titles")}
             >
-              <FilterToolbar
-                label={t("Filter downloads")}
-                leading={
-                  <>
-                    {activeGroups.length > 0 ? (
-                      <h3 className="astrid-downloads__heading" id="astrid-downloads-completed">
-                        {t("Completed")}
-                      </h3>
-                    ) : null}
-                    <SegmentedControl
-                      ariaLabel={t("Media type")}
-                      value={completedFilter}
-                      onChange={(next) => setCompletedFilter(next as typeof completedFilter)}
-                      options={[
-                        { value: "all", label: t("All") },
-                        { value: "movie", label: capitalizeTerm(terminology.movies.plural) },
-                        { value: "show", label: capitalizeTerm(terminology.shows.plural) },
-                      ]}
-                    />
-                  </>
+              <SelectionSlot
+                active={selection.active}
+                bar={
+                  <SelectionBar
+                    selection={selection}
+                    busy={removing}
+                    actions={[
+                      {
+                        id: "remove",
+                        label: t("Remove downloads"),
+                        destructive: true,
+                        onSelect: () =>
+                          requestRemoveDownloads(
+                            selection.selected.flatMap((group) => group.entries),
+                          ),
+                      },
+                    ]}
+                  >
+                    {layoutControl}
+                  </SelectionBar>
                 }
               >
-                <SegmentedControl
-                  value={layout}
-                  onChange={(next) => changeLayout(next as DownloadLayout)}
-                  ariaLabel={t("Download layout")}
-                  options={[
-                    {
-                      value: "list",
-                      label: <Icon name="list" size={15} />,
-                      ariaLabel: t("List view"),
-                      tooltip: t("List view"),
-                    },
-                    {
-                      value: "grid",
-                      label: <Icon name="grid" size={15} />,
-                      ariaLabel: t("Grid view"),
-                      tooltip: t("Grid view"),
-                    },
-                  ]}
-                />
-              </FilterToolbar>
+                <FilterToolbar
+                  label={t("Filter downloads")}
+                  leading={
+                    <>
+                      {activeGroups.length > 0 ? (
+                        <h3 className="astrid-downloads__heading" id="astrid-downloads-completed">
+                          {t("Completed")}
+                        </h3>
+                      ) : null}
+                      <SegmentedControl
+                        ariaLabel={t("Media type")}
+                        value={completedFilter}
+                        onChange={(next) => setCompletedFilter(next as typeof completedFilter)}
+                        options={[
+                          { value: "all", label: t("All") },
+                          { value: "movie", label: capitalizeTerm(terminology.movies.plural) },
+                          { value: "show", label: capitalizeTerm(terminology.shows.plural) },
+                        ]}
+                      />
+                    </>
+                  }
+                >
+                  {layoutControl}
+                  {completedGroups.length > 0 ? <SelectButton selection={selection} /> : null}
+                </FilterToolbar>
+              </SelectionSlot>
               {completedGroups.length === 0 ? (
                 <p className="astrid-downloads__filter-empty">
                   {t("No downloads match this filter.")}
@@ -714,6 +772,7 @@ export function DownloadsScreen({
                   onChangeQuality={openQualityChange}
                   onCancelQualityChange={cancelQualityChange}
                   onOpenSeries={setSelectedSeriesKey}
+                  selection={selection}
                 />
               ) : null}
               {library.data && library.data.pendingProgressCount > 0 ? (
