@@ -26,6 +26,7 @@ extension PlaybackStage {
         seasonEpisodeOrder = []
         let reader = episodeNavigationReader
         let resolver = sourceResolver
+        attachEpisodeSwitcher(for: playback, model: model)
         episodeNavigationTask = Task { [weak self] in
             let navigation: EpisodeNavigation
             if let resolver {
@@ -48,21 +49,60 @@ extension PlaybackStage {
         from current: PlaybackRequest,
         model: PlayerModel
     ) {
-        guard let target, target.id != current.itemID,
+        let queue = target.map {
+            EpisodeNavigationPlanner.continuationQueue(
+                targetEpisodeID: $0.id,
+                currentEpisodeID: current.itemID,
+                currentQueue: current.queue,
+                seasonEpisodeIDs: seasonEpisodeOrder)
+        }
+        changeEpisode(to: target?.id, queue: queue ?? [], from: current, model: model)
+    }
+
+    /// Starts the episode the viewer chose from where they left it. One
+    /// transition runs at a time.
+    private func changeEpisode(
+        to targetID: String?, queue: [String], from current: PlaybackRequest, model: PlayerModel
+    ) {
+        guard let targetID, targetID != current.itemID,
               self.model === model, currentRequest?.itemID == current.itemID,
               episodeTransitionTask == nil else {
             if self.model === model { model.update(isChangingEpisode: false) }
             return
         }
-        let queue = EpisodeNavigationPlanner.continuationQueue(
-            targetEpisodeID: target.id,
-            currentEpisodeID: current.itemID,
-            currentQueue: current.queue,
-            seasonEpisodeIDs: seasonEpisodeOrder)
         beginEpisodeTransition(
-            to: target.id, from: current, model: model,
+            to: targetID, from: current, model: model,
             options: EpisodeTransitionOptions(
                 queue: queue, startPosition: nil, restoresPlayingNext: false))
+    }
+
+    /// Gives an episode's player the list of its series' episodes. Nothing is
+    /// read until the viewer opens it.
+    private func attachEpisodeSwitcher(for playback: PlaybackRequest, model: PlayerModel) {
+        guard let resolver = sourceResolver, let seriesID = playback.seriesID, !seriesID.isEmpty,
+              let season = playback.seasonNumber else { return }
+        let switcher = EpisodeSwitcherModel(
+            episodeID: playback.itemID, season: season, episodeNumber: playback.episodeNumber,
+            source: EpisodeSwitcherModel.Source(
+                seasons: { [weak resolver] in await resolver?.seasons(for: playback, seriesID: seriesID) ?? [] },
+                episodes: { [weak resolver] season in
+                    guard let resolver else { throw CancellationError() }
+                    return try await resolver.episodeListing(for: playback, seriesID: seriesID, season: season)
+                },
+                isServerUnavailable: { [weak resolver] in resolver?.serverUnavailable() ?? false }))
+        switcher.onChoose = { [weak self, weak model] choice in
+            guard let self, let model else { return }
+            guard let current = self.currentRequest else { return model.update(isChangingEpisode: false) }
+            let queue = choice.season == season
+                ? EpisodeNavigationPlanner.continuationQueue(
+                    targetEpisodeID: choice.episodeID, currentEpisodeID: current.itemID,
+                    currentQueue: current.queue, seasonEpisodeIDs: choice.seasonEpisodeIDs)
+                : EpisodeNavigationPlanner.queue(
+                    jumpingTo: choice.episodeID, currentQueue: current.queue,
+                    seasonEpisodeIDs: choice.seasonEpisodeIDs)
+            self.changeEpisode(to: choice.episodeID, queue: queue, from: current, model: model)
+        }
+        model.episodeSwitcher = switcher
     }
 
     /// Goes on to the next part of the title that is playing.

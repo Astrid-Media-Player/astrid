@@ -1421,8 +1421,8 @@ pause and stop use filled Phosphor glyphs.
 The full player's primary controls are one horizontally centred group, in the
 order **Previous episode · Skip Back · Play/Pause · Skip Forward · Next
 episode · Stop**.
-The now-playing block stays at the left and retry, volume, subtitles and
-settings at the right; the row wraps to a second line when the window is too
+The now-playing block stays at the left and retry, volume, episodes, subtitles
+and settings at the right; the row wraps to a second line when the window is too
 narrow, keeping the transport centred.
 
 - **Previous / Next** navigate between episodes of the current season only.
@@ -1444,6 +1444,20 @@ narrow, keeping the transport centred.
   skip. Both disable until there is a plan, and on a live channel without a
   rewind window; Skip Forward also disables at the live edge. TV channels use
   the same intervals.
+- **Episodes** (`EpisodeSwitcherModel`, `EpisodeSwitcherPanel`) appears beside
+  the volume control when an episode plays. Its panel lists the series' seasons
+  (`listSeriesSeasons`) and episodes (`listSeasonEpisodes`) over the picture,
+  opened on the one playing. Playback goes on while the viewer browses. A
+  choice uses the same transition as Previous and Next, so the episode resumes
+  from its saved position and only one session runs. The queue then follows
+  the chosen episode, including in another season.
+  Nothing is read until the panel opens. Each season is kept for the rest of
+  the playback and refreshed on the next opening. Without the server, the
+  panel lists downloads, or keeps the list it has and marks what is not
+  downloaded. An episode without a readable file cannot be chosen.
+  Up and Down move between episodes, Left and Right change season, Return
+  plays, and Escape or a click on the picture closes the panel. Other keys,
+  such as Space, still reach the player.
 - **Interval changes** apply to an open player at once
   (`PlaybackStage+SkipIntervals`). One made in Astrid comes from its write. One
   made on another client arrives as `user_settings.changed`, which names the

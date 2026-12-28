@@ -36,6 +36,7 @@ struct PhosphorIcon: View {
         case speakerX
         case subtitles
         case listBullets
+        case queue
         case slidersHorizontal
         case gauge
         case info

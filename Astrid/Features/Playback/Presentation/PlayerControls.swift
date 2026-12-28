@@ -84,9 +84,13 @@ struct PlayerControls: View {
         // While a menu dialog is open, the transport shortcuts must not fire
         // underneath it: a key pass returns `.ignored` (unhandled) only when no
         // menu is showing, so the dialog owns the keyboard until it closes.
-        .onKeyPress { _ in
-            model.openMenu == nil ? .ignored : .handled
+        .onKeyPress { press in
+            // The episode panel takes its own keys and leaves the rest, such
+            // as Space and F, to the player it sits over.
+            if model.openMenu == .episodes { return model.handleEpisodeKey(press.key) ? .handled : .ignored }
+            return model.openMenu == nil ? .ignored : .handled
         }
+        .onChange(of: model.openMenu == .episodes) { isFocused = true }
         // The subtitle browser dialog owns the keyboard while it is open (its
         // search field takes Return). Binding the menu-open latch to the open
         // state keeps the chrome from fading out under the dialog.
@@ -237,6 +241,7 @@ struct PlayerControls: View {
                 menuButton(.channels, icon: .listBullets, label: L10n.string("Channels"))
             }
             volumeControl
+            if model.episodeSwitcher != nil { episodesButton }
             if hasSubtitleMenu { subtitleMenu }
             // A live session has one picture, one sound and one speed.
             if model.channel?.isLive != true, !showsChannelMessage { settingsMenu }
@@ -394,6 +399,17 @@ struct PlayerControls: View {
 }
 
 extension PlayerControls {
+    /// Opens and closes the episode panel, for an episode only.
+    private var episodesButton: some View {
+        episodeButton(
+            .queue, label: L10n.string("Episodes"), identifier: "player-episodes-button", enabled: true
+        ) {
+            controls.reveal()
+            model.toggleEpisodes()
+        }
+        .accessibilityAddTraits(model.openMenu == .episodes ? .isSelected : [])
+    }
+
     /// A media clock: hours only when there are hours to show.
     static func clock(_ seconds: Double) -> String {
         guard seconds.isFinite, seconds >= 0 else { return "0:00" }

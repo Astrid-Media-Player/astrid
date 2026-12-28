@@ -102,6 +102,7 @@ final class PlaybackSourceResolver {
     var modelContainer: @MainActor () -> ModelContainer? = { nil }
     var serverUnavailable: @MainActor () -> Bool = { false }
     var navigationReader: @MainActor () -> any PlayingNextReading = { HomeClient() }
+    var seasonsReader: @MainActor () -> any SeriesSeasonsReading = { HomeClient() }
     var scopeProvider: @MainActor () async -> ProfileScope? = { nil }
 
     // MARK: - Local lookup
@@ -160,40 +161,6 @@ final class PlaybackSourceResolver {
                 "The downloaded file was removed from this Mac. Download it again to watch offline.")
         }
         return L10n.string("The downloaded file is missing. Download it again.")
-    }
-
-    /// Local episodes of a season, in canonical episode order, validated as
-    /// actually playable. Used when Silo cannot be reached and for immediate
-    /// offline previous/next and automatic continuation.
-    func localEpisodes(seriesID: String, season: Int) -> [EpisodeSummary] {
-        guard let manager = downloadManager() else { return [] }
-        return manager.records.compactMap { record -> EpisodeSummary? in
-            guard record.isPlayable,
-                  let data = manager.offlinePlaybackData(downloadID: record.downloadID) else { return nil }
-            let manifest = data.manifest
-            let candidateSeries = record.seriesID ?? manifest.seriesID ?? data.contentID
-            let candidateSeason = record.seasonNumber ?? manifest.seasonNumber
-            guard candidateSeries == seriesID,
-                  candidateSeason == season,
-                  let episodeID = record.episodeID ?? data.episodeID,
-                  let episodeNumber = record.episodeNumber ?? manifest.episodeNumber else { return nil }
-            let runtimeMinutes = manifest.runtime
-                ?? Int(saturating: (manifest.durationSeconds / 60).rounded())
-            return EpisodeSummary(
-                id: episodeID, seasonNumber: season, episodeNumber: episodeNumber,
-                episodeNumberEnd: nil, title: record.title,
-                overview: manifest.overview ?? "",
-                runtimeMinutes: max(0, runtimeMinutes), airDate: "",
-                stillURL: data.backdropURL ?? data.posterURL,
-                hasReadableFile: true, progress: nil,
-                seriesTitle: manifest.seriesTitle ?? "",
-                stillIsEpisodeStill: false)
-        }.sorted { left, right in
-            if left.episodeNumber != right.episodeNumber {
-                return left.episodeNumber < right.episodeNumber
-            }
-            return left.id < right.id
-        }
     }
 
     /// Chooses a locally available episode for a series card when Silo is
