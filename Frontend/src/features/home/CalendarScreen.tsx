@@ -1,3 +1,6 @@
+import { SearchInput } from "../../components/forms/SearchInput";
+import { Button } from "../../components/common/Button";
+import { Select } from "../../components/forms/Input";
 import { useEffect, useRef, useState } from "react";
 import {
   Commands,
@@ -263,84 +266,61 @@ export function CalendarScreen({
           onChange={setFilter}
         />
         {libraries.length > 1 && (
-          <select
-            aria-label={t("All libraries")}
-            value={libraryID ?? ""}
-            onChange={(e) => onChange(selected, e.target.value || undefined)}
-          >
-            <option value="">{t("All libraries")}</option>
-            {libraries.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name}
-              </option>
-            ))}
-          </select>
+          <div className="release-calendar__select">
+            <Select
+              aria-label={t("All libraries")}
+              value={libraryID ?? ""}
+              onChange={(e) => onChange(selected, e.target.value || undefined)}
+            >
+              <option value="">{t("All libraries")}</option>
+              {libraries.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </Select>
+          </div>
         )}
-        <div className="astrid-search-field" role="search">
-          <Icon name="search" size={16} className="astrid-search-field__icon" />
-          <input
-            className="astrid-search-field__input"
-            type="search"
-            placeholder={t("Search releases…")}
-            aria-label={t("Search releases")}
-            value={search}
-            spellCheck={false}
-            autoComplete="off"
-            autoCorrect="off"
-            onChange={(event) => setSearch(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Escape") {
-                event.preventDefault();
-                setSearch("");
-              }
-            }}
-          />
-          {search ? (
-            <Tooltip label={t("Clear search")}>
-              <button
-                type="button"
-                className="astrid-search-field__clear"
-                aria-label={t("Clear search")}
-                onClick={() => setSearch("")}
-              >
-                <Icon name="close" size={12} />
-              </button>
-            </Tooltip>
-          ) : null}
-        </div>
-        <Tooltip label={t("Refresh")}>
-          <button type="button" aria-label={t("Refresh")} onClick={() => void handleRefresh()}>
-            <Icon name="refresh" size={16} />
-          </button>
-        </Tooltip>
+        <SearchInput
+          className="release-calendar__search"
+          label={t("Search releases")}
+          placeholder={t("Search releases…")}
+          value={search}
+          onChange={setSearch}
+          clearsOnEscape
+        />
+        <Button
+          size="sm"
+          icon="refresh"
+          aria-label={t("Refresh")}
+          onClick={() => void handleRefresh()}
+        />
       </header>
       <header>
         <h3 aria-live="polite">
           {monthStart(month).toLocaleDateString(locale, { month: "long", year: "numeric" })}
         </h3>
-        <button
-          type="button"
+        <Button
+          size="sm"
+          icon="chevronLeft"
           aria-label={t("Previous month")}
           onClick={() => {
             if (search) void goToMatchingMonth(-1);
             else move(-1);
           }}
-        >
-          <Icon name="chevronLeft" size={15} />
-        </button>
-        <button type="button" onClick={() => onChange(undefined, libraryID)}>
+        />
+        <Button size="sm" onClick={() => onChange(undefined, libraryID)}>
           {t("Today")}
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          size="sm"
+          icon="chevronRight"
           aria-label={t("Next month")}
           onClick={() => {
             if (search) void goToMatchingMonth(1);
             else move(1);
           }}
-        >
-          <Icon name="chevronRight" size={15} />
-        </button>
+        />
         <SegmentedControl
           ariaLabel={t("Calendar display")}
           options={options(modes)}

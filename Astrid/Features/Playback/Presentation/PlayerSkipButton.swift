@@ -22,7 +22,7 @@ struct PlayerSkipButton: View {
             ZStack {
                 PhosphorIcon(name: isBack ? .arrowCounterClockwise : .arrowClockwise)
                 Text(PlayerModel.skipSecondsText(isBack ? model.skipBackSeconds : model.skipForwardSeconds))
-                    .font(AstridFont.primary(size: 8, weight: .semibold))
+                    .font(AstridFont.fitted(size: 8, weight: .semibold))
                     .minimumScaleFactor(0.5)
                     .lineLimit(1)
             }

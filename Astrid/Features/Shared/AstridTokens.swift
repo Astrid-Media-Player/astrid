@@ -37,7 +37,7 @@ enum AstridTokens {
     /// `--text-secondary`.
     static let textSecondary = rgba(0xF3ECE4, 0.66)
     /// `--text-tertiary`.
-    static let textTertiary = rgba(0xF3ECE4, 0.42)
+    static let textTertiary = rgba(0xF3ECE4, 0.52)
 
     // MARK: - Lines
 

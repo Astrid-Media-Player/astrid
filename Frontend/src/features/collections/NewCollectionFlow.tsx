@@ -2,6 +2,9 @@
 // a sidebar listing the three collection kinds (Manual, Smart, Synced list)
 // beside the form for the chosen kind, with the sheet's grouped fields and
 // footer action bar. Creating opens the new collection's editor.
+import { Tabs } from "../../components/common/Tabs";
+import { SearchInput } from "../../components/forms/SearchInput";
+import { Notice } from "../../components/common/Notice";
 import { SheetHeader } from "../../components/common/SheetHeader";
 import { useEffect, useRef, useState } from "react";
 import { Commands } from "../../bridge/types";
@@ -196,7 +199,7 @@ export function NewCollectionFlow({
       return;
     }
     if (kind === "smart" && !query.groups.some((group) => group.rules.length > 0)) {
-      setError(t("Please add at least one complete rule before saving."));
+      setError(t("Add at least one complete rule before saving."));
       return;
     }
     // Opened from a library's Collections tab, the smart rules draw from that
@@ -336,12 +339,7 @@ export function NewCollectionFlow({
       <CollectionSheetContent>
         <SheetHeader title={heading} description={activeKind.detail} />
 
-        {error ? (
-          <div className="astrid-collection-notice" data-tone="error" role="alert">
-            <Icon name="warningCircle" size={15} />
-            <span>{error}</span>
-          </div>
-        ) : null}
+        {error ? <Notice tone="error">{error}</Notice> : null}
 
         <form
           className="astrid-collection-form"
@@ -724,38 +722,22 @@ function SyncedPicker({
     <div className="astrid-synced-picker">
       <div className="astrid-synced-picker__bar">
         {tabs.length > 1 ? (
-          <div
-            className="astrid-synced-picker__tabs"
-            role="tablist"
-            aria-label={t("Browse lists to follow")}
-          >
-            {tabs.map((option) => (
-              <button
-                key={option.id}
-                type="button"
-                role="tab"
-                aria-selected={activeTab === option.id}
-                className="astrid-synced-picker__tab"
-                onClick={() => setTab(option.id)}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
+          <Tabs
+            ariaLabel={t("Browse lists to follow")}
+            items={tabs}
+            value={activeTab}
+            onChange={setTab}
+          />
         ) : (
           <span className="astrid-synced-picker__heading">{tabs[0]?.label}</span>
         )}
-        <label className="astrid-synced-picker__search">
-          <Icon name="search" size={13} />
-          <input
-            type="search"
-            aria-label={t("Search MDBList lists")}
-            placeholder={t("Search MDBList lists")}
-            value={searchText}
-            spellCheck={false}
-            onChange={(event) => onSearch(event.target.value)}
-          />
-        </label>
+        <SearchInput
+          size="sm"
+          className="astrid-synced-picker__search"
+          label={t("Search MDBList lists")}
+          value={searchText}
+          onChange={onSearch}
+        />
       </div>
       {noMatches ? (
         <p className="astrid-synced-picker__empty">{t("No lists match your search.")}</p>

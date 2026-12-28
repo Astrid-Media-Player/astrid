@@ -21,12 +21,12 @@ struct PlayerNoticeBar: View {
                 .frame(width: 16, height: 16)
                 .foregroundStyle(toneColor)
             Text(notice.message)
-                .font(AstridFont.primary(size: 13, weight: .regular))
+                .font(AstridFont.text(.caption2))
                 .foregroundStyle(AstridTokens.textPrimary)
                 .lineLimit(2)
             if let label = notice.secondaryActionLabel {
                 Button(label, action: onSecondaryAction)
-                    .font(AstridFont.primary(size: 13, weight: .medium))
+                    .font(AstridFont.text(.caption2, weight: .medium))
                     .foregroundStyle(AstridTokens.textSecondary)
                     .layoutPriority(1)
                     .buttonStyle(PlayerPromptButtonStyle(hoverFill: AstridTokens.surfaceActive,
@@ -35,7 +35,7 @@ struct PlayerNoticeBar: View {
             }
             if let label = notice.actionLabel {
                 Button(label, action: onAction)
-                    .font(AstridFont.primary(size: 13, weight: .medium))
+                    .font(AstridFont.text(.caption2, weight: .medium))
                     .foregroundStyle(AstridTokens.accentContrast)
                     .layoutPriority(1)
                     .buttonStyle(PlayerPromptButtonStyle(hoverFill: AstridTokens.accentHover,
@@ -86,7 +86,7 @@ struct PlayerOutageNotice: View {
                         .frame(width: 16, height: 16)
                         .foregroundStyle(AstridTokens.warning)
                     Text(message)
-                        .font(AstridFont.primary(size: 13, weight: .medium))
+                        .font(AstridFont.text(.caption2, weight: .medium))
                         .foregroundStyle(AstridTokens.textPrimary)
                 }
                 .padding(.horizontal, 14)
@@ -132,7 +132,7 @@ struct PlayerStateIndicator: View {
                 PhosphorSpinner(size: 14)
                     .foregroundStyle(.white)
                 Text(label)
-                    .font(AstridFont.primary(size: 15, weight: .medium))
+                    .font(AstridFont.text(.callout, weight: .medium))
                     .foregroundStyle(.white)
             }
             .padding(.horizontal, 14)

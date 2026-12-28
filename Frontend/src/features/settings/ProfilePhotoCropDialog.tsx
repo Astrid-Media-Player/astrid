@@ -4,12 +4,14 @@
 // profile photo on the server. "Use photo" rasterises the frame to a 512×512
 // JPEG and hands the file to the caller; Cancel/backdrop/Escape close without
 // upload.
+import { Notice } from "../../components/common/Notice";
 import { Button } from "../../components/common/Button";
 import { Slider } from "../../components/forms/Slider";
 import { Tooltip } from "../../components/common/Tooltip";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { isSearchableSelectTarget } from "../../components/forms/selectNavigation";
+import { useDialogTransition } from "../../hooks/useDialogTransition";
 import { useFocusTrap } from "../../hooks/useFocusTrap";
 import { Icon } from "../../components/common/Icon";
 import { t } from "../../i18n";
@@ -29,7 +31,6 @@ import {
 
 const FRAME_SIZE = 288;
 const PREVIEW_SIZE = 64;
-const CLOSE_ANIMATION_MS = 180;
 
 export interface LoadedImage {
   element: HTMLImageElement;
@@ -89,8 +90,7 @@ export function ProfilePhotoCropDialog({
   onConfirm: (file: File) => void;
   onError?: (message: string) => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const [closing, setClosing] = useState(false);
+  const { closing, requestClose: leave, transition } = useDialogTransition();
   const [crop, setCrop] = useState<CropState>({
     zoom: PROFILE_PHOTO_MIN_ZOOM,
     offsetX: 0,
@@ -99,25 +99,12 @@ export function ProfilePhotoCropDialog({
   const [dragging, setDragging] = useState(false);
   const [localError, setLocalError] = useState<string | undefined>(undefined);
   const [rendering, setRendering] = useState(false);
-  const closeTimer = useRef<number | undefined>(undefined);
   const drag = useRef<{ pointerId: number; x: number; y: number; origin: CropState } | undefined>(
     undefined,
   );
   const stage = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   useFocusTrap(dialogRef);
-
-  useEffect(() => {
-    const frame = window.requestAnimationFrame(() => setOpen(true));
-    return () => window.cancelAnimationFrame(frame);
-  }, []);
-
-  useEffect(
-    () => () => {
-      if (closeTimer.current !== undefined) window.clearTimeout(closeTimer.current);
-    },
-    [],
-  );
 
   useEffect(() => {
     setLocalError(undefined);
@@ -127,14 +114,9 @@ export function ProfilePhotoCropDialog({
 
   const requestClose = useCallback(
     (action: () => void) => {
-      if (busy || rendering || closing || closeTimer.current !== undefined) return;
-      setClosing(true);
-      closeTimer.current = window.setTimeout(() => {
-        closeTimer.current = undefined;
-        action();
-      }, CLOSE_ANIMATION_MS);
+      if (!busy && !rendering && !closing) leave(action);
     },
-    [busy, closing, rendering],
+    [busy, closing, leave, rendering],
   );
 
   useEffect(() => {
@@ -264,8 +246,8 @@ export function ProfilePhotoCropDialog({
       const message =
         cause instanceof Error
           ? cause.message
-          : t("That photo could not be prepared. Please try another one.");
-      setLocalError(t("That photo could not be prepared. Please try another one."));
+          : t("That photo could not be prepared. Try another one.");
+      setLocalError(t("That photo could not be prepared. Try another one."));
       onError?.(message);
     } finally {
       setRendering(false);
@@ -277,8 +259,7 @@ export function ProfilePhotoCropDialog({
     <div
       className="astrid-dialog-backdrop astrid-crop-backdrop"
       role="presentation"
-      data-open={open && !closing ? true : undefined}
-      data-closing={closing || undefined}
+      {...transition}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) requestClose(onCancel);
       }}
@@ -422,12 +403,7 @@ export function ProfilePhotoCropDialog({
           </Button>
         </div>
 
-        {error ? (
-          <div className="astrid-crop__error" role="alert">
-            <Icon name="warningCircle" size={14} />
-            <span>{error}</span>
-          </div>
-        ) : null}
+        {error ? <Notice tone="error">{error}</Notice> : null}
 
         <div className="astrid-crop__actions">
           <Button

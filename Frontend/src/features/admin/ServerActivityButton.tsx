@@ -1,10 +1,11 @@
 import { Button } from "../../components/common/Button";
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Commands } from "../../bridge/types";
 import type { AdminActivityState } from "../../bridge/types";
 import { useBridge } from "../../app/BridgeContext";
 import { Icon } from "../../components/common/Icon";
+import { Tooltip } from "../../components/common/Tooltip";
 import { Skeleton } from "../../components/common/Skeleton";
 import { ArtworkImage } from "../../components/media/ArtworkImage";
 import { useArtworkImage } from "../../components/media/ArtworkUpdates";
@@ -18,11 +19,6 @@ const FAILED_INTERVAL_MS = 60_000;
 
 /** Gap between the trigger and the popover underneath it. */
 const POPOVER_GAP_PX = 6;
-/** Gap between the trigger and the tooltip pill (matches the `.astrid-tooltip`
- * pill's offset in base.css). */
-const TOOLTIP_GAP_PX = 6;
-/** Space kept between the tooltip pill and the window's edges. */
-const TOOLTIP_EDGE_INSET_PX = 8;
 
 /** A stream row's leading art: a small poster when the detailed session row
  * carries one, otherwise the play/pause glyph. */
@@ -79,21 +75,11 @@ function StreamArtwork({ stream }: { stream: AdminActivityState["streams"][numbe
  */
 export function ServerActivityButton({ openTitle }: { openTitle: (itemID: string) => void }) {
   const bridge = useBridge();
-  const tooltipID = useId();
   const [state, setState] = useState<AdminActivityState | null>(null);
   const [open, setOpen] = useState(false);
   const [anchor, setAnchor] = useState<{ top: number; right: number } | null>(null);
-  // Where the hover/focus label sits (fixed to the viewport), or null while
-  // hidden. The label is portaled to the body rather than drawn as a
-  // pseudo-element on the trigger: the trigger lives inside the toolbar's
-  // stacking context (z-index 1), so an in-flow pill could never rise above
-  // the Settings dialog (z-index 3500) that opens over the shell.
-  const [tooltipAnchor, setTooltipAnchor] = useState<{ top: number; right: number } | null>(null);
   const triggerRef = useRef<HTMLDivElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
-  const tooltipRef = useRef<HTMLDivElement>(null);
-  const hovering = useRef(false);
-  const focusing = useRef(false);
   const polling = useRef<{ open: boolean } | null>(null);
   // The server answered `available: false`: this profile is not the acting
   // administrator, so the control leaves the toolbar.
@@ -177,108 +163,30 @@ export function ServerActivityButton({ openTitle }: { openTitle: (itemID: string
     ? `${t("Server activity")} · ${t(watching === 1 ? "1 stream playing" : "{count} streams playing", { count: watching })}`
     : t("Server activity");
 
-  // The label shows while the trigger is hovered or keyboard-focused and the
-  // popover it introduces is closed.
-  const showTooltip = tooltipAnchor !== null && !open;
-
-  // Anchor the pill under the trigger once it is mounted and measured: the
-  // right edge lines up with the trigger (so a long label extends leftwards,
-  // into the window) and is clamped so the pill stays inside the viewport.
-  // Re-runs when the copy changes so the measured width follows the text.
-  useLayoutEffect(() => {
-    if (!showTooltip) return;
-    const trigger = triggerRef.current;
-    const tip = tooltipRef.current;
-    if (!trigger || !tip) return;
-    const rect = trigger.getBoundingClientRect();
-    const right = Math.min(
-      Math.max(TOOLTIP_EDGE_INSET_PX, window.innerWidth - rect.right),
-      window.innerWidth - TOOLTIP_EDGE_INSET_PX - tip.offsetWidth,
-    );
-    setTooltipAnchor((current) =>
-      current && current.top === rect.bottom + TOOLTIP_GAP_PX && current.right === right
-        ? current
-        : { top: rect.bottom + TOOLTIP_GAP_PX, right },
-    );
-  }, [showTooltip, tooltip]);
-
-  // Follow the trigger across window resizes while the label is up.
-  useLayoutEffect(() => {
-    if (!showTooltip) return;
-    const reposition = () => {
-      const trigger = triggerRef.current;
-      const tip = tooltipRef.current;
-      if (!trigger || !tip) return;
-      const rect = trigger.getBoundingClientRect();
-      const right = Math.min(
-        Math.max(TOOLTIP_EDGE_INSET_PX, window.innerWidth - rect.right),
-        window.innerWidth - TOOLTIP_EDGE_INSET_PX - tip.offsetWidth,
-      );
-      setTooltipAnchor({ top: rect.bottom + TOOLTIP_GAP_PX, right });
-    };
-    window.addEventListener("resize", reposition);
-    return () => window.removeEventListener("resize", reposition);
-  }, [showTooltip]);
-
   // The server refused the acting-admin read: the control leaves the toolbar.
   // Checked after every hook so the hook order never changes.
   if (state?.available === false) return null;
 
   return (
-    <div
-      ref={triggerRef}
-      className="astrid-activity"
-      onMouseEnter={() => {
-        hovering.current = true;
-        if (!open) setTooltipAnchor({ top: 0, right: 0 });
-      }}
-      onMouseLeave={() => {
-        hovering.current = false;
-        if (!focusing.current) setTooltipAnchor(null);
-      }}
-    >
-      <button
-        type="button"
-        className="astrid-activity-button"
-        data-active={hasActivity || undefined}
-        onClick={() => setOpen((value) => !value)}
-        onFocus={(event) => {
-          // Keyboard focus raises the label; a pointer press is opening the
-          // popover instead.
-          if (!event.currentTarget.matches(":focus-visible")) return;
-          focusing.current = true;
-          if (!open) setTooltipAnchor({ top: 0, right: 0 });
-        }}
-        onBlur={() => {
-          focusing.current = false;
-          if (!hovering.current) setTooltipAnchor(null);
-        }}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-label={tooltip}
-        aria-describedby={showTooltip ? tooltipID : undefined}
-      >
-        <Icon name="activity" size={24} />
-        {hasActivity ? (
-          <span className="astrid-activity-button__pill" aria-hidden="true">
-            {watching > 0 ? (watching > 99 ? "99+" : String(watching)) : String(activeJobs)}
-          </span>
-        ) : null}
-      </button>
-
-      {createPortal(
-        <div
-          ref={tooltipRef}
-          id={tooltipID}
-          role="tooltip"
-          className="astrid-activity-tooltip"
-          data-visible={showTooltip || undefined}
-          style={showTooltip ? { top: tooltipAnchor.top, right: tooltipAnchor.right } : undefined}
+    <div ref={triggerRef} className="astrid-activity">
+      <Tooltip label={tooltip} placement="bottom" disabled={open}>
+        <button
+          type="button"
+          className="astrid-activity-button"
+          data-active={hasActivity || undefined}
+          onClick={() => setOpen((value) => !value)}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          aria-label={tooltip}
         >
-          {tooltip}
-        </div>,
-        document.body,
-      )}
+          <Icon name="activity" size={24} />
+          {hasActivity ? (
+            <span className="astrid-activity-button__pill" aria-hidden="true">
+              {watching > 0 ? (watching > 99 ? "99+" : String(watching)) : String(activeJobs)}
+            </span>
+          ) : null}
+        </button>
+      </Tooltip>
 
       {open
         ? createPortal(
@@ -356,7 +264,7 @@ export function ServerActivityButton({ openTitle }: { openTitle: (itemID: string
                       <Icon
                         name="refresh"
                         size={13}
-                        className="astrid-activity-row__icon astrid-activity-row__icon--spin"
+                        className="astrid-activity-row__icon astrid-spin"
                       />
                       <span className="astrid-activity-row__text">
                         <span className="astrid-activity-row__title">{job.title}</span>
