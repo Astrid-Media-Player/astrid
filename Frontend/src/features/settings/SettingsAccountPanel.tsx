@@ -5,9 +5,14 @@
 // profile's own settings.
 import { useCallback, useEffect, useState } from "react";
 import { Commands } from "../../bridge/types";
-import type { AccountSecurityState, LoginSessionPayload } from "../../bridge/types";
+import type {
+  AccountSecurityState,
+  LoginSessionPayload,
+  SettingsDevicePayload,
+} from "../../bridge/types";
 import { useBridge } from "../../app/BridgeContext";
-import { Toast, ToastRegion } from "../../components/common/Toast";
+import { reasonFrom, withReason } from "../../components/common/toastMessages";
+import { showToast } from "../../components/common/toasts";
 import { Button } from "../../components/common/Button";
 import { Icon, type IconName } from "../../components/common/Icon";
 import { ConfirmDialog } from "../../components/common/ConfirmDialog";
@@ -643,11 +648,44 @@ export function SettingsAppKeysCard({
   );
 }
 
-export const deviceSuccessMessages = {
-  [Commands.settingsRenameDevice]: "Device has been renamed.",
-  [Commands.settingsClearDeviceSettings]: "Device settings have been cleared.",
-  [Commands.settingsForgetDevice]: "Device has been forgotten.",
-} as const;
+type DeviceCommand =
+  | typeof Commands.settingsRenameDevice
+  | typeof Commands.settingsClearDeviceSettings
+  | typeof Commands.settingsForgetDevice;
+
+const nameOf = (device: SettingsDevicePayload) => device.customName || device.deviceName;
+
+/** The toast once the server has changed `device`. A rename to nothing puts
+ * the device's own name back. */
+export function deviceChanged(
+  command: DeviceCommand,
+  device: SettingsDevicePayload,
+  customName?: string,
+): string {
+  const name = nameOf(device);
+  switch (command) {
+    case Commands.settingsRenameDevice:
+      return t("“{name}” has been renamed to “{newName}”.", {
+        name,
+        newName: customName || device.deviceName,
+      });
+    case Commands.settingsClearDeviceSettings:
+      return t("The settings for “{name}” have been cleared.", { name });
+    case Commands.settingsForgetDevice:
+      return t("“{name}” has been forgotten.", { name });
+  }
+}
+
+function deviceUnchanged(command: DeviceCommand, name: string): string {
+  switch (command) {
+    case Commands.settingsRenameDevice:
+      return t("Could not rename “{name}”.", { name });
+    case Commands.settingsClearDeviceSettings:
+      return t("Could not clear the settings for “{name}”.", { name });
+    case Commands.settingsForgetDevice:
+      return t("Could not forget “{name}”.", { name });
+  }
+}
 
 /** The Devices card: the acting profile's settings devices. Rename, clear
  * settings, or forget a device. */
@@ -661,28 +699,30 @@ export function SettingsDevicesCard({
   const bridge = useBridge();
   const [editing, setEditing] = useState<string | null>(null);
   const [name, setName] = useState("");
-  const [confirmClear, setConfirmClear] = useState<string | null>(null);
-  const [confirmForget, setConfirmForget] = useState<string | null>(null);
+  const [confirmClear, setConfirmClear] = useState<SettingsDevicePayload | null>(null);
+  const [confirmForget, setConfirmForget] = useState<SettingsDevicePayload | null>(null);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<{ message: string; tone: "success" | "error" } | null>(null);
-  const dismissNotice = useCallback(() => setNotice(null), []);
+  const [error, setError] = useState<string>();
 
   if (!state) return null;
   const devices = state.devices ?? [];
-  const run = (command: keyof typeof deviceSuccessMessages, payload: unknown) => {
+  const run = (command: DeviceCommand, device: SettingsDevicePayload, customName?: string) => {
     setBusy(true);
-    dismissNotice();
+    setError(undefined);
     bridge
-      .send<AccountSecurityState>(command, payload)
+      .send<AccountSecurityState>(command, {
+        deviceID: device.deviceID,
+        ...(command === Commands.settingsRenameDevice ? { customName: customName || null } : {}),
+      })
       .then(() => {
         setEditing(null);
         setConfirmClear(null);
         setConfirmForget(null);
-        setNotice({ message: t(deviceSuccessMessages[command]), tone: "success" });
+        showToast({ message: deviceChanged(command, device, customName), tone: "success" });
         reload();
       })
-      .catch((cause) =>
-        setNotice({ message: cause?.message || t("Could not sync from server"), tone: "error" }),
+      .catch((cause: unknown) =>
+        setError(withReason(deviceUnchanged(command, nameOf(device)), reasonFrom(cause))),
       )
       .finally(() => setBusy(false));
   };
@@ -699,15 +739,11 @@ export function SettingsDevicesCard({
         <p className="astrid-settings-card__note">{state.failures.devices}</p>
       ) : null}
       {busy && <SavingStatus />}
-      {notice?.tone === "error" ? (
+      {error ? (
         <div className="astrid-settings-profile-card__error" role="alert">
           <Icon name="warningCircle" size={13} />
-          <span>{notice.message}</span>
+          <span>{error}</span>
         </div>
-      ) : notice ? (
-        <ToastRegion>
-          <Toast {...notice} dismissAfter={3500} onDismiss={dismissNotice} />
-        </ToastRegion>
       ) : null}
       {devices.length === 0 ? (
         <p className="astrid-settings-card__note">
@@ -717,12 +753,8 @@ export function SettingsDevicesCard({
         <div className="astrid-pref-list">
           {devices.map((device) => {
             const isCurrent = device.isCurrentDevice;
-            const displayName = device.customName || device.deviceName;
-            const saveName = () =>
-              run(Commands.settingsRenameDevice, {
-                deviceID: device.deviceID,
-                customName: name.trim() || null,
-              });
+            const displayName = nameOf(device);
+            const saveName = () => run(Commands.settingsRenameDevice, device, name.trim());
             return (
               <SettingsRow
                 key={device.deviceID}
@@ -800,7 +832,7 @@ export function SettingsDevicesCard({
                     size="sm"
                     variant="subtle"
                     disabled={busy}
-                    onClick={() => setConfirmClear(device.deviceID)}
+                    onClick={() => setConfirmClear(device)}
                   >
                     {t("Clear settings")}
                   </Button>
@@ -810,7 +842,7 @@ export function SettingsDevicesCard({
                     size="sm"
                     variant="subtle"
                     disabled={busy}
-                    onClick={() => setConfirmForget(device.deviceID)}
+                    onClick={() => setConfirmForget(device)}
                   >
                     {t("Forget")}
                   </Button>
@@ -830,7 +862,7 @@ export function SettingsDevicesCard({
           confirmLabel={t("Clear settings")}
           busy={busy}
           onCancel={() => setConfirmClear(null)}
-          onConfirm={() => run(Commands.settingsClearDeviceSettings, { deviceID: confirmClear })}
+          onConfirm={() => run(Commands.settingsClearDeviceSettings, confirmClear)}
         />
       ) : null}
       {confirmForget ? (
@@ -845,7 +877,7 @@ export function SettingsDevicesCard({
           confirmLabel={t("Forget")}
           busy={busy}
           onCancel={() => setConfirmForget(null)}
-          onConfirm={() => run(Commands.settingsForgetDevice, { deviceID: confirmForget })}
+          onConfirm={() => run(Commands.settingsForgetDevice, confirmForget)}
         />
       ) : null}
     </section>

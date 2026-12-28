@@ -267,6 +267,7 @@ struct WebSessionControllerCardToggleTests {
 
         #expect(!result.accepted)
         #expect(result.added == nil)
+        #expect(result.failureMessage == LoadFailure(kind: .unreachable).message)
         #expect(controller.browseModels["watchlist"] != nil)
     }
 }

@@ -1,6 +1,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { clearToasts, currentToasts } from "../src/components/common/toasts";
 import { BridgeProvider } from "../src/app/BridgeContext";
 import { BridgeClient } from "../src/bridge/client";
 import { createShim } from "../src/bridge/shim";
@@ -116,6 +117,7 @@ function mount(
 }
 
 afterEach(async () => {
+  clearToasts();
   await act(async () => root.unmount());
   document.body.innerHTML = "";
   vi.clearAllMocks();
@@ -238,7 +240,9 @@ describe("changing the selection", () => {
     expect(updateFlags).toHaveBeenCalledWith(["a", "b", "c", "d", "e"], { isFavorite: true });
     expect(onChanged).toHaveBeenCalledWith("favorite");
     expect(bar()).toBeNull();
-    expect(document.body.textContent).toContain("5 titles added to Favourites.");
+    expect(currentToasts().map((toast) => toast.message)).toContain(
+      "5 titles added to Favourites.",
+    );
   });
 
   it("keeps what failed selected, says why, and tries only that again", async () => {
@@ -335,7 +339,6 @@ describe("changing the selection", () => {
 });
 
 it("toasts a bulk refresh only for a title that started and then failed", async () => {
-  const notices: string[] = [];
   let emit: (itemID: string, phase: string) => void = () => {};
   const { receive, bridge: channel } = createShim(() => {});
   emit = (itemID, phase) =>
@@ -344,7 +347,7 @@ it("toasts a bulk refresh only for a title that started and then failed", async 
       payload: { itemID, state: { phase, message: "No provider.", isBusy: false } },
     });
   function Shell() {
-    useItemMetadataRefresh(true, (notice) => notices.push(notice.message));
+    useItemMetadataRefresh(true);
     return null;
   }
   container = document.createElement("div");
@@ -365,7 +368,9 @@ it("toasts a bulk refresh only for a title that started and then failed", async 
   await act(async () => emit("a", "failed"));
   settleBulkRefresh(["a", "b", "c"], ["b", "c"]);
   await act(async () => emit("b", "succeeded"));
-  expect(notices).toEqual([]);
+  expect(currentToasts().map((toast) => toast.message)).toEqual([]);
   await act(async () => emit("c", "failed"));
-  expect(notices).toEqual(["Couldn't refresh metadata for “Gamma”: No provider."]);
+  expect(currentToasts().map((toast) => toast.message)).toEqual([
+    "Could not refresh the metadata for “Gamma”. No provider.",
+  ]);
 });

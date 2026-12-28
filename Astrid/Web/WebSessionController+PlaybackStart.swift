@@ -149,12 +149,12 @@ extension WebSessionController {
                 seriesID: seriesID, client: HomeClient(), scope: scope)
             guard playbackClaim.current == request else { return }
             guard let resolution else {
-                emitPlaybackFailure(PlaybackStartError.seriesIsNotPlayable.message)
+                emitPlaybackFailure(PlaybackStartError.seriesIsNotPlayable.message, itemID: seriesID)
                 return
             }
             switch resolution {
             case .play(let plan): play(plan)
-            case .unavailable(let reason): emitPlaybackFailure(reason.help)
+            case .unavailable(let reason): emitPlaybackFailure(reason.help, itemID: seriesID)
             }
         }
     }
@@ -203,7 +203,7 @@ extension WebSessionController {
         let currentScope = await scope()
         guard playbackClaim.current == request else { return }
         guard let currentScope else {
-            emitPlaybackFailure(L10n.string("Playback could not start."))
+            emitPlaybackFailure(L10n.string("Playback could not start."), itemID: prompt.itemID)
             return
         }
         // The access token can refresh while the title is paused. The prompt
@@ -238,7 +238,7 @@ extension WebSessionController {
             guard playback.model === loading else { return }
             playback.stop()
             noteUnreachableFailure(error)
-            emitPlaybackFailure(Self.startFailureMessage(for: error))
+            emitPlaybackFailure(Self.startFailureMessage(for: error), itemID: prompt.itemID)
         }
     }
 
@@ -273,11 +273,19 @@ extension WebSessionController {
         }
     }
 
-    func emitPlaybackFailure(_ message: String) {
-        emitEvent(WebBridgeEvents.playbackFailure, WebPlaybackFailure(message: message))
+    func emitPlaybackFailure(_ message: String, itemID: String? = nil, title: String? = nil) {
+        let title = title ?? itemID.flatMap(playbackTitle)
+        emitEvent(WebBridgeEvents.playbackFailure, WebPlaybackFailure(message: message, title: title))
+    }
+
+    /// The item's name from the page or Home card Play was pressed on.
+    private func playbackTitle(_ itemID: String) -> String? {
+        if let detail = titleModels[itemID]?.detail { return detail.toastName }
+        guard let card = homeModel?.rows.lazy.flatMap(\.items).first(where: { $0.id == itemID }) else { return nil }
+        return card.isEpisode ? card.subtitle ?? card.title : card.title
     }
 
     static func startFailureMessage(for error: Error) -> String {
-        (error as? PlaybackStartError)?.message ?? "Playback could not start."
+        (error as? PlaybackStartError)?.message ?? L10n.string("Playback could not start.")
     }
 }

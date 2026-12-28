@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from "react";
 import { useBridge } from "../../app/BridgeContext";
-import { isBridgeError } from "../../bridge/client";
 import {
   Commands,
   type LiveTVChannel,
@@ -8,6 +7,13 @@ import {
   type LiveTVItem,
   type LiveTVProgram,
 } from "../../bridge/types";
+import {
+  listChanged,
+  listUnchanged,
+  reasonFrom,
+  withReason,
+} from "../../components/common/toastMessages";
+import { showToast } from "../../components/common/toasts";
 import { t } from "../../i18n";
 import type { LiveTVActions } from "./LiveTVCard";
 import { ProgramDialog } from "./ProgramDialog";
@@ -15,66 +21,59 @@ import { ProgramDialog } from "./ProgramDialog";
 /** By then the lists have read the change back from the server. */
 const SETTLED_MS = 5_000;
 
-export type LiveTVNotice = (message: string, tone: "success" | "error") => void;
-
 /** What pressing a channel or a programme does, on every page that shows one. */
 export function useChannelActions({
   nowMs,
   timeZone,
   openTitle,
-  onNotice,
 }: {
   nowMs: number;
   timeZone?: string;
   openTitle: (itemID: string) => void;
-  onNotice?: LiveTVNotice;
 }) {
   const bridge = useBridge();
   const [favorites, setFavorites] = useState<Record<string, boolean>>({});
   const [opened, setOpened] = useState<{
     channel: LiveTVChannel;
     program: LiveTVProgram;
-    watch: (channelID: string) => void;
+    watch: (channel: LiveTVChannel) => void;
   }>();
 
   const forget = (channelID: string) =>
     setFavorites(({ [channelID]: _settled, ...others }) => others);
   // Said in the words a poster's heart uses.
   const toggleFavorite = ({ id: channelID, name: title }: LiveTVChannel, favorite: boolean) => {
+    const operation = `favorite:${channelID}`;
     setFavorites((current) => ({ ...current, [channelID]: favorite }));
     bridge
       .send(Commands.liveTVSetFavorite, { channelID, favorite })
       .then(() => {
         window.setTimeout(() => forget(channelID), SETTLED_MS);
-        onNotice?.(
-          favorite
-            ? t("Added “{title}” to favourites", { title })
-            : t("Removed “{title}” from favourites", { title }),
-          "success",
-        );
+        showToast({
+          message: listChanged("favorite", title, favorite),
+          tone: "success",
+          operation,
+        });
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         forget(channelID);
-        onNotice?.(
-          favorite
-            ? t("Unable to add “{title}” to favourites", { title })
-            : t("Unable to remove “{title}” from favourites", { title }),
-          "error",
-        );
+        showToast({
+          message: listUnchanged("favorite", title, favorite, reasonFrom(error)),
+          tone: "error",
+          operation,
+        });
       });
   };
 
   /** The actions for one list. Its filter is the lineup the player zaps through. */
   const actionsFor = (filter: LiveTVFilter): LiveTVActions => {
-    const watch = (channelID: string) => {
-      bridge
-        .send(Commands.liveTVWatch, { ...filter, channelID })
-        .catch((error: unknown) =>
-          onNotice?.(
-            isBridgeError(error) ? error.message : t("Couldn't open the channel."),
-            "error",
-          ),
-        );
+    const watch = ({ id: channelID, name: title }: LiveTVChannel) => {
+      bridge.send(Commands.liveTVWatch, { ...filter, channelID }).catch((error: unknown) =>
+        showToast({
+          message: withReason(t("Could not open “{title}”.", { title }), reasonFrom(error)),
+          tone: "error",
+        }),
+      );
     };
     return {
       watch,
@@ -100,7 +99,7 @@ export function useChannelActions({
       program={opened.program}
       nowMs={nowMs}
       timeZone={timeZone}
-      onWatch={() => opened.watch(opened.channel.id)}
+      onWatch={() => opened.watch(opened.channel)}
       onOpenTitle={openTitle}
       onClose={() => setOpened(undefined)}
     />

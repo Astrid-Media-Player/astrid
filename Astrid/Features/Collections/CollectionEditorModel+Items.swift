@@ -118,7 +118,7 @@ extension CollectionEditorModel {
             total = max(total, items.count)
             let title = searchedTitle ?? items.first(where: { $0.id == itemID })?.title ?? L10n.string("The title")
             let arguments = ["title": title, "collection": collection?.name ?? L10n.string("collection")]
-            notice = L10n.string("“{title}” has been added to “{collection}”", arguments: arguments)
+            notice = L10n.string("“{title}” has been added to “{collection}”.", arguments: arguments)
         } catch {
             errorMessage = Self.describe(error)
         }
@@ -140,7 +140,7 @@ extension CollectionEditorModel {
             await refreshRecord()
             let title = removedCard?.title ?? L10n.string("The title")
             let arguments = ["title": title, "collection": collection?.name ?? L10n.string("collection")]
-            notice = L10n.string("“{title}” has been removed from “{collection}”", arguments: arguments)
+            notice = L10n.string("“{title}” has been removed from “{collection}”.", arguments: arguments)
         } catch {
             errorMessage = Self.describe(error)
             if let removedCard { _ = removedCard }

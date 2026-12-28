@@ -5,7 +5,9 @@ describe("i18n", () => {
   afterEach(() => setLocale("en"));
 
   it("interpolates placeholders", () => {
-    expect(t("Added “{title}” to watchlist", { title: "Heat" })).toBe("Added “Heat” to watchlist");
+    expect(t("“{title}” has been added to your watchlist.", { title: "Heat" })).toBe(
+      "“Heat” has been added to your watchlist.",
+    );
     expect(t("S{season} E{episode}", { season: 1, episode: 2 })).toBe("S1 E2");
   });
 

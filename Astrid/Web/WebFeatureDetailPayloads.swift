@@ -341,8 +341,11 @@ nonisolated struct WebPlaybackFailure: Codable, Equatable, Sendable {
 
     let schema: String
     let message: String
+    /// What could not be played, when known.
+    let title: String?
 
-    init(message: String) {
+    init(message: String, title: String? = nil) {
+        self.title = title
         schema = Self.schemaVersion
         self.message = message
     }

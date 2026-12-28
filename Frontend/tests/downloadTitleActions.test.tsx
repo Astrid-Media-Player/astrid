@@ -1,3 +1,4 @@
+import { ToastHost } from "../src/components/common/Toast";
 import { act } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { createRoot } from "react-dom/client";
@@ -185,6 +186,7 @@ async function mount(
           openTitle={() => {}}
           terminology={terminology}
         />
+        <ToastHost />
       </BridgeProvider>,
     );
   });
@@ -598,7 +600,9 @@ describe("Title page download actions", () => {
       await new Promise((resolve) => window.setTimeout(resolve, 0));
     });
     expect(document.body.textContent).not.toContain(t("Download options"));
-    expect(document.body.textContent).toContain(t("Download started"));
+    expect(document.querySelector(".astrid-toast__message")?.textContent).toBe(
+      "“Spooks · Season 5 Episode 10 · Aftermath” has been added to your downloads.",
+    );
     const create = requests.find((request) => request.command === Commands.downloadsCreate);
     expect(create?.payload).toEqual({
       itemID: "episode:spooks-s05e10",
@@ -626,10 +630,9 @@ describe("Title page download actions", () => {
     );
     expect(button).not.toBeNull();
     await act(async () => button?.click());
-    expect(document.body.textContent).toContain(
-      t("Waiting for the server. Manage this request in Downloads."),
+    expect(document.querySelector(".astrid-toast__message")?.textContent).toBe(
+      "“Spooks · Season 5 Episode 10 · Aftermath” is waiting for the server. You can manage it in Downloads.",
     );
-    expect(document.body.textContent).not.toContain(t("Download started"));
     await act(async () => root.unmount());
   });
 

@@ -36,7 +36,7 @@ extension SubtitleBrowseModel {
                 resultStates[key] = .idle
                 // Close first, then confirm: the dialog goes away the moment
                 // the subtitle is active in the player.
-                let message = String(localized: "Subtitle added: \(SubtitleLanguageName.displayName(for: language))")
+                let message = SubtitleBrowseToast.added(language: language)
                 if !isDismissed {
                     model?.closeSubtitleBrowser()
                     showToast(SubtitleBrowseToast(kind: .success, message: message))

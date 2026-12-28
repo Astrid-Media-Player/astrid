@@ -7,7 +7,38 @@ import type {
 } from "../../bridge/types";
 import { useBridge } from "../../app/BridgeContext";
 import { useBridgeEvent } from "../../hooks/useBridgeEvent";
+import { reasonFrom, withReason } from "../../components/common/toastMessages";
+import { showToast } from "../../components/common/toasts";
 import { t } from "../../i18n";
+
+type LibraryAction = "scan" | "refresh" | "cancel";
+
+/** How a library is named in a sentence. */
+const quoted = (name: string | undefined) => (name ? `“${name}”` : t("this library"));
+
+/** A library has one toast for its scan and one for its refresh. */
+const operationOf = (action: LibraryAction, libraryID: string) =>
+  `library:${action === "scan" ? "scan" : "refresh"}:${libraryID}`;
+
+function showFailure(
+  action: LibraryAction,
+  libraryID: string,
+  name: string | undefined,
+  reason?: string,
+) {
+  const library = quoted(name);
+  const summary =
+    action === "scan"
+      ? t("Could not scan {library}.", { library })
+      : action === "refresh"
+        ? t("Could not refresh the metadata for {library}.", { library })
+        : t("Could not stop the metadata refresh for {library}.", { library });
+  showToast({
+    message: withReason(summary, reason),
+    tone: "error",
+    operation: operationOf(action, libraryID),
+  });
+}
 
 /**
  * Library management for the sidebar's library context menu: Scan Library
@@ -23,11 +54,6 @@ import { t } from "../../i18n";
  *  - turning a refresh's eventual outcome (succeeded, failed, canceled) into
  *    one concise result line.
  */
-export interface LibraryAdminNotice {
-  message: string;
-  tone: "success" | "error" | "neutral";
-}
-
 export interface LibraryAdminHook {
   /** The state for one library, or undefined when idle. */
   libraryState: (libraryID: string) => LibraryAdminLibraryPayload | undefined;
@@ -63,20 +89,17 @@ function refreshRunning(state: LibraryAdminLibraryPayload | undefined): boolean 
 /**
  * @param enabled Whether the session is acting as administrator. False keeps
  * the hook inert: no commands are sent and the sidebar menu is not built.
- * @param onNotice A concise result line for a finished or failed operation.
+ * @param libraryName Names a library whose refresh was started elsewhere.
  * @param onRefreshed Called when a refresh reaches a terminal successful state
  * so the home screen can re-read its rows.
  */
 export function useLibraryAdmin(
   enabled: boolean,
-  onNotice: (notice: LibraryAdminNotice) => void,
+  libraryName: (libraryID: string) => string | undefined,
   onRefreshed?: () => void,
 ): LibraryAdminHook {
   const bridge = useBridge();
   const [snapshot, setSnapshot] = useState<LibraryAdminSnapshot | null>(null);
-  // Library names by id, so an event-driven outcome (the refresh finishing
-  // later) can name the library after the menu that started it has closed.
-  const names = useRef(new Map<string, string>());
   // The last announced outcome per library/operation, so a terminal outcome is
   // toasted exactly once (an event can repeat the same state).
   const announced = useRef(new Map<string, string>());
@@ -85,51 +108,38 @@ export function useLibraryAdmin(
   // round-trip is still pending (the authoritative busy state is native's).
   const pending = useRef(new Set<string>());
   const [, setPendingVersion] = useState(0);
-  const noticeRef = useRef(onNotice);
-  noticeRef.current = onNotice;
+  const libraryNameRef = useRef(libraryName);
+  libraryNameRef.current = libraryName;
   const refreshedRef = useRef(onRefreshed);
   refreshedRef.current = onRefreshed;
 
-  const announceOutcome = useCallback((library: LibraryAdminLibraryPayload) => {
-    const libraryID = library.libraryID;
+  const announceOutcome = useCallback((state: LibraryAdminLibraryPayload) => {
+    const { libraryID, scan, refresh } = state;
     const scanKey = `scan:${libraryID}`;
     const refreshKey = `refresh:${libraryID}`;
-    const name = names.current.get(libraryID);
-    const libraryLabel = name
-      ? `“${name}”`
-      : t("This library is no longer available, or an error occurred.");
+    const name = libraryNameRef.current(libraryID);
+    const library = quoted(name);
+    const operation = operationOf("refresh", libraryID);
 
-    if (library.scan.phase === "failed" && library.scan.message) {
-      const token = `failed:${library.scan.message}`;
+    if (scan.phase === "failed" && scan.message) {
+      const token = `failed:${scan.message}`;
       if (announced.current.get(scanKey) !== token) {
         announced.current.set(scanKey, token);
-        noticeRef.current({
-          message: t("Couldn't scan “{library}”: {message}", {
-            library: libraryLabel,
-            message: library.scan.message,
-          }),
-          tone: "error",
-        });
+        showFailure("scan", libraryID, name, scan.message);
       }
     }
 
-    const refresh = library.refresh;
     if (refresh.phase === "succeeded") {
       const token = `succeeded:${refresh.detail ?? ""}`;
       if (announced.current.get(refreshKey) !== token) {
         announced.current.set(refreshKey, token);
-        const detail = refresh.detail ?? "";
-        noticeRef.current({
-          message:
-            detail.length > 0
-              ? t("Finished refreshing metadata for the library “{library}”: {detail}.", {
-                  library: libraryLabel,
-                  detail,
-                })
-              : t("Finished refreshing metadata for the library “{library}”.", {
-                  library: libraryLabel,
-                }),
-          tone: "success",
+        showToast({
+          message: withReason(
+            t("The metadata for {library} has been refreshed.", { library }),
+            refresh.detail,
+          ),
+          tone: refresh.isPartial ? "warning" : "success",
+          operation,
         });
         refreshedRef.current?.();
       }
@@ -137,23 +147,16 @@ export function useLibraryAdmin(
       const token = `failed:${refresh.message}`;
       if (announced.current.get(refreshKey) !== token) {
         announced.current.set(refreshKey, token);
-        noticeRef.current({
-          message: t("Couldn't refresh metadata for “{library}”: {message}", {
-            library: libraryLabel,
-            message: refresh.message,
-          }),
-          tone: "error",
-        });
+        showFailure("refresh", libraryID, name, refresh.message);
       }
     } else if (refresh.phase === "canceled") {
       const token = "canceled";
       if (announced.current.get(refreshKey) !== token) {
         announced.current.set(refreshKey, token);
-        noticeRef.current({
-          message: t("The metadata refresh of “{library}” was canceled.", {
-            library: libraryLabel,
-          }),
+        showToast({
+          message: t("The metadata refresh for {library} has been cancelled.", { library }),
           tone: "neutral",
+          operation,
         });
       }
     }
@@ -239,77 +242,57 @@ export function useLibraryAdmin(
 
   /** Shows the immediate feedback for a bridge answer to scan/refresh/cancel. */
   const handleResult = (
-    action: "scan" | "refresh" | "cancel",
+    action: LibraryAction,
     libraryID: string,
     libraryName: string,
     result: LibraryAdminResult | undefined,
   ) => {
-    names.current.set(libraryID, libraryName);
-    const library = `“${libraryName}”`;
     if (!result) {
-      noticeRef.current({
-        message: t("Only the server admin can manage a library."),
-        tone: "error",
-      });
+      showFailure(
+        action,
+        libraryID,
+        libraryName,
+        t("Only the server administrator can manage a library."),
+      );
       return;
     }
     if (result.outcome === "failed") {
       const message = result.message ?? "";
       // The failed-phase event repeats the same message; record it as already
       // announced so it is not toasted twice.
-      if (action === "scan") {
-        announced.current.set(`scan:${libraryID}`, `failed:${message}`);
-        noticeRef.current({
-          message: t("Couldn't scan “{library}”: {message}", { library, message }),
-          tone: "error",
-        });
-      } else if (action === "refresh") {
-        announced.current.set(`refresh:${libraryID}`, `failed:${message}`);
-        noticeRef.current({
-          message: t("Couldn't refresh metadata for “{library}”: {message}", { library, message }),
-          tone: "error",
-        });
-      } else {
-        noticeRef.current({
-          message: t("Couldn't stop the metadata refresh of “{library}”: {message}", {
-            library,
-            message,
-          }),
-          tone: "error",
-        });
+      if (action !== "cancel") {
+        announced.current.set(`${action}:${libraryID}`, `failed:${message}`);
       }
+      showFailure(action, libraryID, libraryName, message);
       return;
     }
+    const library = quoted(libraryName);
+    const operation = operationOf(action, libraryID);
     if (result.outcome === "alreadyInProgress") {
-      noticeRef.current({
+      showToast({
         message:
           action === "scan"
-            ? t("A scan of “{library}” is already running.", { library })
-            : t("A metadata refresh of “{library}” is already running.", { library }),
+            ? t("A scan of {library} is already running.", { library })
+            : t("A metadata refresh for {library} is already running.", { library }),
         tone: "neutral",
+        operation,
       });
       return;
     }
     // Accepted: immediate feedback that the operation was accepted and is
     // running. Completion (for a refresh) is announced later from the job.
-    if (action === "scan") {
-      announced.current.delete(`scan:${libraryID}`);
-      noticeRef.current({
-        message: t("Scanning files for the library “{library}”…", { library }),
-        tone: "neutral",
-      });
-    } else if (action === "refresh") {
-      announced.current.delete(`refresh:${libraryID}`);
-      noticeRef.current({
-        message: t("Refreshing metadata for the library “{library}”…", { library }),
-        tone: "neutral",
-      });
-    } else {
-      noticeRef.current({
-        message: t("Stopping the metadata refresh of “{library}”…", { library }),
-        tone: "neutral",
-      });
-    }
+    if (action !== "cancel") announced.current.delete(`${action}:${libraryID}`);
+    showToast({
+      message:
+        action === "scan"
+          ? t("Scanning the files in {library}…", { library })
+          : action === "refresh"
+            ? t("Refreshing the metadata for {library}…", { library })
+            : t("Stopping the metadata refresh for {library}…", { library }),
+      tone: "neutral",
+      icon: "spinner",
+      operation,
+    });
   };
 
   const sendAction = (
@@ -317,7 +300,7 @@ export function useLibraryAdmin(
       | typeof Commands.libraryAdminScan
       | typeof Commands.libraryAdminRefresh
       | typeof Commands.libraryAdminCancel,
-    action: "scan" | "refresh" | "cancel",
+    action: LibraryAction,
     libraryID: string,
     libraryName: string,
     fields: { mode?: "quick" | "full" } = {},
@@ -325,33 +308,13 @@ export function useLibraryAdmin(
     if (!enabled) return;
     const key = `${action === "cancel" ? "refresh" : action}:${libraryID}`;
     if (pending.current.has(key)) return;
-    names.current.set(libraryID, libraryName);
     setPending(key, true);
-    const libraryLabel = `“${libraryName}”`;
     bridge
       .send<LibraryAdminResult>(command, { libraryID, ...fields })
       .then((result) => {
         handleResult(action, libraryID, libraryName, result);
       })
-      .catch((error) => {
-        const message =
-          error && typeof error === "object" && "message" in error
-            ? String((error as { message: unknown }).message)
-            : "";
-        const fallback =
-          action === "scan"
-            ? t("Couldn't scan “{library}”: {message}", { library: libraryLabel, message })
-            : action === "refresh"
-              ? t("Couldn't refresh metadata for “{library}”: {message}", {
-                  library: libraryLabel,
-                  message,
-                })
-              : t("Couldn't stop the metadata refresh of “{library}”: {message}", {
-                  library: libraryLabel,
-                  message,
-                });
-        noticeRef.current({ message: fallback, tone: "error" });
-      })
+      .catch((error: unknown) => showFailure(action, libraryID, libraryName, reasonFrom(error)))
       .finally(() => {
         // The native state (accepted/running/failed) now governs the busy
         // indicator; the optimistic pending flag is no longer needed.

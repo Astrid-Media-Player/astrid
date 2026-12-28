@@ -1119,6 +1119,8 @@ export interface CardToggleResult {
   accepted: boolean;
   /** The flag's new value: true = added, false = removed. */
   added?: boolean;
+  /** Why the write was refused. */
+  failureMessage?: string;
 }
 
 // --- Changes to many titles --------------------------------------------------
@@ -1646,6 +1648,8 @@ export interface LibraryAdminOperationPayload {
   progress?: number;
   /** A short result line for a finished refresh. */
   detail?: string;
+  /** Whether a finished refresh left some items out. */
+  isPartial?: boolean;
   /** Why the last attempt failed. */
   message?: string;
   /** Whether a request is in flight right now. */
@@ -2606,6 +2610,8 @@ export interface ResumePromptPayload {
 export interface PlaybackFailurePayload {
   schema: "playback.failure.v1";
   message: string;
+  /** What could not be played, when known. */
+  title?: string;
 }
 
 /** `playback.stopped`: the stopped session's final sample has been written.
@@ -2890,6 +2896,8 @@ export interface CollectionDetailState {
   isSaving: boolean;
   errorMessage?: string;
   notice?: string;
+  /** The notice confirms work that left something out. */
+  noticeIsWarning?: boolean;
   hasConflict: boolean;
   preview?: CollectionPreviewPayload;
   previewLoading: boolean;

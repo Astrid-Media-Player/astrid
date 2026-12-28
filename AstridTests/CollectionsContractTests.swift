@@ -360,6 +360,11 @@ struct CollectionsContractDecodingTests {
         #expect(result.status == "partial")
         #expect(result.itemsMatched == 42)
         #expect(result.itemsUnmatched == 3)
+        #expect(CollectionEditorModel.syncNotice(name: "Trending", result)
+            == "“Trending” has been synced. 42 titles were matched. 3 titles could not be matched.")
+        #expect(CollectionEditorModel.syncNotice(
+            name: "Trending", CollectionSyncResult(status: "success", itemsMatched: 1))
+            == "“Trending” has been synced. 1 title was matched.")
     }
 
     @Test

@@ -148,6 +148,10 @@ final class WebBridge: NSObject, WKScriptMessageHandler {
             respond(.success(id: request.id, result: result))
         } catch let error as WebBridgeError {
             respond(.failure(id: request.id, error: error))
+        } catch let error as SiloAPIError {
+            // A server refusal no handler worded: give the viewer its reason.
+            respond(.failure(
+                id: request.id, error: WebBridgeError(.internalError, LoadFailure.describe(error).message)))
         } catch {
             respond(.failure(id: request.id, error: WebBridgeError(.internalError, "unexpected error")))
         }

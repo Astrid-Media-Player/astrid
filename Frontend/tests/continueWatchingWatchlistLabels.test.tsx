@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { act } from "react";
 import type { CatalogCardPayload } from "../src/bridge/types";
 import { PosterCard } from "../src/components/media/PosterCard";
-import { cardActionName } from "../src/features/home/HomeShell";
+import { cardActionName } from "../src/components/common/toastMessages";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

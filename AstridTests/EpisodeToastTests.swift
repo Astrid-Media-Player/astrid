@@ -87,14 +87,29 @@ struct EpisodeToastTests {
         #expect(model.episodesBySeason[1]?.allSatisfy(\.isPlayed) == false)
     }
 
+    @Test(arguments: [
+        (TitleDetailModel.Toast.watched, "“Heat” has been marked as watched."),
+        (.unwatched, "“Heat” has been marked as unwatched."),
+        (.favoriteAdded, "“Heat” has been added to your favourites."),
+        (.favoriteRemoved, "“Heat” has been removed from your favourites."),
+        (.watchlistAdded, "“Heat” has been added to your watchlist."),
+        (.watchlistRemoved, "“Heat” has been removed from your watchlist.")
+    ])
+    func aConfirmedActionNamesTheTitle(toast: TitleDetailModel.Toast, message: String) {
+        let attempt = TitleActionAttempt(action: .watched(true), subject: "Heat")
+        #expect(WebFeatureMapper.toast(toast, for: attempt)?.message == message)
+    }
+
     @Test
-    func theToastMessagesUseTheAppsWording() {
-        #expect(WebFeatureMapper.toast(.watched)?.message == "Marked as watched")
-        #expect(WebFeatureMapper.toast(.unwatched)?.message == "Marked as unwatched")
-        #expect(WebFeatureMapper.toast(.favoriteAdded)?.message == "Added to favourites")
-        #expect(WebFeatureMapper.toast(.favoriteRemoved)?.message == "Removed from favourites")
-        #expect(WebFeatureMapper.toast(.watchlistAdded)?.message == "Added to watchlist")
-        #expect(WebFeatureMapper.toast(.watchlistRemoved)?.message == "Removed from watchlist")
+    func aRefusedActionSaysWhatWasAttemptedAndWhy() {
+        let attempt = TitleActionAttempt(action: .watchlist(true), subject: "Heat")
+        let refused = WebFeatureMapper.toast(
+            .failed(LoadFailure(kind: .refused(title: "Watchlist is full"))), for: attempt)
+        #expect(refused == WebToast(
+            kind: "failed", message: "Could not add “Heat” to your watchlist. Watchlist is full."))
+        let offline = WebFeatureMapper.toast(.failed(LoadFailure(kind: .unreachable)), for: attempt)
+        #expect(offline?.message == "Could not add “Heat” to your watchlist. "
+            + "Check that the server is running and that this Mac can reach it.")
     }
 }
 

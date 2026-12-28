@@ -5,6 +5,7 @@
 import { Tabs } from "../../components/common/Tabs";
 import { SearchInput } from "../../components/forms/SearchInput";
 import { Notice } from "../../components/common/Notice";
+import { showToast } from "../../components/common/toasts";
 import { SheetHeader } from "../../components/common/SheetHeader";
 import { useEffect, useRef, useState } from "react";
 import { Commands } from "../../bridge/types";
@@ -57,7 +58,6 @@ export function NewCollectionFlow({
   onClose,
   onCreated,
   onRefresh,
-  onNotice,
 }: {
   capabilities?: CollectionCapabilitiesPayload;
   libraries?: LibraryOption[];
@@ -68,7 +68,6 @@ export function NewCollectionFlow({
   onClose: () => void;
   onCreated: (target: CollectionOpenTarget) => void;
   onRefresh: () => void;
-  onNotice: (message: string, tone: "success" | "error") => void;
 }) {
   const bridge = useBridge();
   const [kind, setKind] = useState<Kind>("manual");
@@ -230,7 +229,10 @@ export function NewCollectionFlow({
         },
       })
       .then((created) => {
-        onNotice(t("Created “{name}”", { name: created.name }), "success");
+        showToast({
+          message: t("“{name}” has been created.", { name: created.name }),
+          tone: "success",
+        });
         onRefresh();
         onCreated({ id: created.id, source: "user", title: created.name });
       })
@@ -271,7 +273,10 @@ export function NewCollectionFlow({
     bridge
       .send<CollectionPayload>(Commands.collectionsImport, payload)
       .then((created) => {
-        onNotice(t("Created “{name}”", { name: created.name }), "success");
+        showToast({
+          message: t("“{name}” has been created.", { name: created.name }),
+          tone: "success",
+        });
         onRefresh();
         onCreated({ id: created.id, source: "user", title: created.name });
       })

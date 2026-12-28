@@ -10,7 +10,7 @@ import { ArtworkImage } from "../../components/media/ArtworkImage";
 // card) lands here. The owner edits it from the ⋯ menu ("Edit collection") or
 // right-clicks a title to remove it; the titles carry the same right-click
 // menu as poster cards everywhere else (favourites, watchlist, Edit Metadata…).
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Commands } from "../../bridge/types";
 import type {
   CatalogCardPayload,
@@ -22,7 +22,9 @@ import { useBridge } from "../../app/BridgeContext";
 import { Icon } from "../../components/common/Icon";
 import { ConfirmDialog } from "../../components/common/ConfirmDialog";
 import { Skeleton } from "../../components/common/Skeleton";
-import { Toast, ToastRegion } from "../../components/common/Toast";
+import { reasonFrom, withReason } from "../../components/common/toastMessages";
+import { showToast } from "../../components/common/toasts";
+import { showCollectionOutcome, showCollectionSync, showSyncFailure } from "./collectionToasts";
 import { ContextMenu } from "../../components/menus/ContextMenu";
 import { Input } from "../../components/forms/Input";
 import { PosterGrid } from "../../components/media/PosterCard";
@@ -49,8 +51,6 @@ export interface CollectionViewScreenProps {
   onEdit?: () => void;
   /** Leaves the page after the collection is deleted (with its toast shown). */
   onDeleted?: () => void;
-  /** Shows a toast on the shell after the page changes (e.g. after delete). */
-  onNotice?: (message: string, tone: "success" | "error") => void;
   /** Opens a title's page from the grid or preview. */
   openTitle?: (itemID: string) => void;
   /** The standard poster card actions the grid inherits. */
@@ -72,7 +72,6 @@ export function CollectionViewScreen({
   onBack,
   onEdit,
   onDeleted,
-  onNotice,
   openTitle,
   playCard,
   playFromBeginning,
@@ -96,7 +95,6 @@ export function CollectionViewScreen({
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState<CollectionItemPayload | null>(null);
-  const [notice, setNotice] = useState<{ message: string; tone: "success" | "error" } | null>(null);
   const [searchText, setSearchText] = useState("");
   const searchTimer = useRef<number | undefined>(undefined);
   // The filter for the titles this collection already holds (distinct from
@@ -104,40 +102,20 @@ export function CollectionViewScreen({
   const [filterText, setFilterText] = useState("");
   const filterInputRef = useRef<HTMLInputElement>(null);
 
-  // The native editor's confirmations (added / removed titles) are delivered
-  // once in `state.notice`; show them as a toast here.
-  useEffect(() => {
-    if (state?.notice) {
-      setNotice({ message: state.notice, tone: "success" });
-      return;
-    }
-    if (state?.errorMessage) {
-      setNotice({ message: state.errorMessage, tone: "error" });
-    }
-  }, [state?.notice, state?.errorMessage]);
-
-  useEffect(() => {
-    if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(null), 3500);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
-
   const send = (
     command: (typeof Commands)[keyof typeof Commands],
     payload: Record<string, unknown>,
+    failure: string,
   ) =>
     bridge
       .send<CollectionDetailState>(command, { collectionID, source, ...payload })
       .then((next) => {
         detail.replace(next);
-        if (next?.notice) setNotice({ message: next.notice, tone: "success" });
+        showCollectionOutcome(next, failure);
         return next;
       })
-      .catch((error) => {
-        setNotice({
-          message: errorMessage(error, t("Unable to save the collection")),
-          tone: "error",
-        });
+      .catch((error: unknown) => {
+        showToast({ message: withReason(failure, reasonFrom(error)), tone: "error" });
         return undefined;
       });
 
@@ -154,7 +132,6 @@ export function CollectionViewScreen({
 
   // Show to other profiles / Stop sharing — the shared confirmation flow.
   const sharing = useCollectionSharing({
-    onNotice: (message, tone) => setNotice({ message, tone }),
     // `collections.setShared` answers the Collections page; the detail page
     // re-reads so the shared note and the meta reflect the new state.
     onChanged: () => void detail.reload(),
@@ -164,12 +141,27 @@ export function CollectionViewScreen({
   const removeItem = (item: CollectionItemPayload) => {
     setConfirmRemove(null);
     setBusy(true);
-    send(Commands.collectionRemoveItem, { itemID: item.itemID }).finally(() => setBusy(false));
+    send(
+      Commands.collectionRemoveItem,
+      { itemID: item.itemID },
+      t("Could not remove “{title}” from “{collection}”.", {
+        title: item.title,
+        collection: displayTitle,
+      }),
+    ).finally(() => setBusy(false));
   };
 
   const addItem = (itemID: string) => {
     setBusy(true);
-    send(Commands.collectionAddItem, { itemID })
+    send(
+      Commands.collectionAddItem,
+      { itemID },
+      t("Could not add “{title}” to “{collection}”.", {
+        title:
+          state?.searchResults.find((result) => result.itemID === itemID)?.title ?? t("this title"),
+        collection: displayTitle,
+      }),
+    )
       .then(() => setSearchText(""))
       .finally(() => setBusy(false));
   };
@@ -178,9 +170,11 @@ export function CollectionViewScreen({
     setSearchText(text);
     if (searchTimer.current !== undefined) window.clearTimeout(searchTimer.current);
     searchTimer.current = window.setTimeout(() => {
-      void send(Commands.collectionSearchTitles, { query: text }).then((next) => {
-        if (next?.notice) setNotice({ message: next.notice, tone: "success" });
-      });
+      void send(
+        Commands.collectionSearchTitles,
+        { query: text },
+        t("Could not search for titles."),
+      );
     }, 250);
   };
 
@@ -194,17 +188,10 @@ export function CollectionViewScreen({
         source,
       });
       detail.replace(next);
-      if (next?.notice) setNotice({ message: next.notice, tone: "success" });
-      if (next?.errorMessage) {
-        setNotice({ message: next.errorMessage, tone: "error" });
-        return undefined;
-      }
-      return next;
+      showCollectionSync(displayTitle, next);
+      return next.errorMessage ? undefined : next;
     } catch (error) {
-      setNotice({
-        message: errorMessage(error, t("Unable to sync “{name}”", { name: displayTitle })),
-        tone: "error",
-      });
+      showSyncFailure(displayTitle, reasonFrom(error));
       return undefined;
     }
   };
@@ -223,11 +210,17 @@ export function CollectionViewScreen({
     setBusy(true);
     try {
       await bridge.send(Commands.collectionDeleteRecord, { collectionID, source });
-      onNotice?.(t("Deleted “{name}”", { name: displayTitle }), "success");
+      showToast({
+        message: t("“{name}” has been deleted.", { name: displayTitle }),
+        tone: "success",
+      });
       (onDeleted ?? onBack)();
     } catch (error) {
-      setNotice({
-        message: errorMessage(error, t("Unable to delete “{name}”", { name: displayTitle })),
+      showToast({
+        message: withReason(
+          t("Could not delete “{name}”.", { name: displayTitle }),
+          reasonFrom(error),
+        ),
         tone: "error",
       });
     } finally {
@@ -629,18 +622,6 @@ export function CollectionViewScreen({
           onConfirm={() => void deleteCollection()}
         />
       ) : null}
-
-      {notice ? (
-        <ToastRegion>
-          <Toast
-            message={notice.message}
-            tone={notice.tone}
-            icon={notice.tone === "success" ? "checkCircle" : "warningCircle"}
-            dismissAfter={3500}
-            onDismiss={() => setNotice(null)}
-          />
-        </ToastRegion>
-      ) : null}
     </div>
   );
 }
@@ -724,12 +705,4 @@ function itemToCard(item: CollectionItemPayload): CatalogCardPayload {
     isWatched: item.userState?.played === true,
     isInWatchlist: item.userState?.inWatchlist === true,
   };
-}
-
-function errorMessage(error: unknown, fallback: string): string {
-  if (error && typeof error === "object" && "message" in error) {
-    const message = String((error as { message: unknown }).message);
-    if (message.length > 0) return message;
-  }
-  return fallback;
 }

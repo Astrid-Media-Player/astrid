@@ -56,7 +56,14 @@ import {
 import { useLibraryAdmin } from "../libraryAdmin/useLibraryAdmin";
 import { Toolbar } from "../../components/layout/Toolbar";
 import { Icon } from "../../components/common/Icon";
-import { Toast, ToastRegion } from "../../components/common/Toast";
+import {
+  cardActionName,
+  listChanged,
+  listUnchanged,
+  reasonFrom,
+  withReason,
+} from "../../components/common/toastMessages";
+import { showToast } from "../../components/common/toasts";
 import { isInContinueWatching } from "./continueWatching";
 import { HomeScreen, type HomeScreenState } from "./HomeScreen";
 import { LibraryScreen, type LibraryTab } from "./LibraryScreen";
@@ -86,7 +93,7 @@ import { DownloadsScreen } from "../downloads/DownloadsScreen";
 import { DownloadActivityButton } from "../downloads/DownloadActivityButton";
 import { summarizeDownloadActivity } from "../downloads/downloadActivity";
 import { downloadTerminology, type DownloadTerminology } from "../downloads/libraryTerminology";
-import { qualityOutcomeNotice } from "../downloads/downloadFormatting";
+import { qualityOutcomeToast } from "../downloads/downloadFormatting";
 import {
   CollectionsScreen,
   CollectionDetailScreen,
@@ -417,20 +424,6 @@ export function nextCardFlag(
   return !current;
 }
 
-/**
- * The name toasts use for the item a card action changed. An episode card
- * shows its show's name as the headline (and its episode line as the
- * subtitle); the action changed the episode, so the toast names the episode
- * rather than the show.
- */
-export function cardActionName(card: CatalogCardPayload): string {
-  if (card.kind === "episode") {
-    if (card.subtitle) return card.subtitle;
-    if (card.title) return card.title;
-  }
-  return card.headline;
-}
-
 export function HomeShell({
   snapshot,
   menuCommand,
@@ -592,8 +585,8 @@ export function HomeShell({
   );
   useBridgeEvent<DownloadsLibraryState>(Events.downloadsLibraryChanged, downloadsLibrary.replace);
   useBridgeEvent<DownloadQualityOutcomePayload>(Events.downloadsQualityOutcome, (payload) => {
-    const next = qualityOutcomeNotice(payload);
-    if (next) setNotice(next);
+    const toast = qualityOutcomeToast(payload);
+    if (toast) showToast(toast);
   });
   // Whether this account may curate metadata (administrator or the
   // `metadata_curation` permission): the card menu offers "Edit Metadata…"
@@ -935,25 +928,20 @@ export function HomeShell({
     }
   };
 
+  // Library management (Scan Library Files / metadata refresh) on each
+  // library's own sidebar menu: acting-administrator only. A finished refresh
+  // or accepted scan shows a toast, and a completed refresh reloads Home so its
+  // cards pick up the new metadata.
+  const libraryAdmin = useLibraryAdmin(
+    actingAdmin,
+    (libraryID) => home.data?.libraries.find((library) => library.id === libraryID)?.name,
+    () => home.reload(),
+  );
   // Right-click "Add to / Remove from Favourites" and Watchlist on any card.
   // Native toggles the flag and answers the new value; the card's flag is
   // patched in place through the card-flags context so every card showing it
   // updates immediately, without reloading or remounting the screen, and a
   // toast confirms. The next server read refreshes the stored values.
-  const [notice, setNotice] = useState<{
-    message: string;
-    tone: "success" | "error" | "neutral";
-    icon?: "spinner" | "checkCircle" | "warningCircle" | "info";
-  } | null>(null);
-  // Library management (Scan Library Files / metadata refresh) on each
-  // library's own sidebar menu: acting-administrator only. A finished refresh
-  // or accepted scan shows a concise toast through the same notice slot, and
-  // a completed refresh reloads Home so its cards pick up the new metadata.
-  const libraryAdmin = useLibraryAdmin(
-    actingAdmin,
-    (next) => setNotice({ message: next.message, tone: next.tone }),
-    () => home.reload(),
-  );
   const [cardFlags, setCardFlags] = useState<CardFlagOverrides>({});
   // Flips the flag the card shows; resolves true when the server confirmed
   // the new value. The target value is sent with the command so the write is
@@ -968,28 +956,16 @@ export function HomeShell({
     // The card's current flag tells whether this press is adding or removing;
     // the server answer confirms the new value.
     const target = nextCardFlag(kind, card, cardFlags);
-    const wasAdded = !target;
     const name = cardActionName(card);
-    const failureMessage = wasAdded
-      ? t(
-          kind === "favorite"
-            ? "Unable to remove “{title}” from favourites"
-            : "Unable to remove “{title}” from watchlist",
-          { title: name },
-        )
-      : t(
-          kind === "favorite"
-            ? "Unable to add “{title}” to favourites"
-            : "Unable to add “{title}” to watchlist",
-          { title: name },
-        );
+    const operation = `${kind}:${card.id}`;
+    const fail = (reason?: string) => {
+      showToast({ message: listUnchanged(kind, name, target, reason), tone: "error", operation });
+      return false;
+    };
     return bridge
       .send<CardToggleResult>(Commands.homeToggleCard, { kind, itemID: card.id, value: target })
       .then((result) => {
-        if (!result.accepted || result.added === undefined) {
-          setNotice({ message: failureMessage, tone: "error" });
-          return false;
-        }
+        if (!result.accepted || result.added === undefined) return fail(result.failureMessage);
         const added = result.added;
         setCardFlags((current) => ({
           ...current,
@@ -998,32 +974,10 @@ export function HomeShell({
             ...(kind === "favorite" ? { isFavorite: added } : { inWatchlist: added }),
           },
         }));
-        setNotice({
-          message: added
-            ? t(
-                kind === "favorite"
-                  ? "Added “{title}” to favourites"
-                  : "Added “{title}” to watchlist",
-                { title: name },
-              )
-            : t(
-                kind === "favorite"
-                  ? "Removed “{title}” from favourites"
-                  : "Removed “{title}” from watchlist",
-                { title: name },
-              ),
-          tone: "success",
-        });
+        showToast({ message: listChanged(kind, name, added), tone: "success", operation });
         return true;
       })
-      .catch((error) => {
-        const message =
-          error && typeof error === "object" && "message" in error
-            ? String((error as { message: unknown }).message)
-            : failureMessage;
-        setNotice({ message, tone: "error" });
-        return false;
-      });
+      .catch((error: unknown) => fail(reasonFrom(error)));
   };
   const toggleFavorite = (card: CatalogCardPayload) => toggleCard("favorite", card);
   const toggleWatchlist = (card: CatalogCardPayload) => toggleCard("watchlist", card);
@@ -1068,11 +1022,9 @@ export function HomeShell({
   });
   // Per-item "Refresh Metadata" (this item only): the same curation guard as
   // Edit Metadata — a regular account that may not curate never sees it.
-  // Toasts share the shell's notice slot; a completed refresh also triggers
-  // `catalog.titleChanged`, which screens listen to and re-read the item.
-  const itemRefresh = useItemMetadataRefresh(canEditMetadata, (next) =>
-    setNotice({ message: next.message, tone: next.tone, icon: next.icon }),
-  );
+  // A completed refresh also triggers `catalog.titleChanged`, which screens
+  // listen to and re-read the item.
+  const itemRefresh = useItemMetadataRefresh(canEditMetadata);
   const refreshMetadataAction = canEditMetadata
     ? (card: CatalogCardPayload) => itemRefresh.refresh(card.id, cardActionName(card))
     : undefined;
@@ -1095,7 +1047,7 @@ export function HomeShell({
         next.delete(card.id);
         return next;
       });
-      setNotice({ message, tone });
+      showToast({ message, tone, operation: `continueWatching:${card.id}` });
     };
     bridge
       .send<HomeState>(Commands.homeDismiss, { surface: "continue_watching", itemID: card.id })
@@ -1103,7 +1055,7 @@ export function HomeShell({
         if (next?.rows && isInContinueWatching(next, card.id)) {
           settle(
             () => home.reload(),
-            t("Unable to remove “{title}” from Continue Watching", { title: card.headline }),
+            t("Could not remove “{title}” from Continue Watching.", { title: card.headline }),
             "error",
           );
           return;
@@ -1116,20 +1068,17 @@ export function HomeShell({
               home.reload();
             }
           },
-          t("Removed “{title}” from Continue Watching", { title: card.headline }),
+          t("“{title}” has been removed from Continue Watching.", { title: card.headline }),
           "success",
         );
       })
       .catch((error) => {
         // Native throws with Silo's own reason (status, problem detail and
         // field errors) when the request is refused or fails.
-        const message =
-          error &&
-          typeof error === "object" &&
-          "message" in error &&
-          String((error as { message: unknown }).message).length > 0
-            ? String((error as { message: unknown }).message)
-            : t("Unable to remove “{title}” from Continue Watching", { title: card.headline });
+        const message = withReason(
+          t("Could not remove “{title}” from Continue Watching.", { title: card.headline }),
+          reasonFrom(error),
+        );
         settle(() => {}, message, "error");
       });
   };
@@ -1235,7 +1184,11 @@ export function HomeShell({
       setTemporaryCompact(undefined);
     } else {
       setTemporaryCompact(next);
-      setNotice({ message: t("Couldn't save the sidebar layout on this Mac."), tone: "error" });
+      showToast({
+        message: t("The sidebar layout could not be saved on this Mac."),
+        tone: "error",
+        operation: "sidebar",
+      });
     }
   };
   const arranged = arrangeSidebar(sidebarLayout, serverDestinationIDs);
@@ -1338,13 +1291,21 @@ export function HomeShell({
           const saved = setSidebarLayout(
             toggleSidebarPin(sidebarLayout, serverDestinationIDs, destination.id),
           );
-          setNotice({
+          showToast({
             message: saved
               ? pinned
-                ? t("Unpinned “{title}” from the sidebar.", { title: destination.title })
-                : t("Pinned “{title}” to the top of the sidebar.", { title: destination.title })
-              : t("Couldn't save the sidebar layout on this Mac."),
+                ? t("“{title}” has been unpinned from the sidebar.", { title: destination.title })
+                : t("“{title}” has been pinned to the top of the sidebar.", {
+                    title: destination.title,
+                  })
+              : withReason(
+                  pinned
+                    ? t("Could not unpin “{title}”.", { title: destination.title })
+                    : t("Could not pin “{title}”.", { title: destination.title }),
+                  t("The sidebar layout could not be saved on this Mac."),
+                ),
             tone: saved ? "success" : "error",
+            operation: "sidebar",
           });
         } else if (action === "hide") {
           // Never strand the user on a page they just hid: selecting it is
@@ -1352,11 +1313,15 @@ export function HomeShell({
           const saved = setSidebarLayout(
             setSidebarHidden(sidebarLayout, serverDestinationIDs, destination.id, true),
           );
-          setNotice({
+          showToast({
             message: saved
-              ? t("Hidden “{title}” from the sidebar.", { title: destination.title })
-              : t("Couldn't save the sidebar layout on this Mac."),
+              ? t("“{title}” has been hidden from the sidebar.", { title: destination.title })
+              : withReason(
+                  t("Could not hide “{title}”.", { title: destination.title }),
+                  t("The sidebar layout could not be saved on this Mac."),
+                ),
             tone: saved ? "success" : "error",
+            operation: "sidebar",
           });
           if (selectedID === destination.id) navigate({ kind: "section", sidebar: "home" });
         }
@@ -1419,7 +1384,6 @@ export function HomeShell({
               }
               movies={home.data?.libraries.find((library) => library.kind === "movies")?.name}
               hasLiveTV={hasLiveTV}
-              onNotice={(message, tone) => setNotice({ message, tone })}
               onSubmit={submitSearch}
               onClear={() => {
                 setSearchText("");
@@ -1712,7 +1676,6 @@ export function HomeShell({
                         route={route}
                         setRoute={(next) => navigate(next)}
                         goBack={goBack}
-                        onNotice={(message, tone) => setNotice({ message, tone })}
                         clearSearch={clearSearch}
                         openSidebar={openSidebar}
                         firstLibraryDestination={firstLibraryDestination}
@@ -1767,25 +1730,6 @@ export function HomeShell({
           </main>
         </div>
 
-        {notice ? (
-          <ToastRegion>
-            <Toast
-              message={notice.message}
-              tone={notice.tone}
-              icon={
-                notice.icon ??
-                (notice.tone === "success"
-                  ? "checkCircle"
-                  : notice.tone === "error"
-                    ? "warningCircle"
-                    : "info")
-              }
-              dismissAfter={notice.tone === "neutral" ? 4000 : 3500}
-              onDismiss={() => setNotice(null)}
-            />
-          </ToastRegion>
-        ) : null}
-
         {settingsOpen ? (
           <SettingsOverlay
             serverUnavailable={serverUnavailable}
@@ -1816,7 +1760,6 @@ export function HomeShell({
               title={route.title}
               onBack={() => navigate({ ...route, edit: false })}
               onDeleted={goBack}
-              onNotice={(message, tone) => setNotice({ message, tone })}
             />
           ) : null}
         </DialogPresence>
@@ -1826,7 +1769,6 @@ export function HomeShell({
             <MatchItemDialog
               itemID={matchingItemID}
               onClose={closeMatchDialog}
-              onOutcome={(outcome) => setNotice(outcome)}
               onApplied={() => {
                 setMatchingItemID(undefined);
                 // Re-read the screen under the dialog (and Home's cards, through
@@ -2001,7 +1943,6 @@ function RouteView({
   route,
   setRoute,
   goBack,
-  onNotice,
   clearSearch,
   openSidebar,
   firstLibraryDestination,
@@ -2034,7 +1975,6 @@ function RouteView({
   route: Route;
   setRoute: (route: Route) => void;
   goBack: () => void;
-  onNotice?: (message: string, tone: "success" | "error") => void;
   clearSearch: () => void;
   openSidebar: (id: SidebarId) => void;
   firstLibraryDestination?: SidebarId;
@@ -2115,7 +2055,6 @@ function RouteView({
           onBack={goBack}
           onEdit={() => setRoute({ ...route, edit: true })}
           onDeleted={goBack}
-          onNotice={onNotice}
           openTitle={(itemID) => setRoute({ kind: "title", itemID, from: route })}
           playCard={playCard}
           playFromBeginning={playFromBeginning}
@@ -2192,7 +2131,6 @@ function RouteView({
           scope={search.scope}
           genre={search.genre}
           hasLiveTV={liveTV.hasChannels}
-          onNotice={onNotice}
           onScopeChange={search.onScopeChange}
           onGenreChange={search.onGenreChange}
           letter={search.letter}
@@ -2243,7 +2181,6 @@ function RouteView({
               removingIDs={removingIDs}
               liveTVRows={liveTV.rows}
               onRefreshLiveTV={liveTV.refresh}
-              onNotice={onNotice}
               openLiveTV={openLiveTV}
             />
           );
@@ -2333,7 +2270,6 @@ function RouteView({
               onFilterChange={(filter) => setRoute({ ...route, liveTVFilter: filter })}
               homeSections={home.data?.rows ?? []}
               openTitle={openTitle}
-              onNotice={onNotice}
               onOpenAdmin={liveTV.onOpenAdmin}
             />
           );

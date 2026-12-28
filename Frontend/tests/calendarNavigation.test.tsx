@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createRoot } from "react-dom/client";
 import { act } from "react";
+import { currentToasts } from "../src/components/common/toasts";
 import { BridgeProvider } from "../src/app/BridgeContext";
 import { BridgeClient } from "../src/bridge/client";
 import { createShim } from "../src/bridge/shim";
@@ -32,6 +33,7 @@ async function mountCalendar(
   target: CalendarTarget | undefined,
   events: { date: string; items: CalendarEvent[] }[],
   libraries: { id: string; name: string; kind: "movies" }[] = [],
+  refuses: () => boolean = () => false,
 ) {
   vi.useFakeTimers();
   vi.setSystemTime(new Date(2026, 0, 9, 12));
@@ -39,7 +41,13 @@ async function mountCalendar(
   const { receive, bridge } = createShim((request) => {
     if (request.command !== Commands.calendarMonth) return;
     posts.push(request);
-    queueMicrotask(() => receive({ id: request.id, ok: true, result: { events } }));
+    queueMicrotask(() =>
+      receive(
+        refuses()
+          ? { id: request.id, ok: false, error: { code: "internal_error", message: "No answer." } }
+          : { id: request.id, ok: true, result: { events } },
+      ),
+    );
   });
   const onChange = vi.fn();
   const onTargetHandled = vi.fn();
@@ -161,6 +169,31 @@ describe("calendar navigation target", () => {
     );
     await act(async () => all!.click());
     expect(onChange).toHaveBeenCalledWith(undefined, undefined);
+    await act(async () => root.unmount());
+  });
+
+  it("says the calendar was refreshed only when it was", async () => {
+    let refuses = false;
+    const { container, root } = await mountCalendar(undefined, [], [], () => refuses);
+    const refresh = async () => {
+      await act(async () => {
+        container.querySelector<HTMLButtonElement>(`[aria-label="Refresh"]`)!.click();
+        await flush();
+      });
+    };
+    await refresh();
+    expect(currentToasts()).toMatchObject([
+      { message: "The calendar has been refreshed.", tone: "success" },
+    ]);
+    refuses = true;
+    await refresh();
+    expect(currentToasts()).toMatchObject([
+      {
+        message: "Could not refresh the calendar.",
+        tone: "error",
+        action: { label: "Try again" },
+      },
+    ]);
     await act(async () => root.unmount());
   });
 });

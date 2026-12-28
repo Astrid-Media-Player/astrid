@@ -62,13 +62,18 @@ final class CollectionEditorModel {
     var isSaving = false
     /// The last failure a person should see (the server's own reason).
     var errorMessage: String?
-    /// A short confirmation ("Saved", "Synced", …).
+    /// What the last change did, as the toast says it.
     var notice: String?
+    /// The change went through but left something out.
+    @ObservationIgnored var noticeIsWarning = false
 
     /// Takes the pending confirmation notice, clearing it so a later read of
     /// the collection (reopening the editor) cannot replay an old toast.
     func takeNotice() -> String? {
-        defer { notice = nil }
+        defer {
+            notice = nil
+            noticeIsWarning = false
+        }
         return notice
     }
     /// True when the last save hit a 412 conflict.
@@ -224,7 +229,8 @@ final class CollectionEditorModel {
             self.collection = result.collection
             self.etag = result.etag ?? etag
             seedDraft(from: result.collection)
-            notice = L10n.string("Saved changes to “{name}”", arguments: ["name": result.collection.name])
+            notice = L10n.string(
+                "The changes to “{name}” have been saved.", arguments: ["name": result.collection.name])
             if result.collection.isSmart { schedulePreview() }
         } catch let error as SiloAPIError {
             if case .problem(let problem) = error, problem.status == 412 {
@@ -255,7 +261,8 @@ final class CollectionEditorModel {
                 collectionID: collectionID, data: data, filename: filename, contentType: contentType, scope)
             collection = result.collection
             etag = result.etag ?? etag
-            notice = "Updated the poster for “\(result.collection.name)”"
+            notice = L10n.string(
+                "The poster for “{name}” has been updated.", arguments: ["name": result.collection.name])
         } catch {
             errorMessage = Self.describe(error)
         }
@@ -271,7 +278,8 @@ final class CollectionEditorModel {
         do {
             try await store.removePoster(collectionID: collectionID, scope)
             collection = collection.map { Self.settingPoster($0) }
-            notice = "Removed the poster for “\(collection?.name ?? "collection")”"
+            notice = L10n.string(
+                "The poster for “{name}” has been removed.", arguments: ["name": collection?.name ?? ""])
             await refreshRecord()
         } catch {
             errorMessage = Self.describe(error)
@@ -294,16 +302,14 @@ final class CollectionEditorModel {
         defer { isSaving = false }
         do {
             let result = try await store.sync(collectionID: collectionID, scope)
-            let name = "\(collection?.name ?? "collection")"
-            let matched = result.itemsMatched == 1 ? "1 title" : "\(result.itemsMatched) titles"
             switch result.status {
-            case "success":
-                notice = "Synced \(matched) in “\(name)”"
-            case "partial":
-                notice = "Synced \(matched) in “\(name)”, skipped \(result.itemsUnmatched)"
+            case "success", "partial":
+                notice = Self.syncNotice(name: collection?.name ?? "", result)
+                noticeIsWarning = result.status == "partial"
             default:
                 // A failed sync is an error, not a confirmation.
-                errorMessage = result.message.isEmpty ? "Unable to sync “\(name)”" : result.message
+                errorMessage = result.message.isEmpty
+                    ? L10n.string("The server could not sync the list.") : result.message
             }
             await refreshRecord()
             await loadItems()
@@ -312,6 +318,23 @@ final class CollectionEditorModel {
             errorMessage = Self.describe(error)
             return nil
         }
+    }
+
+    nonisolated static func syncNotice(name: String, _ result: CollectionSyncResult) -> String {
+        var sentences = [
+            L10n.string("“{name}” has been synced.", arguments: ["name": name]),
+            result.itemsMatched == 1
+                ? L10n.string("1 title was matched.")
+                : L10n.string("{count} titles were matched.", arguments: ["count": L10nFormat.count(result.itemsMatched)])
+        ]
+        if result.itemsUnmatched == 1 {
+            sentences.append(L10n.string("1 title could not be matched."))
+        } else if result.itemsUnmatched > 1 {
+            sentences.append(L10n.string(
+                "{count} titles could not be matched.",
+                arguments: ["count": L10nFormat.count(result.itemsUnmatched)]))
+        }
+        return sentences.joined(separator: " ")
     }
 
     // MARK: - Smart preview

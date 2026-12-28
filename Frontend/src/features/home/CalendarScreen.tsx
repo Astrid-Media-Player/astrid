@@ -10,14 +10,13 @@ import {
 } from "../../bridge/types";
 import { Icon } from "../../components/common/Icon";
 import { SegmentedControl } from "../../components/common/SegmentedControl";
-import { Toast, ToastRegion } from "../../components/common/Toast";
+import { showToast } from "../../components/common/toasts";
 import { Tooltip } from "../../components/common/Tooltip";
 import { useBridge } from "../../app/BridgeContext";
 import { useCommandState } from "../../hooks/useCommandState";
 import { usePlaybackChangeRefresh } from "../../hooks/usePlaybackSurfaceRefresh";
 import { useTitleChangeRefresh } from "../../hooks/useTitleChangeRefresh";
 import { getLocale, t } from "../../i18n";
-import type { ToastTone } from "../../components/common/Toast";
 import {
   filterEvents,
   localDay,
@@ -132,20 +131,23 @@ export function CalendarScreen({
     return () => window.clearTimeout(timer);
   }, [highlight, result.settled]);
 
-  /** A transient notice shown when the viewer refreshes the calendar. */
-  const [refreshNotice, setRefreshNotice] = useState<{
-    message: string;
-    tone: ToastTone;
-  } | null>(null);
-  const dismissRefresh = () => setRefreshNotice(null);
-
   const handleRefresh = async () => {
-    setRefreshNotice({ message: t("Refreshing calendar…"), tone: "neutral" });
-    try {
-      await result.reload();
-      setRefreshNotice({ message: t("Calendar refreshed"), tone: "success" });
-    } catch {
-      setRefreshNotice({ message: t("Couldn’t refresh the calendar"), tone: "error" });
+    const operation = "calendar";
+    showToast({
+      message: t("Refreshing the calendar…"),
+      tone: "neutral",
+      icon: "spinner",
+      operation,
+    });
+    if (await result.reload()) {
+      showToast({ message: t("The calendar has been refreshed."), tone: "success", operation });
+    } else {
+      showToast({
+        message: t("Could not refresh the calendar."),
+        tone: "error",
+        operation,
+        action: { label: t("Try again"), onSelect: () => void handleRefresh() },
+      });
     }
   };
 
@@ -248,16 +250,6 @@ export function CalendarScreen({
 
   return (
     <div className="astrid-page--scroll release-calendar">
-      {refreshNotice ? (
-        <ToastRegion>
-          <Toast
-            message={refreshNotice.message}
-            tone={refreshNotice.tone}
-            onDismiss={dismissRefresh}
-            dismissAfter={3000}
-          />
-        </ToastRegion>
-      ) : null}
       <header>
         <h2 className="astrid-page__title">{t("Calendar")}</h2>
       </header>

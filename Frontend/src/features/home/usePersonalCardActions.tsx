@@ -4,7 +4,8 @@ import { useBridge } from "../../app/BridgeContext";
 import { Commands } from "../../bridge/types";
 import type { CatalogCardPayload, PersonalSupport } from "../../bridge/types";
 import { ConfirmDialog } from "../../components/common/ConfirmDialog";
-import { Toast, ToastRegion } from "../../components/common/Toast";
+import { cardActionName, reasonFrom, withReason } from "../../components/common/toastMessages";
+import { showToast } from "../../components/common/toasts";
 import type { ContextMenuItem } from "../../components/menus/ContextMenu";
 import { useCommandState } from "../../hooks/useCommandState";
 import { t } from "../../i18n";
@@ -22,14 +23,9 @@ export function usePersonalCardActions(kind: BrowsePageKind): {
   const support = useCommandState<PersonalSupport>(Commands.personalSupport, {}).data;
   const [removing, setRemoving] = useState<{ card: CatalogCardPayload; wholeShow: boolean }>();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
 
-  const fail = (reason: unknown) =>
-    setError(
-      reason && typeof reason === "object" && "message" in reason
-        ? String((reason as { message: unknown }).message)
-        : t("That didn't work. Try again."),
-    );
+  const fail = (summary: string) => (error: unknown) =>
+    showToast({ message: withReason(summary, reasonFrom(error)), tone: "error" });
   const remove = () => {
     if (!removing || busy) return;
     setBusy(true);
@@ -38,7 +34,17 @@ export function usePersonalCardActions(kind: BrowsePageKind): {
         itemID: removing.card.id,
         wholeShow: removing.wholeShow,
       })
-      .catch(fail)
+      .catch(
+        fail(
+          removing.wholeShow
+            ? t("Could not remove every episode of “{title}” from your history.", {
+                title: removing.card.headline,
+              })
+            : t("Could not remove “{title}” from your history.", {
+                title: cardActionName(removing.card),
+              }),
+        ),
+      )
       .finally(() => {
         setBusy(false);
         setRemoving(undefined);
@@ -86,7 +92,9 @@ export function usePersonalCardActions(kind: BrowsePageKind): {
       if (id === "removeHistory") setRemoving({ card, wholeShow: false });
       if (id === "removeShowHistory") setRemoving({ card, wholeShow: true });
       if (id === "notInterested")
-        bridge.send(Commands.personalNotInterested, { itemID: card.id }).catch(fail);
+        bridge
+          .send(Commands.personalNotInterested, { itemID: card.id })
+          .catch(fail(t("Could not mark “{title}” as not interested.", { title: card.headline })));
     },
     dialogs: (
       <>
@@ -105,17 +113,6 @@ export function usePersonalCardActions(kind: BrowsePageKind): {
             onCancel={() => setRemoving(undefined)}
             onConfirm={remove}
           />
-        ) : null}
-        {error ? (
-          <ToastRegion>
-            <Toast
-              message={error}
-              tone="error"
-              icon="warningCircle"
-              dismissAfter={6000}
-              onDismiss={() => setError(undefined)}
-            />
-          </ToastRegion>
         ) : null}
       </>
     ),

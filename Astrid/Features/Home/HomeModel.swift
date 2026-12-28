@@ -64,6 +64,8 @@ final class HomeModel {
     /// How many calls joined an in-flight dismissal instead of starting a
     /// request, so tests can wait for a repeated click to coalesce.
     @ObservationIgnored var dismissalJoinCount = 0
+    /// Why a card's favourite or watchlist write failed, until it is read.
+    @ObservationIgnored private var cardFailures: [String: LoadFailure] = [:]
 
     /// How many rows the contract lets the layout include cards for.
     static let maximumIncludedRows = 4
@@ -171,6 +173,7 @@ final class HomeModel {
             return favorite
         } catch {
             HomeLog.sectionFailed("favorites", reason: Self.failure(for: error).title)
+            cardFailures[cardID] = Self.failure(for: error)
             if onHome {
                 updateCard(cardID: cardID) { $0.settingFavorite(!favorite) }
             }
@@ -191,26 +194,10 @@ final class HomeModel {
             return inWatchlist
         } catch {
             HomeLog.sectionFailed("watchlist", reason: Self.failure(for: error).title)
+            cardFailures[cardID] = Self.failure(for: error)
             if onHome {
                 updateCard(cardID: cardID) { $0.settingInWatchlist(!inWatchlist) }
             }
-            return nil
-        }
-    }
-
-    /// `getFavoriteMembership` / `getWatchlistMembership` for one item: the
-    /// profile's current flag, read before toggling a card that is not on a
-    /// Home row. The reading client is the same `HomeClient` that makes the
-    /// writes; a test client without the membership read cannot toggle an
-    /// off-Home card.
-    private func membership(favorites: Bool, cardID: String, scope: ProfileScope) async -> Bool? {
-        guard let reader = client as? any EpisodePersonalListActing else { return nil }
-        do {
-            return try await reader.personalListMembership(favorites: favorites, itemID: cardID, scope)
-        } catch {
-            HomeLog.sectionFailed(
-                favorites ? "favorites" : "watchlist",
-                reason: Self.failure(for: error).title)
             return nil
         }
     }
@@ -461,5 +448,28 @@ extension HomeModel {
                 return updated
             }
         }
+    }
+
+    /// `getFavoriteMembership` / `getWatchlistMembership` for one item: the
+    /// profile's current flag, read before toggling a card that is not on a
+    /// Home row. The reading client is the same `HomeClient` that makes the
+    /// writes; a test client without the membership read cannot toggle an
+    /// off-Home card.
+    private func membership(favorites: Bool, cardID: String, scope: ProfileScope) async -> Bool? {
+        guard let reader = client as? any EpisodePersonalListActing else { return nil }
+        do {
+            return try await reader.personalListMembership(favorites: favorites, itemID: cardID, scope)
+        } catch {
+            HomeLog.sectionFailed(
+                favorites ? "favorites" : "watchlist",
+                reason: Self.failure(for: error).title)
+            cardFailures[cardID] = Self.failure(for: error)
+            return nil
+        }
+    }
+
+    /// Why the last favourite or watchlist write for a card failed. Read once.
+    func takeCardFailure(cardID: String) -> LoadFailure? {
+        cardFailures.removeValue(forKey: cardID)
     }
 }

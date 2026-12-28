@@ -13,6 +13,7 @@
 // Outcome feedback: the dialog reports each search/apply outcome to the shell
 // (`onOutcome`), which raises a toast that outlives the dialog closing.
 import { Notice } from "../../components/common/Notice";
+import { showToast } from "../../components/common/toasts";
 import { Button } from "../../components/common/Button";
 import { Tooltip } from "../../components/common/Tooltip";
 import { ArtworkImage } from "../../components/media/ArtworkImage";
@@ -30,12 +31,6 @@ import { Input } from "../../components/forms/Input";
 import { StateView } from "../../components/common/StateView";
 import { formatCount, t } from "../../i18n";
 
-/** The outcome the dialog reports to the shell as a toast. */
-export interface MatchOutcome {
-  message: string;
-  tone: "success" | "error";
-}
-
 /** Native error text for a rejected bridge call, bounded to a sentence. */
 function bridgeErrorMessage(error: unknown, fallback: string): string {
   if (error && typeof error === "object" && "message" in error) {
@@ -49,7 +44,6 @@ export function MatchItemDialog({
   itemID,
   onClose,
   onApplied,
-  onOutcome,
 }: {
   itemID: string;
   onClose: () => void;
@@ -57,8 +51,6 @@ export function MatchItemDialog({
    * The shell stays on whatever page the dialog was opened over; a moved
    * identity is followed only if that item is the one the page shows. */
   onApplied?: (newItemID?: string) => void;
-  /** Reports the outcome of a search or apply so the shell can toast it. */
-  onOutcome?: (outcome: MatchOutcome) => void;
 }) {
   const bridge = useBridge();
   const sheet = useRef<HTMLDivElement>(null);
@@ -158,7 +150,6 @@ export function MatchItemDialog({
         adopt(next);
         if (next.errorMessage) {
           setLocalError(next.errorMessage);
-          onOutcome?.({ message: next.errorMessage, tone: "error" });
         }
         // A search that came back is shown in the dialog's results list; an
         // empty list is visible there too, so no toast is needed for it.
@@ -166,7 +157,6 @@ export function MatchItemDialog({
       .catch((error: unknown) => {
         const message = bridgeErrorMessage(error, t("The metadata request failed."));
         setLocalError(message);
-        onOutcome?.({ message, tone: "error" });
       })
       .finally(() => setBusy(false));
   };
@@ -185,18 +175,20 @@ export function MatchItemDialog({
         adopt(next);
         if (next.errorMessage) {
           setLocalError(next.errorMessage);
-          onOutcome?.({ message: next.errorMessage, tone: "error" });
           return;
         }
         const newItemID =
           next.appliedContentID && next.appliedContentID !== itemID
             ? next.appliedContentID
             : undefined;
-        onOutcome?.({
-          message: t(newItemID ? "Your match has been applied." : "Match applied"),
+        showToast({
+          message: t("“{title}” has been matched to “{match}”.", {
+            title: item?.title ?? state?.matchQuery ?? t("this title"),
+            match: candidate.year ? `${candidate.title} (${candidate.year})` : candidate.title,
+          }),
           tone: "success",
         });
-        // The match result is reported by the shell's toast; the editor's
+        // The match result is reported by the toast; the editor's
         // persisted notice must not reappear the next time a dialog opens.
         void bridge.send(Commands.metadataNoticeClear, { itemID }).catch(() => {});
         onApplied?.(newItemID);
@@ -205,7 +197,6 @@ export function MatchItemDialog({
       .catch((error: unknown) => {
         const message = bridgeErrorMessage(error, t("The metadata request failed."));
         setLocalError(message);
-        onOutcome?.({ message, tone: "error" });
       })
       .finally(() => setBusy(false));
   };

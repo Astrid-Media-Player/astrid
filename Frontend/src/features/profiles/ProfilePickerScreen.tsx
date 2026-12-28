@@ -19,7 +19,8 @@ import { forgetSidebarLayout } from "../../utils/sidebarLayout";
 import { Icon } from "../../components/common/Icon";
 import { ConfirmDialog } from "../../components/common/ConfirmDialog";
 import { Switch } from "../../components/common/Switch";
-import { Toast, ToastRegion } from "../../components/common/Toast";
+import { reasonFrom, withReason } from "../../components/common/toastMessages";
+import { showToast } from "../../components/common/toasts";
 import { ContextMenu } from "../../components/menus/ContextMenu";
 import { t } from "../../i18n";
 import { DialogFrame } from "../../components/common/DialogFrame";
@@ -47,9 +48,18 @@ type PendingWrite =
   | { kind: "restrictions"; profile: ProfilePayload };
 
 /** A transient confirmation (or refusal) shown at the bottom of the screen. */
-interface PickerNotice {
-  message: string;
-  tone: "success" | "error" | "neutral";
+function showRestrictionsFailure(name: string, reason?: string) {
+  showToast({
+    message: withReason(t("Could not load the restrictions for “{name}”.", { name }), reason),
+    tone: "error",
+  });
+}
+
+function showDeleteFailure(name: string, reason?: string) {
+  showToast({
+    message: withReason(t("Could not delete the profile “{name}”.", { name }), reason),
+    tone: "error",
+  });
 }
 
 export function ProfilePickerScreen({
@@ -81,12 +91,7 @@ export function ProfilePickerScreen({
   // the verified primary profile to create, edit or delete profiles. Once its
   // PIN is accepted, the stored write is sent again.
   const [pendingWrite, setPendingWrite] = useState<PendingWrite | null>(null);
-  // The flash message at the bottom: a completed action (created, saved,
-  // deleted) or the one-time notice the server sends when a remembered
-  // profile could not be resumed as-is.
-  const [notice, setNotice] = useState<PickerNotice | null>(null);
-  // The native notice last shown, so it is not shown again after its toast
-  // has been dismissed.
+  // The native notice last shown, so a repeated read does not show it again.
   const shownServerNotice = useRef<string | undefined>(undefined);
   // The profile just chosen (keyboard, pointer or the PIN prompt), shown as
   // the current one while the native answer is on its way, so the choice
@@ -124,18 +129,12 @@ export function ProfilePickerScreen({
     const serverNotice = state?.restoredProfileNotice;
     if (!serverNotice || shownServerNotice.current === serverNotice) return;
     shownServerNotice.current = serverNotice;
-    setNotice({ message: serverNotice, tone: "neutral" });
-  }, [state?.restoredProfileNotice]);
-
-  const dismissNotice = () => {
-    setNotice(null);
-    if (state?.restoredProfileNotice) {
-      bridge
-        .send<ProfilePickerState>(Commands.profileClearNotice, {})
-        .then(setState)
-        .catch(() => {});
-    }
-  };
+    showToast({ message: serverNotice, tone: "neutral" });
+    bridge
+      .send<ProfilePickerState>(Commands.profileClearNotice, {})
+      .then(setState)
+      .catch(() => {});
+  }, [bridge, state?.restoredProfileNotice]);
 
   const stage = state?.stage ?? "loading";
   const unlockingID = stage === "choosing" ? state?.unlockingProfileID : undefined;
@@ -254,23 +253,19 @@ export function ProfilePickerScreen({
         setState({ ...loaded.picker, errorMessage: undefined });
         if (loaded.picker.managerPINProfileID) setPendingWrite({ kind: "restrictions", profile });
         else if (loaded.restrictions) setRestricting({ profile, loaded });
-        else
-          setNotice({
-            message: loaded.picker.errorMessage ?? t("Couldn't load restrictions"),
-            tone: "error",
-          });
+        else showRestrictionsFailure(profile.name, loaded.picker.errorMessage);
       })
-      .catch(() => setNotice({ message: t("Couldn't load restrictions"), tone: "error" }));
+      .catch((error: unknown) => showRestrictionsFailure(profile.name, reasonFrom(error)));
   };
 
   const toastFor = (write: Exclude<PendingWrite, { kind: "restrictions" }>): string => {
     switch (write.kind) {
       case "create":
-        return t("Created profile {name}", { name: write.name });
+        return t("The profile “{name}” has been created.", { name: write.name });
       case "edit":
-        return t("Saved changes to {name}", { name: write.name });
+        return t("The changes to “{name}” have been saved.", { name: write.name });
       case "delete":
-        return t("Deleted profile {name}", { name: write.name });
+        return t("The profile “{name}” has been deleted.", { name: write.name });
     }
   };
 
@@ -309,7 +304,7 @@ export function ProfilePickerScreen({
           } else {
             setCreatingProfile(false);
             setCreateError(undefined);
-            setNotice({ message: toastFor(write), tone: "success" });
+            showToast({ message: toastFor(write), tone: "success" });
           }
         } else if (write.kind === "edit") {
           if (next.errorMessage) {
@@ -318,14 +313,11 @@ export function ProfilePickerScreen({
             setEditingProfile(null);
             setRestricting(undefined);
             setEditError(undefined);
-            setNotice({ message: toastFor(write), tone: "success" });
+            showToast({ message: toastFor(write), tone: "success" });
           }
         } else if (next.errorMessage) {
           // Deleting has no dialog left to show the refusal in: a toast does.
-          setNotice({
-            message: `${t("Couldn't delete {name}", { name: write.name })} — ${next.errorMessage}`,
-            tone: "error",
-          });
+          showDeleteFailure(write.name, next.errorMessage);
         } else {
           // The sidebar arrangement is keyed by profile id, so the deleted
           // profile's local preference is dropped with it (a profile the
@@ -335,7 +327,7 @@ export function ProfilePickerScreen({
             account: scopeAccount,
             profile: write.profileID,
           });
-          setNotice({ message: toastFor(write), tone: "success" });
+          showToast({ message: toastFor(write), tone: "success" });
         }
       })
       .catch((failure: unknown) => {
@@ -346,8 +338,7 @@ export function ProfilePickerScreen({
         if (write.kind === "create") setCreateError(message || t("Couldn’t create profile"));
         else if (write.kind === "edit")
           setEditError(message || t("The profile could not be saved. Try again."));
-        else
-          setNotice({ message: t("Couldn't delete {name}", { name: write.name }), tone: "error" });
+        else showDeleteFailure(write.name, reasonFrom(failure));
       });
   };
 
@@ -629,24 +620,6 @@ export function ProfilePickerScreen({
           onCancel={() => setConfirmingSignOut(false)}
           onConfirm={signOut}
         />
-      ) : null}
-
-      {notice ? (
-        <ToastRegion>
-          <Toast
-            message={notice.message}
-            tone={notice.tone}
-            icon={
-              notice.tone === "success"
-                ? "checkCircle"
-                : notice.tone === "error"
-                  ? "warningCircle"
-                  : undefined
-            }
-            dismissAfter={notice.tone === "error" ? 6000 : 3500}
-            onDismiss={dismissNotice}
-          />
-        </ToastRegion>
       ) : null}
     </div>
   );

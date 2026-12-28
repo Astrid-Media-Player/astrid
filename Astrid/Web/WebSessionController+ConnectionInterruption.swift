@@ -190,8 +190,9 @@ extension WebSessionController: ConnectionAvailabilityDelegate {
     func terminateUnpresentedPlayerIfNeeded(failureMessage: String) -> Bool {
         guard playback.mode != .hidden else { return true }
         guard isPlayerPresented else {
+            let itemID = playback.currentRequest?.itemID
             playback.stop()
-            emitPlaybackFailure(failureMessage)
+            emitPlaybackFailure(failureMessage, itemID: itemID)
             return false
         }
         return true

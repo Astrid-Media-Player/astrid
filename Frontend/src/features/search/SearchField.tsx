@@ -32,7 +32,6 @@ interface Actions {
   movies?: string;
   /** The profile has channels to watch, so a search looks among them too. */
   hasLiveTV?: boolean;
-  onNotice?: (message: string, tone: "success" | "error") => void;
 }
 
 const QUICK_CHANNELS = 3;
@@ -301,7 +300,6 @@ function Preview({
   openPerson,
   playCard,
   channels,
-  onNotice,
 }: Actions & { query: string; commit: () => void; channels: LiveTVMatches }) {
   const appearance = useAppearance();
   const { data, error, continuePage, refresh } = useCommandState<SearchState>(
@@ -314,7 +312,7 @@ function Preview({
   );
   useTitleChangeRefresh(refresh);
   const hasChannels = channels.items.length > 0;
-  const liveTV = <LiveTVQuickRows matches={channels} onPick={commit} onNotice={onNotice} />;
+  const liveTV = <LiveTVQuickRows matches={channels} onPick={commit} />;
   if (error || data?.failure)
     return (
       <>

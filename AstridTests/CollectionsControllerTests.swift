@@ -101,7 +101,7 @@ struct CollectionsControllerTests {
         let state = try await controller.handleCollectionUpdate(payload)
         #expect(state.errorMessage == nil)
         #expect(state.collection?.name == "Sunny days")
-        #expect(state.notice == "Saved changes to “Sunny days”")
+        #expect(state.notice == "The changes to “Sunny days” have been saved.")
         let updates = await store.updates
         #expect(updates.count == 1)
         #expect(updates.first?.body.name == "Sunny days")
@@ -138,7 +138,7 @@ struct CollectionsControllerTests {
             try payload(#"{"collectionID": "c1", "source": "user", "itemID": "movie:heat-1995"}"#))
         #expect(added.items.map(\.itemID) == ["movie:heat-1995"])
         #expect(added.collection?.itemCount == 1)
-        #expect(added.notice == "“Heat” has been added to “Rainy days”")
+        #expect(added.notice == "“Heat” has been added to “Rainy days”.")
 
         // Reopening reads the editor again: the old notice must not replay.
         let reopened = try await controller.handleCollectionDetail(

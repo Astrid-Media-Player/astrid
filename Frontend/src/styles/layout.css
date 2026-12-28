@@ -408,7 +408,12 @@
   transform: translateX(-50%);
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: var(--space-2);
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--space-5));
+  /* Only the toasts take clicks, not the gaps between them. */
+  pointer-events: none;
   /* Above the Settings / collection sheets (3500) and dialogs (3600): a toast
    * raised from inside a sheet (saved, validation error, synced) must be
    * visible over it. */

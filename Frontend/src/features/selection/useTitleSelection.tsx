@@ -12,7 +12,7 @@ import { ConfirmDialog, type ConfirmDialogProps } from "../../components/common/
 import { DialogPresence } from "../../components/common/DialogPresence";
 import { Button } from "../../components/common/Button";
 import { Notice } from "../../components/common/Notice";
-import { Toast, ToastRegion } from "../../components/common/Toast";
+import { showToast } from "../../components/common/toasts";
 import type { CardSelection } from "../../components/media/PosterCard";
 import { CardFlagsContext, UpdateCardFlagsContext } from "../../components/media/CardFlags";
 import { useCommandState } from "../../hooks/useCommandState";
@@ -80,7 +80,6 @@ export function useTitleSelection({
   const updateFlags = useContext(UpdateCardFlagsContext);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure>();
-  const [toast, setToast] = useState<string>();
   // An answer for a selection the viewer has since left must not touch the next.
   const run = useRef(0);
   const scopeRef = useRef(scope);
@@ -127,7 +126,7 @@ export function useTitleSelection({
       result.changedIDs.length > 0 ? change.done(formatCount(result.changedIDs.length)) : undefined;
     if (result.failedIDs.length === 0) {
       selection.end();
-      setToast(done);
+      if (done) showToast({ message: done, tone: "success" });
       return;
     }
     selection.deselect(result.changedIDs);
@@ -193,17 +192,6 @@ export function useTitleSelection({
           >
             {failed.message}
           </Notice>
-        ) : null}
-        {toast ? (
-          <ToastRegion>
-            <Toast
-              message={toast}
-              tone="success"
-              icon="checkCircle"
-              dismissAfter={3500}
-              onDismiss={() => setToast(undefined)}
-            />
-          </ToastRegion>
         ) : null}
       </>
     ),

@@ -10,7 +10,7 @@ import { ChannelChip, ChannelLogo, ChannelName } from "./ChannelLogo";
 import { programBadge, programTitle, progressThrough, timeLeft } from "./liveTVText";
 
 export interface LiveTVActions {
-  watch: (channelID: string) => void;
+  watch: (channel: LiveTVChannel) => void;
   openProgram: (item: LiveTVItem) => void;
   toggleFavorite: (channel: LiveTVChannel, favorite: boolean) => void;
 }
@@ -40,7 +40,7 @@ export function channelMenu(item: LiveTVItem): ContextMenuItem[] {
 }
 
 export function runChannelAction(action: string, item: LiveTVItem, actions: LiveTVActions) {
-  if (action === "watch") actions.watch(item.channel.id);
+  if (action === "watch") actions.watch(item.channel);
   else if (action === "details") actions.openProgram(item);
   else if (action === "favorite") actions.toggleFavorite(item.channel, !item.channel.isFavorite);
 }
@@ -66,7 +66,7 @@ export function LastWatched({
         type="button"
         className="astrid-live-last"
         disabled={!channel.isPlayable}
-        onClick={() => actions.watch(channel.id)}
+        onClick={() => actions.watch(channel)}
       >
         <ChannelLogo channel={channel} size="sm" />
         <span className="astrid-live-last__text">
@@ -116,7 +116,7 @@ export function LiveTVCard({
             className="astrid-poster-card__open"
             aria-label={t("Watch {channel}", { channel: channel.name })}
             disabled={!channel.isPlayable}
-            onClick={() => actions.watch(channel.id)}
+            onClick={() => actions.watch(channel)}
           >
             <span className="astrid-poster-card__media">
               <span className="astrid-live-card__plate" data-empty={!now || undefined}>

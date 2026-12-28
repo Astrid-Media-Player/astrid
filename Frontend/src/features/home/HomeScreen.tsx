@@ -54,7 +54,6 @@ export function HomeScreen({
   liveTVRows,
   onRefreshLiveTV,
   openLiveTV,
-  onNotice,
 }: {
   /** The Home command state owned by the shell: the one `home.dismiss` and
    * `home.toggleCard` answers replace, so the rendered rows stay in lockstep
@@ -89,7 +88,6 @@ export function HomeScreen({
   liveTVRows?: LiveTVHomeRows;
   onRefreshLiveTV?: () => Promise<void>;
   openLiveTV?: (filter: LiveTVFilter) => void;
-  onNotice?: (message: string, tone: "success" | "error") => void;
 }) {
   const pageRef = useRef<HTMLDivElement>(null);
   if (home.error && !home.data) {
@@ -125,7 +123,6 @@ export function HomeScreen({
         onRefresh={onRefreshLiveTV}
         openTitle={openTitle}
         openLiveTV={openLiveTV}
-        onNotice={onNotice}
       />
     );
   };

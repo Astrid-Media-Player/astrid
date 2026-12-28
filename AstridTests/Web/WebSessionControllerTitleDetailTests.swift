@@ -297,7 +297,7 @@ struct WebSessionControllerTitleDetailTests {
         #expect(client.watchedWrites.last?.1 == "series:1-S01")
         #expect(state.seasons.first?.isPlayed == true)
         #expect(state.toast?.kind == "watched")
-        #expect(state.toast?.message == "Marked as watched")
+        #expect(state.toast?.message == "“Show · Season 1” has been marked as watched.")
         #expect(events.contains(WebBridgeEvents.titleChanged))
         let refreshed = try await controller.handleHomeLayout(nil)
         #expect(refreshed.rows.first?.id == "continue_watching")

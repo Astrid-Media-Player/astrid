@@ -41,12 +41,14 @@ nonisolated struct LibraryAdminSnapshot: Codable, Equatable, Sendable {
         let phase: String
         /// The refresh job's progress 0–1 when reported.
         let progress: Double?
-        /// A short result line for a finished refresh ("12 refreshed").
+        /// What a finished refresh did, as a sentence.
         let detail: String?
         /// Why the last attempt failed.
         let message: String?
         /// Whether a request is in flight right now.
         let isBusy: Bool
+        /// Whether a finished refresh left some items out.
+        var isPartial = false
 
         static let idle = Operation(
             phase: "idle", progress: nil, detail: nil, message: nil, isBusy: false

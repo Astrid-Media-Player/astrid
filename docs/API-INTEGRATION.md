@@ -1449,7 +1449,7 @@ Silo's documented per-item operation, never the library-wide
 - **Accepted answer**: `202 Accepted`, body is the canonical `AdminTaskJob`
   (`kind: "item_refresh"`, `state: "queued"`, `terminal: false`), with
   `Location: /api/v2/admin/jobs/{job_id}` and `Retry-After: 5`. Acceptance is
-  not completion: Astrid toasts "Refreshing metadata for “X”…" on acceptance
+  not completion: Astrid toasts "Refreshing the metadata for “X”…" on acceptance
   and only announces success when the job reaches a terminal successful state.
 - **Monitoring**: `getAdminJob`, `GET /api/v2/admin/jobs/{id}` — a
   `profile_scoped` read; "Administrators acting through the account's primary

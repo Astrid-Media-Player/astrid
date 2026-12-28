@@ -1,3 +1,4 @@
+import { ToastHost } from "../src/components/common/Toast";
 import { describe, expect, it } from "vitest";
 import { createRoot } from "react-dom/client";
 import { act } from "react";
@@ -94,6 +95,7 @@ async function mountShell(
     root.render(
       <BridgeProvider bridge={client}>
         <AppShell snapshot={state} />
+        <ToastHost />
       </BridgeProvider>,
     );
   });

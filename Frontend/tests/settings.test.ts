@@ -5,15 +5,28 @@ import { Commands } from "../src/bridge/types";
 import type { PreferencesState } from "../src/bridge/types";
 import { applyValueToState, settingsSections } from "../src/features/settings";
 import { searchSettings } from "../src/features/settings/SettingsOverlay";
-import { deviceSuccessMessages } from "../src/features/settings/SettingsAccountPanel";
+import { deviceChanged } from "../src/features/settings/SettingsAccountPanel";
 import { t } from "../src/i18n";
 
+const device = {
+  deviceID: "d1",
+  deviceName: "MacBook Pro",
+  devicePlatform: "macos",
+  customName: "Studio",
+  profileID: "p1",
+  profileName: "Alex",
+  isCurrentDevice: false,
+  changedCount: 0,
+  lastSeenAt: "",
+};
+
 it.each([
-  [Commands.settingsRenameDevice, "Device has been renamed."],
-  [Commands.settingsClearDeviceSettings, "Device settings have been cleared."],
-  [Commands.settingsForgetDevice, "Device has been forgotten."],
-] as const)("describes the completed %s action", (command, message) => {
-  expect(t(deviceSuccessMessages[command])).toBe(message);
+  [Commands.settingsRenameDevice, "Den", "“Studio” has been renamed to “Den”."],
+  [Commands.settingsRenameDevice, "", "“Studio” has been renamed to “MacBook Pro”."],
+  [Commands.settingsClearDeviceSettings, undefined, "The settings for “Studio” have been cleared."],
+  [Commands.settingsForgetDevice, undefined, "“Studio” has been forgotten."],
+] as const)("names the device after %s with %j", (command, name, message) => {
+  expect(deviceChanged(command, device, name)).toBe(message);
 });
 
 function state(): PreferencesState {

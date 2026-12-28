@@ -31,7 +31,6 @@ import type {
   TitleThemeMusicPayload,
 } from "../../bridge/types";
 import { useBridge } from "../../app/BridgeContext";
-import { isBridgeError } from "../../bridge/client";
 import { useBridgeEvent } from "../../hooks/useBridgeEvent";
 import { useCommandState } from "../../hooks/useCommandState";
 import { useTitleChangeRefresh } from "../../hooks/useTitleChangeRefresh";
@@ -51,7 +50,8 @@ import { Icon, type IconName } from "../../components/common/Icon";
 import { ContextMenu } from "../../components/menus/ContextMenu";
 import { StateView } from "../../components/common/StateView";
 import { Skeleton } from "../../components/common/Skeleton";
-import { Toast, ToastRegion } from "../../components/common/Toast";
+import { reasonFrom, withReason } from "../../components/common/toastMessages";
+import { showToast } from "../../components/common/toasts";
 import { formatCount, formatDate, t } from "../../i18n";
 import { TitleCollectionsRow } from "../collections";
 import type { CollectionOpenTarget } from "../collections";
@@ -70,7 +70,7 @@ import { advisoryAgePresentation, showsAdvisoryAge } from "../../advisoryAge";
 import {
   DownloadActionButton,
   availableDownloadControl,
-  capitalizeTerm,
+  downloadRequestedToast,
   combinedDownloadControl,
   downloadControlForRecord,
   downloadTerminology,
@@ -172,7 +172,6 @@ export function TitleDetailScreen({
   const titleDataRef = useRef<TitleDetailState | undefined>(title.data);
   titleDataRef.current = title.data;
   const latestWatchedRevisionRef = useRef<number | undefined>(undefined);
-  const [toast, setToast] = useState<{ kind: string; message: string } | null>(null);
   const terminology = terminologyProp ?? downloadTerminology();
   const [downloadEligibility, setDownloadEligibility] = useState<DownloadEligibility>();
   const [downloadRevision, setDownloadRevision] = useState(0);
@@ -294,12 +293,6 @@ export function TitleDetailScreen({
   // asks native to refresh the already-loaded model quietly instead of
   // answering from the pre-edit cached page.
   useTitleChangeRefresh(() => title.refresh({ itemID, force: true }));
-
-  useEffect(() => {
-    if (!toast) return;
-    const timer = window.setTimeout(() => setToast(null), 4000);
-    return () => window.clearTimeout(timer);
-  }, [toast]);
 
   // Hand the backdrop to the shell, which paints it as a header wash behind the
   // toolbar and the title's header/cast block; clear it when this title is
@@ -517,6 +510,11 @@ export function TitleDetailScreen({
     setDownloadDialog(null);
     setDialogEligibility(undefined);
   };
+  const showFailure = (summary: string, reason?: string) =>
+    showToast({ message: withReason(summary, reason), tone: "error" });
+  const downloadName = (downloadID: string) =>
+    downloadsLibrary.data?.entries.find((entry) => entry.downloadID === downloadID)?.title ??
+    detail.title;
   const performCreate = async (target: DownloadDialogTarget, choice: DownloadDialogChoice) => {
     const payload: Record<string, unknown> = {
       itemID: target.itemID,
@@ -528,28 +526,18 @@ export function TitleDetailScreen({
     setDownloadRevision((revision) => revision + 1);
     void downloadsLibrary.refresh({ refresh: false });
     const isBatch =
-      target.kind === "series" ||
-      target.kind === "season" ||
-      target.seasonNumber !== undefined ||
-      target.seasons !== undefined;
-    const startedMessage = result.queued
-      ? t("Waiting for the server. Manage this request in Downloads.")
-      : result.created === 0
-        ? t("No downloads were added.")
-        : isBatch
-          ? t("Added to downloads")
-          : t("Download started");
-    setToast({
-      kind: "success",
-      message:
-        result.skipped > 0
-          ? t("{message} {count} episodes could not be added.", {
-              message: startedMessage,
-              count: String(result.skipped),
-            })
-          : startedMessage,
-    });
+      choice.episodeID === undefined && (target.kind === "series" || target.kind === "season");
+    showToast(downloadRequestedToast(downloadTargetName(target, choice), result, isBatch));
   };
+  const showDownloadFailure = (
+    target: DownloadDialogTarget,
+    choice: Partial<DownloadDialogChoice>,
+    reason?: string,
+  ) =>
+    showFailure(
+      t("Could not download “{title}”.", { title: downloadTargetName(target, choice) }),
+      reason,
+    );
   const startDirectDownload = (target: DownloadDialogTarget, choice: DownloadDialogChoice) => {
     const key = `${target.itemID}:${target.episodeID ?? ""}:${target.seasonNumber ?? ""}`;
     if (createInFlight.current.has(key)) return;
@@ -557,12 +545,7 @@ export function TitleDetailScreen({
     dialogRequest.current += 1;
     void performCreate(target, choice)
       .catch((error: unknown) => {
-        setToast({
-          kind: "failed",
-          message: isBridgeError(error)
-            ? error.message
-            : t("The download could not be started. Try again."),
-        });
+        showDownloadFailure(target, choice, reasonFrom(error));
       })
       .finally(() => {
         createInFlight.current.delete(key);
@@ -644,10 +627,7 @@ export function TitleDetailScreen({
       .then((result) => {
         if (requestID !== dialogRequest.current) return;
         if (!result.eligible || !result.qualities?.length) {
-          setToast({
-            kind: "failed",
-            message: unavailableDetail(result.reason),
-          });
+          showDownloadFailure(target, {}, unavailableDetail(result.reason));
           return;
         }
         const direct = singleAvailableChoice(target, result);
@@ -663,12 +643,7 @@ export function TitleDetailScreen({
       })
       .catch((error: unknown) => {
         if (requestID !== dialogRequest.current) return;
-        setToast({
-          kind: "failed",
-          message: isBridgeError(error)
-            ? error.message
-            : t("Downloads for this item aren't available right now."),
-        });
+        showDownloadFailure(target, {}, reasonFrom(error));
       });
   };
   const openEpisodeDownloadDialog = (
@@ -731,9 +706,11 @@ export function TitleDetailScreen({
           (choice) => choice.available && choice.preset !== options.currentQuality.preset,
         );
         if (!options.canChange || alternatives.length === 0) {
-          setToast({
-            kind: "failed",
-            message: t("No other download quality is available for this item."),
+          showToast({
+            message: t("No other download quality is available for “{title}”.", {
+              title: record.title,
+            }),
+            tone: "neutral",
           });
           return;
         }
@@ -752,14 +729,10 @@ export function TitleDetailScreen({
         });
       })
       .catch((failure: unknown) => {
-        setToast({
-          kind: "failed",
-          message: isBridgeError(failure)
-            ? failure.message
-            : t(
-                "Couldn't check the available qualities right now. Try again when the server is reachable.",
-              ),
-        });
+        showFailure(
+          t("Could not check the download qualities for “{title}”.", { title: record.title }),
+          reasonFrom(failure),
+        );
       });
   };
 
@@ -768,12 +741,12 @@ export function TitleDetailScreen({
       .send<DownloadsLibraryState>(Commands.downloadsCancelQualityChange, { downloadID })
       .then((result) => downloadsLibrary.replace(result))
       .catch((failure: unknown) => {
-        setToast({
-          kind: "failed",
-          message: isBridgeError(failure)
-            ? failure.message
-            : t("The quality change could not be cancelled."),
-        });
+        showFailure(
+          t("Could not cancel the quality change for “{title}”.", {
+            title: downloadName(downloadID),
+          }),
+          reasonFrom(failure),
+        );
       });
   };
 
@@ -791,24 +764,23 @@ export function TitleDetailScreen({
     void bridge
       .send(Commands.downloadsPlay, downloadPlayRequest(downloadID, source))
       .catch((error: unknown) => {
-        setToast({
-          kind: "failed",
-          message: isBridgeError(error)
-            ? error.message
-            : source === "server"
-              ? t("The episode could not be played from the server.")
-              : t("The downloaded file could not be played."),
-        });
+        const title = downloadName(downloadID);
+        showFailure(
+          source === "server"
+            ? t("Could not play “{title}” from the server.", { title })
+            : t("Could not play “{title}”.", { title }),
+          reasonFrom(error),
+        );
       });
   };
   const playOffline = (downloadID: string) => playDownload(downloadID, "local");
   const playFromServer = (downloadID: string) => playDownload(downloadID, "server");
   const revealDownload = (downloadID: string) => {
     void bridge.send(Commands.downloadsReveal, { downloadID }).catch((error: unknown) => {
-      setToast({
-        kind: "failed",
-        message: isBridgeError(error) ? error.message : t("The download could not be revealed."),
-      });
+      showFailure(
+        t("Could not show “{title}” in Finder.", { title: downloadName(downloadID) }),
+        reasonFrom(error),
+      );
     });
   };
   const retryDownload = (downloadID: string) => {
@@ -816,10 +788,10 @@ export function TitleDetailScreen({
       .send<DownloadsLibraryState>(Commands.downloadsRetry, { downloadID })
       .then((result) => downloadsLibrary.replace(result))
       .catch((error: unknown) => {
-        setToast({
-          kind: "failed",
-          message: isBridgeError(error) ? error.message : t("The download could not be retried."),
-        });
+        showFailure(
+          t("Could not retry the download of “{title}”.", { title: downloadName(downloadID) }),
+          reasonFrom(error),
+        );
       });
   };
 
@@ -874,12 +846,20 @@ export function TitleDetailScreen({
     options?: { episodeID?: string; onError?: (error: unknown) => void },
   ) => {
     const actionItemID = itemID;
+    // Undoing a change replaces its toast, on whatever part of the title.
+    const operation = [payload.type, payload.episodeID ?? payload.seasonID ?? itemID].join(":");
     return bridge
       .send<TitleDetailState>(Commands.titleActions, { itemID, ...payload })
       .then((next) => {
         if (activeItemIDRef.current !== actionItemID) return undefined;
         applyTitleActionState(next, options?.episodeID);
-        if (next.toast) setToast(next.toast);
+        if (next.toast) {
+          showToast({
+            message: next.toast.message,
+            tone: next.toast.kind === "failed" ? "error" : "success",
+            operation,
+          });
+        }
         return next;
       })
       .catch((error) => {
@@ -916,11 +896,16 @@ export function TitleDetailScreen({
       {
         episodeID,
         onError: (error) => {
-          const message =
-            isBridgeError(error) && error.message.trim().length > 0
-              ? error.message
-              : t("Could not sync from server");
-          setToast({ kind: "failed", message });
+          const row = Object.values(titleDataRef.current?.episodesBySeason ?? {})
+            .flat()
+            .find((episode) => episode.id === episodeID);
+          const title = row ? [row.numbering, row.title].filter(Boolean).join(" · ") : detail.title;
+          showFailure(
+            value
+              ? t("Could not mark “{title}” as watched.", { title })
+              : t("Could not mark “{title}” as unwatched.", { title }),
+            reasonFrom(error),
+          );
         },
       },
     )
@@ -990,22 +975,16 @@ export function TitleDetailScreen({
     bridge
       .send(Commands.downloadsSubscriptionCreate, payload)
       .then(() => {
-        setToast({
-          kind: "success",
-          message: t("{library} monitor saved", {
-            library: capitalizeTerm(terminology.shows.singular),
-          }),
+        showToast({
+          message: t("The download monitor for “{title}” has been saved.", { title: detail.title }),
+          tone: "success",
         });
       })
       .catch((error: unknown) => {
-        setToast({
-          kind: "failed",
-          message: isBridgeError(error)
-            ? error.message
-            : t("The {library} monitor could not be saved.", {
-                library: terminology.shows.singular,
-              }),
-        });
+        showFailure(
+          t("Could not save the download monitor for “{title}”.", { title: detail.title }),
+          reasonFrom(error),
+        );
       });
   };
 
@@ -1590,14 +1569,21 @@ export function TitleDetailScreen({
           />
         ) : null}
       </DialogPresence>
-
-      {toast ? (
-        <ToastRegion>
-          <Toast message={toast.message} tone={toast.kind === "failed" ? "error" : "success"} />
-        </ToastRegion>
-      ) : null}
     </div>
   );
+}
+
+/** Names a download in a toast: the episode with its show, or the season. */
+function downloadTargetName(
+  target: DownloadDialogTarget,
+  choice: Partial<DownloadDialogChoice>,
+): string {
+  if (target.kind === "episode") {
+    return [target.subtitle, target.title].filter(Boolean).join(" · ");
+  }
+  const seasonNumber = choice.seasonNumber ?? target.seasonNumber;
+  const season = target.seasons?.find((option) => option.seasonNumber === seasonNumber);
+  return season ? `${target.title} · ${season.label}` : target.title;
 }
 
 export function TitleDetailSkeleton() {

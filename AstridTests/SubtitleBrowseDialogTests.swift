@@ -220,7 +220,7 @@ struct SubtitleBrowseModelTests {
         // Closed only after activation, and confirmed through the notice bar.
         #expect(model.openMenu == nil)
         #expect(model.subtitleBrowser == nil)
-        #expect(model.notice?.message == "Subtitle added: English")
+        #expect(model.notice?.message == "English subtitles have been added.")
         #expect(model.notice?.kind == .success)
     }
 
@@ -261,7 +261,7 @@ struct SubtitleBrowseModelTests {
         try? await Task.sleep(for: .milliseconds(120))
         #expect(actor.addCalls.count == 2)
         #expect(model.openMenu == nil)
-        #expect(model.notice?.message == "Subtitle added: French")
+        #expect(model.notice?.message == "French subtitles have been added.")
     }
 
     @Test

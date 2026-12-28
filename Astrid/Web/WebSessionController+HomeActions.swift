@@ -87,7 +87,8 @@ extension WebSessionController {
             kind: kind,
             itemID: itemID,
             accepted: result != nil,
-            added: result
+            added: result,
+            failureMessage: result == nil ? model.takeCardFailure(cardID: itemID)?.message : nil
         )
     }
 }

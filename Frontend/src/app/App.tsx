@@ -3,6 +3,7 @@
 // screens are migrated by the next strand; this root owns only boot, the
 // bridge-missing error state, and the state-driven shell.
 import { Button } from "../components/common/Button";
+import { ToastHost } from "../components/common/Toast";
 import { Component, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { BridgeProvider, resolveBridge, useBridge } from "./BridgeContext";
@@ -49,6 +50,7 @@ export function App() {
       <ErrorBoundary>
         <AppBoot />
       </ErrorBoundary>
+      <ToastHost />
     </BridgeProvider>
   );
 }

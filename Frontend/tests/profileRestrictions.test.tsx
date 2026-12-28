@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { act } from "react";
-import { createRoot } from "react-dom/client";
+import { createRoot, type Root } from "react-dom/client";
+import { ToastHost } from "../src/components/common/Toast";
 import { BridgeProvider } from "../src/app/BridgeContext";
 import { BridgeClient } from "../src/bridge/client";
 import { createShim } from "../src/bridge/shim";
@@ -16,7 +17,10 @@ import { restrictions } from "./restrictionsFixture";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+let root: Root;
+
 afterEach(() => {
+  act(() => root.unmount());
   document.body.innerHTML = "";
 });
 
@@ -58,11 +62,12 @@ async function open(answers: Partial<Record<string, unknown[]>>) {
     const result = answers[request.command]?.shift() ?? picker;
     receive({ id: request.id, ok: true, result });
   });
-  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  root = createRoot(document.body.appendChild(document.createElement("div")));
   await act(async () =>
     root.render(
       <BridgeProvider bridge={new BridgeClient(bridge)}>
         <ProfilePickerScreen />
+        <ToastHost />
       </BridgeProvider>,
     ),
   );

@@ -468,10 +468,14 @@ final class ItemMetadataRefreshModel {
     private static func refreshDetail(_ job: AdminJob) -> String? {
         guard let result = job.itemResult else { return nil }
         if result.artworkCacheIncomplete {
-            return L10n.string("Metadata refreshed. Some artwork is still loading.")
+            return L10n.string("Some artwork is still loading.")
         }
         if result.newFiles > 0 {
-            return String(format: L10n.string("%d new file versions found"), result.newFiles)
+            return result.newFiles == 1
+                ? L10n.string("1 new file version was found.")
+                : L10n.string(
+                    "{count} new file versions were found.",
+                    arguments: ["count": L10nFormat.count(result.newFiles)])
         }
         return nil
     }

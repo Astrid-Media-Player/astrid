@@ -18,6 +18,8 @@ nonisolated struct WebCardToggleResult: Codable, Equatable, Sendable {
     let accepted: Bool
     /// The new flag value (true = added, false = removed), nil when refused.
     let added: Bool?
+    /// Why the write was refused, when known.
+    var failureMessage: String?
 }
 
 nonisolated struct WebPreferenceOption: Codable, Equatable, Sendable {
