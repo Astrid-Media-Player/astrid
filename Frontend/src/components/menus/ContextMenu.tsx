@@ -40,6 +40,9 @@ export interface ContextMenuProps {
    * example a card's subtitle or actions) do nothing.
    */
   openOnSelector?: string;
+  /** `"chrome"` gives a menu opened from the sidebar the darker surface the
+   * account menu and activity popovers use. */
+  surface?: "chrome";
 }
 
 export interface ContextMenuAnchor {
@@ -85,6 +88,7 @@ export function ContextMenu({
   trigger = "contextmenu",
   itemDetail,
   openOnSelector,
+  surface,
 }: ContextMenuProps) {
   const disabled = useContext(ServerActionsDisabled) || disabledProp;
   const [anchor, setAnchor] = useState<ContextMenuAnchor | null>(null);
@@ -339,6 +343,7 @@ export function ContextMenu({
               <div
                 ref={menuRef}
                 className="astrid-menu astrid-context-menu"
+                data-surface={surface}
                 role="menu"
                 style={style}
                 aria-label={triggerRef.current?.getAttribute("aria-label") ?? undefined}
@@ -370,6 +375,7 @@ export function ContextMenu({
                 <div
                   ref={submenuRef}
                   className="astrid-menu astrid-context-menu astrid-context-submenu"
+                  data-surface={surface}
                   role="menu"
                   style={submenuStyle}
                   aria-label={submenu.item.label}
