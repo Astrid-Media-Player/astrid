@@ -12,8 +12,13 @@ struct PlaybackControlTests {
         """.utf8))
     }
 
-    private func makeSession() async -> SubtitleBrowseSessionHarness {
-        await SubtitleBrowseSessionTests().makeSession(transport: ScriptedSubtitleTransport(), engine: ScriptedSubtitleEngine())
+    private func makeSession(
+        transport: ScriptedSubtitleTransport = ScriptedSubtitleTransport()
+    ) async -> SubtitleBrowseSessionHarness {
+        let harness = await SubtitleBrowseSessionTests().makeSession(transport: transport, engine: ScriptedSubtitleEngine())
+        // `begin` connects this; the harness adopts a plan without it.
+        harness.model.onPlay = { [weak session = harness.session] in session?.play() }
+        return harness
     }
 
     @Test
@@ -71,7 +76,7 @@ struct PlaybackControlTests {
     @Test
     func administratorPauseAndResumeReportNormalProgress() async throws {
         let transport = ScriptedSubtitleTransport()
-        let harness = await SubtitleBrowseSessionTests().makeSession(transport: transport, engine: ScriptedSubtitleEngine())
+        let harness = await makeSession(transport: transport)
         for (index, name) in ["pause", "unpause"].enumerated() {
             let frame = try command(name)
             #expect(await harness.session.handleControl(frame))

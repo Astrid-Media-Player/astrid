@@ -110,12 +110,13 @@ final class LiveStreamPlayer {
     // MARK: - Transport
 
     func play() {
+        // With no rewind there is nothing to pick up from but live.
+        let returnsToLive = !hasWindow || model.playReturnsToLive
         model.flashPlayPause(isPause: false)
         model.update(wantsToPlay: true)
         onPaused?(false)
         engine.play()
-        // With no rewind there is nothing to pick up from but live.
-        if !hasWindow { goLive() }
+        if returnsToLive { goLive() }
         syncControls()
     }
 
@@ -123,6 +124,7 @@ final class LiveStreamPlayer {
         guard hasWindow else { return }
         model.flashPlayPause(isPause: true)
         model.update(wantsToPlay: false)
+        channel.hasSoughtWhilePaused = false
         onPaused?(true)
         engine.pause()
         stalledAt = nil
@@ -133,6 +135,7 @@ final class LiveStreamPlayer {
         guard hasWindow, let window = channel.window else { return }
         if position >= window.end - 1 { return goLive() }
         let target = max(window.start, position)
+        if !model.wantsToPlay { channel.hasSoughtWhilePaused = true }
         isSeeking = true
         model.update(positionSeconds: target)
         Task { await engine.seek(toPlayerPosition: target, tolerance: 1) }

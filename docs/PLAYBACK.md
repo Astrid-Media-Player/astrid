@@ -1979,6 +1979,13 @@ in it:
   channels only.
 - Stopping, closing the window and quitting all delete the session.
 
+### Resuming a paused channel
+
+Play picks a paused channel up where it was paused. With Settings → Live TV →
+On this Mac → Resume at live (off by default), Play goes to live instead, on
+scheduled and live channels and from every control. A place the viewer seeks
+to during the pause is kept. A change applies from the next Play.
+
 ### On-screen logo
 
 `PlayerScreenLogo` draws a scheduled channel's `on_screen_logo` over the picture,

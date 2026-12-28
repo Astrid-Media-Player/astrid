@@ -155,6 +155,66 @@ struct ChannelPlaybackTests {
         stage.stop()
     }
 
+    @Test(arguments: [true, false])
+    func playAfterAPauseFollowsTheResumeSetting(resumesAtLive: Bool) async throws {
+        let (channel, model) = try await watchLive(window: 300)
+        channel.info.resumesAtLive = { resumesAtLive }
+        #expect(!model.playReturnsToLive, "nothing to return from while it plays")
+        model.togglePlayback()
+        #expect(model.playReturnsToLive == resumesAtLive)
+
+        // A place chosen during the pause is where Play starts.
+        channel.info.window = .init(start: 0, end: 600, behind: 300, isAtEdge: false)
+        model.seek(toSourcePosition: 100)
+        #expect(!model.wantsToPlay && !model.playReturnsToLive)
+        model.togglePlayback()
+        #expect(model.wantsToPlay && model.positionSeconds == 100)
+
+        // The next pause starts afresh.
+        model.togglePlayback()
+        #expect(model.playReturnsToLive == resumesAtLive)
+        model.togglePlayback()
+        #expect(model.wantsToPlay && !channel.live.isPaused)
+        stage.stop()
+    }
+
+    @Test(arguments: [true, false])
+    func aScheduledProgrammeResumesAtLiveOnlyWhenAsked(resumesAtLive: Bool) async {
+        let harness = LifecycleHarness(HeldTransport())
+        defer { harness.session.finish() }
+        let model = harness.model, info = PlayerChannel(id: "ch-000")
+        info.livePosition = { 900 }
+        info.resumesAtLive = { resumesAtLive }
+        model.channel = info
+        await harness.session.begin(request: LifecycleHarness.request())
+        model.update(positionSeconds: 300)
+        // Play while it already plays moves nothing.
+        harness.session.play()
+        #expect(model.positionSeconds == 300)
+
+        harness.session.pause()
+        harness.session.play()
+        #expect(model.wantsToPlay && model.positionSeconds == (resumesAtLive ? 900 : 300))
+
+        harness.session.pause()
+        model.seek(toSourcePosition: 500)
+        harness.session.play()
+        #expect(model.positionSeconds == 500)
+    }
+
+    /// A channel takes Play over once another programme is on behind a pause.
+    @Test func everyPlayControlReachesTheChannel() async {
+        let harness = LifecycleHarness(HeldTransport())
+        defer { harness.session.finish() }
+        await harness.session.begin(request: LifecycleHarness.request())
+        harness.session.pause()
+        var plays = 0
+        harness.model.onPlay = { plays += 1 }
+        harness.session.nowPlaying.onPlay?()
+        harness.session.nowPlaying.onToggle?()
+        #expect(plays == 2 && !harness.model.wantsToPlay)
+    }
+
     @Test func anotherChannelCanBePausedAgain() async throws {
         let (channel, _) = try await watchLive(window: 0)
         #expect(!channel.info.allowsTimeshift)
