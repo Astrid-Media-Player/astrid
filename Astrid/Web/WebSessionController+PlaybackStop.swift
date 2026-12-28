@@ -57,7 +57,7 @@ extension WebSessionController {
     /// `playback.progressChanged`, which re-reads the playback-derived
     /// surfaces — the same prompt refresh for playback stopped on another
     /// client. Ordinary progress (e.g. a periodic heartbeat or a progress
-    /// sync) is left to the frontend's own refresh cadence: the server emits
+    /// sync) waits for the next connection renewal: the server emits
     /// those in bursts and each stop already arrives with its own signal.
     /// A title marked watched or unwatched refreshes the same surfaces, as do
     /// a history edit, a dismissed Home card and Not Interested. Favourites and
@@ -72,13 +72,24 @@ extension WebSessionController {
             return
         default: break
         }
-        guard change.change == "progress", change.playbackStopped else { return }
+        guard change.change == "progress" else { return }
+        guard change.playbackStopped else {
+            catalogSync.hasUnseenProgress = true
+            return
+        }
         invalidatePlaybackSurface()
         emitEvent(
             WebBridgeEvents.playbackProgressChanged,
             WebPlaybackProgressChangedPayload(
                 itemID: change.contentID, seriesID: change.seriesID, playbackStopped: true)
         )
+    }
+
+    /// Shows how far playback on another client has got. While this Mac plays,
+    /// the progress may be its own, and its stop refreshes the same pages.
+    func refreshUnseenProgress() {
+        guard catalogSync.hasUnseenProgress, playback.model == nil else { return }
+        playbackDidStop(itemID: nil, seriesID: nil)
     }
 
     /// This Mac's own writes come back as events too. They have already reached
@@ -128,6 +139,7 @@ extension WebSessionController {
     /// answer lands (`HomeModel.invalidate()`), and already-loaded title
     /// pages refresh their watch state in place (Play label, episode rows).
     func invalidatePlaybackSurface(excluding updatedTitle: TitleDetailModel? = nil) {
+        catalogSync.hasUnseenProgress = false
         homeModel?.invalidate()
         libraryModels = [:]
         browseModels = [:]
