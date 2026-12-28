@@ -238,15 +238,7 @@ extension WebSessionController: ConnectionAvailabilityDelegate {
         // A remembered profile entered while the server was down has a
         // placeholder list; read the server's own list now so switching
         // profile offers the household's profiles again.
-        if homeModel != nil {
-            Task { [weak self, weak model = profileModel] in
-                guard let model else { return }
-                await model.refreshProfilesInBackground()
-                guard let self, self.profileModel === model else { return }
-                if case .selected(let current) = model.stage { self.homeModel?.updateProfile(current) }
-                self.reconcile()
-            }
-        }
+        refreshAccess()
         // The language preference may have changed on the server while the
         // connection was out: re-read it now that Silo answers again.
         Task { [weak self] in await self?.refreshAppLanguage() }

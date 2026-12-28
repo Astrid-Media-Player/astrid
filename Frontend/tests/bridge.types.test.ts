@@ -145,7 +145,7 @@ describe("app state snapshot", () => {
     schema: "app.state.v1",
     stage: "profilePicker",
     server: { baseURL: "http://192.168.1.9:8090", serverID: "deployment-1" },
-    account: { id: "a1", username: "sam", isAdministrator: false },
+    account: { id: "a1", username: "sam", isAdministrator: false, canCurateMetadata: false },
     profile: { id: "p1", name: "Sam", hasPIN: true, isChild: false, isPrimary: true },
   };
 
@@ -158,7 +158,12 @@ describe("app state snapshot", () => {
     const keys = Object.keys(snapshot).sort();
     expect(keys).toEqual(["account", "profile", "schema", "server", "stage"]);
     expect(Object.keys(snapshot.server!).sort()).toEqual(["baseURL", "serverID"]);
-    expect(Object.keys(snapshot.account!).sort()).toEqual(["id", "isAdministrator", "username"]);
+    expect(Object.keys(snapshot.account!).sort()).toEqual([
+      "canCurateMetadata",
+      "id",
+      "isAdministrator",
+      "username",
+    ]);
     expect(Object.keys(snapshot.profile!).sort()).toEqual([
       "hasPIN",
       "id",

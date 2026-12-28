@@ -35,7 +35,7 @@ function homeSnapshot(isAdministrator: boolean, isPrimary: boolean): AppStateSna
     schema: "app.state.v1",
     stage: "home",
     server: { baseURL: "http://10.10.0.2:8090", serverID: "srv-1" },
-    account: { id: "a1", username: "laura", isAdministrator },
+    account: { id: "a1", username: "laura", isAdministrator, canCurateMetadata: false },
     profile: { id: "p1", name: "Laura", hasPIN: false, isChild: false, isPrimary },
   };
 }

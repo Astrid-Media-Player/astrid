@@ -535,7 +535,8 @@ export function HomeShell({
   });
   // Whether this account may curate metadata (administrator or the
   // `metadata_curation` permission): the card menu offers "Edit Metadata…"
-  // only then. The capabilities are re-read when the profile changes.
+  // only then. The capabilities are re-read when the profile or the account's
+  // authority changes.
   // The On Now rows the server places among the Home sections.
   const liveTVRows = useCommandState<LiveTVHomeRows>(Commands.liveTVHomeRows, {}, profileID);
   useBridgeEvent(Events.liveTVChanged, () => void liveTVRows.sync());
@@ -548,7 +549,7 @@ export function HomeShell({
   const metadataCaps = useCommandState<MetadataCapabilities>(
     Commands.metadataCapabilities,
     {},
-    profileID,
+    JSON.stringify([profileID, actingAdmin, account?.canCurateMetadata]),
   );
   // The recap's year and season follow the Mac's date and time zone.
   const wrapped = useCommandState<WrappedState>(

@@ -176,7 +176,7 @@ final class SessionCoordinator {
                 }
                 hasRefreshed = true
                 apply(pair)
-                await updateAccount(using: pair)
+                await updateAccount()
             } catch {
                 if state == .active { handleRefreshFailure(error) }
             }
@@ -206,6 +206,13 @@ final class SessionCoordinator {
         return endSessionURL
     }
 
+    /// Reads the account again. Silo renews the session after a role change,
+    /// but a changed permission or access group reaches only this read.
+    func refreshAccount() async {
+        guard await accessToken() != nil else { return }
+        await updateAccount()
+    }
+
     // MARK: - Private
 
     private func removeCredentials() {
@@ -222,14 +229,15 @@ final class SessionCoordinator {
         Date(timeIntervalSinceNow: Self.refreshMargin) >= accessTokenExpiry
     }
 
-    private func updateAccount(using pair: RefreshedTokens) async {
+    private func updateAccount() async {
         guard let reader = client as? any AccountReading, let account else { return }
         do {
-            let latest = try await reader.currentUser(accessToken: pair.accessToken, baseURL: baseURL)
+            let latest = try await reader.currentUser(accessToken: tokens.accessToken, baseURL: baseURL)
             guard state == .active, latest.id == account.id, latest != account else { return }
             self.account = latest
             onAccountChanged?(latest)
-            try store.save(StoredCredentials(accessToken: pair.accessToken, refreshToken: pair.refreshToken,
+            // The pair may have rotated during the read. Keep the current one.
+            try store.save(StoredCredentials(accessToken: tokens.accessToken, refreshToken: tokens.refreshToken,
                                              account: latest), for: serverKey)
         } catch {
             SignInLog.refreshDeferred(SignInLog.describe(error))

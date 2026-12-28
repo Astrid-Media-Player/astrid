@@ -104,6 +104,40 @@ struct SessionCoordinatorTests {
         session.detach()
     }
 
+    // MARK: - Account
+
+    private static func account(_ permissions: String) -> SiloStubResponse {
+        .json(200, #"{"id":"a1","username":"laura","role":"user","permissions":[\#(permissions)],"download_allowed":true}"#)
+    }
+
+    @Test
+    func aPermissionChangeIsAdoptedWithoutRenewingTheSession() async throws {
+        let host = "account-\(UUID().uuidString.lowercased()).test"
+        let base = try #require(URL(string: "http://\(host):8090"))
+        SiloStubRegistry.shared.register(host, [Self.account(#""metadata_curation""#), Self.account("")])
+        defer { SiloStubRegistry.shared.remove(host: host) }
+        let store = StubCredentialStore()
+        let session = SessionCoordinator(
+            client: AuthenticationClient(session: SiloStubProtocol.session(), diagnostics: SiloDiagnostics()),
+            store: store, serverKey: base.absoluteString, baseURL: base,
+            tokens: .init(accessToken: "held", refreshToken: "renew", expiresIn: 3600),
+            account: SignedInAccount(
+                id: "a1", username: "laura", email: "", role: .user, permissions: [],
+                downloadAllowed: true, passwordChangeRequired: false))
+        defer { session.detach() }
+        var changes: [Bool] = []
+        session.onAccountChanged = { changes.append($0.canCurateMetadata) }
+
+        await session.refreshAccount()
+        #expect(store.saved[base.absoluteString]?.account?.canCurateMetadata == true)
+        await session.refreshAccount()
+
+        #expect(changes == [true, false])
+        #expect(store.saved[base.absoluteString]?.refreshToken == "renew")
+        let paths = SiloStubRegistry.shared.captured(host: host).map(\.url.path)
+        #expect(paths == ["/api/v2/account/me", "/api/v2/account/me"])
+    }
+
     // MARK: - Refresh
 
     @Test

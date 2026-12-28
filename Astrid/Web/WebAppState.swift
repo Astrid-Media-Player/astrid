@@ -31,6 +31,8 @@ nonisolated struct WebAppStateSnapshot: Equatable, Sendable {
         let id: String
         let username: String
         let isAdministrator: Bool
+        /// `metadata_curation`, held without being an administrator.
+        let canCurateMetadata: Bool
     }
 
     nonisolated struct ProfileSummary: Equatable, Sendable {

@@ -1006,6 +1006,12 @@ indicator (`Layout.tsx`, `ServerActivity.tsx`), the `/admin/*` routes
 `metadata_curation`; the primary-profile-or-admin routes (`RequirePrimaryOrAdmin`)
 gate account settings, signed-in sessions and profile management.
 
+**Account access.** A role change makes Silo refuse the access token with
+`token_refresh_required`; renewing the session also reads `getAccountMe`. A
+changed permission or access group does not, so Astrid reads `getAccountMe` and
+`listProfiles` after every reconnect and after an outage. Admin and metadata
+actions follow the answer.
+
 Astrid mirrors this policy in both presentations and in its bridge so no
 admin option is shown where the server would refuse it, and nothing about
 admin-only activity leaks:
