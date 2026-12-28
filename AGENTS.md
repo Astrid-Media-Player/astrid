@@ -190,25 +190,26 @@ compiler warnings. Justify any force unwrap or unchecked concurrency annotation.
 3. For frontend changes run `npm ci` in `Frontend/` before running
    `npm run typecheck`, `npm test` and `npm run build`. Commit regenerated
    `Frontend/dist/` with the source.
-4. Run `Scripts/test.sh` in the foreground (optionally with
-   `SuiteName[/test]`). Follow the testing guide for
-   failure handling and the fallback pipeline. Check script changes with
-   `Scripts/check-dev-scripts.sh`.
+4. For Swift changes run the affected suites in the foreground with
+   `Scripts/test.sh SuiteName[/test]`. Follow the testing guide for
+   failure handling and the fallback pipeline.
 5. Report changes, checks actually run, results and remaining limitations.
 
 ## Agent commands
 
 From the repository root, run `Scripts/doctor.sh` to diagnose setup problems.
-It can fetch the pinned Swift tools. For the full local suite run
-`Scripts/check.sh` in the foreground. It includes `Scripts/test.sh` and
-`Scripts/check-staged.sh`, so do not start a second test run. Use `Scripts/check.sh --swift` or
-`Scripts/check.sh --frontend` for targeted feedback. See the
+It can fetch the pinned Swift tools.
+
+Before committing or pushing, run only the checks listed for the changed parts
+in [Checks before pushing](CONTRIBUTING.md#checks-before-pushing). Do not run
+the full `Scripts/check.sh` by default, as CI covers the rest. When you do need
+it, run it in the foreground. It includes `Scripts/test.sh` and
+`Scripts/check-staged.sh`, so do not start a second test run. See the
 [check list](docs/TESTING.md#development-checks) for coverage and limitations.
 
-Run `Scripts/check-ci.sh` for shell or workflow edits. For changes to the
-check scripts, also run `Scripts/test-checks.sh`. After staging, run
-`Scripts/check-staged.sh` to check the actual index, including partially
-staged files. A clean index gives no coverage of unstaged changes.
+After staging, run `Scripts/check-staged.sh` to check the actual index,
+including partially staged files. A clean index gives no coverage of unstaged
+changes.
 Report failed and unavailable checks separately.
 
 ### Delegated execution
@@ -249,7 +250,7 @@ Use the tool versions in [Contributing](CONTRIBUTING.md#local-development).
   intended files, run `Scripts/check-staged.sh` from the repository root. Fix formatting with
   `npm run format -- <affected files>` and rebuild the frontend after fixes.
 - For interface text or localisation changes, run the raw string audit and
-  the relevant language tests. Both full suites cover those tests.
+  the relevant language tests.
 
 Review any fixes, stage only intended changes and rerun affected checks.
 Inspect `git diff --cached` and run `git diff --cached --check`. If a required

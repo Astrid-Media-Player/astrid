@@ -7,10 +7,14 @@ Run checks for this working tree from the repository root. Inspect
 `git status -sb`, `git diff --stat` and the staged paths first, then choose the
 checks that cover the change.
 
+With no argument, run only the checks listed for the changed parts in
+[Checks before pushing](../../CONTRIBUTING.md#checks-before-pushing). Compare
+with `origin/main` as well, so committed changes count.
+
 - `swift`: `Scripts/check.sh --swift`
 - `frontend`: `Scripts/check.sh --frontend`
 - `ci`: `Scripts/check-ci.sh`
-- `full` or no argument: `Scripts/check.sh`
+- `full`: `Scripts/check.sh`
 
 Use `$ARGUMENTS` when it names one of these. Run additional checks only when
 matching files changed: `Scripts/check-staged.sh` after staging or when files

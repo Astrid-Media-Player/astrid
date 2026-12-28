@@ -241,7 +241,28 @@ as a passed check.
 Follow the [Git operations](AGENTS.md#git-operations) and
 [pull request policies](AGENTS.md#pull-requests).
 
-Run `Scripts/check.sh` before pushing.
+### Checks before pushing
+
+Run the checks for the parts you changed, not the full suite. CI covers the
+rest. If a change spans several rows, run each one that applies.
+
+| Changed | Run before pushing |
+| --- | --- |
+| Swift | `Scripts/swiftformat.sh --lint`, `Scripts/swiftlint.sh lint --strict` and `Scripts/test.sh SuiteName` for each affected suite |
+| Persistence or migrations | The Swift checks, `Scripts/check-persistence.sh --source` and `Scripts/check-persistence.sh --tests` |
+| Xcode project, packages or Swift code used across the app | `Scripts/check.sh --swift` |
+| Frontend | `Scripts/check.sh --frontend` |
+| Bridge messages | The Swift and frontend checks, with `Scripts/test.sh WebBridgeContractTests` |
+| Workflows or shell scripts | `Scripts/check-ci.sh` |
+| Check scripts | `Scripts/check-ci.sh` and `Scripts/test-checks.sh` |
+| SwiftFormat wrapper or `.swiftformat` | `Scripts/swiftformat.sh --lint` and `Scripts/check-swiftformat.sh` |
+| Development launcher, watcher, test runner or local Silo script | `Scripts/check-ci.sh` and `Scripts/check-dev-scripts.sh` |
+| Documentation or images only | None |
+
+CI does not run `Scripts/check-dev-scripts.sh`, so never skip it for those
+scripts. Use the full `Scripts/check.sh` when a change touches most of these
+areas or you cannot tell what it affects. Do not repeat a check that has passed
+since the last relevant edit.
 
 Complete the [pull request template](.github/pull_request_template.md),
 including the AI disclosure. Add `Closes #NNN` for each issue resolved.
