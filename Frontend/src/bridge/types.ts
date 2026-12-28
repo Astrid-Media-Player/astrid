@@ -1179,7 +1179,7 @@ export interface CatalogGridState {
 /** One criterion applied to a library's title grid. Extend `kind` as more
  * filter criteria are supported; each maps to a documented catalog query. */
 export interface LibraryFilterPayload {
-  kind: "genre" | "content_rating" | "resolution" | "audio_language" | "subtitle_language";
+  kind: "genre" | "year" | "content_rating" | "resolution" | "audio_language" | "subtitle_language";
   value: string;
 }
 

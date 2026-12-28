@@ -9,11 +9,13 @@ import Foundation
 
 /// One criterion applied to a library's paged title grid.
 ///
-/// `genre` has a query parameter of its own (an implicit `contains` rule).
-/// The others go in `groups`, Silo's structured rules, under these field names.
+/// `genre` has a query parameter of its own (an implicit `contains` rule), and
+/// `year` is a `year_min` to `year_max` range of one year. The others go in
+/// `groups`, Silo's structured rules, under these field names.
 nonisolated struct LibraryFilter: Equatable, Hashable, Sendable {
     enum Kind: String, CaseIterable, Sendable {
         case genre
+        case year
         case contentRating = "content_rating"
         case resolution
         case audioLanguage = "audio_language"
@@ -25,13 +27,26 @@ nonisolated struct LibraryFilter: Equatable, Hashable, Sendable {
 
     var cacheKey: String { "\(kind.rawValue)=\(value)" }
 
+    /// The release year of a `year` filter. Nil for any other kind, and for a
+    /// value that is not a plain four-digit year.
+    var year: Int? {
+        guard kind == .year, let year = Int(value), (1000...9999).contains(year), String(year) == value else {
+            return nil
+        }
+        return year
+    }
+
     static func queryItems(for filters: [LibraryFilter]) throws -> [URLQueryItem] {
-        let genres = filters.filter { $0.kind == .genre }.map { URLQueryItem(name: "genre", value: $0.value) }
-        let groups = filters.filter { $0.kind != .genre }.map(\.ruleGroup)
-        guard !groups.isEmpty else { return genres }
+        var items = filters.filter { $0.kind == .genre }.map { URLQueryItem(name: "genre", value: $0.value) }
+        for year in filters.compactMap(\.year) {
+            items.append(URLQueryItem(name: "year_min", value: String(year)))
+            items.append(URLQueryItem(name: "year_max", value: String(year)))
+        }
+        let groups = filters.filter { $0.kind != .genre && $0.kind != .year }.map(\.ruleGroup)
+        guard !groups.isEmpty else { return items }
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
-        return genres + [URLQueryItem(name: "groups", value: String(bytes: try encoder.encode(groups), encoding: .utf8))]
+        return items + [URLQueryItem(name: "groups", value: String(bytes: try encoder.encode(groups), encoding: .utf8))]
     }
 }
 
@@ -111,8 +126,8 @@ nonisolated struct LibrarySort: Equatable, Hashable, Sendable {
     }
 }
 
-/// One JSON value in a catalog query rule. Genre rules carry strings; other
-/// future criteria can carry numbers or booleans without changing the wire
+/// One JSON value in a catalog query rule. A year rule carries a number and the
+/// other criteria strings; future ones can carry booleans without changing the wire
 /// envelope.
 nonisolated enum CatalogRuleValue: Equatable, Sendable, Encodable {
     case string(String)
@@ -152,7 +167,9 @@ extension LibraryFilter {
         CatalogQueryGroupBody(
             match: "all",
             rules: [CatalogQueryRuleBody(
-                field: kind.rawValue, operation: kind == .genre ? "contains" : "is", value: .string(value))])
+                field: kind.rawValue,
+                operation: kind == .genre ? "contains" : "is",
+                value: year.map(CatalogRuleValue.int) ?? .string(value))])
     }
 }
 

@@ -1438,8 +1438,8 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   white-space: nowrap;
 }
 
-/* The subtitle (often the year) is non-interactive text: no pointer cursor,
- * no hover accent — only the poster and the title open the title. */
+/* The subtitle is non-interactive text, except for a year or episode link
+ * inside it: only the poster and the title open the title. */
 .astrid-poster-card__subtitle {
   display: block;
   width: 100%;
@@ -1457,6 +1457,11 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* A year is always short, and clipping would cut off its focus ring. */
+.astrid-poster-card__subtitle:has(.astrid-metadata-link) {
+  overflow: visible;
 }
 
 /* On an episode card the subtitle is the episode's own line ("S4 E2 · Have
@@ -2277,13 +2282,13 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   outline-offset: 2px;
 }
 
-/* Clickable genres in the facts line: quiet text links with a faint underline
- * at rest so they read as interactive without becoming buttons. */
 .astrid-detail__genres {
   display: inline;
 }
 
-.astrid-detail__genre {
+/* A genre or year that opens the titles sharing it: a quiet text link with a
+ * faint underline at rest, so it reads as interactive without becoming a button. */
+.astrid-metadata-link {
   display: inline;
   padding: 0;
   border: 0;
@@ -2300,12 +2305,12 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
     text-decoration-color var(--motion-fast);
 }
 
-.astrid-detail__genre:hover {
+.astrid-metadata-link:hover {
   color: var(--text-primary);
   text-decoration-color: currentColor;
 }
 
-.astrid-detail__genre:focus-visible {
+.astrid-metadata-link:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
   border-radius: var(--radius-sm);

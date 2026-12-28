@@ -16,9 +16,12 @@ import type {
   TitleDetailPayload,
   TitleDetailState,
 } from "../src/bridge/types";
+import { PosterCard } from "../src/components/media/PosterCard";
+import { YearLink, YearNavigationContext } from "../src/components/media/YearLink";
 import { LibraryScreen } from "../src/features/home/LibraryScreen";
 import {
-  libraryIDForTitleGenre,
+  filteredLibraryRoute,
+  libraryIDForTitleKind,
   routeChange,
   routeKey,
   sameRoute,
@@ -32,6 +35,7 @@ import {
   normalizeLibraryFilters,
   normalizeLibrarySort,
   withFilterValue,
+  yearFilter,
 } from "../src/features/library/filters";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -211,44 +215,44 @@ describe("title genre navigation target", () => {
   const home = { libraries };
 
   it("uses the originating library when it matches the title's media type", () => {
-    const fromTV: Parameters<typeof libraryIDForTitleGenre>[0] = {
+    const fromTV: Parameters<typeof libraryIDForTitleKind>[0] = {
       kind: "title",
       itemID: "series:1",
       from: { kind: "section", sidebar: "library:lib-tv" },
     };
-    expect(libraryIDForTitleGenre(fromTV, home, "series")).toBe("lib-tv");
-    const from4K: Parameters<typeof libraryIDForTitleGenre>[0] = {
+    expect(libraryIDForTitleKind(fromTV, home, "series")).toBe("lib-tv");
+    const from4K: Parameters<typeof libraryIDForTitleKind>[0] = {
       kind: "title",
       itemID: "movie:1",
       from: { kind: "section", sidebar: "library:lib-movies-4k" },
     };
-    expect(libraryIDForTitleGenre(from4K, home, "movie")).toBe("lib-movies-4k");
+    expect(libraryIDForTitleKind(from4K, home, "movie")).toBe("lib-movies-4k");
   });
 
   it("falls back to the first library of the title's media type", () => {
-    const fromHome: Parameters<typeof libraryIDForTitleGenre>[0] = {
+    const fromHome: Parameters<typeof libraryIDForTitleKind>[0] = {
       kind: "title",
       itemID: "movie:1",
       from: { kind: "section", sidebar: "home" },
     };
-    expect(libraryIDForTitleGenre(fromHome, home, "movie")).toBe("lib-movies");
-    const wrongOrigin: Parameters<typeof libraryIDForTitleGenre>[0] = {
+    expect(libraryIDForTitleKind(fromHome, home, "movie")).toBe("lib-movies");
+    const wrongOrigin: Parameters<typeof libraryIDForTitleKind>[0] = {
       kind: "title",
       itemID: "movie:1",
       from: { kind: "section", sidebar: "library:lib-tv" },
     };
-    expect(libraryIDForTitleGenre(wrongOrigin, home, "movie")).toBe("lib-movies");
+    expect(libraryIDForTitleKind(wrongOrigin, home, "movie")).toBe("lib-movies");
   });
 
   it("follows inherited and collection origins back to the source library", () => {
-    const inherited: Parameters<typeof libraryIDForTitleGenre>[0] = {
+    const inherited: Parameters<typeof libraryIDForTitleKind>[0] = {
       kind: "title",
       itemID: "series:2",
       inheritedSidebar: "library:lib-tv",
       from: { kind: "search", query: "show" },
     };
-    expect(libraryIDForTitleGenre(inherited, home, "series")).toBe("lib-tv");
-    const collection: Parameters<typeof libraryIDForTitleGenre>[0] = {
+    expect(libraryIDForTitleKind(inherited, home, "series")).toBe("lib-tv");
+    const collection: Parameters<typeof libraryIDForTitleKind>[0] = {
       kind: "title",
       itemID: "movie:2",
       from: {
@@ -259,18 +263,160 @@ describe("title genre navigation target", () => {
         from: { kind: "section", sidebar: "library:lib-movies-4k" },
       },
     };
-    expect(libraryIDForTitleGenre(collection, home, "movie")).toBe("lib-movies-4k");
+    expect(libraryIDForTitleKind(collection, home, "movie")).toBe("lib-movies-4k");
   });
 
   it("gives no destination for an unknown media type or missing library", () => {
-    const route: Parameters<typeof libraryIDForTitleGenre>[0] = {
+    const route: Parameters<typeof libraryIDForTitleKind>[0] = {
       kind: "title",
       itemID: "x",
       from: { kind: "section", sidebar: "library:lib-movies" },
     };
-    expect(libraryIDForTitleGenre(route, home, "episode")).toBe("lib-tv");
-    expect(libraryIDForTitleGenre(route, home, "unknown")).toBeUndefined();
-    expect(libraryIDForTitleGenre(route, { libraries: [] }, "movie")).toBeUndefined();
+    expect(libraryIDForTitleKind(route, home, "episode")).toBe("lib-tv");
+    expect(libraryIDForTitleKind(route, home, "unknown")).toBeUndefined();
+    expect(libraryIDForTitleKind(route, { libraries: [] }, "movie")).toBeUndefined();
+  });
+});
+
+describe("year navigation", () => {
+  const home = {
+    libraries: [
+      { id: "lib-movies", name: "Films", kind: "movies" },
+      { id: "lib-tv", name: "Shows", kind: "tvShows" },
+    ] satisfies HomeState["libraries"],
+  };
+  const fromHome = { kind: "section" as const, sidebar: "home" as const };
+
+  async function mount(node: React.ReactNode, kinds: string[] = ["movie", "series"]) {
+    const open = vi.fn();
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const { bridge } = createShim(() => {});
+    await act(async () => {
+      root.render(
+        <BridgeProvider bridge={new BridgeClient(bridge)}>
+          <YearNavigationContext.Provider value={{ canOpen: (kind) => kinds.includes(kind), open }}>
+            {node}
+          </YearNavigationContext.Provider>
+        </BridgeProvider>,
+      );
+    });
+    const unmount = async () => {
+      await act(async () => root.unmount());
+      container.remove();
+    };
+    return { container, open, unmount };
+  }
+
+  it("opens the library of the title's own media type", () => {
+    const open = (kind: string) => filteredLibraryRoute(fromHome, home, kind, yearFilter(2019));
+    const filters = [{ kind: "year", value: "2019" }];
+    expect(open("movie")).toEqual({
+      kind: "section",
+      sidebar: "library:lib-movies",
+      tab: "library",
+      filters,
+    });
+    expect(open("series")).toMatchObject({
+      sidebar: "library:lib-tv",
+      filters,
+    });
+    expect(open("audiobook")).toBeUndefined();
+    expect(
+      filteredLibraryRoute(fromHome, { libraries: [] }, "movie", yearFilter(2019)),
+    ).toBeUndefined();
+  });
+
+  it("narrows the title grid it is already on, and replaces its year", () => {
+    const route = {
+      kind: "section" as const,
+      sidebar: "library:lib-movies" as const,
+      tab: "library" as const,
+      filters: [genreFilter("Drama"), yearFilter(1995)],
+      sort: { field: "added_at" as const, order: "desc" as const },
+    };
+    const next = filteredLibraryRoute(route, home, "movie", yearFilter(2019));
+    expect(next).toEqual({
+      ...route,
+      filters: [genreFilter("Drama"), yearFilter(2019)],
+    });
+    expect(filteredLibraryRoute(route, home, "series", yearFilter(2019))).toEqual({
+      kind: "section",
+      sidebar: "library:lib-tv",
+      tab: "library",
+      filters: [yearFilter(2019)],
+    });
+  });
+
+  it("links films and series, and leaves other years as text", async () => {
+    const cases: [number, string, boolean][] = [
+      [2019, "movie", true],
+      [2019, "series", true],
+      [2019, "episode", false],
+      [2019, "season", false],
+      [0, "movie", false],
+      [20190, "movie", false],
+      [2019.5, "movie", false],
+    ];
+    for (const [year, kind, links] of cases) {
+      const view = await mount(<YearLink year={year} kind={kind} />);
+      expect(view.container.textContent).toBe(String(year));
+      const button = view.container.querySelector("button");
+      expect(button !== null, `${year} ${kind}`).toBe(links);
+      if (button) {
+        await act(async () => button.click());
+        expect(view.open).toHaveBeenCalledWith(year, kind);
+      }
+      await view.unmount();
+    }
+    const noLibrary = await mount(<YearLink year={2019} kind="movie" />, ["series"]);
+    expect(noLibrary.container.querySelector("button")).toBeNull();
+    await noLibrary.unmount();
+  });
+
+  it("links only the year on a poster, without opening the title", async () => {
+    const onOpen = vi.fn();
+    const film = { ...card("movie:heat"), year: 1995, subtitle: "1995" };
+    const view = await mount(<PosterCard card={film} onOpen={onOpen} />);
+    const link = view.container.querySelector<HTMLButtonElement>(".astrid-metadata-link");
+    expect(link?.textContent).toBe("1995");
+    await act(async () => link!.click());
+    expect(view.open).toHaveBeenCalledWith(1995, "movie");
+    expect(onOpen).not.toHaveBeenCalled();
+    await view.unmount();
+
+    const played = await mount(<PosterCard card={{ ...film, sortPlayCount: 3 }} onOpen={onOpen} />);
+    expect(played.container.querySelector(".astrid-metadata-link")).toBeNull();
+    await played.unmount();
+  });
+
+  it("shows the year in the filter bar, where it can be removed", async () => {
+    const changes: Array<LibraryFilterPayload[] | undefined> = [];
+    const harness = mountLibrary({
+      initial: [genreFilter("Drama"), yearFilter(2019)],
+      onFiltersChange: (next) => changes.push(next),
+      browse: () => grid([]),
+    });
+    await harness.render();
+    expect(harness.posts.find((post) => post.command === "library.browse")?.payload).toMatchObject({
+      filters: [genreFilter("Drama"), yearFilter(2019)],
+    });
+    const filtersButton = () =>
+      harness.container.querySelector('button[aria-label="Filters, 1 active"]');
+    expect(filtersButton()).not.toBeNull();
+    expect(harness.container.textContent).toContain("No titles match these filters");
+    await act(async () =>
+      harness.container
+        .querySelector<HTMLButtonElement>('button[aria-label="Remove Year: 2019"]')!
+        .click(),
+    );
+    await harness.answerAll();
+    expect(changes).toEqual([[genreFilter("Drama")]]);
+    expect(filtersButton()).toBeNull();
+    expect(harness.container.textContent).not.toContain("Year: 2019");
+    await act(async () => harness.root.unmount());
+    harness.container.remove();
   });
 });
 
@@ -469,7 +615,11 @@ describe("clickable title genres", () => {
     };
   }
 
-  async function mountTitle(onSelectGenre: (genre: string, kind: string) => void) {
+  async function mountTitle(
+    onSelectGenre: (genre: string, kind: string) => void,
+    openYear: (year: number, kind: string) => void = () => {},
+    overrides: Partial<TitleDetailPayload> = {},
+  ) {
     const posts: BridgeRequest[] = [];
     const { receive, bridge } = createShim((request) => posts.push(request));
     const container = document.createElement("div");
@@ -478,12 +628,14 @@ describe("clickable title genres", () => {
     await act(async () => {
       root.render(
         <BridgeProvider bridge={new BridgeClient(bridge)}>
-          <TitleDetailScreen
-            itemID="movie:heat-1995"
-            openPerson={() => {}}
-            openTitle={() => {}}
-            onSelectGenre={onSelectGenre}
-          />
+          <YearNavigationContext.Provider value={{ canOpen: () => true, open: openYear }}>
+            <TitleDetailScreen
+              itemID="movie:heat-1995"
+              openPerson={() => {}}
+              openTitle={() => {}}
+              onSelectGenre={onSelectGenre}
+            />
+          </YearNavigationContext.Provider>
         </BridgeProvider>,
       );
     });
@@ -492,7 +644,7 @@ describe("clickable title genres", () => {
       schema: "title.state.v1",
       loading: "loaded",
       itemID: "movie:heat-1995",
-      detail: detail(),
+      detail: detail(overrides),
       seasons: [],
       episodesBySeason: {},
       isLoadingSeasons: false,
@@ -511,7 +663,11 @@ describe("clickable title genres", () => {
     const onSelectGenre = vi.fn();
     const { container, root } = await mountTitle(onSelectGenre);
     const buttons = () =>
-      Array.from(container.querySelectorAll<HTMLButtonElement>(".astrid-detail__genre"));
+      Array.from(
+        container.querySelectorAll<HTMLButtonElement>(
+          ".astrid-detail__genres .astrid-metadata-link",
+        ),
+      );
     expect(buttons().map((button) => button.textContent)).toEqual(["Science Fiction", "Drama"]);
     await act(async () => buttons()[0]!.click());
     expect(onSelectGenre).toHaveBeenLastCalledWith("Science Fiction", "movie");
@@ -527,6 +683,30 @@ describe("clickable title genres", () => {
     await act(async () => buttons()[2]!.click());
     expect(onSelectGenre).toHaveBeenLastCalledWith("Action", "movie");
 
+    await act(async () => root.unmount());
+    container.remove();
+  });
+
+  it("opens a title's year beside its genres", async () => {
+    const openYear = vi.fn();
+    const { container, root } = await mountTitle(() => {}, openYear);
+    const link = container.querySelector<HTMLButtonElement>(
+      ".astrid-detail__facts > span > .astrid-metadata-link",
+    );
+    expect(link?.textContent).toBe("1995");
+    await act(async () => link!.click());
+    expect(openYear).toHaveBeenCalledWith(1995, "movie");
+    await act(async () => root.unmount());
+    container.remove();
+  });
+
+  it("shows no year for a title without one", async () => {
+    const { container, root } = await mountTitle(
+      () => {},
+      () => {},
+      { year: undefined, genres: [] },
+    );
+    expect(container.querySelector(".astrid-detail__facts .astrid-metadata-link")).toBeNull();
     await act(async () => root.unmount());
     container.remove();
   });
@@ -567,7 +747,9 @@ describe("clickable title genres", () => {
     await act(async () => {
       receive({ id: request!.id, ok: true, result: state });
     });
-    const genreButton = container.querySelector<HTMLButtonElement>(".astrid-detail__genre");
+    const genreButton = container.querySelector<HTMLButtonElement>(
+      ".astrid-detail__genres .astrid-metadata-link",
+    );
     await act(async () => genreButton!.click());
     expect(onSelectGenre).toHaveBeenLastCalledWith("Science Fiction", "series");
 
