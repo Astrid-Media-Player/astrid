@@ -48,7 +48,7 @@ extension WebSessionController {
         let fields = try Self.requireObject(payload, allowed: ["kind", "itemID", "value"])
         let kind = try Self.stringField(fields, "kind")
         guard ["favorite", "watchlist", "watched"].contains(kind) else {
-            throw WebBridgeError.invalidPayload("\"kind\" must be \"favorite\", \"watchlist\" or \"watched\"")
+            throw WebBridgeError.invalidPayload("unknown card action \"\(kind)\"")
         }
         let itemID = try Self.stringField(fields, "itemID")
         guard let model = homeModel else { throw WebBridgeError(.internalError, "not on the home screen") }

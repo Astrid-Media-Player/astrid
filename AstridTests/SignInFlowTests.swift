@@ -200,7 +200,7 @@ final class StubAuthenticator: Authenticating, @unchecked Sendable {
 
     var redeemed: [Redemption] { lock.withLock { redemptions } }
 
-    func passwordLogin(_ username: String, password: String, baseURL: URL) async throws -> AuthSession {
+    func passwordLogin(_ username: String, password: String, provider: String?, baseURL: URL) async throws -> AuthSession {
         guard username == "laura", password == " secret " else { throw SignInError.nothingToOffer }
         return StubbedSession.session
     }

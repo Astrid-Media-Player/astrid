@@ -448,7 +448,7 @@ nonisolated enum WebBridgeCommands {
     static let pending: Set<String> = []
 
     /// Commands with a working handler in the session controller.
-    static let implemented = browsing.union(liveTV).union(mac)
+    static let implemented = browsing.union(personal).union(liveTV).union(mac)
 
     private static let browsing: Set<String> = [
         ready, getState, getFullScreen, toggleFullScreen, openExternal, openAdmin, adminActivity,
@@ -457,9 +457,9 @@ nonisolated enum WebBridgeCommands {
         manageServers, signInStart, signInCancel, signOut, signInState,
         profileList, profilePhoto, profileCreate, profileSelect, profileSubmitPIN, profileCancelPIN, profileSwitch,
         profileUpdate, profileRestrictions, profileDelete, profileSubmitManagerPIN, profileCancelManagerPIN, profileClearNotice,
-        homeLayout, homeDismiss, homeToggleCard, libraryList, libraryPage, libraryCollections,
-        libraryBrowse, libraryFilters, libraryLetters, libraryJump, libraryEarlier,
-        collectionItems, sectionItems, sectionMore, browseGrid,
+        homeLayout, homeDismiss, homeToggleCard,
+        libraryList, libraryPage, libraryCollections, libraryBrowse, libraryFilters, libraryLetters, libraryJump,
+        libraryEarlier, collectionItems, sectionItems, sectionMore, browseGrid,
         collectionsList, collectionsCapabilities, collectionsSchema, collectionsReorder,
         collectionsDiscovery, collectionsMDBSearch, collectionsCreate, collectionsImport,
         collectionDetail, collectionMore, collectionDraft, collectionUpdate, collectionDiscard,
@@ -490,9 +490,8 @@ nonisolated enum WebBridgeCommands {
         playbackExpand, playbackTogglePictureInPicture, playbackRetry, playbackRestoreQuality,
         playbackGetSubtitleAppearance, playbackSetSubtitleAppearance, playbackResetSubtitleAppearance,
         playbackGetDockProgress, playbackSetDockProgress,
-        playbackGetPhoneRemote, playbackSetPhoneRemote, playbackDisconnectPhoneRemote,
-        playbackGetDownmix, playbackSetDownmix,
-        playbackGetAudioSourceFilter, playbackSetAudioSourceFilter,
+        playbackGetPhoneRemote, playbackSetPhoneRemote, playbackDisconnectPhoneRemote, playbackGetDownmix,
+        playbackSetDownmix, playbackGetAudioSourceFilter, playbackSetAudioSourceFilter,
         playbackStartItem, playbackStartSeries, playbackAnswerResume, playbackDismissResume
     ]
 }

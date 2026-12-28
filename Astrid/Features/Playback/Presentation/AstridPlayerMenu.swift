@@ -13,7 +13,7 @@ import SwiftUI
 struct AstridPlayerMenu: View {
     let menu: PlayerModel.PlayerMenu
     @Bindable var model: PlayerModel
-    private enum Setting { case quality, audio, speed, sound, delay, picture }
+    private enum Setting { case quality, audio, chapters, speed, sound, delay, picture }
     @State private var expanded: Setting?
 
     var body: some View {
@@ -120,12 +120,6 @@ struct AstridPlayerMenu: View {
         }
     }
 
-    static func delayLabel(_ seconds: Double) -> String {
-        if seconds == 0 { return L10n.string("0.0 s") }
-        let sign = seconds > 0 ? "+" : "−"
-        return String(format: "%@%.1f s", sign, abs(seconds))
-    }
-
     private var offRows: [AstridMenuRowModel] {
         [AstridMenuRowModel(
             id: "off",
@@ -173,6 +167,10 @@ struct AstridPlayerMenu: View {
             }
             if !audio.isEmpty {
                 setting(.audio, label: L10n.string("Audio"), rows: audio)
+                separator
+            }
+            if model.chapters.count > 1 {
+                setting(.chapters, label: L10n.string("Chapters"), rows: model.chapterRows)
                 separator
             }
             if model.channel == nil { setting(.speed, label: L10n.string("Speed"), rows: speedRows) }
@@ -340,6 +338,14 @@ struct AstridPlayerMenu: View {
             .fill(AstridTokens.separator)
             .frame(height: 1)
             .padding(.horizontal, 8)
+    }
+}
+
+extension AstridPlayerMenu {
+    static func delayLabel(_ seconds: Double) -> String {
+        if seconds == 0 { return L10n.string("0.0 s") }
+        let sign = seconds > 0 ? "+" : "−"
+        return String(format: "%@%.1f s", sign, abs(seconds))
     }
 }
 

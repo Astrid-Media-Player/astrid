@@ -68,6 +68,8 @@ nonisolated struct PlaybackRequest: Sendable {
     /// The profile's configured video skip intervals, read once at start from
     /// the effective settings document.
     var skipIntervals: PlaybackSkipIntervals
+    /// Whether intros and recaps are skipped, offered or left alone.
+    var markerSkips = MarkerSkipSettings()
     let timeFormat: PlayerTimeFormat
     let transport: PlaybackTransport
     let installationID: String

@@ -1570,6 +1570,25 @@ over"); Cancel starts nothing. A title with no meaningful saved point omits
 watch state read for the prompt is reused for the start request
 (`PlaybackStarter.prepare(..., watch:startPosition:)`).
 
+### Versions, marks, chapters and shuffle
+
+- **Version.** Play opens the edition last watched, else the first in
+  `playback_variants`. Within it, the first file at or under the preferred
+  quality wins, else the closest above it (`VersionSelection.swift`). Silo's
+  order is never re-ranked. The title page's Version menu picks one file. That
+  start sends `allow_alternate_versions: false` when the server advertises
+  `fixed_media_file_v1`.
+- **Intros and recaps** follow `playback.intro_skip_mode` and
+  `playback.auto_skip_recap` (`MarkerSkipping.swift`). A stretch is skipped
+  without asking once, with an undo. Credits are offered only when something
+  follows them; otherwise Playing Next covers them. Split titles have no skip
+  buttons, because a mark's times belong to one part.
+- **Chapters** are listed in the player's settings menu.
+- **Shuffle.** Silo picks each item. The player holds the current pick and the
+  next, and `advanceShuffle` is called when an item ends or Play Now is pressed.
+- **Uncertain starts** are replayed with the same attempt ID for up to a minute,
+  waiting 0.5 to 5 seconds, or as long as the server's `Retry-After` asks.
+
 ## 18. Series, season and episode playback (`PlaybackResolver`)
 
 Play behaviour follows the official Silo Apple client's rules

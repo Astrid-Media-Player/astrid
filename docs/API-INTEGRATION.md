@@ -1644,7 +1644,8 @@ revision 35 and `contracts/api/v2/openapi.json`).
   page cannot edit (theme vars, library page state, card overlay documents,
   primary menu/shortcuts, sidebar pins, hidden library list/order, metadata
   overrides, card presentation/quick actions, next-up mode, and the
-  intro/credits marker settings Astrid's player does not implement) stay hidden.
+  marker settings the player does not follow) stay hidden. `playback.intro_skip_mode`
+  and `playback.auto_skip_recap` are shown.
   `requests.watchlist_auto_request` is shown under Content only when `getRequestStatus`
   (`GET /api/v2/requests/status`) reports both `requests_enabled` and
   `watchlist_requests` for this viewer. Watch Party is not implemented in
@@ -2308,10 +2309,9 @@ Operations used (both documented v2 reads, with Bearer authorization,
   episode part way through, so a show between episodes does not match even with
   a ratio above 0. See Silo's
   [catalog API](https://github.com/Silo-Server/silo-server/blob/2e56f6df4f84dc3ae25ef10fd17612e4acc4e96a/docs/catalog-api.md).
-- `getCatalogFilters` — `GET /api/v2/catalog/filters?source=query&library_id=…&type=movie|series&skip_technical=true`.
-  The `CatalogFilters` document's `genres` list feeds the library's genre
-  picker; `skip_technical=true` omits the file-derived resolution/language
-  facets Astrid does not show. The list is cached natively per library until
+- `getCatalogFilters` — `GET /api/v2/catalog/filters?source=query&library_id=…&type=movie|series`.
+  Its `genres`, `content_ratings` and `technical` lists feed the library's
+  filter pickers. The lists are cached natively per library until
   catalog pages are invalidated (profile change, sign out, metadata change or
   playback state refresh).
 
@@ -2319,7 +2319,8 @@ The filter UI is a compact genre `SearchableSelect` and removable active-filter
 chips with a `Clear all` action; filtered empty results offer `Clear filters`
 while loading skeletons and failure retries follow the existing library states.
 The bridge validates `filters` as an array of `{kind, value}` objects with
-known kinds (only `genre` today), non-empty values and one criterion per kind;
+known kinds (`genre`, `content_rating`, `resolution`, `audio_language`,
+`subtitle_language`; all but `genre` are sent as `groups` rules), non-empty values and one criterion per kind;
 unknown criteria are a typed `invalid_payload` error rather than an
 undocumented request. The `WebCatalogGridState` failure is surfaced by the grid
 so a failed filtered read offers a retry instead of looking like an empty
@@ -2849,6 +2850,34 @@ on users and a proposed documented API addition. Avoid undocumented workarounds.
 
 Record the upstream SHA or contract revision where practical. Update models,
 fixtures and tests together. Review compatibility, authentication and playback.
+
+## 15a. Personal actions, requests and shuffle
+
+These go through the `personal.*` bridge commands
+(`WebSessionController+PersonalState.swift`). `personal.support` reads the
+capability documents first, and an action the server does not offer is not shown.
+
+| Feature | Operations |
+|---|---|
+| Star rating | `getRatingsCapability`, `setRating`, `deleteRating` (1 to 10, shown as half stars) |
+| Not Interested | `getNotInterestedCapability`, `markNotInterested`, `unmarkNotInterested`; films and series only |
+| Remove from History | `removeHistoryEntries` with `item` or `show`. Never repeated on a lost answer, since a second removal could take a newer viewing |
+| Audio and subtitles by library | `listLibraryPlaybackPreferences`, `updateLibraryPlaybackPreference`; null inherits |
+| Media requests | `getRequestStatus`, `searchRequestMedia`, `listMyRequests`, `createRequest`, `cancelRequest` |
+| Notifications | `getNotificationCapabilities`, `listNotifications`, `markNotificationsRead` up to the page's `read_cutoff` |
+| Box set on a film's page | `getCatalogItemBoxSet` |
+| Shuffle | `getShuffleCapability`, `createShuffle`, `advanceShuffle` |
+
+`getRatingsCapability` also names the rating sources the administrator shows.
+Collection sorts by any other are not offered, because Silo ignores them.
+
+Sign-in offers a provider choice when `listAuthProviders` has more than one that
+takes a password, and `requestPasswordReset` when `getPasswordResetCapability`
+allows it. Silo does not say whether the account exists, and neither does Astrid.
+
+`user_state` events for favourites, the watchlist, history, dismissed Home cards
+and Not Interested, and `user_settings` events for any setting, refresh what is
+on screen after half a second without a repeat.
 
 ## 16. Verification
 

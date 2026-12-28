@@ -141,7 +141,7 @@ extension PlaybackTransport {
                 try Task.checkCancellation()
                 return decision
             } catch let error as PlaybackTransportError {
-                guard let delay = error.decisionRetryDelay(after: retries, isStart: false) else { throw error }
+                guard let delay = error.replanRetryDelay(after: retries) else { throw error }
                 try await sleep(delay)
                 retries += 1
             }

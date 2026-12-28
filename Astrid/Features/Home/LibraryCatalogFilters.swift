@@ -9,13 +9,15 @@ import Foundation
 
 /// One criterion applied to a library's paged title grid.
 ///
-/// The wire values mirror Silo's `listCatalogItems` filters (`genre` is an
-/// implicit `{field: "genre", op: "contains"}` rule). Additional criteria can
-/// be added here and mapped to their documented query parameter without
-/// changing paging, caching or the bridge state shape.
+/// `genre` has a query parameter of its own (an implicit `contains` rule).
+/// The others go in `groups`, Silo's structured rules, under these field names.
 nonisolated struct LibraryFilter: Equatable, Hashable, Sendable {
     enum Kind: String, CaseIterable, Sendable {
         case genre
+        case contentRating = "content_rating"
+        case resolution
+        case audioLanguage = "audio_language"
+        case subtitleLanguage = "subtitle_language"
     }
 
     let kind: Kind
@@ -23,21 +25,34 @@ nonisolated struct LibraryFilter: Equatable, Hashable, Sendable {
 
     var cacheKey: String { "\(kind.rawValue)=\(value)" }
 
-    var queryItem: URLQueryItem {
-        switch kind {
-        case .genre:
-            URLQueryItem(name: "genre", value: value)
-        }
+    static func queryItems(for filters: [LibraryFilter]) throws -> [URLQueryItem] {
+        let genres = filters.filter { $0.kind == .genre }.map { URLQueryItem(name: "genre", value: $0.value) }
+        let groups = filters.filter { $0.kind != .genre }.map(\.ruleGroup)
+        guard !groups.isEmpty else { return genres }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return genres + [URLQueryItem(name: "groups", value: String(bytes: try encoder.encode(groups), encoding: .utf8))]
     }
 }
 
-/// `getCatalogFilters`: the filter values available in a scope. Only the
-/// genres are read today; unknown future members are ignored.
+/// `getCatalogFilters`: the filter values available in a scope, by criterion.
 nonisolated struct CatalogFilterOptions: Decodable, Equatable, Sendable {
     let genres: [String]
+    var contentRatings: [String] = []
+    var resolutions: [String] = []
+    var audioLanguages: [String] = []
+    var subtitleLanguages: [String] = []
 
     private enum CodingKeys: String, CodingKey {
         case genres
+        case contentRatings = "content_ratings"
+        case technical
+    }
+
+    private enum TechnicalKeys: String, CodingKey {
+        case resolutions
+        case audioLanguages = "audio_languages"
+        case subtitleLanguages = "subtitle_languages"
     }
 
     init(genres: [String]) {
@@ -47,6 +62,12 @@ nonisolated struct CatalogFilterOptions: Decodable, Equatable, Sendable {
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         genres = try container.decodeIfPresent([String].self, forKey: .genres) ?? []
+        contentRatings = try container.decodeIfPresent([String].self, forKey: .contentRatings) ?? []
+        guard container.contains(.technical), try !container.decodeNil(forKey: .technical) else { return }
+        let technical = try container.nestedContainer(keyedBy: TechnicalKeys.self, forKey: .technical)
+        resolutions = try technical.decodeIfPresent([String].self, forKey: .resolutions) ?? []
+        audioLanguages = try technical.decodeIfPresent([String].self, forKey: .audioLanguages) ?? []
+        subtitleLanguages = try technical.decodeIfPresent([String].self, forKey: .subtitleLanguages) ?? []
     }
 }
 
@@ -58,6 +79,12 @@ nonisolated enum LibrarySortField: String, CaseIterable, Sendable {
     case addedAt = "added_at"
     case progress
     case plays
+    case releaseDate = "release_date"
+    case year
+    case runtime
+    case imdbRating = "rating_imdb"
+    case resolution
+    case bitrate
 }
 
 nonisolated enum LibrarySortOrder: String, Sendable {
@@ -122,13 +149,10 @@ nonisolated struct CatalogQueryGroupBody: Encodable, Equatable, Sendable {
 extension LibraryFilter {
     /// The structured rule group `queryCatalogLetters` takes for this filter.
     var ruleGroup: CatalogQueryGroupBody {
-        switch kind {
-        case .genre:
-            CatalogQueryGroupBody(
-                match: "all",
-                rules: [CatalogQueryRuleBody(field: "genre", operation: "contains", value: .string(value))]
-            )
-        }
+        CatalogQueryGroupBody(
+            match: "all",
+            rules: [CatalogQueryRuleBody(
+                field: kind.rawValue, operation: kind == .genre ? "contains" : "is", value: .string(value))])
     }
 }
 

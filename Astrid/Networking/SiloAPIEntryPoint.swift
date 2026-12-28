@@ -22,6 +22,8 @@ nonisolated enum SiloAPIEntryPoint: Equatable {
     case serverIdentity
     /// `listAuthProviders`: public; how this server lets people sign in.
     case passwordLogin
+    case passwordResetCapability
+    case passwordResets
     case deviceCapability
     case deviceStart
     case devicePoll
@@ -257,6 +259,8 @@ nonisolated enum SiloAPIEntryPoint: Equatable {
         case .setupStatus: "/api/v2/system/setup"
         case .serverIdentity: "/api/v2/system/identity"
         case .passwordLogin: "/api/v2/auth/login"
+        case .passwordResetCapability: "/api/v2/capabilities/password-reset"
+        case .passwordResets: "/api/v2/password-resets"
         case .deviceCapability: "/api/v2/auth/device/capability"
         case .deviceStart: "/api/v2/auth/device/start"
         case .devicePoll: "/api/v2/auth/device/poll"

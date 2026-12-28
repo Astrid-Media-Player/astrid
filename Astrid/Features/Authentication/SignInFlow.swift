@@ -32,6 +32,9 @@ nonisolated struct SignInFlow: Sendable {
         /// Whether the server serves the native handoff at all.
         let nativeSignInServed: Bool
         var device: DeviceCapability?
+        /// The providers that take a password, when there is one to choose.
+        var credentialProviders: [SignInProvider] = []
+        var passwordResetAvailable = false
     }
 
     /// Reads what the screen may offer. Transport failures are thrown as
@@ -40,11 +43,15 @@ nonisolated struct SignInFlow: Sendable {
         do {
             async let device = try? client.deviceCapability(baseURL: baseURL)
             async let capabilities = try? client.oauthCapabilities(baseURL: baseURL)
+            async let reset = client.offersPasswordReset(baseURL: baseURL)
             let list = try await client.authProviders(baseURL: baseURL)
+            let credentials = list.providers.filter { $0.mode == .credentials }
             return Offer(
                 providers: list.providers.filter(\.supportsNativeSignIn),
                 passwordLoginAvailable: list.passwordLogin,
-                nativeSignInServed: await capabilities?.supportsNativeSignIn == true, device: await device
+                nativeSignInServed: await capabilities?.supportsNativeSignIn == true, device: await device,
+                credentialProviders: credentials.count > 1 ? credentials : [],
+                passwordResetAvailable: await reset
             )
         } catch {
             throw SignInError(transport: error)
@@ -211,5 +218,14 @@ enum SignInMessage {
         default:
             return L10n.string("The server answered in a way Astrid could not read.")
         }
+    }
+}
+
+extension SignInModel {
+    /// Asks Silo to email a reset link. Answers whether the request was taken.
+    func requestPasswordReset(login: String) async -> Bool {
+        let name = login.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard offer?.passwordResetAvailable == true, !name.isEmpty else { return false }
+        return (try? await flow.client.requestPasswordReset(login: name, baseURL: baseURL)) != nil
     }
 }

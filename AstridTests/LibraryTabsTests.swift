@@ -156,9 +156,23 @@ struct LibraryTabsTests {
     }
 
     @Test
+    func theOtherFiltersAreSentAsRules() throws {
+        let items = try LibraryFilter.queryItems(for: [
+            LibraryFilter(kind: .audioLanguage, value: "fr"), LibraryFilter(kind: .genre, value: "Drama"),
+            LibraryFilter(kind: .resolution, value: "2160p")
+        ])
+        #expect(items == [
+            URLQueryItem(name: "genre", value: "Drama"),
+            URLQueryItem(name: "groups", value:
+                #"[{"match":"all","rules":[{"field":"audio_language","op":"is","value":"fr"}]},"#
+                    + #"{"match":"all","rules":[{"field":"resolution","op":"is","value":"2160p"}]}]"#)
+        ])
+        #expect(LibrarySort(field: .releaseDate, order: .desc).sortParameter == "-release_date")
+    }
+
+    @Test
     func catalogFilterOptionsRequestsTheLibraryScopeAndDecodesTheFixture() async throws {
-        // Mirrors contracts/api/v2/fixtures/get_catalog_filters_ok.json. The
-        // technical member is ignored because the picker only reads genres.
+        // Mirrors contracts/api/v2/fixtures/get_catalog_filters_ok.json.
         let fixture = #"""
         {"genres": ["Crime"], "studios": [], "networks": [], "countries": [],
          "original_languages": [], "content_ratings": [], "authors": ["Frank Herbert"],
@@ -168,6 +182,8 @@ struct LibraryTabsTests {
         let sent = try await WireRecorder.capture(response: .json(200, fixture)) { client, scope in
             let options = try await client.catalogFilterOptions(libraryID: "7", kind: .tvShows, scope)
             #expect(options.genres == ["Crime"])
+            #expect(options.resolutions == ["2160p"])
+            #expect(options.subtitleLanguages == ["en"])
         }
         let url = sent.url
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
@@ -176,7 +192,7 @@ struct LibraryTabsTests {
         #expect(fields["source"] == "query")
         #expect(fields["library_id"] == "7")
         #expect(fields["type"] == "series")
-        #expect(fields["skip_technical"] == "true")
+        #expect(fields["skip_technical"] == nil)
 
         #expect(try JSONDecoder().decode(CatalogFilterOptions.self, from: Data("{}".utf8)).genres.isEmpty)
     }
@@ -213,7 +229,7 @@ struct LibraryTabsTests {
 
     @Test
     func libraryFiltersStateUsesTheCamelCaseBridgeShape() throws {
-        let state = WebLibraryFiltersState(loading: .loaded, failure: nil, genres: ["Drama", "Comedy"])
+        let state = WebLibraryFiltersState(loading: .loaded, failure: nil, options: CatalogFilterOptions(genres: ["Drama", "Comedy"]))
         let object = try JSONSerialization.jsonObject(with: JSONEncoder().encode(state)) as? [String: Any]
         #expect(object?["schema"] as? String == "library.filters.v1")
         #expect(object?["loading"] as? String == "loaded")

@@ -11,12 +11,12 @@ import AppKit
 import Foundation
 
 extension WebSessionController {
-
     // MARK: - Command handling
 
     func handle(command: String, payload: [String: WebJSON]?) async throws -> WebJSON? {
         do {
             if command.hasPrefix("tv.") { return try await handleLiveTVCommand(command, payload) }
+            if command.hasPrefix("personal.") { return try await handlePersonalCommand(command, payload) }
             if command.hasPrefix("mac.") { return try await handleMacCommand(command, payload) }
             if command.hasPrefix("playback.") { return try await handlePlaybackCommand(command, payload) }
             return try await handleScreenCommand(command, payload)

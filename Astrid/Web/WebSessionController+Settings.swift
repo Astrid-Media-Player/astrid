@@ -189,7 +189,7 @@ extension WebSessionController {
 
     /// Adopts the side effects of a changed server setting after its write or
     /// reset has been applied.
-    private func applyPreferenceEffects(
+    func applyPreferenceEffects(
         key: String,
         item: PreferenceItem,
         model: AccountPreferencesModel

@@ -124,7 +124,8 @@ final class AccountPreferencesModel {
             "playback.preferred_quality", "playback.auto_play_next",
             "playback.next_up_enabled", StillWatching.key,
             "playback.buffering_quality_mode", "playback.max_bitrate_kbps",
-            "playback.next_up_prompt_seconds"
+            "playback.next_up_prompt_seconds",
+            "playback.intro_skip_mode", "playback.auto_skip_recap"
         ],
         "audio": audioKeys,
         "subtitles": subtitleKeys,
@@ -153,11 +154,9 @@ final class AccountPreferencesModel {
     /// are left off this page. Library visibility and order are edited by this
     /// page's dedicated library picker (the `ui.disabled_library_ids` and
     /// `ui.library_order` keys are written from there, never as a raw field).
-    /// Also hides the marker-segment settings (`show_marker_confidence`,
-    /// `show_marker_source`, `auto_skip_credits`, `auto_skip_recap`,
-    /// `intro_skip_mode`, `auto_play_next_preview`): Astrid's player does not
-    /// implement intro/credits detection, so surfacing them would offer
-    /// controls that do nothing.
+    /// Also hides the marker settings the player does not act on
+    /// (`show_marker_confidence`, `show_marker_source`, `auto_skip_credits`,
+    /// `auto_play_next_preview`), which would offer controls that do nothing.
     ///
     /// The Next Up settings (`playback.next_up_enabled`,
     /// `playback.next_up_prompt_seconds`), `playback.buffering_quality_mode`,
@@ -170,8 +169,7 @@ final class AccountPreferencesModel {
         "playback.subtitle_appearance", "playback.subtitle_brightness",
         "player.audiobook_skip_back_seconds", "player.audiobook_skip_forward_seconds",
         "playback.show_marker_confidence", "playback.show_marker_source",
-        "playback.auto_skip_credits", "playback.auto_skip_recap",
-        "playback.intro_skip_mode", "playback.auto_play_next_preview",
+        "playback.auto_skip_credits", "playback.auto_play_next_preview",
         "watch_party.guest_control_policy"
     ]
 
@@ -386,6 +384,18 @@ extension AccountPreferencesModel {
                 profileID: scope.profileID)
         }
         return effective
+    }
+
+    /// Adopts settings changed on another client, answering the items whose
+    /// value is new. A setting being saved here keeps its own answer.
+    func refreshEffective() async -> [PreferenceItem] {
+        guard let before = preferences, let scope = await scopeProvider(),
+              let effective = await readEffective(scope) else { return [] }
+        let shown = before.groups.flatMap(\.items).filter { !writingKeys.contains($0.key) }
+        for item in shown { adopt(effective, forKey: item.key) }
+        let fresh = Dictionary(
+            uniqueKeysWithValues: (preferences?.groups.flatMap(\.items) ?? []).map { ($0.key, $0) })
+        return shown.compactMap { item in fresh[item.key].flatMap { $0.value == item.value ? nil : $0 } }
     }
 
     private func adopt(_ effective: EffectiveSettings, forKey key: String) {

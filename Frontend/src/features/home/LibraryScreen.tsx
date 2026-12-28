@@ -14,8 +14,10 @@ import type {
   LibraryCollectionsState,
   LibraryKindPayload,
   LibraryFiltersState,
+  PersonalSupport,
   LibraryState,
 } from "../../bridge/types";
+import { useBridge } from "../../app/BridgeContext";
 import { useCommandState } from "../../hooks/useCommandState";
 import { useCatalogChangeRefresh } from "../../hooks/useCatalogItemEvents";
 import { useTitleChangeRefresh } from "../../hooks/useTitleChangeRefresh";
@@ -328,6 +330,8 @@ function LibraryTitlesTab({
     browsePayload,
     `${libraryID}\u0000${viewKey}`,
   );
+  const bridge = useBridge();
+  const support = useCommandState<PersonalSupport>(Commands.personalSupport, {}).data;
   const filterOptions = useCommandState<LibraryFiltersState>(
     Commands.libraryFilters,
     { libraryID },
@@ -377,6 +381,15 @@ function LibraryTitlesTab({
         <LibraryFilterBar
           filters={filters}
           genres={filterOptions.data?.genres ?? []}
+          facets={filterOptions.data}
+          onShuffle={
+            support?.shuffle?.includes("library")
+              ? () =>
+                  void bridge
+                    .send(Commands.personalShuffle, { kind: "library", id: libraryID })
+                    .catch(() => {})
+              : undefined
+          }
           genresLoading={filterOptions.loading}
           genresFailure={genresFailure}
           onRetryGenres={() => void filterOptions.reload()}

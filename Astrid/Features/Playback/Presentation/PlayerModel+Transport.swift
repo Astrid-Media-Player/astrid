@@ -93,6 +93,14 @@ extension PlayerModel {
         skip(by: skipForwardSeconds)
     }
 
+    /// Follows the skip button on screen.
+    func takeMarkerOffer() {
+        guard let target = skipper.take() else { return }
+        seek(toSourcePosition: target)
+    }
+
+    var currentChapter: PlaybackChapter? { chapters.last { $0.start <= positionSeconds } }
+
     /// Moves to the previous episode within the current season. The stage
     /// resolves and starts the target; the model latches the transition so
     /// rapid repeated presses cannot start overlapping sessions.

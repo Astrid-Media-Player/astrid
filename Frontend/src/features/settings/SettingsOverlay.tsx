@@ -29,6 +29,7 @@ import type {
 import { useBridge } from "../../app/BridgeContext";
 import { useCommandState } from "../../hooks/useCommandState";
 import { Icon, type IconName } from "../../components/common/Icon";
+import { LibraryPlaybackSettings } from "./LibraryPlaybackSettings";
 import { SubtitleAppearanceSettings, subtitleSearchLabels } from "./SubtitleAppearanceSettings";
 import { Skeleton } from "../../components/common/Skeleton";
 import { Select } from "../../components/forms/Input";
@@ -418,6 +419,7 @@ export function SettingsPanel({
   // server read (or the sheet remounts).
   const state = synced ?? preferences.data;
   const offline = useServerUnavailable(serverUnavailable);
+  useBridgeEvent<PreferencesState>(Events.preferencesChanged, setSynced);
   useBridgeEvent(Events.connectionRestored, () => {
     accountSecurity.reload();
     if (!state?.syncError) return;
@@ -741,6 +743,12 @@ export function SettingsPanel({
                     {(!local || local.appearance || local.brightness) && (
                       <SubtitleAppearanceSettings track={track} matches={local} />
                     )}
+                    {!local && state ? (
+                      <LibraryPlaybackSettings
+                        libraries={state.libraries ?? []}
+                        groups={state.groups}
+                      />
+                    ) : null}
                   </>,
                 )
               ) : ["playback", "player", "tv"].includes(active.id) &&

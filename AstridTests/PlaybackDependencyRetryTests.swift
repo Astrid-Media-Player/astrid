@@ -43,16 +43,18 @@ struct PlaybackDependencyRetryTests {
 
         let (requests, delays) = await (transport.starts, transport.delays)
         #expect(requests == [request, request])
-        #expect(delays == [error == .dependencyUnavailable(retryAfter: 7) ? .seconds(7) : .seconds(1)])
+        #expect(delays == [error == .dependencyUnavailable(retryAfter: 7) ? .seconds(7) : .milliseconds(500)])
         #expect(coordinator.attemptID == request.playbackAttemptID)
         #expect(coordinator.currentPlan == plan)
         #expect(engine.loadedPlans == [plan])
     }
 
-    @Test(arguments: [3, 61])
+    /// Silo Web keeps a start going for a minute; a longer server delay is
+    /// left to the viewer.
+    @Test(arguments: [25, 61])
     func aStartHonoursTheRetryBudget(seconds: Int) async {
         let error = PlaybackTransportError.dependencyUnavailable(retryAfter: seconds)
-        let transport = RetryTransport(starts: Array(repeating: .failure(error), count: 3))
+        let transport = RetryTransport(starts: Array(repeating: .failure(error), count: 4))
         let coordinator = makeCoordinator(transport, engine: SessionEngine())
         let request = Self.startRequest
 
@@ -62,7 +64,21 @@ struct PlaybackDependencyRetryTests {
 
         let (requests, delays) = await (transport.starts, transport.delays)
         #expect(requests == Array(repeating: request, count: seconds <= 60 ? 3 : 1))
-        #expect(delays == (seconds <= 60 ? [.seconds(3), .seconds(3)] : []))
+        #expect(delays == (seconds <= 60 ? [.seconds(25), .seconds(25)] : []))
+    }
+
+    @Test
+    func anUnreachableServerIsAskedForAMinuteWithGrowingWaits() {
+        let error = PlaybackTransportError.unavailable
+        var delays: [Duration] = []
+        while let delay = error.startRetryDelay(after: delays.count, waited: delays.reduce(.zero, +)) {
+            delays.append(delay)
+        }
+        #expect(delays.prefix(5) == [.milliseconds(500), .seconds(1), .seconds(2), .seconds(4), .seconds(5)])
+        #expect(delays.reduce(.zero, +) == .seconds(60))
+        #expect(PlaybackTransportError.dependencyUnavailable(retryAfter: 0)
+            .startRetryDelay(after: 0, waited: .zero) == .milliseconds(500))
+        #expect(PlaybackTransportError.validation(message: "no").startRetryDelay(after: 0, waited: .zero) == nil)
     }
 
     @Test

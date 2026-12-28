@@ -433,6 +433,9 @@ interface CardHandlers {
   onRefreshMetadata?: CardAction;
   onRemoveFromContinueWatching?: CardAction;
   onRemoveFromCollection?: CardAction;
+  /** Actions of the page's own, after the shared ones in each card's menu. */
+  menuItems?: (card: CatalogCardPayload) => ContextMenuItem[];
+  onMenuItem?: (id: string, card: CatalogCardPayload) => void;
 }
 
 interface ListCardProps {
@@ -469,7 +472,7 @@ const ListCard = memo(function ListCard({ card, handlers, offers, ...rest }: Lis
   useLocale();
   const actions = useMemo(() => {
     const names = new Set(offers.split(" "));
-    const action = (name: Exclude<keyof CardHandlers, "onOpen">) =>
+    const action = (name: Exclude<keyof CardHandlers, "onOpen" | "menuItems" | "onMenuItem">) =>
       names.has(name) ? () => handlers.current[name]?.(card) : undefined;
     return {
       onOpen: (itemID: string) => handlers.current.onOpen(itemID),
@@ -484,7 +487,15 @@ const ListCard = memo(function ListCard({ card, handlers, offers, ...rest }: Lis
       onRemoveFromCollection: action("onRemoveFromCollection"),
     };
   }, [card, handlers, offers]);
-  return <PosterCard card={card} {...actions} {...rest} />;
+  return (
+    <PosterCard
+      card={card}
+      {...actions}
+      {...rest}
+      extraMenuItems={handlers.current.menuItems?.(card)}
+      onExtraMenuSelect={(id) => handlers.current.onMenuItem?.(id, card)}
+    />
+  );
 }, sameValue);
 
 /** A horizontal row of poster cards (the native `HorizontalStrip`).
@@ -614,6 +625,8 @@ export function PosterGrid({
   onRefreshMetadata,
   onRemoveFromCollection,
   removeFromCollectionDisabled,
+  menuItems,
+  onMenuItem,
   arrivedIDs,
   liveRevision,
   kindLabel = false,
@@ -639,6 +652,9 @@ export function PosterGrid({
   onRemoveFromCollection?: (card: CatalogCardPayload) => void;
   /** Per-card: the item shows greyed out (the collection cannot have titles removed). */
   removeFromCollectionDisabled?: (card: CatalogCardPayload) => boolean;
+  /** Actions of the page's own, after the shared ones in each card's menu. */
+  menuItems?: (card: CatalogCardPayload) => ContextMenuItem[];
+  onMenuItem?: (id: string, card: CatalogCardPayload) => void;
   /** Ids that just arrived with a live refresh; those cards pop into view. */
   arrivedIDs?: ReadonlySet<string>;
   /** `CommandState.liveRevision`, to settle live changes into the grid. */
@@ -659,6 +675,8 @@ export function PosterGrid({
     onMatch,
     onRefreshMetadata,
     onRemoveFromCollection,
+    menuItems,
+    onMenuItem,
   });
   const gridRef = useRef<HTMLDivElement>(null);
   if (items.length === 0 && empty) {

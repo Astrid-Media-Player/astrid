@@ -19,6 +19,7 @@ import {
   Check,
   CheckCircle,
   ClockCounterClockwise,
+  Shuffle,
   Crop,
   Devices,
   DotsSixVertical,
@@ -164,6 +165,7 @@ export type IconName =
   | "pencil"
   | "image"
   | "externalLink"
+  | "shuffle"
   | "sidebar"
   | "mapPin"
   | "folder"
@@ -237,6 +239,7 @@ const ICONS: Record<Exclude<IconName, "finder">, PhosphorIcon> = {
   refresh: ArrowClockwise,
 
   star: Star,
+  shuffle: Shuffle,
   check: Check,
   watched: CheckCircle,
   checkCircle: CheckCircle,

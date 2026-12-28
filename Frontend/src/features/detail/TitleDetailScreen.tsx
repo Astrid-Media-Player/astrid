@@ -4,6 +4,9 @@ import { measureBackdropHeight } from "./measureBackdropHeight";
 import { UpcomingEpisodes } from "./UpcomingEpisodes";
 import { ExpandableText } from "../../components/common/ExpandableText";
 import { EpisodeNavigator } from "./EpisodeNavigator";
+import { personalMenuItems } from "./personalMenuItems";
+import { TitleBoxSet } from "./TitleBoxSet";
+import { TitleClips } from "./TitleClips";
 import { TitleTrackRows, TitleTrackSkeleton } from "./TitleTrackRows";
 import type { TitleTrackChoice } from "../../bridge/types";
 import { Tooltip } from "../../components/common/Tooltip";
@@ -17,6 +20,7 @@ import type {
   DownloadCreateResult,
   DownloadEligibility,
   DownloadPlaybackSource,
+  PersonalSupport,
   DownloadQualityChoice,
   DownloadQualityOptionsPayload,
   DownloadRecord,
@@ -238,6 +242,7 @@ export function TitleDetailScreen({
     };
   }, [bridge, downloadItemID, downloadRevision, itemID]);
   const [tracks, setTracks] = useState<TitleTrackChoice>();
+  const personalSupport = useCommandState<PersonalSupport>(Commands.personalSupport, {});
   useEffect(() => setTracks(undefined), [itemID, detail?.playItemID]);
   const detailKind = title.data?.itemID === itemID ? detail?.kind : undefined;
   useEffect(() => {
@@ -1250,6 +1255,7 @@ export function TitleDetailScreen({
                     icon: "heart",
                     iconFilled: detail.viewerState.isFavorite,
                   },
+                  ...personalMenuItems(detail, personalSupport.data),
                   ...(primaryOfflineDownloadID
                     ? [
                         {
@@ -1324,6 +1330,20 @@ export function TitleDetailScreen({
                 onSelect={(id) => {
                   if (id === "favorite") {
                     void setFavorite(!detail.viewerState.isFavorite);
+                  }
+                  if (id === "notInterested") {
+                    void runAction({
+                      type: "notInterested",
+                      value: !detail.viewerState.isNotInterested,
+                    });
+                  }
+                  if (id === "shuffle") {
+                    void bridge
+                      .send(Commands.personalShuffle, { kind: "series", id: detail.id })
+                      .catch(() => {});
+                  }
+                  if (id.startsWith("rate:")) {
+                    void runAction({ type: "rating", value: Number(id.slice(5)) || null });
                   }
 
                   if (id === "revealDownload" && primaryOfflineDownloadID) {
@@ -1498,6 +1518,11 @@ export function TitleDetailScreen({
           openCollection={openCollection}
           openTitle={openTitle}
         />
+      ) : null}
+
+      <TitleClips extras={detail.extras} trailers={detail.trailers} />
+      {detail.kind === "movie" ? (
+        <TitleBoxSet key={detail.id} itemID={detail.id} openTitle={openTitle} playCard={playCard} />
       ) : null}
 
       {title.data?.similar?.length ? (

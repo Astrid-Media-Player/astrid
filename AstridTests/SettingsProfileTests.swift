@@ -102,7 +102,7 @@ struct SettingsAdditionsTests {
     }
 
     @Test
-    func markerAndIntroDetectionSettingsAreHidden() {
+    func onlyMarkerSettingsThePlayerFollowsAreOffered() {
         let manifest = SettingsManifest(revision: 24, definitions: [
             definition("playback.show_marker_confidence", type: "boolean", category: "playback"),
             definition("playback.show_marker_source", type: "boolean", category: "playback"),
@@ -116,7 +116,7 @@ struct SettingsAdditionsTests {
             manifest: manifest, effective: EffectiveSettings(items: [])
         )
         let keys = composed.groups.flatMap(\.items).map(\.key)
-        #expect(keys == ["playback.auto_play_next"])
+        #expect(keys == ["playback.auto_play_next", "playback.intro_skip_mode", "playback.auto_skip_recap"])
     }
 
     @Test

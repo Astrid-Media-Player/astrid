@@ -70,9 +70,11 @@ nonisolated struct TitleEpisode: Equatable, Sendable {
 
 /// The viewer's own flags for an item, from `CatalogItemUserState`.
 nonisolated struct ViewerFlags: Equatable, Sendable {
-    let played: Bool
-    let isFavorite: Bool
-    let inWatchlist: Bool
+    var played: Bool
+    var isFavorite: Bool
+    var inWatchlist: Bool
+    /// The profile asked not to be recommended this film or series.
+    var isNotInterested = false
 
     init(played: Bool = false, isFavorite: Bool = false, inWatchlist: Bool = false) {
         self.played = played
@@ -86,12 +88,14 @@ extension ViewerFlags: Decodable {
         case played
         case isFavorite = "is_favorite"
         case inWatchlist = "in_watchlist"
+        case isNotInterested = "not_interested"
     }
 
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         played = try container.decodeIfPresent(Bool.self, forKey: .played) ?? false
         isFavorite = try container.decodeIfPresent(Bool.self, forKey: .isFavorite) ?? false
+        isNotInterested = try container.decodeIfPresent(Bool.self, forKey: .isNotInterested) ?? false
         inWatchlist = try container.decodeIfPresent(Bool.self, forKey: .inWatchlist) ?? false
     }
 }

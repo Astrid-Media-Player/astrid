@@ -119,6 +119,8 @@ nonisolated struct WebSignInState: Codable, Equatable, Sendable {
     var deviceAvailable = false
     var devicePrompt: DevicePrompt?
     var activity: String?
+    var credentialProviders: [WebSignInProvider] = []
+    var passwordResetAvailable = false
     let passwordLoginAvailable: Bool
     let nativeSignInServed: Bool
     let notes: [WebSignInNote]
