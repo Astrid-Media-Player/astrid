@@ -7885,28 +7885,11 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   outline-offset: -2px;
 }
 
+/* The mark's wave cuts, run edge to edge. The artwork stretches with the window
+ * so all three bands stay in view, and holds still if a tall form scrolls. */
 .astrid-auth {
-  position: relative;
-  isolation: isolate;
   justify-content: safe center;
-}
-
-/* A blind impression of the existing mark, confined to the window margin. */
-.astrid-auth::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  pointer-events: none;
-  inset: 0;
-  background: var(--text-primary);
-  opacity: 0.035;
-  mask: url("../assets/astrid-mark.svg") no-repeat right -10vw bottom -9vw / min(46vw, 80vh) auto;
-}
-
-@media (max-width: 850px), (max-height: 560px) {
-  .astrid-auth::before {
-    display: none;
-  }
+  background: url("../assets/astrid-tide.svg") no-repeat center / 100% 100%;
 }
 
 .astrid-auth > .astrid-screen__inner {
@@ -7917,7 +7900,7 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   gap: var(--space-5);
   border-radius: var(--radius-xl);
   background: var(--surface);
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow-lg);
 }
 
 .astrid-auth header,
