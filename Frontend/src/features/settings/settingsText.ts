@@ -31,6 +31,10 @@ export function preferenceUnsetLabel(
 ): string {
   const label = item.unsetLabel;
   if (!label) return fallback;
+  if (label === "Match device") return t("Match Device");
+  if (label === "Original language") return t("Original Language");
+  if (label === "Library default") return t("Library Default");
+  if (label === "Server default") return t("Server Default");
   return t(label);
 }
 

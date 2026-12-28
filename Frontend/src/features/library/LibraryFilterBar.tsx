@@ -73,7 +73,7 @@ export function LibraryFilterBar({
   };
   const genre: FilterField = {
     ...field("genre", t("Genre"), genres),
-    anyLabel: t("All genres"),
+    anyLabel: t("All Genres"),
     loading: genresLoading,
     searchPlaceholder: t("Search genres…"),
     searchLabel: t("Search genres"),

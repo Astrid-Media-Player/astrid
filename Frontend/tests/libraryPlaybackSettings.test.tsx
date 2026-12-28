@@ -47,7 +47,7 @@ it("saves one library's choice and returns it to the profile's", async () => {
     );
   };
   await choose("Films: Forced subtitles", "Off");
-  await choose("Anime: Subtitles", "Same as my settings");
+  await choose("Anime: Subtitles", "Same as My Settings");
   expect(sent).toEqual([
     { libraryID: "1", changes: { show_forced_subtitles: false } },
     { libraryID: "2", changes: { subtitle_mode: null } },

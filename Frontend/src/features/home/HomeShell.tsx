@@ -1260,14 +1260,14 @@ export function HomeShell({
               id: "scanLibrary",
               // While running, the label says what is happening and the item
               // is disabled so a redundant submission is prevented.
-              label: scanning ? t("Scanning library files…") : t("Scan Library Files"),
+              label: scanning ? t("Scanning Library Files…") : t("Scan Library Files"),
               icon: "scanLibrary" as const,
               disabled: scanning,
               separatorBefore: true,
             },
             {
               id: "refreshMissing",
-              label: refreshing ? t("Refreshing metadata…") : t("Refresh Missing Metadata"),
+              label: refreshing ? t("Refreshing Metadata…") : t("Refresh Missing Metadata"),
               icon: "refreshMetadata" as const,
               disabled: refreshing,
             },
@@ -1287,7 +1287,7 @@ export function HomeShell({
         ...managementItems,
         {
           id: "pin",
-          label: pinned ? t("Unpin from top") : t("Pin to top"),
+          label: pinned ? t("Unpin from Top") : t("Pin to Top"),
           icon: (pinned ? "unpin" : "pin") as "pin" | "unpin",
           // When management items lead the menu, pin/hide follow them as the
           // separate sidebar-arrangement group.
@@ -1295,7 +1295,7 @@ export function HomeShell({
         },
         {
           id: "hide",
-          label: t("Hide from sidebar"),
+          label: t("Hide from Sidebar"),
           icon: "eyeSlash" as const,
           separatorBefore: managementItems.length === 0,
         },
@@ -1529,14 +1529,14 @@ export function HomeShell({
                               <button
                                 className="astrid-account-menu__item astrid-account-menu__item--external"
                                 role="menuitem"
-                                aria-label={t("Admin panel")}
+                                aria-label={t("Admin Panel")}
                                 onClick={() => {
                                   closeAccountMenu();
                                   openAdmin();
                                 }}
                               >
                                 <Icon name="admin" size={18} />
-                                <span>{t("Admin panel")}</span>
+                                <span>{t("Admin Panel")}</span>
                                 <Icon
                                   name="externalLink"
                                   size={16}
@@ -1606,7 +1606,7 @@ export function HomeShell({
                             }}
                           >
                             <Icon name="switchProfile" size={18} />
-                            <span>{t("Switch profile")}</span>
+                            <span>{t("Switch Profile")}</span>
                           </button>
                           <button
                             className="astrid-account-menu__item"
@@ -1617,7 +1617,7 @@ export function HomeShell({
                             }}
                           >
                             <Icon name="servers" size={18} />
-                            <span>{t("Manage servers…")}</span>
+                            <span>{t("Manage Servers…")}</span>
                           </button>
                           <button
                             className="astrid-account-menu__item"
@@ -1629,7 +1629,7 @@ export function HomeShell({
                             }}
                           >
                             <Icon name="signOut" size={18} />
-                            <span>{t("Sign out")}</span>
+                            <span>{t("Sign Out")}</span>
                           </button>
                         </div>,
                         document.body,

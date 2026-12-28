@@ -227,7 +227,7 @@ describe("Episode listing playback source", () => {
     await act(async () => {
       h.container.querySelector<HTMLButtonElement>(".astrid-episode__more")?.click();
     });
-    const server = menuItem(t("Play from server"));
+    const server = menuItem(t("Play from Server"));
     expect(server).not.toBeUndefined();
     expect(server?.querySelector("svg")).not.toBeNull();
     expect(menuItem(t("Play offline"))).toBeUndefined();
@@ -246,7 +246,7 @@ describe("Episode listing playback source", () => {
   it("hides Play from server until a playable local download exists", async () => {
     const h = await mount(emptyLibrary);
     await openSeasonAndEpisodeMenu(h.container);
-    expect(menuItem(t("Play from server"))).toBeUndefined();
+    expect(menuItem(t("Play from Server"))).toBeUndefined();
     await h.cleanup();
 
     const missing = await mount({
@@ -261,7 +261,7 @@ describe("Episode listing playback source", () => {
       profileBytes: 0,
     });
     await openSeasonAndEpisodeMenu(missing.container);
-    expect(menuItem(t("Play from server"))).toBeUndefined();
+    expect(menuItem(t("Play from Server"))).toBeUndefined();
     await missing.cleanup();
   });
 
@@ -278,7 +278,7 @@ describe("Episode listing playback source", () => {
       });
     });
     await openSeasonAndEpisodeMenu(h.container);
-    const disabled = menuItem(t("Play from server"));
+    const disabled = menuItem(t("Play from Server"));
     expect(disabled).not.toBeUndefined();
     expect(disabled?.disabled).toBe(true);
     expect(disabled?.getAttribute("aria-disabled")).toBe("true");
@@ -299,7 +299,7 @@ describe("Episode listing playback source", () => {
         payload: { schema: "connection.restored.v1", playbackReacquired: false },
       });
     });
-    const enabled = menuItem(t("Play from server"));
+    const enabled = menuItem(t("Play from Server"));
     expect(enabled?.disabled).toBe(false);
     await act(async () => {
       enabled?.click();
@@ -318,7 +318,7 @@ describe("Episode listing playback source", () => {
       true,
     );
     await openSeasonAndEpisodeMenu(h.container);
-    const server = menuItem(t("Play from server"));
+    const server = menuItem(t("Play from Server"));
     expect(server?.disabled).toBe(true);
     await h.cleanup();
   });

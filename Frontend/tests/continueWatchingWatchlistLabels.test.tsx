@@ -90,12 +90,12 @@ describe("Continue Watching episode card actions name the episode", () => {
   it("offers the inverse watched action only for Continue Watching movies and episodes", async () => {
     for (const makeCard of [movieCard, episodeCard]) {
       const labels = await menuLabels(makeCard(), true);
-      expect(labels).toContain("Mark as watched");
-      expect(labels).not.toContain("Mark as unwatched");
+      expect(labels).toContain("Mark as Watched");
+      expect(labels).not.toContain("Mark as Unwatched");
       const watched = await menuLabels(makeCard({ isWatched: true }), true);
-      expect(watched).toContain("Mark as unwatched");
-      expect(watched).not.toContain("Mark as watched");
-      expect(await menuLabels(makeCard(), false)).not.toContain("Mark as watched");
+      expect(watched).toContain("Mark as Unwatched");
+      expect(watched).not.toContain("Mark as Watched");
+      expect(await menuLabels(makeCard(), false)).not.toContain("Mark as Watched");
     }
   });
 

@@ -115,7 +115,7 @@ async function mount({
     cleanup = undefined;
   };
   const select = () =>
-    container.querySelector<HTMLButtonElement>('button[aria-label^="Starts with"]');
+    container.querySelector<HTMLButtonElement>('button[aria-label^="Starts With"]');
   return { posts, container, select, onLetterChange, onGenreChange, onClearFilters };
 }
 
@@ -143,7 +143,7 @@ describe("search letter filter", () => {
     const { posts, select } = await mount({ available: true, letter: "S" });
     const first = posts.find((post) => post.command === "search.query");
     expect(first?.payload).toMatchObject({ query: "christmas", letter: "S" });
-    expect(select()?.getAttribute("aria-label")).toBe("Starts with: S");
+    expect(select()?.getAttribute("aria-label")).toBe("Starts With: S");
   });
 
   it("offers a way back when no title starts with the letter", async () => {

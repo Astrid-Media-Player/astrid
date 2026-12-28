@@ -171,10 +171,10 @@ function LiveTVChannels({
           channelField(lineup.data, filter, onFilterChange),
           {
             id: "programKind",
-            label: t("Programme type"),
+            label: t("Programme Type"),
             value: filter.programKind,
             options: programKinds(terms),
-            anyLabel: t("All programmes"),
+            anyLabel: t("All Programmes"),
             onChange: (programKind) => onFilterChange({ ...filter, programKind }),
           },
         ]}
@@ -219,7 +219,7 @@ function channelField(
   const source = sourceValue(filter);
   const value = source === "all" ? undefined : source;
   const options = [
-    { value: "favorites", label: t("Favourite channels") },
+    { value: "favorites", label: t("Favourite Channels") },
     ...(lineup?.collections ?? [])
       // A hidden collection is still named while it is the one chosen.
       .filter((collection) => !collection.isHidden || collection.id === filter.collectionID)
@@ -242,7 +242,7 @@ function channelField(
     label: t("Channels"),
     value,
     options,
-    anyLabel: t("All channels"),
+    anyLabel: t("All Channels"),
     chip: filter.favoritesOnly ? t("Favourite channels") : undefined,
     searchLabel: t("Search collections and groups"),
     onChange: (next) =>

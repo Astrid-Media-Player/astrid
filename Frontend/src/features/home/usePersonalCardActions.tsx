@@ -1,4 +1,4 @@
-import { capitalizeTerm, useLibraryTerms } from "../../libraryTerms";
+import { useLibraryTerms } from "../../libraryTerms";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { useBridge } from "../../app/BridgeContext";
@@ -68,7 +68,7 @@ export function usePersonalCardActions(kind: BrowsePageKind): {
                 {
                   id: "removeShowHistory",
                   label: t("Remove Whole {library} from History", {
-                    library: capitalizeTerm(terms.shows.singular),
+                    library: terms.menu.shows.singular,
                   }),
                   icon: "trash" as const,
                   destructive: true,

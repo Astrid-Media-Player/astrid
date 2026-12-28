@@ -1218,7 +1218,7 @@ describe("DownloadsScreen", () => {
     });
     expect(commands.some((entry) => entry.command === Commands.downloadsReveal)).toBe(true);
     await openPosterMenu(container, "Heat");
-    const remove = menuItem(t("Remove download"));
+    const remove = menuItem(t("Remove Download"));
     expect(remove).not.toBeUndefined();
     await act(async () => {
       remove?.click();
@@ -1320,6 +1320,11 @@ describe("DownloadsScreen", () => {
     expect(libraryTerms([{ kind: "movies", name: "Movies" }]).movies.singular).toBe("Movie");
     expect(terminology.movies).toEqual({ plural: "Films", singular: "Film" });
     expect(terminology.shows).toEqual({ plural: "TV Shows", singular: "TV Show" });
+    expect(libraryTerms().menu.movies).toEqual({ plural: "Movies", singular: "Movie" });
+    expect(libraryTerms([{ kind: "movies", name: "iFilms" }]).menu.movies).toEqual({
+      plural: "iFilms",
+      singular: "iFilm",
+    });
     expect(libraryTerms().movies).toEqual({ plural: "movies", singular: "movie" });
     expect(libraryTerms().shows).toEqual({ plural: "series", singular: "series" });
     const { container, announce, unmount } = await renderWith(
@@ -1630,7 +1635,7 @@ describe("DownloadsScreen", () => {
 
     await openPosterMenu(container, "Heat");
     expect(menuItem(t("Show in Finder"))).not.toBeUndefined();
-    expect(menuItem(t("Remove download"))).not.toBeUndefined();
+    expect(menuItem(t("Remove Download"))).not.toBeUndefined();
     expect(menuItem(t("Play"))).not.toBeUndefined();
     await act(async () => {
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
@@ -1859,7 +1864,7 @@ describe("DownloadsScreen", () => {
     expect(groupMenu).not.toContain(t("Pause all"));
     expect(groupMenu).not.toContain(t("Resume all"));
     expect(groupMenu).not.toContain(t("Retry failed"));
-    expect(groupMenu).not.toContain(t("Download again"));
+    expect(groupMenu).not.toContain(t("Download Again"));
     await act(async () => {
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     });
@@ -1882,11 +1887,11 @@ describe("DownloadsScreen", () => {
         (row) => row.querySelector(".astrid-download-episode__title")?.textContent?.includes(title),
       );
     for (const [title, primaryLabel, removeLabel] of [
-      ["Episode 1", t("Pause"), t("Cancel download")],
-      ["Episode 2", t("Resume"), t("Cancel download")],
-      ["Episode 3", t("Retry"), t("Remove failed download")],
-      ["Episode 4", t("Download again"), t("Remove download")],
-      ["Episode 5", t("Download next"), t("Cancel download")],
+      ["Episode 1", t("Pause"), t("Cancel Download")],
+      ["Episode 2", t("Resume"), t("Cancel Download")],
+      ["Episode 3", t("Retry"), t("Remove Failed Download")],
+      ["Episode 4", t("Download again"), t("Remove Download")],
+      ["Episode 5", t("Download next"), t("Cancel Download")],
     ] as const) {
       const row = rowFor(title)!;
       expect(row.querySelector(`button[aria-label="${primaryLabel}"]`)).not.toBeNull();
@@ -1900,8 +1905,8 @@ describe("DownloadsScreen", () => {
       expect(labels).not.toContain(t("Pause"));
       expect(labels).not.toContain(t("Resume"));
       expect(labels).not.toContain(t("Retry"));
-      expect(labels).not.toContain(t("Download again"));
-      expect(labels).not.toContain(t("Download next"));
+      expect(labels).not.toContain(t("Download Again"));
+      expect(labels).not.toContain(t("Download Next"));
       expect(labels).toContain(removeLabel);
       await act(async () => {
         document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
@@ -2109,7 +2114,7 @@ describe("DownloadsScreen", () => {
     await act(async () => {
       container.querySelector<HTMLButtonElement>(".astrid-episode__more")?.click();
     });
-    const remove = menuItem(t("Remove download"));
+    const remove = menuItem(t("Remove Download"));
     expect(remove).not.toBeUndefined();
     await act(async () => {
       remove?.click();
@@ -2266,7 +2271,7 @@ describe("DownloadsScreen", () => {
     await act(async () => {
       online.container.querySelector<HTMLButtonElement>(".astrid-episode__more")?.click();
     });
-    const server = menuItem(t("Play from server"));
+    const server = menuItem(t("Play from Server"));
     expect(server).not.toBeUndefined();
     expect(server?.querySelector("svg")).not.toBeNull();
     await act(async () => {
@@ -2291,7 +2296,7 @@ describe("DownloadsScreen", () => {
     await act(async () => {
       offlineRender.container.querySelector<HTMLButtonElement>(".astrid-episode__more")?.click();
     });
-    const disabledServer = menuItem(t("Play from server"));
+    const disabledServer = menuItem(t("Play from Server"));
     expect(disabledServer?.disabled).toBe(true);
     await act(async () => {
       disabledServer?.click();
@@ -2314,7 +2319,7 @@ describe("DownloadsScreen", () => {
       profileBytes: 2000,
     });
     await openPosterMenu(container, "Severance");
-    const remove = menuItem(t("Remove downloads"));
+    const remove = menuItem(t("Remove Downloads"));
     expect(remove).not.toBeUndefined();
     await act(async () => {
       remove?.click();

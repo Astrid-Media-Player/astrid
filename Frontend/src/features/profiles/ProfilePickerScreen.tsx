@@ -684,13 +684,13 @@ function ProfileTile({
   const moreRef = useRef<HTMLButtonElement>(null);
 
   const items = [
-    { id: "edit", label: t("Edit profile…"), icon: "pencil" as const },
+    { id: "edit", label: t("Edit Profile…"), icon: "pencil" as const },
     { id: "restrictions", label: t("Restrictions…"), icon: "lock" as const },
     ...(canDelete
       ? [
           {
             id: "delete",
-            label: t("Delete profile…"),
+            label: t("Delete Profile…"),
             icon: "trash" as const,
             destructive: true,
             separatorBefore: true,

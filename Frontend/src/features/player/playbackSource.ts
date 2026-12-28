@@ -13,7 +13,7 @@ export function playFromServerMenuItem(
 ): ContextMenuItem {
   return {
     id: PLAY_FROM_SERVER_MENU_ID,
-    label: t("Play from server"),
+    label: t("Play from Server"),
     icon: "play",
     ...(options.disabled ? { disabled: true } : {}),
     ...(options.separatorBefore ? { separatorBefore: true } : {}),

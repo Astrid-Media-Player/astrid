@@ -277,7 +277,7 @@ export function CalendarScreen({
                   label: t("Library"),
                   value: libraryID,
                   options: libraries.map((item) => ({ value: item.id, label: item.name })),
-                  anyLabel: t("All libraries"),
+                  anyLabel: t("All Libraries"),
                   onChange: (id) => onChange(selected, id),
                 },
               ]

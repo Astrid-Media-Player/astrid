@@ -353,7 +353,7 @@ describe("Refresh Metadata in the shell (permission guard, single-item, toasts)"
         .find(
           (node) =>
             node.textContent?.includes(t("Refresh Metadata")) ||
-            node.textContent?.includes(t("Refreshing metadata…")),
+            node.textContent?.includes(t("Refreshing Metadata…")),
         );
     await act(async () => refreshItem()!.click());
     expect(
@@ -365,14 +365,14 @@ describe("Refresh Metadata in the shell (permission guard, single-item, toasts)"
     await harness.openCardMenu("Heat");
     const pendingItem = harness
       .menuItems()
-      .find((node) => node.textContent?.includes(t("Refreshing metadata…")));
+      .find((node) => node.textContent?.includes(t("Refreshing Metadata…")));
     expect(pendingItem?.disabled).toBe(true);
     await act(async () => pendingItem?.click());
     expect(
       harness.posts.filter((request) => request.command === "metadata.itemRefresh"),
     ).toHaveLength(1);
 
-    // Accepted: the item reads "Refreshing metadata…" and stays disabled.
+    // Accepted: the item reads "Refreshing Metadata…" and stays disabled.
     await act(async () => {
       pending?.({
         schema: "metadata.itemRefreshChanged.v1",
@@ -385,7 +385,7 @@ describe("Refresh Metadata in the shell (permission guard, single-item, toasts)"
     await harness.openCardMenu("Heat");
     const running = harness
       .menuItems()
-      .find((node) => node.textContent?.includes(t("Refreshing metadata…")));
+      .find((node) => node.textContent?.includes(t("Refreshing Metadata…")));
     expect(running).toBeTruthy();
     expect(running?.disabled).toBe(true);
     await harness.unmount();
@@ -721,7 +721,7 @@ describe("Refresh Metadata on title, season and episode menus", () => {
       document.querySelectorAll(".astrid-context-menu [role='menuitem']"),
       (item) => item.textContent,
     );
-    expect(labels).toContain(t("Mark episode as watched"));
+    expect(labels).toContain(t("Mark Episode as Watched"));
     expect(labels).not.toContain(t("Refresh Metadata"));
     act(() => root.unmount());
     document.body.innerHTML = "";

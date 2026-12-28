@@ -359,14 +359,14 @@ function DownloadMediaCard({
     menuItems.push({
       id: "download-open",
       label: t("Go to {library}", {
-        library: group.isShow ? terminology.shows.singular : terminology.movies.singular,
+        library: group.isShow ? terminology.menu.shows.singular : terminology.menu.movies.singular,
       }),
       icon: group.isShow ? "tv" : "movies",
     });
   }
   menuItems.push({
     id: "download-remove",
-    label: group.entries.length > 1 ? t("Remove downloads") : t("Remove download"),
+    label: group.entries.length > 1 ? t("Remove Downloads") : t("Remove Download"),
     icon: "trash",
     destructive: true,
     separatorBefore: true,

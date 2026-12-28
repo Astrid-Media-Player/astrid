@@ -217,7 +217,7 @@ export function SearchField({
             </div>
             <footer>
               <Button type="button" size="sm" onClick={submit}>
-                {t("View more results")}
+                {t("View More Results")}
               </Button>
             </footer>
           </>

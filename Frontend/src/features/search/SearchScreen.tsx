@@ -189,7 +189,7 @@ export function SearchScreen({
       label: t("Genre"),
       value: genre,
       options: facetPayloads.map(({ value, count }) => ({ value, label: value, count })),
-      anyLabel: t("All genres"),
+      anyLabel: t("All Genres"),
       searchPlaceholder: t("Search genres…"),
       searchLabel: t("Search genres"),
       clearSearchLabel: t("Clear genre search"),
@@ -200,13 +200,13 @@ export function SearchScreen({
   if (hasQuery && onLetterChange && (offersLetters || letter)) {
     filters.push({
       id: "letter",
-      label: t("Starts with"),
+      label: t("Starts With"),
       value: letter,
       options: ALPHABET_LETTERS.map((initial) => ({
         value: initial,
-        label: initial === "#" ? t("Numbers and symbols") : initial,
+        label: initial === "#" ? t("Numbers and Symbols") : initial,
       })),
-      anyLabel: t("Any letter"),
+      anyLabel: t("Any Letter"),
       searchLabel: t("Search letters"),
       onChange: onLetterChange,
     });

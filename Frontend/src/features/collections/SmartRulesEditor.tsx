@@ -119,8 +119,8 @@ export function SmartRulesEditor({
           value={query.match === "any" ? "any" : "all"}
           onChange={(event) => update({ match: event.target.value })}
         >
-          <option value="all">{t("All rules")}</option>
-          <option value="any">{t("Any rule")}</option>
+          <option value="all">{t("All Rules")}</option>
+          <option value="any">{t("Any Rule")}</option>
         </Select>
         <Select
           label={t("Media type")}
@@ -128,8 +128,8 @@ export function SmartRulesEditor({
           onChange={(event) => update({ mediaScope: event.target.value })}
         >
           <option value="">{t("Any")}</option>
-          <option value="movie">{capitalizeTerm(terms.movies.plural)}</option>
-          <option value="series">{capitalizeTerm(terms.shows.plural)}</option>
+          <option value="movie">{terms.menu.movies.plural}</option>
+          <option value="series">{terms.menu.shows.plural}</option>
           <option value="episode">{t("Episodes")}</option>
         </Select>
       </div>
@@ -174,8 +174,8 @@ export function SmartRulesEditor({
                       updateGroup(groupIndex, { ...group, match: event.target.value })
                     }
                   >
-                    <option value="all">{t("All rules")}</option>
-                    <option value="any">{t("Any rule")}</option>
+                    <option value="all">{t("All Rules")}</option>
+                    <option value="any">{t("Any Rule")}</option>
                   </Select>
                   <Tooltip label={t("Remove group")}>
                     <button

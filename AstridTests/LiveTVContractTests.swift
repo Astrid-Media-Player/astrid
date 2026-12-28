@@ -169,7 +169,7 @@ struct LiveTVContractTests {
         // The server's UTC is a default nobody chose, before and after a reset.
         let unset = item(stored: nil)
         #expect(unset?.value == .string("") && unset?.defaultValue == .string(""))
-        #expect(unset?.options.first?.label == "Match this Mac")
+        #expect(unset?.options.first?.label == "Match This Mac")
         #expect(item(stored: "Europe/Berlin")?.value == .string("Europe/Berlin"))
         // A name this Mac does not list is still shown as chosen.
         #expect(item(stored: "Made/Up")?.options.contains { $0.value == "Made/Up" } == true)

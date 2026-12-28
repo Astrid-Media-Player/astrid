@@ -460,7 +460,7 @@ describe("EpisodeRow playback source menu", () => {
 
   function item(): HTMLButtonElement | undefined {
     return Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(
-      (button) => button.textContent?.trim() === t("Play from server"),
+      (button) => button.textContent?.trim() === t("Play from Server"),
     );
   }
 

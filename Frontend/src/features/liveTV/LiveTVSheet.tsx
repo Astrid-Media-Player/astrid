@@ -235,8 +235,8 @@ export function LiveTVSheet({
                     if (event.target.value) add(event.target.value);
                   }}
                 >
-                  <option value="">{t("Choose channels…")}</option>
-                  <option value="favorites">{t("Favourite channels")}</option>
+                  <option value="">{t("Choose Channels…")}</option>
+                  <option value="favorites">{t("Favourite Channels")}</option>
                   {lineup.collections
                     .filter((collection) => !collection.isHidden)
                     .map((collection) => (
@@ -357,7 +357,7 @@ function HomeRowEditor({
           onChange={(event) => onChange({ after: event.target.value || undefined })}
         >
           <option value="">{t("Top of Home")}</option>
-          {isElsewhere ? <option value={row.after}>{t("Keep its current place")}</option> : null}
+          {isElsewhere ? <option value={row.after}>{t("Keep Its Current Place")}</option> : null}
           {sections.map((item) => (
             <option key={item.id} value={item.id}>
               {t("After {title}", { title: rowTitle(item) })}

@@ -328,7 +328,7 @@ function TitleSelectionBar({
   if (support?.collections) {
     moreActions.push({
       id: "collection",
-      label: t("Add to collection…"),
+      label: t("Add to Collection…"),
       icon: "collection",
       onSelect: () => setPicking(true),
     });
@@ -377,7 +377,7 @@ function TitleSelectionBar({
   if (support?.collections && collection) {
     moreActions.push({
       id: "removeFromCollection",
-      label: t("Remove from collection"),
+      label: t("Remove from Collection"),
       icon: "trash",
       destructive: true,
       onSelect: () =>

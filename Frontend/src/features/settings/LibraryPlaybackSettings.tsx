@@ -80,7 +80,7 @@ export function LibraryPlaybackSettings({
               value={value}
               disabled={busy}
               options={[
-                { value: "", label: t("Same as my settings") },
+                { value: "", label: t("Same as My Settings") },
                 ...choices,
                 ...(value && !choices.some((choice) => choice.value === value)
                   ? [{ value, label: languageName(value) }]

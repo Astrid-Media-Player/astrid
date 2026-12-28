@@ -96,7 +96,7 @@ export function ProfileRestrictionFields({
               RATINGS.map(([value]) => value),
               restrictions.maxContentRating,
             ),
-          ].map((value) => ({ value, label: ratingLabel(value) }))}
+          ].map((value) => ({ value, label: value ? ratingLabel(value) : t("No Limit") }))}
           onChange={(value) => onChange({ maxContentRating: value || null })}
         />
       </SettingsFact>
@@ -108,10 +108,10 @@ export function ProfileRestrictionFields({
             value={age === null ? "" : String(age)}
             disabled={busy}
             options={[
-              { value: "", label: t("No limit") },
+              { value: "", label: t("No Limit") },
               ...Array.from({ length: 21 }, (_, index) => ({
                 value: String(index + 1),
-                label: t("Ages {age} and under", { age: index + 1 }),
+                label: t("Ages {age} and Under", { age: index + 1 }),
               })),
             ]}
             onChange={changeAge}
@@ -136,7 +136,7 @@ export function ProfileRestrictionFields({
           value={restrictions.maxPlaybackQuality}
           disabled={busy}
           options={["", ...withCurrent(["1080p", "2160p"], restrictions.maxPlaybackQuality)].map(
-            (value) => ({ value, label: qualityLabel(value) }),
+            (value) => ({ value, label: value ? qualityLabel(value) : t("No Limit") }),
           )}
           onChange={(value) => onChange({ maxPlaybackQuality: value || null })}
         />
