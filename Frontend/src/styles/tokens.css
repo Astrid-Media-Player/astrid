@@ -212,6 +212,8 @@
   --sidebar-width: 232px;
   --sidebar-rail-width: 72px;
   --toolbar-height: 80px;
+  /* Every control in the toolbar above a list. */
+  --control-height: calc(32px * var(--type-scale, 1));
   --page-gutter: clamp(20px, 3vw, 40px);
 }
 

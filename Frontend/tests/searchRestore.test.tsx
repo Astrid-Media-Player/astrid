@@ -4,7 +4,12 @@ import { describe, expect, it } from "vitest";
 import { BridgeProvider } from "../src/app/BridgeContext";
 import { BridgeClient } from "../src/bridge/client";
 import { createShim } from "../src/bridge/shim";
-import type { BridgeRequest, SearchFacets, SearchState, SearchSuggestions } from "../src/bridge/types";
+import type {
+  BridgeRequest,
+  SearchFacets,
+  SearchState,
+  SearchSuggestions,
+} from "../src/bridge/types";
 import { SearchScreen } from "../src/features/search/SearchScreen";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -43,7 +48,10 @@ function searchState(genreFilter?: string): SearchState {
   };
 }
 
-function mountSearch(props: { genre?: string; onGenreChange?: (genre: string | undefined) => void }) {
+function mountSearch(props: {
+  genre?: string;
+  onGenreChange?: (genre: string | undefined) => void;
+}) {
   const posts: BridgeRequest[] = [];
   const { receive, bridge } = createShim((request) => posts.push(request));
   const client = new BridgeClient(bridge);
@@ -106,12 +114,16 @@ describe("SearchScreen route-owned genre filter", () => {
     // returning viewer sees the same filtered results and no un-filtered
     // flash.
     const searchPost = posts.find((p) => p.command === "search.query");
-    expect(searchPost?.payload).toMatchObject({ query: "severance", scope: "video_with_episodes", genre: "Drama" });
-    // The genre chip is marked pressed.
-    const pressed = Array.from(container.querySelectorAll<HTMLButtonElement>("button[aria-pressed='true']")).map(
-      (button) => button.textContent,
-    );
-    expect(pressed.some((text) => text?.startsWith("Drama"))).toBe(true);
+    expect(searchPost?.payload).toMatchObject({
+      query: "severance",
+      scope: "video_with_episodes",
+      genre: "Drama",
+    });
+    // The genre filter is on, and its chip says which.
+    expect(
+      container.querySelector("button[aria-label='Genre: Drama'][data-active]"),
+    ).not.toBeNull();
+    expect(container.querySelector(".astrid-filter-chip")?.textContent).toBe("Genre: Drama");
     // Mounting did not clear the route's genre.
     await act(async () => root.unmount());
     container.remove();

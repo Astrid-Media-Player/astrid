@@ -30,10 +30,14 @@ async function mount({
   available,
   letter,
   items = [card],
+  genre,
+  genres = [],
 }: {
   available: boolean;
   letter?: string;
   items?: CatalogCardPayload[];
+  genre?: string;
+  genres?: string[];
 }) {
   const posts: BridgeRequest[] = [];
   const answered = new Set<string>();
@@ -43,6 +47,8 @@ async function mount({
   document.body.appendChild(container);
   const root = createRoot(container);
   const onLetterChange = vi.fn();
+  const onGenreChange = vi.fn();
+  const onClearFilters = vi.fn();
   const noop = () => {};
   const state: SearchState = {
     schema: "search.state.v1",
@@ -61,7 +67,10 @@ async function mount({
   };
   const answers: Record<string, unknown> = {
     "search.query": state,
-    "search.facets": { schema: "search.facets.v1", values: [] },
+    "search.facets": {
+      schema: "search.facets.v1",
+      values: genres.map((value) => ({ value, count: 1 })),
+    },
     "search.letters": { schema: "search.letters.v1", available },
     "search.suggestions": {
       schema: "search.suggestions.v1",
@@ -79,6 +88,9 @@ async function mount({
           scope="video"
           letter={letter}
           onLetterChange={onLetterChange}
+          genre={genre}
+          onGenreChange={onGenreChange}
+          onClearFilters={onClearFilters}
           onScopeChange={noop}
           openTitle={noop}
           openPerson={noop}
@@ -103,19 +115,21 @@ async function mount({
     cleanup = undefined;
   };
   const select = () =>
-    container.querySelector<HTMLSelectElement>('select[aria-label="Titles starting with"]');
-  return { posts, container, select, onLetterChange };
+    container.querySelector<HTMLButtonElement>('button[aria-label^="Starts with"]');
+  return { posts, container, select, onLetterChange, onGenreChange, onClearFilters };
 }
 
 describe("search letter filter", () => {
   it("offers every initial once the server is known to apply it", async () => {
     const { select, onLetterChange } = await mount({ available: true });
-    const values = Array.from(select()?.options ?? []).map((option) => option.value);
-    expect(values).toEqual(["", "#", ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"]);
-    await act(async () => {
-      select()!.value = "S";
-      select()!.dispatchEvent(new Event("change", { bubbles: true }));
-    });
+    await act(async () => select()!.click());
+    const options = Array.from(document.querySelectorAll<HTMLElement>('[role="option"]'));
+    expect(options.map((option) => option.dataset.value)).toEqual([
+      "",
+      "#",
+      ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+    ]);
+    await act(async () => options.find((option) => option.dataset.value === "S")!.click());
     expect(onLetterChange).toHaveBeenCalledWith("S");
   });
 
@@ -129,7 +143,7 @@ describe("search letter filter", () => {
     const { posts, select } = await mount({ available: true, letter: "S" });
     const first = posts.find((post) => post.command === "search.query");
     expect(first?.payload).toMatchObject({ query: "christmas", letter: "S" });
-    expect(select()?.value).toBe("S");
+    expect(select()?.getAttribute("aria-label")).toBe("Starts with: S");
   });
 
   it("offers a way back when no title starts with the letter", async () => {
@@ -140,5 +154,33 @@ describe("search letter filter", () => {
     expect(button).toBeDefined();
     await act(async () => button!.click());
     expect(onLetterChange).toHaveBeenCalledWith(undefined);
+  });
+});
+
+describe("search genre filter", () => {
+  it("offers every genre the server lists", async () => {
+    const genres = Array.from({ length: 14 }, (_, index) => `Genre ${index + 1}`);
+    const { container, onGenreChange } = await mount({ available: false, genres });
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('button[aria-label="Genre"]')!.click(),
+    );
+    const last = document.querySelector<HTMLElement>('[role="option"][data-value="Genre 14"]');
+    await act(async () => last!.click());
+    expect(onGenreChange).toHaveBeenCalledWith("Genre 14");
+  });
+
+  it("offers a way back when the filters leave nothing", async () => {
+    const { container, onClearFilters } = await mount({
+      available: true,
+      letter: "X",
+      genre: "Drama",
+      genres: ["Drama"],
+      items: [],
+    });
+    const button = Array.from(container.querySelectorAll("button")).find(
+      (element) => element.textContent === "Clear filters",
+    );
+    await act(async () => button!.click());
+    expect(onClearFilters).toHaveBeenCalledOnce();
   });
 });

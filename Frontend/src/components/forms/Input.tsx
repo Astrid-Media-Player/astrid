@@ -1,7 +1,12 @@
 import { forwardRef, useId, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { menuBounds, nextOption } from "./selectNavigation";
-import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
+import { Popup } from "../menus/Popup";
+import { matchTyped, nextOption } from "./selectNavigation";
+import type {
+  InputHTMLAttributes,
+  ReactNode,
+  SelectHTMLAttributes,
+  TextareaHTMLAttributes,
+} from "react";
 import { Icon } from "../common/Icon";
 
 export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
@@ -19,11 +24,24 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
   { label, invalid = false, hint, id, className, leadingIcon, ...rest },
   ref,
 ) {
-  const classes = ["astrid-input", leadingIcon ? "astrid-input--with-icon" : "", className].filter(Boolean).join(" ");
+  const classes = ["astrid-input", leadingIcon ? "astrid-input--with-icon" : "", className]
+    .filter(Boolean)
+    .join(" ");
   const field = (
     <span className="astrid-input-wrap">
-      {leadingIcon ? <span className="astrid-input__icon" aria-hidden="true">{leadingIcon}</span> : null}
-      <input ref={ref} id={id} className={classes} data-invalid={invalid || undefined} aria-invalid={invalid || undefined} {...rest} />
+      {leadingIcon ? (
+        <span className="astrid-input__icon" aria-hidden="true">
+          {leadingIcon}
+        </span>
+      ) : null}
+      <input
+        ref={ref}
+        id={id}
+        className={classes}
+        data-invalid={invalid || undefined}
+        aria-invalid={invalid || undefined}
+        {...rest}
+      />
     </span>
   );
   if (!label && !hint) {
@@ -105,7 +123,11 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
     if (select.disabled || !select.options.length) return;
     select.focus({ preventScroll: true });
     setControl(select);
-    setActive(select.selectedIndex < 0 ? nextOption(Array.from(select.options), -1, 1) : select.selectedIndex);
+    setActive(
+      select.selectedIndex < 0
+        ? nextOption(Array.from(select.options), -1, 1)
+        : select.selectedIndex,
+    );
   };
 
   const choose = (index: number) => {
@@ -119,23 +141,8 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
   };
 
   useLayoutEffect(() => {
-    if (!control) return;
-    if (rest.disabled) { setControl(null); return; }
-    const close = () => setControl(null);
-    const outside = (event: Event) => {
-      const target = event.target;
-      if (target instanceof Node && (list.current?.contains(target) || control.contains(target))) return;
-      close();
-    };
-    window.addEventListener("resize", close);
-    window.addEventListener("scroll", outside, true);
-    document.addEventListener("pointerdown", outside, true);
-    return () => {
-      window.removeEventListener("resize", close);
-      window.removeEventListener("scroll", outside, true);
-      document.removeEventListener("pointerdown", outside, true);
-    };
-  }, [control, rest.disabled]);
+    if (rest.disabled) setControl(null);
+  }, [rest.disabled]);
 
   useLayoutEffect(() => {
     list.current?.children[active]?.scrollIntoView?.({ block: "nearest" });
@@ -151,7 +158,10 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
         aria-expanded={open}
         aria-controls={open ? listID : undefined}
         aria-activedescendant={open && active >= 0 ? listID + active : undefined}
-        onBlur={(event) => { setControl(null); onBlur?.(event); }}
+        onBlur={(event) => {
+          setControl(null);
+          onBlur?.(event);
+        }}
         onMouseDown={(event) => {
           onMouseDown?.(event);
           if (event.defaultPrevented || event.button !== 0 || rest.multiple) return;
@@ -170,41 +180,55 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
             }
             return;
           }
-          if (key === "Tab") { setControl(null); return; }
+          if (key === "Tab") {
+            setControl(null);
+            return;
+          }
           event.preventDefault();
           event.stopPropagation();
           switch (key) {
-            case "Escape": setControl(null); break;
-            case "Enter": case " ": choose(active); break;
-            case "Home": setActive(nextOption(options, -1, 1)); break;
-            case "End": setActive(nextOption(options, options.length, -1)); break;
-            case "ArrowDown": setActive(nextOption(options, active, 1)); break;
-            case "ArrowUp": setActive(nextOption(options, active, -1)); break;
+            case "Escape":
+              setControl(null);
+              break;
+            case "Enter":
+            case " ":
+              choose(active);
+              break;
+            case "Home":
+              setActive(nextOption(options, -1, 1));
+              break;
+            case "End":
+              setActive(nextOption(options, options.length, -1));
+              break;
+            case "ArrowDown":
+              setActive(nextOption(options, active, 1));
+              break;
+            case "ArrowUp":
+              setActive(nextOption(options, active, -1));
+              break;
             default:
               if (key.length === 1) {
-                const start = active + 1;
-                const match = [...options.slice(start), ...options.slice(0, start)].find(
-                  (option) => !option.disabled && option.text.toLocaleLowerCase().startsWith(key.toLocaleLowerCase()),
-                );
-                if (match) setActive(match.index);
+                const labels = options.map(({ text, disabled }) => ({ label: text, disabled }));
+                const match = matchTyped(labels, active, key);
+                if (match >= 0) setActive(match);
               }
           }
         }}
       >
         {children}
       </select>
-      <span className="astrid-select__chevron" aria-hidden="true"><Icon name="chevronDown" size={14} /></span>
-      {open && control && createPortal(
-        <div
+      <span className="astrid-select__chevron" aria-hidden="true">
+        <Icon name="chevronDown" size={14} />
+      </span>
+      {open && control && (
+        <Popup
           ref={list}
+          anchor={control}
+          onClose={() => setControl(null)}
           id={listID}
           role="listbox"
           aria-label={rest["aria-label"] ?? label}
-          className="astrid-menu astrid-select-menu"
-          data-dark-container={control.closest(".astrid-settings-overlay") ? true : undefined}
-          style={menuBounds(control.getBoundingClientRect(), window.innerWidth, window.innerHeight)}
           onMouseDown={(event) => event.preventDefault()}
-          onClick={(event) => event.stopPropagation()}
         >
           {options.map((option, index) => (
             <div
@@ -216,15 +240,16 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
               aria-label={option.getAttribute("aria-label") ?? undefined}
               className="astrid-menu-item"
               data-active={index === active || undefined}
-              onMouseMove={() => { if (!option.disabled) setActive(index); }}
+              onMouseMove={() => {
+                if (!option.disabled) setActive(index);
+              }}
               onClick={() => choose(index)}
             >
               <span>{option.text}</span>
               {option.selected && <Icon name="check" size={14} />}
             </div>
           ))}
-        </div>,
-        document.body,
+        </Popup>
       )}
     </span>
   );

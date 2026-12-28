@@ -1,22 +1,16 @@
-import { SearchInput } from "./SearchInput";
-import { forwardRef, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import type { CSSProperties, FocusEventHandler, MouseEventHandler } from "react";
-import { createPortal } from "react-dom";
+import { forwardRef, useId, useRef, useState } from "react";
+import type { FocusEventHandler, MouseEventHandler } from "react";
 import { Icon } from "../common/Icon";
 import { t } from "../../i18n";
-import { menuBounds, nextOption } from "./selectNavigation";
+import { OptionPopup, type OptionPopupLabels, type SearchableSelectOption } from "./OptionPopup";
 
-export interface SearchableSelectOption {
-  value: string;
-  label: string;
-  /** Optional secondary line shown under the label and matched by the search. */
-  detail?: string;
-  /** Extra search terms that should match this option. */
-  keywords?: readonly string[];
-  disabled?: boolean;
-}
+export {
+  filterSearchableOptions,
+  SEARCHABLE_SELECT_THRESHOLD,
+  type SearchableSelectOption,
+} from "./OptionPopup";
 
-export interface SearchableSelectProps {
+export interface SearchableSelectProps extends OptionPopupLabels {
   label?: string;
   hint?: string;
   "aria-label"?: string;
@@ -27,33 +21,15 @@ export interface SearchableSelectProps {
   onChange: (value: string) => void;
   disabled?: boolean;
   invalid?: boolean;
+  /** False leaves out the search field, for a list short enough to read. */
+  searchable?: boolean;
   /** Shown on the trigger when the current value has no matching option. */
   placeholder?: string;
-  searchPlaceholder?: string;
-  searchLabel?: string;
-  clearSearchLabel?: string;
-  emptyLabel?: string;
   /** Forwarded to the trigger so a wrapping Tooltip can observe it. */
   onMouseEnter?: MouseEventHandler<HTMLButtonElement>;
   onMouseLeave?: MouseEventHandler<HTMLButtonElement>;
   onFocus?: FocusEventHandler<HTMLButtonElement>;
   onBlur?: FocusEventHandler<HTMLButtonElement>;
-}
-
-/** Option count above which data-backed selects switch to the searchable list. */
-export const SEARCHABLE_SELECT_THRESHOLD = 8;
-
-export function filterSearchableOptions(
-  options: readonly SearchableSelectOption[],
-  query: string,
-): readonly SearchableSelectOption[] {
-  const term = query.trim().toLocaleLowerCase();
-  if (!term) return options;
-  return options.filter((option) =>
-    [option.label, option.detail ?? "", ...(option.keywords ?? [])].some((text) =>
-      text.toLocaleLowerCase().includes(term),
-    ),
-  );
 }
 
 /**
@@ -74,7 +50,8 @@ export const SearchableSelect = forwardRef<HTMLButtonElement, SearchableSelectPr
       onChange,
       disabled = false,
       invalid = false,
-      placeholder,
+      searchable,
+      placeholder = t("Select an option"),
       searchPlaceholder,
       searchLabel,
       clearSearchLabel,
@@ -90,217 +67,16 @@ export const SearchableSelect = forwardRef<HTMLButtonElement, SearchableSelectPr
     const controlID = id ?? uid;
     const listID = `${uid}-listbox`;
     const triggerRef = useRef<HTMLButtonElement | null>(null);
-    const rootRef = useRef<HTMLSpanElement>(null);
-    const menuRef = useRef<HTMLDivElement>(null);
-    const searchRef = useRef<HTMLInputElement>(null);
-    const listRef = useRef<HTMLDivElement>(null);
     const [open, setOpen] = useState(false);
-    const [query, setQuery] = useState("");
-    const [active, setActive] = useState(-1);
-    const [bounds, setBounds] = useState<ReturnType<typeof menuBounds>>();
-
     const selected = options.find((option) => option.value === value);
-    const filtered = filterSearchableOptions(options, query);
-    const resolvedPlaceholder = placeholder ?? t("Select an option");
-    const resolvedSearchPlaceholder = searchPlaceholder ?? t("Search…");
-    const resolvedSearchLabel = searchLabel ?? t("Search options");
-    const resolvedClearLabel = clearSearchLabel ?? t("Clear search");
-    const resolvedEmptyLabel = emptyLabel ?? t("No matches");
     const setTriggerRef = (node: HTMLButtonElement | null) => {
       triggerRef.current = node;
       if (typeof ref === "function") ref(node);
       else if (ref) (ref as { current: HTMLButtonElement | null }).current = node;
     };
 
-    const dismiss = () => {
-      setOpen(false);
-      setQuery("");
-    };
-
-    const show = () => {
-      if (disabled || !triggerRef.current) return;
-      const current = filterSearchableOptions(options, "");
-      const selectedIndex = current.findIndex(
-        (option) => option.value === value && !option.disabled,
-      );
-      setQuery("");
-      setActive(selectedIndex >= 0 ? selectedIndex : nextOption(current, -1, 1));
-      setBounds(
-        menuBounds(
-          triggerRef.current.getBoundingClientRect(),
-          window.innerWidth,
-          window.innerHeight,
-        ),
-      );
-      setOpen(true);
-    };
-
-    const choose = (option: SearchableSelectOption) => {
-      if (option.disabled) return;
-      onChange(option.value);
-      dismiss();
-      triggerRef.current?.focus();
-    };
-
-    const changeQuery = (next: string) => {
-      setQuery(next);
-      const matches = filterSearchableOptions(options, next);
-      const selectedIndex = matches.findIndex(
-        (option) => option.value === value && !option.disabled,
-      );
-      setActive(selectedIndex >= 0 ? selectedIndex : nextOption(matches, -1, 1));
-    };
-
-    useEffect(() => {
-      if (!open) return;
-      const onPointerDown = (event: Event) => {
-        const target = event.target;
-        if (
-          target instanceof Node &&
-          (rootRef.current?.contains(target) || menuRef.current?.contains(target))
-        )
-          return;
-        setOpen(false);
-        setQuery("");
-      };
-      const onScroll = (event: Event) => {
-        const target = event.target;
-        if (target instanceof Node && listRef.current?.contains(target)) return;
-        setOpen(false);
-        setQuery("");
-      };
-      const onResize = () => {
-        setOpen(false);
-        setQuery("");
-      };
-      document.addEventListener("pointerdown", onPointerDown, true);
-      window.addEventListener("scroll", onScroll, true);
-      window.addEventListener("resize", onResize);
-      return () => {
-        document.removeEventListener("pointerdown", onPointerDown, true);
-        window.removeEventListener("scroll", onScroll, true);
-        window.removeEventListener("resize", onResize);
-      };
-    }, [open]);
-
-    useLayoutEffect(() => {
-      if (open) searchRef.current?.focus({ preventScroll: true });
-    }, [open]);
-
-    useLayoutEffect(() => {
-      if (!open || active < 0) return;
-      listRef.current?.children[active]?.scrollIntoView?.({ block: "nearest" });
-    }, [active, open, query]);
-
-    const onSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        dismiss();
-        triggerRef.current?.focus();
-        return;
-      }
-      if (event.key === "Tab") {
-        dismiss();
-        return;
-      }
-      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-        event.preventDefault();
-        if (!filtered.length) return;
-        const step = event.key === "ArrowDown" ? 1 : -1;
-        setActive((current) =>
-          step === 1
-            ? nextOption(filtered, current, 1)
-            : current < 0
-              ? nextOption(filtered, filtered.length, -1)
-              : nextOption(filtered, current, -1),
-        );
-        return;
-      }
-      if (event.key === "Home") {
-        event.preventDefault();
-        setActive(nextOption(filtered, -1, 1));
-        return;
-      }
-      if (event.key === "End") {
-        event.preventDefault();
-        setActive(nextOption(filtered, filtered.length, -1));
-        return;
-      }
-      if (event.key === "Enter") {
-        event.preventDefault();
-        const option = filtered[active];
-        if (option) choose(option);
-      }
-    };
-
-    const dark = Boolean(open && triggerRef.current?.closest(".astrid-settings-overlay"));
-    const menu = (
-      <div
-        ref={menuRef}
-        className="astrid-menu astrid-select-menu astrid-searchable-select-menu"
-        data-dark-container={dark || undefined}
-        style={bounds as CSSProperties | undefined}
-      >
-        <div className="astrid-searchable-select__search">
-          <SearchInput
-            size="sm"
-            inputRef={searchRef}
-            role="combobox"
-            label={resolvedSearchLabel}
-            clearLabel={resolvedClearLabel}
-            aria-expanded="true"
-            aria-controls={listID}
-            aria-autocomplete="list"
-            aria-activedescendant={active >= 0 ? `${listID}-option-${active}` : undefined}
-            placeholder={resolvedSearchPlaceholder}
-            value={query}
-            onChange={changeQuery}
-            onKeyDown={onSearchKeyDown}
-          />
-        </div>
-        <div
-          ref={listRef}
-          id={listID}
-          className="astrid-searchable-select__options"
-          role="listbox"
-          aria-label={ariaLabel ?? label ?? resolvedSearchPlaceholder}
-        >
-          {filtered.map((option, index) => (
-            <div
-              key={option.value}
-              id={`${listID}-option-${index}`}
-              role="option"
-              aria-selected={option.value === value}
-              aria-disabled={option.disabled || undefined}
-              className="astrid-menu-item"
-              data-active={index === active || undefined}
-              data-value={option.value}
-              onMouseMove={() => {
-                if (!option.disabled) setActive(index);
-              }}
-              onClick={() => choose(option)}
-            >
-              <span className="astrid-searchable-select__option-text">
-                <span>{option.label}</span>
-                {option.detail ? (
-                  <span className="astrid-searchable-select__option-detail">{option.detail}</span>
-                ) : null}
-              </span>
-              {option.value === value ? <Icon name="check" size={14} /> : null}
-            </div>
-          ))}
-        </div>
-        {filtered.length === 0 ? (
-          <div className="astrid-searchable-select__empty" role="status">
-            {resolvedEmptyLabel}
-          </div>
-        ) : null}
-      </div>
-    );
-
     const field = (
-      <span ref={rootRef} className="astrid-input-wrap astrid-searchable-select">
+      <span className="astrid-input-wrap astrid-searchable-select">
         <button
           ref={setTriggerRef}
           id={controlID}
@@ -323,11 +99,11 @@ export const SearchableSelect = forwardRef<HTMLButtonElement, SearchableSelectPr
           onMouseLeave={onMouseLeave}
           onFocus={onFocus}
           onBlur={onBlur}
-          onClick={() => (open ? dismiss() : show())}
+          onClick={() => setOpen(!open)}
           onKeyDown={(event) => {
             if (!open && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
               event.preventDefault();
-              show();
+              setOpen(true);
             }
           }}
         >
@@ -335,15 +111,28 @@ export const SearchableSelect = forwardRef<HTMLButtonElement, SearchableSelectPr
             className="astrid-searchable-select__value"
             data-placeholder={!selected || undefined}
           >
-            {selected ? selected.label : resolvedPlaceholder}
+            {selected ? selected.label : placeholder}
           </span>
         </button>
         <span className="astrid-select__chevron" aria-hidden="true">
           <Icon name="chevronDown" size={14} />
         </span>
-        {open && typeof document !== "undefined" && document.body
-          ? createPortal(menu, document.body)
-          : null}
+        {open && !disabled && triggerRef.current ? (
+          <OptionPopup
+            id={listID}
+            label={ariaLabel ?? label ?? searchPlaceholder ?? t("Search…")}
+            anchor={triggerRef.current}
+            value={value}
+            options={options}
+            onChoose={onChange}
+            onClose={() => setOpen(false)}
+            searchable={searchable}
+            searchPlaceholder={searchPlaceholder}
+            searchLabel={searchLabel}
+            clearSearchLabel={clearSearchLabel}
+            emptyLabel={emptyLabel}
+          />
+        ) : null}
       </span>
     );
     if (!label && !hint) return field;

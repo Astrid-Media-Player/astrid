@@ -4,33 +4,17 @@
   gap: var(--space-6);
 }
 
-.astrid-live__header,
-.astrid-live__section-head,
 .astrid-guide__controls {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--space-2) var(--space-3);
-}
-
-/* One line that gives way evenly. It drops below the title as a whole, so no
- * control is ever left on a line of its own. */
-.astrid-live__tools {
-  display: flex;
-  flex: 1 1 340px;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-3);
-  min-width: 0;
+  gap: var(--space-2);
 }
 
 /* A select fills what holds it, so the toolbar sizes its holder. */
 .astrid-live__select {
-  flex: 0 1 190px;
+  flex: 0 0 190px;
   min-width: 0;
-}
-.astrid-guide__controls .astrid-live__select {
-  flex-shrink: 0;
 }
 
 .astrid-live__section {
@@ -47,9 +31,6 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-}
-.astrid-live__section-head .astrid-live__count {
-  margin-left: auto;
 }
 
 /* --- Last watched --- */

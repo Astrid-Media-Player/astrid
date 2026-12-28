@@ -1437,7 +1437,7 @@ describe("DownloadsScreen", () => {
     expect(container.textContent).toContain(t("Downloaded {date}", { date: "Mar 15, 2026" }));
     const filterButton = (label: string) =>
       Array.from(
-        container.querySelectorAll<HTMLButtonElement>(".astrid-downloads__filters .astrid-chip"),
+        container.querySelectorAll<HTMLButtonElement>('[aria-label="Media type"] button'),
       ).find((button) => button.textContent?.trim() === label);
     await act(async () => {
       filterButton("Movies")?.click();
@@ -1467,9 +1467,11 @@ describe("DownloadsScreen", () => {
       profileBytes: 2000,
     };
     const first = await renderWith(availableState, populatedLibrary);
-    const header = first.container.querySelector(".astrid-downloads__header");
-    expect(header?.querySelector(".astrid-downloads__filters")).not.toBeNull();
-    const toggle = header?.querySelector<HTMLDivElement>(".astrid-downloads__view-toggle");
+    const toolbar = first.container.querySelector(
+      '.astrid-downloads__library-section [aria-label="Filter downloads"]',
+    );
+    expect(toolbar?.querySelector('[aria-label="Media type"]')).not.toBeNull();
+    const toggle = toolbar?.querySelector<HTMLDivElement>('[aria-label="Download layout"]');
     expect(toggle).not.toBeNull();
     const listButton = toggle?.querySelector<HTMLButtonElement>('button[aria-label="List view"]');
     const gridButton = toggle?.querySelector<HTMLButtonElement>('button[aria-label="Grid view"]');
@@ -1477,11 +1479,6 @@ describe("DownloadsScreen", () => {
     expect(gridButton?.getAttribute("aria-pressed")).toBe("false");
     expect(listButton?.querySelector("svg")).not.toBeNull();
     expect(gridButton?.querySelector("svg")).not.toBeNull();
-    expect(
-      first.container.querySelector(
-        ".astrid-downloads__section-heading .astrid-downloads__filters",
-      ),
-    ).toBeNull();
 
     await act(async () => {
       gridButton?.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
@@ -1599,7 +1596,7 @@ describe("DownloadsScreen", () => {
 
     const filterButton = (label: string) =>
       Array.from(
-        container.querySelectorAll<HTMLButtonElement>(".astrid-downloads__filters .astrid-chip"),
+        container.querySelectorAll<HTMLButtonElement>('[aria-label="Media type"] button'),
       ).find((button) => button.textContent?.trim() === label);
     await act(async () => {
       filterButton("Movies")?.click();
@@ -2049,7 +2046,7 @@ describe("DownloadsScreen", () => {
     });
     const filterButton = (label: string) =>
       Array.from(
-        container.querySelectorAll<HTMLButtonElement>(".astrid-downloads__filters .astrid-chip"),
+        container.querySelectorAll<HTMLButtonElement>('[aria-label="Media type"] button'),
       ).find((button) => button.textContent?.trim() === label);
     await act(async () => {
       filterButton("Series")?.click();

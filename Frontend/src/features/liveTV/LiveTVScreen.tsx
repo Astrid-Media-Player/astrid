@@ -18,7 +18,7 @@ import { Icon } from "../../components/common/Icon";
 import { SegmentedControl } from "../../components/common/SegmentedControl";
 import { StateView } from "../../components/common/StateView";
 import { Select } from "../../components/forms/Input";
-import { SearchableSelect } from "../../components/forms/SearchableSelect";
+import { FilterToolbar, type FilterField } from "../../components/filters/FilterToolbar";
 import { useBridgeEvent } from "../../hooks/useBridgeEvent";
 import { useCommandState } from "../../hooks/useCommandState";
 import { useStoredChoice } from "../../hooks/useStoredChoice";
@@ -157,44 +157,41 @@ function LiveTVChannels({
     <div className="astrid-page--scroll astrid-live" ref={pageRef}>
       <header className="astrid-live__header">
         <h2 className="astrid-page__title">{t("Live TV")}</h2>
-        <SegmentedControl
-          ariaLabel={t("Live TV view")}
-          value={view}
-          onChange={setView}
-          options={[
-            { value: "onNow", label: t("On now") },
-            { value: "guide", label: t("Guide") },
-          ]}
-        />
-        <div className="astrid-live__tools">
-          <div className="astrid-live__select">
-            <ChannelPicker lineup={lineup.data} filter={filter} onChange={onFilterChange} />
-          </div>
-          <div className="astrid-live__select">
-            <Select
-              aria-label={t("Programme type")}
-              value={filter.programKind ?? ""}
-              onChange={(event) =>
-                onFilterChange({ ...filter, programKind: event.target.value || undefined })
-              }
-            >
-              <option value="">{t("All programmes")}</option>
-              {programKinds().map((kind) => (
-                <option key={kind.value} value={kind.value}>
-                  {kind.label}
-                </option>
-              ))}
-            </Select>
-          </div>
-          <Button
-            type="button"
-            icon="pencil"
-            aria-label={t("Customise Live TV")}
-            disabled={!lineup.data}
-            onClick={() => setCustomising(true)}
-          />
-        </div>
       </header>
+      <FilterToolbar
+        label={t("Live TV filters")}
+        leading={
+          <SegmentedControl
+            ariaLabel={t("Live TV view")}
+            value={view}
+            onChange={setView}
+            options={[
+              { value: "onNow", label: t("On now") },
+              { value: "guide", label: t("Guide") },
+            ]}
+          />
+        }
+        filters={[
+          channelField(lineup.data, filter, onFilterChange),
+          {
+            id: "programKind",
+            label: t("Programme type"),
+            value: filter.programKind,
+            options: programKinds(),
+            anyLabel: t("All programmes"),
+            onChange: (programKind) => onFilterChange({ ...filter, programKind }),
+          },
+        ]}
+        onClear={() => onFilterChange({})}
+      >
+        <Button
+          type="button"
+          icon="pencil"
+          aria-label={t("Customise Live TV")}
+          disabled={!lineup.data}
+          onClick={() => setCustomising(true)}
+        />
+      </FilterToolbar>
       {last && !isFiltered && view === "onNow" ? (
         <LastWatched item={withFavorite(last)} nowMs={now} actions={actions} />
       ) : null}
@@ -218,20 +215,19 @@ function LiveTVChannels({
   );
 }
 
-function ChannelPicker({
-  lineup,
-  filter,
-  onChange,
-}: {
-  lineup?: LiveTVLineup;
-  filter: LiveTVFilter;
-  onChange: (filter: LiveTVFilter) => void;
-}) {
+/** Which channels to list: favourites, a collection or a group. */
+function channelField(
+  lineup: LiveTVLineup | undefined,
+  filter: LiveTVFilter,
+  onChange: (filter: LiveTVFilter) => void,
+): FilterField {
+  const source = sourceValue(filter);
+  const value = source === "all" ? undefined : source;
   const options = [
-    { value: "all", label: t("All channels") },
     { value: "favorites", label: t("Favourite channels") },
     ...(lineup?.collections ?? [])
-      .filter((collection) => !collection.isHidden)
+      // A hidden collection is still named while it is the one chosen.
+      .filter((collection) => !collection.isHidden || collection.id === filter.collectionID)
       .map((collection) => ({
         value: `collection:${collection.id}`,
         label: collection.name,
@@ -243,21 +239,20 @@ function ChannelPicker({
       detail: t("Group"),
     })),
   ];
-  return (
-    <SearchableSelect
-      aria-label={t("Channels")}
-      value={sourceValue(filter)}
-      options={options}
-      placeholder={t("All channels")}
-      searchLabel={t("Search collections and groups")}
-      onChange={(value) =>
-        onChange({
-          programKind: filter.programKind,
-          ...sourceFilter(value),
-        })
-      }
-    />
-  );
+  if (value && !options.some((option) => option.value === value)) {
+    options.push({ value, label: filter.group ?? t("Collection") });
+  }
+  return {
+    id: "channels",
+    label: t("Channels"),
+    value,
+    options,
+    anyLabel: t("All channels"),
+    chip: filter.favoritesOnly ? t("Favourite channels") : undefined,
+    searchLabel: t("Search collections and groups"),
+    onChange: (next) =>
+      onChange({ programKind: filter.programKind, ...sourceFilter(next ?? "all") }),
+  };
 }
 
 interface ListPageProps {
@@ -351,55 +346,61 @@ function GuidePage({
 
   return (
     <section className="astrid-live__section" aria-label={t("Guide")}>
-      <div className="astrid-live__section-head">
-        <div className="astrid-guide__controls">
-          <Button
-            type="button"
-            size="sm"
-            icon="chevronLeft"
-            aria-label={t("Earlier")}
-            disabled={startMs <= guideStart(now - GUIDE_PAST_MS)}
-            onClick={() => go(startMs - hours * HOUR_MS)}
-          />
-          <Button
-            type="button"
-            size="sm"
-            disabled={chosenStart === undefined}
-            onClick={() => setChosenStart(undefined)}
-          >
-            {t("Now")}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            icon="chevronRight"
-            aria-label={t("Later")}
-            disabled={endMs >= now + GUIDE_FUTURE_MS}
-            onClick={() => go(endMs)}
-          />
-          <div className="astrid-live__select">
-            <Select
-              aria-label={t("Day")}
-              value={dayOf(startMs, timeZone)}
-              onChange={(event) => {
-                const index = days.findIndex((day) => dayOf(day, timeZone) === event.target.value);
-                const day = days[index];
-                // The same time of day, on the day that was picked.
-                if (day !== undefined)
-                  go(startMs + (index - dayIndex(days, startMs, timeZone)) * DAY_MS);
-              }}
+      <FilterToolbar
+        label={t("Guide times")}
+        leading={
+          <div className="astrid-guide__controls">
+            <Button
+              type="button"
+              size="sm"
+              icon="chevronLeft"
+              aria-label={t("Earlier")}
+              disabled={startMs <= guideStart(now - GUIDE_PAST_MS)}
+              onClick={() => go(startMs - hours * HOUR_MS)}
+            />
+            <Button
+              type="button"
+              size="sm"
+              disabled={chosenStart === undefined}
+              onClick={() => setChosenStart(undefined)}
             >
-              {days.map((day) => (
-                <option key={dayOf(day, timeZone)} value={dayOf(day, timeZone)}>
-                  {dayLabel(day, now, timeZone)}
-                </option>
-              ))}
-            </Select>
+              {t("Now")}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              icon="chevronRight"
+              aria-label={t("Later")}
+              disabled={endMs >= now + GUIDE_FUTURE_MS}
+              onClick={() => go(endMs)}
+            />
+            <div className="astrid-live__select">
+              <Select
+                aria-label={t("Day")}
+                value={dayOf(startMs, timeZone)}
+                onChange={(event) => {
+                  const index = days.findIndex(
+                    (day) => dayOf(day, timeZone) === event.target.value,
+                  );
+                  const day = days[index];
+                  // The same time of day, on the day that was picked.
+                  if (day !== undefined)
+                    go(startMs + (index - dayIndex(days, startMs, timeZone)) * DAY_MS);
+                }}
+              >
+                {days.map((day) => (
+                  <option key={dayOf(day, timeZone)} value={dayOf(day, timeZone)}>
+                    {dayLabel(day, now, timeZone)}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            {isBusy ? <Busy label={t("Loading guide")} /> : null}
           </div>
-          {isBusy ? <Busy label={t("Loading guide")} /> : null}
-        </div>
+        }
+      >
         {page ? <ChannelCount total={page.total} isPartial={page.isPartial} /> : null}
-      </div>
+      </FilterToolbar>
       {list.error ? (
         <ListError message={list.error.message} retry={() => void list.reload()} />
       ) : !guide ? (

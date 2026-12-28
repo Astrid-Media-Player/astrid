@@ -87,7 +87,8 @@ Structure (all three sheets share it, so new sheets should too):
 | **Searchable dropdown** | A longer or dynamic list where typing to filter helps (languages, providers, large catalogues). Opens a searchable popup with a clear-`x` button. | Short fixed lists, or a plain action menu (`Dropdown`) | `SearchableSelect` from `components/forms/SearchableSelect.tsx` |
 | **Input / TextArea** | Single-line values (name, link, numeric limit) / multi-line text (description). Use `invalid` + `hint` for validation messages; never leave a refused value without saying why. | — | `Input`, `TextArea` |
 | **Search field** | Filtering a list or picking something from a catalogue (library search, add titles, synced-list search). Debounce remote searches (~250–300 ms); filter local lists instantly. | The toolbar's quick search, which is `SearchField` | `SearchInput` (`size="sm"` in a sidebar, popup or panel header) |
-| **Filter chips** | Filters that can be on or off: search scopes, genres, download types, rule libraries, artwork providers. | Form values with 2–4 fixed options | `FilterChip` (`size="sm"` in a dense toolbar) |
+| **Page filters** | Anything that narrows, orders or lays out a page's list. See [Filtering a page](#23-filtering-a-page). | Values inside a form | `FilterToolbar`, `SortSelect` |
+| **Filter chips** | Values that toggle on or off inside a sheet or editor: rule libraries, artwork providers. | Filtering a page, or form values with 2–4 fixed options | `FilterChip` (`size="sm"` in a dense toolbar) |
 | **Buttons** | `data-variant="primary"` — the one main action per view (Create, Save, Play); default — secondary; `data-variant="subtle"` — quiet actions (Discard, Cancel in a sheet); `data-variant="destructive"` — destructive actions (Delete). Sizes `sm` in toolbars/footers, `md` in forms, `lg` rarely. Icon-only buttons need an `aria-label` and a tooltip (§2.2). | — | `button.astrid-button` or `Button` |
 
 **Aligned field rows**: when two labelled fields sit side by side, put them in
@@ -164,6 +165,31 @@ When reviewing a button, check its peers, compact and expanded layouts,
 and both toggle states. Verify that the label still describes the action
 without the icon and that no tooltip repeats another.
 
+### 2.3 Filtering a page
+
+Every page that filters, sorts or switches the layout of a list uses
+`FilterToolbar`, directly under the page title or the section it affects. Do
+not place a `Select` or chips above a list by hand. The toolbar gives every
+control one height (`--control-height`) and moves groups to a second line
+whole when the window is narrow.
+
+| Part | Goes in | Looks |
+|---|---|---|
+| View or scope with a few fixed choices | `leading` (`SegmentedControl` or `Tabs`) | A track with the choice raised |
+| Filters people reach for | `filters` | A filled button, blue while on |
+| The rest | `moreFilters` | Together behind "Filters", with a count |
+| Order | `SortSelect` as a child | Plain text with an icon, never blue |
+| Search, layout and actions | Children, after the order | Their usual controls |
+
+- Describe each filter as a `FilterField`. The button, the list, the "any"
+  choice, the chip and the search field in a long list all come from it.
+- The button names the filter and the chip underneath names its value. A
+  segmented choice has no chip because it is already on show.
+- Pass `onClear`, and `onResetMore` with `moreFilters`, as one change of state.
+  Clearing fields one after another would overwrite each other's change.
+- An empty list says that filters are on and offers to clear them.
+- Popups hang from `Popup`, which owns their position, dismissal and animation.
+
 ## 3. Content elements
 
 | Element | Use it for | Component / class |
@@ -174,7 +200,7 @@ without the icon and that no tooltip repeats another.
 | **Play disc** | The blue disc that appears in the middle of a thumbnail on hover or keyboard focus when it can play. Every card uses this one. | `PlayDisc`, `.astrid-play-disc` |
 | **Channel** | A TV channel: its logo, or its initials on the colour the server names, then its name and number ("Ch 1"). An On Now card and the programme dialog name the channel on the picture (`ChannelChip`, or its logo when the viewer chose that in Settings → Live TV → On this Mac) and keep the text below for the programme: title and time left, then episode or genre, then times. Native views use `PlayerChannelBadge`. | `ChannelLogo`, `ChannelName`, `ChannelChip`, `LiveTVCard`, `ProgramDialog` |
 | **Collection card** | A collection poster + name + count (Collections wall, Library Collections tab, Home collections row). | `.astrid-collection-card` |
-| **Header / toolbar actions** | Page-level actions belong to the page header; a tab's action belongs to the tab panel. Do not show a create button twice — an empty view offers its one action from the empty state (`StateView action`), and the header/toolbar button is hidden until there is content. | page header, `.astrid-library__collections-toolbar` |
+| **Header / toolbar actions** | Page-level actions belong to the page header, and actions on its list to the `FilterToolbar`; a tab's action belongs to the tab panel. Do not show a create button twice — an empty view offers its one action from the empty state (`StateView action`), and the header/toolbar button is hidden until there is content. | page header, `.astrid-library__collections-toolbar` |
 | **Filter pills / tabs** | Peer views of one page (library tabs, Collections wall All / Mine / Shared / Server). They look like the segmented control but switch what is on screen; to set a value inside a form use the segmented control (§2). | `Tabs` |
 | **Rules editor** | Building a rule sentence for smart collections (groups of field / operator / value with all/any, libraries, media scope). Vocabulary comes from `collections.schema` — never hard-code the server's fields. | `SmartRulesEditor` |
 | **Facts list** | Read-only key/value facts (sync status: source, last sync, next sync). | `.astrid-collection-detail__facts` (`dl`) |

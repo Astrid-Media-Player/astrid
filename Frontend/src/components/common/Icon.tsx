@@ -8,6 +8,7 @@
 import {
   ArrowClockwise,
   ArrowDown,
+  ArrowsDownUp,
   ArrowUp,
   BookmarkSimple,
   MonitorPlay,
@@ -31,6 +32,7 @@ import {
   EyeSlash,
   FilmReel,
   FolderSimple,
+  FunnelSimple,
   GearSix,
   Globe,
   HardDrives,
@@ -111,6 +113,8 @@ export type IconName =
   | "library"
   | "collection"
   | "search"
+  | "filter"
+  | "sort"
   | "settings"
   // Player transport
   | "player"
@@ -220,6 +224,8 @@ const ICONS: Record<Exclude<IconName, "finder">, PhosphorIcon> = {
   library: Stack,
   collection: StackPlus,
   search: MagnifyingGlass,
+  filter: FunnelSimple,
+  sort: ArrowsDownUp,
   settings: GearSix,
 
   player: SlidersHorizontal,

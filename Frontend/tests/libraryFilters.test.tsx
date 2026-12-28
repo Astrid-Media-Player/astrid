@@ -30,7 +30,6 @@ import {
   libraryFilterKey,
   libraryFilterLabel,
   normalizeLibraryFilters,
-  removeLibraryFilter,
   normalizeLibrarySort,
   withFilterValue,
 } from "../src/features/library/filters";
@@ -174,7 +173,6 @@ describe("library filter primitives", () => {
       genreFilter("Comedy"),
     ]);
     expect(withFilterValue([genreFilter("Drama")], "genre", "")).toBeUndefined();
-    expect(removeLibraryFilter([genreFilter("Drama")], genreFilter("Drama"))).toBeUndefined();
     expect(libraryFilterLabel(genreFilter("Science Fiction"))).toBe("Genre: Science Fiction");
     expect(libraryFilterKey([genreFilter("Drama")])).toBe(libraryFilterKey([genreFilter("Drama")]));
     expect(libraryFilterKey([genreFilter("Drama")])).not.toBe(
@@ -328,7 +326,7 @@ describe("library filter interface", () => {
     await harness.render();
 
     const trigger = harness.container.querySelector<HTMLButtonElement>(
-      ".astrid-library__filter-select-wrap button",
+      'button[aria-label="Genre"]',
     );
     expect(trigger).not.toBeNull();
     await act(async () => trigger!.click());

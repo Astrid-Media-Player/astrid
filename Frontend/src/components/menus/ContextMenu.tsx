@@ -1,7 +1,8 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { CSSProperties, ReactNode } from "react";
+import type { CSSProperties, HTMLAttributes, ReactNode, RefObject } from "react";
 import { Icon, type IconName } from "../common/Icon";
+import { useFadeOut } from "./Popup";
 import { ServerActionsDisabled } from "../../hooks/useServerUnavailable";
 
 export interface ContextMenuItem {
@@ -60,6 +61,18 @@ function clampAnchor(anchor: ContextMenuAnchor, width: number, height: number): 
     x: Math.min(Math.max(margin, anchor.x), maxX),
     y: Math.min(Math.max(margin, anchor.y), maxY),
   };
+}
+
+/** One level of the menu. */
+function MenuSurface({
+  surfaceRef,
+  ...rest
+}: HTMLAttributes<HTMLDivElement> & {
+  surfaceRef: RefObject<HTMLDivElement>;
+  "data-surface"?: string;
+}) {
+  useFadeOut(surfaceRef);
+  return <div ref={surfaceRef} {...rest} />;
 }
 
 function moveMenuFocus(event: React.KeyboardEvent<HTMLDivElement>) {
@@ -340,8 +353,8 @@ export function ContextMenu({
       {anchor && !disabled
         ? createPortal(
             <>
-              <div
-                ref={menuRef}
+              <MenuSurface
+                surfaceRef={menuRef}
                 className="astrid-menu astrid-context-menu"
                 data-surface={surface}
                 role="menu"
@@ -370,10 +383,10 @@ export function ContextMenu({
                 onContextMenu={(event) => event.preventDefault()}
               >
                 {items.map((item, index) => renderItem(item, index))}
-              </div>
+              </MenuSurface>
               {submenu?.item.submenu ? (
-                <div
-                  ref={submenuRef}
+                <MenuSurface
+                  surfaceRef={submenuRef}
                   className="astrid-menu astrid-context-menu astrid-context-submenu"
                   data-surface={surface}
                   role="menu"
@@ -404,7 +417,7 @@ export function ContextMenu({
                     </p>
                   ) : null}
                   {submenu.item.submenu.items.map((item, index) => renderItem(item, index, true))}
-                </div>
+                </MenuSurface>
               ) : null}
             </>,
             document.body,

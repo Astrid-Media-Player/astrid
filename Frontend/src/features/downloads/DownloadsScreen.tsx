@@ -1,7 +1,7 @@
-import { FilterChip } from "../../components/common/FilterChip";
+import { FilterToolbar } from "../../components/filters/FilterToolbar";
 import { DialogPresence } from "../../components/common/DialogPresence";
 import { Button } from "../../components/common/Button";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Skeleton } from "../../components/common/Skeleton";
 import { ConfirmDialog } from "../../components/common/ConfirmDialog";
 import { Commands, Events } from "../../bridge/types";
@@ -369,57 +369,6 @@ export function DownloadsScreen({
     });
   };
 
-  const viewToggle =
-    entries.length > 0 ? (
-      <SegmentedControl
-        value={layout}
-        onChange={(next) => changeLayout(next as DownloadLayout)}
-        ariaLabel={t("Download layout")}
-        className="astrid-downloads__view-toggle"
-        options={[
-          {
-            value: "list",
-            label: <Icon name="list" size={15} />,
-            ariaLabel: t("List view"),
-            tooltip: t("List view"),
-          },
-          {
-            value: "grid",
-            label: <Icon name="grid" size={15} />,
-            ariaLabel: t("Grid view"),
-            tooltip: t("Grid view"),
-          },
-        ]}
-      />
-    ) : null;
-  const completedFilters =
-    completedEntries.length > 0 ? (
-      <div className="astrid-downloads__filters" role="group" aria-label={t("Filter downloads")}>
-        {(
-          [
-            ["all", t("All")],
-            ["movie", capitalizeTerm(terminology.movies.plural)],
-            ["show", capitalizeTerm(terminology.shows.plural)],
-          ] as const
-        ).map(([value, label]) => (
-          <FilterChip
-            key={value}
-            selected={completedFilter === value}
-            onClick={() => setCompletedFilter(value)}
-          >
-            {label}
-          </FilterChip>
-        ))}
-      </div>
-    ) : null;
-  const headerControls =
-    viewToggle || completedFilters ? (
-      <>
-        {completedFilters}
-        {viewToggle}
-      </>
-    ) : null;
-
   // The initial skeleton is driven by whether the two authoritative reads
   // have data yet, not by transient pending flags during later refreshes.
   // A settled empty result is the only thing that may draw the empty state.
@@ -438,7 +387,6 @@ export function DownloadsScreen({
           state={library.data}
           spinning={false}
           hasEntries={false}
-          controls={headerControls}
         />
         <StateView
           icon="warningCircle"
@@ -457,7 +405,6 @@ export function DownloadsScreen({
           state={library.data}
           spinning={false}
           hasEntries={false}
-          controls={headerControls}
         />
         <StateView
           icon="download"
@@ -478,7 +425,6 @@ export function DownloadsScreen({
           state={library.data}
           spinning={false}
           hasEntries={false}
-          controls={headerControls}
         />
         <DownloadsSkeleton layout={layout} />
       </div>
@@ -494,7 +440,6 @@ export function DownloadsScreen({
           state={library.data}
           spinning={false}
           hasEntries={!noDownloads}
-          controls={headerControls}
         />
         <StateView
           icon="download"
@@ -539,7 +484,6 @@ export function DownloadsScreen({
           state={library.data}
           spinning={spinning}
           hasEntries={!noDownloads}
-          controls={headerControls}
         />
       )}
       {offline && !serverUnavailable ? (
@@ -708,13 +652,48 @@ export function DownloadsScreen({
               className="astrid-downloads__section astrid-downloads__library-section"
               aria-label={activeGroups.length > 0 ? t("Completed") : t("Downloaded titles")}
             >
-              {activeGroups.length > 0 ? (
-                <div className="astrid-downloads__section-heading">
-                  <h3 className="astrid-downloads__heading" id="astrid-downloads-completed">
-                    {t("Completed")}
-                  </h3>
-                </div>
-              ) : null}
+              <FilterToolbar
+                label={t("Filter downloads")}
+                leading={
+                  <>
+                    {activeGroups.length > 0 ? (
+                      <h3 className="astrid-downloads__heading" id="astrid-downloads-completed">
+                        {t("Completed")}
+                      </h3>
+                    ) : null}
+                    <SegmentedControl
+                      ariaLabel={t("Media type")}
+                      value={completedFilter}
+                      onChange={(next) => setCompletedFilter(next as typeof completedFilter)}
+                      options={[
+                        { value: "all", label: t("All") },
+                        { value: "movie", label: capitalizeTerm(terminology.movies.plural) },
+                        { value: "show", label: capitalizeTerm(terminology.shows.plural) },
+                      ]}
+                    />
+                  </>
+                }
+              >
+                <SegmentedControl
+                  value={layout}
+                  onChange={(next) => changeLayout(next as DownloadLayout)}
+                  ariaLabel={t("Download layout")}
+                  options={[
+                    {
+                      value: "list",
+                      label: <Icon name="list" size={15} />,
+                      ariaLabel: t("List view"),
+                      tooltip: t("List view"),
+                    },
+                    {
+                      value: "grid",
+                      label: <Icon name="grid" size={15} />,
+                      ariaLabel: t("Grid view"),
+                      tooltip: t("Grid view"),
+                    },
+                  ]}
+                />
+              </FilterToolbar>
               {completedGroups.length === 0 ? (
                 <p className="astrid-downloads__filter-empty">
                   {t("No downloads match this filter.")}
@@ -960,13 +939,11 @@ function DownloadsHeader({
   state,
   spinning,
   hasEntries,
-  controls,
 }: {
   activity: DownloadActivitySummary;
   state?: DownloadsLibraryState;
   spinning: boolean;
   hasEntries: boolean;
-  controls?: ReactNode;
 }) {
   return (
     <header className="astrid-downloads__header">
@@ -977,7 +954,6 @@ function DownloadsHeader({
             <Icon name="spinner" size={14} className="astrid-spin" />
           </span>
         ) : null}
-        {controls ? <div className="astrid-downloads__header-actions">{controls}</div> : null}
       </div>
       {state && hasEntries ? (
         <p className="astrid-downloads__hint">

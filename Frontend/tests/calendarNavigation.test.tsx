@@ -31,6 +31,7 @@ async function flush() {
 async function mountCalendar(
   target: CalendarTarget | undefined,
   events: { date: string; items: CalendarEvent[] }[],
+  libraries: { id: string; name: string; kind: "movies" }[] = [],
 ) {
   vi.useFakeTimers();
   vi.setSystemTime(new Date(2026, 0, 9, 12));
@@ -49,7 +50,8 @@ async function mountCalendar(
     root.render(
       <BridgeProvider bridge={new BridgeClient(bridge)}>
         <CalendarScreen
-          libraries={[]}
+          libraries={libraries}
+          library={libraries[0]?.id}
           openTitle={() => {}}
           selected={target?.date.slice(0, 7)}
           target={target}
@@ -140,6 +142,25 @@ describe("calendar navigation target", () => {
     const payload = posts[0]?.payload as { filter?: string } | undefined;
     expect(payload?.filter).toBe("everything");
     expect(localStorage.getItem("astrid.calendar.filter")).toBe("following");
+    await act(async () => root.unmount());
+  });
+
+  it("names the library on show and leads back to all of them when it has nothing", async () => {
+    const { container, root, onChange } = await mountCalendar(
+      undefined,
+      [],
+      [
+        { id: "1", name: "Films", kind: "movies" },
+        { id: "2", name: "Kids", kind: "movies" },
+      ],
+    );
+    expect(container.querySelector('button[aria-label="Library: Films"]')).not.toBeNull();
+    expect(container.querySelector(".astrid-filter-chip")?.textContent).toBe("Library: Films");
+    const all = Array.from(container.querySelectorAll("button")).find(
+      (button) => button.textContent === "Show all libraries",
+    );
+    await act(async () => all!.click());
+    expect(onChange).toHaveBeenCalledWith(undefined, undefined);
     await act(async () => root.unmount());
   });
 });

@@ -4270,12 +4270,6 @@ button.astrid-detail__upcoming:focus-visible {
   gap: var(--space-3);
 }
 
-.astrid-search__scopes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
 .astrid-chip {
   height: 30px;
   padding: 0 var(--space-4);
@@ -5227,76 +5221,6 @@ button.astrid-detail__upcoming:focus-visible {
   gap: var(--space-6);
 }
 
-/* The Library tab's filter strip: a quiet genre picker and applied-filter
- * chips with a clear-all action, sitting above the title grid. */
-.astrid-library__filter-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-  min-height: 30px;
-}
-
-.astrid-library__filter-picker {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  flex: 0 0 auto;
-  max-width: 100%;
-}
-
-.astrid-library__filter-label {
-  color: var(--text-secondary);
-  font-size: var(--text-caption);
-  font-weight: var(--weight-medium);
-}
-
-.astrid-library__filter-select-wrap {
-  display: inline-flex;
-  align-items: center;
-  width: 190px;
-  max-width: 100%;
-}
-
-.astrid-library__filter-select-wrap .astrid-searchable-select {
-  width: 100%;
-}
-
-.astrid-library__filter-select-wrap .astrid-input {
-  height: 30px;
-  padding-left: var(--space-3);
-  font-size: var(--text-caption);
-}
-
-.astrid-library__filter-select-wrap .astrid-select__chevron {
-  right: var(--space-2);
-}
-
-.astrid-library__sort-picker {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  flex: 0 0 auto;
-  max-width: 100%;
-}
-
-.astrid-library__sort-select-wrap {
-  display: inline-flex;
-  align-items: center;
-  width: 168px;
-  max-width: 100%;
-}
-
-.astrid-library__sort-select-wrap .astrid-input {
-  height: 30px;
-  padding-left: var(--space-3);
-  font-size: var(--text-caption);
-}
-
-.astrid-library__sort-select-wrap .astrid-select__chevron {
-  right: var(--space-2);
-}
-
 /* Library browse layout: the title grid and controls share the column, while
  * the alphabetical rail keeps its own trailing column when title order makes
  * it available, so it never overlaps cards or the page scrollbar. */
@@ -5441,79 +5365,6 @@ button.astrid-detail__upcoming:focus-visible {
   .astrid-alphabet__letter {
     transition: none;
   }
-}
-
-.astrid-library__filter-loading {
-  display: inline-flex;
-  color: var(--text-tertiary);
-}
-
-.astrid-library__active-filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.astrid-filter-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  height: 28px;
-  padding: 0 2px 0 var(--space-3);
-  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
-  border-radius: var(--radius-md);
-  background: var(--accent-soft);
-  color: var(--accent-text);
-  font-size: var(--text-caption);
-  font-weight: var(--weight-medium);
-  white-space: nowrap;
-}
-
-.astrid-filter-chip__remove {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  border: none;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-  transition: background var(--motion-fast);
-}
-
-.astrid-filter-chip__remove:hover {
-  background: var(--accent-soft-strong);
-}
-
-.astrid-filter-chip__remove:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
-}
-
-.astrid-library__clear-filters {
-  padding: 0 var(--space-1);
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: none;
-  color: var(--text-secondary);
-  font: inherit;
-  font-size: var(--text-caption);
-  cursor: pointer;
-}
-
-.astrid-library__clear-filters:hover {
-  color: var(--text-primary);
-  text-decoration: underline;
-}
-
-.astrid-library__clear-filters:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
 }
 
 .astrid-library__filter-error {
@@ -7553,18 +7404,6 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   color: var(--text-secondary);
 }
 
-/* The collection page's title filter: the standard search field over the
- * titles grid. */
-.astrid-collection-view__filter {
-  display: flex;
-  align-items: center;
-}
-
-.astrid-collection-view__filter-field {
-  width: 280px;
-  max-width: 100%;
-}
-
 /* A small "Shared with other profiles" note in the collection page's meta
  * row for the owner: the same quiet warm pill as the poster's shared badge,
  * inline with the count sentence. */
@@ -9100,34 +8939,6 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 
 .astrid-downloads__title-row {
   flex-wrap: wrap;
-}
-
-.astrid-downloads__header-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin-left: auto;
-}
-
-.astrid-downloads__filters {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  margin-left: auto;
-}
-
-.astrid-downloads__header-actions .astrid-downloads__filters {
-  margin-left: 0;
-}
-
-.astrid-downloads__view-toggle .astrid-segmented__option {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  padding: 0;
 }
 
 .astrid-downloads__filter-empty {

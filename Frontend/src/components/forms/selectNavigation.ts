@@ -9,6 +9,21 @@ export function nextOption(
   return index;
 }
 
+/** The next option, after the active one, that starts with a typed letter. */
+export function matchTyped(
+  options: readonly { label: string; disabled?: boolean }[],
+  active: number,
+  key: string,
+) {
+  const letter = key.toLocaleLowerCase();
+  for (let step = 1; step <= options.length; step++) {
+    const index = (active + step + options.length) % options.length;
+    const option = options[index]!;
+    if (!option.disabled && option.label.toLocaleLowerCase().startsWith(letter)) return index;
+  }
+  return -1;
+}
+
 export function menuBounds(
   rect: Pick<DOMRect, "top" | "bottom" | "left" | "width">,
   width: number,
