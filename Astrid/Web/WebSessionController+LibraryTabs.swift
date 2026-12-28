@@ -316,7 +316,11 @@ extension WebSessionController {
             guard seenKinds.insert(kind).inserted else {
                 throw WebBridgeError.invalidPayload("duplicate library filter kind \"\(kindRaw)\"")
             }
-            filters.append(LibraryFilter(kind: kind, value: rawValue))
+            let filter = LibraryFilter(kind: kind, value: rawValue)
+            if kind == .year, filter.year == nil {
+                throw WebBridgeError.invalidPayload("a \"year\" filter must be a four-digit year")
+            }
+            filters.append(filter)
         }
         return filters
     }

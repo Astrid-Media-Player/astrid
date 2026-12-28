@@ -2294,16 +2294,20 @@ The preset choices and movie or series links follow `web/src/pages/Calendar.tsx`
 and `web/src/components/calendar/CalendarEventCard.tsx`. Astrid saves the
 preset and poster/text choice locally on this Mac.
 
-## 11s. Genre navigation and library filtering
+## 11s. Genre and year navigation and library filtering
 
 Genres on a title detail screen open the title's library filtered by that
-genre. The destination library is chosen from the title's media type and the
+genre. Release years do the same on title pages, poster captions and the
+featured title on Home, through `YearLink`. Only films and series link: Silo
+documents an episode's year as its air-date year, and TV libraries list series
+by their own year. A year is plain text when it is missing, 0, outside
+1000 to 9999, or the profile has no library of that type. On the title grid it
+would open, a year narrows the filters and order already in use. The destination library is chosen from the title's media type and the
 page it was opened from: the originating library when it holds that media type
 (for example a film opened from Films → Films), otherwise the profile's first
 library of the matching type (`movies` libraries for a film, `tvShows` for a
 series). The Library tab owns the same filter state as manual selection there:
-a route-level list of `LibraryFilterPayload` criteria, currently one `genre`
-criterion. The `library.browse` bridge command sends the criteria to native,
+a route-level list of `LibraryFilterPayload` criteria. The `library.browse` bridge command sends the criteria to native,
 and `library.filters` reads the choices for the picker.
 
 Operations used (both documented v2 reads, with Bearer authorization,
@@ -2322,6 +2326,10 @@ Operations used (both documented v2 reads, with Bearer authorization,
   `page.next_cursor`); native models cache one paged list per source and filter
   set, keeping the separate cursors and preserving them when a title is opened
   and Back returns to the filtered library.
+- A year is sent as `year_min` and `year_max` with the same value. The letters
+  query takes only rules, so there it is `{field: "year", op: "is", value: 2019}`
+  with a number. `getCatalogFilters` lists no years, so the Filters
+  panel offers a year only while one is applied.
 - Sort values: on a list sorted by progress or plays, each card's
   `sort_metrics` carries `progress_ratio` (0 to 1) or `play_count`. The poster
   shows it in place of the season count or year, in libraries and in
@@ -2344,8 +2352,9 @@ criteria share the Filters panel, and removable active-filter chips sit below
 with a `Clear all` action; filtered empty results offer `Clear filters`
 while loading skeletons and failure retries follow the existing library states.
 The bridge validates `filters` as an array of `{kind, value}` objects with
-known kinds (`genre`, `content_rating`, `resolution`, `audio_language`,
-`subtitle_language`; all but `genre` are sent as `groups` rules), non-empty values and one criterion per kind;
+known kinds (`genre`, `year`, `content_rating`, `resolution`, `audio_language`,
+`subtitle_language`; all but `genre` and `year` are sent as `groups` rules), non-empty
+values (four digits for `year`) and one criterion per kind;
 unknown criteria are a typed `invalid_payload` error rather than an
 undocumented request. The `WebCatalogGridState` failure is surfaced by the grid
 so a failed filtered read offers a retry instead of looking like an empty

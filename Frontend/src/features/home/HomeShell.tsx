@@ -2,7 +2,7 @@ import { DialogPresence } from "../../components/common/DialogPresence";
 import { ServerActionsDisabled } from "../../hooks/useServerUnavailable";
 import { ProfileImage } from "../../components/media/ProfileImage";
 import { Tooltip } from "../../components/common/Tooltip";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AppearanceContext, useProfileAppearance } from "../../appearance";
 import type { HomeCommand } from "../../app/AppShell";
@@ -61,7 +61,13 @@ import { isInContinueWatching } from "./continueWatching";
 import { HomeScreen, type HomeScreenState } from "./HomeScreen";
 import { LibraryScreen, type LibraryTab } from "./LibraryScreen";
 import { resolveLibraryEntryTab } from "../library/defaultLibraryTab";
-import { genreFilter, normalizeLibraryFilters, normalizeLibrarySort } from "../library/filters";
+import {
+  genreFilter,
+  normalizeLibraryFilters,
+  normalizeLibrarySort,
+  withFilterValue,
+  yearFilter,
+} from "../library/filters";
 import { BrowseScreen } from "./BrowseScreen";
 import { SectionBrowserScreen } from "./SectionBrowserScreen";
 import { HomeLayoutDialog } from "./HomeLayoutDialog";
@@ -106,6 +112,7 @@ import {
   type SidebarLayoutScope,
 } from "../../utils/sidebarLayout";
 import { CardFlagsContext, type CardFlagOverrides } from "../../components/media/CardFlags";
+import { YearNavigationContext } from "../../components/media/YearLink";
 import { invalidateSeriesCounts, resetSeriesCounts } from "../../components/media/SeriesCounts";
 import { t } from "../../i18n";
 
@@ -261,12 +268,12 @@ function originLibraryIDs(route: Route | undefined, depth = 0): string[] {
 }
 
 /**
- * The library a genre click on a title opens: the title's originating library
+ * The library a genre or year click opens: the title's originating library
  * when it holds the title's media type, else the first library of that type.
  * Returns undefined when the title has no media family or the profile has no
  * matching library.
  */
-export function libraryIDForTitleGenre(
+export function libraryIDForTitleKind(
   route: Route,
   home: Pick<HomeState, "libraries"> | undefined,
   titleKind: string | undefined,
@@ -279,6 +286,29 @@ export function libraryIDForTitleGenre(
     if (library?.kind === wanted) return library.id;
   }
   return libraries.find((library) => library.kind === wanted)?.id;
+}
+
+/**
+ * Where a genre or year click goes: the library `libraryIDForTitleKind` names,
+ * filtered by that value. On that library's own title grid it narrows the
+ * filters and order already in use. Undefined when there is no such library.
+ */
+export function filteredLibraryRoute(
+  route: Route,
+  home: Pick<HomeState, "libraries"> | undefined,
+  titleKind: string | undefined,
+  filter: LibraryFilterPayload,
+): Route | undefined {
+  const libraryID = libraryIDForTitleKind(route, home, titleKind);
+  if (!libraryID) return undefined;
+  const sidebar: SidebarId = `library:${libraryID}`;
+  if (route.kind === "section" && route.sidebar === sidebar && route.tab === "library") {
+    return {
+      ...route,
+      filters: withFilterValue(route.filters, filter.kind, filter.value),
+    };
+  }
+  return { kind: "section", sidebar, tab: "library", filters: [filter] };
 }
 
 /** The minimal route shape the sidebar highlight rule reads. */
@@ -527,6 +557,29 @@ export function HomeShell({
   const searchScope = scopeOverride ?? defaultScope;
   useEffect(() => setSearchScope(undefined), [defaultScope]);
   const home = useCommandState<HomeState>(Commands.homeLayout, {}, profileID);
+  // A year on any card or title page. The value stays the same between routes,
+  // so that navigating does not redraw every card.
+  const profileLibraries = home.data?.libraries;
+  const yearNavigation = useMemo(
+    () => ({
+      canOpen: (kind: string) =>
+        libraryIDForTitleKind(
+          routeRef.current,
+          profileLibraries && { libraries: profileLibraries },
+          kind,
+        ) !== undefined,
+      open: (year: number, kind: string) => {
+        const next = filteredLibraryRoute(
+          routeRef.current,
+          profileLibraries && { libraries: profileLibraries },
+          kind,
+          yearFilter(year),
+        );
+        if (next) navigate(next);
+      },
+    }),
+    [profileLibraries, navigate],
+  );
   const downloadsLibrary = useCommandState<DownloadsLibraryState>(
     Commands.downloadsLibrary,
     { refresh: false },
@@ -1642,56 +1695,58 @@ export function HomeShell({
             >
               <ServerActionsDisabled.Provider value={serverPageDisabled}>
                 <CardFlagsContext.Provider value={cardFlags}>
-                  <RouteView
-                    route={route}
-                    setRoute={(next) => navigate(next)}
-                    goBack={goBack}
-                    onNotice={(message, tone) => setNotice({ message, tone })}
-                    clearSearch={clearSearch}
-                    openSidebar={openSidebar}
-                    firstLibraryDestination={firstLibraryDestination}
-                    home={home}
-                    openTitle={openTitle}
-                    openWrapped={openWrapped}
-                    openCollection={openCollection}
-                    openSection={openSection}
-                    playCard={playCard}
-                    removeFromContinueWatching={removeFromContinueWatching}
-                    playFromBeginning={playFromBeginning}
-                    toggleFavorite={toggleFavorite}
-                    toggleWatchlist={toggleWatchlist}
-                    onWatchlistChanged={watchlistChanged}
-                    onFavoriteChanged={favoriteChanged}
-                    onEditMetadata={editMetadataAction}
-                    onMatch={matchItemAction}
-                    onEditItemMetadata={editItemMetadataAction}
-                    onMatchItem={matchItemByIDAction}
-                    onRefreshMetadata={refreshMetadataAction}
-                    onRefreshItemMetadata={refreshItemMetadataAction}
-                    terminology={downloadTerms}
-                    liveTV={{
-                      hasChannels: hasLiveTV,
-                      rows: hasLiveTV ? liveTVRows.data : undefined,
-                      refresh: liveTVRows.sync,
-                      onOpenAdmin: actingAdmin
-                        ? () => void bridge.send(Commands.openAdmin, {}).catch(() => {})
-                        : undefined,
-                    }}
-                    removingIDs={removingIDs}
-                    onTitleLoaded={setSidebarTitle}
-                    onBackdrop={showBackdrop}
-                    serverUnavailable={serverUnavailable}
-                    search={{
-                      query: searchLocation?.query ?? "",
-                      scope: searchLocation?.scope ?? searchScope,
-                      genre: route.kind === "search" ? route.genre : undefined,
-                      onScopeChange: (scope) => submitSearch(searchLocation?.query ?? "", scope),
-                      onGenreChange: setSearchGenre,
-                      letter: route.kind === "search" ? route.letter : undefined,
-                      onLetterChange: setSearchLetter,
-                      onClearFilters: clearSearchFilters,
-                    }}
-                  />
+                  <YearNavigationContext.Provider value={yearNavigation}>
+                    <RouteView
+                      route={route}
+                      setRoute={(next) => navigate(next)}
+                      goBack={goBack}
+                      onNotice={(message, tone) => setNotice({ message, tone })}
+                      clearSearch={clearSearch}
+                      openSidebar={openSidebar}
+                      firstLibraryDestination={firstLibraryDestination}
+                      home={home}
+                      openTitle={openTitle}
+                      openWrapped={openWrapped}
+                      openCollection={openCollection}
+                      openSection={openSection}
+                      playCard={playCard}
+                      removeFromContinueWatching={removeFromContinueWatching}
+                      playFromBeginning={playFromBeginning}
+                      toggleFavorite={toggleFavorite}
+                      toggleWatchlist={toggleWatchlist}
+                      onWatchlistChanged={watchlistChanged}
+                      onFavoriteChanged={favoriteChanged}
+                      onEditMetadata={editMetadataAction}
+                      onMatch={matchItemAction}
+                      onEditItemMetadata={editItemMetadataAction}
+                      onMatchItem={matchItemByIDAction}
+                      onRefreshMetadata={refreshMetadataAction}
+                      onRefreshItemMetadata={refreshItemMetadataAction}
+                      terminology={downloadTerms}
+                      liveTV={{
+                        hasChannels: hasLiveTV,
+                        rows: hasLiveTV ? liveTVRows.data : undefined,
+                        refresh: liveTVRows.sync,
+                        onOpenAdmin: actingAdmin
+                          ? () => void bridge.send(Commands.openAdmin, {}).catch(() => {})
+                          : undefined,
+                      }}
+                      removingIDs={removingIDs}
+                      onTitleLoaded={setSidebarTitle}
+                      onBackdrop={showBackdrop}
+                      serverUnavailable={serverUnavailable}
+                      search={{
+                        query: searchLocation?.query ?? "",
+                        scope: searchLocation?.scope ?? searchScope,
+                        genre: route.kind === "search" ? route.genre : undefined,
+                        onScopeChange: (scope) => submitSearch(searchLocation?.query ?? "", scope),
+                        onGenreChange: setSearchGenre,
+                        letter: route.kind === "search" ? route.letter : undefined,
+                        onLetterChange: setSearchLetter,
+                        onClearFilters: clearSearchFilters,
+                      }}
+                    />
+                  </YearNavigationContext.Provider>
                 </CardFlagsContext.Provider>
               </ServerActionsDisabled.Provider>
             </div>
@@ -2068,14 +2123,8 @@ function RouteView({
             setRoute({ kind: "title", itemID, ...detailOrigin(route, home.data) })
           }
           onSelectGenre={(genre, kind) => {
-            const libraryID = libraryIDForTitleGenre(route, home.data, kind);
-            if (!libraryID) return;
-            setRoute({
-              kind: "section",
-              sidebar: `library:${libraryID}` as SidebarId,
-              tab: "library",
-              filters: [genreFilter(genre)],
-            });
+            const next = filteredLibraryRoute(route, home.data, kind, genreFilter(genre));
+            if (next) setRoute(next);
           }}
           openCollection={(target) => openCollection(target)}
           openCalendar={(target) =>

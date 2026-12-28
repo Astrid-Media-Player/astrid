@@ -27,6 +27,7 @@ import { useSeriesCounts, useSeriesSubtitle } from "./SeriesCounts";
 import { useLocale } from "../../hooks/useLocale";
 import { sameValue } from "../../utils/sameValue";
 import { formatCount, formatPercent, t } from "../../i18n";
+import { YearLink } from "./YearLink";
 
 export { rowScrollEdges } from "./HorizontalScroller";
 
@@ -238,7 +239,13 @@ export function PosterCard({
             {subtitle}
           </button>
         ) : (
-          <span className="astrid-poster-card__subtitle">{subtitle}</span>
+          <span className="astrid-poster-card__subtitle">
+            {card.year !== undefined && subtitle === String(card.year) ? (
+              <YearLink year={card.year} kind={card.kind} />
+            ) : (
+              subtitle
+            )}
+          </span>
         )
       ) : null}
     </div>

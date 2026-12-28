@@ -41,6 +41,7 @@ import { useItemRefreshBusy } from "../metadata/useItemMetadataRefresh";
 import { PosterRow } from "../../components/media/PosterCard";
 import { ContentRatingBadge } from "../../components/media/ContentRatingBadge";
 import { GenreList } from "../../components/media/GenreList";
+import { YearLink } from "../../components/media/YearLink";
 import { ArtworkImage } from "../../components/media/ArtworkImage";
 import { PlayDisc } from "../../components/media/PlayDisc";
 import { useArtworkImage } from "../../components/media/ArtworkUpdates";
@@ -1161,7 +1162,11 @@ export function TitleDetailScreen({
                 </>
               ) : (
                 <>
-                  {detail.year ? <span>{detail.year}</span> : null}
+                  {detail.year ? (
+                    <span>
+                      <YearLink year={detail.year} kind={detail.kind} />
+                    </span>
+                  ) : null}
                   {detail.runtimeMinutes ? (
                     <span>{runtimeLabel(detail.runtimeMinutes)}</span>
                   ) : null}

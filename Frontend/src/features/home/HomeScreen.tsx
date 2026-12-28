@@ -29,6 +29,7 @@ import { Skeleton } from "../../components/common/Skeleton";
 import { t } from "../../i18n";
 import { rowTitle } from "./sectionTitle";
 import { CollectionPlaceholder } from "../collections/CollectionPlaceholder";
+import { YearLink } from "../../components/media/YearLink";
 
 /** The subset of the shell's Home command state this screen renders from. */
 export type HomeScreenState = Pick<
@@ -268,7 +269,7 @@ function HeroSection({
   const appearance = useAppearance();
   const first = section.items[0];
   if (!first) return null;
-  const meta = [first.year, ...(first.genres ?? []).slice(0, 2)].filter(Boolean).join(" · ");
+  const genres = (first.genres ?? []).slice(0, 2).filter(Boolean).join(" · ");
   const canPlay = first.isDirectlyPlayable && onPlay;
   const hideOverview =
     first.kind === "episode" &&
@@ -282,7 +283,13 @@ function HeroSection({
         <button type="button" className="astrid-hero__title" onClick={() => onOpen(first.id)}>
           {first.headline}
         </button>
-        {meta ? <div className="astrid-hero__meta">{meta}</div> : null}
+        {first.year || genres ? (
+          <div className="astrid-hero__meta">
+            {first.year ? <YearLink year={first.year} kind={first.kind} /> : null}
+            {first.year && genres ? " · " : null}
+            {genres}
+          </div>
+        ) : null}
         {first.overview && !hideOverview ? (
           <p className="astrid-hero__overview">{first.overview}</p>
         ) : null}

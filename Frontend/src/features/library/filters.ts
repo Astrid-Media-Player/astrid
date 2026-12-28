@@ -102,6 +102,10 @@ export function genreFilter(genre: string): LibraryFilter {
   return { kind: "genre", value: genre };
 }
 
+export function yearFilter(year: number): LibraryFilter {
+  return { kind: "year", value: String(year) };
+}
+
 /** Sets or replaces one criterion; an empty value clears it. */
 export function withFilterValue(
   filters: readonly LibraryFilter[] | undefined,
@@ -144,6 +148,8 @@ export function libraryFilterLabel(filter: LibraryFilter): string {
   switch (filter.kind) {
     case "genre":
       return t("Genre: {genre}", { genre: filter.value });
+    case "year":
+      return t("Year: {year}", { year: filter.value });
     case "content_rating":
       return t("Rated: {rating}", { rating: filter.value });
     case "resolution":

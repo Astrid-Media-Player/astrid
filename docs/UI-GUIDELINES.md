@@ -195,6 +195,7 @@ whole when the window is narrow.
 | Element | Use it for | Component / class |
 |---|---|---|
 | **Poster card** | Titles in grids/rows (posters 2:3). Right-click context menu carries the card actions. | `PosterCard`, `PosterGrid`, `PosterRow` |
+| **Metadata link** | A genre or year that opens its library filtered by that value. It keeps the surrounding type, with a faint underline. Use `YearLink` for years, which stays plain text when there is nothing to open. | `MetadataLink`, `YearLink` |
 | **Facts line** | A title's rating pill, year and genres. More than two genres fold behind "and more". | `ContentRatingBadge`, `GenreList`, `.astrid-detail__facts` |
 | **Changing artwork** | A picture that is replaced while on screen fades into the next, never swaps. | `CrossfadeArtwork` |
 | **Play disc** | The blue disc that appears in the middle of a thumbnail on hover or keyboard focus when it can play. Every card uses this one. | `PlayDisc`, `.astrid-play-disc` |

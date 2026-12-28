@@ -78,6 +78,9 @@ export function LibraryFilterBar({
   };
   // Each is worth showing only when there is a choice to make.
   const more = [
+    // Silo lists no years to choose from, so this shows only the year that a
+    // title's link applied.
+    field("year", t("Year")),
     field("content_rating", t("Rating"), facets?.contentRatings),
     field("resolution", t("Resolution"), facets?.resolutions),
     field("audio_language", t("Audio"), facets?.audioLanguages),

@@ -171,6 +171,26 @@ struct LibraryTabsTests {
     }
 
     @Test
+    func aYearFilterIsAOneYearRangeBesideTheOtherFilters() throws {
+        let year = LibraryFilter(kind: .year, value: "2019")
+        #expect(try LibraryFilter.queryItems(for: [year, LibraryFilter(kind: .genre, value: "Drama")]) == [
+            URLQueryItem(name: "genre", value: "Drama"),
+            URLQueryItem(name: "year_min", value: "2019"),
+            URLQueryItem(name: "year_max", value: "2019")
+        ])
+        #expect(year.ruleGroup == CatalogQueryGroupBody(
+            match: "all", rules: [CatalogQueryRuleBody(field: "year", operation: "is", value: .int(2019))]))
+    }
+
+    @Test(arguments: ["0", "999", "10000", "-2019", "+2019", "02019", " 2019", "2019.5", "MMXIX"])
+    func aYearFilterRefusesAnythingButAFourDigitYear(value: String) {
+        #expect(throws: WebBridgeError.self) {
+            _ = try WebSessionController.parseLibraryFilters(
+                .array([.object(["kind": .string("year"), "value": .string(value)])]))
+        }
+    }
+
+    @Test
     func catalogFilterOptionsRequestsTheLibraryScopeAndDecodesTheFixture() async throws {
         // Mirrors contracts/api/v2/fixtures/get_catalog_filters_ok.json.
         let fixture = #"""
@@ -207,11 +227,16 @@ struct LibraryTabsTests {
                 == [LibraryFilter(kind: .genre, value: "Drama")]
         )
         #expect(try WebSessionController.parseLibraryFilters(nil).isEmpty)
+        #expect(
+            try WebSessionController.parseLibraryFilters(
+                .array([.object(["kind": .string("year"), "value": .string("2019")])]))
+                == [LibraryFilter(kind: .year, value: "2019")]
+        )
 
         let invalid: [WebJSON] = [
             .string("genre"),
             .array([.string("Drama")]),
-            .array([.object(["kind": .string("year"), "value": .string("2020")])]),
+            .array([.object(["kind": .string("decade"), "value": .string("2020")])]),
             .array([.object(["kind": .string("genre"), "value": .string("  ")])]),
             .array([.object(["kind": .string("genre")])]),
             .array([.object(["kind": .string("genre"), "value": .string("Drama"), "extra": .bool(true)])]),
