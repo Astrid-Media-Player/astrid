@@ -3908,6 +3908,10 @@ button.astrid-detail__upcoming:focus-visible {
   font-size: var(--text-caption);
 }
 
+.astrid-connection-banner > [role="status"] {
+  flex: 1;
+}
+
 .astrid-connection-notice > svg {
   flex: 0 0 auto;
   color: var(--warning);

@@ -70,6 +70,24 @@ describe("dialogs", () => {
     );
   }
 
+  it("include notification controls in the frontmost dialog's tab order", () => {
+    show(
+      <>
+        <Opener />
+        <ToastHost />
+      </>,
+    );
+    act(() => $("#opener").click());
+    act(() => showToast({ message: "Could not save.", tone: "error" }));
+    const buttons = document.querySelectorAll<HTMLButtonElement>(".astrid-confirm button");
+    const last = buttons[buttons.length - 1]!;
+    act(() => last.focus());
+    press("Tab");
+    expect(document.activeElement).toBe($(".astrid-toast__close"));
+    press("Tab", { shiftKey: true });
+    expect(document.activeElement).toBe(last);
+  });
+
   it("return focus to the control that opened them", () => {
     vi.useFakeTimers();
     show(<Opener />);

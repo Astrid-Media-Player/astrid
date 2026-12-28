@@ -130,15 +130,24 @@ export function CalendarScreen({
     return () => window.clearTimeout(timer);
   }, [highlight, result.settled]);
 
+  const refreshing = useRef(false);
   const handleRefresh = async () => {
+    if (refreshing.current) return;
+    if (!result.data) {
+      // Initial-load errors have their own retry in the page.
+      await result.reload();
+      return;
+    }
+    refreshing.current = true;
     const operation = "calendar";
     showToast({
       message: t("Refreshing the calendar…"),
-      tone: "neutral",
-      icon: "spinner",
+      tone: "progress",
       operation,
     });
-    if (await result.reload()) {
+    const refreshed = await result.refresh();
+    refreshing.current = false;
+    if (refreshed) {
       showToast({ message: t("The calendar has been refreshed."), tone: "success", operation });
     } else {
       showToast({

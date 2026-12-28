@@ -58,7 +58,7 @@ struct SystemDownloadAlerts: DownloadAlertPosting {
     static let identifier = "astrid.downloads"
 
     func requestPermission() async -> Bool {
-        (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
+        (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert])) ?? false
     }
 
     func post(_ alert: DownloadAlert) {

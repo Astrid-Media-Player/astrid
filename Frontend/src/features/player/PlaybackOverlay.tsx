@@ -9,7 +9,7 @@ import { useBridgeEvent } from "../../hooks/useBridgeEvent";
 import { useDialogTransition } from "../../hooks/useDialogTransition";
 import { useFocusTrap } from "../../hooks/useFocusTrap";
 import { Icon } from "../../components/common/Icon";
-import { sentence, withReason } from "../../components/common/toastMessages";
+import { sentence } from "../../components/common/toastMessages";
 import { showToast } from "../../components/common/toasts";
 import { Tooltip } from "../../components/common/Tooltip";
 import { t } from "../../i18n";
@@ -26,9 +26,8 @@ export function PlaybackOverlay() {
     // The summary already says this much.
     const reason = message === t("Playback could not start.") ? undefined : message;
     showToast({
-      message: title
-        ? withReason(t("Could not play “{title}”.", { title }), reason)
-        : sentence(message),
+      message: title ? t("Could not play “{title}”.", { title }) : sentence(message),
+      detail: title && reason ? sentence(reason) : undefined,
       tone: "error",
     });
   });

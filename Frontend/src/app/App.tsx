@@ -4,7 +4,8 @@
 // bridge-missing error state, and the state-driven shell.
 import { Button } from "../components/common/Button";
 import { ToastHost } from "../components/common/Toast";
-import { Component, useEffect, useState } from "react";
+import { clearToasts, connectNativeToasts } from "../components/common/toasts";
+import { Component, useEffect, useLayoutEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { BridgeProvider, resolveBridge, useBridge } from "./BridgeContext";
 import { isBridgeError } from "../bridge/client";
@@ -59,6 +60,13 @@ export function App() {
 function AppBoot() {
   const bridge = useBridge();
   const [state, setState] = useState<BootState>({ phase: "loading" });
+  useLayoutEffect(() => connectNativeToasts(bridge), [bridge]);
+  const snapshot = state.phase === "ready" ? state.snapshot : undefined;
+  useLayoutEffect(clearToasts, [
+    snapshot?.server?.baseURL,
+    snapshot?.account?.id,
+    snapshot?.profile?.id,
+  ]);
   // Subscribe this root to locale changes so applying a language re-renders
   // the whole tree (screens, overlays, toasts) in the new catalog.
   useLocale();

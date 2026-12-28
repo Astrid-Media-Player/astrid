@@ -52,12 +52,12 @@ export type PersonalList = "favorite" | "watchlist";
 export function listChanged(list: PersonalList, title: string, added: boolean): string {
   if (list === "favorite") {
     return added
-      ? t("“{title}” has been added to your favourites.", { title })
-      : t("“{title}” has been removed from your favourites.", { title });
+      ? t("Added “{title}” to your favourites.", { title })
+      : t("Removed “{title}” from your favourites.", { title });
   }
   return added
-    ? t("“{title}” has been added to your watchlist.", { title })
-    : t("“{title}” has been removed from your watchlist.", { title });
+    ? t("Added “{title}” to your watchlist.", { title })
+    : t("Removed “{title}” from your watchlist.", { title });
 }
 
 export function listUnchanged(

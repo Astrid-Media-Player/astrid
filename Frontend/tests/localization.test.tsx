@@ -87,6 +87,8 @@ describe("live language change", () => {
     const previous = (window as { astridBridge?: unknown }).astridBridge;
     (window as { astridBridge?: unknown }).astridBridge = {
       send: (command: string) => {
+        if (command === "notifications.update")
+          return Promise.resolve({ visible: [], retained: [] });
         if (command === "app.ready") return Promise.resolve(null);
         if (command === "app.getState") return Promise.resolve(snapshot);
         return Promise.resolve(null);

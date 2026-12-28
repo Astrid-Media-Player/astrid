@@ -1,3 +1,5 @@
+import { showToast } from "../common/toasts";
+import { cardActionName, reasonFrom, sentence } from "../common/toastMessages";
 import { Tooltip } from "../common/Tooltip";
 import { useState } from "react";
 import { useAppearance, type Appearance } from "../../appearance";
@@ -157,24 +159,46 @@ export function PosterIndicators({ card }: { card: CatalogCardPayload }) {
 export function useWatchedAction(card: CatalogCardPayload) {
   const bridge = useBridge();
   const [pending, setPending] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const operation = `watched:${card.id}`;
+  const fail = (reason?: string) => {
+    const title = cardActionName(card);
+    showToast({
+      operation,
+      tone: "error",
+      message: card.isWatched
+        ? t("Could not mark “{title}” as unwatched.", { title })
+        : t("Could not mark “{title}” as watched.", { title }),
+      detail: sentence(reason ?? ""),
+      action: { label: t("Try again"), onSelect: () => void watched() },
+    });
+  };
   const watched = async () => {
     setPending(true);
-    setFailed(false);
+
     try {
       const answer = await bridge.send<CardToggleResult>(Commands.homeToggleCard, {
         kind: "watched",
         itemID: card.id,
         value: !card.isWatched,
       });
-      setFailed(!answer.accepted);
-    } catch {
-      setFailed(true);
+      if (!answer.accepted) fail(answer.failureMessage);
+      else {
+        const title = cardActionName(card);
+        showToast({
+          operation,
+          tone: "success",
+          message: card.isWatched
+            ? t("Marked “{title}” as unwatched.", { title })
+            : t("Marked “{title}” as watched.", { title }),
+        });
+      }
+    } catch (error) {
+      fail(reasonFrom(error));
     } finally {
       setPending(false);
     }
   };
-  return { toggle: watched, pending, failed };
+  return { toggle: watched, pending };
 }
 
 /** Which buttons the viewer wants on cards, or nothing when they are turned off. */

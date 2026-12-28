@@ -44,7 +44,10 @@ final class PlayerModel {
     /// Seconds of media buffered ahead of the playhead, when the engine knows.
     var bufferedAheadSeconds: Double?
     /// A message worth showing, such as a degradation warning.
-    var notice: PlaybackNotice?
+    var notice: PlaybackNotice? {
+        didSet { subtitleNoticeTask?.cancel() }
+    }
+    @ObservationIgnored private var subtitleNoticeTask: Task<Void, Never>?
     /// The most recent play/pause transition, driving the centred confirm
     /// flash. The player view flashes a brief glyph when this changes; the id
     /// makes every transition a fresh change.
@@ -391,13 +394,18 @@ final class PlayerModel {
         self.selectedAudio = selectedAudio
     }
 
-    /// Publishes the subtitle browser's toast through the player's notice
-    /// slot. `nil` clears only a subtitle toast, never playback information.
-    func show(subtitleToast: SubtitleBrowseToast?) {
-        if let toast = subtitleToast {
-            notice = PlaybackNotice(kind: toast.kind.noticeKind, message: toast.message)
-        } else if notice?.kind != .failure {
-            notice = nil
+    /// An incidental track change must never displace a playback failure or decision.
+    func show(subtitleToast: SubtitleBrowseToast) {
+        guard notice?.actionLabel == nil, notice?.secondaryActionLabel == nil,
+              notice?.kind != .failure || notice?.isSubtitleFeedback == true else { return }
+        let feedback = PlaybackNotice(kind: subtitleToast.kind.noticeKind, message: subtitleToast.message,
+                                      isSubtitleFeedback: true)
+        guard feedback != notice else { return }
+        notice = feedback
+        guard feedback.kind == .success, let duration = NotificationTone.success.durationMS else { return }
+        subtitleNoticeTask = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(duration)) } catch { return }
+            if self?.notice == feedback { self?.notice = nil }
         }
     }
 

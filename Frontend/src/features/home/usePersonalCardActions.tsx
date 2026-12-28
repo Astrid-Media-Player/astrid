@@ -5,7 +5,7 @@ import { useBridge } from "../../app/BridgeContext";
 import { Commands } from "../../bridge/types";
 import type { CatalogCardPayload, PersonalSupport } from "../../bridge/types";
 import { ConfirmDialog } from "../../components/common/ConfirmDialog";
-import { cardActionName, reasonFrom, withReason } from "../../components/common/toastMessages";
+import { cardActionName, reasonFrom, sentence } from "../../components/common/toastMessages";
 import { showToast } from "../../components/common/toasts";
 import type { ContextMenuItem } from "../../components/menus/ContextMenu";
 import { useCommandState } from "../../hooks/useCommandState";
@@ -27,7 +27,7 @@ export function usePersonalCardActions(kind: BrowsePageKind): {
   const [busy, setBusy] = useState(false);
 
   const fail = (summary: string) => (error: unknown) =>
-    showToast({ message: withReason(summary, reasonFrom(error)), tone: "error" });
+    showToast({ message: summary, detail: sentence(reasonFrom(error) ?? ""), tone: "error" });
   const remove = () => {
     if (!removing || busy) return;
     setBusy(true);

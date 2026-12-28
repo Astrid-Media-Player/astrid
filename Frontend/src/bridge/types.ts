@@ -20,6 +20,25 @@
 //   window.astridBridge = { send(command, payload): Promise<unknown>, on(event, handler): () => void }
 // and routes the receive calls into pending promises / event subscriptions.
 
+/** Mirrors WebNotificationQueue and WebSessionController.updateNotifications. */
+export type NotificationTone = "success" | "neutral" | "warning" | "error" | "progress";
+export type NotificationUpdate =
+  | { kind: "reset" }
+  | { kind: "dismiss"; id: number }
+  | {
+      kind: "show";
+      id: number;
+      message: string;
+      tone: NotificationTone;
+      operation?: string;
+      actionable: boolean;
+    };
+
+export interface NotificationSnapshot {
+  visible: { id: number; durationMS?: number }[];
+  retained: number[];
+}
+
 /** A request id. Minted by the client, echoed in the response. */
 export type RequestId = string;
 
@@ -82,6 +101,7 @@ export type BridgeReceiveMessage = BridgeResponse | BridgeEvent;
 /** Every command the bridge understands, namespaced by feature. */
 export const Commands = {
   // Lifecycle
+  notifications: "notifications.update",
   ready: "app.ready",
   getFullScreen: "window.getFullScreen",
   toggleFullScreen: "window.toggleFullScreen",

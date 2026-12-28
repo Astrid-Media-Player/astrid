@@ -405,23 +405,3 @@ enum SubtitleAddOutcome: Equatable {
     /// The subtitle was not retrieved.
     case failed(String)
 }
-
-/// Clears a subtitle confirmation after it has been on screen long enough to
-/// read, unless a newer notice replaced it.
-@MainActor
-final class SubtitleToastTimer {
-    static let shared = SubtitleToastTimer()
-    var task: Task<Void, Never>?
-
-    func scheduleClear(for toast: SubtitleBrowseToast, on model: PlayerModel?) {
-        task?.cancel()
-        guard let model else { return }
-        task = Task { [weak model] in
-            let seconds: Double = toast.kind == .success ? 4 : 6
-            try? await Task.sleep(for: .seconds(seconds))
-            guard !Task.isCancelled else { return }
-            guard let model, model.notice?.message == toast.message else { return }
-            model.show(subtitleToast: nil)
-        }
-    }
-}

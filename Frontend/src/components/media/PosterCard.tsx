@@ -287,7 +287,6 @@ export function PosterCard({
           watched={watched}
         />
       ) : null}
-      {watched.failed ? <span role="alert">{t("Couldn't update. Try again.")}</span> : null}
       {/* The title and subtitle are their own clickable targets, so the
           lettering opens the title just like the poster does. For an episode
           the title is the show and the subtitle is the episode itself. The
