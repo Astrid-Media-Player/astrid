@@ -17,11 +17,17 @@ export function inboxLabel(type: string): string {
       return t("Your request was approved");
     case "request.declined":
       return t("Your request was declined");
-    case "request.available":
-    case "request.completed":
-      return t("Your request is available");
-    case "request.failed":
-      return t("Your request failed");
+    // Also sent to profiles that followed the title without requesting it.
+    case "request.fulfilled":
+      return t("A requested title is available");
+    case "watchlist.available":
+      return t("A title on your watchlist is available");
+    case "issue.reply":
+      return t("New reply to your issue report");
+    case "issue.resolved":
+      return t("Your issue report was resolved");
+    case "issue.dismissed":
+      return t("Your issue report was dismissed");
     default:
       return type.includes("episode") ? t("New episode") : t("Notification from your server");
   }

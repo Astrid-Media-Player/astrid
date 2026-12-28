@@ -5,7 +5,7 @@ import { BridgeProvider } from "../src/app/BridgeContext";
 import { BridgeClient } from "../src/bridge/client";
 import { createShim } from "../src/bridge/shim";
 import type { BridgeRequest } from "../src/bridge/types";
-import { InboxDialog } from "../src/features/requests/InboxDialog";
+import { InboxDialog, inboxLabel } from "../src/features/requests/InboxDialog";
 import { RequestsDialog } from "../src/features/requests/RequestsDialog";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -83,4 +83,18 @@ it("marks only what the inbox showed as read", async () => {
   expect(posts.find((post) => post.command === "personal.inboxRead")?.payload).toEqual({
     cutoff: "cut",
   });
+});
+
+it.each([
+  ["episode.available", "New episode"],
+  ["request.approved", "Your request was approved"],
+  ["request.declined", "Your request was declined"],
+  ["request.fulfilled", "A requested title is available"],
+  ["watchlist.available", "A title on your watchlist is available"],
+  ["issue.reply", "New reply to your issue report"],
+  ["issue.resolved", "Your issue report was resolved"],
+  ["issue.dismissed", "Your issue report was dismissed"],
+  ["something.new", "Notification from your server"],
+])("names Silo's %s notification", (type, label) => {
+  expect(inboxLabel(type)).toBe(label);
 });
