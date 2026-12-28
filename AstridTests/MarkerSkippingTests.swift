@@ -29,6 +29,15 @@ struct MarkerSkippingTests {
     }
 
     @Test
+    func aCorrectedIntroIsNotSkippedTwice() throws {
+        var skipper = try skipper(.always)
+        #expect(skipper.move(to: 41, duration: 1200) == 100)
+        skipper.markers = [try #require(MarkerSpan(dictionary: ["kind": "intro", "start": 45, "end": 110]))]
+        #expect(skipper.move(to: 50, duration: 1200) == nil)
+        #expect(skipper.offer?.undoes == false)
+    }
+
+    @Test
     func anIntroIsOfferedWhileItPlays() throws {
         var skipper = try skipper()
         #expect(skipper.move(to: 41, duration: 1200) == nil)

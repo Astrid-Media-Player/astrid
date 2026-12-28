@@ -25,7 +25,7 @@ nonisolated struct WatchState: Equatable, Sendable {
     let seasonNumber: Int?
     let episodeNumber: Int?
     /// Every playable file, in the server's preference order.
-    let versions: [PlayableVersion]
+    private(set) var versions: [PlayableVersion]
     /// `playback_variants[].edition_key`: the editions, recommended first.
     var editionOrder: [String] = []
     /// The wide backdrop the player shows while the media is being prepared.
@@ -46,6 +46,13 @@ nonisolated struct WatchState: Equatable, Sendable {
     let effectiveSubtitleMode: String?
     let effectiveShowForcedSubtitles: Bool?
     let effectiveSubtitleSignature: WatchSubtitleSignature?
+
+    /// The server found or corrected the marked stretches of one file.
+    mutating func setMarkers(_ markers: [MarkerSpan], onFile fileID: Int) {
+        for index in versions.indices where versions[index].fileID == fileID {
+            versions[index].markers = markers
+        }
+    }
 
     /// The file the server would prefer, which is the first one it lists.
     var preferredVersion: PlayableVersion? { versions.first }
@@ -160,8 +167,9 @@ nonisolated struct MarkerSpan: Hashable, Sendable {
     func contains(_ position: Double) -> Bool { start <= position && position < end }
 
     init?(dictionary: [String: Any], kind: String? = nil) {
-        guard let start = (dictionary["start_seconds"] as? NSNumber)?.doubleValue,
-              let end = (dictionary["end_seconds"] as? NSNumber)?.doubleValue,
+        // `markers_updated` names the ends of a single range `start` and `end`.
+        guard let start = ((dictionary["start_seconds"] ?? dictionary["start"]) as? NSNumber)?.doubleValue,
+              let end = ((dictionary["end_seconds"] ?? dictionary["end"]) as? NSNumber)?.doubleValue,
               start.isFinite, end.isFinite, start >= 0, end > start else { return nil }
         self.kind = (dictionary["kind"] as? String ?? kind).flatMap(Kind.init)
         self.start = start

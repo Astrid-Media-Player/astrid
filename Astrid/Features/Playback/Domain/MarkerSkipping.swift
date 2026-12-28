@@ -63,7 +63,15 @@ nonisolated struct MarkerSkipper: Equatable, Sendable {
     /// A stretch this close to its end is not worth a button.
     private static let tail: Double = 1
 
-    var markers: [MarkerSpan] = []
+    var markers: [MarkerSpan] = [] {
+        didSet {
+            // A corrected stretch is still the one already skipped or undone.
+            settled.formUnion(markers.filter { marker in
+                settled.contains { $0.kind == marker.kind && $0.start < marker.end && marker.start < $0.end }
+            })
+        }
+    }
+
     var settings = MarkerSkipSettings()
     private(set) var offer: Offer?
     /// Stretches already skipped or undone. Each is acted on once, so seeking

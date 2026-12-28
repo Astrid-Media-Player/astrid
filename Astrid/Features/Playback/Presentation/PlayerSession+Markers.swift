@@ -19,9 +19,16 @@ extension PlayerSession {
         model.chapters = usable?.chapters ?? []
     }
 
+    /// `markers_updated`: the server found or corrected them during playback.
+    func updateMarkers(_ markers: [MarkerSpan], onFile fileID: Int) {
+        originalWatch?.setMarkers(markers, onFile: fileID)
+        adoptMarkers()
+    }
+
     func evaluateMarkers(at position: Double) {
         adoptMarkers()
-        guard !model.skipper.markers.isEmpty else { return }
+        // An offer can outlast its stretch when the server removes it.
+        guard !model.skipper.markers.isEmpty || model.skipper.offer != nil else { return }
         var skipper = model.skipper
         let target = skipper.move(to: position, duration: model.scrubbableDuration)
         // Ticks arrive several times a second; only a change is worth a redraw.

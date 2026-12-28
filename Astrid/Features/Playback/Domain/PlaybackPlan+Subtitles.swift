@@ -16,9 +16,22 @@ nonisolated struct SubtitleDecision: Equatable, Sendable {
     let hlsRendition: HLSRendition?
     /// The authoritative list. Select by echoing `trackID` or `combinedIndex`;
     /// never derive an ordinal by counting tracks.
-    let inventory: [SubtitleTrack]
+    fileprivate(set) var inventory: [SubtitleTrack]
 
     var isOff: Bool { mode == .off }
+
+    /// Lists a track Silo announced during playback. False when its ordinal is
+    /// neither the next free one nor its own already: a stored subtitle was
+    /// deleted, which moved the later ones, and only a new plan names them all.
+    mutating func add(_ track: SubtitleTrack) -> Bool {
+        guard let id = track.storedSubtitleID else { return false }
+        if let listed = inventory.first(where: { $0.storedSubtitleID == id }) {
+            return listed.combinedIndex == track.combinedIndex
+        }
+        guard track.combinedIndex == PlayerSession.nextDownloadedOrdinal(in: inventory) else { return false }
+        inventory.append(track)
+        return true
+    }
 }
 
 nonisolated enum SubtitleMode: Equatable, Sendable {

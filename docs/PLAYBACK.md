@@ -998,9 +998,9 @@ playback start. The same session kept playing. Administrator pause and resume
 each produced a progress POST. Message and stop reached the player.
 
 An upload, a timing edit and a marker edit delivered `subtitle_ready`,
-`subtitle_timing_changed` and `markers_updated`. Only timing changes currently
-refresh player state. Receipt does not demonstrate a refreshed track list or
-skip controls.
+`subtitle_timing_changed` and `markers_updated`. A timing change reloads the
+subtitle on show, a new subtitle joins the menu, and new markers replace the
+skip controls of that file.
 
 Without Redis, ticket minting repeatedly returned 503 while progress succeeded.
 Admin stop returned 404 for the missing session. Stopping through the owner's
