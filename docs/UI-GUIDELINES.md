@@ -5,7 +5,8 @@ Design tokens live in `Frontend/src/styles/tokens.css`; screen styles in
 shared components rather than new colours, fonts or ad-hoc controls. Native
 views use `AstridTokens` and `AstridFont`. If nothing here fits, follow
 [Reuse and duplication](../CONTRIBUTING.md#reuse-and-duplication) before adding
-a component or token.
+a component or token. Every visible change needs approved mockups before
+implementation, as described in [UI changes](../CONTRIBUTING.md#ui-changes).
 
 ## 1. Choosing the container: dialog vs sheet vs page
 

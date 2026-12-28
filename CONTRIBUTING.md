@@ -201,6 +201,70 @@ strings, complete the interface text checks below before building. Run the
 [frontend checks](Frontend/README.md#commands) and commit the rebuilt
 `Frontend/dist/` alongside the source. Xcode packages it into `Resources/WebAssets`.
 
+## UI changes
+
+Every change a user can see needs approved mockups before implementation and
+visual evidence in the pull request. This covers layout, styling, visible text,
+motion, the native player, windows and menus. A reviewer should be able to
+judge the change without building Astrid.
+
+### Mockups
+
+Show the mockups to the developer and get explicit approval before writing
+interface code.
+
+- Start from the current screen. Use Astrid's real components, tokens,
+  typography, spacing and icons from the [UI guidelines](docs/UI-GUIDELINES.md),
+  and follow macOS conventions. Do not present a generic concept.
+- Use realistic content and the exact proposed text. For a change to an
+  existing screen, show the current and proposed versions together.
+- Show each state the change affects: default, hover, keyboard focus, selected,
+  disabled, loading, empty and error.
+- Show the minimum and a large window size, and full screen, wherever the
+  change looks different in them. The minimum size is in
+  [Manual interface checks](docs/TESTING.md#manual-interface-checks).
+- Show light and dark appearances for anything that follows the system
+  appearance, such as menus and alerts. Astrid's own screens are always dark.
+  Include Increase Contrast and Reduce Transparency when the change affects
+  them.
+- Describe motion with key frames or a short prototype, including its Reduce
+  Motion version.
+- Label every image "Mockup". Say which states you left out and why.
+
+Scale the mockups to the change. A spacing fix may need one image of the
+affected area, but it still needs approval.
+
+### Visual evidence
+
+Fill in the Visual changes section of the pull request template:
+
+- **Approved mockups.** Embed the versions that were approved, labelled as
+  mockups.
+- **Before and after.** Use screenshots of the running app with the same
+  content, window size and appearance. Capture the before image from the base
+  branch. For a new screen, write "New screen" instead. Cover the states,
+  appearances and sizes that the mockups cover, and name any you could not
+  reproduce.
+- **Recordings.** Add a short recording or GIF when an animation, transition
+  or interaction changed.
+- **Differences from the mockups.** List each one with its reason, or write
+  "None".
+
+The repository is public. Capture from the
+[local Silo server](docs/TESTING.md#local-silo-server) with test accounts and
+media that can be shared. Check that no personal server address, account name,
+token or personal media is visible.
+
+Upload images and recordings as GitHub attachments by dragging them into the
+pull request description. Do not commit them to the branch, or link to local
+files, private pages or links that expire. Give each image alt text.
+
+Agents must not drive the app or automate screenshots. An agent gives the
+developer a list of the captures needed, with the screen, state, appearance and
+window size for each. If it cannot upload attachments, it gives the developer
+the mockup files too. It marks missing evidence as "Pending" in the
+description and keeps the pull request a draft until the evidence is attached.
+
 ## Interface translations
 
 Astrid ships English only. Write the English message at its point of use,
@@ -265,7 +329,8 @@ areas or you cannot tell what it affects. Do not repeat a check that has passed
 since the last relevant edit.
 
 Complete the [pull request template](.github/pull_request_template.md),
-including the AI disclosure. Add `Closes #NNN` for each issue resolved.
+including the AI disclosure and, for visible changes, the
+[visual evidence](#visual-evidence). Add `Closes #NNN` for each issue resolved.
 
 Pull requests are squash merged, so the title becomes the commit message.
 
