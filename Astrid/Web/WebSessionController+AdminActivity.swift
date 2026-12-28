@@ -3,8 +3,9 @@
 //  Astrid
 //
 //  The acting administrator's server activity: the live playback sessions on
-//  the server and which jobs are running. The toolbar's activity button polls
-//  this only while the signed-in account is acting as administrator — the
+//  the server and which jobs are running. The toolbar's activity button reads
+//  this on `admin.activityChanged`, and on a timer in case an event was lost,
+//  only while the signed-in account is acting as administrator — the
 //  admin role on the household's primary profile, Silo's `acting_admin` rule.
 //
 
@@ -22,6 +23,16 @@ extension WebSessionController {
         guard signInModel?.signedInAccount?.isAdministrator == true else { return false }
         guard let profile = homeModel?.profile else { return false }
         return profile.isPrimary
+    }
+
+    func makeAdminEvents() -> AdminRealtimeEvents {
+        let events = AdminRealtimeEvents()
+        events.isConnected = { [weak self] in self?.realtimeEvents?.isConnected == true }
+        events.onActivityChanged = { [weak self] in
+            guard let self, self.isActingAdministrator else { return }
+            self.emitEvent(WebBridgeEvents.adminActivityChanged, [String: String]())
+        }
+        return events
     }
 
     /// `admin.activity`: the server activity for an acting administrator.
@@ -61,7 +72,8 @@ extension WebSessionController {
                 failure: nil,
                 streams: sessions.map { adminStream($0, baseURL: scope.baseURL) },
                 jobs: page.items.filter(\.isActive).map(Self.adminJob),
-                watchingCount: summary.watching
+                watchingCount: summary.watching,
+                isLive: adminEvents.isLive
             )
         } catch let error as SiloAPIError where Self.isNotActingAdministrator(error) {
             // The server refused the acting-admin read (the role or profile

@@ -170,6 +170,8 @@ final class LibraryAdminModel {
     /// Waits between job polls. Injectable so tests run without real delays;
     /// production sleeps for the server's `Retry-After` (or the default).
     @ObservationIgnored let sleep: @Sendable (Duration) async throws -> Void
+    /// Says when a job is worth reading again, in place of a fixed interval.
+    @ObservationIgnored var jobEvents: AdminRealtimeEvents?
     /// Called when something changed that the sidebar shows.
     @ObservationIgnored var onChange: (@MainActor () -> Void)?
 

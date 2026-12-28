@@ -36,7 +36,9 @@ extension WebSessionController {
                 return await home.scope()
             })
             model.client = realtimeClient ?? WebSocketScanRealtimeClient()
+            model.onAdminChanged = { [weak self] in self?.adminEvents.apply($0) }
             model.onConnected = { [weak self] missedEvents in
+                self?.adminEvents.connectionDidStart()
                 self?.scheduleSeriesRefresh()
                 // Silo closes the socket when the account's access changes, so
                 // a reconnect may follow a changed download permission.
@@ -107,5 +109,6 @@ extension WebSessionController {
     func stopRealtimeEvents() {
         realtimeEvents?.reset()
         realtimeEvents = nil
+        adminEvents.reset()
     }
 }

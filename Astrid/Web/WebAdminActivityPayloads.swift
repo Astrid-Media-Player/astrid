@@ -58,13 +58,16 @@ nonisolated struct WebAdminActivityState: Codable, Equatable, Sendable {
     let jobs: [WebAdminJob]
     /// Total live streams on the server (the summary's count: streams may be capped).
     let watchingCount: Int
+    /// Whether `admin.activityChanged` announces every change right now.
+    let isLive: Bool
 
     init(
         available: Bool,
         failure: WebLoadFailure?,
         streams: [WebAdminStream],
         jobs: [WebAdminJob],
-        watchingCount: Int
+        watchingCount: Int,
+        isLive: Bool = false
     ) {
         schema = Self.schemaVersion
         self.available = available
@@ -72,5 +75,6 @@ nonisolated struct WebAdminActivityState: Codable, Equatable, Sendable {
         self.streams = streams
         self.jobs = jobs
         self.watchingCount = watchingCount
+        self.isLive = isLive
     }
 }

@@ -170,6 +170,8 @@ final class ItemMetadataRefreshModel {
     @ObservationIgnored private let scope: @MainActor () async -> ProfileScope?
     /// Waits between job polls. Injectable so tests run without real delays.
     @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
+    /// Says when a job is worth reading again, in place of a fixed interval.
+    @ObservationIgnored var jobEvents: AdminRealtimeEvents?
     /// Called for every state change, in order, with the terminal outcome when
     /// one just happened.
     @ObservationIgnored var onChange: (@MainActor (ItemMetadataRefreshUpdate) -> Void)?
@@ -308,7 +310,8 @@ final class ItemMetadataRefreshModel {
         var failures = 0
         while !Task.isCancelled {
             do {
-                try await sleep(.seconds(delaySeconds))
+                try await AdminRealtimeEvents.wait(
+                    for: jobID, delay: .seconds(delaySeconds), events: jobEvents, sleep: sleep)
             } catch {
                 return
             }

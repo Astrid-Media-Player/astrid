@@ -178,6 +178,32 @@ struct WebSessionControllerAdminActivityTests {
         #expect(open.streams.last?.posterURL == nil)
     }
 
+    @Test(arguments: [true, false])
+    func theActivityButtonIsToldOfChangesOnlyForTheActingAdministrator(isPrimary: Bool) async throws {
+        let (controller, _) = try await makeController(
+            account: adminAccount(role: .admin), profile: isPrimary ? primary : kid, client: AdminActivityStub()
+        )
+        defer { controller.stopRealtimeEvents() }
+        let realtime = ScanRealtimeStub()
+        controller.realtimeClient = realtime
+        var announced = 0
+        controller.emit = { event, _ in announced += event == WebBridgeEvents.adminActivityChanged ? 1 : 0 }
+        controller.startRealtimeEventsIfNeeded()
+        await waitUntilAsync { controller.realtimeEvents?.isConnected == true }
+        #expect(try await !controller.handleAdminActivity(nil).isLive)
+
+        await realtime.send(.adminChanged(.sessionsSubscribed))
+        await realtime.send(.adminChanged(.jobsSubscribed))
+        await waitUntilAsync { controller.adminEvents.isLive }
+        #expect(try await controller.handleAdminActivity(nil).isLive == isPrimary)
+        if isPrimary {
+            await waitUntilAsync { announced == 1 }
+        } else {
+            try await Task.sleep(for: AdminRealtimeEvents.activityDelay * 2)
+        }
+        #expect(announced == (isPrimary ? 1 : 0))
+    }
+
     /// A server-relative poster path keeps a reverse-proxy prefix when
     /// resolved for the web view; absolute and empty values behave sensibly.
     @Test

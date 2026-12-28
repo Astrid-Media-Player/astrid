@@ -28,6 +28,7 @@ extension WebSessionController {
             },
             sleep: itemRefreshSleep ?? { try await Task.sleep(for: $0) }
         )
+        model.jobEvents = adminEvents
         model.onChange = { [weak self] update in
             self?.itemRefreshDidChange(update)
         }

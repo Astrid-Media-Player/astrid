@@ -206,7 +206,7 @@ nonisolated struct DownloadRealtimeEvent: Decodable, Equatable, Sendable {
 /// `catalog.item.changed`, including `metadata_updated`, which tells the
 /// frontend an item's metadata processing finished), `user_state` (the acting
 /// profile's watch-state changes, carrying `playback_stopped`),
-/// `user_settings` and `tv`.
+/// `user_settings`, `tv`, and the admin-only `sessions` and `jobs`.
 nonisolated enum ScanRealtimeUpdate: Equatable, Sendable {
     /// The server confirmed the subscription: events flow from here on, so a
     /// read started now cannot miss a change.
@@ -227,6 +227,8 @@ nonisolated enum ScanRealtimeUpdate: Equatable, Sendable {
     case downloadEvent(DownloadRealtimeEvent)
     /// A frame on the `tv` channel.
     case tvEvent(TVRealtimeEvent)
+    /// A frame on the `sessions` or `jobs` channel.
+    case adminChanged(AdminRealtimeChange)
     /// The stream ended, and what the model should do next.
     case ended(ScanRealtimeEnd)
 }
