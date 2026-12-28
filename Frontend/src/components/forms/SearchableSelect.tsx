@@ -100,7 +100,7 @@ export const SearchableSelect = forwardRef<HTMLButtonElement, SearchableSelectPr
           aria-controls={open ? listID : undefined}
           aria-describedby={description}
           aria-label={
-            name && selected?.value && !name.endsWith(`: ${selected.label}`)
+            name && selected && !name.endsWith(`: ${selected.label}`)
               ? `${name}: ${selected.label}`
               : name
           }

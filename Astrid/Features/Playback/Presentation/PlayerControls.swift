@@ -82,7 +82,7 @@ struct PlayerControls: View {
         // takes it with Keyboard Navigation on still draws its own ring.
         .background {
             Color.clear
-                .focusable(model.openMenu == nil)
+                .focusable(model.openMenu == nil || model.openMenu == .episodes)
                 .focused($isFocused)
                 .focusEffectDisabled()
                 .accessibilityHidden(true)
