@@ -23,6 +23,9 @@ struct PlayerMarkerButton: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+        // An open menu needs Return for its own rows.
+        .keyboardShortcut(model.openMenu == nil ? .defaultAction : nil)
+        .announces(label)
         .accessibilityIdentifier("player-skip-marker")
     }
 

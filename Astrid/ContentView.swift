@@ -90,9 +90,11 @@ struct ContentView: View {
 /// drives the player through the bridge.
 private struct WebRootView: View {
     @Bindable var controller: WebSessionController
+    @AppStorage(InterfaceZoom.key) private var zoom = 1.0
+
     var body: some View {
         ZStack {
-            WebAppView(controller: controller)
+            WebAppView(controller: controller, zoom: InterfaceZoom.validated(zoom))
                 .ignoresSafeArea()
             if controller.isPlayerPresentationVisible {
                 playerOverlay

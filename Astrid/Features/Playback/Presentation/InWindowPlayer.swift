@@ -178,7 +178,7 @@ private struct FullPlayerView: View {
             }
             .opacity(controls.isShown && !model.isWaitingForPlayback ? 1 : 0)
             .allowsHitTesting(controls.isShown && !model.isWaitingForPlayback)
-            .accessibilityHidden(!controls.isShown || model.isWaitingForPlayback)
+            .accessibilityHidden(!controls.isShown || model.isWaitingForPlayback || model.openMenu != nil)
             .animation(chromeAnimation, value: controls.isShown)
             .zIndex(3)
 
@@ -302,6 +302,7 @@ private struct FullPlayerView: View {
                     }
                     .accessibilityLabel(model.playbackToggleLabel)
                     .accessibilityAddTraits(model.canTogglePlayback ? .isButton : [])
+                    .accessibilityHidden(model.openMenu != nil)
                     .accessibilityIdentifier("player-surface")
                 if let channel = model.channel, channel.showsScreenLogo, let logo = channel.screenLogo {
                     PlayerScreenLogo(model: model, channel: channel, logo: logo, bounds: layout.surfaceSize, isCovered: controls.isShown)

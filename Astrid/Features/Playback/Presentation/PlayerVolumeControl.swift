@@ -63,7 +63,7 @@ struct PlayerVolumeControl: View {
         .help(L10n.string("Volume (↑ ↓)"))
         .accessibilityElement()
         .accessibilityLabel(L10n.string("Volume"))
-        .accessibilityValue("\(Int((model.audibleVolume * 100).rounded()))%")
+        .accessibilityValue(model.spokenVolume)
         .accessibilityAdjustableAction { direction in
             switch direction {
             case .increment: model.stepVolume(by: 0.1)

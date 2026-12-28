@@ -49,6 +49,21 @@ extension SubtitleBrowseDialog {
         .accessibilityIdentifier("subtitle-browse-selection-error")
     }
 
+    /// What the search is doing, for VoiceOver.
+    var spokenStatus: String? {
+        if let error = browser.selectionError { return error }
+        switch browser.phase {
+        case .idle: return nil
+        case .searching: return L10n.string("Searching…")
+        case .empty: return L10n.string("No subtitles found")
+        case .failed(let message): return "\(L10n.string("Search failed")). \(message)"
+        case .results:
+            let count = browser.resultCount
+            return count == 1 ? L10n.string("1 result")
+                : L10n.string("{count} results", arguments: ["count": L10nFormat.count(count)])
+        }
+    }
+
     @ViewBuilder
     func resultsBody(listHeight: CGFloat) -> some View {
         switch browser.phase {

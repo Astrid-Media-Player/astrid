@@ -104,6 +104,7 @@ struct PlayerOutageNotice: View {
             }
         }
         .animation(.easeOut(duration: 0.2), value: model.isServerUnavailable)
+        .announces(Self.message(for: model))
         .allowsHitTesting(false)
     }
 

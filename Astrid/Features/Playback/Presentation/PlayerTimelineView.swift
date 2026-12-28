@@ -63,6 +63,8 @@ struct PlayerTimelineView: View {
             }
             .font(AstridFont.text(.headline, weight: .medium).monospacedDigit())
             .foregroundStyle(AstridTokens.textSecondary)
+            // The scrubber reads the same times out in words.
+            .accessibilityHidden(model.scrubbableRange != nil && model.channel?.isLive != true)
         }
     }
 

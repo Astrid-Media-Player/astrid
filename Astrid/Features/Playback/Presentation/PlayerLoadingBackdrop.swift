@@ -85,6 +85,7 @@ struct PlayerLoadingBackdrop: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel(status.map { "\(title). \($0)" } ?? title)
         .accessibilityIdentifier("player-loading-backdrop")
+        .announces(status)
     }
 }
 

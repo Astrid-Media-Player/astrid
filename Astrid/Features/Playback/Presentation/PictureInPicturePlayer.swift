@@ -30,6 +30,11 @@ struct PictureInPicturePlayer: View {
     static let margin: CGFloat = 20
 
     @State private var isHovered = false
+    @Environment(\.accessibilityVoiceOverEnabled) private var usesVoiceOver
+    @Environment(\.accessibilitySwitchControlEnabled) private var usesSwitchControl
+
+    /// VoiceOver and Switch Control have no pointer to bring the controls up.
+    private var showsChrome: Bool { isHovered || usesVoiceOver || usesSwitchControl }
 
     var body: some View {
         GeometryReader { geometry in
@@ -55,10 +60,10 @@ struct PictureInPicturePlayer: View {
 
                 chrome(width: width, height: height)
                     .frame(width: width, height: height)
-                    .opacity(isHovered ? 1 : 0)
-                    .allowsHitTesting(isHovered)
-                    .accessibilityHidden(!isHovered)
-                    .animation(.easeOut(duration: 0.18), value: isHovered)
+                    .opacity(showsChrome ? 1 : 0)
+                    .allowsHitTesting(showsChrome)
+                    .accessibilityHidden(!showsChrome)
+                    .animation(.easeOut(duration: 0.18), value: showsChrome)
                     .zIndex(2)
             }
             // Hover is tracked on the card itself, not the whole window: the
@@ -69,6 +74,8 @@ struct PictureInPicturePlayer: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             .padding(Self.margin)
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(L10n.string("Mini player, {title}", arguments: ["title": model.title]))
         .accessibilityIdentifier("player-mini")
     }
 
@@ -86,7 +93,7 @@ struct PictureInPicturePlayer: View {
             if let channel = model.channel, channel.showsScreenLogo, let logo = channel.screenLogo {
                 PlayerScreenLogo(
                     model: model, channel: channel, logo: logo, bounds: CGSize(width: width, height: height),
-                    isCovered: isHovered)
+                    isCovered: showsChrome)
                     .zIndex(0.75)
             }
             if !model.hasVideo, let url = model.backdropURL {

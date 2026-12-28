@@ -38,7 +38,7 @@ enum AstridTokens {
     /// `--text-secondary`.
     static let textSecondary = rgba(0xF3ECE4, 0.66, increased: 0xEEEEEE)
     /// `--text-tertiary`.
-    static let textTertiary = rgba(0xF3ECE4, 0.52, increased: 0xDDDDDD)
+    static let textTertiary = rgba(0xF3ECE4, 0.56, increased: 0xDDDDDD)
 
     // MARK: - Lines
 
@@ -66,6 +66,10 @@ enum AstridTokens {
     static let accentHover = accent.mix(with: .white, by: 0.10)
     /// `--accent-pressed`.
     static let accentPressed = accent.mix(with: .black, by: 0.12)
+    /// `--accent-text`: the accent light enough for words and small glyphs.
+    static let accentText = accent.mix(with: .white, by: 0.48)
+    /// `--focus-ring`.
+    static let focusRing = accent.mix(with: .white, by: 0.40)
     /// `--accent-contrast`: text/glyph on an accent fill.
     static let accentContrast = rgb(0xFFFFFF)
     /// `--accent-soft`: the selected-tint wash.
@@ -74,7 +78,7 @@ enum AstridTokens {
     // MARK: - Semantic
 
     /// `--danger`.
-    static let danger = rgb(0xD8776D)
+    static let danger = rgb(0xE2897F)
     /// `--danger-soft`.
     static let dangerSoft = rgba(0xD8776D, 0.14)
     /// `--warning`.

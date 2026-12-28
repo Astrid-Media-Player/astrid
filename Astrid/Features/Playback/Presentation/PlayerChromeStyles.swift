@@ -11,13 +11,15 @@ struct PhosphorSpinner: View {
     var size: CGFloat = 20
 
     @State private var isSpinning = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         PhosphorIcon(name: .spinnerGap)
             .frame(width: size, height: size)
             .rotationEffect(.degrees(isSpinning ? 360 : 0))
-            .animation(.linear(duration: 1).repeatForever(autoreverses: false), value: isSpinning)
-            .onAppear { isSpinning = true }
+            .animation(isSpinning ? .linear(duration: 1).repeatForever(autoreverses: false) : nil, value: isSpinning)
+            // It holds still under Reduce Motion, like the interface's own.
+            .onChange(of: reduceMotion, initial: true) { _, reduced in isSpinning = !reduced }
             .accessibilityHidden(true)
     }
 }

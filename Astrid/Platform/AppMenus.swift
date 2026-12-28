@@ -30,6 +30,7 @@ struct AppMenus: Commands {
             CommandMenuItem(title: L10n.string("Back"), command: .back)
                 .keyboardShortcut("[")
             Divider()
+            InterfaceZoomMenuItems()
         }
         CommandMenu(L10n.string("Playback")) {
             PlaybackMenuItems()
@@ -57,9 +58,38 @@ private struct PlaybackMenuItems: View {
             // belong to the player only while it covers the page and no dialog
             // of its own is open.
             PlayingMenuItems(model: model, hasShortcuts: playback.mode == .full && model.openMenu == nil)
+            Divider()
+            if playback.mode == .mini {
+                Button(L10n.string("Return to Player")) { playback.expand() }
+            } else {
+                PlayerDialogMenuItems(model: model)
+            }
         } else {
             Button(L10n.string("Play")) {}.disabled(true)
         }
+    }
+}
+
+/// The player's own menus, which otherwise need the pointer or Keyboard Navigation.
+private struct PlayerDialogMenuItems: View {
+    let model: PlayerModel
+
+    var body: some View {
+        item(L10n.string("Subtitles…"), menu: .subtitles, isOffered: model.offersSubtitleMenu)
+            .keyboardShortcut("s", modifiers: [.command, .shift])
+        item(L10n.string("Playback Settings…"), menu: .settings, isOffered: model.offersSettingsMenu)
+            .keyboardShortcut("p", modifiers: [.command, .shift])
+        if model.channel != nil {
+            item(L10n.string("Channels…"), menu: .channels, isOffered: true)
+        }
+    }
+
+    private func item(_ title: String, menu: PlayerModel.PlayerMenu, isOffered: Bool) -> some View {
+        Button(title) {
+            model.controls.reveal()
+            model.openMenu(menu)
+        }
+        .disabled(!isOffered || model.openMenu != nil || model.isWaitingForPlayback)
     }
 }
 
