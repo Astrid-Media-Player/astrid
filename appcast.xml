@@ -5,29 +5,45 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>Astrid</title>
         <sparkle:bundleIdentifier>lewislarsen.Astrid</sparkle:bundleIdentifier>
         <item>
-            <title>0.10.0</title>
-            <pubDate>Mon, 28 Dec 2026 06:53:25 +0000</pubDate>
-            <link>https://github.com/Astrid-Media-Player/astrid/releases/tag/v0.10.0</link>
-            <sparkle:version>14</sparkle:version>
-            <sparkle:shortVersionString>0.10.0</sparkle:shortVersionString>
+            <title>0.11.0</title>
+            <pubDate>Mon, 28 Dec 2026 19:04:10 +0000</pubDate>
+            <link>https://github.com/Astrid-Media-Player/astrid/releases/tag/v0.11.0</link>
+            <sparkle:version>15</sparkle:version>
+            <sparkle:shortVersionString>0.11.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>15.8</sparkle:minimumSystemVersion>
             <description sparkle:format="markdown"><![CDATA[## What's Changed
 
-- Intro, recap and credits markers that Silo adds or corrects during playback now take effect straight away, without restarting the video.
-- Subtitles added while a title is playing now appear in the subtitle menu. They are not selected automatically.
-- The connect and sign-in screens have been redesigned with a larger logo, no card around the form and the wave artwork at the foot of the window. When connecting to a server, the advanced options now sit below the 'Connect' button.
-- Astrid no longer refreshes every page each time Silo renews its live update connection, which happens about every five minutes.
-- For administrators, server activity and metadata refresh progress now update when Silo reports a change, with fewer requests to the server.
-- Fixed an issue where requested titles that had become available, watchlist arrivals and issue report updates appeared in the inbox as 'Notification from your server'.
-- Fixed a bug where a library's scan indicator could disappear while another scan of that library was still queued or running.
-- Fixed an issue where Astrid could repeatedly disconnect from live updates and reconnect when Silo could not load one type of update. This mainly affected administrators.
+- The new 'Episodes' button lets you browse seasons and switch episodes without leaving the player.
+- You can now select multiple titles to update their watched status, manage favourites and watchlists, add them to collections or refresh their metadata together.
+- Multiple downloads can now be removed at once.
+- Clicking a film or series release year opens the corresponding library filtered by that year.
+- The 'View' menu now lets you enlarge the interface up to 200%.
+- Pressing ⌘[ now takes you back to the previous page or returns you to browsing from the player.
+- Library, Search, Live TV, Calendar, Collections and Downloads now share a consistent toolbar with individually removable filters.
+- Search now lists every available genre, removing the previous limit of ten.
+- Browsing labels now reflect the library names configured for your profile.
+- Astrid now asks before discarding unsaved changes when closing supported editing windows.
+- Keyboard navigation and focus handling have been improved throughout Astrid, including in player menus and dialogues.
+- VoiceOver now announces more control names, selected filters and notification updates.
+- Notifications now identify the affected title or action and explain failures where possible.
+- Errors and retry actions remain available until dismissed or resolved.
+- Subtitle notifications no longer replace playback errors or quality selection prompts.
+- Form validation messages now appear beneath the fields that need attention.
+- Menu items now use consistent capitalisation throughout Astrid.
+- Fixed an issue where a failed server connection could leave Astrid displaying 'Connecting…'.
+- Fixed an issue where a failed sign-in cleared the password and interrupted keyboard navigation.
+- Fixed a bug where valid IPv6 server addresses could be rejected when pasted with a trailing slash.
+- Fixed an issue where Astrid accepted profile PINs that could not be entered on the unlock screen.
+- Fixed incorrect error messages when entering an incorrect current password or choosing a profile name already in use.
+- Fixed a bug where the 'Create' button remained disabled after a failed attempt to create a collection.
+- Fixed an issue where Calendar could report a successful refresh after it had failed.
 
-**Full Changelog**: https://github.com/Astrid-Media-Player/astrid/compare/v0.9.0...v0.10.0
+**Full Changelog**: https://github.com/Astrid-Media-Player/astrid/compare/v0.10.0...v0.11.0
 ]]></description>
-            <enclosure url="https://github.com/Astrid-Media-Player/astrid/releases/download/v0.10.0/Astrid-0.10.0.dmg" length="58149347" type="application/octet-stream" sparkle:edSignature="GWoUlFj5nfIz8aSHiXxpuTTj1m1pcsd7CBsFfG9FGns0+okDgLhZAZ45j0+HqNo/qUZXrV2k1M90jIojlU8JCg=="></enclosure>
+            <enclosure url="https://github.com/Astrid-Media-Player/astrid/releases/download/v0.11.0/Astrid-0.11.0.dmg" length="59061840" type="application/octet-stream" sparkle:edSignature="v5xXM8IqghBJxV/Ozbw5fYPQVEa2rbGY4l8g5KGtMcpgTtRhDi+2nti3XBMqmUsCu/4hYcLJHykEdG/535baAg=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: UEPTMC5t0egXja1IJgZ9u9XCExCxQYdrubLlXx25gHG3vxdaPRHtdH0LhM9SbPNH/qs0qpUAgcyqV6g/lb6RAw==
-length: 2638
+edSignature: b8wYdriSMxNLh1cd52o200HdtIWkvVIsC1rIR2ZcPGCuQqjibk/Pv5exsM45tKittL8T7jucRLi2apWNkRX4Ag==
+length: 3684
 -->
