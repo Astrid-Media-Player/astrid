@@ -58,10 +58,18 @@ Click any screenshot to open it full size.
   </tr>
 </table>
 
-<p align="center">
-  <a href="images/sign-in.png"><img src="images/sign-in.png" alt="Astrid sign-in screen" width="49%"></a>
-  <br><sub>Sign in to Silo</sub>
-</p>
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <a href="images/connect.png"><img src="images/connect.png" alt="Astrid server connection screen" width="100%"></a>
+      <br><sub>Connect to Silo</sub>
+    </td>
+    <td align="center" width="50%">
+      <a href="images/sign-in.png"><img src="images/sign-in.png" alt="Astrid sign-in screen" width="100%"></a>
+      <br><sub>Sign in to Silo</sub>
+    </td>
+  </tr>
+</table>
 
 ## Features
 
