@@ -1,18 +1,24 @@
 import type { ReactNode } from "react";
 import { Icon, type IconName } from "./Icon";
 
-const ICONS = { error: "warningCircle", warning: "warning", success: "checkCircle" } as const;
+export const noticeIcons = {
+  neutral: "info",
+  progress: "spinner",
+  error: "warningCircle",
+  warning: "warning",
+  success: "checkCircle",
+} as const;
 
 /** An inline problem or outcome inside a page, sheet or dialog. Errors and
  * warnings are announced at once unless `role` says otherwise. */
 export function Notice({
   tone,
   children,
-  icon = ICONS[tone],
+  icon = noticeIcons[tone],
   action,
-  role = tone === "success" ? "status" : "alert",
+  role = tone === "warning" || tone === "error" ? "alert" : "status",
 }: {
-  tone: keyof typeof ICONS;
+  tone: keyof typeof noticeIcons;
   children: ReactNode;
   icon?: IconName;
   /** One button at the trailing edge. */

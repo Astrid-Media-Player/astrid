@@ -68,14 +68,13 @@ struct PlayerStatsPanel: View {
         .background(.black.opacity(0.82), in: .rect(cornerRadius: 14))
         .overlay(alignment: .bottom) {
             if let toast {
-                PlayerNoticeBar(notice: toast)
+                PlayerNoticeBar(notice: toast, dismiss: { self.toast = nil })
                     .padding(8)
-                    .allowsHitTesting(false)
             }
         }
         .task(id: copyCount) {
-            guard toast != nil else { return }
-            try? await Task.sleep(for: .seconds(2))
+            guard toast?.kind == .success, let duration = NotificationTone.success.durationMS else { return }
+            try? await Task.sleep(for: .milliseconds(duration))
             if !Task.isCancelled { toast = nil }
         }
         .accessibilityIdentifier("player-stats")

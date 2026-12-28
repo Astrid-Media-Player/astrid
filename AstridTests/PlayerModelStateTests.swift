@@ -16,6 +16,20 @@ import Testing
 
 @MainActor
 struct PlayerModelStateTests {
+    @Test func subtitleFeedbackPreservesPlaybackDecisions() {
+        let model = PlayerModel(title: "Heat", subtitle: nil)
+        let message = PlaybackNotice.subtitleFailure(title: model.title, language: "en")
+        #expect(message == "Could not turn on English subtitles for “Heat”.")
+        model.show(subtitleToast: .init(kind: .failure, message: message))
+        #expect(model.notice?.isSubtitleFeedback == true)
+        for protected in [PlaybackNotice.connectionLost, PlaybackNotice(
+            kind: .warning, message: "Buffering", actionLabel: "Lower quality")] {
+            model.show(protected)
+            model.show(subtitleToast: .init(kind: .success, message: "Added."))
+            #expect(model.notice == protected)
+        }
+    }
+
     @Test
     func theToggleFollowsTheViewersIntentNotTheMomentaryTransport() {
         let model = PlayerModel(title: "T", subtitle: nil)

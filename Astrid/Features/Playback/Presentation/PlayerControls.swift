@@ -17,6 +17,7 @@ import SwiftUI
 /// the right — skinned as Astrid: Phosphor icons, Nunito, and the same tokens
 /// the hosted frontend draws with.
 struct PlayerControls: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Bindable var model: PlayerModel
     var onToggleFullScreen: () -> Void = {}
     /// Navigates to an item's page from the now-playing block (the shell
@@ -46,16 +47,16 @@ struct PlayerControls: View {
     var body: some View {
         VStack(spacing: 0) {
             if let notice = model.notice {
-                PlayerNoticeBar(notice: notice) {
-                    model.performNoticeAction()
-                } onSecondaryAction: {
-                    model.performNoticeSecondaryAction()
-                }
+                PlayerNoticeBar(notice: notice, onAction: model.performNoticeAction,
+                                onSecondaryAction: model.performNoticeSecondaryAction,
+                                dismiss: notice.isSubtitleFeedback ? { model.show(nil) } : nil)
+                .transition(reduceMotion ? .identity : .opacity.combined(with: .offset(y: 6)))
                 .frame(maxWidth: 640)
                 .padding(.bottom, 12)
             }
             controlBar
         }
+        .animation(reduceMotion ? nil : .easeOut(duration: model.notice == nil ? 0.12 : 0.16), value: model.notice)
         .padding(.horizontal, 16)
         .padding(.top, 6)
         .padding(.bottom, 14)

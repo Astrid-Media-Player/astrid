@@ -2,9 +2,7 @@
 //  WebSessionController+Commands.swift
 //  Astrid
 //
-//  Command dispatch for the session controller. Payload validation and the
-//  connection / sign-in / profile handlers live in
-//  WebSessionController+CommandHandlers.swift.
+//  See WebSessionController+CommandHandlers.swift for payload validation.
 //
 
 import AppKit
@@ -33,6 +31,8 @@ extension WebSessionController {
     // swiftlint:disable:next cyclomatic_complexity function_body_length
     func handleScreenCommand(_ command: String, _ payload: [String: WebJSON]?) async throws -> WebJSON? {
         switch command {
+        case WebBridgeCommands.notifications:
+            return try updateNotifications(payload)
         case WebBridgeCommands.openAdmin:
             _ = try Self.validateObject(payload, allowed: [])
             try handleOpenAdmin()

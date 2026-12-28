@@ -14,17 +14,18 @@ struct PlayerNoticeBar: View {
     let notice: PlaybackNotice
     var onAction: () -> Void = {}
     var onSecondaryAction: () -> Void = {}
+    var dismiss: (() -> Void)?
 
     var body: some View {
         HStack(spacing: 10) {
             PhosphorIcon(name: icon)
-                .frame(width: 16, height: 16)
+                .frame(width: 18, height: 18)
                 .foregroundStyle(toneColor)
                 .accessibilityHidden(true)
             Text(notice.message)
-                .font(AstridFont.text(.caption2))
+                .font(AstridFont.text(.callout, weight: .medium))
                 .foregroundStyle(AstridTokens.textPrimary)
-                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
             if let label = notice.secondaryActionLabel {
                 Button(label, action: onSecondaryAction)
                     .font(AstridFont.text(.caption2, weight: .medium))
@@ -42,6 +43,9 @@ struct PlayerNoticeBar: View {
                     .buttonStyle(PlayerPromptButtonStyle(hoverFill: AstridTokens.accentHover,
                                                         baseFill: AstridTokens.accent, padded: true))
                     .accessibilityIdentifier("player-notice-action")
+            }
+            if let dismiss {
+                DialogIconButton(icon: .xmark, size: 15, frame: 28, label: L10n.string("Dismiss"), action: dismiss)
             }
         }
         .padding(.horizontal, 14)

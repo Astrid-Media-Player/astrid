@@ -95,6 +95,20 @@ export function useFocusTrap<T extends HTMLElement>(ref: RefObject<T>, active = 
       if (!currentContainer) return;
 
       const focusables = focusableElements(currentContainer);
+      // The notices portal sits above the frontmost dialog. Include its
+      // controls without opening navigation to the page behind the dialog.
+      const notices = document.querySelector<HTMLElement>(".astrid-toast-region");
+      if (notices) {
+        const controls = focusableElements(notices);
+        const edge = event.shiftKey ? controls[0] : focusables[focusables.length - 1];
+        const target = event.shiftKey ? focusables[focusables.length - 1] : controls[0];
+        if (target && edge === document.activeElement) {
+          event.preventDefault();
+          target.focus({ preventScroll: true });
+          return;
+        }
+        focusables.push(...controls);
+      }
       if (focusables.length === 0) {
         event.preventDefault();
         currentContainer.focus({ preventScroll: true });

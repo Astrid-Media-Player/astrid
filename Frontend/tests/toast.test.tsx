@@ -1,9 +1,16 @@
+import { BridgeClient } from "../src/bridge/client";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastHost } from "../src/components/common/Toast";
 import { reasonFrom, sentence, withReason } from "../src/components/common/toastMessages";
-import { currentToasts, MAX_TOASTS, showToast } from "../src/components/common/toasts";
+import {
+  currentToasts,
+  showToast,
+  connectNativeToasts,
+  subscribeToToasts,
+  clearToasts,
+} from "../src/components/common/toasts";
 import { downloadRequestedToast } from "../src/features/downloads";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -18,24 +25,50 @@ describe("showToast", () => {
     expect(messages()).toEqual(["Refreshed.", "Other."]);
   });
 
-  it("does not stack a repeated message", () => {
-    showToast({ message: "Saved.", tone: "success" });
-    const first = currentToasts()[0]?.id;
-    showToast({ message: "Saved.", tone: "success" });
-    expect(messages()).toEqual(["Saved."]);
-    // A new identity restarts its time on screen and announces it again.
-    expect(currentToasts()[0]?.id).not.toBe(first);
+  it("only renders the settled native result of a synchronous burst", async () => {
+    const send = vi.fn(async (_command, payload) => ({
+      visible: [{ id: payload.id, durationMS: 5000 }],
+      retained: [payload.id],
+    }));
+    const disconnect = connectNativeToasts(new BridgeClient({ send, on: () => () => {} }));
+    const frames: string[][] = [];
+    const unsubscribe = subscribeToToasts(() => frames.push(messages()));
+    showToast({ message: "Refreshing…", tone: "progress", operation: "calendar" });
+    showToast({ message: "Updated.", tone: "success", operation: "calendar" });
+    await vi.waitFor(() => expect(frames).toEqual([["Updated."]]));
+    expect(currentToasts()[0]?.durationMS).toBe(5000);
+    unsubscribe();
+    disconnect();
   });
 
-  it("caps the stack and gives up confirmations before failures", () => {
-    showToast({ message: "Failed.", tone: "error" });
-    for (const name of ["A", "B", "C"]) showToast({ message: `${name}.`, tone: "success" });
-    expect(messages()).toEqual(["Failed.", "B.", "C."]);
-    for (const name of ["X", "Y"]) showToast({ message: `${name}.`, tone: "error" });
-    expect(messages()).toEqual(["Failed.", "X.", "Y."]);
-    showToast({ message: "New.", tone: "success" });
-    expect(messages()).toEqual(["X.", "Y.", "New."]);
-    expect(currentToasts()).toHaveLength(MAX_TOASTS);
+  it("continues after a missing bridge reply", async () => {
+    const send = vi
+      .fn(async (_command, payload) => ({
+        visible: [{ id: payload.id }],
+        retained: [payload.id],
+      }))
+      .mockImplementationOnce(async () => Promise.reject(new Error("Missing reply")));
+    const disconnect = connectNativeToasts(new BridgeClient({ send, on: () => () => {} }));
+    showToast({ message: "First", tone: "neutral" });
+    showToast({ message: "Second", tone: "error" });
+    await vi.waitFor(() => expect(messages()).toEqual(["Second"]));
+    disconnect();
+  });
+
+  it("serialises rapid updates and discards replies from a previous profile", async () => {
+    const send = vi.fn().mockResolvedValue({ visible: [], retained: [] });
+    const disconnect = connectNativeToasts(new BridgeClient({ send, on: () => () => {} }));
+    showToast({ message: "Saving…", tone: "progress", operation: "save" });
+    showToast({ message: "Saved.", tone: "success", operation: "save" });
+    clearToasts();
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(3));
+    expect(send.mock.calls.map(([command, payload]) => [command, payload.kind])).toEqual([
+      ["notifications.update", "show"],
+      ["notifications.update", "show"],
+      ["notifications.update", "reset"],
+    ]);
+    expect(messages()).toEqual([]);
+    disconnect();
   });
 });
 
@@ -83,8 +116,10 @@ describe("ToastHost", () => {
     await wait(4000);
     await wait(200);
     expect(messages()).toEqual(["Could not save."]);
-    await wait(3000);
-    await wait(200);
+    await wait(60_000);
+    expect(messages()).toEqual(["Could not save."]);
+    act(() => document.querySelector<HTMLButtonElement>(".astrid-toast__close")!.click());
+    await wait(120);
     expect(messages()).toEqual([]);
   });
 
@@ -103,11 +138,48 @@ describe("ToastHost", () => {
     expect(messages()).toEqual([]);
   });
 
+  it("keeps progress until the result and announces the reason once", async () => {
+    act(() => showToast({ tone: "progress", message: "Refreshing…", operation: "calendar" }));
+    await wait(60_000);
+    expect(toasts()).toHaveLength(1);
+    act(() =>
+      showToast({
+        tone: "error",
+        message: "Could not refresh.",
+        detail: "Connection lost.",
+        operation: "calendar",
+      }),
+    );
+    expect(toasts()).toHaveLength(1);
+    expect(document.querySelector('[role="alert"]')?.textContent).toBe(
+      "Could not refresh. Connection lost.",
+    );
+    expect(document.querySelector(".astrid-toast__close")?.getAttribute("aria-label")).toContain(
+      "Could not refresh.",
+    );
+  });
+
+  it("retains a repeated failure returned immediately by retry", () => {
+    const fail = () =>
+      showToast({
+        message: "Failed.",
+        tone: "error",
+        operation: "refresh",
+        action: { label: "Try again", onSelect: fail },
+      });
+    act(fail);
+    const previous = currentToasts()[0]?.id;
+    act(() => document.querySelector<HTMLButtonElement>(".astrid-toast__action")!.click());
+    expect(messages()).toEqual(["Failed."]);
+    expect(currentToasts()[0]?.id).not.toBe(previous);
+  });
+
   it("runs its action and leaves", async () => {
     const onSelect = vi.fn();
     act(() =>
       showToast({ message: "Failed.", tone: "error", action: { label: "Try again", onSelect } }),
     );
+    await wait(60_000);
     act(() => document.querySelector<HTMLButtonElement>(".astrid-toast__action")!.click());
     expect(onSelect).toHaveBeenCalledOnce();
     await wait(200);

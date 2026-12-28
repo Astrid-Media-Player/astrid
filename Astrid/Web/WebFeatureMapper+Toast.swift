@@ -39,19 +39,19 @@ extension WebFeatureMapper {
         case .favoriteAdded:
             return WebToast(
                 kind: "favoriteAdded",
-                message: L10n.string("“{title}” has been added to your favourites.", arguments: title))
+                message: L10n.string("Added “{title}” to your favourites.", arguments: title))
         case .favoriteRemoved:
             return WebToast(
                 kind: "favoriteRemoved",
-                message: L10n.string("“{title}” has been removed from your favourites.", arguments: title))
+                message: L10n.string("Removed “{title}” from your favourites.", arguments: title))
         case .watchlistAdded:
             return WebToast(
                 kind: "watchlistAdded",
-                message: L10n.string("“{title}” has been added to your watchlist.", arguments: title))
+                message: L10n.string("Added “{title}” to your watchlist.", arguments: title))
         case .watchlistRemoved:
             return WebToast(
                 kind: "watchlistRemoved",
-                message: L10n.string("“{title}” has been removed from your watchlist.", arguments: title))
+                message: L10n.string("Removed “{title}” from your watchlist.", arguments: title))
         case .failed(let failure):
             return WebToast(kind: "failed", message: refusal(attempt) + " " + failure.message.asSentence)
         }

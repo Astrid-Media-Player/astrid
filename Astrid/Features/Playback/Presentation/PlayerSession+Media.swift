@@ -323,8 +323,8 @@ extension PlayerSession {
     // MARK: - Subtitles
 
     func reportSubtitleFailure() {
-        guard model.notice?.kind != .failure else { return }
-        model.show(PlaybackNotice(kind: .warning, message: L10n.string("The player could not turn on that subtitle.")))
+        model.show(subtitleToast: .init(kind: .failure, message: PlaybackNotice.subtitleFailure(
+            title: model.title, language: model.selectedSubtitle?.language)))
     }
 
     func clearSubtitleArtifact(keepEmbedded: Bool = false) {

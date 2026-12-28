@@ -312,9 +312,8 @@ extension PlayerSession {
                 return
             }
             guard let track else {
-                let toast = SubtitleBrowseToast(kind: .failure, message: L10n.string("The player could not turn on that subtitle."))
-                model.show(subtitleToast: toast)
-                SubtitleToastTimer.shared.scheduleClear(for: toast, on: model)
+                model.show(subtitleToast: .init(kind: .failure, message: PlaybackNotice.subtitleFailure(
+                    title: model.title, language: nil)))
                 return
             }
             if track.trackID != current?.trackID {

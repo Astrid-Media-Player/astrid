@@ -224,7 +224,7 @@ describe("Title detail watchlist action", () => {
   it("does not replay an old action toast when loading a title", async () => {
     const { root } = await mountWith(
       state({
-        toast: { kind: "watchlistAdded", message: "“Heat” has been added to your watchlist." },
+        toast: { kind: "watchlistAdded", message: "Added “Heat” to your watchlist." },
       }),
     );
     expect(document.querySelector(".astrid-toast")).toBeNull();
@@ -265,7 +265,7 @@ describe("Title detail watchlist action", () => {
         ok: true,
         result: state({
           detail: detail({ viewerState: { played: false, isFavorite: false, inWatchlist: true } }),
-          toast: { kind: "watchlistAdded", message: "“Heat” has been added to your watchlist." },
+          toast: { kind: "watchlistAdded", message: "Added “Heat” to your watchlist." },
         }),
       });
     });
@@ -273,7 +273,7 @@ describe("Title detail watchlist action", () => {
       "Remove from Watchlist",
     );
     expect(document.querySelector(".astrid-toast__message")?.textContent).toBe(
-      "“Heat” has been added to your watchlist.",
+      "Added “Heat” to your watchlist.",
     );
     expect(changes).toEqual([["movie:heat-1995", true]]);
     act(() => root.unmount());
@@ -296,7 +296,7 @@ describe("Title detail watchlist action", () => {
           detail: detail({ viewerState: { played: false, isFavorite: false, inWatchlist: false } }),
           toast: {
             kind: "watchlistRemoved",
-            message: "“Heat” has been removed from your watchlist.",
+            message: "Removed “Heat” from your watchlist.",
           },
         }),
       });
@@ -305,7 +305,7 @@ describe("Title detail watchlist action", () => {
       "Add to Watchlist",
     );
     expect(document.querySelector(".astrid-toast__message")?.textContent).toBe(
-      "“Heat” has been removed from your watchlist.",
+      "Removed “Heat” from your watchlist.",
     );
     act(() => root.unmount());
   });
@@ -470,7 +470,7 @@ describe("Watchlist sync from detail pages to poster cards", () => {
         ok: true,
         result: state({
           detail: detail({ viewerState: { played: false, isFavorite: false, inWatchlist: true } }),
-          toast: { kind: "watchlistAdded", message: "“Heat” has been added to your watchlist." },
+          toast: { kind: "watchlistAdded", message: "Added “Heat” to your watchlist." },
         }),
       });
     });
@@ -559,7 +559,7 @@ describe("Watchlist sync from detail pages to poster cards", () => {
           }),
           seasons: [season],
           episodesBySeason: { "1": [{ ...episode, inWatchlist: true }] },
-          toast: { kind: "watchlistAdded", message: "“Heat” has been added to your watchlist." },
+          toast: { kind: "watchlistAdded", message: "Added “Heat” to your watchlist." },
         }),
       });
     });

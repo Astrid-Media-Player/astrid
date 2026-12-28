@@ -370,7 +370,7 @@ it("toasts a bulk refresh only for a title that started and then failed", async 
   await act(async () => emit("b", "succeeded"));
   expect(currentToasts().map((toast) => toast.message)).toEqual([]);
   await act(async () => emit("c", "failed"));
-  expect(currentToasts().map((toast) => toast.message)).toEqual([
-    "Could not refresh the metadata for “Gamma”. No provider.",
+  expect(currentToasts()).toMatchObject([
+    { message: "Could not refresh the metadata for “Gamma”.", detail: "No provider." },
   ]);
 });

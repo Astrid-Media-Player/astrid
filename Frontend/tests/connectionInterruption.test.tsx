@@ -251,9 +251,9 @@ describe("connection banner", () => {
         result: { schema: "connection.retry.v1", connected: false },
       } as never);
     });
-    expect(h.container.textContent).toContain(t("Still unable to connect."));
+    expect(h.container.textContent).toContain(t("Could not reconnect to the server."));
     expect(button.disabled).toBe(false);
-    expect(button.textContent).toBe(t("Check connection"));
+    expect(button.textContent).toBe(t("Try again"));
     h.cleanup();
   });
 
@@ -305,7 +305,7 @@ describe("connection banner", () => {
       h.receive({ id: retry.id, ok: true, result: { connected: false } } as never);
     });
     expect(h.container.querySelectorAll(".astrid-connection-banner")).toHaveLength(1);
-    expect(h.container.textContent).not.toContain(t("Still unable to connect."));
+    expect(h.container.textContent).not.toContain(t("Could not reconnect to the server."));
     h.cleanup();
   });
 });

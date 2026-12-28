@@ -90,10 +90,10 @@ struct EpisodeToastTests {
     @Test(arguments: [
         (TitleDetailModel.Toast.watched, "“Heat” has been marked as watched."),
         (.unwatched, "“Heat” has been marked as unwatched."),
-        (.favoriteAdded, "“Heat” has been added to your favourites."),
-        (.favoriteRemoved, "“Heat” has been removed from your favourites."),
-        (.watchlistAdded, "“Heat” has been added to your watchlist."),
-        (.watchlistRemoved, "“Heat” has been removed from your watchlist.")
+        (.favoriteAdded, "Added “Heat” to your favourites."),
+        (.favoriteRemoved, "Removed “Heat” from your favourites."),
+        (.watchlistAdded, "Added “Heat” to your watchlist."),
+        (.watchlistRemoved, "Removed “Heat” from your watchlist.")
     ])
     func aConfirmedActionNamesTheTitle(toast: TitleDetailModel.Toast, message: String) {
         let attempt = TitleActionAttempt(action: .watched(true), subject: "Heat")

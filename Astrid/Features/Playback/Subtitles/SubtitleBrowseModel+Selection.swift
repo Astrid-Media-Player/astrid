@@ -73,6 +73,5 @@ extension SubtitleBrowseModel {
     /// few seconds.
     func showToast(_ toast: SubtitleBrowseToast) {
         model?.show(subtitleToast: toast)
-        SubtitleToastTimer.shared.scheduleClear(for: toast, on: model)
     }
 }

@@ -7,7 +7,7 @@ import type {
 } from "../../bridge/types";
 import { useBridge } from "../../app/BridgeContext";
 import { useBridgeEvent } from "../../hooks/useBridgeEvent";
-import { reasonFrom, withReason } from "../../components/common/toastMessages";
+import { reasonFrom, sentence, withReason } from "../../components/common/toastMessages";
 import { showToast } from "../../components/common/toasts";
 import { t } from "../../i18n";
 
@@ -34,7 +34,8 @@ function showFailure(
         ? t("Could not refresh the metadata for {library}.", { library })
         : t("Could not stop the metadata refresh for {library}.", { library });
   showToast({
-    message: withReason(summary, reason),
+    message: summary,
+    detail: sentence(reason ?? ""),
     tone: "error",
     operation: operationOf(action, libraryID),
   });
@@ -285,12 +286,11 @@ export function useLibraryAdmin(
     showToast({
       message:
         action === "scan"
-          ? t("Scanning the files in {library}…", { library })
+          ? t("Started scanning {library}.", { library })
           : action === "refresh"
             ? t("Refreshing the metadata for {library}…", { library })
             : t("Stopping the metadata refresh for {library}…", { library }),
-      tone: "neutral",
-      icon: "spinner",
+      tone: action === "scan" ? "neutral" : "progress",
       operation,
     });
   };

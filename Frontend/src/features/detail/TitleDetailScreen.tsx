@@ -52,7 +52,7 @@ import { Icon, type IconName } from "../../components/common/Icon";
 import { ContextMenu } from "../../components/menus/ContextMenu";
 import { StateView } from "../../components/common/StateView";
 import { Skeleton } from "../../components/common/Skeleton";
-import { reasonFrom, withReason } from "../../components/common/toastMessages";
+import { reasonFrom, sentence } from "../../components/common/toastMessages";
 import { showToast } from "../../components/common/toasts";
 import { formatCount, formatDate, formatPercent, t } from "../../i18n";
 import { TitleCollectionsRow } from "../collections";
@@ -512,11 +512,15 @@ export function TitleDetailScreen({
     setDialogEligibility(undefined);
   };
   const showFailure = (summary: string, reason?: string) =>
-    showToast({ message: withReason(summary, reason), tone: "error" });
+    showToast({ message: summary, detail: sentence(reason ?? ""), tone: "error" });
   const downloadName = (downloadID: string) =>
     downloadsLibrary.data?.entries.find((entry) => entry.downloadID === downloadID)?.title ??
     detail.title;
-  const performCreate = async (target: DownloadDialogTarget, choice: DownloadDialogChoice) => {
+  const performCreate = async (
+    target: DownloadDialogTarget,
+    choice: DownloadDialogChoice,
+    operation?: string,
+  ) => {
     const payload: Record<string, unknown> = {
       itemID: target.itemID,
       quality: choice.quality,
@@ -528,7 +532,10 @@ export function TitleDetailScreen({
     void downloadsLibrary.refresh({ refresh: false });
     const isBatch =
       choice.episodeID === undefined && (target.kind === "series" || target.kind === "season");
-    showToast(downloadRequestedToast(downloadTargetName(target, choice), result, isBatch));
+    showToast({
+      ...downloadRequestedToast(downloadTargetName(target, choice), result, isBatch),
+      operation,
+    });
   };
   const showDownloadFailure = (
     target: DownloadDialogTarget,
@@ -544,9 +551,17 @@ export function TitleDetailScreen({
     if (createInFlight.current.has(key)) return;
     createInFlight.current.add(key);
     dialogRequest.current += 1;
-    void performCreate(target, choice)
+    void performCreate(target, choice, `download:${key}`)
       .catch((error: unknown) => {
-        showDownloadFailure(target, choice, reasonFrom(error));
+        showToast({
+          message: t("Could not download “{title}”.", {
+            title: downloadTargetName(target, choice),
+          }),
+          detail: sentence(reasonFrom(error) ?? ""),
+          tone: "error",
+          operation: `download:${key}`,
+          action: { label: t("Try again"), onSelect: () => startDirectDownload(target, choice) },
+        });
       })
       .finally(() => {
         createInFlight.current.delete(key);

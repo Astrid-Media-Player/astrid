@@ -327,7 +327,7 @@ describe("Refresh Metadata in the shell (permission guard, single-item, toasts)"
     });
     const toast = document.querySelector(".astrid-toast");
     expect(toast?.textContent).toContain("Refreshing the metadata for “Other”…");
-    expect(toast?.getAttribute("data-tone")).toBe("neutral");
+    expect(toast?.getAttribute("data-tone")).toBe("progress");
     await harness.unmount();
   });
 
@@ -419,7 +419,7 @@ describe("Refresh Metadata in the shell (permission guard, single-item, toasts)"
         .find((node) => node.textContent?.includes(t("Refresh Metadata")))!
         .click();
     });
-    expect(document.querySelector(".astrid-toast")?.getAttribute("data-tone")).toBe("neutral");
+    expect(document.querySelector(".astrid-toast")?.getAttribute("data-tone")).toBe("progress");
 
     // The job finishes: native emits the terminal state.
     await act(async () => {

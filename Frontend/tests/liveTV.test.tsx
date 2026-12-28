@@ -380,9 +380,9 @@ describe("Live TV page", () => {
     });
     await press(labelled("Add Channel 1 to Favourites"));
     expect(labelled("Remove Channel 1 from Favourites")).toBeTruthy();
-    expect(toast()).toBe("“Channel 1” has been added to your favourites.");
+    expect(toast()).toBe("Added “Channel 1” to your favourites.");
     await press(labelled("Remove Channel 1 from Favourites"));
-    expect(toast()).toBe("“Channel 1” has been removed from your favourites.");
+    expect(toast()).toBe("Removed “Channel 1” from your favourites.");
     refuse = true;
     await press(labelled("Add Channel 2 to Favourites"));
     await settle();

@@ -16,13 +16,9 @@ export function ConnectionBanner() {
     >
       <Icon name="wifiSlash" size={16} />
       <span role="status">
-        <span className="astrid-connection-notice__title">{t("Connection lost")}</span>
-        {status === "failed" ? (
-          <span className="astrid-connection-notice__message">
-            {" "}
-            {t("Still unable to connect.")}
-          </span>
-        ) : null}
+        <span className="astrid-connection-notice__title">
+          {status === "failed" ? t("Could not reconnect to the server.") : t("Connection lost")}
+        </span>
       </span>
       <Button
         size="sm"
@@ -31,7 +27,7 @@ export function ConnectionBanner() {
         onClick={checkConnection}
         data-testid="connection-interruption-retry"
       >
-        {checking ? t("Checking…") : t("Check connection")}
+        {checking ? t("Checking…") : status === "failed" ? t("Try again") : t("Check connection")}
       </Button>
     </div>
   );

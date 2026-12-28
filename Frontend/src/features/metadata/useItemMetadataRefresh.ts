@@ -7,7 +7,7 @@ import type {
 } from "../../bridge/types";
 import { useBridge } from "../../app/BridgeContext";
 import { useBridgeEvent } from "../../hooks/useBridgeEvent";
-import { reasonFrom, withReason } from "../../components/common/toastMessages";
+import { reasonFrom, sentence } from "../../components/common/toastMessages";
 import { showToast } from "../../components/common/toasts";
 import { t } from "../../i18n";
 
@@ -125,10 +125,8 @@ const operationOf = (itemID: string) => `itemRefresh:${itemID}`;
 
 function showFailure(itemID: string, title: string | undefined, reason?: string) {
   showToast({
-    message: withReason(
-      t("Could not refresh the metadata for {title}.", { title: quoted(title) }),
-      reason,
-    ),
+    message: t("Could not refresh the metadata for {title}.", { title: quoted(title) }),
+    detail: sentence(reason ?? ""),
     tone: "error",
     operation: operationOf(itemID),
   });
@@ -183,7 +181,12 @@ export function useItemMetadataRefresh(
           state.mode === "reset"
             ? t("The metadata for {title} has been reset to its provider's details.", { title })
             : t("The metadata for {title} has been refreshed.", { title });
-        showToast({ message: withReason(summary, state.detail), tone: "success", operation });
+        showToast({
+          message: summary,
+          detail: sentence(state.detail ?? ""),
+          tone: "success",
+          operation,
+        });
         refreshedRef.current?.(itemID);
       }
     } else if (state.phase === "failed" && state.message) {
@@ -303,8 +306,7 @@ export function useItemMetadataRefresh(
               mode === "reset"
                 ? t("Resetting the metadata for {title}…", { title: quoted(title) })
                 : t("Refreshing the metadata for {title}…", { title: quoted(title) }),
-            tone: "neutral",
-            icon: "spinner",
+            tone: "progress",
             operation: operationOf(itemID),
           });
         })

@@ -2,49 +2,33 @@ import { Button } from "./Button";
 import { Tooltip } from "./Tooltip";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { Icon, type IconName } from "./Icon";
+import { Icon } from "./Icon";
+import { noticeIcons } from "./Notice";
+import { prefersReducedMotion } from "../../utils/reducedMotion";
 import { t } from "../../i18n";
-import {
-  currentToasts,
-  dismissToast,
-  subscribeToToasts,
-  type ToastEntry,
-  type ToastTone,
-} from "./toasts";
+import { currentToasts, dismissToast, subscribeToToasts, type ToastEntry } from "./toasts";
 
-const TONE_ICON: Record<ToastTone, IconName> = {
-  neutral: "info",
-  success: "checkCircle",
-  warning: "warning",
-  error: "warningCircle",
-};
-
-/** Problems stay up longer: they carry a reason and something to do. */
-const VISIBLE_MS: Record<ToastTone, number> = {
-  neutral: 4000,
-  success: 4000,
-  warning: 7000,
-  error: 7000,
-};
-
-/** How long the slide-down exit animation runs. */
-const LEAVE_MS = 200;
+const LEAVE_MS = 120;
 
 /** One toast. It waits while the pointer or keyboard focus is on it. */
-function Toast({ id, message, tone, icon, action }: ToastEntry) {
+function Toast({ id, message, detail, tone, action, durationMS }: ToastEntry) {
   const [leaving, setLeaving] = useState(false);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const held = hovered || focused;
 
   useEffect(() => {
-    if (!leaving && held) return;
+    if (!leaving && (held || durationMS === undefined)) return;
+    if (leaving && prefersReducedMotion()) {
+      dismissToast(id);
+      return;
+    }
     const timer = window.setTimeout(
       () => (leaving ? dismissToast(id) : setLeaving(true)),
-      leaving ? LEAVE_MS : VISIBLE_MS[tone],
+      leaving ? LEAVE_MS : durationMS,
     );
     return () => window.clearTimeout(timer);
-  }, [id, tone, held, leaving]);
+  }, [id, durationMS, held, leaving]);
 
   return (
     <div
@@ -57,15 +41,20 @@ function Toast({ id, message, tone, icon, action }: ToastEntry) {
       onBlur={() => setFocused(false)}
     >
       <span className="astrid-toast__icon" aria-hidden="true">
-        <Icon name={icon ?? TONE_ICON[tone]} size={17} />
+        <Icon name={noticeIcons[tone]} size={18} />
       </span>
-      <span className="astrid-toast__message">{message}</span>
+      <span className="astrid-toast__message">
+        {message}
+        {detail ? <small> {detail}</small> : null}
+      </span>
       {action ? (
         <Button
           className="astrid-toast__action"
+          disabled={leaving}
           size="sm"
           onClick={() => {
-            setLeaving(true);
+            // Retire the previous operation before a fast retry can fail again.
+            dismissToast(id);
             action.onSelect();
           }}
         >
@@ -76,10 +65,10 @@ function Toast({ id, message, tone, icon, action }: ToastEntry) {
         <button
           type="button"
           className="astrid-toast__close"
-          aria-label={t("Dismiss")}
+          aria-label={t("Dismiss notification. {message}", { message })}
           onClick={() => setLeaving(true)}
         >
-          <Icon name="close" size={12} />
+          <Icon name="close" size={15} />
         </button>
       </Tooltip>
     </div>
@@ -100,7 +89,12 @@ export function ToastHost() {
   const spoken = (urgent: boolean) =>
     toasts
       .filter((toast) => (toast.tone === "error") === urgent)
-      .map((toast) => <p key={toast.id}>{toast.message}</p>);
+      .map((toast) => (
+        <p key={toast.id}>
+          {toast.message}
+          {toast.detail ? ` ${toast.detail}` : ""}
+        </p>
+      ));
 
   return createPortal(
     <>

@@ -202,6 +202,7 @@ extension WebBridgeEvent: WebBridgeMessage {
 /// Every command name the bridge understands, namespaced by feature. Mirrors
 /// `Commands` in Frontend/src/bridge/types.ts.
 nonisolated enum WebBridgeCommands {
+    static let notifications = "notifications.update"
     static let ready = "app.ready"
     static let getFullScreen = "window.getFullScreen"
     static let toggleFullScreen = "window.toggleFullScreen"
@@ -415,7 +416,7 @@ nonisolated enum WebBridgeCommands {
     static let implemented = browsing.union(personal).union(bulk).union(liveTV).union(mac)
 
     private static let browsing: Set<String> = [
-        ready, getState, getFullScreen, toggleFullScreen, openExternal, openAdmin, adminActivity,
+        notifications, ready, getState, getFullScreen, toggleFullScreen, openExternal, openAdmin, adminActivity,
         libraryAdminState, libraryAdminScan, libraryAdminRefresh, libraryAdminCancel,
         connect, connectCancel, connectPreview, connectionCheck, connectionRetry,
         manageServers, signInStart, signInCancel, signOut, signInState,

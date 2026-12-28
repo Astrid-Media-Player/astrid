@@ -281,23 +281,26 @@ One pattern covers every form.
 
 ### Toasts
 
-Call `showToast` from anywhere. `ToastHost` at the app root draws every toast,
-stacks at most three, times them by tone and announces them to VoiceOver. Do
-not render a toast, or keep its timer, in a screen.
+Call `showToast` for outcomes that belong to the window. Swift’s
+`WebNotificationQueue` chooses up to two visible notices and supplies their
+durations through `notifications.update`. The root `ToastHost` handles motion,
+hover, keyboard focus and VoiceOver. Keep screen-specific timers out of views.
 
-- Say what happened to what, in one full sentence: “Heat” has been added to
-  your watchlist. Put names in curly quotes. An episode is “S1 E2 · Title” and
-  a season is “Show · Season 2”.
-- A failure starts with "Could not" and names the same thing, then gives the
-  reason native reported. Join them with `withReason`. When there is no reason,
-  stop there. Never guess one.
-- Say it succeeded only after the server or native confirms it. Until then use a
-  neutral toast that ends in an ellipsis, and give both the same `operation` so
-  the result replaces it.
-- Write one string for one item and another for several.
-- `success` did it, `warning` did part of it, `error` did not do it, and
-  `neutral` reports progress or that nothing changed.
-- When a dialog stays open and shows the error itself, do not raise a toast too.
+- Name the affected item in curly quotes, for example *Added “Heat” to your
+  watchlist.* Use “S1 E2 · Title” for an episode and “Show · Season 2” for a
+  season. Give counts for batches.
+- Start failures with “Could not” and name the action and item. Put the
+  viewer-facing reason in `detail` when available. Offer a retry only when
+  the operation is safe to repeat.
+- Use `progress` for a monitored job. Use the same `operation` for its result
+  so it replaces the spinner. Confirm success only after native confirmation.
+- Success lasts four seconds, information five and warnings eight. Errors,
+  actions and ongoing jobs wait for dismissal or a result. A repeated event
+  keeps its identity so VoiceOver does not read it again.
+- Use `Notice` for problems the viewer can resolve in the open dialog. Avoid
+  repeating them in a toast. Connection banners follow native connectivity.
+- Keep player feedback above transport controls. Download notifications on
+  macOS are opt-in, grouped and anonymous, and only sent while inactive.
 
 ### 4.1 Keyboard and VoiceOver
 

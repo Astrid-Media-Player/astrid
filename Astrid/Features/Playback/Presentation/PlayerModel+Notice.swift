@@ -154,6 +154,15 @@ nonisolated struct PlaybackNotice: Equatable, Sendable {
     /// An optional secondary action beside the primary one (the buffering
     /// prompt's "Keep quality" next to "Lower quality").
     var secondaryActionLabel: String?
+    var isSubtitleFeedback = false
+
+    static func subtitleFailure(title: String, language: String?) -> String {
+        if let language, !language.isEmpty {
+            return L10n.string("Could not turn on {language} subtitles for “{title}”.",
+                               arguments: ["language": SubtitleLanguageName.displayName(for: language), "title": title])
+        }
+        return L10n.string("Could not turn on subtitles for “{title}”.", arguments: ["title": title])
+    }
 
     /// Server messages can contain encoder diagnostics. Keep them out of the player.
     static func from(terminal: PlaybackTerminal) -> PlaybackNotice {
