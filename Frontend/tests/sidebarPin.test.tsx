@@ -176,6 +176,9 @@ describe("sidebar pin flow", () => {
   it("pins from the sidebar context menu, saves it, and confirms with a toast", async () => {
     const harness = await mountShell();
     await openRowMenu(harness.container, "Watchlist");
+    expect(document.querySelector<HTMLElement>(".astrid-context-menu")?.dataset.surface).toBe(
+      "chrome",
+    );
     await pressMenu(t("Pin to top"));
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 20));

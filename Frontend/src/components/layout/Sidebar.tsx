@@ -303,7 +303,12 @@ function SidebarGroupList({
           </Tooltip>
         );
         const menuRow = menu ? (
-          <ContextMenu key={destination.id} items={menu.items} onSelect={menu.onSelect}>
+          <ContextMenu
+            key={destination.id}
+            items={menu.items}
+            onSelect={menu.onSelect}
+            surface="chrome"
+          >
             {row}
           </ContextMenu>
         ) : (

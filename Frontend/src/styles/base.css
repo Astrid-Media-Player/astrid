@@ -673,6 +673,11 @@ img[data-artwork-loading][data-in-view] {
   transform-origin: top left;
 }
 
+/* The sidebar's menus take the darker surface of the app's other chrome menus. */
+.astrid-context-menu[data-surface="chrome"] {
+  background: var(--bg-toolbar);
+}
+
 @keyframes astrid-context-menu-in {
   from {
     opacity: 0;
