@@ -91,6 +91,7 @@ extension WebSessionController {
                 Task { await self.opened(url) }
             }
         }
+        observeProfileVerification()
     }
 
     func opened(_ url: URL) async {

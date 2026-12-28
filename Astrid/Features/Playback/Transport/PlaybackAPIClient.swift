@@ -423,7 +423,7 @@ nonisolated final class PlaybackAPIClient: PlaybackTransport, @unchecked Sendabl
     }
 
     private static func credentialFailure(code: String) -> PlaybackTransportError {
-        code == "profile_verification_required"
+        code == ProfileVerificationRefusal.problemCode
             ? .profileVerificationRequired
             : .unauthorised(code: code.isEmpty ? nil : code)
     }
