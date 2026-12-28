@@ -135,7 +135,7 @@ extension WebSessionController {
     }
 
     private func draftConnection(_ fields: [String: WebJSON], preview: Bool, editing: String? = nil) async throws -> WebJSON? {
-        let input = try Self.connectionInput(fields, preview: preview)
+        let input = try Self.connectionInput(fields)
         let model = serverDraft ?? ServerConnectionModel()
         model.input = input
         model.refreshPreview()

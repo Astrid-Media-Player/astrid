@@ -84,24 +84,27 @@ nonisolated struct ServerAddressFormatter {
     /// literal must stay bracketed in a URL and a bare one must be bracketed
     /// before a port can be read after it.
     private static func addressLiteral(
-        in value: String,
+        in typed: String,
         hasScheme: Bool
     ) throws -> (text: String, port: Int?) {
-        guard !hasScheme else { return (text: value, port: nil) }
+        guard !hasScheme else { return (text: typed, port: nil) }
+        let pathStart = typed.firstIndex(of: "/") ?? typed.endIndex
+        let path = typed[pathStart...]
+        let value = String(typed[..<pathStart])
         if value.hasPrefix("["), let closing = value.firstIndex(of: "]") {
             let portPart = value[value.index(after: closing)...]
-            guard portPart.hasPrefix(":") else { return (text: value, port: nil) }
+            guard portPart.hasPrefix(":") else { return (text: value + path, port: nil) }
             guard let port = Int(portPart.dropFirst()), (1...65535).contains(port) else {
                 throw ValidationError.invalidAddress
             }
-            return (text: String(value[value.startIndex...closing]), port: port)
+            return (text: String(value[...closing]) + path, port: port)
         }
-        guard value.filter({ $0 == ":" }).count > 1 else { return (text: value, port: nil) }
+        guard value.filter({ $0 == ":" }).count > 1 else { return (text: value + path, port: nil) }
         // A bare IPv6 literal (several colons) is bracketed so a port could follow it.
         guard value.allSatisfy({ $0.isHexDigit || $0 == ":" || $0 == "." }) else {
             throw ValidationError.invalidAddress
         }
-        return (text: "[\(value)]", port: nil)
+        return (text: "[\(value)]\(path)", port: nil)
     }
 
     /// A port written into the address, when `URLComponents` accepted it.

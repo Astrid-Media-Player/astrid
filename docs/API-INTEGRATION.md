@@ -84,7 +84,11 @@ eight digits of `user_code` before opening. People compare this code, not
 the legacy match words. A browser sign-in or a second visit to the link
 does not start a new device request. Keep polling the issuing server.
 
-A 401 on login asks the user to check their credentials. Polls retry network
+A 401 on login asks the user to check their credentials. Only that answer sets
+`errorField` to `password` in the sign-in payload. A server that cannot be
+reached leaves it empty, so the screen keeps the password to send again. When a
+session ends, the payload carries its username in `previousUsername` until the
+app closes or the person signs out. Polls retry network
 errors, 429 and server problems while the request remains live. A missing
 request, expiry, denial, cancellation or consumed code ends the attempt.
 Other failures return to sign-in. See the corresponding `*_ok.json` fixtures,

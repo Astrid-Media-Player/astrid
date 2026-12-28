@@ -53,6 +53,9 @@ enum WebAssetLoader {
                 forMainFrameOnly: true
             )
         )
+        // Tab reaches buttons and links, not only text fields. WebKit skips
+        // them unless the person turned on keyboard navigation in macOS.
+        configuration.preferences.tabFocusesLinks = true
         return configuration
     }
 }

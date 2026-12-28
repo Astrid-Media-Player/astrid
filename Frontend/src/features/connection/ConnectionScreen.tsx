@@ -6,10 +6,13 @@ import type { ConnectionState, ConnectionTransport } from "../../bridge/types";
 import { useServerManager } from "../../app/ServerManagerContext";
 import { useBridge } from "../../app/BridgeContext";
 import { useBridgeEvent } from "../../hooks/useBridgeEvent";
+import { useEscapeToCancel } from "../../hooks/useEscapeToCancel";
+import { claimFocus } from "../../utils/focus";
 import { NearbyServers } from "./NearbyServers";
 import { ServerLink } from "./ServerLink";
 import { AuthHeader } from "./AuthHeader";
 import { Icon } from "../../components/common/Icon";
+import { Input } from "../../components/forms/Input";
 import { t } from "../../i18n";
 
 /** The "Connect to your server" screen, driven by the native connection model. */
@@ -34,6 +37,12 @@ export function ConnectionScreen({
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [connectionFailed, setConnectionFailed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
+  const addressField = useRef<HTMLInputElement>(null);
+  const portField = useRef<HTMLInputElement>(null);
+  const pending = submitting || !!state?.isConnecting;
+  const portRefused = state?.errorField === "port";
+  const advancedOpen = showAdvanced || portRefused;
 
   // Async completion of a connect arrives as connection.changed events.
   useBridgeEvent<ConnectionState>(Events.connectionChanged, (next) => {
@@ -72,8 +81,27 @@ export function ConnectionScreen({
     [embedded, bridge],
   );
 
+  // An attempt that ends without a server hands the form back.
+  const wasPending = useRef(false);
+  useEffect(() => {
+    const ended = wasPending.current && !pending;
+    wasPending.current = pending;
+    if (!ended || state?.connectedServer) return;
+    if (portRefused) setShowAdvanced(true);
+    claimFocus(portRefused ? portField.current : addressField.current, form.current);
+  }, [pending, portRefused, state?.connectedServer]);
+
+  /** What was said about the last attempt no longer fits a changed field. */
+  const withdrawError = () => {
+    setConnectionFailed(false);
+    setState(
+      (current) =>
+        current && { ...current, errorMessage: undefined, errorField: undefined, attempts: [] },
+    );
+  };
+
   const connect = () => {
-    if (submitting || state?.isConnecting || !address.trim()) return;
+    if (pending) return;
     previewVersion.current++;
     setConnectionFailed(false);
     setSubmitting(true);
@@ -89,7 +117,8 @@ export function ConnectionScreen({
           : formPayload,
       )
       .then((next) => {
-        setState(next);
+        // A cancelled draft has no state to report.
+        if (next) setState(next);
         if (next?.connectedServer) onSaved?.();
       })
       .catch(() => setConnectionFailed(true))
@@ -101,50 +130,57 @@ export function ConnectionScreen({
 
   const cancel = () => {
     if (embedded) {
-      void bridge.send(Commands.manageServers, { action: "cancel" });
+      void bridge.send(Commands.manageServers, { action: "cancel" }).catch(() => {});
       return;
     }
-    bridge.send<ConnectionState>(Commands.connectCancel, {}).then(setState);
+    bridge.send<ConnectionState>(Commands.connectCancel, {}).then(setState, () => {});
   };
+  useEscapeToCancel(form, pending, cancel);
 
   const advanced = (
     <>
       <button
+        type="button"
         className="astrid-provider astrid-advanced"
-        aria-expanded={showAdvanced}
-        onClick={() => setShowAdvanced((v) => !v)}
+        aria-expanded={advancedOpen}
+        onClick={() => setShowAdvanced(!advancedOpen)}
       >
         <span>{t("Advanced options")}</span>
-        <Icon name={showAdvanced ? "chevronDown" : "chevronRight"} size={14} />
+        <Icon name={advancedOpen ? "chevronDown" : "chevronRight"} size={14} />
       </button>
 
-      {showAdvanced ? (
+      {advancedOpen ? (
         <div className="astrid-form">
           <SegmentedControl
             ariaLabel={t("Protocol")}
             options={[
-              { value: "auto", label: t("Auto") },
-              { value: "https", label: "HTTPS" },
-              { value: "http", label: "HTTP" },
+              { value: "auto", label: t("Auto"), disabled: pending },
+              { value: "https", label: "HTTPS", disabled: pending },
+              { value: "http", label: "HTTP", disabled: pending },
             ]}
             value={transport}
-            onChange={(next) => setTransport(next as typeof transport)}
+            onChange={(next) => {
+              withdrawError();
+              setTransport(next as typeof transport);
+            }}
           />
-          <label className="astrid-field">
-            <span>{t("Port")}</span>
-            <input
-              className="astrid-input"
-              value={port}
-              placeholder={transport === "auto" ? t("Auto") : transport === "https" ? "443" : "80"}
-              onChange={(e) => setPort(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") connect();
-              }}
-            />
-          </label>
+          <Input
+            ref={portField}
+            label={t("Port")}
+            value={port}
+            placeholder={transport === "auto" ? t("Auto") : transport === "https" ? "443" : "80"}
+            invalid={portRefused}
+            hint={portRefused ? state?.errorMessage : undefined}
+            readOnly={pending}
+            autoComplete="off"
+            onChange={(e) => {
+              withdrawError();
+              setPort(e.target.value);
+            }}
+          />
         </div>
       ) : null}
-      {showAdvanced && state?.candidates && state.candidates.length > 0 && !state.errorMessage ? (
+      {advancedOpen && state?.candidates && state.candidates.length > 0 && !state.errorMessage ? (
         <div className="astrid-note">
           <Icon name="info" size={14} />
           <span>{t("Will try {candidates}", { candidates: state.candidates.join(", ") })}</span>
@@ -161,7 +197,15 @@ export function ConnectionScreen({
         {state?.connectedServer ? (
           <ConnectedState state={state} />
         ) : (
-          <div className="astrid-form">
+          <form
+            ref={form}
+            className="astrid-form"
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault();
+              connect();
+            }}
+          >
             {editing ? (
               <p className="astrid-screen__subtitle">
                 {t(
@@ -171,32 +215,36 @@ export function ConnectionScreen({
             ) : null}
             {editing ? null : (
               <NearbyServers
-                disabled={submitting || !!state?.isConnecting}
+                disabled={pending}
                 onPick={(found) => {
+                  withdrawError();
                   setAddress(found);
                   setTransport("auto");
                   setPort("");
+                  addressField.current?.focus();
                 }}
               />
             )}
-            <label className="astrid-field">
-              <span>{t("Server address")}</span>
-              <input
-                className="astrid-input"
-                disabled={submitting}
-                value={address}
-                placeholder={t("192.168.1.20 or silo.example.com")}
-                onChange={(e) => setAddress(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") connect();
-                }}
-                autoFocus
-                autoCorrect="off"
-                autoCapitalize="off"
-              />
-            </label>
+            <Input
+              ref={addressField}
+              label={t("Server address")}
+              value={address}
+              placeholder={t("192.168.1.20 or silo.example.com")}
+              invalid={state?.errorField === "address"}
+              hint={state?.errorField === "address" ? state.errorMessage : undefined}
+              readOnly={pending}
+              onChange={(e) => {
+                withdrawError();
+                setAddress(e.target.value);
+              }}
+              autoFocus
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck={false}
+            />
 
-            {connectionFailed || state?.errorMessage ? (
+            {connectionFailed || (state?.errorMessage && !state.errorField) ? (
               <div className="astrid-screen__error" role="alert">
                 <Icon name="warningCircle" size={16} />
                 <span>
@@ -214,29 +262,40 @@ export function ConnectionScreen({
               </div>
             ) : null}
             <div className="astrid-form__actions">
-              {state?.isConnecting || submitting ? (
-                <>
-                  <span className="astrid-screen__subtitle">{t("Connecting…")}</span>
-                  <Button onClick={cancel}>{t("Cancel")}</Button>
-                </>
-              ) : (
-                <Button variant="primary" onClick={connect} disabled={address.trim().length === 0}>
-                  {editing ? t("Save") : t("Connect")}
+              {pending ? (
+                <Button type="button" onClick={cancel}>
+                  {t("Cancel")}
                 </Button>
-              )}
+              ) : null}
+              <Button type="submit" variant="primary" aria-busy={pending || undefined}>
+                {pending ? <Icon name="spinner" size={16} className="astrid-spin" /> : null}
+                {pending ? t("Connecting…") : editing ? t("Save") : t("Connect")}
+              </Button>
+              <span className="astrid-visually-hidden" role="status">
+                {pending ? t("Connecting…") : ""}
+              </span>
             </div>
 
             {embedded ? null : advanced}
 
-            {!embedded && state?.hasSavedServers && !state.isConnecting ? (
-              <Button type="button" variant="subtle" onClick={() => manageServers()}>
+            {!embedded && state?.hasSavedServers && !pending ? (
+              <Button
+                type="button"
+                variant="subtle"
+                onClick={(event) => {
+                  // The manager returns focus to what had it. WebKit does not
+                  // focus a clicked button.
+                  event.currentTarget.focus();
+                  manageServers();
+                }}
+              >
                 {t("Manage servers…")}
               </Button>
             ) : null}
             {state?.errorMessage && state.attempts.length > 1 ? (
               <AttemptList state={state} />
             ) : null}
-          </div>
+          </form>
         )}
       </div>
     </div>

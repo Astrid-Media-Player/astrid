@@ -93,6 +93,19 @@ struct ServerAddressFormatterTests {
         #expect(urls.map(\.absoluteString) == ["https://[fd00::1]:8090", "http://[fd00::1]:8090"])
     }
 
+    @Test(arguments: [
+        ("fd00::1/", "https://[fd00::1]"),
+        ("[fd00::1]:8090/", "https://[fd00::1]:8090"),
+        ("[fd00::1]:8090/silo/", "https://[fd00::1]:8090/silo"),
+        ("10.0.0.5:8090/", "https://10.0.0.5:8090"),
+        ("\thttps://silo.test:8443/Silo//\n", "https://silo.test:8443/Silo"),
+        ("silo.test:8090/a:b", "https://silo.test:8090/a:b")
+    ])
+    func pastedAddressesKeepTheirPortAndPath(_ address: String, _ expected: String) throws {
+        let urls = try ServerAddressFormatter.candidateURLs(for: .init(address: address))
+        #expect(urls.first?.absoluteString == expected)
+    }
+
     @Test(arguments: ["silo.test:0", "10.0.0.5:70000"])
     func invalidPortTypedIntoTheAddressIsRejected(_ address: String) {
         #expect(throws: ServerAddressFormatter.ValidationError.invalidAddress) {

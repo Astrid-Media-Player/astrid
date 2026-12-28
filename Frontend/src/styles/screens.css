@@ -7808,27 +7808,6 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   justify-content: space-between;
 }
 
-.astrid-auth__password {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-
-.astrid-auth__password .astrid-input {
-  width: 100%;
-  padding-inline-end: 38px;
-}
-
-.astrid-auth__password .astrid-button {
-  position: absolute;
-  inset-inline-end: 5px;
-  color: var(--text-secondary);
-}
-
-.astrid-auth__password .astrid-button:hover {
-  color: var(--text-primary);
-}
-
 .astrid-auth .astrid-advanced {
   align-self: center;
   width: fit-content;
@@ -7836,9 +7815,16 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   margin-block: calc(-1 * var(--space-2));
 }
 
-.astrid-auth .astrid-form__actions [data-variant="primary"] {
-  width: 100%;
+.astrid-auth .astrid-form__actions .astrid-button {
   height: 40px;
+}
+
+.astrid-auth .astrid-form__actions [data-variant="primary"] {
+  flex: 1;
+}
+
+.astrid-auth__waiting:focus {
+  outline: none;
 }
 
 .astrid-auth__waiting > [role="status"] {

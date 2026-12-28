@@ -42,6 +42,12 @@ export function ServerManager({ onClose }: { onClose: () => void }) {
     };
   }, [bridge]);
 
+  // The control in use can leave with its view, such as Back or a forgotten
+  // server. Keep focus in the dialog so that Escape and Tab still work.
+  useEffect(() => {
+    if (!closing && !removal && document.activeElement === document.body) ref.current?.focus();
+  });
+
   const change = async (action: "switch" | "forget", server: SavedServerRow) => {
     if (busy) return;
     setBusy(true);

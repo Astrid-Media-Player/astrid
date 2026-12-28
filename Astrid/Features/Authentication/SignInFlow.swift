@@ -129,6 +129,20 @@ nonisolated enum SignInError: Error, Equatable, Sendable {
     }
 }
 
+/// An input on the password form.
+nonisolated enum SignInField: String, Sendable {
+    case username
+    case password
+}
+
+extension SiloProblem {
+    /// Whether the server refused the username or password, rather than
+    /// failing to answer the attempt.
+    var rejectsCredentials: Bool {
+        status == 401 || ["invalid_credentials", "invalid_password"].contains(code)
+    }
+}
+
 /// What the sign-in screen tells a person about a failure.
 enum SignInMessage {
     static func describe(_ error: Error) -> String {
@@ -183,7 +197,8 @@ enum SignInMessage {
 
     private static func problemMessage(for problem: SiloProblem) -> String {
         switch problem.code {
-        case "invalid_credentials", "invalid_password": return L10n.string("Check your username and password and try again.")
+        case _ where problem.rejectsCredentials:
+            return L10n.string("Check your username and password and try again.")
         case "rate_limited":
             return L10n.string("Too many sign-in attempts. Wait a moment, then try again.")
         case "provider_unavailable":

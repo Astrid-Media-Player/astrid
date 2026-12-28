@@ -181,6 +181,7 @@ final class StubAuthenticator: Authenticating, @unchecked Sendable {
     private let providers: [SignInProvider]
     private let providersError: SiloAPIError?
     private let refreshError: SiloAPIError?
+    private let loginError: SiloAPIError?
 
     init(
         capabilities: OAuthCapabilities = OAuthCapabilities(native: true, state: .available),
@@ -190,8 +191,10 @@ final class StubAuthenticator: Authenticating, @unchecked Sendable {
             StubAuthenticator.ssoProvider
         ],
         providersError: SiloAPIError? = nil,
-        refreshError: SiloAPIError? = nil
+        refreshError: SiloAPIError? = nil,
+        loginError: SiloAPIError? = nil
     ) {
+        self.loginError = loginError
         self.capabilities = capabilities
         self.providers = providers
         self.providersError = providersError
@@ -201,6 +204,7 @@ final class StubAuthenticator: Authenticating, @unchecked Sendable {
     var redeemed: [Redemption] { lock.withLock { redemptions } }
 
     func passwordLogin(_ username: String, password: String, provider: String?, baseURL: URL) async throws -> AuthSession {
+        if let loginError { throw loginError }
         guard username == "laura", password == " secret " else { throw SignInError.nothingToOffer }
         return StubbedSession.session
     }

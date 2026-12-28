@@ -198,3 +198,15 @@ extension AuthSession: Decodable {
         account = try container.decode(SignedInAccount.self, forKey: .user)
     }
 }
+
+/// The account a completed sign-in belongs to, for the screen.
+struct AccountSession: Equatable {
+    let account: SignedInAccount
+    let provider: SignInProvider
+}
+
+extension AccountSession {
+    init(session: AuthSession, provider: SignInProvider) {
+        self.init(account: session.account, provider: provider)
+    }
+}

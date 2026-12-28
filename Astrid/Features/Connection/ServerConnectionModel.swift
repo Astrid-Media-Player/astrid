@@ -13,10 +13,20 @@ import SwiftData
 @MainActor
 @Observable
 final class ServerConnectionModel {
-    var input = ServerAddressFormatter.Input()
+    /// Changing a field withdraws what was said about the previous value.
+    var input = ServerAddressFormatter.Input() {
+        didSet {
+            guard input != oldValue, !isConnecting else { return }
+            errorMessage = nil
+            showsAddressConflict = false
+            attempts = []
+        }
+    }
 
     /// Failure shown under the address field.
-    private(set) var errorMessage: String?
+    private(set) var errorMessage: String? { didSet { errorField = nil } }
+    /// The field that could not be read, or nil when the attempt itself failed.
+    private(set) var errorField: Field?
     /// Plain-HTTP notice. Stays up for as long as traffic would be unencrypted.
     private(set) var transportWarning: String?
     private(set) var isConnecting = false
@@ -25,6 +35,11 @@ final class ServerConnectionModel {
     /// Set when the address belongs to a different Silo deployment than a
     /// server already saved, so the two cannot share one local record.
     private(set) var showsAddressConflict = false
+
+    enum Field: String {
+        case address
+        case port
+    }
 
     /// The saved address being corrected, or nil when connecting to a server.
     @ObservationIgnored var editedAddress: String?
@@ -90,6 +105,7 @@ final class ServerConnectionModel {
             candidates = try ServerAddressFormatter.candidateURLs(for: input)
         } catch {
             errorMessage = ServerConnectionMessage.validationMessage(for: error)
+            errorField = error as? ServerAddressFormatter.ValidationError == .invalidPort ? .port : .address
             showsAddressConflict = false
             return
         }
@@ -152,11 +168,13 @@ final class ServerConnectionModel {
     }
 
     private func run(_ outcome: ConnectionOutcome, candidates: [URL], modelContext: ModelContext) async {
+        // Cancelling already reset the screen, and another attempt may own it.
+        guard !Task.isCancelled else { return }
         defer {
             isConnecting = false
             connectTask = nil
         }
-        guard !Task.isCancelled, !outcome.stopped else { return }
+        guard !outcome.stopped else { return }
         recordAttempts(outcome.failures)
         if let verified = outcome.verified {
             recordSuccess(at: verified.address.url)

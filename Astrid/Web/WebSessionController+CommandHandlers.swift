@@ -82,7 +82,7 @@ extension WebSessionController {
     }
 
     func handleConnectPreview(_ payload: [String: WebJSON]?) throws -> WebConnectionState {
-        let input = try Self.connectionInput(payload, preview: true)
+        let input = try Self.connectionInput(payload)
         guard let model = connectionModel else { throw WebBridgeError(.internalError, "not on the connection screen") }
         model.input = input
         model.refreshPreview()
@@ -98,9 +98,12 @@ extension WebSessionController {
         return connectionState(model)
     }
 
-    static func connectionInput(_ payload: [String: WebJSON]?, preview: Bool = false) throws -> ServerAddressFormatter.Input {
+    static func connectionInput(_ payload: [String: WebJSON]?) throws -> ServerAddressFormatter.Input {
         let fields = try requireObject(payload, allowed: ["address", "transport", "port"])
-        let address = try preview && fields["address"]?.stringValue?.isEmpty == true ? "" : stringField(fields, "address")
+        // A blank address is for the connection model to explain.
+        guard let address = fields["address"]?.stringValue else {
+            throw WebBridgeError.invalidPayload("\"address\" must be a string")
+        }
         let transportRaw = fields["transport"]?.stringValue ?? "auto"
         let transport: ServerProtocol = switch transportRaw {
         case "https": .https

@@ -173,6 +173,12 @@ img {
   cursor: default;
 }
 
+/* A button whose action is running keeps focus, so it is not disabled. */
+.astrid-button[aria-busy="true"] {
+  opacity: 0.7;
+  cursor: default;
+}
+
 .astrid-button[data-icon-only="true"] {
   width: 34px;
   padding: 0;
@@ -312,6 +318,24 @@ img[data-artwork-loading][data-in-view] {
   display: inline-flex;
   color: var(--text-tertiary);
   pointer-events: none;
+}
+
+.astrid-input-wrap:has(.astrid-input__action) .astrid-input {
+  padding-inline-end: 38px;
+}
+
+.astrid-input__action {
+  position: absolute;
+  inset-inline-end: 5px;
+  display: inline-flex;
+}
+
+.astrid-input__action .astrid-button {
+  color: var(--text-secondary);
+}
+
+.astrid-input__action .astrid-button:hover {
+  color: var(--text-primary);
 }
 
 .astrid-input--multiline {
