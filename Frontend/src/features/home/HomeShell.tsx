@@ -1,3 +1,6 @@
+import { usePopover } from "../../hooks/usePopover";
+import { moveMenuFocus } from "../../components/menus/ContextMenu";
+import { libraryTerms, LibraryTermsProvider } from "../../libraryTerms";
 import { DialogPresence } from "../../components/common/DialogPresence";
 import { ServerActionsDisabled } from "../../hooks/useServerUnavailable";
 import { ProfileImage } from "../../components/media/ProfileImage";
@@ -92,7 +95,6 @@ import { LiveTVScreen } from "../liveTV";
 import { DownloadsScreen } from "../downloads/DownloadsScreen";
 import { DownloadActivityButton } from "../downloads/DownloadActivityButton";
 import { summarizeDownloadActivity } from "../downloads/downloadActivity";
-import { downloadTerminology, type DownloadTerminology } from "../downloads/libraryTerminology";
 import { qualityOutcomeToast } from "../downloads/downloadFormatting";
 import {
   CollectionsScreen,
@@ -105,6 +107,7 @@ import { useLocalDay } from "./useLocalDay";
 import { SidebarEditor } from "./SidebarEditor";
 import { Button } from "../../components/common/Button";
 import { SettingsOverlay } from "../settings/SettingsOverlay";
+import type { SettingsSection } from "../settings/settingsSections";
 import { ServerActivityButton } from "../admin/ServerActivityButton";
 import { MetadataEditDialog } from "../metadata/MetadataEditDialog";
 import { MatchItemDialog } from "../metadata/MatchItemDialog";
@@ -481,6 +484,15 @@ export function HomeShell({
   // browser or search), not for top-level sidebar pages.
   const isNestedRoute = route.kind !== "section";
   const canGoBack = isNestedRoute && history.length > 0;
+  // The menu bar dims Back when there is nowhere to go.
+  useEffect(() => {
+    void bridge.send(Commands.macSetCanGoBack, { canGoBack }).catch(() => {});
+  }, [bridge, canGoBack]);
+  const leavePage = () => {
+    const ownBack = backRoute(route);
+    if (ownBack) navigate(ownBack);
+    else goBack();
+  };
   const [menuOpen, setMenuOpen] = useState(false);
   const accountTriggerRef = useRef<HTMLDivElement>(null);
   const [accountMenuAnchor, setAccountMenuAnchor] = useState<{
@@ -638,6 +650,8 @@ export function HomeShell({
   // Settings is its own full-screen sheet over the browsing screen; the page
   // underneath (route, scroll, history) stays exactly as it was.
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // The section a link asked for. Otherwise Settings opens where it was left.
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>();
   const editMetadata = useCallback((card: CatalogCardPayload) => setEditingMetadataID(card.id), []);
   const closeMetadataEditor = useCallback(() => setEditingMetadataID(undefined), []);
   const editItemMetadata = useCallback((itemID: string) => setEditingMetadataID(itemID), []);
@@ -781,6 +795,11 @@ export function HomeShell({
   // The Dock and app menu share the same navigation as the toolbar and sidebar.
   useEffect(() => {
     if (!menuCommand) return;
+    if (menuCommand.command === "back") {
+      // A dialog or sheet covers the page, so the page stays where it is.
+      if (canGoBack && !document.querySelector('[aria-modal="true"]')) leavePage();
+      return;
+    }
     setMenuOpen(false);
     setUnwrapping(undefined);
     if (menuCommand.command === "search") {
@@ -800,33 +819,17 @@ export function HomeShell({
     }
   }, [menuCommand?.nonce, bridge]);
 
-  // The account menu closes when a click lands anywhere outside it, or on
-  // Escape. Capture phase so an element inside the page that handles its own
-  // press (a poster, a button) cannot keep the menu open; the trigger is inside
-  // the ref, so clicking it still toggles the menu.
+  usePopover({
+    open: menuOpen,
+    onClose: () => setMenuOpen(false),
+    trigger: accountTriggerRef,
+    popover: accountMenuRef,
+  });
   useEffect(() => {
     if (!menuOpen) return;
-    const onPointerDown = (event: MouseEvent) => {
-      const target = event.target as Node;
-      if (accountMenuRef.current?.contains(target)) return;
-      // The trigger lives inside its own ref, so clicking it still toggles.
-      if (accountTriggerRef.current?.contains(target)) return;
-      setMenuOpen(false);
-    };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setMenuOpen(false);
-      }
-    };
     const onResize = () => setMenuOpen(false);
-    document.addEventListener("mousedown", onPointerDown, true);
-    document.addEventListener("keydown", onKey);
     window.addEventListener("resize", onResize);
-    return () => {
-      document.removeEventListener("mousedown", onPointerDown, true);
-      document.removeEventListener("keydown", onKey);
-      window.removeEventListener("resize", onResize);
-    };
+    return () => window.removeEventListener("resize", onResize);
   }, [menuOpen]);
 
   const searchLocation = route.kind === "search" ? route : null;
@@ -932,6 +935,13 @@ export function HomeShell({
   // library's own sidebar menu: acting-administrator only. A finished refresh
   // or accepted scan shows a toast, and a completed refresh reloads Home so its
   // cards pick up the new metadata.
+  const openAdmin = () =>
+    void bridge.send(Commands.openAdmin, {}).catch((error) =>
+      showToast({
+        message: withReason(t("Could not open the admin panel."), reasonFrom(error)),
+        tone: "error",
+      }),
+    );
   const libraryAdmin = useLibraryAdmin(
     actingAdmin,
     (libraryID) => home.data?.libraries.find((library) => library.id === libraryID)?.name,
@@ -1322,6 +1332,9 @@ export function HomeShell({
                 ),
             tone: saved ? "success" : "error",
             operation: "sidebar",
+            action: saved
+              ? { label: t("Undo"), onSelect: () => void setSidebarLayout(sidebarLayout) }
+              : undefined,
           });
           if (selectedID === destination.id) navigate({ kind: "section", sidebar: "home" });
         }
@@ -1332,495 +1345,513 @@ export function HomeShell({
   const selectedID = sidebarSelectionFor(route, home.data);
   const serverPageDisabled =
     serverUnavailable && !(route.kind === "section" && route.sidebar === "downloads");
-  const downloadTerms = downloadTerminology(home.data?.libraries);
+  const terms = useMemo(() => libraryTerms(home.data?.libraries), [home.data?.libraries]);
 
   return (
-    <AppearanceContext.Provider value={appearance}>
-      <div className="astrid-main">
-        <Toolbar
-          leading={
-            <>
-              <Tooltip label={sidebarCompact ? t("Expand sidebar") : t("Collapse sidebar")}>
-                <button
-                  type="button"
-                  className="astrid-toolbar__toggle"
-                  disabled={editingSidebar}
-                  onClick={toggleSidebar}
-                  aria-label={sidebarCompact ? t("Expand sidebar") : t("Collapse sidebar")}
-                  aria-pressed={sidebarCompact}
-                >
-                  <Icon name="sidebar" size={19} />
-                </button>
-              </Tooltip>
-              <AstridLogo className="astrid-toolbar__logo" />
-              {canGoBack ? (
-                <Tooltip label={t("Back")}>
+    <LibraryTermsProvider value={terms}>
+      <AppearanceContext.Provider value={appearance}>
+        <div className="astrid-main">
+          <Toolbar
+            leading={
+              <>
+                <Tooltip label={sidebarCompact ? t("Expand sidebar") : t("Collapse sidebar")}>
                   <button
                     type="button"
-                    className="astrid-back-button"
-                    onClick={() => {
-                      const ownBack = backRoute(route);
-                      if (ownBack) navigate(ownBack);
-                      else goBack();
-                    }}
-                    aria-label={t("Back")}
+                    className="astrid-toolbar__toggle"
+                    disabled={editingSidebar}
+                    onClick={toggleSidebar}
+                    aria-label={sidebarCompact ? t("Expand sidebar") : t("Collapse sidebar")}
+                    aria-pressed={sidebarCompact}
                   >
-                    <Icon name="chevronLeft" size={16} />
+                    <Icon name="sidebar" size={19} />
                   </button>
                 </Tooltip>
-              ) : null}
-            </>
-          }
-          search={
-            <SearchField
-              key={profileID}
-              disabled={serverUnavailable}
-              input={searchInput}
-              value={searchText}
-              pageQuery={searchLocation?.query}
-              onChange={setSearchText}
-              scope={
-                searchScope === "video" && !scopeOverride ? "video_with_episodes" : searchScope
-              }
-              movies={home.data?.libraries.find((library) => library.kind === "movies")?.name}
-              hasLiveTV={hasLiveTV}
-              onSubmit={submitSearch}
-              onClear={() => {
-                setSearchText("");
-                setSearchScope(undefined);
-                if (searchLocation?.query) {
-                  clearSearch();
-                  searchInput.current?.focus();
+                <AstridLogo className="astrid-toolbar__logo" />
+                {canGoBack ? (
+                  <Tooltip label={t("Back (⌘[)")}>
+                    <button
+                      type="button"
+                      className="astrid-back-button"
+                      onClick={leavePage}
+                      aria-label={t("Back")}
+                    >
+                      <Icon name="chevronLeft" size={16} />
+                    </button>
+                  </Tooltip>
+                ) : null}
+              </>
+            }
+            search={
+              <SearchField
+                key={profileID}
+                disabled={serverUnavailable}
+                input={searchInput}
+                value={searchText}
+                pageQuery={searchLocation?.query}
+                onChange={setSearchText}
+                scope={
+                  searchScope === "video" && !scopeOverride ? "video_with_episodes" : searchScope
                 }
-              }}
-              openTitle={openTitle}
-              openPerson={(personID, name) =>
-                navigate({ kind: "person", personID, name, ...detailOrigin(route, home.data) })
-              }
-              playCard={playCard}
-            />
-          }
-          trailing={
-            <>
-              {wrapped?.seasonal && wrappedYear !== undefined && openWrapped ? (
-                <WrappedPresent
-                  key={wrappedYear}
-                  year={wrappedYear}
-                  inviting={wrapped.invitationYear !== undefined}
-                  ready={splash === "gone" && homeReady && !serverUnavailable}
-                  onOpen={openWrapped}
-                />
-              ) : null}
-              <FullScreenButton />
-              {actingAdmin && !serverUnavailable ? (
-                <ServerActivityButton openTitle={openTitle} />
-              ) : null}
-              <div className="astrid-dropdown" ref={accountTriggerRef}>
-                <button
-                  className="astrid-toolbar__account"
-                  onClick={() => setMenuOpen((v) => !v)}
-                  aria-haspopup="menu"
-                  aria-expanded={menuOpen}
-                >
-                  <AccountProfilePhoto
-                    id={profile?.id}
-                    name={profile?.name ?? "?"}
-                    photoURL={profile?.profilePhotoURL}
-                  />
-                  <span
-                    className="astrid-toolbar__chevron"
-                    data-open={menuOpen || undefined}
-                    aria-hidden="true"
-                  >
-                    <Icon name="chevronDown" size={20} />
-                  </span>
-                </button>
-                {menuOpen
-                  ? createPortal(
-                      <div
-                        ref={accountMenuRef}
-                        className="astrid-menu astrid-account-menu"
-                        role="menu"
-                        style={{
-                          position: "fixed",
-                          top: (accountMenuAnchor?.bottom ?? 52) + 6,
-                          right: accountMenuAnchor?.right ?? 12,
-                          zIndex: 4000,
-                        }}
-                      >
-                        <div className="astrid-account-menu__identity">
-                          <AccountProfilePhoto
-                            id={profile?.id}
-                            name={profile?.name ?? "?"}
-                            photoURL={profile?.profilePhotoURL}
-                            size={36}
-                          />
-                          <div className="astrid-account-menu__who">
-                            <span className="astrid-account-menu__profile">
-                              {profile?.name ?? t("Profile")}
-                            </span>
-                            {account?.username ? (
-                              <span className="astrid-account-menu__account">
-                                {account.username}
-                              </span>
-                            ) : null}
-                          </div>
-                        </div>
-                        <div className="astrid-account-menu__divider" role="separator" />
-                        {actingAdmin && !serverUnavailable ? (
-                          <Tooltip label={t("Opens in your web browser")}>
-                            <button
-                              className="astrid-account-menu__item astrid-account-menu__item--external"
-                              role="menuitem"
-                              aria-label={t("Manage admin")}
-                              onClick={() => {
-                                setMenuOpen(false);
-                                void bridge.send(Commands.openAdmin, {}).catch(() => {});
-                              }}
-                            >
-                              <Icon name="admin" size={18} />
-                              <span>{t("Manage admin")}</span>
-                              <Icon
-                                name="externalLink"
-                                size={16}
-                                className="astrid-account-menu__external"
-                              />
-                            </button>
-                          </Tooltip>
-                        ) : null}
-                        <button
-                          className="astrid-account-menu__item"
-                          role="menuitem"
-                          onClick={() => {
-                            setMenuOpen(false);
-                            setSettingsOpen(true);
-                          }}
-                        >
-                          <Icon name="settings" size={18} />
-                          <span>{t("Settings")}</span>
-                        </button>
-                        <button
-                          className="astrid-account-menu__item"
-                          role="menuitem"
-                          disabled={serverUnavailable}
-                          onClick={() => {
-                            setMenuOpen(false);
-                            setAccountDialog("homeLayout");
-                          }}
-                        >
-                          <Icon name="home" size={18} />
-                          <span>{t("Edit Home")}</span>
-                        </button>
-                        {personalSupport?.requests ? (
-                          <button
-                            className="astrid-account-menu__item"
-                            role="menuitem"
-                            disabled={serverUnavailable}
-                            onClick={() => {
-                              setMenuOpen(false);
-                              setAccountDialog("requests");
-                            }}
-                          >
-                            <Icon name="plus" size={18} />
-                            <span>{t("Requests")}</span>
-                          </button>
-                        ) : null}
-                        {personalSupport?.inbox ? (
-                          <button
-                            className="astrid-account-menu__item"
-                            role="menuitem"
-                            disabled={serverUnavailable}
-                            onClick={() => {
-                              setMenuOpen(false);
-                              setAccountDialog("inbox");
-                            }}
-                          >
-                            <Icon name="info" size={18} />
-                            <span>{t("Notifications")}</span>
-                          </button>
-                        ) : null}
-                        <button
-                          className="astrid-account-menu__item"
-                          role="menuitem"
-                          disabled={serverUnavailable}
-                          onClick={() => {
-                            setMenuOpen(false);
-                            void bridge.send(Commands.profileSwitch, {}).catch(() => {});
-                          }}
-                        >
-                          <Icon name="switchProfile" size={18} />
-                          <span>{t("Switch profile")}</span>
-                        </button>
-                        <button
-                          className="astrid-account-menu__item"
-                          role="menuitem"
-                          onClick={() => {
-                            setMenuOpen(false);
-                            manageServers();
-                          }}
-                        >
-                          <Icon name="servers" size={18} />
-                          <span>{t("Manage servers…")}</span>
-                        </button>
-                        <button
-                          className="astrid-account-menu__item"
-                          role="menuitem"
-                          data-tone="destructive"
-                          onClick={() => {
-                            setMenuOpen(false);
-                            setConfirmingSignOut(true);
-                          }}
-                        >
-                          <Icon name="signOut" size={18} />
-                          <span>{t("Sign out")}</span>
-                        </button>
-                      </div>,
-                      document.body,
-                    )
-                  : null}
-              </div>
-            </>
-          }
-        />
-
-        <DialogPresence>
-          {accountDialog === "homeLayout" ? (
-            <HomeLayoutDialog onClose={() => setAccountDialog(undefined)} />
-          ) : accountDialog === "requests" ? (
-            <RequestsDialog onClose={() => setAccountDialog(undefined)} openTitle={openTitle} />
-          ) : accountDialog === "inbox" ? (
-            <InboxDialog onClose={() => setAccountDialog(undefined)} openTitle={openTitle} />
-          ) : null}
-        </DialogPresence>
-
-        {editingSidebar ? (
-          <SidebarEditor
-            destinations={destinationsByID}
-            initial={sidebarLayout}
-            onCancel={closeEditor}
-            onSave={(next) => {
-              if (!setSidebarLayout(next)) return false;
-              if (
-                selectedID &&
-                next.hidden.includes(selectedID) &&
-                !sidebarLayout.hidden.includes(selectedID)
-              )
-                openSidebar("home");
-              closeEditor();
-              return true;
-            }}
-          />
-        ) : (
-          <Sidebar
-            footer={
-              <Button
-                ref={editButton}
-                variant="subtle"
-                size="sm"
-                icon="pencil"
-                aria-label={t("Edit Sidebar")}
-                disabled={!editKey}
-                onClick={() => setEditingKey(editKey)}
+                hasLiveTV={hasLiveTV}
+                onSubmit={submitSearch}
+                onClear={() => {
+                  setSearchText("");
+                  setSearchScope(undefined);
+                  if (searchLocation?.query) {
+                    clearSearch();
+                    searchInput.current?.focus();
+                  }
+                }}
+                openTitle={openTitle}
+                openPerson={(personID, name) =>
+                  navigate({ kind: "person", personID, name, ...detailOrigin(route, home.data) })
+                }
+                playCard={playCard}
               />
             }
-            home={homeDestination}
-            groups={sidebarGroups}
-            selectedID={selectedID}
-            onSelect={selectSidebar}
-            compact={sidebarCompact}
-            destinationMenu={sidebarDestinationMenu}
-            destinationAccessory={(destination) =>
-              destination.id === "downloads" && downloadCount > 0 ? (
-                <DownloadActivityButton
-                  entries={downloadsLibrary.data?.entries ?? []}
-                  pendingRegistrations={pendingRegistrations}
-                  activityLabel={destination.activityLabel}
-                  onViewDownloads={() => selectSidebar("downloads")}
-                />
-              ) : null
+            trailing={
+              <>
+                {wrapped?.seasonal && wrappedYear !== undefined && openWrapped ? (
+                  <WrappedPresent
+                    key={wrappedYear}
+                    year={wrappedYear}
+                    inviting={wrapped.invitationYear !== undefined}
+                    ready={splash === "gone" && homeReady && !serverUnavailable}
+                    onOpen={openWrapped}
+                  />
+                ) : null}
+                <FullScreenButton />
+                {actingAdmin && !serverUnavailable ? (
+                  <ServerActivityButton openTitle={openTitle} />
+                ) : null}
+                <div className="astrid-dropdown" ref={accountTriggerRef}>
+                  <button
+                    className="astrid-toolbar__account"
+                    onClick={() => setMenuOpen((v) => !v)}
+                    aria-haspopup="menu"
+                    aria-expanded={menuOpen}
+                    aria-label={
+                      profile?.name
+                        ? t("{name}, account menu", { name: profile.name })
+                        : t("Account menu")
+                    }
+                  >
+                    <AccountProfilePhoto
+                      id={profile?.id}
+                      name={profile?.name ?? "?"}
+                      photoURL={profile?.profilePhotoURL}
+                    />
+                    <span
+                      className="astrid-toolbar__chevron"
+                      data-open={menuOpen || undefined}
+                      aria-hidden="true"
+                    >
+                      <Icon name="chevronDown" size={20} />
+                    </span>
+                  </button>
+                  {menuOpen
+                    ? createPortal(
+                        <div
+                          ref={accountMenuRef}
+                          className="astrid-menu astrid-account-menu"
+                          role="menu"
+                          tabIndex={-1}
+                          aria-label={t("Account menu")}
+                          onKeyDown={(event) => {
+                            if (event.key === "Tab") {
+                              event.preventDefault();
+                              setMenuOpen(false);
+                              accountTriggerRef.current?.querySelector("button")?.focus();
+                            } else moveMenuFocus(event);
+                          }}
+                          style={{
+                            position: "fixed",
+                            top: (accountMenuAnchor?.bottom ?? 52) + 6,
+                            right: accountMenuAnchor?.right ?? 12,
+                            zIndex: 4000,
+                          }}
+                        >
+                          <div className="astrid-account-menu__identity">
+                            <AccountProfilePhoto
+                              id={profile?.id}
+                              name={profile?.name ?? "?"}
+                              photoURL={profile?.profilePhotoURL}
+                              size={36}
+                            />
+                            <div className="astrid-account-menu__who">
+                              <span className="astrid-account-menu__profile">
+                                {profile?.name ?? t("Profile")}
+                              </span>
+                              {account?.username ? (
+                                <span className="astrid-account-menu__account">
+                                  {account.username}
+                                </span>
+                              ) : null}
+                            </div>
+                          </div>
+                          <div className="astrid-account-menu__divider" role="separator" />
+                          {actingAdmin && !serverUnavailable ? (
+                            <Tooltip label={t("Opens in your web browser")}>
+                              <button
+                                className="astrid-account-menu__item astrid-account-menu__item--external"
+                                role="menuitem"
+                                aria-label={t("Admin panel")}
+                                onClick={() => {
+                                  setMenuOpen(false);
+                                  openAdmin();
+                                }}
+                              >
+                                <Icon name="admin" size={18} />
+                                <span>{t("Admin panel")}</span>
+                                <Icon
+                                  name="externalLink"
+                                  size={16}
+                                  className="astrid-account-menu__external"
+                                />
+                              </button>
+                            </Tooltip>
+                          ) : null}
+                          <button
+                            className="astrid-account-menu__item"
+                            role="menuitem"
+                            onClick={() => {
+                              setMenuOpen(false);
+                              setSettingsOpen(true);
+                            }}
+                          >
+                            <Icon name="settings" size={18} />
+                            <span>{t("Settings")}</span>
+                          </button>
+                          <button
+                            className="astrid-account-menu__item"
+                            role="menuitem"
+                            disabled={serverUnavailable}
+                            onClick={() => {
+                              setMenuOpen(false);
+                              setAccountDialog("homeLayout");
+                            }}
+                          >
+                            <Icon name="home" size={18} />
+                            <span>{t("Edit Home")}</span>
+                          </button>
+                          {personalSupport?.requests ? (
+                            <button
+                              className="astrid-account-menu__item"
+                              role="menuitem"
+                              disabled={serverUnavailable}
+                              onClick={() => {
+                                setMenuOpen(false);
+                                setAccountDialog("requests");
+                              }}
+                            >
+                              <Icon name="request" size={18} />
+                              <span>{t("Requests")}</span>
+                            </button>
+                          ) : null}
+                          {personalSupport?.inbox ? (
+                            <button
+                              className="astrid-account-menu__item"
+                              role="menuitem"
+                              disabled={serverUnavailable}
+                              onClick={() => {
+                                setMenuOpen(false);
+                                setAccountDialog("inbox");
+                              }}
+                            >
+                              <Icon name="notifications" size={18} />
+                              <span>{t("Notifications")}</span>
+                            </button>
+                          ) : null}
+                          <button
+                            className="astrid-account-menu__item"
+                            role="menuitem"
+                            disabled={serverUnavailable}
+                            onClick={() => {
+                              setMenuOpen(false);
+                              void bridge.send(Commands.profileSwitch, {}).catch(() => {});
+                            }}
+                          >
+                            <Icon name="switchProfile" size={18} />
+                            <span>{t("Switch profile")}</span>
+                          </button>
+                          <button
+                            className="astrid-account-menu__item"
+                            role="menuitem"
+                            onClick={() => {
+                              setMenuOpen(false);
+                              manageServers();
+                            }}
+                          >
+                            <Icon name="servers" size={18} />
+                            <span>{t("Manage servers…")}</span>
+                          </button>
+                          <button
+                            className="astrid-account-menu__item"
+                            role="menuitem"
+                            data-tone="destructive"
+                            onClick={() => {
+                              setMenuOpen(false);
+                              setConfirmingSignOut(true);
+                            }}
+                          >
+                            <Icon name="signOut" size={18} />
+                            <span>{t("Sign out")}</span>
+                          </button>
+                        </div>,
+                        document.body,
+                      )
+                    : null}
+                </div>
+              </>
             }
           />
-        )}
 
-        {/* The title page's backdrop is a header wash behind the toolbar and
+          <DialogPresence>
+            {accountDialog === "homeLayout" ? (
+              <HomeLayoutDialog onClose={() => setAccountDialog(undefined)} />
+            ) : accountDialog === "requests" ? (
+              <RequestsDialog onClose={() => setAccountDialog(undefined)} openTitle={openTitle} />
+            ) : accountDialog === "inbox" ? (
+              <InboxDialog onClose={() => setAccountDialog(undefined)} openTitle={openTitle} />
+            ) : null}
+          </DialogPresence>
+
+          {editingSidebar ? (
+            <SidebarEditor
+              destinations={destinationsByID}
+              initial={sidebarLayout}
+              onCancel={closeEditor}
+              onSave={(next) => {
+                if (!setSidebarLayout(next)) return false;
+                if (
+                  selectedID &&
+                  next.hidden.includes(selectedID) &&
+                  !sidebarLayout.hidden.includes(selectedID)
+                )
+                  openSidebar("home");
+                closeEditor();
+                return true;
+              }}
+            />
+          ) : (
+            <Sidebar
+              footer={
+                <Button
+                  ref={editButton}
+                  variant="subtle"
+                  size="sm"
+                  icon="pencil"
+                  aria-label={t("Edit Sidebar")}
+                  disabled={!editKey}
+                  onClick={() => setEditingKey(editKey)}
+                />
+              }
+              home={homeDestination}
+              groups={sidebarGroups}
+              selectedID={selectedID}
+              onSelect={selectSidebar}
+              compact={sidebarCompact}
+              destinationMenu={sidebarDestinationMenu}
+              destinationAccessory={(destination) =>
+                destination.id === "downloads" && downloadCount > 0 ? (
+                  <DownloadActivityButton
+                    entries={downloadsLibrary.data?.entries ?? []}
+                    pendingRegistrations={pendingRegistrations}
+                    activityLabel={destination.activityLabel}
+                    onViewDownloads={() => selectSidebar("downloads")}
+                  />
+                ) : null
+              }
+            />
+          )}
+
+          {/* The title page's backdrop is a header wash behind the toolbar and
             the title's header/cast block, ending and fading out just below
             the cast. The poster glow fills the window instead. */}
-        <ShellBackdrop source={shownBackdrop} />
-        <div className="astrid-main__content">
-          {home.data?.failure && !serverUnavailable ? (
-            <div className="astrid-connection-notice">
-              <Icon name="warning" size={16} />
-              <span className="astrid-connection-notice__title">{home.data.failure.title}</span>
-              <span className="astrid-connection-notice__message">{home.data.failure.message}</span>
-              {home.data.failure.canRetry ? (
-                <Button size="sm" onClick={() => home.reload()}>
-                  {t("Try again")}
-                </Button>
-              ) : null}
-            </div>
-          ) : null}
+          <ShellBackdrop source={shownBackdrop} />
+          <div className="astrid-main__content">
+            {home.data?.failure && !serverUnavailable ? (
+              <div className="astrid-connection-notice">
+                <Icon name="warning" size={16} />
+                <span className="astrid-connection-notice__title">{home.data.failure.title}</span>
+                <span className="astrid-connection-notice__message">
+                  {home.data.failure.message}
+                </span>
+                {home.data.failure.canRetry ? (
+                  <Button size="sm" onClick={() => home.reload()}>
+                    {t("Try again")}
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
 
-          <main ref={pageRef} className="astrid-page">
-            {/* Keying the page by its route replays the short enter transition
+            <main ref={pageRef} className="astrid-page">
+              {/* Keying the page by its route replays the short enter transition
               whenever the page changes, without remounting on search typing. */}
-            <div
-              key={routeKey(route)}
-              className="astrid-page__transition"
-              {...(serverPageDisabled ? { inert: "" } : {})}
-            >
-              <ServerActionsDisabled.Provider value={serverPageDisabled}>
-                <CardFlagsContext.Provider value={cardFlags}>
-                  <UpdateCardFlagsContext.Provider value={updateCardFlags}>
-                    <YearNavigationContext.Provider value={yearNavigation}>
-                      <RouteView
-                        route={route}
-                        setRoute={(next) => navigate(next)}
-                        goBack={goBack}
-                        clearSearch={clearSearch}
-                        openSidebar={openSidebar}
-                        firstLibraryDestination={firstLibraryDestination}
-                        home={home}
-                        openTitle={openTitle}
-                        openWrapped={openWrapped}
-                        openCollection={openCollection}
-                        openSection={openSection}
-                        playCard={playCard}
-                        removeFromContinueWatching={removeFromContinueWatching}
-                        playFromBeginning={playFromBeginning}
-                        toggleFavorite={toggleFavorite}
-                        toggleWatchlist={toggleWatchlist}
-                        onWatchlistChanged={watchlistChanged}
-                        onFavoriteChanged={favoriteChanged}
-                        onEditMetadata={editMetadataAction}
-                        onMatch={matchItemAction}
-                        onEditItemMetadata={editItemMetadataAction}
-                        onMatchItem={matchItemByIDAction}
-                        onRefreshMetadata={refreshMetadataAction}
-                        onRefreshItemMetadata={refreshItemMetadataAction}
-                        terminology={downloadTerms}
-                        liveTV={{
-                          hasChannels: hasLiveTV,
-                          rows: hasLiveTV ? liveTVRows.data : undefined,
-                          refresh: liveTVRows.sync,
-                          onOpenAdmin: actingAdmin
-                            ? () => void bridge.send(Commands.openAdmin, {}).catch(() => {})
-                            : undefined,
-                        }}
-                        removingIDs={removingIDs}
-                        onTitleLoaded={setSidebarTitle}
-                        onBackdrop={showBackdrop}
-                        serverUnavailable={serverUnavailable}
-                        search={{
-                          query: searchLocation?.query ?? "",
-                          scope: searchLocation?.scope ?? searchScope,
-                          genre: route.kind === "search" ? route.genre : undefined,
-                          onScopeChange: (scope) =>
-                            submitSearch(searchLocation?.query ?? "", scope),
-                          onGenreChange: setSearchGenre,
-                          letter: route.kind === "search" ? route.letter : undefined,
-                          onLetterChange: setSearchLetter,
-                          onClearFilters: clearSearchFilters,
-                        }}
-                      />
-                    </YearNavigationContext.Provider>
-                  </UpdateCardFlagsContext.Provider>
-                </CardFlagsContext.Provider>
-              </ServerActionsDisabled.Provider>
-            </div>
-          </main>
-        </div>
-
-        {settingsOpen ? (
-          <SettingsOverlay
-            serverUnavailable={serverUnavailable}
-            onClose={() => setSettingsOpen(false)}
-          />
-        ) : null}
-
-        {confirmingSignOut ? (
-          <ConfirmDialog
-            title={t("Sign out?")}
-            message={t("Are you sure you want to sign out of Astrid?")}
-            icon="signOut"
-            destructive
-            confirmLabel={t("Sign out")}
-            onCancel={() => setConfirmingSignOut(false)}
-            onConfirm={() => {
-              void bridge.send(Commands.signOut, {}).catch(() => {});
-              setConfirmingSignOut(false);
-            }}
-          />
-        ) : null}
-
-        <DialogPresence>
-          {route.kind === "collection" && route.edit ? (
-            <CollectionDetailScreen
-              collectionID={route.collectionID}
-              source={route.source}
-              title={route.title}
-              onBack={() => navigate({ ...route, edit: false })}
-              onDeleted={goBack}
-            />
-          ) : null}
-        </DialogPresence>
-
-        <DialogPresence>
-          {matchingItemID ? (
-            <MatchItemDialog
-              itemID={matchingItemID}
-              onClose={closeMatchDialog}
-              onApplied={() => {
-                setMatchingItemID(undefined);
-                // Re-read the screen under the dialog (and Home's cards, through
-                // the shell's `useTitleChangeRefresh`) so every view shows the
-                // matched title's fresh facts.
-                window.dispatchEvent(
-                  new CustomEvent("astrid:title-changed", { detail: { itemID: matchingItemID } }),
-                );
-              }}
-            />
-          ) : null}
-        </DialogPresence>
-
-        <DialogPresence>
-          {editingMetadataID ? (
-            <MetadataEditDialog
-              itemID={editingMetadataID}
-              onClose={closeMetadataEditor}
-              onRefresh={(title, mode) => itemRefresh.refresh(editingMetadataID, title, mode)}
-              onMoved={setEditingMetadataID}
-              onChanged={() => {
-                // Re-read the title page (and every screen showing the item) after
-                // a save so the view under the dialog shows the new metadata.
-                window.dispatchEvent(
-                  new CustomEvent("astrid:title-changed", {
-                    detail: { itemID: editingMetadataID },
-                  }),
-                );
-              }}
-            />
-          ) : null}
-        </DialogPresence>
-
-        {unwrapping ? (
-          <WrappedTakeover
-            year={unwrapping.year}
-            origin={unwrapping.origin}
-            onClose={closeWrapped}
-          />
-        ) : null}
-
-        {splash !== "gone" && (
-          <div
-            className="astrid-splash"
-            data-leaving={splash === "leaving" || undefined}
-            role="status"
-          >
-            <AstridLogo />
+              <div
+                key={routeKey(route)}
+                className="astrid-page__transition"
+                {...(serverPageDisabled ? { inert: "" } : {})}
+              >
+                <ServerActionsDisabled.Provider value={serverPageDisabled}>
+                  <CardFlagsContext.Provider value={cardFlags}>
+                    <UpdateCardFlagsContext.Provider value={updateCardFlags}>
+                      <YearNavigationContext.Provider value={yearNavigation}>
+                        <RouteView
+                          route={route}
+                          setRoute={(next) => navigate(next)}
+                          goBack={goBack}
+                          clearSearch={clearSearch}
+                          openSidebar={openSidebar}
+                          openDownloadSettings={() => {
+                            setSettingsSection("downloads");
+                            setSettingsOpen(true);
+                          }}
+                          firstLibraryDestination={firstLibraryDestination}
+                          home={home}
+                          openTitle={openTitle}
+                          openWrapped={openWrapped}
+                          openCollection={openCollection}
+                          openSection={openSection}
+                          playCard={playCard}
+                          removeFromContinueWatching={removeFromContinueWatching}
+                          playFromBeginning={playFromBeginning}
+                          toggleFavorite={toggleFavorite}
+                          toggleWatchlist={toggleWatchlist}
+                          onWatchlistChanged={watchlistChanged}
+                          onFavoriteChanged={favoriteChanged}
+                          onEditMetadata={editMetadataAction}
+                          onMatch={matchItemAction}
+                          onEditItemMetadata={editItemMetadataAction}
+                          onMatchItem={matchItemByIDAction}
+                          onRefreshMetadata={refreshMetadataAction}
+                          onRefreshItemMetadata={refreshItemMetadataAction}
+                          liveTV={{
+                            hasChannels: hasLiveTV,
+                            rows: hasLiveTV ? liveTVRows.data : undefined,
+                            refresh: liveTVRows.sync,
+                            onOpenAdmin: actingAdmin ? openAdmin : undefined,
+                          }}
+                          removingIDs={removingIDs}
+                          onTitleLoaded={setSidebarTitle}
+                          onBackdrop={showBackdrop}
+                          serverUnavailable={serverUnavailable}
+                          search={{
+                            query: searchLocation?.query ?? "",
+                            scope: searchLocation?.scope ?? searchScope,
+                            genre: route.kind === "search" ? route.genre : undefined,
+                            onScopeChange: (scope) =>
+                              submitSearch(searchLocation?.query ?? "", scope),
+                            onGenreChange: setSearchGenre,
+                            letter: route.kind === "search" ? route.letter : undefined,
+                            onLetterChange: setSearchLetter,
+                            onClearFilters: clearSearchFilters,
+                          }}
+                        />
+                      </YearNavigationContext.Provider>
+                    </UpdateCardFlagsContext.Provider>
+                  </CardFlagsContext.Provider>
+                </ServerActionsDisabled.Provider>
+              </div>
+            </main>
           </div>
-        )}
-      </div>
-    </AppearanceContext.Provider>
+
+          {settingsOpen ? (
+            <SettingsOverlay
+              serverUnavailable={serverUnavailable}
+              initialSection={settingsSection}
+              onClose={() => {
+                setSettingsOpen(false);
+                setSettingsSection(undefined);
+              }}
+            />
+          ) : null}
+
+          {confirmingSignOut ? (
+            <ConfirmDialog
+              title={t("Sign out?")}
+              message={t("Are you sure you want to sign out of Astrid?")}
+              icon="signOut"
+              destructive
+              confirmLabel={t("Sign out")}
+              onCancel={() => setConfirmingSignOut(false)}
+              onConfirm={() => {
+                void bridge.send(Commands.signOut, {}).catch(() => {});
+                setConfirmingSignOut(false);
+              }}
+            />
+          ) : null}
+
+          <DialogPresence>
+            {route.kind === "collection" && route.edit ? (
+              <CollectionDetailScreen
+                collectionID={route.collectionID}
+                source={route.source}
+                title={route.title}
+                onBack={() => navigate({ ...route, edit: false })}
+                onDeleted={goBack}
+              />
+            ) : null}
+          </DialogPresence>
+
+          <DialogPresence>
+            {matchingItemID ? (
+              <MatchItemDialog
+                itemID={matchingItemID}
+                onClose={closeMatchDialog}
+                onApplied={() => {
+                  setMatchingItemID(undefined);
+                  // Re-read the screen under the dialog (and Home's cards, through
+                  // the shell's `useTitleChangeRefresh`) so every view shows the
+                  // matched title's fresh facts.
+                  window.dispatchEvent(
+                    new CustomEvent("astrid:title-changed", { detail: { itemID: matchingItemID } }),
+                  );
+                }}
+              />
+            ) : null}
+          </DialogPresence>
+
+          <DialogPresence>
+            {editingMetadataID ? (
+              <MetadataEditDialog
+                itemID={editingMetadataID}
+                onClose={closeMetadataEditor}
+                onRefresh={(title, mode) => itemRefresh.refresh(editingMetadataID, title, mode)}
+                onMoved={setEditingMetadataID}
+                onChanged={() => {
+                  // Re-read the title page (and every screen showing the item) after
+                  // a save so the view under the dialog shows the new metadata.
+                  window.dispatchEvent(
+                    new CustomEvent("astrid:title-changed", {
+                      detail: { itemID: editingMetadataID },
+                    }),
+                  );
+                }}
+              />
+            ) : null}
+          </DialogPresence>
+
+          {unwrapping ? (
+            <WrappedTakeover
+              year={unwrapping.year}
+              origin={unwrapping.origin}
+              onClose={closeWrapped}
+            />
+          ) : null}
+
+          {splash !== "gone" && (
+            <div
+              className="astrid-splash"
+              data-leaving={splash === "leaving" || undefined}
+              role="status"
+            >
+              <AstridLogo />
+            </div>
+          )}
+        </div>
+      </AppearanceContext.Provider>
+    </LibraryTermsProvider>
   );
 }
 
@@ -1945,6 +1976,7 @@ function RouteView({
   goBack,
   clearSearch,
   openSidebar,
+  openDownloadSettings,
   firstLibraryDestination,
   home,
   openTitle,
@@ -1964,7 +1996,6 @@ function RouteView({
   onMatchItem,
   onRefreshMetadata,
   onRefreshItemMetadata,
-  terminology,
   liveTV,
   removingIDs,
   onTitleLoaded,
@@ -1977,6 +2008,7 @@ function RouteView({
   goBack: () => void;
   clearSearch: () => void;
   openSidebar: (id: SidebarId) => void;
+  openDownloadSettings: () => void;
   firstLibraryDestination?: SidebarId;
   home: HomeScreenState;
   openTitle: (itemID: string) => void;
@@ -2006,7 +2038,6 @@ function RouteView({
   onMatchItem?: (itemID: string) => void;
   onRefreshMetadata?: (card: CatalogCardPayload) => void;
   onRefreshItemMetadata?: (itemID: string, title: string) => void;
-  terminology: DownloadTerminology;
   liveTV: {
     hasChannels: boolean;
     rows?: LiveTVHomeRows;
@@ -2102,7 +2133,7 @@ function RouteView({
           onMatchItem={onMatchItem}
           onRefreshMetadata={onRefreshMetadata}
           onRefreshItemMetadata={onRefreshItemMetadata}
-          terminology={terminology}
+          onOpenDownloads={() => openSidebar("downloads")}
           serverUnavailable={serverUnavailable}
         />
       );
@@ -2277,7 +2308,8 @@ function RouteView({
           return (
             <DownloadsScreen
               openTitle={openTitle}
-              terminology={terminology}
+              onOpenSettings={openDownloadSettings}
+              onBrowseLibraries={browseLibraries}
               serverUnavailable={serverUnavailable}
             />
           );

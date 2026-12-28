@@ -1,4 +1,3 @@
-import { Notice } from "../../components/common/Notice";
 // Edits the rows of Home for the acting profile. Silo keeps the arrangement,
 // so it applies everywhere the profile signs in.
 import { useRef, useState } from "react";
@@ -7,9 +6,11 @@ import { Commands } from "../../bridge/types";
 import type { CommandName, HomeLayoutPayload } from "../../bridge/types";
 import { Button } from "../../components/common/Button";
 import { ConfirmDialog } from "../../components/common/ConfirmDialog";
+import { DiscardChangesDialog } from "../../components/common/DiscardChangesDialog";
 import { DialogFrame } from "../../components/common/DialogFrame";
 import { Icon } from "../../components/common/Icon";
 import { SkeletonText } from "../../components/common/Skeleton";
+import { Notice } from "../../components/common/Notice";
 import { Tooltip } from "../../components/common/Tooltip";
 import { SearchableSelect } from "../../components/forms/SearchableSelect";
 import { ReorderGhost } from "../../components/layout/ReorderGhost";
@@ -25,6 +26,7 @@ export function HomeLayoutDialog({ onClose }: { onClose: () => void }) {
   const [preview, setPreview] = useState<string[] | null>(null);
   const [renaming, setRenaming] = useState<string>();
   const [resetting, setResetting] = useState(false);
+  const [discarding, setDiscarding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [announcement, announce] = useState("");
@@ -68,7 +70,10 @@ export function HomeLayoutDialog({ onClose }: { onClose: () => void }) {
       await bridge.send(command, payload);
       onClose();
     } catch (reason) {
-      setError((reason as { message?: string } | undefined)?.message ?? t("That didn't work."));
+      setError(
+        (reason as { message?: string } | undefined)?.message ??
+          t("Your Home rows couldn't be saved. Try again."),
+      );
       setResetting(false);
       setBusy(false);
     }
@@ -79,7 +84,7 @@ export function HomeLayoutDialog({ onClose }: { onClose: () => void }) {
       <ConfirmDialog
         title={t("Reset Home?")}
         message={t(
-          "Home goes back to the server's own layout on all your devices. Rows you added are deleted.",
+          "Home goes back to your server's layout on all your devices. Rows you added are deleted.",
         )}
         icon="retry"
         destructive
@@ -90,12 +95,26 @@ export function HomeLayoutDialog({ onClose }: { onClose: () => void }) {
       />
     );
 
+  if (discarding)
+    return (
+      <DiscardChangesDialog
+        message={t("Your changes to Home will be lost.")}
+        onKeep={() => setDiscarding(false)}
+        onDiscard={onClose}
+      />
+    );
+
   return (
     <DialogFrame
       className="astrid-edit-profile astrid-home-layout"
       titleID="astrid-home-layout-title"
       busy={busy || Boolean(draggingID)}
-      onCancel={() => (renaming ? setRenaming(undefined) : onClose())}
+      onCancel={() => {
+        if (renaming) setRenaming(undefined);
+        // A stray click outside must not throw the arrangement away.
+        else if (edit) setDiscarding(true);
+        else onClose();
+      }}
     >
       <h2 id="astrid-home-layout-title" className="astrid-confirm__title">
         {t("Edit Home")}
@@ -103,7 +122,18 @@ export function HomeLayoutDialog({ onClose }: { onClose: () => void }) {
       <p className="astrid-home-layout__note">
         {t("Changes apply to this profile on all your devices.")}
       </p>
-      {layout.error ? <Notice tone="error">{layout.error.message}</Notice> : null}
+      {layout.error ? (
+        <Notice
+          tone="error"
+          action={
+            <Button type="button" size="sm" onClick={() => void layout.reload()}>
+              {t("Try again")}
+            </Button>
+          }
+        >
+          {layout.error.message}
+        </Notice>
+      ) : null}
       {!layout.data && !layout.error ? <SkeletonText lines={6} /> : null}
       <div ref={list} className="sidebar-editor astrid-home-layout__rows">
         {shown.map((row) => (
@@ -169,7 +199,7 @@ export function HomeLayoutDialog({ onClose }: { onClose: () => void }) {
           disabled={busy || !layout.data}
           onClick={() => setResetting(true)}
         >
-          {t("Reset")}
+          {t("Reset…")}
         </Button>
         <Button type="button" disabled={busy} onClick={onClose}>
           {t("Cancel")}

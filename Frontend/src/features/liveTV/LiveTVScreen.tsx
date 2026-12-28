@@ -1,3 +1,4 @@
+import { useLibraryTerms } from "../../libraryTerms";
 import { DialogPresence } from "../../components/common/DialogPresence";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import {
@@ -107,7 +108,7 @@ export function LiveTVScreen({
           retry={canRetry ? () => void state.reload() : undefined}
           action={
             canTurnOn && onOpenAdmin
-              ? { label: t("Open server admin"), onClick: onOpenAdmin }
+              ? { label: t("Open admin panel"), onClick: onOpenAdmin }
               : undefined
           }
         />
@@ -128,6 +129,7 @@ function LiveTVChannels({
   onFilterChange: (filter: LiveTVFilter) => void;
 }) {
   const pageRef = useRef<HTMLDivElement>(null);
+  const terms = useLibraryTerms();
   const [view, setView] = useStoredChoice(VIEW_KEY, VIEWS);
   const lineup = useCommandState<LiveTVLineup>(Commands.liveTVLineup);
   useBridgeEvent(Events.liveTVChanged, () => void lineup.sync());
@@ -171,7 +173,7 @@ function LiveTVChannels({
             id: "programKind",
             label: t("Programme type"),
             value: filter.programKind,
-            options: programKinds(),
+            options: programKinds(terms),
             anyLabel: t("All programmes"),
             onChange: (programKind) => onFilterChange({ ...filter, programKind }),
           },

@@ -194,7 +194,7 @@ export function monitorModeLabel(mode: string): string {
     case "specific_seasons":
       return t("Selected seasons");
     default:
-      return mode;
+      return t("New episodes");
   }
 }
 
@@ -212,12 +212,12 @@ export function qualityUnavailableDetail(
         : t("Above this profile's playback quality limit.");
     case "sourceResolution":
       return limits?.maxSourceHeight
-        ? t("This title only has up to {height}p media — Astrid doesn't upscale downloads.", {
+        ? t("This title is only available up to {height}p.", {
             height: String(limits.maxSourceHeight),
           })
-        : t("This title doesn't have that resolution — Astrid doesn't upscale downloads.");
+        : t("This title isn't available at that resolution.");
     case "batchQuality":
-      return t("Whole-season downloads are limited to Best quality on this server.");
+      return t("This server only downloads whole seasons at Best quality.");
     default:
       return "";
   }
@@ -237,9 +237,12 @@ export function monitorModeDetail(mode: string, seriesTerm = t("series")): strin
     case "latest_season":
       return t("Keep the latest season of this {library} downloaded.", { library: seriesTerm });
     case "specific_seasons":
-      return t("Download episodes from the seasons you choose for this {library}.", {
-        library: seriesTerm,
-      });
+      return t(
+        "Download every episode in this {library}'s current seasons, but not in later ones.",
+        {
+          library: seriesTerm,
+        },
+      );
     default:
       return seriesTerm;
   }

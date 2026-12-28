@@ -28,6 +28,8 @@ what the sheet is for.
   untouched (`!busy`); preserve unsaved input.
 - Use `ConfirmDialog` for destructive actions (`destructive` styles the confirm
   button) — do not hand-roll a confirmation.
+- `ConfirmDialog` leaves before it runs `onConfirm`. Clear the state that shows
+  it there, and report a failure on the page behind it.
 - Every dialog and sheet opens and closes through `useDialogTransition`. Wrap a
   dialog that its parent may remove, such as after a save, in `DialogPresence`
   so that it fades out before it unmounts. Under Reduce Motion it only fades.
@@ -73,9 +75,11 @@ Structure (all three sheets share it, so new sheets should too):
   `Save` (primary, disabled while clean) · destructive action. The summary
   (`astrid-metadata-dialog__summary`) says "No changes" or "N unsaved changes".
   Read-only sheets show just `Close`.
-- **Backdrop clicks never dismiss a sheet with a form.** Edit Metadata asks
-  before Escape or Close discards unsaved edits. Sheets are portaled to
-  `document.body` via `createPortal`.
+- **Backdrop clicks never dismiss a sheet with a form.** Every way out of a
+  form with unsaved changes asks first through `DiscardChangesDialog`. Pass
+  `dirty` to `CollectionSheet` and close from its footer with the
+  `requestClose` it hands you. Sheets are portaled to `document.body` via
+  `createPortal`.
 
 ## 2. Form controls
 
@@ -236,7 +240,8 @@ One pattern covers every form.
 | **Toast** | Transient outcome of an action. Never the only copy of an error the viewer must act on in a form. See [Toasts](#toasts). | `showToast`, `toastMessages` |
 | **StateView** | Full empty / error / unavailable state: one glyph, a short title, a sentence and at most one primary action (e.g. Retry, or "New collection"). | `StateView` from `components/common` |
 | **Skeleton** | Loading placeholder that mirrors the loaded layout's geometry (grid cards, rows), shown only after a short delay so fast answers never flash. | `Skeleton`, `PageSkeletons`, `CollectionsSkeleton` |
-| **Menu / context menu** | Secondary actions on an item (collection card ⋯ menu: open, sync, share, delete; right-click on poster cards). | `ContextMenu`, `.astrid-menu`, `.astrid-account-menu__item` |
+| **Menu / context menu** | Secondary actions on an item (collection card ⋯ menu: open, sync, share, delete; right-click on poster cards). Arrow keys walk every menu and Escape returns focus. | `ContextMenu`, `.astrid-menu`, `.astrid-account-menu__item` |
+| **Popover** | A small panel under a button, such as server or download activity. `usePopover` handles outside presses, Escape and focus. | `usePopover`, `.astrid-activity-popover` |
 | **Empty states** | Say what the view is for and offer the single next step. Never a dead end. | `StateView` |
 
 ## 4. Copy and interaction conventions
@@ -248,6 +253,17 @@ One pattern covers every form.
   cards pop in, the others glide with `transform`, and nothing on screen is
   replaced by a skeleton. Pass `CommandState.liveRevision` to `PosterGrid` and
   `PosterRow`, or wrap the items in `LiveItems`.
+- Show the reason native sent, through `errorMessage(error, fallback)`. A bridge
+  error is a plain object, so `instanceof Error` misses it. The fallback names
+  what failed. Keep status codes, headers and API terms out of the interface.
+- Name films and shows after the profile's libraries, on every screen. React
+  reads them with `useLibraryTerms` and `kindName` (`src/libraryTerms.ts`) and
+  Swift with `LibraryTerminology` or `SearchScopeTitles`. Without a library
+  they fall back to movie and series.
+- Use one name for each thing: **Favourites** and **Watchlist** are places and
+  take capitals, **Mark as watched** is the action, new episodes **download
+  automatically**, and the **admin panel** is Silo's web page while the
+  **server admin** is a person.
 - Confirm destructive actions with `ConfirmDialog`; the confirm label is a verb
   ("Delete", "Stop sharing"), not "OK".
 - Filters that the account has nothing for fall back to a valid default (e.g.

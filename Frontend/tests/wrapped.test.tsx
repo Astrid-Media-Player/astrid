@@ -14,6 +14,7 @@ import {
 } from "../src/bridge/types";
 import { BrowseScreen } from "../src/features/home/BrowseScreen";
 import { WrappedPresent, WrappedTakeover } from "../src/features/wrapped";
+import { libraryTerms } from "../src/libraryTerms";
 import { buildScenes, castOf } from "../src/features/wrapped/scenes";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -102,7 +103,7 @@ function reduceMotion(reduce: boolean) {
 describe("scenes", () => {
   it("tells only what the server reported, and keeps midnight", () => {
     const ids = (report: WrappedReport) =>
-      buildScenes(report, castOf(report)).map((scene) => scene.id);
+      buildScenes(report, castOf(report), libraryTerms()).map((scene) => scene.id);
     expect(ids(sparse)).toEqual(["time", "months"]);
     expect(ids(fixture())).toEqual([
       "time",

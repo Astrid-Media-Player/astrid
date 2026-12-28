@@ -25,25 +25,39 @@ export function installSmoothScrolling() {
     const elapsed = Math.max(4, time - lastTime);
     lastTime = time;
     const step = remaining * (1 - Math.exp(-elapsed / 45));
-    active.scrollTop = Math.abs(remaining) <= 1 ? target :
-      position + Math.sign(step) * Math.max(1, Math.abs(step));
+    active.scrollTop =
+      Math.abs(remaining) <= 1 ? target : position + Math.sign(step) * Math.max(1, Math.abs(step));
     if (active.scrollTop === position || Math.abs(target - active.scrollTop) < 0.5) return stop();
     position = active.scrollTop;
     frame = requestAnimationFrame(animate);
   }
 
   function wheel(event: WheelEvent) {
-    if (reduced.matches || event.defaultPrevented || !event.cancelable || event.ctrlKey || event.metaKey ||
-        event.shiftKey || event.deltaX || !event.deltaY || !(event.target instanceof Element) ||
-        event.target.closest("input, textarea, select, [contenteditable]")) return stop();
+    if (
+      reduced.matches ||
+      event.defaultPrevented ||
+      !event.cancelable ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      event.deltaX ||
+      !event.deltaY ||
+      !(event.target instanceof Element) ||
+      event.target.closest("input, textarea, select, [contenteditable]")
+    )
+      return stop();
 
     for (let node: Element | null = event.target; node; node = node.parentElement) {
       const max = node.scrollHeight - node.clientHeight;
       if (max <= 0) continue;
       const style = getComputedStyle(node);
       if (style.overflowY !== "auto" && style.overflowY !== "scroll") continue;
-      const unit = event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? node.clientHeight :
-        event.deltaMode === WheelEvent.DOM_DELTA_LINE ? parseFloat(style.lineHeight) || 16 : 1;
+      const unit =
+        event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+          ? node.clientHeight
+          : event.deltaMode === WheelEvent.DOM_DELTA_LINE
+            ? parseFloat(style.lineHeight) || 16
+            : 1;
       const current = node.scrollTop;
       const continuing = active === node && current === position;
       const next = scrollTarget(current, continuing ? target : current, event.deltaY * unit, max);

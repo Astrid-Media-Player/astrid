@@ -37,8 +37,42 @@ describe("server activity button", () => {
     expect(t("Server activity")).toBe("Server activity");
     expect(t("1 stream playing")).toBe("1 stream playing");
     expect(t("{count} streams playing", { count: 3 })).toBe("3 streams playing");
-    expect(t("Nothing playing right now.")).toBe("Nothing playing right now.");
     expect(t("Paused")).toBe("Paused");
+  });
+
+  it("names running tasks when nobody is watching", async () => {
+    const { receive, bridge } = createShim((request) =>
+      receive({
+        id: request.id,
+        ok: true,
+        result: {
+          schema: "admin.activity.v1",
+          available: true,
+          streams: [],
+          jobs: [{ id: "job-1", title: "Scanning Films" }],
+          watchingCount: 0,
+        },
+      }),
+    );
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(
+        <BridgeProvider bridge={new BridgeClient(bridge)}>
+          <ServerActivityButton openTitle={() => {}} />
+        </BridgeProvider>,
+      );
+    });
+    // Each `act` flushes what the poll has answered so far.
+    await vi.waitFor(async () => {
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+      expect(container.querySelector("button")?.getAttribute("aria-label")).toBe(
+        "Server activity · 1 task running",
+      );
+    });
+    act(() => root.unmount());
+    container.remove();
   });
 
   it("shows a small poster for playing streams and keeps the glyph fallback", async () => {

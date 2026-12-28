@@ -237,14 +237,14 @@ describe("Live TV page", () => {
       "tv.state": () => ({ availability, playsLiveSources: false, hasHomeRows: false }),
     });
     expect(text()).toContain(words);
-    expect(Boolean(button("Open server admin"))).toBe(canTurnOn);
+    expect(Boolean(button("Open admin panel"))).toBe(canTurnOn);
     expect(requests("tv.onNow")).toHaveLength(0);
   });
 
   it("tells an admin what to do and everyone else who to ask", async () => {
     const answers: Answers = { "tv.state": () => ({ availability: "disabled" }) };
     await show(screen({ onOpenAdmin: () => {} }), answers);
-    expect(text()).toContain("Turn it on in the server admin");
+    expect(text()).toContain("Turn it on in the admin panel");
     await show(screen({ onOpenAdmin: undefined }), answers);
     expect(text()).toContain("Your server admin can turn it on.");
   });

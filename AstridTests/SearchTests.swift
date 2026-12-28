@@ -407,8 +407,8 @@ struct SearchScopeTitlesTests {
     func scopeTitlesFallBackToTheStandardWording() {
         let titles = SearchScopeTitles(libraries: [])
         #expect(titles.title(for: .movie) == "Movies")
-        #expect(titles.title(for: .series) == "Shows")
-        #expect(titles.title(for: .video) == "Movies & Shows")
+        #expect(titles.title(for: .series) == "Series")
+        #expect(titles.title(for: .video) == "Movies & Series")
     }
 
     @Test

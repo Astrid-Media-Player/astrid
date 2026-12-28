@@ -301,9 +301,9 @@ export function CollectionsScreen({ openCollection }: CollectionsScreenProps) {
             icon="collection"
             title={t("No collections yet")}
             detail={
-              filter === "mine"
-                ? t("You haven't made a collection yet. Start one today with New collection.")
-                : t("Create a collection to group titles the way you want.")
+              canCreate
+                ? t("Create a collection to group titles the way you want.")
+                : t("Collections shared with this profile will appear here.")
             }
             action={
               canCreate
@@ -616,11 +616,11 @@ function OwnCollectionCard({
         </button>
         {canReorder ? (
           <div className="astrid-collections__card-actions">
-            <Tooltip label={t("Drag to reorder")}>
+            <Tooltip label={t("Drag to reorder, or use the left and right arrow keys")}>
               <button
                 type="button"
                 className="astrid-collections__drag"
-                aria-label={t("Drag to reorder")}
+                aria-label={t("Drag to reorder, or use the left and right arrow keys")}
                 disabled={dragging}
                 onClick={(event) => event.stopPropagation()}
                 onKeyDown={(event) => {
@@ -656,12 +656,7 @@ function SharedGroup({
       className="astrid-collections__section"
       aria-label={`${t("Shared with me")} — ${creator}`}
     >
-      <h3 className="astrid-collections__heading">
-        {creator}
-        <span className="astrid-collections__heading-note">
-          {t("by {name}", { name: creator })}
-        </span>
-      </h3>
+      <h3 className="astrid-collections__heading">{t("Shared by {name}", { name: creator })}</h3>
       <div className="astrid-grid">
         {group.collections.map((collection) => (
           <button

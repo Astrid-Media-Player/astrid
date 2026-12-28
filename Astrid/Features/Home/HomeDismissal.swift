@@ -68,16 +68,15 @@ nonisolated enum HomeDismissResult: Equatable, Sendable {
     /// Silo accepted the dismissal (2xx) and the surface row was refreshed.
     case dismissed
     /// Silo refused the request, the network failed, or the card could not be
-    /// found in the surface row. Carries a message that names the reason
-    /// (including the HTTP status and Silo's problem details when there was
-    /// one), so the UI can show something meaningful.
+    /// found in the surface row. Carries a message that names the reason, with
+    /// Silo's problem details when there were any.
     case failed(HomeDismissFailure)
 }
 
 /// Why a dismissal could not be completed.
 nonisolated struct HomeDismissFailure: Error, Equatable, Sendable {
     /// A user-presentable reason. Includes Silo's own detail and field errors
-    /// for an HTTP refusal, and the HTTP status.
+    /// for a refusal. The status and code below are for diagnostics.
     let message: String
     /// The HTTP status when Silo refused the request.
     let statusCode: Int?
@@ -117,16 +116,15 @@ nonisolated struct HomeDismissFailure: Error, Equatable, Sendable {
         let surfaceName = surfaceTitle(surface)
         return HomeDismissFailure(
             message: L10n.string(
-                "Silo did not include a progress timestamp or series for this item, "
-                    + "so it can't be removed from {surface}.",
+                "Your server didn't send enough detail about this title to remove it from {surface}.",
                 arguments: ["surface": surfaceName]
             ),
             statusCode: nil, code: "unsupported_item"
         )
     }
 
-    /// A failure in the terms the person can act on, preserving the server's
-    /// status, problem code, detail and field-level reasons.
+    /// A failure in the terms the person can act on, with the server's detail
+    /// and field-level reasons. Its status and problem code are kept beside it.
     static func error(_ error: Error, surface: String) -> HomeDismissFailure {
         let surfaceName = surfaceTitle(surface)
         switch error as? SiloAPIError {
@@ -134,14 +132,14 @@ nonisolated struct HomeDismissFailure: Error, Equatable, Sendable {
             let explanation = problem.explanation
             let detail = explanation.isEmpty ? problem.title : explanation
             let message = L10n.string(
-                "Silo couldn't remove the item from {surface} (HTTP {status}, {code}): {detail}",
-                arguments: ["surface": surfaceName, "status": String(problem.status), "code": problem.code, "detail": detail]
+                "Your server couldn't remove this from {surface}. {detail}",
+                arguments: ["surface": surfaceName, "detail": detail]
             )
             return failure(message, statusCode: problem.status, code: problem.code)
         case .malformedProblem(let statusCode):
             let message = L10n.string(
-                "Silo answered HTTP {status} without a problem description while removing the item from {surface}.",
-                arguments: ["status": String(statusCode), "surface": surfaceName]
+                "Your server couldn't remove this from {surface}, and didn't say why. Try again.",
+                arguments: ["surface": surfaceName]
             )
             return failure(message, statusCode: statusCode, code: "malformed_problem")
         case .network(let urlError):
@@ -150,20 +148,21 @@ nonisolated struct HomeDismissFailure: Error, Equatable, Sendable {
                 arguments: ["transport": Self.transportMessage(urlError), "surface": surfaceName]
             )
             return failure(message, statusCode: nil, code: "network_error")
-        case .decodingFailed(let statusCode, let detail):
+        case .decodingFailed(let statusCode, _):
             let message = L10n.string(
-                "Astrid could not read Silo's answer (HTTP {status}): {detail}",
-                arguments: ["status": String(statusCode), "detail": detail]
+                "Astrid couldn't read your server's answer, so this may still be in {surface}.",
+                arguments: ["surface": surfaceName]
             )
             return failure(message, statusCode: statusCode, code: "decoding_failed")
         case .undecodableResponse:
             let message = L10n.string(
-                "Astrid could not read Silo's answer while removing the item from {surface}.",
+                "Astrid couldn't read your server's answer, so this may still be in {surface}.",
                 arguments: ["surface": surfaceName]
             )
             return failure(message, statusCode: nil, code: "decoding_failed")
-        case .serializationFailed(let detail):
-            let message = L10n.string("Astrid could not prepare the request: {detail}", arguments: ["detail": detail])
+        case .serializationFailed:
+            let message = L10n.string(
+                "This couldn't be removed from {surface}. Try again.", arguments: ["surface": surfaceName])
             return failure(message, statusCode: nil, code: "serialization_failed")
         case nil:
             let message = L10n.string(

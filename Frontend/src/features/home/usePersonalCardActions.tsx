@@ -1,3 +1,4 @@
+import { capitalizeTerm, useLibraryTerms } from "../../libraryTerms";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { useBridge } from "../../app/BridgeContext";
@@ -20,6 +21,7 @@ export function usePersonalCardActions(kind: BrowsePageKind): {
   dialogs: ReactNode;
 } {
   const bridge = useBridge();
+  const terms = useLibraryTerms();
   const support = useCommandState<PersonalSupport>(Commands.personalSupport, {}).data;
   const [removing, setRemoving] = useState<{ card: CatalogCardPayload; wholeShow: boolean }>();
   const [busy, setBusy] = useState(false);
@@ -65,7 +67,9 @@ export function usePersonalCardActions(kind: BrowsePageKind): {
             ? [
                 {
                   id: "removeShowHistory",
-                  label: t("Remove Whole Show from History"),
+                  label: t("Remove Whole {library} from History", {
+                    library: capitalizeTerm(terms.shows.singular),
+                  }),
                   icon: "trash" as const,
                   destructive: true,
                 },
@@ -102,7 +106,7 @@ export function usePersonalCardActions(kind: BrowsePageKind): {
           <ConfirmDialog
             title={
               removing.wholeShow
-                ? t("Remove the whole show from History?")
+                ? t("Remove the whole {library} from History?", { library: terms.shows.singular })
                 : t("Remove “{title}” from History?", { title: removing.card.headline })
             }
             message={t("This can't be undone.")}

@@ -72,15 +72,11 @@ describe("PlaybackOverlay resume prompt", () => {
     await settleOpen();
     expect(backdrop()?.hasAttribute("data-open")).toBe(true);
     expect(backdrop()?.textContent).toContain("Half Loop");
-    expect(backdrop()?.textContent).toContain(
-      "You can resume from 5:12 or start over from the beginning?",
-    );
+    expect(backdrop()?.textContent).toContain("You stopped at 5:12.");
     await act(async () => {
       receive({ event: "playback.resume", payload: { ...prompt, positionSeconds: 3723.9 } });
     });
-    expect(backdrop()?.textContent).toContain(
-      "You can resume from 1:02:03 or start over from the beginning?",
-    );
+    expect(backdrop()?.textContent).toContain("You stopped at 1:02:03.");
     await act(async () => root.unmount());
   });
 

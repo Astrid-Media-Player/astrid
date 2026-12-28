@@ -16,15 +16,17 @@ import Testing
 @MainActor
 struct AppMenuCommandTests {
     /// Search, Favourites and Switch Profile read the server. Settings,
-    /// Downloads and Sign Out still work through an outage.
+    /// Downloads, Back and Sign Out still work through an outage.
     @Test
     func commandsAreOfferedWhereTheInterfaceCanAnswer() {
         func offered(_ stage: WebAppStateSnapshot.Stage, reachable: Bool) -> [AppCommand] {
-            [AppCommand.settings, .search, .favorites, .downloads, .switchProfile, .signOut]
+            [AppCommand.settings, .search, .favorites, .downloads, .back, .switchProfile, .signOut]
                 .filter { $0.isAvailable(at: stage, serverIsReachable: reachable) }
         }
-        #expect(offered(.home, reachable: true) == [.settings, .search, .favorites, .downloads, .switchProfile, .signOut])
-        #expect(offered(.home, reachable: false) == [.settings, .downloads, .signOut])
+        #expect(offered(.home, reachable: true) == [
+            .settings, .search, .favorites, .downloads, .back, .switchProfile, .signOut
+        ])
+        #expect(offered(.home, reachable: false) == [.settings, .downloads, .back, .signOut])
         #expect(offered(.profilePicker, reachable: true) == [.signOut])
         #expect(offered(.signIn, reachable: true).isEmpty)
         #expect(offered(.connection, reachable: true).isEmpty)
@@ -44,6 +46,22 @@ struct AppMenuCommandTests {
         #expect(!controller.accepts(.settings))
         controller.perform(.settings)
         #expect(commands == 0)
+    }
+
+    /// The interface says when a page is open, which is what Back is dimmed by.
+    @Test
+    func theInterfaceReportsWhetherThereIsAPageToLeave() async throws {
+        let container = try ModelContainer(
+            for: SavedServer.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let controller = WebSessionController(modelContext: ModelContext(container), openExternal: { _ in })
+        defer { controller.stop() }
+        #expect(!controller.canGoBack)
+        _ = try await controller.handleMacCommand(WebBridgeCommands.macSetCanGoBack, ["canGoBack": .bool(true)])
+        #expect(controller.canGoBack)
+        #expect(!controller.accepts(.back), "Only Home has pages to leave")
+        await #expect(throws: WebBridgeError.self) {
+            try await controller.handleMacCommand(WebBridgeCommands.macSetCanGoBack, ["canGoBack": .string("yes")])
+        }
     }
 
     /// The Help destinations are the Astrid repository and Silo Server's site.

@@ -283,7 +283,7 @@ struct PlayerControls: View {
         .buttonStyle(PlayerPlayButtonStyle())
         .frame(width: 56, height: 56)
         .contentShape(.rect)
-        .help(model.playbackToggleLabel)
+        .help(model.canTogglePlayback ? "\(model.playbackToggleLabel) (Space)" : model.playbackToggleLabel)
         .accessibilityIdentifier("player-play-button")
         .accessibilityLabel(model.playbackToggleLabel)
     }

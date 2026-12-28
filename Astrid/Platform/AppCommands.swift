@@ -16,6 +16,8 @@ enum AppCommand: String, Sendable {
     case search
     case favorites
     case downloads
+    /// Leave the page a title, person or search opened.
+    case back
     /// Return to the profile picker so another profile can watch.
     case switchProfile
     /// Sign the account out (confirmed by the interface first).
@@ -25,7 +27,7 @@ enum AppCommand: String, Sendable {
     func isAvailable(at stage: WebAppStateSnapshot.Stage, serverIsReachable: Bool) -> Bool {
         switch self {
         // Downloads on this Mac open without the server.
-        case .settings, .downloads: stage == .home
+        case .settings, .downloads, .back: stage == .home
         case .signOut: stage == .home || stage == .profilePicker
         case .search, .favorites, .switchProfile: stage == .home && serverIsReachable
         }
@@ -34,14 +36,18 @@ enum AppCommand: String, Sendable {
 
 extension WebSessionController {
     func accepts(_ command: AppCommand) -> Bool {
-        command.isAvailable(at: currentStage, serverIsReachable: !isServerUnavailable)
+        guard command.isAvailable(at: currentStage, serverIsReachable: !isServerUnavailable) else { return false }
+        return command != .back || canGoBack || playback.mode == .full
     }
 
     /// Runs a command the menu bar or the Dock offers. The interface answers it
     /// under the full player, so the player collapses first.
     func perform(_ command: AppCommand) {
         guard accepts(command) else { return }
+        let coversThePage = playback.mode == .full
         playback.minimise()
+        // Leaving the full player is the step back. The page under it stays.
+        if command == .back, coversThePage { return }
         emitEvent(WebBridgeEvents.command, WebAppCommandPayload(command: command.rawValue))
     }
 }

@@ -231,7 +231,7 @@ struct PlayerControlsTests {
         #expect(choices.count == 2)
         #expect(choices.map(\.title) == ["English", "French"])
         // A burn-in-only track says what choosing it costs.
-        #expect(choices[1].detail == "Burns in (transcodes)")
+        #expect(choices[1].detail == "Your server converts the video to show these")
         #expect(choices[0].detail == nil)
         // Nothing is marked until the player reports a selection.
         #expect(choices.allSatisfy { !$0.isSelected })

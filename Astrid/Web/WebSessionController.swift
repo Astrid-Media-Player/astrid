@@ -31,6 +31,8 @@ final class WebSessionController {
     /// player chrome render above the hosted frontend; this controller drives
     /// them and forwards their state.
     let playback = PlaybackStage()
+    /// Whether the interface has a page to go back to, for the menu bar.
+    var canGoBack = false
     @ObservationIgnored let playbackSourceResolver = PlaybackSourceResolver()
     // MARK: - Downloads
 

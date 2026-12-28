@@ -14,10 +14,9 @@ enum ServerConnectionMessage {
         case .noCandidates, .malformedAddress:
             return validationMessage(for: ServerAddressFormatter.ValidationError.invalidAddress)
         case .unsupportedAPI(let major):
-            return L10n.string(
-                "This server speaks Silo API v{major}. Astrid needs Silo API v2. Update the server, then try again.",
-                arguments: ["major": String(major)]
-            )
+            return major < 2
+                ? L10n.string("This server runs an older Silo than Astrid needs. Update Silo on the server, then try again.")
+                : L10n.string("This server runs a newer Silo than this version of Astrid supports. Update Astrid, then try again.")
         case .cancelled:
             return L10n.string("The connection was cancelled.")
         case .allAttemptsFailed(_, let primary):
@@ -59,7 +58,7 @@ enum ServerConnectionMessage {
         case .invalidPort:
             return L10n.string("The port must be a number from 1 to 65535.")
         case .invalidAddress:
-            return L10n.string("That address is not an IP address, domain name or web address Astrid understands.")
+            return L10n.string("Astrid doesn't recognise that address. Enter one like 192.168.1.20 or silo.example.com.")
         default:
             return L10n.string("Enter the IP address or domain of your Silo server.")
         }
@@ -86,7 +85,7 @@ enum ServerConnectionMessage {
     private nonisolated static func problemMessage(for problem: SiloProblem) -> String {
         switch problem.code {
         case "not_found", "validation_failed", "malformed_request":
-            return L10n.string("No Silo server answered at this address. Check it, or set a path prefix under Advanced Options.")
+            return L10n.string("No Silo server answered at this address. If yours is in a folder, include it, such as example.com/silo.")
         case "rate_limited":
             return L10n.string("The server is busy. Wait a moment, then try again.")
         case "dependency_unavailable", "internal_error":

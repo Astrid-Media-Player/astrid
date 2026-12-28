@@ -1,12 +1,14 @@
-import { Notice } from "../../components/common/Notice";
 // Media requests: ask for a title the library does not have, and see what
 // became of earlier requests.
+import { useLibraryTerms } from "../../libraryTerms";
 import { useState } from "react";
 import { useBridge } from "../../app/BridgeContext";
 import { Commands } from "../../bridge/types";
 import type { MediaRequestPayload, RequestableTitle } from "../../bridge/types";
 import { Button } from "../../components/common/Button";
 import { DialogFrame } from "../../components/common/DialogFrame";
+import { Notice } from "../../components/common/Notice";
+import { SkeletonText } from "../../components/common/Skeleton";
 import { useCommandState } from "../../hooks/useCommandState";
 import { t } from "../../i18n";
 
@@ -44,6 +46,11 @@ export function RequestsDialog({
   openTitle: (itemID: string) => void;
 }) {
   const bridge = useBridge();
+  const terms = useLibraryTerms();
+  const findLabel = t("Find {movies} or {shows} to request", {
+    movies: terms.movies.plural,
+    shows: terms.shows.plural,
+  });
   const mine = useCommandState<MediaRequestPayload[]>(Commands.personalRequests, {});
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<RequestableTitle[]>();
@@ -57,7 +64,10 @@ export function RequestsDialog({
     try {
       await work();
     } catch (reason) {
-      setError((reason as { message?: string } | undefined)?.message ?? t("That didn't work."));
+      setError(
+        (reason as { message?: string } | undefined)?.message ??
+          t("That request failed. Try again."),
+      );
     } finally {
       setBusy(false);
     }
@@ -92,8 +102,8 @@ export function RequestsDialog({
         <input
           className="astrid-input"
           type="search"
-          aria-label={t("Find a film or show to request")}
-          placeholder={t("Find a film or show to request")}
+          aria-label={findLabel}
+          placeholder={findLabel}
           value={query}
           maxLength={200}
           onChange={(event) => setQuery(event.target.value)}
@@ -105,7 +115,7 @@ export function RequestsDialog({
       {error ? <Notice tone="error">{error}</Notice> : null}
       {found ? (
         <ul className="astrid-requests__list" aria-label={t("Search results")}>
-          {found.length === 0 ? <li>{t("No matches")}</li> : null}
+          {found.length === 0 ? <li>{t("No matches. Try a different title.")}</li> : null}
           {found.map((title) => (
             <li key={`${title.mediaType}:${title.tmdbID}`}>
               <div>
@@ -146,7 +156,25 @@ export function RequestsDialog({
       <h3>{t("Your requests")}</h3>
       <ul className="astrid-requests__list" aria-label={t("Your requests")}>
         {mine.data?.length === 0 ? <li>{t("Nothing requested yet.")}</li> : null}
-        {mine.error ? <li role="alert">{mine.error.message}</li> : null}
+        {!mine.data && !mine.error ? (
+          <li role="status" aria-label={t("Loading…")}>
+            <SkeletonText lines={2} />
+          </li>
+        ) : null}
+        {mine.error ? (
+          <li>
+            <Notice
+              tone="error"
+              action={
+                <Button type="button" size="sm" onClick={() => void mine.reload()}>
+                  {t("Try again")}
+                </Button>
+              }
+            >
+              {mine.error.message}
+            </Notice>
+          </li>
+        ) : null}
         {mine.data?.map((request) => (
           <li key={request.id}>
             <div>

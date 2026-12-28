@@ -1,9 +1,10 @@
+import { useLibraryTerms } from "../../libraryTerms";
 import { Notice } from "../../components/common/Notice";
 import { Button } from "../../components/common/Button";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { DownloadQualityChoice } from "../../bridge/types";
-import { isBridgeError } from "../../bridge/client";
+import { errorMessage } from "../../bridge/client";
 import { Icon } from "../../components/common/Icon";
 import { ArtworkImage } from "../../components/media/ArtworkImage";
 import { useDialogTransition } from "../../hooks/useDialogTransition";
@@ -15,7 +16,6 @@ import {
   qualityDetail,
   qualityLabel,
 } from "./downloadFormatting";
-import { downloadTerminology, type DownloadTerminology } from "./libraryTerminology";
 
 export interface DownloadDialogSeasonOption {
   seasonNumber: number;
@@ -48,7 +48,6 @@ export interface DownloadDialogChoice {
 export function DownloadDialog({
   target,
   qualityChoices,
-  terminology: terminologyProp,
   mode = "download",
   currentQualityPreset,
   currentQualityLabel,
@@ -62,8 +61,6 @@ export function DownloadDialog({
   playbackCeiling?: number;
   /** The title's highest readable source height, when known. */
   maxSourceHeight?: number;
-  /** The profile's library names for movies and shows. */
-  terminology?: DownloadTerminology;
   /** Changing an existing download excludes its current quality from choices. */
   mode?: "download" | "changeQuality";
   currentQualityPreset?: string;
@@ -71,7 +68,7 @@ export function DownloadDialog({
   onClose: () => void;
   onConfirm: (choice: DownloadDialogChoice) => Promise<void>;
 }) {
-  const terminology = terminologyProp ?? downloadTerminology();
+  const terminology = useLibraryTerms();
   const isChangeQuality = mode === "changeQuality";
   const { closing, transition } = useDialogTransition();
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -175,11 +172,12 @@ export function DownloadDialog({
       .catch((failure: unknown) => {
         setBusy(false);
         setError(
-          isBridgeError(failure)
-            ? failure.message
-            : isChangeQuality
+          errorMessage(
+            failure,
+            isChangeQuality
               ? t("The quality could not be changed. Your original download is still available.")
               : t("The download could not be started. Try again."),
+          ),
         );
       });
   };

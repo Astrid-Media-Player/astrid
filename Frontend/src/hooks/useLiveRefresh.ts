@@ -41,7 +41,12 @@ export interface LiveRefreshState {
 
 const EMPTY: ReadonlySet<string> = new Set();
 
-export function useLiveRefresh<T>({ data, idsOf, reload, settleMs = 2400 }: LiveRefreshOptions<T>): LiveRefreshState {
+export function useLiveRefresh<T>({
+  data,
+  idsOf,
+  reload,
+  settleMs = 2400,
+}: LiveRefreshOptions<T>): LiveRefreshState {
   const [refreshing, setRefreshing] = useState(false);
   const [arrived, setArrived] = useState<ReadonlySet<string>>(EMPTY);
   // The latest render's values, so a long-lived refresh callback never reads

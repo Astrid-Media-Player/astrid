@@ -35,7 +35,7 @@ const buttons = (container: HTMLElement) =>
 it("leads the connect screen with the brand and puts advanced options after Connect", async () => {
   const container = await render(<ConnectionScreen />);
   expect(container.querySelector("h1 img")?.getAttribute("alt")).toBe("Astrid");
-  expect(container.querySelector("header")?.textContent).toBe("A macOS client for Silo");
+  expect(container.querySelector("header")?.textContent).toBe("Watch your Silo server on your Mac");
   expect(buttons(container)).toEqual(["Connect", "Advanced options"]);
 });
 
@@ -62,4 +62,23 @@ it("names the server in the sign-in heading and still links to it", async () => 
   expect(container.querySelector("input[type=password]")).not.toBeNull();
   expect(container.querySelector("h2")?.textContent).toContain("Sign in to silo.example.com");
   expect(container.querySelector("h2 a")?.getAttribute("href")).toBe("https://silo.example.com");
+});
+
+it("says why a server offers no way to sign in", async () => {
+  const container = await render(
+    <SignInScreen server={{ baseURL: "https://silo.example.com" }} />,
+    {
+      [Commands.signInState]: {
+        schema: "signin.state.v1",
+        stage: "ready",
+        providers: [],
+        passwordLoginAvailable: false,
+        nativeSignInServed: false,
+        notes: [
+          { id: "no-native-handoff", text: "This server can only sign you in on its web page." },
+        ],
+      },
+    },
+  );
+  expect(container.textContent).toContain("This server can only sign you in on its web page.");
 });

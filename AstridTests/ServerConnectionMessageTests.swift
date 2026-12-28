@@ -14,8 +14,8 @@ struct ServerConnectionMessageTests {
     @Test
     func wrongAPIMajorTellsThePersonToUpdateTheServer() {
         let message = ServerConnectionMessage.describe(.unsupportedAPI(major: 1))
-        #expect(message.contains("Silo API v1"))
-        #expect(message.contains("v2"))
+        #expect(message.contains("Update Silo on the server"))
+        #expect(ServerConnectionMessage.describe(.unsupportedAPI(major: 3)).contains("Update Astrid"))
     }
 
     @Test
@@ -28,14 +28,14 @@ struct ServerConnectionMessageTests {
             instance: ""
         )
         let message = ServerConnectionMessage.describe(.connectionFailed(url: address, failure: .problem(problem)))
-        #expect(message.contains("path prefix"))
+        #expect(message.contains("example.com/silo"))
     }
 
     @Test
     func anUnrelated404IsNotDescribedAsAMissingSiloServerPath() {
         let problem = SiloProblem(type: "about:blank", title: "Not Found", status: 404, detail: "", instance: "")
         let message = ServerConnectionMessage.describe(.connectionFailed(url: address, failure: .problem(problem)))
-        #expect(!message.contains("path prefix"))
+        #expect(!message.contains("example.com/silo"))
         #expect(message.contains("refused"))
     }
 
@@ -58,7 +58,7 @@ struct ServerConnectionMessageTests {
         )
         let message = ServerConnectionMessage.describe(.connectionFailed(url: address, failure: .problem(problem)))
         #expect(message.contains("Try again shortly"))
-        #expect(!message.contains("path prefix"), "A temporary outage must not send someone editing their address")
+        #expect(!message.contains("example.com/silo"), "A temporary outage must not send someone editing their address")
     }
 
     @Test
@@ -98,6 +98,6 @@ struct ServerConnectionMessageTests {
         let message = ServerConnectionMessage.describe(
             .allAttemptsFailed(candidates: ["a", "b"], primary: .unsupportedAPI(major: 1))
         )
-        #expect(message.contains("Silo API v1"))
+        #expect(message.contains("Update Silo on the server"))
     }
 }

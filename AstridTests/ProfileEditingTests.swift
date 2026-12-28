@@ -66,6 +66,19 @@ struct ProfileEditingTests {
         #expect(model.profiles.first { $0.id == "p-kid" }?.hasPIN == false)
     }
 
+    /// Silo takes exactly four digits, and nothing else could be typed back in.
+    @Test(arguments: ["123", "12345", "12a4", "١٢٣٤"])
+    func aPINThatIsNotFourDigitsIsRefusedBeforeAnyRequest(pin: String) async {
+        let stub = ProfileStub(profiles: [primary, kid])
+        let model = await makeModel(stub)
+
+        let saved = await model.updateProfile(kid, pin: pin)
+
+        #expect(!saved)
+        #expect(stub.lastUpdate == nil)
+        #expect(model.inputFailure == .invalidPIN)
+    }
+
     @Test
     func anEmptyNameIsRefusedBeforeAnyRequest() async {
         let stub = ProfileStub(profiles: [primary, kid])

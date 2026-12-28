@@ -73,7 +73,7 @@ export function settingsSections(state?: PreferencesState | null): SectionSpec[]
     {
       id: "playback",
       label: "Playback",
-      description: "Playback controls, prompts and profile preferences.",
+      description: "Skipping, prompts and what plays next.",
       icon: "play",
       group: "settings",
       scopes: ["mac", "profile"],
@@ -91,7 +91,7 @@ export function settingsSections(state?: PreferencesState | null): SectionSpec[]
     {
       id: "subtitles",
       label: "Subtitles",
-      description: "Subtitle language, mode and appearance, including overrides for this Mac.",
+      description: "Subtitle language, when they show and how they look.",
       icon: "subtitles",
       group: "settings",
       scopes: ["profile"],
@@ -109,7 +109,7 @@ export function settingsSections(state?: PreferencesState | null): SectionSpec[]
     {
       id: "catalog",
       label: "Content & Search",
-      description: "Metadata, episode spoilers, advisory ages and search preferences.",
+      description: "Episode spoilers, advisory ages and search.",
       icon: "library",
       group: "settings",
       scopes: ["profile"],
@@ -118,7 +118,7 @@ export function settingsSections(state?: PreferencesState | null): SectionSpec[]
     {
       id: "downloads",
       label: "Downloads",
-      description: "Manage download storage and check available disk space.",
+      description: "Choose the storage folder and when downloads run, and check disk space.",
       icon: "download",
       group: "settings",
       scopes: ["mac"],
@@ -141,8 +141,8 @@ export function settingsSections(state?: PreferencesState | null): SectionSpec[]
     },
     {
       id: "devices",
-      label: "Devices",
-      description: "Devices that have saved settings for this profile.",
+      label: "Device Settings",
+      description: "Devices that keep their own settings for this profile.",
       icon: "devices",
       group: "profile",
       scopes: ["profile"],
@@ -158,8 +158,8 @@ export function settingsSections(state?: PreferencesState | null): SectionSpec[]
     },
     {
       id: "sessions",
-      label: "Sessions",
-      description: "Manage signed-in devices and linked accounts.",
+      label: "Signed-in Devices",
+      description: "See where your account is signed in, and which providers can sign in to it.",
       icon: "lock",
       group: "account",
       scopes: ["account"],

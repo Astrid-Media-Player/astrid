@@ -5,9 +5,10 @@
 // Small confirmation-style dialogs keep using ConfirmDialog instead.
 import { SidebarRow } from "../../components/layout/SidebarRow";
 import { Tooltip } from "../../components/common/Tooltip";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { DiscardChangesDialog } from "../../components/common/DiscardChangesDialog";
 import { Icon, type IconName } from "../../components/common/Icon";
 import { isSearchableSelectTarget } from "../../components/forms/selectNavigation";
 import { useDialogTransition } from "../../hooks/useDialogTransition";
@@ -27,6 +28,7 @@ export function CollectionSheet({
   title,
   subtitle,
   onClose,
+  dirty = false,
   busy = false,
   sidebar,
   children,
@@ -38,10 +40,13 @@ export function CollectionSheet({
   /** A secondary line under the title (the collection's name, "New collection"…). */
   subtitle?: string;
   onClose: () => void;
+  /** There are unsaved changes, so every way out asks before losing them. */
+  dirty?: boolean;
   busy?: boolean;
   sidebar?: ReactNode;
   children: ReactNode;
-  footer?: ReactNode;
+  /** Given the sheet's own close, which asks first when `dirty`. */
+  footer?: ReactNode | ((requestClose: () => void) => ReactNode);
   labelledBy?: string;
   /** Names the sidebar for a sheet that is not about a collection. */
   sectionsLabel?: string;
@@ -49,6 +54,11 @@ export function CollectionSheet({
   const { closing, transition } = useDialogTransition();
   const dialogRef = useRef<HTMLDivElement>(null);
   useFocusTrap(dialogRef);
+  const [confirmingDiscard, setConfirmingDiscard] = useState(false);
+  const requestClose = useCallback(() => {
+    if (dirty) setConfirmingDiscard(true);
+    else onClose();
+  }, [dirty, onClose]);
 
   // Escape closes unless an action is in flight.
   useEffect(() => {
@@ -63,12 +73,12 @@ export function CollectionSheet({
       if (document.querySelector(".astrid-dialog-backdrop")) return;
       if (event.key === "Escape" && !busy && !closing) {
         event.stopPropagation();
-        onClose();
+        requestClose();
       }
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [busy, closing, onClose]);
+  }, [busy, closing, requestClose]);
 
   const headingId = labelledBy ?? "astrid-collection-sheet-title";
 
@@ -93,7 +103,7 @@ export function CollectionSheet({
             type="button"
             className="astrid-settings__close"
             aria-label={t("Close")}
-            onClick={onClose}
+            onClick={requestClose}
             disabled={busy}
           >
             <Icon name="close" size={15} />
@@ -127,9 +137,18 @@ export function CollectionSheet({
         )}
         <div className="astrid-settings__content astrid-collection-content">
           <div className="astrid-collection-content__scroll">{children}</div>
-          {footer}
+          {typeof footer === "function" ? footer(requestClose) : footer}
         </div>
       </div>
+      {confirmingDiscard ? (
+        <DiscardChangesDialog
+          onKeep={() => setConfirmingDiscard(false)}
+          onDiscard={() => {
+            setConfirmingDiscard(false);
+            onClose();
+          }}
+        />
+      ) : null}
     </div>,
     document.body,
   );

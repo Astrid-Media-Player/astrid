@@ -721,7 +721,7 @@ describe("Refresh Metadata on title, season and episode menus", () => {
       document.querySelectorAll(".astrid-context-menu [role='menuitem']"),
       (item) => item.textContent,
     );
-    expect(labels).toContain(t("Mark episode watched"));
+    expect(labels).toContain(t("Mark episode as watched"));
     expect(labels).not.toContain(t("Refresh Metadata"));
     act(() => root.unmount());
     document.body.innerHTML = "";

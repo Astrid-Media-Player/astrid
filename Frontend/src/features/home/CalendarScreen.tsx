@@ -1,3 +1,4 @@
+import { StateView } from "../../components/common/StateView";
 import { SearchInput } from "../../components/forms/SearchInput";
 import { Button } from "../../components/common/Button";
 import { FilterToolbar } from "../../components/filters/FilterToolbar";
@@ -242,6 +243,13 @@ export function CalendarScreen({
         monthMatchCache.current.set(probe, false);
       }
     }
+    showToast({
+      message:
+        direction === 1
+          ? t("Nothing later matches “{query}”.", { query: search })
+          : t("Nothing earlier matches “{query}”.", { query: search }),
+      tone: "neutral",
+    });
   };
 
   const clearLibrary = () => onChange(selected, undefined);
@@ -321,7 +329,13 @@ export function CalendarScreen({
         />
       </FilterToolbar>
       {result.error ? (
-        <div role="alert">{t("Couldn’t load the calendar")}</div>
+        <StateView
+          compact
+          icon="warningCircle"
+          title={t("Couldn’t load the calendar")}
+          detail={result.error.message}
+          retry={() => void result.reload()}
+        />
       ) : result.loading ? (
         <div role="status">{t("Loading…")}</div>
       ) : !hasAny ? (
@@ -430,7 +444,7 @@ function Entry({
         ) : (
           <span>{posters ? event.title : [event.title, episode].filter(Boolean).join(" · ")}</span>
         )}
-        {event.watched && <Icon name="check" size={13} weight="bold" />}
+        {event.watched && <Icon name="check" size={13} />}
       </button>
     </Tooltip>
   );

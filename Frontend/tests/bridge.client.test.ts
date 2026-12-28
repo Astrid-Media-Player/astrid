@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createShim } from "../src/bridge/shim";
-import { BridgeClient, isBridgeError } from "../src/bridge/client";
+import { BridgeClient, errorMessage, isBridgeError } from "../src/bridge/client";
 import { Commands, Events } from "../src/bridge/types";
 
 /** Builds a shim + client pair, driving the native side by hand. */
@@ -145,6 +145,16 @@ describe("BridgeClient", () => {
     expect(isBridgeError({})).toBe(false);
     expect(isBridgeError(null)).toBe(false);
     expect(isBridgeError("boom")).toBe(false);
+  });
+
+  it("errorMessage keeps the words native sent and falls back without any", () => {
+    expect(errorMessage({ code: "internal_error", message: "Disk full." }, "Failed")).toBe(
+      "Disk full.",
+    );
+    expect(errorMessage(new Error("Timed out."), "Failed")).toBe("Timed out.");
+    for (const empty of [{ message: " " }, {}, null, "boom"]) {
+      expect(errorMessage(empty, "Failed")).toBe("Failed");
+    }
   });
 
   it("once resolves on the next matching event", async () => {

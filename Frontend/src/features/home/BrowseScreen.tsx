@@ -1,3 +1,4 @@
+import { useLibraryTerms } from "../../libraryTerms";
 import { Button } from "../../components/common/Button";
 import { PageContinuation } from "../../components/common/PageContinuation";
 import { Commands } from "../../bridge/types";
@@ -63,6 +64,7 @@ export function BrowseScreen({
   /** Right-click "Refresh Metadata" (this item only) when the account may curate metadata. */
   onRefreshMetadata?: (card: CatalogCardPayload) => void;
 }) {
+  const terms = useLibraryTerms();
   const browse = useCommandState<BrowseGridState>(Commands.browseGrid, { kind });
   useCatalogChangeRefresh(() => browse.sync({ kind, refresh: true }));
   // A metadata save, match or refresh from a card's menu changed a title:
@@ -140,7 +142,8 @@ export function BrowseScreen({
         icon="watchlist"
         title={t("Your watchlist is empty")}
         detail={t(
-          "Right-click any film or series and choose Add to Watchlist to find it here later.",
+          "Right-click any {movie} or {show} and choose Add to Watchlist to find it here later.",
+          { movie: terms.movies.singular, show: terms.shows.singular },
         )}
         action={
           onBrowseLibraries
@@ -153,7 +156,8 @@ export function BrowseScreen({
         icon="heart"
         title={t("No favourites yet")}
         detail={t(
-          "Right-click any film or series and choose Add to Favourites to find it here later.",
+          "Right-click any {movie} or {show} and choose Add to Favourites to find it here later.",
+          { movie: terms.movies.singular, show: terms.shows.singular },
         )}
         action={
           onBrowseLibraries
@@ -165,9 +169,7 @@ export function BrowseScreen({
       <StateView
         icon="history"
         title={t("Nothing watched yet")}
-        detail={t(
-          "Films and episodes you watch will show up here so you can pick up where you left off.",
-        )}
+        detail={t("What you watch will show up here so you can pick up where you left off.")}
         action={
           onBrowseLibraries
             ? { label: t("Browse libraries"), onClick: onBrowseLibraries }

@@ -40,6 +40,10 @@ extension WebSessionController {
         case WebBridgeCommands.macSetDownloadOptions:
             let fields = try Self.requireObject(payload, allowed: ["sendsAlerts", "usesLimitedNetworks"])
             return try await WebJSON.encode(setDownloadOptions(fields))
+        case WebBridgeCommands.macSetCanGoBack:
+            let fields = try Self.requireObject(payload, allowed: ["canGoBack"])
+            canGoBack = try Self.boolField(fields, "canGoBack")
+            return nil
         default:
             throw WebBridgeError(.unknownCommand, "unknown command \"\(command)\"")
         }

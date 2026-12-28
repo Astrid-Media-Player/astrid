@@ -42,7 +42,7 @@ struct PlayerHeader: View {
                     .contentShape(.rect)
             }
             .buttonStyle(PlayerIconButtonStyle())
-            .help(L10n.string("Back to browsing"))
+            .help(L10n.string("Browse while this keeps playing"))
             .accessibilityLabel(L10n.string("Back to browsing"))
             .accessibilityIdentifier("player-back")
             .onHover { model.controls.setPointerOverControls($0) }

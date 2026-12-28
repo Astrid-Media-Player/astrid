@@ -8,6 +8,8 @@ import type {
   DownloadsLibraryState,
 } from "../../bridge/types";
 import { useBridge } from "../../app/BridgeContext";
+import { errorMessage } from "../../bridge/client";
+import { Tooltip } from "../../components/common/Tooltip";
 import { useBridgeEvent } from "../../hooks/useBridgeEvent";
 import { useCommandState } from "../../hooks/useCommandState";
 import { ConfirmDialog } from "../../components/common/ConfirmDialog";
@@ -275,11 +277,7 @@ export function DownloadsStorageSettings() {
         });
         library.replace(state);
       } catch (failure: unknown) {
-        setError(
-          failure instanceof Error
-            ? failure.message
-            : t("The download folder could not be changed."),
-        );
+        setError(errorMessage(failure, t("The download folder could not be changed.")));
       } finally {
         setChangingDirectory(false);
       }
@@ -297,9 +295,7 @@ export function DownloadsStorageSettings() {
   const revealDirectory = () => {
     setError(null);
     void bridge.send(Commands.downloadsRevealDirectory, {}).catch((failure: unknown) => {
-      setError(
-        failure instanceof Error ? failure.message : t("The download folder could not be shown."),
-      );
+      setError(errorMessage(failure, t("The download folder could not be shown.")));
     });
   };
 
@@ -323,9 +319,7 @@ export function DownloadsStorageSettings() {
         });
         library.replace(state);
       } catch (failure: unknown) {
-        setError(
-          failure instanceof Error ? failure.message : t("The download folder could not be reset."),
-        );
+        setError(errorMessage(failure, t("The download folder could not be reset.")));
       } finally {
         setChangingDirectory(false);
       }
@@ -344,9 +338,7 @@ export function DownloadsStorageSettings() {
         });
         library.replace(state);
       } catch (failure: unknown) {
-        setError(
-          failure instanceof Error ? failure.message : t("The downloads could not be moved."),
-        );
+        setError(errorMessage(failure, t("The downloads could not be moved.")));
       } finally {
         setMovingDirectory(false);
       }
@@ -375,7 +367,7 @@ export function DownloadsStorageSettings() {
         }
         setPendingRemoval(null);
       } catch (failure: unknown) {
-        setError(failure instanceof Error ? failure.message : t("The download action failed."));
+        setError(errorMessage(failure, t("That download couldn't be removed. Try again.")));
         setPendingRemoval(null);
       } finally {
         setRemoving(false);
@@ -422,22 +414,20 @@ export function DownloadsStorageSettings() {
         <div data-setting="folder" className="astrid-storage-location">
           <div className="astrid-storage-location__copy">
             <span className="astrid-storage-summary__label">{t("Download location")}</span>
-            <span className="astrid-storage-location__path" title={downloadDirectory}>
-              {downloadDirectory}
-            </span>
+            <Tooltip label={downloadDirectory}>
+              <span className="astrid-storage-location__path">{downloadDirectory}</span>
+            </Tooltip>
           </div>
           <div className="astrid-storage-location__actions">
-            <button
+            <Button
               type="button"
-              className="astrid-button"
-              data-size="sm"
+              size="sm"
               disabled={migrationRunning || storageUnavailable}
-              title={storageUnavailable ? storageIssue : t("Show in Finder")}
               onClick={revealDirectory}
             >
               <Icon name="finder" size={14} />
               {t("Show in Finder")}
-            </button>
+            </Button>
             <Button
               type="button"
               size="sm"

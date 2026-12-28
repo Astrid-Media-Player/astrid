@@ -217,7 +217,7 @@ export function subtitleSearchLabels() {
   return {
     appearance: [
       t("Subtitle appearance"),
-      t("Applies to text subtitles drawn by Astrid itself."),
+      t("Picture-based subtitles keep their own look."),
       t("Font"),
       t("Text size"),
       t("Text colour"),
@@ -277,7 +277,7 @@ export function SubtitleAppearanceSettings({
   if (!settings)
     return error ? (
       <div role="alert" className="astrid-pref-row__error">
-        {t("Could not sync from server")}
+        {t("Subtitle settings couldn't be loaded.")}
         <Button
           variant="subtle"
           size="sm"
@@ -359,7 +359,7 @@ export function SubtitleAppearanceSettings({
           <header className="astrid-settings-card__head">
             <h3>{t("Subtitle appearance")}</h3>
             <p className="astrid-settings-card__hint">
-              {t("Applies to text subtitles drawn by Astrid itself.")}
+              {t("Picture-based subtitles keep their own look.")}
             </p>
           </header>
           <Preview style={appearance} brightness={brightness[range]} />

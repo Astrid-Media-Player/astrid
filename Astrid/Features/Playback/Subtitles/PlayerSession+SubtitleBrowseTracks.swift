@@ -207,7 +207,7 @@ extension PlayerSession {
         } catch is SubtitleOperationTimeout.TimedOut {
             return .failure(.unknownOutcome(""))
         } catch let error as SiloAPIError where error.isCancellation {
-            return .failure(.failed(L10n.string("The subtitle upload was canceled.")))
+            return .failure(.failed(L10n.string("The subtitle upload was cancelled.")))
         } catch let error as SiloAPIError {
             if SubtitleBrowseSessionRules.isUncertainDownload(error) {
                 return .failure(.unknownOutcome(""))
@@ -215,7 +215,7 @@ extension PlayerSession {
             return .failure(.failed(SubtitleBrowseErrorText.message(
                 for: error, fallback: L10n.string("Could not add that subtitle. Try again."))))
         } catch is CancellationError {
-            return .failure(.failed(L10n.string("The subtitle upload was canceled.")))
+            return .failure(.failed(L10n.string("The subtitle upload was cancelled.")))
         } catch {
             return .failure(.unknownOutcome(""))
         }

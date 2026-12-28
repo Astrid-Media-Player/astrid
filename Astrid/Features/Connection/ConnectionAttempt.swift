@@ -39,7 +39,7 @@ struct ConnectionAttempt: Identifiable, Equatable, Sendable {
         case .connected:
             return L10n.string("Connected")
         case .refused:
-            return L10n.string("Not a Silo v2 server")
+            return L10n.string("A Silo version Astrid can't use")
         case .skipped:
             return L10n.string("Skipped, because another address answered")
         case .failed(let failure):
@@ -53,8 +53,8 @@ struct ConnectionAttempt: Identifiable, Equatable, Sendable {
         case .network(let error): networkReason(for: error.code)
         case .problem: L10n.string("The server reported an error")
         case .malformedProblem: L10n.string("Not a Silo server")
-        case .undecodableResponse: L10n.string("Silo server, but not one Astrid understands")
-        case .decodingFailed: L10n.string("Silo server, but not one Astrid understands")
+        case .undecodableResponse: L10n.string("A Silo version Astrid can't use")
+        case .decodingFailed: L10n.string("A Silo version Astrid can't use")
         case .serializationFailed: L10n.string("The request could not be prepared")
         }
     }

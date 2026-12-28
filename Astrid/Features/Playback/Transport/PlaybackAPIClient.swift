@@ -309,7 +309,7 @@ nonisolated final class PlaybackAPIClient: PlaybackTransport, @unchecked Sendabl
     /// elsewhere.
     func fetchSubtitle(artifactURL: String) async throws -> Data {
         guard let url = Self.resolveArtifact(artifactURL, baseURL: baseURL) else {
-            throw PlaybackTransportError.validation(message: L10n.string("Subtitle URL is not a subtitle route on this server."))
+            throw PlaybackTransportError.validation(message: L10n.string("Your server sent a subtitle address Astrid can't use."))
         }
         var request = URLRequest(url: url)
         request.httpMethod = "GET"

@@ -414,7 +414,7 @@ describe("settings search", () => {
     expect(searchSettings(state(), "dark")[0]?.option).toBe("Dark");
     expect(searchSettings(state(), "mac settings")).toEqual(searchSettings(state(), "This Mac"));
     expect(searchSettings(state(), "audio").map((result) => result.title)).toContain(
-      "Audio source filter",
+      "Hide commentary tracks",
     );
   });
 
@@ -430,7 +430,7 @@ describe("settings search", () => {
     const results = searchSettings(state(), "audio");
     expect(
       results.filter((result) => result.scope === "mac").map((result) => result.title),
-    ).toEqual(expect.arrayContaining(["Volume", "Downmix to stereo", "Audio source filter"]));
+    ).toEqual(expect.arrayContaining(["Volume", "Downmix to stereo", "Hide commentary tracks"]));
   });
 
   it.each([

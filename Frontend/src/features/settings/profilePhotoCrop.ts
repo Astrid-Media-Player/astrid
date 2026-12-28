@@ -152,8 +152,8 @@ export function zoomAtPoint(
   const scale = ratio;
   const center = frameSize / 2;
   // Keep the source under the pointer fixed while the scale changes.
-  const offsetX = pointX - center - ((pointX - center) * scale) + state.offsetX * scale;
-  const offsetY = pointY - center - ((pointY - center) * scale) + state.offsetY * scale;
+  const offsetX = pointX - center - (pointX - center) * scale + state.offsetX * scale;
+  const offsetY = pointY - center - (pointY - center) * scale + state.offsetY * scale;
   return clampCropState({ zoom: nextZoom, offsetX, offsetY }, imageWidth, imageHeight, frameSize);
 }
 

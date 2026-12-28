@@ -211,7 +211,7 @@ extension DownloadManager {
         }
         if command.series {
             guard policy.canBatch else {
-                throw DownloadActionFailure(message: L10n.string("This server cannot download whole seasons or series."))
+                throw DownloadActionFailure(message: L10n.string("This server can only download one episode at a time."))
             }
             if command.quality != DownloadPolicy.originalPreset, policy.capability.bulkQuality != true {
                 throw DownloadActionFailure(message: L10n.string("This server can only batch-download the original quality."))

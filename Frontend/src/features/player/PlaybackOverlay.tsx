@@ -124,12 +124,12 @@ function ResumePromptDialog({
           </button>
         </Tooltip>
         <h2 id="astrid-resume-title" className="astrid-dialog__title">
-          {t("Do you want to resume playback?")}
+          {t("Resume playback?")}
         </h2>
         <div id="astrid-resume-description" className="astrid-resume-description">
           <strong>{prompt.title}</strong>
           <span>
-            {t("You can resume from {time} or start over from the beginning?", {
+            {t("You stopped at {time}.", {
               time: formatTime(prompt.positionSeconds),
             })}
           </span>

@@ -6,6 +6,7 @@
 // imports `<Icon name="…" />`, so the family and stroke weight stay consistent
 // and can be swapped in one file.
 import {
+  Bell,
   ArrowClockwise,
   ArrowDown,
   ArrowsDownUp,
@@ -71,6 +72,7 @@ import {
   ShieldCheck,
   StackPlus,
   ShieldWarning,
+  Tray,
   SignOut,
   SkipBack,
   SkipForward,
@@ -116,6 +118,8 @@ export type IconName =
   | "filter"
   | "sort"
   | "settings"
+  | "notifications"
+  | "request"
   // Player transport
   | "player"
   | "play"
@@ -227,6 +231,8 @@ const ICONS: Record<Exclude<IconName, "finder">, PhosphorIcon> = {
   filter: FunnelSimple,
   sort: ArrowsDownUp,
   settings: GearSix,
+  notifications: Bell,
+  request: Tray,
 
   player: SlidersHorizontal,
   play: Play,

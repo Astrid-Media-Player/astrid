@@ -13,7 +13,7 @@ struct PausedTimeoutDialog: View {
 
     var body: some View {
         AstridDialogTitle(L10n.string("Playback paused"))
-        Text(L10n.string("Ready to continue watching?"))
+        Text(L10n.string("Your server ended playback after a long pause. Resume to carry on where you left off."))
             .font(AstridFont.text(.caption))
             .foregroundStyle(AstridTokens.textSecondary)
             .fixedSize(horizontal: false, vertical: true)

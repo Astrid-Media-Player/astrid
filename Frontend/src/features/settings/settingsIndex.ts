@@ -102,13 +102,13 @@ export const localSettings = {
     section: "audio",
     label: t("Downmix to stereo"),
     detail: t("Play multichannel audio as stereo. Applies the next time you start playback."),
-    keywords: "sound advanced options",
+    keywords: "sound",
   }),
   sources: () => ({
     section: "audio",
-    label: t("Audio source filter"),
-    detail: t("Hide commentary and audio description tracks in the player."),
-    keywords: "sound advanced options",
+    label: t("Hide commentary tracks"),
+    detail: t("Leave commentary and audio description out of the player's audio list."),
+    keywords: "sound audio source filter",
   }),
 } satisfies Record<Exclude<LocalControl, "appearance" | "brightness">, () => LocalDefinition>;
 
@@ -140,7 +140,7 @@ function cardTargets(): [SettingsSection, string, string, string][] {
     ["sessions", "sessions", t("Signed-in devices"), "sessions log out sign out"],
     ["sessions", "keys", t("App keys"), "revoke"],
     ["downloads", "folder", t("Download folder"), "directory location move finder"],
-    ["devices", "devices", t("Devices"), "rename forget clear device overrides"],
+    ["devices", "devices", t("Device settings"), "rename forget clear device overrides"],
     ["server", "server", t("Server Information"), "address connection version"],
   ];
 }

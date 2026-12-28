@@ -1,3 +1,4 @@
+import { libraryTerms } from "../src/libraryTerms";
 import { recentSearches, resultDetails } from "../src/features/search/SearchField";
 import { describe, expect, it } from "vitest";
 import { Commands } from "../src/bridge/types";
@@ -86,16 +87,21 @@ describe("toolbar search", () => {
     expect(recent).toEqual(["C", "f", "e", "d", "b"]);
   });
   it("uses the library name and includes episode identifiers", () => {
-    expect(resultDetails(card("1"), "Films")).toBe("Film");
-    expect(resultDetails(card("1"), "Movies")).toBe("Movie");
+    expect(resultDetails(card("1"), libraryTerms([{ kind: "movies", name: "Films" }]))).toBe(
+      "Film",
+    );
+    expect(resultDetails(card("1"), libraryTerms())).toBe("Movie");
     expect(
-      resultDetails({
-        ...card("2"),
-        kind: "episode",
-        seriesTitle: "Severance",
-        seasonNumber: 0,
-        episodeNumber: 2,
-      }),
+      resultDetails(
+        {
+          ...card("2"),
+          kind: "episode",
+          seriesTitle: "Severance",
+          seasonNumber: 0,
+          episodeNumber: 2,
+        },
+        libraryTerms(),
+      ),
     ).toBe("Severance · Season 0 · Episode 2 · Episode");
   });
 });

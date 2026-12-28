@@ -1,5 +1,6 @@
 import { Button } from "../../components/common/Button";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { usePopover } from "../../hooks/usePopover";
 import { createPortal } from "react-dom";
 import type { DownloadRecord, PendingDownloadRegistration } from "../../bridge/types";
 import { CircularProgress } from "../../components/common/CircularProgress";
@@ -214,24 +215,7 @@ export function DownloadActivityButton({
     return () => window.removeEventListener("resize", placePopover);
   }, [open, placePopover]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (event: MouseEvent) => {
-      const target = event.target as Node;
-      if (popoverRef.current?.contains(target)) return;
-      if (triggerRef.current?.contains(target)) return;
-      setOpen(false);
-    };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", onPointerDown, true);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onPointerDown, true);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
+  usePopover({ open, onClose: () => setOpen(false), trigger: triggerRef, popover: popoverRef });
 
   const hasActivity = liveEntries.length > 0 || pendingRegistrations.length > 0;
   if (!hasActivity && !open) return null;
@@ -263,6 +247,7 @@ export function DownloadActivityButton({
             <div
               ref={popoverRef}
               className="astrid-activity-popover astrid-download-activity-popover"
+              tabIndex={-1}
               role="dialog"
               aria-label={t("Downloads")}
               style={{

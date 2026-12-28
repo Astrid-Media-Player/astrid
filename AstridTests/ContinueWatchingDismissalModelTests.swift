@@ -140,7 +140,7 @@ struct ContinueWatchingDismissalModelTests {
         }
         #expect(failure.statusCode == 404)
         #expect(failure.code == "not_found")
-        #expect(failure.message.contains("HTTP 404"))
+        #expect(!failure.message.contains("404"), "The status is for diagnostics, not for the viewer")
         #expect(failure.message.contains("Item not found"))
         #expect(failure.message.contains("path.item_id"))
         #expect(model.rows.contains { row in row.items.contains { $0.id == "movie:heat-1995" } })
@@ -188,7 +188,6 @@ struct ContinueWatchingDismissalModelTests {
             return
         }
         #expect(failure.statusCode == status)
-        #expect(failure.message.contains("HTTP \(status)"))
         #expect(failure.message.contains("Reason for \(status)"))
         #expect(model.rows.contains { row in row.items.contains { $0.id == "movie:heat-1995" } })
     }

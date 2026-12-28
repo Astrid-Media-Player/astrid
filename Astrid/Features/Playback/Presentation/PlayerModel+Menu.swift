@@ -29,7 +29,7 @@ extension PlayerModel {
     static func detail(for track: SubtitleTrack) -> String? {
         if track.isNativelySelectable { return track.isForced ? L10n.string("Forced") : nil }
         return switch track.delivery {
-        case .burnInOnly: L10n.string("Burns in (transcodes)")
+        case .burnInOnly: L10n.string("Your server converts the video to show these")
         case .sidecar: track.isForced ? L10n.string("Forced") : nil
         case .other: nil
         }

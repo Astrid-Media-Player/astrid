@@ -114,6 +114,7 @@ export const Commands = {
   macDiscoverServers: "mac.discoverServers",
   macGetDownloadOptions: "mac.getDownloadOptions",
   macSetDownloadOptions: "mac.setDownloadOptions",
+  macSetCanGoBack: "mac.setCanGoBack",
 
   // Sign-in
   manageServers: "servers.manage",
@@ -2658,7 +2659,7 @@ export interface NavigationPayload {
 
 /** The commands the native macOS menu bar can send to the hosted interface. */
 export type AppCommandName =
-  "settings" | "switchProfile" | "signOut" | "search" | "favorites" | "downloads";
+  "settings" | "switchProfile" | "signOut" | "search" | "favorites" | "downloads" | "back";
 
 /** A native menu command, mirrored as `WebAppCommandPayload` in Swift. */
 export interface AppCommandPayload {

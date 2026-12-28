@@ -356,7 +356,7 @@ export function CollectionViewScreen({
             {canEdit && collection?.isShared ? (
               <Tooltip
                 content={t(
-                  "Other profiles on this account can see this collection but will be unable to make any changes.",
+                  "Other profiles on this account can see this collection, but only you can change it.",
                 )}
               >
                 <span className="astrid-collection-view__shared" role="status">
@@ -420,7 +420,7 @@ export function CollectionViewScreen({
             <span>
               {collection?.creatorName
                 ? t("Only {name} can change this collection.", { name: collection.creatorName })
-                : t("You can browse the collection, but you cannot change anything about it.")}
+                : t("You can browse this collection but not change it.")}
             </span>
           </div>
         </div>
@@ -566,7 +566,7 @@ export function CollectionViewScreen({
                 title={t("This collection is empty")}
                 detail={
                   canEdit && isManual
-                    ? t("Pick a title from the results to add to the collection.")
+                    ? t("Search for a title above to add it.")
                     : t("No titles have been added to this collection yet.")
                 }
               />
@@ -675,9 +675,7 @@ function kindHint(collection: CollectionPayload): string {
   const kind = kindOf(collection.collectionType);
   if (kind === "manual") return t("Manual collection. You search and add the titles yourself.");
   if (kind === "smart")
-    return t(
-      "Smart collection. Titles are added automatically by configured rules such as matching words.",
-    );
+    return t("Smart collection. Titles that match its rules are added automatically.");
   return t("Synced list. Follows an MDBList or TMDB list, or a TMDB chart.");
 }
 

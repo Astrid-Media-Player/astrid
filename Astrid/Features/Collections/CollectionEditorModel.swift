@@ -217,7 +217,7 @@ final class CollectionEditorModel {
         let body = draft.update(from: collection, capabilities: capabilities)
         guard !body.isEmpty else { return }
         guard let etag, !etag.isEmpty else {
-            errorMessage = L10n.string("The server did not send an ETag; reload the collection and try again.")
+            errorMessage = L10n.string("This collection couldn't be saved. Reload it and try again.")
             return
         }
         isSaving = true

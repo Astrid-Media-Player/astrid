@@ -1,3 +1,6 @@
+import { Notice } from "../../components/common/Notice";
+import { Checkbox } from "../../components/common/Checkbox";
+import { capitalizeTerm, type LibraryTerms, useLibraryTerms } from "../../libraryTerms";
 import { FilterToolbar } from "../../components/filters/FilterToolbar";
 import { DialogPresence } from "../../components/common/DialogPresence";
 import { Button } from "../../components/common/Button";
@@ -5,7 +8,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Skeleton } from "../../components/common/Skeleton";
 import { ConfirmDialog } from "../../components/common/ConfirmDialog";
 import { Commands, Events } from "../../bridge/types";
-import { isBridgeError } from "../../bridge/client";
+import { errorMessage, isBridgeError } from "../../bridge/client";
 import type {
   CommandName,
   DownloadRecord,
@@ -23,7 +26,6 @@ import { SelectButton, SelectionBar, SelectionSlot } from "../selection/Selectio
 import { useCommandState } from "../../hooks/useCommandState";
 import { useBridge } from "../../app/BridgeContext";
 import { ContextMenu } from "../../components/menus/ContextMenu";
-import { Tooltip } from "../../components/common/Tooltip";
 import { Icon } from "../../components/common/Icon";
 import { SegmentedControl } from "../../components/common/SegmentedControl";
 import { CardSkeleton } from "../../components/media/CardSkeleton";
@@ -37,11 +39,6 @@ import {
   monitorModeLabel,
   qualityLabel,
 } from "./downloadFormatting";
-import {
-  capitalizeTerm,
-  downloadTerminology,
-  type DownloadTerminology,
-} from "./libraryTerminology";
 import { useDownloadArtwork } from "./downloadArtwork";
 import { readDownloadsLayout, writeDownloadsLayout, type DownloadLayout } from "./downloadLayout";
 import { isSeasonLabel } from "./downloadMetadata";
@@ -76,15 +73,18 @@ import type { DownloadActivitySummary } from "./downloadActivity";
  */
 export function DownloadsScreen({
   openTitle,
-  terminology: terminologyProp,
+  onOpenSettings,
+  onBrowseLibraries,
   serverUnavailable: serverUnavailableProp = false,
 }: {
   openTitle?: (itemID: string) => void;
-  terminology?: DownloadTerminology;
+  /** Opens Settings at Downloads, where the folder and network rules live. */
+  onOpenSettings?: () => void;
+  onBrowseLibraries?: () => void;
   /** Native connection-interruption snapshot: server playback is disabled. */
   serverUnavailable?: boolean;
 }) {
-  const terminology = terminologyProp ?? downloadTerminology();
+  const terminology = useLibraryTerms();
   const serverUnavailable = useServerUnavailable(serverUnavailableProp);
   const bridge = useBridge();
   const capability = useCommandState<DownloadsCapabilityState>(Commands.downloadsCapability);
@@ -160,7 +160,7 @@ export function DownloadsScreen({
         if (result && typeof result === "object") library.replace(result);
       })
       .catch((error: unknown) => {
-        setActionError(error instanceof Error ? error.message : t("The download action failed."));
+        setActionError(errorMessage(error, t("That download couldn't be changed. Try again.")));
       });
   };
 
@@ -175,7 +175,7 @@ export function DownloadsScreen({
         }
         if (last) library.replace(last);
       } catch (error: unknown) {
-        setActionError(error instanceof Error ? error.message : t("The download action failed."));
+        setActionError(errorMessage(error, t("That download couldn't be changed. Try again.")));
       }
     })();
   };
@@ -201,9 +201,7 @@ export function DownloadsScreen({
   const reveal = (downloadID: string) => {
     setActionError(null);
     void bridge.send(Commands.downloadsReveal, { downloadID }).catch((error: unknown) => {
-      setActionError(
-        error instanceof Error ? error.message : t("The download could not be revealed."),
-      );
+      setActionError(errorMessage(error, t("The download couldn't be shown in Finder.")));
     });
   };
 
@@ -247,11 +245,12 @@ export function DownloadsScreen({
       })
       .catch((failure: unknown) => {
         setActionError(
-          isBridgeError(failure)
-            ? failure.message
-            : t(
-                "Couldn't check the available qualities right now. Try again when the server is reachable.",
-              ),
+          errorMessage(
+            failure,
+            t(
+              "Couldn't check the available qualities right now. Try again when the server is reachable.",
+            ),
+          ),
         );
       });
   };
@@ -293,11 +292,7 @@ export function DownloadsScreen({
         if (latest) library.replace(latest);
         else await library.reload();
       } catch (failure: unknown) {
-        setActionError(
-          isBridgeError(failure)
-            ? failure.message
-            : t("The quality change could not be cancelled."),
-        );
+        setActionError(errorMessage(failure, t("The quality change could not be cancelled.")));
       }
     })();
   };
@@ -314,11 +309,12 @@ export function DownloadsScreen({
       .send(Commands.downloadsPlay, downloadPlayRequest(downloadID, source))
       .catch((error: unknown) => {
         setActionError(
-          isBridgeError(error)
-            ? error.message
-            : source === "server"
+          errorMessage(
+            error,
+            source === "server"
               ? t("The episode could not be played from the server.")
               : t("The download could not be played."),
+          ),
         );
       });
   };
@@ -374,7 +370,7 @@ export function DownloadsScreen({
         }
         setPendingRemoval(null);
       } catch (error: unknown) {
-        setActionError(error instanceof Error ? error.message : t("The download action failed."));
+        setActionError(errorMessage(error, t("That download couldn't be changed. Try again.")));
         setPendingRemoval(null);
       } finally {
         setRemoving(false);
@@ -499,9 +495,7 @@ export function DownloadsScreen({
           detail={unavailableDetail(state?.reason)}
           retry={state?.availability === "unavailable" ? capability.reload : undefined}
         />
-        {library.data?.error ? (
-          <p className="astrid-downloads__notice">{library.data.error}</p>
-        ) : null}
+        {library.data?.error ? <Notice tone="error">{library.data.error}</Notice> : null}
       </div>
     );
   }
@@ -513,6 +507,7 @@ export function DownloadsScreen({
           "The download folder isn't available. Reconnect the drive or choose another folder in Settings.",
         ))
       : undefined;
+  const heldForNetwork = library.data?.isHeldForNetwork === true && activeEntries.length > 0;
   const notice =
     storageIssue ??
     actionError ??
@@ -520,11 +515,12 @@ export function DownloadsScreen({
       ? undefined
       : (library.data?.error ??
         (!serverAvailable && state ? unavailableDetail(state.reason) : undefined) ??
-        (library.data?.isHeldForNetwork && activeEntries.length > 0
-          ? t(
-              "Downloads are waiting because this Mac is on a hotspot or in Low Data Mode. You can change this in Settings › Downloads.",
-            )
+        (heldForNetwork
+          ? t("Downloads are waiting because this Mac is on a hotspot or in Low Data Mode.")
           : undefined)));
+  // Both are put right in Settings, so the way there comes with the message.
+  const settingsFixesNotice =
+    notice !== undefined && (notice === storageIssue || (heldForNetwork && !actionError));
   const removal = removalCopy(pendingRemoval, terminology);
   const detailOpenTitle = offline ? undefined : openTitle;
 
@@ -541,13 +537,27 @@ export function DownloadsScreen({
       {offline && !serverUnavailable ? (
         <p className="astrid-downloads__offline-notice" role="status">
           <Icon name="wifiSlash" size={15} />
-          <span>{t("Offline — showing downloads saved on this Mac.")}</span>
+          <span>{t("Offline. Showing the downloads saved on this Mac.")}</span>
         </p>
       ) : null}
       {notice ? (
-        <p className="astrid-downloads__notice" role="status">
+        <Notice
+          tone={notice === storageIssue || notice === actionError ? "error" : "warning"}
+          role={notice === actionError ? "alert" : "status"}
+          action={
+            settingsFixesNotice && onOpenSettings ? (
+              <Button type="button" size="sm" onClick={onOpenSettings}>
+                {t("Open Settings")}
+              </Button>
+            ) : notice === actionError ? (
+              <Button type="button" size="sm" onClick={() => setActionError(null)}>
+                {t("Dismiss")}
+              </Button>
+            ) : undefined
+          }
+        >
           {notice}
-        </p>
+        </Notice>
       ) : null}
 
       {selectedSeriesGroup ? (
@@ -615,31 +625,25 @@ export function DownloadsScreen({
                 (pausableActive.length > 0 || resumableActive.length > 0) ? (
                   <div className="astrid-downloads__queue-actions">
                     {pausableActive.length > 0 ? (
-                      <Tooltip label={t("Pause all downloads")}>
-                        <Button
-                          type="button"
-                          size="sm"
-                          aria-label={t("Pause all downloads")}
-                          onClick={() => runLibraryCommand(Commands.downloadsPauseAll, {})}
-                        >
-                          <Icon name="pause" size={14} />
-                          {t("Pause all downloads")}
-                        </Button>
-                      </Tooltip>
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => runLibraryCommand(Commands.downloadsPauseAll, {})}
+                      >
+                        <Icon name="pause" size={14} />
+                        {t("Pause all downloads")}
+                      </Button>
                     ) : null}
                     {resumableActive.length > 0 ? (
-                      <Tooltip label={t("Resume all downloads")}>
-                        <Button
-                          type="button"
-                          size="sm"
-                          disabled={offline}
-                          aria-label={t("Resume all downloads")}
-                          onClick={() => runLibraryCommand(Commands.downloadsResumeAll, {})}
-                        >
-                          <Icon name="play" size={14} />
-                          {t("Resume all downloads")}
-                        </Button>
-                      </Tooltip>
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={offline}
+                        onClick={() => runLibraryCommand(Commands.downloadsResumeAll, {})}
+                      >
+                        <Icon name="play" size={14} />
+                        {t("Resume all downloads")}
+                      </Button>
                     ) : null}
                   </div>
                 ) : null}
@@ -790,9 +794,7 @@ export function DownloadsScreen({
             >
               <div className="astrid-downloads__section-heading">
                 <h3 className="astrid-downloads__heading" id="astrid-downloads-monitors">
-                  {t("{library} monitors", {
-                    library: capitalizeTerm(terminology.shows.plural),
-                  })}
+                  {t("Automatic downloads")}
                 </h3>
               </div>
               <ul className="astrid-download-cards">
@@ -828,7 +830,14 @@ export function DownloadsScreen({
               <StateView
                 icon="download"
                 title={t("No downloads yet")}
-                detail={t("Downloads you save will appear here for offline viewing.")}
+                detail={t("Open any {movie} or episode and choose Download to watch it offline.", {
+                  movie: terminology.movies.singular,
+                })}
+                action={
+                  onBrowseLibraries && !offline
+                    ? { label: t("Browse libraries"), onClick: onBrowseLibraries }
+                    : undefined
+                }
               />
             </div>
           ) : null}
@@ -845,7 +854,6 @@ export function DownloadsScreen({
             currentQualityLabel={qualityLabel(qualityDialog.options.currentQuality)}
             playbackCeiling={qualityDialog.options.playbackCeiling}
             maxSourceHeight={qualityDialog.options.maxSourceHeight}
-            terminology={terminology}
             onClose={() => setQualityDialog(null)}
             onConfirm={confirmQualityChange}
           />
@@ -879,17 +887,17 @@ interface RemovalRequest {
 
 function removalCopy(
   request: RemovalRequest | null,
-  terminology: DownloadTerminology,
+  terminology: LibraryTerms,
 ): { title: string; message: string; confirm: string } | null {
   if (!request) return null;
   if (request.kind === "monitor") {
     return {
-      title: t("Remove {library} monitor?", { library: terminology.shows.singular }),
+      title: t("Stop automatic downloads?"),
       message: t(
-        "Stop automatically downloading new episodes for this {library}? Existing downloads stay on this Mac.",
+        "New episodes of this {library} won't download any more. Existing downloads stay on this Mac.",
         { library: terminology.shows.singular },
       ),
-      confirm: t("Remove Monitor"),
+      confirm: t("Stop Downloading"),
     };
   }
   const count = request.ids.length;
@@ -1152,7 +1160,7 @@ function DownloadGroupCard({
   layout: DownloadLayout;
   section: "active" | "completed";
   qualityText: (preset: string) => string;
-  terminology: DownloadTerminology;
+  terminology: LibraryTerms;
   openTitle?: (itemID: string) => void;
   offline: boolean;
   onPlay: (downloadID: string) => void;
@@ -1301,7 +1309,7 @@ function DownloadGroupCard({
       ? [{ id: "reveal", label: t("Show in Finder"), icon: "finder" as const }]
       : []),
     ...(canChangeGroupQuality
-      ? [{ id: "changeQuality", label: t("Change Quality"), icon: "sparkle" as const }]
+      ? [{ id: "changeQuality", label: t("Change Quality…"), icon: "player" as const }]
       : []),
     ...(activeReplacementIDs.length > 0 && !offline
       ? [
@@ -1328,7 +1336,7 @@ function DownloadGroupCard({
             label: group.isShow
               ? t("Go to {library}", { library: terminology.shows.singular })
               : t("Go to {library}", { library: terminology.movies.singular }),
-            icon: "play" as const,
+            icon: group.isShow ? ("tv" as const) : ("movies" as const),
           },
         ]
       : []),
@@ -1617,17 +1625,13 @@ function DownloadGroupCard({
       {entries.length > 1 && expanded ? (
         <div className="astrid-download-episodes">
           <div className="astrid-download-episodes__toolbar">
-            <label className="astrid-download-episodes__select-all">
-              <input
-                type="checkbox"
-                checked={allSelected}
-                ref={(node) => {
-                  if (node) node.indeterminate = selectedEntries.length > 0 && !allSelected;
-                }}
-                onChange={toggleAll}
-              />
-              <span>{t("Select all")}</span>
-            </label>
+            <Checkbox
+              className="astrid-download-episodes__select-all"
+              checked={allSelected}
+              indeterminate={selectedEntries.length > 0 && !allSelected}
+              label={t("Select all")}
+              onChange={toggleAll}
+            />
             <Button
               type="button"
               size="sm"
@@ -1945,7 +1949,7 @@ function DownloadStatusSummary({
     return (
       <div className="astrid-download-card__status" data-tone="retrying">
         <span className="astrid-download-card__status-line">
-          <span>{t("Interrupted — retrying automatically…")}</span>
+          <span>{t("Interrupted. Retrying…")}</span>
         </span>
         {summary.error ? (
           <span className="astrid-download-card__detail">{summary.error}</span>
@@ -2041,7 +2045,7 @@ function DownloadStatusSummary({
               count: String(summary.downloadingCount || summary.activeCount),
               percent: String(summary.percent),
             })
-          : (waitMessage ?? t("Queued — waiting to download…"));
+          : (waitMessage ?? t("Waiting to download…"));
     const detailParts = [
       waitMessage !== label ? waitMessage : undefined,
       summary.totalSize > 0
@@ -2117,7 +2121,7 @@ function recordStatusLabel(record: DownloadRecord, percent: number): string {
 
 function preparationDetail(record: DownloadRecord, includeProgress = true): string {
   if (record.preparationState === "queued" && record.preparationQueuePosition) {
-    return t("Waiting in the preparation queue (position {position})", {
+    return t("Waiting for the server to prepare this · position {position}", {
       position: String(record.preparationQueuePosition),
     });
   }
@@ -2127,8 +2131,8 @@ function preparationDetail(record: DownloadRecord, includeProgress = true): stri
       percent: String(Math.round(record.preparationProgress * 100)),
     });
   }
-  if (record.preparationState === "paused") return t("Preparation paused on the server");
-  if (record.preparationState === "retrying") return t("Retrying preparation…");
+  if (record.preparationState === "paused") return t("Paused by the server");
+  if (record.preparationState === "retrying") return t("The server is trying again…");
   return includeProgress ? t("Preparing…") : "";
 }
 
@@ -2140,7 +2144,7 @@ function queuedStatusLabel(record: DownloadRecord): string {
       position: String(record.queuePosition),
     });
   }
-  return t("Queued — waiting to download…");
+  return t("Waiting to download…");
 }
 
 function episodeStatusText(record: DownloadRecord): string {
@@ -2158,7 +2162,7 @@ function episodeStatusText(record: DownloadRecord): string {
   if (record.phase === "missing") {
     return record.errorMessage ?? t("The downloaded file was removed from this Mac.");
   }
-  if (record.retrying) return t("Interrupted — retrying automatically…");
+  if (record.retrying) return t("Interrupted. Retrying…");
   if (record.phase === "failed") return record.errorMessage ?? t("Download failed.");
   if (record.phase === "paused") {
     return record.fileSize > 0
@@ -2251,7 +2255,7 @@ function DownloadEpisodeRow({
       ? [{ id: "reveal", label: t("Show in Finder"), icon: "finder" as const }]
       : []),
     ...(canChangeQuality && onChangeQuality
-      ? [{ id: "changeQuality", label: t("Change Quality"), icon: "sparkle" as const }]
+      ? [{ id: "changeQuality", label: t("Change Quality…"), icon: "player" as const }]
       : []),
     ...(replacementActive && !offline && onCancelQualityChange
       ? [
@@ -2267,7 +2271,7 @@ function DownloadEpisodeRow({
           {
             id: "open",
             label: t("Go to episode"),
-            icon: "play" as const,
+            icon: "tv" as const,
           },
         ]
       : []),
@@ -2297,14 +2301,16 @@ function DownloadEpisodeRow({
       data-phase={record.phase}
       data-retrying={record.retrying || undefined}
     >
-      <label className="astrid-download-episode__check">
-        <input
-          type="checkbox"
-          checked={checked}
-          aria-label={t("Select {title}", { title: episodeTitle })}
-          onChange={onToggle}
-        />
-      </label>
+      <Checkbox
+        className="astrid-download-episode__check"
+        checked={checked}
+        label={
+          <span className="astrid-visually-hidden">
+            {t("Select {title}", { title: episodeTitle })}
+          </span>
+        }
+        onChange={onToggle}
+      />
       <button
         type="button"
         className="astrid-download-episode__still"
@@ -2365,7 +2371,10 @@ function DownloadEpisodeRow({
           </div>
         ) : null}
         {record.replacement ? (
-          <DownloadReplacementStatus entries={[record]} qualityText={(preset) => preset} />
+          <DownloadReplacementStatus
+            entries={[record]}
+            qualityText={(preset) => qualityLabel({ preset })}
+          />
         ) : null}
       </div>
       <div className="astrid-download-episode__actions">
@@ -2470,7 +2479,7 @@ function SubscriptionRow({
           <p className="astrid-download-card__meta">
             {[
               monitorModeLabel(subscription.mode),
-              subscription.active ? t("Monitoring new episodes") : t("Paused"),
+              subscription.active ? t("On") : t("Paused"),
               subscription.quality !== "original"
                 ? qualityLabel({ preset: subscription.quality })
                 : t("Best quality"),
@@ -2485,7 +2494,7 @@ function SubscriptionRow({
             type="button"
             size="sm"
             icon="trash"
-            aria-label={t("Delete monitor")}
+            aria-label={t("Stop automatic downloads")}
             onClick={onDelete}
           />
         </div>
@@ -2530,7 +2539,7 @@ export function unavailableDetail(reason: DownloadRefusal | undefined): string {
     case "noFile":
       return t("This item has no file this profile can open.");
     case "unknown":
-      return t("Downloads for this item aren't known yet.");
+      return t("Astrid is still checking whether this can be downloaded.");
     case "qualityUnavailable":
       return t("No download quality fits this profile's limits and this title's resolution.");
     default:

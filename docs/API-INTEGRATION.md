@@ -1036,7 +1036,7 @@ admin-only activity leaks:
   while it only progresses, and after a minute without an event. While either
   channel is down, or for an account without them, both poll as before.
 - Frontend: `Frontend/src/utils/actingAdmin.ts` exports `isActingAdmin(account,
-  profile)`; `HomeShell` gates the server activity button and the "Manage admin"
+  profile)`; `HomeShell` gates the server activity button and the "Admin panel"
   account-menu item on it, `ServerActivityButton` hides itself and stops
   polling when the server answers `available: false`. The entire Settings
   Server section requires the admin role, a primary profile and server details
@@ -1733,7 +1733,7 @@ revision 35 and `contracts/api/v2/openapi.json`).
   `revokeAppDeviceKey` (`DELETE /api/v2/auth/keys/devices/{id}`, shown while
   `manage` is true).
 - **Server** — the existing connected-server details, `getBranding`
-  (`GET /api/v2/theme/branding`), `getSystemInfo` and the "Manage admin" link
+  (`GET /api/v2/theme/branding`), `getSystemInfo` and the "Admin panel" link
   (acting administrator only, opened in the external browser).
 
 ### Not migrated (no account/profile API or admin-only)

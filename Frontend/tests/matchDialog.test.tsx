@@ -275,7 +275,7 @@ describe("MatchItemDialog", () => {
 
     const folders = document.querySelector(".astrid-match__folders");
     expect(folders?.hasAttribute("data-empty")).toBe(true);
-    expect(folders?.textContent).toContain("Folder path is unable to be shown right now.");
+    expect(folders?.textContent).toContain("The folder can't be shown right now.");
     harness.cleanup();
   });
 

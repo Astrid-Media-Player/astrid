@@ -217,10 +217,10 @@ it("keeps a refused PIN, and asks for a name only once the field is left empty",
     />,
   );
   expect(errorOf(field("PIN"))).toBe("Use a PIN of 4 digits.");
-  await type(field("PIN"), "12");
+  await type(field("PIN"), "1234");
   expect(errorOf(field("PIN"))).toBeUndefined();
   await click("Save PIN");
-  expect(field("PIN").value).toBe("12");
+  expect(field("PIN").value).toBe("1234");
 
   const name = field("Display name");
   await type(name, "");
