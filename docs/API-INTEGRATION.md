@@ -616,6 +616,11 @@ row is `preparing`. For each row:
   both capability and registry; `NWPathMonitor` triggers a refresh only when
   the path transitions from unsatisfied to satisfied. App termination saves
   state before exit, leaving partial files for the next launch's recovery.
+- `DownloadActivity` stops macOS napping Astrid while a transfer runs. A
+  plugged-in Mac also stays awake until transfers finish. On battery it may
+  still sleep, and the wake steps above pick them up.
+- Each profile's download folder is excluded from Time Machine, since Silo
+  still has the files. A folder the viewer chose is never marked itself.
 - Download controls keep fixed icon/action footprints with reduced-motion CSS
   fallbacks, focus-visible outlines, aria-busy/progress labels, keyboard-
   reachable priority and global queue controls, and per-state accessibility

@@ -9,8 +9,9 @@ import SwiftUI
 /// Astrid's app delegate: the main window's behaviour, and the URLs the system
 /// opens Astrid for.
 ///
-/// The delegate is the earliest reliable place to reach the window, so the
-/// window opens zoomed to fill the screen's available area.
+/// The delegate is the earliest reliable place to reach the window, so it puts
+/// the window back where it was left. The first launch fills the screen's
+/// available area.
 ///
 /// Full screen is available to the window: the player offers it (and hides its
 /// toolbar while the controls are hidden), as the official macOS client does.
@@ -21,6 +22,7 @@ final class MainWindowDelegate: NSObject, NSApplicationDelegate {
     weak var dockController: WebSessionController?
     weak var dockWindow: NSWindow?
     let updates = AppUpdates()
+    private var closeObserver: NSObjectProtocol?
 
     /// The redirect a native sign-in comes back on, from the system browser.
     func application(_ application: NSApplication, open urls: [URL]) {
@@ -49,6 +51,7 @@ final class MainWindowDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        if let dockWindow { Self.saveFrame(of: dockWindow) }
         dockController?.prepareForTermination()
     }
 
@@ -82,10 +85,32 @@ final class MainWindowDelegate: NSObject, NSApplicationDelegate {
         }
         dockWindow = window
         Self.applyChrome(to: window)
-        // `zoom(_:)` fills the screen's visible area at launch; full screen is
-        // entered only when the viewer asks for it.
-        window.zoom(nil)
+        // Full screen is entered only when the viewer asks for it.
+        if !Self.restoreFrame(of: window) { window.zoom(nil) }
+        // Closing the window quits, and it is gone before the app terminates.
+        closeObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification, object: window, queue: .main
+        ) { [weak window] _ in
+            MainActor.assumeIsolated {
+                if let window { Self.saveFrame(of: window) }
+            }
+        }
         return true
+    }
+
+    static let frameName = "Astrid.main"
+
+    /// Moves the window to its saved place, which AppKit keeps on a screen that
+    /// is still attached. False when nothing was saved.
+    static func restoreFrame(of window: NSWindow, named name: String = frameName) -> Bool {
+        window.setFrameUsingName(name)
+    }
+
+    /// The full-screen frame is not a place to come back to, so the last
+    /// windowed one is kept.
+    static func saveFrame(of window: NSWindow, named name: String = frameName) {
+        guard !window.styleMask.contains(.fullScreen) else { return }
+        window.saveFrame(usingName: name)
     }
 
     /// Applies Astrid's window chrome rules, independently of the screen state

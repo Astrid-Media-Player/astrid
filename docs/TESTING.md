@@ -135,6 +135,8 @@ or automate screenshots. Check user-visible behaviour manually as needed.
 
 For main window resizing, drag each edge and a corner inward with the sidebar expanded. Verify that the content stops at 900 × 640 points, can grow again, and keeps the same minimum after closing and reopening the window.
 
+Move and resize the window, quit with ⌘Q and reopen Astrid. It should return to the same place. Repeat after closing the window, after quitting in full screen, and after unplugging the display it was on.
+
 Toggle a switch in Settings in both directions, including a quick reversal. Check that the thumb slides smoothly as the track changes colour. With macOS Reduce Motion enabled, both should change immediately.
 
 For connection loss, scroll a library, then stop the test server. Verify

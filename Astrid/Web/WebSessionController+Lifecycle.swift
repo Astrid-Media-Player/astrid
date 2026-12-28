@@ -26,10 +26,6 @@ extension WebSessionController {
             NotificationCenter.default.removeObserver(observer)
         }
         redirectObserver = nil
-        if let observer = commandObserver {
-            NotificationCenter.default.removeObserver(observer)
-        }
-        commandObserver = nil
         stopObservingLanguage()
         stopObservingSeasonalDate()
         stopDownloadStorageAccess()

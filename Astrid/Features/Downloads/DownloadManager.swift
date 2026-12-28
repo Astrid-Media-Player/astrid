@@ -110,7 +110,10 @@ final class DownloadManager {
     var didCleanReplacements = false
 
     // SwiftLint type body limit: the state machine lives in extensions.
-    var transferTasks: [String: Task<Void, Never>] = [:]
+    var transferTasks: [String: Task<Void, Never>] = [:] {
+        didSet { activity.update(isTransferring: !transferTasks.isEmpty) }
+    }
+    let activity = DownloadActivity()
     var syncTask: Task<Void, Never>?
     var progressTask: Task<Void, Never>?
     var preparingTask: Task<Void, Never>?
@@ -163,6 +166,7 @@ final class DownloadManager {
         self.maxConcurrentTransfers = max(1, maxConcurrentTransfers)
         self.availableDiskBytesProvider = availableDiskBytesProvider
         self.episodeFactsResolver = episodeFactsResolver
+        store.excludeFromBackups(serverURL: serverURL, profileID: profileID)
         reloadLocal()
     }
 
@@ -259,6 +263,7 @@ final class DownloadManager {
     /// persisted record: every reference is derived from the store root.
     func updateStoreRoot(_ root: URL) {
         store = OfflineDownloadStore(root: root)
+        store.excludeFromBackups(serverURL: serverURL, profileID: profileID)
         freeSpaceTask?.cancel()
         freeSpaceTask = nil
         freeSpace = (nil, .distantPast)

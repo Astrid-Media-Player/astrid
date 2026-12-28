@@ -45,4 +45,24 @@ struct MainWindowChromeTests {
         #expect(!window.collectionBehavior.contains(.fullScreenNone))
         #expect(window.collectionBehavior.contains(.fullScreenPrimary))
     }
+
+    @Test func windowReturnsToWhereItWasLeft() {
+        let name = "AstridTests.\(UUID().uuidString)"
+        defer { NSWindow.removeFrame(usingName: name) }
+        func makeWindow() -> NSWindow {
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
+                styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            return window
+        }
+        let first = makeWindow()
+        #expect(!MainWindowDelegate.restoreFrame(of: first, named: name))
+        first.setFrame(NSRect(x: 120, y: 140, width: 640, height: 480), display: false)
+        MainWindowDelegate.saveFrame(of: first, named: name)
+
+        let second = makeWindow()
+        #expect(MainWindowDelegate.restoreFrame(of: second, named: name))
+        #expect(second.frame.size == first.frame.size)
+    }
 }
