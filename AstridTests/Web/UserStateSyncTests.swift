@@ -50,6 +50,30 @@ struct UserStateSyncTests {
         #expect(controller.catalogSync.watchedRefreshTask == nil)
     }
 
+    /// Nothing was missed, so the catalogue is not read again.
+    @Test
+    func ordinaryProgressIsShownOnceWhenTheConnectionIsRenewed() async throws {
+        let controller = try controller()
+        defer { controller.stop() }
+        let realtime = ScanRealtimeStub()
+        controller.realtimeClient = realtime
+        controller.startRealtimeEventsIfNeeded()
+        await waitUntilAsync { controller.realtimeEvents?.isConnected == true }
+        var events: [String] = []
+        controller.emit = { event, _ in events.append(event) }
+
+        controller.realtimeEvents?.onRenewed?()
+        #expect(!events.contains(WebBridgeEvents.playbackStopped))
+
+        controller.handleUserStateChanged(UserStateChangedEvent(
+            profileID: "p", contentID: "movie:1", change: "progress"))
+        controller.realtimeEvents?.onRenewed?()
+        controller.realtimeEvents?.onRenewed?()
+
+        #expect(events.filter { $0 == WebBridgeEvents.playbackStopped }.count == 1)
+        #expect(!events.contains(WebBridgeEvents.catalogChanged))
+    }
+
     @Test
     func aSettingChangedElsewhereReachesAnOpenSettingsPage() async throws {
         let controller = try controller()

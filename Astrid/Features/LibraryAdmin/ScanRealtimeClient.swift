@@ -258,10 +258,17 @@ nonisolated enum ScanRealtimeEnd: Equatable, Sendable {
 /// A live scan realtime session: a stream of updates plus a way to close it.
 nonisolated final class ScanRealtimeSession: @unchecked Sendable {
     let updates: AsyncStream<ScanRealtimeUpdate>
+    /// How long the server lets the connection live
+    /// (`max_connection_seconds`), when it said so.
+    let lifetime: Duration?
     private let onClose: @Sendable () -> Void
 
-    init(updates: AsyncStream<ScanRealtimeUpdate>, onClose: @escaping @Sendable () -> Void) {
+    init(
+        updates: AsyncStream<ScanRealtimeUpdate>, lifetime: Duration? = nil,
+        onClose: @escaping @Sendable () -> Void
+    ) {
         self.updates = updates
+        self.lifetime = lifetime
         self.onClose = onClose
     }
 
@@ -366,10 +373,10 @@ final class WebSocketScanRealtimeClient: ScanRealtimeStreaming, @unchecked Senda
         let protocols = [Self.eventsProtocol, "silo.ticket.\(ticket.ticket)"]
         let task = session.webSocketTask(with: url, protocols: protocols)
         task.resume()
-        return startFrameLoop(task: task)
+        return startFrameLoop(task: task, lifetime: .seconds(ticket.maxConnectionSeconds))
     }
 
-    private func startFrameLoop(task: URLSessionWebSocketTask) -> ScanRealtimeSession {
+    private func startFrameLoop(task: URLSessionWebSocketTask, lifetime: Duration) -> ScanRealtimeSession {
         let (stream, continuation) = AsyncStream<ScanRealtimeUpdate>.makeStream()
         let state = FrameLoopState(task: task, continuation: continuation)
         continuation.onTermination = { _ in
@@ -378,7 +385,7 @@ final class WebSocketScanRealtimeClient: ScanRealtimeStreaming, @unchecked Senda
         Task {
             await state.run()
         }
-        return ScanRealtimeSession(updates: stream, onClose: { state.close() })
+        return ScanRealtimeSession(updates: stream, lifetime: lifetime, onClose: { state.close() })
     }
 }
 

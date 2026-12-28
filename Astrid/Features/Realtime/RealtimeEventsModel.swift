@@ -27,8 +27,9 @@
 //  * `user_settings` (every authenticated account): `user_settings.changed`
 //    names a changed setting, never its value.
 //
-//  The connection reconnects by itself: at once when Silo ended it on purpose
-//  (its lifetime ran out, or access changed), with backoff after a drop. The
+//  Silo ends every connection after five minutes, so a replacement is opened
+//  shortly before and nothing is missed. Otherwise the connection reconnects by
+//  itself: at once when Silo ended it on purpose, with backoff after a drop. The
 //  catalog channel sends no snapshot, so `onConnected` says whether events may
 //  have been missed and the open pages need reading again.
 //
@@ -60,6 +61,9 @@ final class RealtimeEventsModel {
     /// The subscription is live. The argument is true when events may have
     /// been missed since the session's pages were read.
     @ObservationIgnored var onConnected: (@MainActor (_ missedEvents: Bool) -> Void)?
+    /// The connection was replaced before its lifetime ran out, and no event
+    /// was missed.
+    @ObservationIgnored var onRenewed: (@MainActor () -> Void)?
     /// The server offers this session no events socket. Nothing reconnects
     /// until `reset()`, so the listener must find changes another way.
     @ObservationIgnored var onUnavailable: (@MainActor () -> Void)?
@@ -79,10 +83,21 @@ final class RealtimeEventsModel {
     /// keeps ending new connections is backed off instead of hammered.
     private static let immediateSpacing = Duration.seconds(10)
 
+    /// How long before the end of its lifetime a connection is replaced.
+    static let renewalLead = Duration.seconds(30)
+    /// How long both sockets stay open, so events already on their way down the
+    /// old one arrive.
+    static let renewalOverlap = Duration.seconds(2)
+    /// Every this many renewals counts as a reconnect: half an hour at Silo's
+    /// five-minute lifetime.
+    static let renewalsPerRefresh = 6
+
     @ObservationIgnored private var runTask: Task<Void, Never>?
     /// Whether a connection of this session ended, or could not be opened,
     /// since the last time it was live.
     @ObservationIgnored private var missedEvents = false
+    /// Renewals since the pages were last read again.
+    @ObservationIgnored private var quietRenewals = 0
 
     init(
         scope: @escaping @MainActor () async -> ProfileScope?,
@@ -131,6 +146,7 @@ final class RealtimeEventsModel {
         isConnected = false
         isUnavailable = false
         missedEvents = false
+        quietRenewals = 0
     }
 
     /// The wait before the next attempt after `failures` in a row: 1, 2, 4 …
@@ -185,9 +201,11 @@ final class RealtimeEventsModel {
     ) async -> (end: ScanRealtimeEnd, wasLive: Bool) {
         do {
             let session = try await streaming.openScanStream(scope)
-            defer { session.close() }
-            guard !Task.isCancelled else { return (.retryable, false) }
-            return await consume(session)
+            guard !Task.isCancelled else {
+                session.close()
+                return (.retryable, false)
+            }
+            return await consume(session, streaming)
         } catch let error as SiloAPIError {
             return (Self.end(for: error), false)
         } catch {
@@ -195,11 +213,38 @@ final class RealtimeEventsModel {
         }
     }
 
-    /// Forwards one live session's updates until it ends or the task is
-    /// cancelled, returning why it ended and whether it ever went live.
-    private func consume(_ session: ScanRealtimeSession) async -> (end: ScanRealtimeEnd, wasLive: Bool) {
-        var end: ScanRealtimeEnd = .retryable
+    /// Forwards a session's updates, and those of each replacement opened
+    /// before its lifetime ran out, until one ends without a successor or the
+    /// task is cancelled. Returns why it ended and whether it ever went live.
+    private func consume(
+        _ first: ScanRealtimeSession, _ streaming: any ScanRealtimeStreaming
+    ) async -> (end: ScanRealtimeEnd, wasLive: Bool) {
+        var session = first
         var wasLive = false
+        while true {
+            let renewal = Renewal()
+            let renewing = Task { [weak self, session] in
+                await self?.renew(session, streaming, into: renewal)
+            }
+            let end = await forwardUpdates(of: session, wasLive: &wasLive)
+            renewing.cancel()
+            session.close()
+            guard !Task.isCancelled, let successor = renewal.successor else {
+                renewal.successor?.close()
+                return (end ?? .retryable, wasLive)
+            }
+            session = successor
+            wasLive = true
+            isConnected = true
+            // A socket that ended by itself may not have delivered everything.
+            adoptRenewal(missedEvents: end != nil)
+        }
+    }
+
+    /// Forwards one session's updates until its stream finishes. Nil when it
+    /// was closed from this side.
+    private func forwardUpdates(of session: ScanRealtimeSession, wasLive: inout Bool) async -> ScanRealtimeEnd? {
+        var end: ScanRealtimeEnd?
         for await update in session.updates {
             if Task.isCancelled { break }
             switch update {
@@ -208,6 +253,7 @@ final class RealtimeEventsModel {
                 isConnected = true
                 let missed = missedEvents
                 missedEvents = false
+                if missed { quietRenewals = 0 }
                 onConnected?(missed)
             case .ended(let reason):
                 end = reason
@@ -215,7 +261,53 @@ final class RealtimeEventsModel {
                 forward(update)
             }
         }
-        return (end, wasLive)
+        return end
+    }
+
+    // MARK: - Renewal
+
+    /// The confirmed replacement for a connection about to reach its lifetime.
+    @MainActor
+    private final class Renewal {
+        var successor: ScanRealtimeSession?
+    }
+
+    /// Opens a replacement shortly before the server ends `session`, and closes
+    /// `session` once the replacement is subscribed. The overlap leaves no
+    /// moment without a subscription, so the pages need no reading again. An
+    /// event can arrive on both sockets, which only repeats a refresh. When no
+    /// replacement can be opened, `session` runs out and is reconnected as usual.
+    private func renew(
+        _ session: ScanRealtimeSession, _ streaming: any ScanRealtimeStreaming, into renewal: Renewal
+    ) async {
+        guard let lifetime = session.lifetime, lifetime > Self.renewalLead * 2 else { return }
+        do {
+            try await sleep(lifetime - Self.renewalLead)
+            guard let scope = await scope() else { return }
+            let successor = try await streaming.openScanStream(scope)
+            // The first frame that matters is the confirmation. The rest stay in
+            // the stream until the old socket has been read out.
+            var updates = successor.updates.makeAsyncIterator()
+            guard await updates.next() == .subscribed, !Task.isCancelled else {
+                successor.close()
+                return
+            }
+            renewal.successor = successor
+            try await sleep(Self.renewalOverlap)
+            session.close()
+        } catch {}
+    }
+
+    private func adoptRenewal(missedEvents missed: Bool) {
+        quietRenewals += 1
+        // Silo drops events for a connection that falls behind and does not say
+        // so, so now and then everything is read again regardless.
+        if missed || quietRenewals >= Self.renewalsPerRefresh {
+            quietRenewals = 0
+            onConnected?(true)
+        } else {
+            onRenewed?()
+        }
     }
 
     /// Hands one channel's frame to whoever listens for it.

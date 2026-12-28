@@ -16,8 +16,9 @@
 //  * the `user_settings` channel, which names a changed setting so an open
 //    player can follow the profile's skip intervals.
 //
-//  The catalog channel has no snapshot, so a reconnect counts as a change to
-//  everything: the listings are Silo's documented current state.
+//  The catalog channel has no snapshot, so a reconnect after a gap counts as a
+//  change to everything: the listings are Silo's documented current state. A
+//  connection replaced before its lifetime ran out leaves no gap.
 //
 
 import Foundation
@@ -42,11 +43,13 @@ extension WebSessionController {
                 self?.refreshDownloadCapability()
                 self?.refreshLiveTVCapability()
                 if missedEvents {
+                    self?.catalogSync.hasUnseenProgress = false
                     self?.catalogDidChange(.everything)
                     self?.refreshOpenPlayerSkipIntervals()
                     self?.refreshAccess()
                 }
             }
+            model.onRenewed = { [weak self] in self?.realtimeEventsDidRenew() }
             model.onUnavailable = { [weak self] in self?.startCatalogFallback() }
             model.onCatalogItemChanged = { [weak self] change in
                 self?.scheduleSeriesRefresh()
@@ -74,6 +77,15 @@ extension WebSessionController {
             realtimeEvents = model
         }
         realtimeEvents?.start()
+    }
+
+    /// No event was missed, so only what Silo sends no event for is read again:
+    /// changed permissions, and progress made on another client.
+    private func realtimeEventsDidRenew() {
+        refreshDownloadCapability()
+        refreshLiveTVCapability()
+        refreshAccess()
+        refreshUnseenProgress()
     }
 
     /// Reads the account and the household again, so the actions offered

@@ -57,7 +57,9 @@ final class ScanRealtimeStub: ScanRealtimeStreaming, @unchecked Sendable {
         var openFailures: [SiloAPIError] = []
         var continuations: [AsyncStream<ScanRealtimeUpdate>.Continuation] = []
         var subscribes = true
-        var closes = 0
+        /// Closing a session twice counts once, as a socket closes once.
+        var closedSessions: Set<Int> = []
+        var lifetime: Duration?
     }
 
     private let state = OSAllocatedUnfairLock(initialState: State())
@@ -80,24 +82,45 @@ final class ScanRealtimeStub: ScanRealtimeStreaming, @unchecked Sendable {
         }
         if let failure { throw failure }
         let (stream, continuation) = AsyncStream<ScanRealtimeUpdate>.makeStream()
-        let subscribes = state.withLock { state in
+        let (subscribes, lifetime, index) = state.withLock { state in
             state.continuations.append(continuation)
-            return state.subscribes
+            return (state.subscribes, state.lifetime, state.continuations.count - 1)
         }
         if subscribes { continuation.yield(.subscribed) }
-        return ScanRealtimeSession(updates: stream, onClose: { self.state.withLock { $0.closes += 1 } })
+        // Closing a real session finishes its stream.
+        return ScanRealtimeSession(updates: stream, lifetime: lifetime, onClose: {
+            self.state.withLock { _ = $0.closedSessions.insert(index) }
+            continuation.finish()
+        })
     }
 
-    var closes: Int { state.withLock { $0.closes } }
+    var closes: Int { state.withLock { $0.closedSessions.count } }
 
     /// Whether opened sockets go on to confirm the subscription.
     func setSubscribes(_ subscribes: Bool) {
         state.withLock { $0.subscribes = subscribes }
     }
 
+    /// The lifetime the server gives every session opened from here on.
+    func setLifetime(_ lifetime: Duration) {
+        state.withLock { $0.lifetime = lifetime }
+    }
+
+    /// Pushes one update into the session opened `index`th.
+    func send(_ update: ScanRealtimeUpdate, toSession index: Int) {
+        state.withLock { _ = $0.continuations[index].yield(update) }
+    }
+
     /// Pushes one update into the most recently opened session.
     func send(_ update: ScanRealtimeUpdate) async {
         state.withLock { $0.continuations.last?.yield(update) }
+    }
+
+    /// Ends the session opened `index`th with `reason`.
+    func finish(session index: Int, _ reason: ScanRealtimeEnd) {
+        let continuation = state.withLock { $0.continuations[index] }
+        continuation.yield(.ended(reason))
+        continuation.finish()
     }
 
     /// Ends the most recently opened session's stream with `reason`.

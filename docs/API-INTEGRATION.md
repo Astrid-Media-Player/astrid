@@ -1009,7 +1009,7 @@ gate account settings, signed-in sessions and profile management.
 **Account access.** A role change makes Silo refuse the access token with
 `token_refresh_required`; renewing the session also reads `getAccountMe`. A
 changed permission or access group does not, so Astrid reads `getAccountMe` and
-`listProfiles` after every reconnect and after an outage. Admin and metadata
+`listProfiles` after every renewal or reconnect and after an outage. Admin and metadata
 actions follow the answer.
 
 Astrid mirrors this policy in both presentations and in its bridge so no
@@ -1270,7 +1270,16 @@ the old rows (`internal/sections/resolvedlistcache.go`). Home and library rows
 are therefore read again 5, 35 and 40 seconds after events stop. The library
 grid is not cached and is right the first time.
 
-**Connection.** Silo ends each socket after five minutes. `4003` (lifetime),
+**Renewal.** Silo ends each socket after five minutes (`max_connection_seconds`).
+Astrid opens a replacement 30 seconds before that, waits for `subscribed`, and
+reads the old socket for 2 more seconds before closing it. No event is missed, so
+the pages are not read again. Only what Silo sends no event for is: the account,
+the household, the download and Live TV capabilities, and progress made on
+another client. Silo drops events for a connection that falls behind without
+saying so, so every sixth renewal, about half an hour, counts as a reconnect. If
+the replacement fails, the old socket runs out and the rules below apply.
+
+**Connection.** `4003` (lifetime),
 `4001` and `access_changed` reconnect at once with a new ticket, but not twice
 within 10 seconds. `4002` and a rejected ticket (401) wait 30 seconds. Other
 closes back off from 1 to 30 seconds with jitter. A connection counts as live
