@@ -59,6 +59,7 @@ nonisolated struct WebLoadFailure: Codable, Equatable, Sendable {
 nonisolated struct WebConnectionState: Codable, Equatable, Sendable {
     static let schemaVersion = "connection.state.v1"
     var hasSavedServers = false
+    var errorField: String?
 
     let schema: String
     let address: String
@@ -95,19 +96,6 @@ nonisolated struct WebConnectionState: Codable, Equatable, Sendable {
     }
 }
 
-nonisolated struct WebConnectionAttempt: Codable, Equatable, Sendable {
-    let address: String
-    let outcome: String
-    let summary: String
-}
-
-nonisolated struct WebConnectedServer: Codable, Equatable, Sendable {
-    let baseURL: String
-    let serverID: String?
-    let needsSetup: Bool
-    let isEncrypted: Bool
-}
-
 // MARK: - Sign-in
 
 nonisolated struct WebSignInState: Codable, Equatable, Sendable {
@@ -121,6 +109,8 @@ nonisolated struct WebSignInState: Codable, Equatable, Sendable {
     var activity: String?
     var credentialProviders: [WebSignInProvider] = []
     var passwordResetAvailable = false
+    var errorField: String?
+    var previousUsername: String?
     let passwordLoginAvailable: Bool
     let nativeSignInServed: Bool
     let notes: [WebSignInNote]

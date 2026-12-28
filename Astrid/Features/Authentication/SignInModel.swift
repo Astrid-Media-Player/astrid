@@ -32,7 +32,11 @@ final class SignInModel {
     private(set) var devicePrompt: DevicePrompt?
     private(set) var activity: String?
     var onChange: (() -> Void)?
-    private(set) var errorMessage: String?
+    private(set) var errorMessage: String? { didSet { errorField = nil } }
+    /// The input the current error is about, when one input is at fault.
+    private(set) var errorField: SignInField?
+    /// Whose session ended here, so they only need to enter their password.
+    private(set) var previousUsername: String?
 
     @ObservationIgnored let flow: SignInFlow
     /// The saved server this screen signs in to. The view resolves a
@@ -151,6 +155,7 @@ extension SignInModel {
         await coordinator.refreshIfPossible()
         guard coordinator.state == .active else {
             self.coordinator = nil
+            previousUsername = account.username
             return nil
         }
         guard coordinator.hasRefreshed else {
@@ -183,7 +188,8 @@ extension SignInModel {
             self.onChange?()
         }
         session.onRevoked = { [weak self, weak session] in
-            guard let self, self.coordinator === session, self.signedInAccount != nil else { return }
+            guard let self, self.coordinator === session, let account = self.signedInAccount else { return }
+            self.previousUsername = account.username
             self.coordinator = nil
             self.restoredProvider = nil
             self.onSessionRevoked?()
@@ -206,6 +212,7 @@ extension SignInModel {
         guard !detached else { return }
         self.coordinator = nil
         restoredProvider = nil
+        previousUsername = nil
         errorMessage = nil
         if let endSessionURL { openURL(endSessionURL) }
         offer = nil
@@ -381,6 +388,7 @@ extension SignInModel {
         guard offer?.passwordLoginAvailable == true else { return }
         guard !name.isEmpty, name.count <= 254, (1...1024).contains(password.count) else {
             errorMessage = L10n.string("Enter your username and password.")
+            errorField = name.isEmpty || name.count > 254 ? .username : .password
             return
         }
         performLogin("password") { [flow, baseURL] in
@@ -411,9 +419,10 @@ extension SignInModel {
                 let provider = SignInProvider(id: method, displayName: "Silo", mode: .credentials,
                                               iconURL: nil, nativeStartPath: nil, isDefault: false)
                 try self?.complete(session, provider: provider)
-            } catch SiloAPIError.problem(let problem) where method == "password" && problem.status == 401 {
+            } catch SiloAPIError.problem(let problem) where method == "password" && problem.rejectsCredentials {
                 guard !Task.isCancelled else { return }
                 self?.endAttempt(with: L10n.string("Check your username and password and try again."))
+                self?.errorField = .password
             } catch {
                 guard !Task.isCancelled else { return }
                 self?.endAttempt(with: (error as? DeviceFailure)?.message ?? SignInMessage.describe(SignInError(transport: error)))
@@ -475,18 +484,6 @@ extension SignInModel {
             ),
             for: CredentialKey.forServer(at: baseURL)
         )
-    }
-}
-
-/// The account a completed sign-in belongs to, for the screen.
-struct AccountSession: Equatable {
-    let account: SignedInAccount
-    let provider: SignInProvider
-}
-
-extension AccountSession {
-    init(session: AuthSession, provider: SignInProvider) {
-        self.init(account: session.account, provider: provider)
     }
 }
 

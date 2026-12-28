@@ -45,6 +45,7 @@ extension WebSessionController {
             connectedServer: connected
         )
         state.hasSavedServers = readSavedServer() != nil
+        state.errorField = model.errorField?.rawValue
         return state
     }
 
@@ -107,6 +108,8 @@ extension WebSessionController {
         }
         state.passwordResetAvailable = model.offer?.passwordResetAvailable == true
         state.activity = model.activity
+        state.errorField = model.errorField?.rawValue
+        state.previousUsername = model.previousUsername
         return state
     }
 

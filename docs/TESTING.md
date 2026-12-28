@@ -145,6 +145,8 @@ Turn on Increase Contrast and Reduce Transparency in System Settings while Astri
 
 With no saved server, open the connection screen on the same network as a Silo server. Allow local network access, pick the server under **On your network** and check that its address is filled in. The [local Silo server](#local-silo-server) does not advertise itself. Deny access and check that the screen says where to allow it.
 
+Connect and sign in using only the keyboard, starting from a fresh launch without clicking. The address field should accept typing at once. Check Return, Tab, Shift+Tab and Escape on both screens, with keyboard navigation off and on in System Settings. Enter a wrong password and check that typing replaces it. Stop the server, submit again and check that the password is kept.
+
 Turn on download notifications in Settings, start a download, switch to another app and wait for it to finish. Click the notification, which should open Downloads. Repeat with Low Data Mode on and check that the download waits.
 
 Toggle a switch in Settings in both directions, including a quick reversal. Check that the thumb slides smoothly as the track changes colour. With macOS Reduce Motion enabled, both should change immediately.

@@ -25,11 +25,13 @@ extension WebSessionController {
             _ = model.transportWarning
             _ = model.candidateURLs
             _ = model.attempts
-        } onChange: { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                self.connectionChanged()
+        } onChange: { [weak self, weak model] in
+            // As in `observeSignIn`, publish the committed state. An event sent
+            // from here would still say that a finished attempt is connecting.
+            Task { @MainActor [weak self, weak model] in
+                guard let self, let model, self.connectionModel === model else { return }
                 self.observeConnection()
+                self.connectionChanged()
             }
         }
     }

@@ -18,6 +18,10 @@ struct MainWindowChromeTests {
         #expect(pixel.alphaComponent == 0)
     }
 
+    @Test func tabReachesButtonsAndLinks() {
+        #expect(WebHostView.makeWebView().configuration.preferences.tabFocusesLinks)
+    }
+
     @Test func recoveryPageUsesTheLaunchCanvas() {
         let html = WebHostView.problemPageHTML(title: "Error", body: "")
         #expect(html.contains("background:\(AstridTokens.backgroundCSS)"))

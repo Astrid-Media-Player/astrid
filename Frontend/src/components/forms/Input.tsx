@@ -17,13 +17,18 @@ export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   hint?: string;
   /** Small leading glyph inside the field. */
   leadingIcon?: ReactNode;
+  /** A small button inside the field's trailing edge. */
+  trailingAction?: ReactNode;
 }
 
 /** A labelled text field, with invalid and hint states. */
 export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
-  { label, invalid = false, hint, id, className, leadingIcon, ...rest },
+  { label, invalid = false, hint, id, className, leadingIcon, trailingAction, ...rest },
   ref,
 ) {
+  const uid = useId();
+  const controlID = id ?? uid;
+  const hintID = uid + "-hint";
   const classes = ["astrid-input", leadingIcon ? "astrid-input--with-icon" : "", className]
     .filter(Boolean)
     .join(" ");
@@ -36,12 +41,14 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
       ) : null}
       <input
         ref={ref}
-        id={id}
+        id={controlID}
         className={classes}
         data-invalid={invalid || undefined}
         aria-invalid={invalid || undefined}
+        aria-describedby={hint ? hintID : undefined}
         {...rest}
       />
+      {trailingAction ? <span className="astrid-input__action">{trailingAction}</span> : null}
     </span>
   );
   if (!label && !hint) {
@@ -49,10 +56,15 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
   }
   return (
     <div className="astrid-field">
-      {label ? <label htmlFor={id}>{label}</label> : null}
+      {label ? <label htmlFor={controlID}>{label}</label> : null}
       {field}
       {hint ? (
-        <span className="astrid-field__hint" data-tone={invalid ? "error" : undefined}>
+        <span
+          id={hintID}
+          role={invalid ? "alert" : undefined}
+          className="astrid-field__hint"
+          data-tone={invalid ? "error" : undefined}
+        >
           {hint}
         </span>
       ) : null}

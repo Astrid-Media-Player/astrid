@@ -234,6 +234,26 @@ struct SignInModelTests {
         #expect(harness.model.stage == .ready)
         #expect(harness.store.saved[serverKey] == nil, "the refused tokens are forgotten")
         #expect(harness.model.offer?.providers.map(\.id) == ["plugin-3"])
+        #expect(harness.model.previousUsername == "laura")
+    }
+
+    @Test
+    func onlyRefusedCredentialsPointAtThePassword() async throws {
+        let refused = SiloAPIError.problem(SiloProblem(
+            type: "https://siloserver.org/docs/api/v2/problems/invalid_credentials",
+            title: "Invalid credentials", status: 401, detail: "", instance: ""
+        ))
+        let unreachable = SiloAPIError.network(URLError(.cannotConnectToHost))
+        for (error, field) in [(refused, SignInField.password), (unreachable, nil)] {
+            let model = makeModel(client: StubAuthenticator(loginError: error)).model
+            await model.loadOffer()
+            model.passwordLogin(username: "laura", password: "wrong")
+            #expect(model.stage == .waiting)
+            for _ in 0..<100 where model.stage == .waiting { await Task.yield() }
+            #expect(model.stage == .ready)
+            #expect(model.errorMessage != nil)
+            #expect(model.errorField == field)
+        }
     }
 
     @Test

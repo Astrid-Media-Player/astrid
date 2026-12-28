@@ -20,6 +20,7 @@ struct ServerConnectionModelTests {
 
         #expect(model.isConnecting == false)
         #expect(model.errorMessage?.contains("1 to 65535") == true)
+        #expect(model.errorField == .port)
         #expect(model.connectedServer == nil)
     }
 
@@ -29,6 +30,58 @@ struct ServerConnectionModelTests {
         model.input.address = "  "
         model.connect(modelContext: try makeContext())
         #expect(model.errorMessage?.contains("Enter the IP address") == true)
+        #expect(model.errorField == .address)
+
+        model.input.address = "silo.test"
+        #expect(model.errorMessage == nil)
+        #expect(model.errorField == nil)
+    }
+
+    @Test
+    func aCancelledAttemptLeavesTheNextOneRunning() async throws {
+        let context = try makeContext()
+        let model = ServerConnectionModel(connector: ServerConnector(probe: StubSiloProbe()))
+        model.input.address = "silo.test"
+        model.connect(modelContext: context)
+        model.cancel()
+        model.connect(modelContext: context)
+        await model.waitForResult()
+        #expect(model.connectedServer != nil)
+        #expect(!model.isConnecting)
+    }
+
+    /// The last event has to describe the finished attempt, or the screen
+    /// would go on connecting.
+    @Test
+    func aFailedAttemptIsPublishedAsFinished() async throws {
+        let controller = WebSessionController(modelContext: try makeContext(), openExternal: { _ in })
+        defer { controller.stop() }
+        controller.connectionModel = ServerConnectionModel(
+            connector: ServerConnector(probe: StubSiloProbe(failingURLs: ["https://silo.test"])))
+        controller.observeConnection()
+        var updates: [WebConnectionState] = []
+        controller.emit = { name, payload in
+            if name == WebBridgeEvents.connectionChanged, let state = try? payload?.decode(WebConnectionState.self) {
+                updates.append(state)
+            }
+        }
+        _ = try await controller.handle(
+            command: WebBridgeCommands.connect, payload: ["address": .string("https://silo.test")])
+        await controller.connectionModel?.waitForResult()
+        for _ in 0..<20 where updates.last?.isConnecting != false { await Task.yield() }
+
+        #expect(updates.last?.isConnecting == false)
+        #expect(updates.last?.errorMessage != nil)
+        #expect(updates.last?.errorField == nil)
+    }
+
+    @Test
+    func aBlankAddressIsExplainedRatherThanRefusedByTheBridge() async throws {
+        let controller = WebSessionController(modelContext: try makeContext(), openExternal: { _ in })
+        defer { controller.stop() }
+        controller.connectionModel = ServerConnectionModel(connector: ServerConnector(probe: StubSiloProbe()))
+        let reply = try await controller.handle(command: WebBridgeCommands.connect, payload: ["address": .string("")])
+        #expect(try reply?.decode(WebConnectionState.self).errorField == "address")
     }
 
     @Test

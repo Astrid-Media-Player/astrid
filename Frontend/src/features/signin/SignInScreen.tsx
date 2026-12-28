@@ -4,11 +4,14 @@ import type { ServerSummary, SignInState } from "../../bridge/types";
 import { useServerManager } from "../../app/ServerManagerContext";
 import { useBridge } from "../../app/BridgeContext";
 import { useBridgeEvent } from "../../hooks/useBridgeEvent";
+import { useEscapeToCancel } from "../../hooks/useEscapeToCancel";
+import { claimFocus } from "../../utils/focus";
 import { SessionTransition } from "../../app/SessionTransition";
 import { Button } from "../../components/common/Button";
 import { AuthHeader } from "../connection/AuthHeader";
 import { ServerLink, serverLabel } from "../connection/ServerLink";
-import { Select } from "../../components/forms/Input";
+import { Icon } from "../../components/common/Icon";
+import { Input, Select } from "../../components/forms/Input";
 import { t } from "../../i18n";
 
 type Login =
@@ -24,32 +27,60 @@ export function SignInScreen({ server }: { server?: ServerSummary }) {
   const [username, setUsername] = useState("");
   const [provider, setProvider] = useState("");
   const [resetNotice, setResetNotice] = useState<string>();
+  const [missing, setMissing] = useState<"username" | "password">();
+  const [resetting, setResetting] = useState(false);
+  const screen = useRef<HTMLDivElement>(null);
+  const form = useRef<HTMLFormElement>(null);
+  const usernameField = useRef<HTMLInputElement>(null);
+  const passwordField = useRef<HTMLInputElement>(null);
+  const waiting = useRef<HTMLDivElement>(null);
+  const retry = useRef<HTMLButtonElement>(null);
   const choices = useRef<HTMLDivElement>(null);
+  /** The button that began the last attempt, to return to if it fails. */
+  const lastChoice = useRef<string>();
+  /** The view whose first control has been focused. */
+  const startedView = useRef<string>();
   const [choiceHeight, setChoiceHeight] = useState(0);
-  const [busy, setBusy] = useState(false);
+  const [sending, setSending] = useState<"password" | "choice" | "cancel">();
   const [failed, setFailed] = useState(false);
   // A bridge event can overtake the initial read or a command reply.
   const revision = useRef(0);
+  const prefilled = useRef(false);
+  const apply = (next: SignInState) => {
+    setState(next);
+    const previous = next?.previousUsername;
+    if (!previous || prefilled.current) return;
+    prefilled.current = true;
+    setUsername((current) => current || previous);
+  };
   useBridgeEvent<SignInState>(Events.signInChanged, (next) => {
     revision.current++;
-    setState(next);
+    apply(next);
     setFailed(false);
   });
   useEffect(() => {
     const read = revision.current;
     void bridge.send<SignInState>(Commands.signInState, {}).then(
       (next) => {
-        if (revision.current === read) setState(next);
+        if (revision.current === read) apply(next);
       },
       () => {
         if (revision.current === read) setFailed(true);
       },
     );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bridge]);
+
   const submit = async (login: Login | null) => {
+    const kind = !login
+      ? "cancel"
+      : "method" in login && login.method === "password"
+        ? "password"
+        : "choice";
     setShowPassword(false);
     if (choices.current) setChoiceHeight(choices.current.offsetHeight);
-    setBusy(true);
+    setSending(kind);
+    startedView.current = undefined;
     setFailed(false);
     const request = ++revision.current;
     try {
@@ -57,15 +88,107 @@ export function SignInScreen({ server }: { server?: ServerSummary }) {
         login ? Commands.signInStart : Commands.signInCancel,
         login ?? {},
       );
-      if (revision.current === request) setState(next);
+      if (revision.current === request) apply(next);
     } catch {
       if (revision.current === request) setFailed(true);
     } finally {
-      setBusy(false);
+      setSending((current) => (current === kind ? undefined : current));
+    }
+  };
+  const choose = (id: string, login: Login) => {
+    lastChoice.current = id;
+    void submit(login);
+  };
+
+  const signingIn =
+    sending === "password" || (state?.stage === "waiting" && state.activity === "password");
+  const pending = signingIn || sending !== undefined;
+  const offered = state?.stage === "ready" || signingIn;
+  const providers = state?.nativeSignInServed ? state.providers : [];
+  const empty = !providers.length && !state?.deviceAvailable && !state?.passwordLoginAvailable;
+  const view =
+    !failed && (!state || state.stage === "loading" || state.stage === "signedIn")
+      ? "loading"
+      : !state || !(offered || state.stage === "waiting") || (offered && empty)
+        ? "retry"
+        : !offered
+          ? "waiting"
+          : state.passwordLoginAvailable
+            ? "form"
+            : "choices";
+
+  // Each view starts at the control that continues sign-in, once no command
+  // holds that control disabled.
+  useEffect(() => {
+    if (sending || startedView.current === view) return;
+    startedView.current = view;
+    if (view === "waiting") claimFocus(waiting.current);
+    else if (view === "retry") claimFocus(retry.current);
+    else if (view !== "loading") {
+      const buttons = [
+        ...(screen.current?.querySelectorAll<HTMLButtonElement>("[data-choice]") ?? []),
+      ];
+      const resumed = buttons.find((button) => button.dataset.choice === lastChoice.current);
+      lastChoice.current = undefined;
+      const start =
+        view === "choices"
+          ? buttons[0]
+          : usernameField.current?.value
+            ? passwordField.current
+            : usernameField.current;
+      claimFocus(resumed ?? start);
+    }
+  }, [view, sending]);
+
+  // A password attempt that ends without a session hands the form back.
+  const wasSigningIn = useRef(false);
+  useEffect(() => {
+    const ended = wasSigningIn.current && !signingIn;
+    wasSigningIn.current = signingIn;
+    if (!ended || view !== "form") return;
+    const field = state?.errorField === "username" ? usernameField.current : passwordField.current;
+    // Typing replaces a refused password. After a failed connection it stays
+    // ready to send again.
+    if (claimFocus(field, form.current) && state?.errorField) field?.select();
+  }, [signingIn, view, state?.errorField]);
+
+  useEscapeToCancel(screen, signingIn || view === "waiting", () => void submit(null));
+
+  const withdrawError = () => {
+    setMissing(undefined);
+    setState(
+      (current) => current && { ...current, errorMessage: undefined, errorField: undefined },
+    );
+  };
+  const signIn = () => {
+    if (pending) return;
+    const name = username.trim();
+    const password = passwordField.current?.value ?? "";
+    if (!name) {
+      setMissing("username");
+      usernameField.current?.focus();
+    } else if (!password) {
+      // Return in the username field moves on. It is not a mistake to report.
+      const advancing = document.activeElement === usernameField.current;
+      setMissing(advancing ? undefined : "password");
+      passwordField.current?.focus();
+    } else {
+      setMissing(undefined);
+      void submit({
+        method: "password",
+        username: name,
+        password,
+        ...(provider ? { provider } : {}),
+      });
     }
   };
   const resetPassword = async () => {
-    setBusy(true);
+    if (!username.trim()) {
+      setMissing("username");
+      usernameField.current?.focus();
+      return;
+    }
+    setResetting(true);
     setResetNotice(undefined);
     try {
       await bridge.send(Commands.signInStart, {
@@ -77,10 +200,10 @@ export function SignInScreen({ server }: { server?: ServerSummary }) {
     } catch {
       setResetNotice(t("The reset email could not be requested. Try again."));
     } finally {
-      setBusy(false);
+      setResetting(false);
     }
   };
-  if (!failed && (!state || state.stage === "loading" || state.stage === "signedIn")) {
+  if (view === "loading") {
     return (
       <SessionTransition label={t("Connecting…")}>
         <Button variant="subtle" onClick={manageServers}>
@@ -91,72 +214,85 @@ export function SignInScreen({ server }: { server?: ServerSummary }) {
   }
   const prompt = state?.devicePrompt;
   const device = state?.activity === "device";
-  const providers = state?.nativeSignInServed ? state.providers : [];
-  const empty = !providers.length && !state?.deviceAvailable && !state?.passwordLoginAvailable;
   const heading = server
     ? t("Sign in to {server}", { server: serverLabel(server.baseURL) })
     : t("Sign in");
+  const usernameError =
+    missing === "username"
+      ? t("Enter your username.")
+      : state?.errorField === "username"
+        ? state.errorMessage
+        : undefined;
+  const passwordError =
+    missing === "password"
+      ? t("Enter your password.")
+      : state?.errorField === "password"
+        ? state.errorMessage
+        : undefined;
   return (
-    <div className="astrid-screen astrid-auth">
+    <div className="astrid-screen astrid-auth" ref={screen}>
       <div className="astrid-screen__inner">
         <AuthHeader>
           <h2 className="astrid-auth__heading">
             {server && !device ? <ServerLink address={server.baseURL} label={heading} /> : heading}
           </h2>
         </AuthHeader>
-        {server?.baseURL.startsWith("http://") && state?.stage === "ready" ? (
+        {server?.baseURL.startsWith("http://") && offered ? (
           <p className="astrid-screen__subtitle">{t("This connection uses unencrypted HTTP.")}</p>
         ) : null}
-        {failed || state?.errorMessage ? (
+        {failed || (state?.errorMessage && !state.errorField) ? (
           <div role="alert" className="astrid-screen__error">
-            {failed ? t("Couldn’t complete sign-in. Try again.") : state?.errorMessage}
+            <Icon name="warningCircle" size={16} />
+            <span>{failed ? t("Couldn’t complete sign-in. Try again.") : state?.errorMessage}</span>
           </div>
         ) : null}
-        {state?.stage === "ready" ? (
-          <div className="astrid-form" ref={choices}>
+        {state && offered ? (
+          <div key="choices" className="astrid-form" ref={choices}>
             {state.passwordLoginAvailable ? (
               <form
+                ref={form}
                 className="astrid-form"
+                noValidate
                 onSubmit={(event) => {
                   event.preventDefault();
-                  const password = String(new FormData(event.currentTarget).get("password") ?? "");
-                  if (!busy && username.trim() && password)
-                    void submit({
-                      method: "password",
-                      username: username.trim(),
-                      password,
-                      ...(provider ? { provider } : {}),
-                    });
+                  signIn();
                 }}
               >
-                <label className="astrid-field">
-                  {t("Username")}
-                  <input
-                    className="astrid-input"
-                    autoComplete="username"
-                    autoCorrect="off"
-                    autoCapitalize="off"
-                    required
-                    maxLength={254}
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                  />
-                </label>
-                <div className="astrid-field">
-                  <label htmlFor="sign-in-password">{t("Password")}</label>
-                  <div className="astrid-auth__password">
-                    <input
-                      id="sign-in-password"
-                      className="astrid-input"
-                      type={showPassword ? "text" : "password"}
-                      name="password"
-                      autoComplete="current-password"
-                      autoCorrect="off"
-                      autoCapitalize="off"
-                      spellCheck={false}
-                      required
-                      maxLength={1024}
-                    />
+                <Input
+                  ref={usernameField}
+                  label={t("Username")}
+                  name="username"
+                  autoComplete="username"
+                  autoCorrect="off"
+                  autoCapitalize="off"
+                  spellCheck={false}
+                  required
+                  maxLength={254}
+                  readOnly={signingIn}
+                  invalid={!!usernameError}
+                  hint={usernameError}
+                  value={username}
+                  onChange={(e) => {
+                    withdrawError();
+                    setUsername(e.target.value);
+                  }}
+                />
+                <Input
+                  ref={passwordField}
+                  label={t("Password")}
+                  type={showPassword ? "text" : "password"}
+                  name="password"
+                  autoComplete="current-password"
+                  autoCorrect="off"
+                  autoCapitalize="off"
+                  spellCheck={false}
+                  required
+                  maxLength={1024}
+                  readOnly={signingIn}
+                  invalid={!!passwordError}
+                  hint={passwordError}
+                  onChange={withdrawError}
+                  trailingAction={
                     <Button
                       type="button"
                       size="sm"
@@ -166,12 +302,13 @@ export function SignInScreen({ server }: { server?: ServerSummary }) {
                       onMouseDown={(event) => event.preventDefault()}
                       onClick={() => setShowPassword((shown) => !shown)}
                     />
-                  </div>
-                </div>
+                  }
+                />
                 {state.credentialProviders?.length ? (
                   <Select
                     label={t("Account type")}
                     value={provider}
+                    disabled={signingIn}
                     onChange={(event) => setProvider(event.target.value)}
                   >
                     <option value="">{t("Automatic")}</option>
@@ -182,14 +319,25 @@ export function SignInScreen({ server }: { server?: ServerSummary }) {
                     ))}
                   </Select>
                 ) : null}
-                <Button disabled={busy || !username.trim()} variant="primary">
-                  {t("Sign in")}
-                </Button>
+                <div className="astrid-form__actions">
+                  {signingIn ? (
+                    <Button type="button" onClick={() => void submit(null)}>
+                      {t("Cancel")}
+                    </Button>
+                  ) : null}
+                  <Button type="submit" variant="primary" aria-busy={signingIn || undefined}>
+                    {signingIn ? <Icon name="spinner" size={16} className="astrid-spin" /> : null}
+                    {signingIn ? t("Signing in…") : t("Sign in")}
+                  </Button>
+                  <span className="astrid-visually-hidden" role="status">
+                    {signingIn ? t("Signing in…") : ""}
+                  </span>
+                </div>
                 {state.passwordResetAvailable ? (
                   <Button
                     type="button"
                     variant="subtle"
-                    disabled={busy || !username.trim()}
+                    disabled={resetting || signingIn}
                     onClick={() => void resetPassword()}
                   >
                     {t("Email a password reset link")}
@@ -201,21 +349,34 @@ export function SignInScreen({ server }: { server?: ServerSummary }) {
             {providers.map((provider) => (
               <Button
                 key={provider.id}
-                disabled={busy}
+                data-choice={provider.id}
+                disabled={pending}
                 variant={state.passwordLoginAvailable ? "default" : "primary"}
-                onClick={() => void submit({ providerID: provider.id })}
+                onClick={() => choose(provider.id, { providerID: provider.id })}
               >
                 {t("Continue with {provider}", { provider: provider.displayName })}
               </Button>
             ))}
             {state.deviceAvailable ? (
-              <Button disabled={busy} onClick={() => void submit({ method: "device" })}>
+              <Button
+                data-choice="device"
+                disabled={pending}
+                onClick={() => choose("device", { method: "device" })}
+              >
                 {t("Sign in with a device code")}
               </Button>
             ) : null}
           </div>
         ) : state?.stage === "waiting" ? (
-          <div className="astrid-form astrid-auth__waiting" style={{ minHeight: choiceHeight }}>
+          <div
+            key="waiting"
+            ref={waiting}
+            className="astrid-form astrid-auth__waiting"
+            role="group"
+            aria-label={heading}
+            tabIndex={-1}
+            style={{ minHeight: choiceHeight }}
+          >
             {device ? (
               <div className="astrid-auth__code" role="status" aria-busy={!prompt}>
                 {prompt ? (
@@ -237,20 +398,27 @@ export function SignInScreen({ server }: { server?: ServerSummary }) {
               </div>
             ) : (
               <p className="astrid-screen__subtitle" role="status">
-                {state.activity === "password"
-                  ? t("Signing in…")
-                  : t("Finish signing in in your browser.")}
+                {t("Finish signing in in your browser.")}
               </p>
             )}
             <Button onClick={() => void submit(null)}>{t("Cancel")}</Button>
           </div>
         ) : null}
-        {failed || (empty && state?.stage === "ready") ? (
-          <Button disabled={busy} onClick={() => void submit({ method: "retry" })}>
+        {failed || view === "retry" ? (
+          <Button ref={retry} disabled={pending} onClick={() => void submit({ method: "retry" })}>
             {t("Try again")}
           </Button>
         ) : null}
-        <Button type="button" variant="subtle" onClick={() => manageServers()}>
+        <Button
+          type="button"
+          variant="subtle"
+          onClick={(event) => {
+            // The manager returns focus to what had it. WebKit does not focus
+            // a clicked button.
+            event.currentTarget.focus();
+            manageServers();
+          }}
+        >
           {t("Manage servers…")}
         </Button>
       </div>

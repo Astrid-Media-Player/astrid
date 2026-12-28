@@ -812,6 +812,8 @@ export interface ConnectionState {
   port: string;
   isConnecting: boolean;
   errorMessage?: string;
+  /** The field Astrid could not read. Absent when the attempt itself failed. */
+  errorField?: "address" | "port";
   transportWarning?: string;
   candidates: string[];
   attempts: ConnectionAttemptPayload[];
@@ -901,6 +903,10 @@ export interface SignInState {
   nativeSignInServed: boolean;
   notes: SignInNotePayload[];
   errorMessage?: string;
+  /** The input the error is about. Absent when the server gave no verdict. */
+  errorField?: "username" | "password";
+  /** Whose session ended on this server, to sign in again. */
+  previousUsername?: string;
   signedInAccount?: SignedInAccountPayload;
 }
 

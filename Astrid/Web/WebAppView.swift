@@ -163,6 +163,9 @@ final class WebHostView: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        // The page focuses its own fields, but typing only reaches them while
+        // the web view is first responder.
+        window?.makeFirstResponder(webView)
         if window == nil {
             webView.configuration.userContentController.removeScriptMessageHandler(forName: "astridReload")
             bridge.teardown(on: webView)
