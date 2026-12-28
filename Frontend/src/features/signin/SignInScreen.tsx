@@ -146,18 +146,21 @@ export function SignInScreen({ server }: { server?: ServerSummary }) {
     const ended = wasSigningIn.current && !signingIn;
     wasSigningIn.current = signingIn;
     if (!ended || view !== "form") return;
-    const field = state?.errorField === "username" ? usernameField.current : passwordField.current;
+    const field =
+      state?.errorFields?.includes("username") && !state.errorFields.includes("password")
+        ? usernameField.current
+        : passwordField.current;
     // Typing replaces a refused password. After a failed connection it stays
     // ready to send again.
-    if (claimFocus(field, form.current) && state?.errorField) field?.select();
-  }, [signingIn, view, state?.errorField]);
+    if (claimFocus(field, form.current) && state?.errorFields?.length) field?.select();
+  }, [signingIn, view, state?.errorFields]);
 
   useEscapeToCancel(screen, signingIn || view === "waiting", () => void submit(null));
 
   const withdrawError = () => {
     setMissing(undefined);
     setState(
-      (current) => current && { ...current, errorMessage: undefined, errorField: undefined },
+      (current) => current && { ...current, errorMessage: undefined, errorFields: undefined },
     );
   };
   const signIn = () => {
@@ -220,13 +223,13 @@ export function SignInScreen({ server }: { server?: ServerSummary }) {
   const usernameError =
     missing === "username"
       ? t("Enter your username.")
-      : state?.errorField === "username"
+      : state?.errorFields?.includes("username")
         ? state.errorMessage
         : undefined;
   const passwordError =
     missing === "password"
       ? t("Enter your password.")
-      : state?.errorField === "password"
+      : state?.errorFields?.includes("password")
         ? state.errorMessage
         : undefined;
   return (
@@ -240,7 +243,7 @@ export function SignInScreen({ server }: { server?: ServerSummary }) {
         {server?.baseURL.startsWith("http://") && offered ? (
           <p className="astrid-screen__subtitle">{t("This connection uses unencrypted HTTP.")}</p>
         ) : null}
-        {failed || (state?.errorMessage && !state.errorField) ? (
+        {failed || (state?.errorMessage && !state.errorFields?.length) ? (
           <div role="alert" className="astrid-screen__error">
             <Icon name="warningCircle" size={16} />
             <span>{failed ? t("Couldn’t complete sign-in. Try again.") : state?.errorMessage}</span>
@@ -270,7 +273,10 @@ export function SignInScreen({ server }: { server?: ServerSummary }) {
                   maxLength={254}
                   readOnly={signingIn}
                   invalid={!!usernameError}
-                  hint={usernameError}
+                  error={passwordError ? undefined : usernameError}
+                  aria-describedby={
+                    usernameError && passwordError ? "sign-in-password-error" : undefined
+                  }
                   value={username}
                   onChange={(e) => {
                     withdrawError();
@@ -279,6 +285,7 @@ export function SignInScreen({ server }: { server?: ServerSummary }) {
                 />
                 <Input
                   ref={passwordField}
+                  id="sign-in-password"
                   label={t("Password")}
                   type={showPassword ? "text" : "password"}
                   name="password"
@@ -290,7 +297,7 @@ export function SignInScreen({ server }: { server?: ServerSummary }) {
                   maxLength={1024}
                   readOnly={signingIn}
                   invalid={!!passwordError}
-                  hint={passwordError}
+                  error={passwordError}
                   onChange={withdrawError}
                   trailingAction={
                     <Button

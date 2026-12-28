@@ -229,6 +229,8 @@ nonisolated struct WebThemeSongsCapability: Codable, Equatable, Sendable {
 
 nonisolated struct WebPreferencesState: Codable, Equatable, Sendable {
     static let schemaVersion = "settings.state.v1"
+    /// The fields `profileError` belongs to; empty for the whole card.
+    var profileErrorFields: [InputField] = []
 
     let schema: String
     let loading: WebLoadingState

@@ -380,7 +380,7 @@ extension WebSessionController {
         }
         let preferences = model.preferences
         let groups = settingsGroups(preferences?.groups ?? [], model: model)
-        return WebPreferencesState(
+        var state = WebPreferencesState(
             loading: Self.settingsLoadingState(model.loading),
             failure: failure,
             accountName: preferences?.account.username ?? model.accountName ?? "",
@@ -413,6 +413,8 @@ extension WebSessionController {
             syncError: model.syncError,
             loadedAt: preferences.map { Self.iso8601($0.loadedAt) }
         )
+        state.profileErrorFields = model.profileFailure?.fields ?? []
+        return state
     }
 
 }

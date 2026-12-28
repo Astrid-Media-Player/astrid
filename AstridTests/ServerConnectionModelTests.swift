@@ -20,7 +20,10 @@ struct ServerConnectionModelTests {
 
         #expect(model.isConnecting == false)
         #expect(model.errorMessage?.contains("1 to 65535") == true)
-        #expect(model.errorField == .port)
+        #expect(model.inputFailure?.fields == [.port])
+
+        model.edit(.init(address: "10.10.0.2", port: "8090"))
+        #expect(model.inputFailure == nil)
         #expect(model.connectedServer == nil)
     }
 
@@ -30,11 +33,11 @@ struct ServerConnectionModelTests {
         model.input.address = "  "
         model.connect(modelContext: try makeContext())
         #expect(model.errorMessage?.contains("Enter the IP address") == true)
-        #expect(model.errorField == .address)
+        #expect(model.inputFailure?.fields == [.address])
 
         model.input.address = "silo.test"
         #expect(model.errorMessage == nil)
-        #expect(model.errorField == nil)
+        #expect(model.inputFailure == nil)
     }
 
     @Test
@@ -72,7 +75,7 @@ struct ServerConnectionModelTests {
 
         #expect(updates.last?.isConnecting == false)
         #expect(updates.last?.errorMessage != nil)
-        #expect(updates.last?.errorField == nil)
+        #expect(updates.last?.errorFields == [])
     }
 
     @Test
@@ -81,7 +84,7 @@ struct ServerConnectionModelTests {
         defer { controller.stop() }
         controller.connectionModel = ServerConnectionModel(connector: ServerConnector(probe: StubSiloProbe()))
         let reply = try await controller.handle(command: WebBridgeCommands.connect, payload: ["address": .string("")])
-        #expect(try reply?.decode(WebConnectionState.self).errorField == "address")
+        #expect(try reply?.decode(WebConnectionState.self).errorFields == [.address])
     }
 
     @Test
@@ -118,6 +121,7 @@ struct ServerConnectionModelTests {
         await model.waitForConnection()
 
         #expect(model.errorMessage?.contains("Nothing answered") == true)
+        #expect(model.inputFailure?.fields == [])
         #expect(model.attempts.map(\.address.absoluteString) == ["https://10.0.0.5:9000", "http://10.0.0.5:9000"])
         #expect(model.attempts.map(\.outcome) == [
             .failed(.network(URLError(.cannotConnectToHost))),

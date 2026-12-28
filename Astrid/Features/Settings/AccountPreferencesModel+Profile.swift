@@ -32,7 +32,7 @@ extension AccountPreferencesModel {
             self.profile = updated
             return true
         } catch {
-            profileError = Self.describeProfileFailure(error)
+            profileFailure = InputFailure(Self.describeProfileFailure(error), refusedBy: error)
             return false
         }
     }
@@ -67,6 +67,10 @@ extension AccountPreferencesModel {
         guard !trimmed.isEmpty else {
             guard profile?.hasPIN == true else { return true }
             return await updateProfile(ProfileUpdateBody(pin: .clear))
+        }
+        guard ProfilePINFormat.accepts(trimmed) else {
+            profileFailure = .invalidPIN
+            return false
         }
         return await updateProfile(ProfileUpdateBody(pin: .value(trimmed)))
     }
@@ -130,8 +134,8 @@ extension AccountPreferencesModel {
     /// problem names the field; a conflict or rate limit says what happened).
     nonisolated static func describeProfileFailure(_ error: Error) -> String {
         if case .problem(let problem) = error as? SiloAPIError {
-            let explanation = problem.explanation
-            if !explanation.isEmpty { return explanation }
+            let guidance = problem.guidance
+            if !guidance.isEmpty { return guidance }
             switch problem.status {
             case 403:
                 return L10n.string("Only the household's primary profile can change these details.")

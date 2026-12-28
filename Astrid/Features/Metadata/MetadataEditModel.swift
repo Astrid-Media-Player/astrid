@@ -449,8 +449,8 @@ final class MetadataEditModel {
             if problem.status == 403 {
                 return L10n.string("This account can't edit metadata.")
             }
-            let explanation = problem.explanation
-            return explanation.isEmpty ? problem.title : explanation
+            let guidance = problem.guidance
+            return guidance.isEmpty ? problem.title : guidance
         }
         let failure = LoadFailure.describe(error)
         return failure.message

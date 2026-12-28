@@ -41,7 +41,7 @@ export function ConnectionScreen({
   const addressField = useRef<HTMLInputElement>(null);
   const portField = useRef<HTMLInputElement>(null);
   const pending = submitting || !!state?.isConnecting;
-  const portRefused = state?.errorField === "port";
+  const portRefused = state?.errorFields?.includes("port");
   const advancedOpen = showAdvanced || portRefused;
 
   // Async completion of a connect arrives as connection.changed events.
@@ -96,7 +96,7 @@ export function ConnectionScreen({
     setConnectionFailed(false);
     setState(
       (current) =>
-        current && { ...current, errorMessage: undefined, errorField: undefined, attempts: [] },
+        current && { ...current, errorMessage: undefined, errorFields: undefined, attempts: [] },
     );
   };
 
@@ -170,7 +170,7 @@ export function ConnectionScreen({
             value={port}
             placeholder={transport === "auto" ? t("Auto") : transport === "https" ? "443" : "80"}
             invalid={portRefused}
-            hint={portRefused ? state?.errorMessage : undefined}
+            error={portRefused ? state?.errorMessage : undefined}
             readOnly={pending}
             autoComplete="off"
             onChange={(e) => {
@@ -230,8 +230,8 @@ export function ConnectionScreen({
               label={t("Server address")}
               value={address}
               placeholder={t("192.168.1.20 or silo.example.com")}
-              invalid={state?.errorField === "address"}
-              hint={state?.errorField === "address" ? state.errorMessage : undefined}
+              invalid={state?.errorFields?.includes("address")}
+              error={state?.errorFields?.includes("address") ? state.errorMessage : undefined}
               readOnly={pending}
               onChange={(e) => {
                 withdrawError();
@@ -244,7 +244,7 @@ export function ConnectionScreen({
               spellCheck={false}
             />
 
-            {connectionFailed || (state?.errorMessage && !state.errorField) ? (
+            {connectionFailed || (state?.errorMessage && !state.errorFields?.length) ? (
               <div className="astrid-screen__error" role="alert">
                 <Icon name="warningCircle" size={16} />
                 <span>

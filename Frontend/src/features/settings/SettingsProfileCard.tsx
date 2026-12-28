@@ -14,6 +14,15 @@ import { ProfileImage } from "../../components/media/ProfileImage";
 import { Tooltip } from "../../components/common/Tooltip";
 import { ArtworkImage } from "../../components/media/ArtworkImage";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Notice } from "../../components/common/Notice";
+import { FieldError, invalidProps } from "../../components/forms/FieldError";
+import {
+  fieldMessage,
+  formMessage,
+  useCorrectable,
+  useRequiredField,
+  type InputFailure,
+} from "../../components/forms/inputFailure";
 import { Icon } from "../../components/common/Icon";
 import { Switch } from "../../components/common/Switch";
 import { ConfirmDialog } from "../../components/common/ConfirmDialog";
@@ -44,7 +53,8 @@ export function SettingsProfileCard({
   categories: ProfilePhotoCategoryPayload[];
   uploadEnabled: boolean;
   busy: boolean;
-  error?: string;
+  /** Why the last write was refused, beside the field it belongs to. */
+  error?: InputFailure;
   handlers: ProfileActionHandlers;
 }) {
   const [name, setName] = useState(profile.name);
@@ -66,6 +76,11 @@ export function SettingsProfileCard({
   }, [profile.name]);
 
   const trimmedName = name.trim();
+  const required = useRequiredField(name, t("Enter a name for the profile."));
+  const [failure, correct] = useCorrectable(error);
+  const nameError = required.error ?? fieldMessage(failure, "name");
+  const pinError = fieldMessage(failure, "pin");
+  const formError = formMessage(failure, profile.isChild ? ["name"] : ["name", "pin"]);
   const commitName = () => {
     if (trimmedName && trimmedName !== profile.name && !busy)
       handlers.onProfile({ name: trimmedName });
@@ -73,8 +88,10 @@ export function SettingsProfileCard({
   const commitPIN = () => {
     const value = pin.trim();
     if (!value || busy) return;
-    handlers.onProfile({ pin: value });
-    setPin("");
+    // A refused PIN stays, to be corrected.
+    void Promise.resolve(handlers.onProfile({ pin: value })).then((saved) => {
+      if (saved !== false) setPin("");
+    });
   };
 
   const initials = (profile.name || "?").charAt(0).toUpperCase();
@@ -306,12 +323,7 @@ export function SettingsProfileCard({
           </div>
         ) : null}
 
-        {localError ? (
-          <div className="astrid-settings-profile-card__error" role="alert">
-            <Icon name="warningCircle" size={13} />
-            <span>{localError}</span>
-          </div>
-        ) : null}
+        {localError ? <Notice tone="error">{localError}</Notice> : null}
 
         <dl className="astrid-settings-facts">
           <SettingsFact
@@ -319,19 +331,29 @@ export function SettingsProfileCard({
             label={<label htmlFor="astrid-settings-profile-name">{t("Display name")}</label>}
           >
             <div className="astrid-settings-inline-field">
-              <input
-                id="astrid-settings-profile-name"
-                className="astrid-input"
-                type="text"
-                maxLength={64}
-                value={name}
-                disabled={busyNow}
-                onChange={(event) => setName(event.target.value)}
-                onBlur={commitName}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") event.currentTarget.blur();
-                }}
-              />
+              <div className="astrid-settings-inline-field__control">
+                <input
+                  id="astrid-settings-profile-name"
+                  className="astrid-input"
+                  type="text"
+                  maxLength={64}
+                  value={name}
+                  disabled={busyNow}
+                  {...invalidProps("astrid-settings-profile-name-error", nameError)}
+                  onChange={(event) => {
+                    setName(event.target.value);
+                    correct();
+                  }}
+                  onBlur={() => {
+                    required.onBlur();
+                    commitName();
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") event.currentTarget.blur();
+                  }}
+                />
+                <FieldError id="astrid-settings-profile-name-error" message={nameError} />
+              </div>
             </div>
           </SettingsFact>
 
@@ -368,24 +390,31 @@ export function SettingsProfileCard({
               </div>
             ) : (
               <div className="astrid-settings-inline-field">
-                <input
-                  id="astrid-settings-profile-pin"
-                  className="astrid-input"
-                  type="password"
-                  inputMode="numeric"
-                  autoComplete="new-password"
-                  placeholder={
-                    profile.hasPIN
-                      ? t("A pin is set. To change it, type in a new one.")
-                      : t("No PIN set")
-                  }
-                  value={pin}
-                  disabled={busyNow}
-                  onChange={(event) => setPin(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") commitPIN();
-                  }}
-                />
+                <div className="astrid-settings-inline-field__control">
+                  <input
+                    id="astrid-settings-profile-pin"
+                    className="astrid-input"
+                    type="password"
+                    inputMode="numeric"
+                    autoComplete="new-password"
+                    placeholder={
+                      profile.hasPIN
+                        ? t("A pin is set. To change it, type in a new one.")
+                        : t("No PIN set")
+                    }
+                    value={pin}
+                    disabled={busyNow}
+                    {...invalidProps("astrid-settings-profile-pin-error", pinError)}
+                    onChange={(event) => {
+                      setPin(event.target.value);
+                      correct();
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") commitPIN();
+                    }}
+                  />
+                  <FieldError id="astrid-settings-profile-pin-error" message={pinError} />
+                </div>
                 {pin.trim() ? (
                   <Button type="button" size="sm" disabled={busyNow} onClick={commitPIN}>
                     {t("Save PIN")}
@@ -410,12 +439,7 @@ export function SettingsProfileCard({
           ) : null}
         </dl>
 
-        {error && !crop ? (
-          <div className="astrid-settings-profile-card__error" role="alert">
-            <Icon name="warningCircle" size={13} />
-            <span>{error}</span>
-          </div>
-        ) : null}
+        {formError && !crop ? <Notice tone="error">{formError}</Notice> : null}
       </div>
 
       {confirmingRemovePIN ? (
@@ -458,7 +482,7 @@ export function SettingsProfileCard({
         <ProfilePhotoCropDialog
           image={crop}
           busy={busyNow}
-          error={cropAttempted && !cropBusy ? error : undefined}
+          error={cropAttempted && !cropBusy ? error?.message : undefined}
           onCancel={() => {
             if (busyNow) return;
             setCrop(null);

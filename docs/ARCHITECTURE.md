@@ -47,9 +47,12 @@ must stay in lockstep; the bridge protocol is:
 - **Swift → JS**: one receive function `window.__astridReceive(message)`; the
   shim (installed at document start via `WKUserScript(.atDocumentStart)`)
   exposes `window.astridBridge = { send, on }`.
-- **Responses**: `{ id, ok, result }` or `{ id, ok, error: { code, message } }`;
+- **Responses**: `{ id, ok, result }` or `{ id, ok, error: { code, message, fields? } }`;
   error codes: `invalid_message`, `invalid_payload`, `unknown_command`,
-  `not_implemented`, `invalid_url`, `internal_error`.
+  `not_implemented`, `invalid_url`, `internal_error`. `fields` names the form
+  fields to correct. State payloads carry the same list as `errorFields`
+  beside `errorMessage`. Swift reads both from Silo's problem locations or its
+  own validation (`InputFailure`), and React only places the message.
 - **Wire keys are camelCase** (an internal contract, independent of Silo's
   snake_case API). Swift `Decodable` domain models decode the server's
   snake_case documents; the bridge payloads are flat camelCase copies (for

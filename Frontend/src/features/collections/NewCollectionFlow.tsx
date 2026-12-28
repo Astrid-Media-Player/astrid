@@ -2,6 +2,7 @@
 // a sidebar listing the three collection kinds (Manual, Smart, Synced list)
 // beside the form for the chosen kind, with the sheet's grouped fields and
 // footer action bar. Creating opens the new collection's editor.
+import { commandFailure } from "../../components/forms/inputFailure";
 import { Tabs } from "../../components/common/Tabs";
 import { SearchInput } from "../../components/forms/SearchInput";
 import { Notice } from "../../components/common/Notice";
@@ -73,6 +74,8 @@ export function NewCollectionFlow({
   const [kind, setKind] = useState<Kind>("manual");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>(undefined);
+  // Set once the viewer tries to create without a required value.
+  const [missing, setMissing] = useState(false);
   const [schema, setSchema] = useState<CollectionSchemaPayload | undefined>(undefined);
   const [discovery, setDiscovery] = useState<CollectionDiscoveryState | undefined>(undefined);
 
@@ -193,10 +196,7 @@ export function NewCollectionFlow({
   };
 
   const createManualOrSmart = () => {
-    if (!name.trim()) {
-      setError(t("Enter a name for the collection."));
-      return;
-    }
+    if (reportMissing()) return;
     if (kind === "smart" && !query.groups.some((group) => group.rules.length > 0)) {
       setError(t("Add at least one complete rule before saving."));
       return;
@@ -237,20 +237,22 @@ export function NewCollectionFlow({
         onCreated({ id: created.id, source: "user", title: created.name });
       })
       .catch((err) => {
-        setError(errorMessage(err, t("Unable to create the collection")));
+        setError(commandFailure(err, t("Unable to create the collection")).message);
       })
       .finally(() => setBusy(false));
   };
 
+  // Enter can submit a form whose Create button is still disabled.
+  const nameError = missing && !name.trim() ? t("Enter a name for the collection.") : undefined;
+  const urlError = missing && !url.trim() ? t("Enter the list's link.") : undefined;
+  const reportMissing = () => {
+    const incomplete = !canSubmit;
+    setMissing(incomplete);
+    return incomplete;
+  };
+
   const createSynced = () => {
-    if (!name.trim()) {
-      setError(t("Enter a name for the collection."));
-      return;
-    }
-    if (source !== "tmdb" && !url.trim()) {
-      setError(t("Enter the list's link."));
-      return;
-    }
+    if (reportMissing()) return;
     setBusy(true);
     setError(undefined);
     const payload: Record<string, unknown> = {
@@ -281,7 +283,7 @@ export function NewCollectionFlow({
         onCreated({ id: created.id, source: "user", title: created.name });
       })
       .catch((err) => {
-        setError(errorMessage(err, t("Unable to create the collection")));
+        setError(commandFailure(err, t("Unable to create the collection")).message);
       })
       .finally(() => setBusy(false));
   };
@@ -314,7 +316,7 @@ export function NewCollectionFlow({
   const canSubmit =
     kind === "synced"
       ? name.trim() !== "" && (source === "tmdb" || url.trim() !== "")
-      : name.trim() !== "" && !error;
+      : name.trim() !== "";
 
   return (
     <CollectionSheet
@@ -335,6 +337,7 @@ export function NewCollectionFlow({
             const next = kinds.find((entry) => entry.id === id);
             if (next && !next.disabled) {
               setError(undefined);
+              setMissing(false);
               setKind(next.id);
             }
           }}
@@ -360,7 +363,7 @@ export function NewCollectionFlow({
                 placeholder={t("e.g. Rainy days")}
                 value={name}
                 onChange={(event) => setName(event.target.value)}
-                invalid={error === t("Enter a name for the collection.")}
+                error={nameError}
                 autoFocus
               />
             </CollectionField>
@@ -395,6 +398,7 @@ export function NewCollectionFlow({
                   importSources={importSources}
                   url={url}
                   setUrl={setUrl}
+                  urlError={urlError}
                   preset={preset}
                   setPreset={setPreset}
                   chartMedia={chartMedia}
@@ -498,6 +502,7 @@ function SyncedSourceFields({
   importSources,
   url,
   setUrl,
+  urlError,
   preset,
   setPreset,
   chartMedia,
@@ -510,6 +515,7 @@ function SyncedSourceFields({
   importSources: string[];
   url: string;
   setUrl: (value: string) => void;
+  urlError?: string;
   preset: string;
   setPreset: (value: string) => void;
   chartMedia: string;
@@ -583,6 +589,7 @@ function SyncedSourceFields({
           placeholder={t("Paste the list's link")}
           value={url}
           onChange={(event) => setUrl(event.target.value)}
+          error={urlError}
           spellCheck={false}
         />
       )}
@@ -758,14 +765,6 @@ function normalizeSchedule(value: string): string {
   if (normalized === "daily" || normalized === "weekly" || normalized === "monthly")
     return normalized;
   return "daily";
-}
-
-function errorMessage(error: unknown, fallback: string): string {
-  if (error && typeof error === "object" && "message" in error) {
-    const message = String((error as { message: unknown }).message);
-    if (message.length > 0) return message;
-  }
-  return fallback;
 }
 
 export type { MDBListAccountListPayload, MDBListListPayload };

@@ -106,7 +106,10 @@ describe("connecting", () => {
 
   it("shows an address Astrid cannot read on the field itself", async () => {
     await render(<ConnectionScreen />, {
-      [Commands.connect]: connection({ errorMessage: "Enter the address.", errorField: "address" }),
+      [Commands.connect]: connection({
+        errorMessage: "Enter the address.",
+        errorFields: ["address"],
+      }),
     });
     await pressReturn(field("Server address"));
     expect(field("Server address").getAttribute("aria-invalid")).toBe("true");
@@ -115,7 +118,7 @@ describe("connecting", () => {
 
   it("opens the advanced options for a refused port and keeps them open", async () => {
     await render(<ConnectionScreen />, {
-      [Commands.connect]: connection({ errorMessage: "Not a port.", errorField: "port" }),
+      [Commands.connect]: connection({ errorMessage: "Not a port.", errorFields: ["port"] }),
     });
     await pressReturn(field("Server address"));
     expect(document.activeElement).toBe(field("Port"));
@@ -182,7 +185,7 @@ describe("signing in", () => {
     const { emit } = await attempt();
     await emit(
       Events.signInChanged,
-      signIn({ errorMessage: "Check your password.", errorField: "password" }),
+      signIn({ errorMessage: "Check your password.", errorFields: ["password"] }),
     );
     const password = field("Password");
     expect(document.activeElement).toBe(password);

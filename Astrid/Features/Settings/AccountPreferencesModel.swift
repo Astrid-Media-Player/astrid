@@ -64,7 +64,12 @@ final class AccountPreferencesModel {
     /// A profile write is in flight, so its controls disable.
     internal(set) var isUpdatingProfile = false
     /// The last profile-write failure, shown on the profile card.
-    internal(set) var profileError: String?
+    internal(set) var profileFailure: InputFailure?
+    /// Setting a message alone reports a failure of the whole card.
+    internal(set) var profileError: String? {
+        get { profileFailure?.message }
+        set { profileFailure = newValue.map { InputFailure($0) } }
+    }
 
     /// The manifest behind the loaded page, for rebuilding one item.
     @ObservationIgnored private var manifest: SettingsManifest?
@@ -426,8 +431,8 @@ extension AccountPreferencesModel {
     /// names the field, a permission error says it is not allowed.
     nonisolated static func describeWriteFailure(_ error: Error) -> String {
         if case .problem(let problem) = error as? SiloAPIError {
-            let explanation = problem.explanation
-            return explanation.isEmpty ? problem.title : explanation
+            let guidance = problem.guidance
+            return guidance.isEmpty ? problem.title : guidance
         }
         return LoadFailure.describe(error).message
     }

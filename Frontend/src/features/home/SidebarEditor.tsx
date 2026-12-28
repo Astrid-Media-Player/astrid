@@ -1,3 +1,4 @@
+import { Notice } from "../../components/common/Notice";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Button } from "../../components/common/Button";
 import { Icon } from "../../components/common/Icon";
@@ -116,7 +117,7 @@ export function SidebarEditor({ destinations, initial, onCancel, onSave }: Edito
       <span className="astrid-visually-hidden" role="status">
         {announcement}
       </span>
-      {failed && <p role="alert">{t("Couldn't save the sidebar layout on this Mac.")}</p>}
+      {failed && <Notice tone="error">{t("Couldn't save the sidebar layout on this Mac.")}</Notice>}
       <footer>
         <Button size="sm" variant="subtle" onClick={onCancel}>
           {t("Cancel")}

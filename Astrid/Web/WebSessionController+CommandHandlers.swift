@@ -84,8 +84,7 @@ extension WebSessionController {
     func handleConnectPreview(_ payload: [String: WebJSON]?) throws -> WebConnectionState {
         let input = try Self.connectionInput(payload)
         guard let model = connectionModel else { throw WebBridgeError(.internalError, "not on the connection screen") }
-        model.input = input
-        model.refreshPreview()
+        model.edit(input)
         return connectionState(model)
     }
 

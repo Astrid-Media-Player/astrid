@@ -45,7 +45,7 @@ extension WebSessionController {
             connectedServer: connected
         )
         state.hasSavedServers = readSavedServer() != nil
-        state.errorField = model.errorField?.rawValue
+        state.errorFields = model.inputFailure?.fields ?? []
         return state
     }
 
@@ -108,7 +108,7 @@ extension WebSessionController {
         }
         state.passwordResetAvailable = model.offer?.passwordResetAvailable == true
         state.activity = model.activity
-        state.errorField = model.errorField?.rawValue
+        state.errorFields = model.inputFailure?.fields ?? []
         state.previousUsername = model.previousUsername
         return state
     }
@@ -156,7 +156,7 @@ extension WebSessionController {
         } else {
             selected = nil
         }
-        return WebProfilePickerState(
+        var state = WebProfilePickerState(
             stage: stage,
             accountName: model.accountName,
             profiles: model.profiles.map { WebFeatureMapper.profile($0, baseURL: model.baseURL) },
@@ -191,6 +191,8 @@ extension WebSessionController {
             restoredProfileNotice: model.restoredProfileNotice,
             selected: selected
         )
+        state.errorFields = model.inputFailure?.fields ?? []
+        return state
     }
 
     func homeState(_ model: HomeModel) -> WebHomeState {

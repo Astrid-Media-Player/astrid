@@ -292,7 +292,7 @@ struct SettingsModelTests {
         #expect(!saved)
         #expect(stub.lastWrite?.value == .string("nope"))
         #expect(model.preferences?.groups.first?.items.first?.value == .string("dark"))
-        #expect(model.writeErrors["ui.theme"]?.contains("body.value") == true)
+        #expect(model.writeErrors["ui.theme"] == "not allowed")
     }
 
     @Test

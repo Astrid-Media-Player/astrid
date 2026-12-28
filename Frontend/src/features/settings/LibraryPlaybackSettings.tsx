@@ -1,3 +1,4 @@
+import { Notice } from "../../components/common/Notice";
 // Audio and subtitle choices for single libraries, which Silo applies above
 // the profile's own settings.
 import { useState } from "react";
@@ -62,7 +63,7 @@ export function LibraryPlaybackSettings({
           {t("Use different languages or subtitles in one library.")}
         </p>
       </header>
-      {error ? <p role="alert">{error}</p> : null}
+      {error ? <Notice tone="error">{error}</Notice> : null}
       {video.map((library) => {
         const saved = data.find((entry) => entry.library_id === library.id);
         const forced = saved?.show_forced_subtitles;

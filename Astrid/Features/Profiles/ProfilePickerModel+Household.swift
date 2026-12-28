@@ -100,8 +100,9 @@ extension ProfilePickerModel {
             if clearPIN || pin != nil { profileTokens[profile.id] = nil }
             return true
         } catch {
-            errorMessage = Self.describeWrite(
-                error, fallback: L10n.string("The profile could not be saved. Check the server and try again."))
+            inputFailure = InputFailure(Self.describeWrite(
+                error, fallback: L10n.string("The profile could not be saved. Check the server and try again.")
+            ), refusedBy: error)
             return false
         }
     }
@@ -146,7 +147,7 @@ extension ProfilePickerModel {
         if let name {
             let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else {
-                errorMessage = L10n.string("Enter a name for the profile.")
+                inputFailure = InputFailure(L10n.string("Enter a name for the profile."), fields: [.name])
                 return nil
             }
             body.name = trimmed
@@ -155,8 +156,8 @@ extension ProfilePickerModel {
             body.pin = .clear
         } else if let pin {
             let trimmed = pin.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else {
-                errorMessage = L10n.string("Enter a PIN to set one, or remove the current PIN.")
+            guard ProfilePINFormat.accepts(trimmed) else {
+                inputFailure = .invalidPIN
                 return nil
             }
             body.pin = .value(trimmed)
@@ -210,8 +211,8 @@ extension ProfilePickerModel {
     /// them: the primary profile, a conflict, a rate limit, or the fallback.
     static func describeWrite(_ error: Error, fallback: String) -> String {
         if let apiError = error as? SiloAPIError, case .problem(let problem) = apiError {
-            let explanation = problem.explanation
-            if !explanation.isEmpty { return explanation }
+            let guidance = problem.guidance
+            if !guidance.isEmpty { return guidance }
             switch problem.status {
             case 403:
                 return L10n.string("Only the household's primary profile can change these details.")
@@ -327,18 +328,17 @@ extension ProfilePickerModel {
         return ProfileCredentials(baseURL: baseURL, accessToken: token)
     }
 
-    /// A refused creation, in the server's own terms: the profile limit, a
-    /// refused name, or the default.
+    /// A refused creation. Silo answers 409 both for a taken name and for a
+    /// full household, so its own wording decides which is said.
     static func describeCreate(_ error: Error) -> String {
         if let apiError = error as? SiloAPIError, case .problem(let problem) = apiError {
+            let guidance = problem.guidance
+            if !guidance.isEmpty { return guidance }
             switch problem.status {
             case 409:
-                return L10n.string("This account already has as many profiles as it may have.")
+                return L10n.string("That name is already in use, or this account has no room for another profile.")
             case 422:
-                let explanation = problem.explanation
-                return explanation.isEmpty
-                    ? L10n.string("The server refused that profile.")
-                    : explanation
+                return L10n.string("The server refused that profile.")
             default:
                 return String(localized: "The server refused the request: \(problem.title).")
             }

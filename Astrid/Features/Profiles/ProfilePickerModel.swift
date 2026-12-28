@@ -29,7 +29,13 @@ final class ProfilePickerModel {
     var profiles: [AccountProfile] = [] {
         didSet { if !serverUnreachable { onProfilesChanged?() } }
     }
-    var errorMessage: String?
+    /// Why the last action failed, with the fields to correct.
+    var inputFailure: InputFailure?
+    /// Setting a message alone reports a failure of the whole form.
+    var errorMessage: String? {
+        get { inputFailure?.message }
+        set { inputFailure = newValue.map { InputFailure($0) } }
+    }
     /// `max_profiles`: how many profiles the account may hold, when the server
     /// reported one. Absent means unknown; the server stays the check.
     var maxProfiles: Int?
@@ -186,6 +192,7 @@ final class ProfilePickerModel {
     /// Dismisses the manager PIN prompt without verifying.
     func cancelManagerPIN() {
         invalidateVerification()
+        errorMessage = nil
         managerPINProfile = nil
         managerPINRejected = false
         pinEntry = ""
@@ -311,14 +318,14 @@ final class ProfilePickerModel {
         pinEntry = String(typed.filter(\.isNumber).prefix(Self.pinLength))
     }
 
-    /// A profile's PIN is four digits.
-    static let pinLength = 4
+    static let pinLength = ProfilePINFormat.length
 
     /// Whether enough has been typed to check.
     var canSubmitPIN: Bool { pinEntry.count == Self.pinLength && !isCheckingPIN }
 
     func cancelUnlock() {
         invalidateVerification()
+        errorMessage = nil
         unlocking = nil
         pinEntry = ""
         pinRejected = false
@@ -333,6 +340,8 @@ final class ProfilePickerModel {
         verificationID = attempt
         let pin = pinEntry
         isCheckingPIN = true
+        pinRejected = false
+        errorMessage = nil
         defer {
             if verificationID == attempt {
                 isCheckingPIN = false
@@ -416,7 +425,7 @@ final class ProfilePickerModel {
             }
             return true
         } catch {
-            errorMessage = Self.describeCreate(error)
+            inputFailure = InputFailure(Self.describeCreate(error), refusedBy: error)
             return false
         }
     }
@@ -436,6 +445,8 @@ extension ProfilePickerModel {
         verificationID = attempt
         let pin = pinEntry
         isCheckingManagerPIN = true
+        managerPINRejected = false
+        errorMessage = nil
         defer {
             if verificationID == attempt {
                 isCheckingManagerPIN = false

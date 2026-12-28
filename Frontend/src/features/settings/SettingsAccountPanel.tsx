@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Commands } from "../../bridge/types";
 import type {
   AccountSecurityState,
+  InputFieldName,
   LoginSessionPayload,
   SettingsDevicePayload,
 } from "../../bridge/types";
@@ -14,6 +15,14 @@ import { useBridge } from "../../app/BridgeContext";
 import { reasonFrom, withReason } from "../../components/common/toastMessages";
 import { showToast } from "../../components/common/toasts";
 import { Button } from "../../components/common/Button";
+import { Notice } from "../../components/common/Notice";
+import { FieldError, invalidProps } from "../../components/forms/FieldError";
+import {
+  commandFailure,
+  fieldMessage,
+  formMessage,
+  type InputFailure,
+} from "../../components/forms/inputFailure";
 import { Icon, type IconName } from "../../components/common/Icon";
 import { ConfirmDialog } from "../../components/common/ConfirmDialog";
 import { Switch } from "../../components/common/Switch";
@@ -105,7 +114,9 @@ export function SettingsAccountCard({
   const [confirm, setConfirm] = useState("");
   const [signOutOthers, setSignOutOthers] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<InputFailure>();
+  // Only this form knows the repeated password, so it judges the match itself.
+  const [mismatch, setMismatch] = useState(false);
   const [done, setDone] = useState<"changed" | "set" | null>(null);
 
   const password = state?.password;
@@ -125,7 +136,16 @@ export function SettingsAccountCard({
   const capability = password.capability;
   const canChange = capability.allowed && capability.state === "available";
   const canAdd = capability.addPassword && capability.state === "available";
-  const changeIncomplete = !canAdd && (!current || !next || !confirm);
+  const changeIncomplete = !next || (!canAdd && (!current || !confirm));
+  const currentError = fieldMessage(failure, "currentPassword");
+  const nextError = fieldMessage(failure, "newPassword");
+  const confirmError = mismatch
+    ? t("The new passwords don't match. Type the new password again.")
+    : undefined;
+  const formError = formMessage(failure, ["currentPassword", "newPassword"]);
+  const correct = (field: InputFieldName) => {
+    if (failure?.fields.includes(field)) setFailure(undefined);
+  };
   const rules = [
     t("At least {count} characters", { count: capability.minimumPasswordLength }),
     ...(password.policy?.requireUppercase ? [t("One uppercase letter")] : []),
@@ -134,23 +154,12 @@ export function SettingsAccountCard({
 
   const submit = () => {
     if (busy) return;
-    if (canAdd) {
-      if (!next) {
-        setError(t("Enter a new password."));
-        return;
-      }
-    } else {
-      if (!current || !next) {
-        setError(t("Enter your current password and a new one."));
-        return;
-      }
-      if (next !== confirm) {
-        setError(t("The new passwords don't match."));
-        return;
-      }
+    if (!canAdd && next !== confirm) {
+      setMismatch(true);
+      return;
     }
     setBusy(true);
-    setError(null);
+    setFailure(undefined);
     setDone(null);
     const command = canAdd ? Commands.settingsAddPassword : Commands.settingsChangePassword;
     const payload = canAdd
@@ -170,7 +179,7 @@ export function SettingsAccountCard({
         setDone(canAdd ? "set" : "changed");
         reload();
       })
-      .catch((cause) => setError(cause?.message ?? t("Could not sync from server")))
+      .catch((cause) => setFailure(commandFailure(cause, t("Could not sync from server"))))
       .finally(() => setBusy(false));
   };
 
@@ -199,15 +208,25 @@ export function SettingsAccountCard({
                 }
               >
                 <div className="astrid-settings-inline-field">
-                  <input
-                    id="astrid-settings-current-password"
-                    className="astrid-input"
-                    type="password"
-                    autoComplete="current-password"
-                    value={current}
-                    disabled={busy}
-                    onChange={(event) => setCurrent(event.target.value)}
-                  />
+                  <div className="astrid-settings-inline-field__control">
+                    <input
+                      id="astrid-settings-current-password"
+                      className="astrid-input"
+                      type="password"
+                      autoComplete="current-password"
+                      value={current}
+                      disabled={busy}
+                      {...invalidProps("astrid-settings-current-password-error", currentError)}
+                      onChange={(event) => {
+                        setCurrent(event.target.value);
+                        correct("currentPassword");
+                      }}
+                    />
+                    <FieldError
+                      id="astrid-settings-current-password-error"
+                      message={currentError}
+                    />
+                  </div>
                 </div>
               </SettingsFact>
             ) : null}
@@ -216,15 +235,23 @@ export function SettingsAccountCard({
               label={<label htmlFor="astrid-settings-new-password">{t("New password")}</label>}
             >
               <div className="astrid-settings-inline-field">
-                <input
-                  id="astrid-settings-new-password"
-                  className="astrid-input"
-                  type="password"
-                  autoComplete="new-password"
-                  value={next}
-                  disabled={busy}
-                  onChange={(event) => setNext(event.target.value)}
-                />
+                <div className="astrid-settings-inline-field__control">
+                  <input
+                    id="astrid-settings-new-password"
+                    className="astrid-input"
+                    type="password"
+                    autoComplete="new-password"
+                    value={next}
+                    disabled={busy}
+                    {...invalidProps("astrid-settings-new-password-error", nextError)}
+                    onChange={(event) => {
+                      setNext(event.target.value);
+                      correct("newPassword");
+                      setMismatch(false);
+                    }}
+                  />
+                  <FieldError id="astrid-settings-new-password-error" message={nextError} />
+                </div>
               </div>
             </SettingsFact>
             {!canAdd ? (
@@ -237,15 +264,25 @@ export function SettingsAccountCard({
                 }
               >
                 <div className="astrid-settings-inline-field">
-                  <input
-                    id="astrid-settings-confirm-password"
-                    className="astrid-input"
-                    type="password"
-                    autoComplete="new-password"
-                    value={confirm}
-                    disabled={busy}
-                    onChange={(event) => setConfirm(event.target.value)}
-                  />
+                  <div className="astrid-settings-inline-field__control">
+                    <input
+                      id="astrid-settings-confirm-password"
+                      className="astrid-input"
+                      type="password"
+                      autoComplete="new-password"
+                      value={confirm}
+                      disabled={busy}
+                      {...invalidProps("astrid-settings-confirm-password-error", confirmError)}
+                      onChange={(event) => {
+                        setConfirm(event.target.value);
+                        setMismatch(false);
+                      }}
+                    />
+                    <FieldError
+                      id="astrid-settings-confirm-password-error"
+                      message={confirmError}
+                    />
+                  </div>
                 </div>
               </SettingsFact>
             ) : null}
@@ -261,17 +298,11 @@ export function SettingsAccountCard({
             ) : null}
           </dl>
           <p className="astrid-settings-card__note">{rules.join(" · ")}</p>
-          {error ? (
-            <div className="astrid-settings-profile-card__error" role="alert">
-              <Icon name="warningCircle" size={13} />
-              <span>{error}</span>
-            </div>
-          ) : null}
+          {formError ? <Notice tone="error">{formError}</Notice> : null}
           {done ? (
-            <div className="astrid-settings-profile-card__error" data-tone="success" role="status">
-              <Icon name="checkCircle" size={13} />
-              <span>{t(done === "set" ? "Password set." : "Password changed.")}</span>
-            </div>
+            <Notice tone="success">
+              {t(done === "set" ? "Password set." : "Password changed.")}
+            </Notice>
           ) : null}
           <div className="astrid-settings-card__actions">
             {busy && <SavingStatus />}
@@ -344,12 +375,7 @@ export function SettingsIdentitiesCard({
         <h3>{t("Linked sign-in")}</h3>
         <p className="astrid-settings-card__hint">{t("Providers linked to your account.")}</p>
       </header>
-      {error ? (
-        <div className="astrid-settings-profile-card__error" role="alert">
-          <Icon name="warningCircle" size={13} />
-          <span>{error}</span>
-        </div>
-      ) : null}
+      {error ? <Notice tone="error">{error}</Notice> : null}
       {identities.items.length === 0 ? (
         <p className="astrid-settings-card__note">
           {t("No sign-in providers are linked to this account.")}
@@ -474,12 +500,7 @@ export function SettingsSessionsCard({
       <header className="astrid-settings-card__head">
         <h3>{t("Signed-in devices")}</h3>
       </header>
-      {error ? (
-        <div className="astrid-settings-profile-card__error" role="alert">
-          <Icon name="warningCircle" size={13} />
-          <span>{error}</span>
-        </div>
-      ) : null}
+      {error ? <Notice tone="error">{error}</Notice> : null}
       {items.length === 0 ? (
         <p className="astrid-settings-card__note">{t("No devices are signed in.")}</p>
       ) : (
@@ -590,12 +611,7 @@ export function SettingsAppKeysCard({
           {t("Devices and apps that sign in with a key.")}
         </p>
       </header>
-      {error ? (
-        <div className="astrid-settings-profile-card__error" role="alert">
-          <Icon name="warningCircle" size={13} />
-          <span>{error}</span>
-        </div>
-      ) : null}
+      {error ? <Notice tone="error">{error}</Notice> : null}
       <div className="astrid-pref-list">
         {appKeys.keys.map((key) => (
           <SettingsRow

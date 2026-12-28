@@ -68,6 +68,16 @@ nonisolated struct SiloProblem: Codable, Equatable, Sendable {
         return errors.map(\.described).joined(separator: "; ")
     }
 
+    /// The reason worded for a person. Locations and codes stay in
+    /// `explanation`, which diagnostics keep.
+    var guidance: String {
+        if errors.contains(where: { $0.location == "body.current_password" && $0.code == "invalid" }) {
+            return L10n.string("Incorrect password. Please try again.")
+        }
+        let reasons = errors.map(\.detail).filter { !$0.isEmpty }
+        return reasons.isEmpty ? explanation : reasons.joined(separator: " ")
+    }
+
     /// The machine-readable identifier in the last segment of `type`.
     var code: String {
         type.split(separator: "/").last.map(String.init) ?? type

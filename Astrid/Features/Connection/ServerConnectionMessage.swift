@@ -27,6 +27,33 @@ enum ServerConnectionMessage {
         }
     }
 
+    /// The failure with the fields it asks the person to correct. A server that
+    /// is off or a network that is down is nobody's typing mistake.
+    nonisolated static func failure(for error: ServerConnectionError) -> InputFailure {
+        InputFailure(describe(error), fields: blamesAddress(error) ? [.address] : [])
+    }
+
+    nonisolated static func validationFailure(for error: Error) -> InputFailure {
+        let isPort = error as? ServerAddressFormatter.ValidationError == .invalidPort
+        return InputFailure(validationMessage(for: error), fields: [isPort ? .port : .address])
+    }
+
+    private nonisolated static func blamesAddress(_ error: ServerConnectionError) -> Bool {
+        switch error {
+        case .noCandidates, .malformedAddress: return true
+        case .unsupportedAPI, .cancelled: return false
+        case .allAttemptsFailed(_, let primary): return blamesAddress(primary)
+        case .connectionFailed(_, let failure):
+            switch failure {
+            case .network(let error): return [.cannotFindHost, .dnsLookupFailed].contains(error.code)
+            case .malformedProblem, .undecodableResponse, .decodingFailed: return true
+            case .problem(let problem):
+                return ["not_found", "validation_failed", "malformed_request"].contains(problem.code)
+            case .serializationFailed: return false
+            }
+        }
+    }
+
     nonisolated static func validationMessage(for error: Error) -> String {
         switch error as? ServerAddressFormatter.ValidationError {
         case .invalidPort:

@@ -1,3 +1,4 @@
+import { Notice } from "../../components/common/Notice";
 // Media requests: ask for a title the library does not have, and see what
 // became of earlier requests.
 import { useState } from "react";
@@ -101,7 +102,7 @@ export function RequestsDialog({
           {t("Search")}
         </Button>
       </form>
-      {error ? <p role="alert">{error}</p> : null}
+      {error ? <Notice tone="error">{error}</Notice> : null}
       {found ? (
         <ul className="astrid-requests__list" aria-label={t("Search results")}>
           {found.length === 0 ? <li>{t("No matches")}</li> : null}

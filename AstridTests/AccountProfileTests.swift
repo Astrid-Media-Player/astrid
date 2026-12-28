@@ -286,7 +286,7 @@ struct ProfileEndpointsTests {
         ))
         let created = await model.createProfile(name: "Alex", isChild: false)
         #expect(!created)
-        #expect(model.errorMessage == "This account already has as many profiles as it may have.")
+        #expect(model.errorMessage == "That name is already in use, or this account has no room for another profile.")
     }
 
     @Test
