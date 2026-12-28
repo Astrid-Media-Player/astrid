@@ -306,7 +306,7 @@ function ConnectedState({ state }: { state: ConnectionState }) {
   const server = state.connectedServer!;
   return (
     <div className="astrid-screen__inner">
-      <div className="astrid-state astrid-state--connected">
+      <div className="astrid-state astrid-state--connected" role="status">
         <Icon name="checkCircle" size={32} />
         <h2 className="astrid-screen__title">{t("Connected")}</h2>
         <ServerLink address={server.baseURL} />

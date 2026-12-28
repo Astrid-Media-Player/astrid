@@ -583,9 +583,9 @@ export function DownloadsScreen({
               className="astrid-downloads__section"
               aria-labelledby="astrid-downloads-waiting"
             >
-              <h3 className="astrid-downloads__heading" id="astrid-downloads-waiting">
+              <h2 className="astrid-downloads__heading" id="astrid-downloads-waiting">
                 {t("Waiting for the server")}
-              </h3>
+              </h2>
               <ul className="astrid-download-cards">
                 {pendingRegistrations.map(({ id, title, message }) => (
                   <li className="astrid-downloads__notice astrid-downloads__registration" key={id}>
@@ -615,9 +615,9 @@ export function DownloadsScreen({
               aria-labelledby="astrid-downloads-active"
             >
               <div className="astrid-downloads__section-heading">
-                <h3 className="astrid-downloads__heading" id="astrid-downloads-active">
+                <h2 className="astrid-downloads__heading" id="astrid-downloads-active">
                   {t("Active downloads")}
-                </h3>
+                </h2>
                 <span className="astrid-downloads__section-meta">
                   {activeSectionSummary(activity, activeEntries, activeGroups.length)}
                 </span>
@@ -735,9 +735,9 @@ export function DownloadsScreen({
                   leading={
                     <>
                       {activeGroups.length > 0 ? (
-                        <h3 className="astrid-downloads__heading" id="astrid-downloads-completed">
+                        <h2 className="astrid-downloads__heading" id="astrid-downloads-completed">
                           {t("Completed")}
-                        </h3>
+                        </h2>
                       ) : null}
                       <SegmentedControl
                         ariaLabel={t("Media type")}
@@ -793,9 +793,9 @@ export function DownloadsScreen({
               aria-labelledby="astrid-downloads-monitors"
             >
               <div className="astrid-downloads__section-heading">
-                <h3 className="astrid-downloads__heading" id="astrid-downloads-monitors">
+                <h2 className="astrid-downloads__heading" id="astrid-downloads-monitors">
                   {t("Automatic downloads")}
-                </h3>
+                </h2>
               </div>
               <ul className="astrid-download-cards">
                 {subscriptions.map((subscription) => (
@@ -1015,7 +1015,7 @@ function DownloadsHeader({
   return (
     <header className="astrid-downloads__header">
       <div className="astrid-downloads__title-row">
-        <h2 className="astrid-page__title">{t("Downloads")}</h2>
+        <h1 className="astrid-page__title">{t("Downloads")}</h1>
         {spinning ? (
           <span className="astrid-downloads__spinner" role="status" aria-label={t("Updating…")}>
             <Icon name="spinner" size={14} className="astrid-spin" />
@@ -1444,7 +1444,9 @@ function DownloadGroupCard({
           type="button"
           className="astrid-download-card__poster"
           disabled={!openTitle}
-          aria-label={group.title}
+          // The title below opens the same page.
+          tabIndex={-1}
+          aria-hidden="true"
           onClick={() => openTitle?.(group.contentID)}
         >
           {poster ? (
@@ -1492,7 +1494,7 @@ function DownloadGroupCard({
           <p className="astrid-download-card__meta">{metadataLine}</p>
         </div>
 
-        <div className="astrid-download-card__actions">
+        <div className="astrid-download-card__actions" role="group" aria-label={group.title}>
           {firstPlayable ? (
             <Button
               type="button"
@@ -1577,7 +1579,6 @@ function DownloadGroupCard({
                   type="button"
                   size="sm"
                   disabled={offline}
-                  aria-label={t("Download missing episodes")}
                   onClick={() => onRetryMany(missingIds)}
                 >
                   <Icon name="download" size={14} />
@@ -1652,7 +1653,7 @@ function DownloadGroupCard({
           {group.isShow ? (
             seasonSections.map((seasonSection) => (
               <div key={seasonSection.season} className="astrid-download-episodes__season">
-                <h4 className="astrid-download-episodes__season-title">{seasonSection.label}</h4>
+                <h3 className="astrid-download-episodes__season-title">{seasonSection.label}</h3>
                 <ul className="astrid-download-episodes__list">
                   {seasonSection.entries.map((entry) => (
                     <DownloadEpisodeRow
@@ -2316,7 +2317,8 @@ function DownloadEpisodeRow({
         className="astrid-download-episode__still"
         onClick={open}
         disabled={!openTitle || !record.episodeID}
-        aria-label={episodeTitle}
+        tabIndex={-1}
+        aria-hidden="true"
       >
         {still ? (
           <img src={still} alt="" draggable={false} />
@@ -2377,7 +2379,7 @@ function DownloadEpisodeRow({
           />
         ) : null}
       </div>
-      <div className="astrid-download-episode__actions">
+      <div className="astrid-download-episode__actions" role="group" aria-label={episodeTitle}>
         {record.isPlayable ? (
           <Button
             type="button"
@@ -2486,7 +2488,7 @@ function SubscriptionRow({
             ].join(" · ")}
           </p>
         </div>
-        <div className="astrid-download-card__actions">
+        <div className="astrid-download-card__actions" role="group" aria-label={title}>
           <Button type="button" size="sm" disabled={offline} onClick={onToggle}>
             {subscription.active ? t("Pause") : t("Resume")}
           </Button>

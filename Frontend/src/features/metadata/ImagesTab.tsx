@@ -356,12 +356,8 @@ export function ImagesTab({
           )}
         />
       ) : (
-        <div
-          className="astrid-metadata-images__grid"
-          role="listbox"
-          aria-label={t(slotLabels.label)}
-        >
-          {images.choices.map((choice) => {
+        <div className="astrid-metadata-images__grid" role="group" aria-label={t(slotLabels.label)}>
+          {images.choices.map((choice, index) => {
             const isSelected = choice.originalURL === images.selectedURL;
             const isCurrent =
               !!currentURL &&
@@ -371,8 +367,18 @@ export function ImagesTab({
               <button
                 key={`${choice.providerID}|${choice.type}|${choice.originalURL}`}
                 type="button"
-                role="option"
-                aria-selected={isSelected}
+                aria-pressed={isSelected}
+                aria-label={[
+                  t("Image {number} of {count}", {
+                    number: index + 1,
+                    count: images.choices.length,
+                  }),
+                  choice.language?.toUpperCase(),
+                  choice.providerID.toUpperCase() || t("Local"),
+                  isCurrent && t("Current"),
+                ]
+                  .filter(Boolean)
+                  .join(", ")}
                 className="astrid-metadata-images__cell"
                 data-selected={isSelected || undefined}
                 data-current={isCurrent || undefined}

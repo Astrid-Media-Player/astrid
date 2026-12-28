@@ -193,6 +193,7 @@ export function SmartRulesEditor({
                 {group.rules.map((rule, ruleIndex) => (
                   <RuleRow
                     key={ruleIndex}
+                    number={ruleIndex + 1}
                     rule={rule}
                     fields={fields}
                     operatorLabels={operatorLabels}
@@ -240,12 +241,14 @@ export function queryHasCompleteRule(query: SmartQueryPayload): boolean {
 }
 
 function RuleRow({
+  number,
   rule,
   fields,
   operatorLabels,
   onChange,
   onRemove,
 }: {
+  number: number;
   rule: SmartRulePayload;
   fields: CollectionRuleFieldPayload[];
   operatorLabels: Record<string, string>;
@@ -282,7 +285,12 @@ function RuleRow({
   };
 
   return (
-    <div className="astrid-rules__row" data-between={isBetween || undefined}>
+    <div
+      className="astrid-rules__row"
+      data-between={isBetween || undefined}
+      role="group"
+      aria-label={t("Rule {number}", { number })}
+    >
       {locked || rule.field === "" ? (
         <span className="astrid-rules__locked">{rule.field}</span>
       ) : fieldOptions.length > SEARCHABLE_SELECT_THRESHOLD ? (

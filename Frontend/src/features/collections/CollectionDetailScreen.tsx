@@ -531,7 +531,9 @@ export function CollectionDetailScreen({
               onChange={(event) => onSearchChange(event.target.value)}
             />
             {state.searchLoading ? (
-              <p className="astrid-collection-detail__hint">{t("Searching…")}</p>
+              <p className="astrid-collection-detail__hint" role="status">
+                {t("Searching…")}
+              </p>
             ) : null}
             {searchText.trim() && addResults.length > 0 ? (
               <ul
@@ -549,7 +551,7 @@ export function CollectionDetailScreen({
               </ul>
             ) : null}
             {searchText.trim() && !state.searchLoading && addResults.length === 0 ? (
-              <p className="astrid-collection-detail__hint">
+              <p className="astrid-collection-detail__hint" role="status">
                 {state.searchResults.length > 0
                   ? t("All matching titles are already in this collection.")
                   : t("No titles match your search.")}
@@ -566,7 +568,9 @@ export function CollectionDetailScreen({
             retry={() => void reload()}
           />
         ) : state.itemsLoading && state.items.length === 0 ? (
-          <p className="astrid-collection-detail__hint">{t("Loading titles…")}</p>
+          <p className="astrid-collection-detail__hint" role="status">
+            {t("Loading titles…")}
+          </p>
         ) : state.items.length === 0 ? (
           <StateView
             icon="collection"
@@ -627,14 +631,16 @@ export function CollectionDetailScreen({
           }}
         />
         <div className="astrid-collection-detail__preview">
-          <h4 className="astrid-collection-detail__subheading">{t("Preview")}</h4>
+          <h3 className="astrid-collection-detail__subheading">{t("Preview")}</h3>
           {canEdit ? (
             <p className="astrid-collection-detail__hint">
               {t("The preview shows your unsaved rules.")}
             </p>
           ) : null}
           {state.previewLoading ? (
-            <p className="astrid-collection-detail__hint">{t("Matching titles…")}</p>
+            <p className="astrid-collection-detail__hint" role="status">
+              {t("Matching titles…")}
+            </p>
           ) : state.previewError ? (
             <p className="astrid-collection-detail__hint">{state.previewError}</p>
           ) : state.preview && state.preview.items.length > 0 ? (
@@ -998,7 +1004,15 @@ function CollectionTitleCard({
         </span>
       </div>
       {canEdit ? (
-        <div className="astrid-collection-title__actions">
+        <div
+          className="astrid-collection-title__actions"
+          role="group"
+          aria-label={t("{title}, {position} of {count}", {
+            title: item.title,
+            position: index + 1,
+            count,
+          })}
+        >
           <Tooltip label={t("Move earlier")}>
             <button
               type="button"

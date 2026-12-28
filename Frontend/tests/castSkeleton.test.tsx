@@ -9,7 +9,7 @@ describe("CastSkeleton", () => {
   it("draws the Cast heading and a row of realistic placeholder tiles", () => {
     const html = renderToStaticMarkup(<CastSkeleton />);
     expect(html).toContain("astrid-cast-skeleton");
-    expect(html).toContain("Cast</h3>");
+    expect(html).toContain("Cast</h2>");
     expect(html).toContain('role="status"');
     expect(html).toContain('aria-busy="true"');
     expect(html).toContain('aria-label="Loading cast"');
@@ -26,6 +26,8 @@ describe("CastSkeleton", () => {
 it("reserves full cast and season strips during the initial title load", () => {
   const html = renderToStaticMarkup(<TitleDetailSkeleton />);
   expect(html.match(/astrid-detail-skeleton__season"/g)).toHaveLength(20);
-  expect(html.indexOf("astrid-cast-skeleton")).toBeGreaterThan(html.indexOf("astrid-detail-skeleton__seasons"));
+  expect(html.indexOf("astrid-cast-skeleton")).toBeGreaterThan(
+    html.indexOf("astrid-detail-skeleton__seasons"),
+  );
   expect(html).toContain("astrid-cast-skeleton__member");
 });

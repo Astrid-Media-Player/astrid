@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { Icon } from "../common/Icon";
 import { LiveItems } from "./LiveItems";
 import { t } from "../../i18n";
+import { prefersReducedMotion } from "../../utils/reducedMotion";
 
 /** Slack for sub-pixel rounding, so a row that just fits reports no arrow. */
 const SCROLL_TOLERANCE = 1;
@@ -49,6 +50,7 @@ export function HorizontalScroller({
   itemCount,
   live,
   ariaLabel,
+  role,
   children,
 }: {
   className: string;
@@ -61,6 +63,8 @@ export function HorizontalScroller({
   /** Animates live changes to the items (`LiveItems`). */
   live?: { ids: readonly string[]; revision?: number };
   ariaLabel: string;
+  /** `list` when every item in the track is a `listitem`. */
+  role?: "list";
   children: ReactNode;
 }) {
   const trackRef = useRef<HTMLDivElement>(null);
@@ -98,12 +102,15 @@ export function HorizontalScroller({
   const scrollByPage = (direction: -1 | 1) => {
     const track = trackRef.current;
     if (!track) return;
-    track.scrollBy?.({ left: direction * pageStep(track, itemSelector), behavior: "smooth" });
+    track.scrollBy?.({
+      left: direction * pageStep(track, itemSelector),
+      behavior: prefersReducedMotion() ? "auto" : "smooth",
+    });
   };
 
   return (
-    <div className={`astrid-strip ${className}`} aria-label={ariaLabel}>
-      <div className={`astrid-strip__track ${trackClassName}`} ref={trackRef}>
+    <div className={`astrid-strip ${className}`} role="group" aria-label={ariaLabel}>
+      <div className={`astrid-strip__track ${trackClassName}`} ref={trackRef} role={role}>
         {live ? (
           <LiveItems container={trackRef} ids={live.ids} revision={live.revision} axis="x">
             {children}

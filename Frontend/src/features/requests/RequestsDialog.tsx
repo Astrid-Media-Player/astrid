@@ -123,7 +123,12 @@ export function RequestsDialog({
                 <p>{title.overview}</p>
               </div>
               {title.itemID ? (
-                <Button type="button" size="sm" onClick={() => open(title.itemID as string)}>
+                <Button
+                  type="button"
+                  size="sm"
+                  aria-label={t("Open {title}", { title: title.title })}
+                  onClick={() => open(title.itemID as string)}
+                >
                   {t("Open")}
                 </Button>
               ) : title.requestable ? (
@@ -132,6 +137,7 @@ export function RequestsDialog({
                   size="sm"
                   variant="primary"
                   disabled={busy}
+                  aria-label={t("Request {title}", { title: title.title })}
                   onClick={() =>
                     void run(async () => {
                       await bridge.send(Commands.personalRequestCreate, {
@@ -184,7 +190,12 @@ export function RequestsDialog({
               </p>
             </div>
             {request.itemID ? (
-              <Button type="button" size="sm" onClick={() => open(request.itemID as string)}>
+              <Button
+                type="button"
+                size="sm"
+                aria-label={t("Open {title}", { title: request.title })}
+                onClick={() => open(request.itemID as string)}
+              >
                 {t("Open")}
               </Button>
             ) : request.state === "pending" ? (
@@ -193,6 +204,7 @@ export function RequestsDialog({
                 size="sm"
                 variant="subtle"
                 disabled={busy}
+                aria-label={t("Cancel request for {title}", { title: request.title })}
                 onClick={() =>
                   void run(async () => {
                     await bridge.send(Commands.personalRequestCancel, { id: request.id });

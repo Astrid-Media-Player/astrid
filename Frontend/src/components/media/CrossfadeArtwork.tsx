@@ -1,5 +1,6 @@
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { artworkSource } from "../../utils/artworkSource";
+import { prefersReducedMotion } from "../../utils/reducedMotion";
 
 /** Slow and even, since nobody asked for the change. Matched in `.astrid-crossfade`. */
 const CROSSFADE_MS = 900;
@@ -94,7 +95,7 @@ export function useFadeOnChange(element: RefObject<HTMLElement | null>, id: stri
   useEffect(() => {
     if (shown.current === id) return;
     shown.current = id;
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    if (prefersReducedMotion()) return;
     element.current?.animate?.([{ opacity: 0 }, { opacity: 1 }], {
       duration: CROSSFADE_MS,
       easing: "ease-in-out",

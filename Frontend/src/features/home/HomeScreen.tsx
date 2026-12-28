@@ -144,7 +144,7 @@ export function HomeScreen({
         axis="y"
         arrivals={false}
       >
-        <h2 className="astrid-page__title">{t("Home")}</h2>
+        <h1 className="astrid-page__title">{t("Home")}</h1>
         {liveTVSlot()}
         {featured ? <HeroSection section={featured} onOpen={openTitle} onPlay={playCard} /> : null}
         {featured ? liveTVSlot(featured.id) : null}
@@ -214,9 +214,9 @@ function CollectionCardRow({
 }) {
   return (
     <section className="astrid-home-collections" aria-label={title}>
-      <h3 className="astrid-home-skeleton__row-heading astrid-home-collections__heading">
+      <h2 className="astrid-home-skeleton__row-heading astrid-home-collections__heading">
         {title}
-      </h3>
+      </h2>
       <div className="astrid-home-collections__track">
         {collections.map((collection) => (
           <button

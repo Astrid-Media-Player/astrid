@@ -278,9 +278,12 @@ function SidebarGroupList({
               icon={destination.icon}
               disabled={destination.disabled}
               selected={selected}
-              aria-label={compact ? destination.title : undefined}
+              aria-label={
+                compact
+                  ? [destination.title, destination.activityLabel].filter(Boolean).join(", ")
+                  : undefined
+              }
               aria-current={selected ? "page" : undefined}
-              aria-haspopup={menu ? "menu" : undefined}
               onClick={() => onSelect(destination.id)}
             >
               {!compact ? <span className="astrid-sidebar__label">{destination.title}</span> : null}

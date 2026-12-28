@@ -34,7 +34,6 @@ export function CollectionSheet({
   children,
   footer,
   labelledBy,
-  sectionsLabel = t("Collection sections"),
 }: {
   title: string;
   /** A secondary line under the title (the collection's name, "New collection"…). */
@@ -48,8 +47,6 @@ export function CollectionSheet({
   /** Given the sheet's own close, which asks first when `dirty`. */
   footer?: ReactNode | ((requestClose: () => void) => ReactNode);
   labelledBy?: string;
-  /** Names the sidebar for a sheet that is not about a collection. */
-  sectionsLabel?: string;
 }) {
   const { closing, transition } = useDialogTransition();
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -96,7 +93,7 @@ export function CollectionSheet({
         role="dialog"
         aria-modal="true"
         aria-labelledby={title ? headingId : undefined}
-        aria-label={title ? undefined : (subtitle ?? t("New collection"))}
+        aria-label={title ? undefined : [t("New collection"), subtitle].filter(Boolean).join(", ")}
       >
         <Tooltip label={t("Close")}>
           <button
@@ -110,10 +107,7 @@ export function CollectionSheet({
           </button>
         </Tooltip>
         {sidebar ? (
-          <aside
-            className="astrid-settings__sidebar astrid-collection-sidebar"
-            aria-label={sectionsLabel}
-          >
+          <div className="astrid-settings__sidebar astrid-collection-sidebar">
             {title || subtitle ? (
               <div className="astrid-collection-sidebar__heading">
                 {title ? (
@@ -129,13 +123,17 @@ export function CollectionSheet({
               </div>
             ) : null}
             {sidebar}
-          </aside>
+          </div>
         ) : (
           <h2 id={headingId} className="astrid-collection-sheet__sr-title">
             {title}
           </h2>
         )}
-        <div className="astrid-settings__content astrid-collection-content">
+        <div
+          className="astrid-settings__content astrid-collection-content"
+          role={sidebar ? "tabpanel" : undefined}
+          id={sidebar ? PANEL_ID : undefined}
+        >
           <div className="astrid-collection-content__scroll">{children}</div>
           {typeof footer === "function" ? footer(requestClose) : footer}
         </div>
@@ -153,6 +151,8 @@ export function CollectionSheet({
     document.body,
   );
 }
+
+const PANEL_ID = "astrid-sheet-panel";
 
 /** The sheet's sidebar navigation: rows with icons. */
 export function CollectionSheetNav({
@@ -196,6 +196,7 @@ export function CollectionSheetNav({
               ref={register(item.id)}
               role="tab"
               aria-selected={selected}
+              aria-controls={selected ? PANEL_ID : undefined}
               tabIndex={selected ? 0 : -1}
               className="astrid-settings__nav-item astrid-collection-nav-item"
               icon={item.icon}
@@ -206,7 +207,10 @@ export function CollectionSheetNav({
             >
               <span>{item.label}</span>
               {item.changed ? (
-                <span className="astrid-collection-nav-item__dot" aria-hidden="true" />
+                <>
+                  <span className="astrid-collection-nav-item__dot" aria-hidden="true" />
+                  <span className="astrid-visually-hidden">{t("Unsaved changes")}</span>
+                </>
               ) : null}
             </SidebarRow>
           );
@@ -258,7 +262,5 @@ export function CollectionField({ children, full }: { children: ReactNode; full?
 
 /** The sheet's footer action bar (matches the metadata editor's footer). */
 export function CollectionSheetFooter({ children }: { children: ReactNode }) {
-  return (
-    <footer className="astrid-metadata-dialog__footer astrid-collection-footer">{children}</footer>
-  );
+  return <div className="astrid-metadata-dialog__footer astrid-collection-footer">{children}</div>;
 }

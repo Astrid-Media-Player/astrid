@@ -76,6 +76,32 @@ img {
   outline-offset: 1px;
 }
 
+/* These take focus as a whole when they open or change, so that VoiceOver starts
+ * there. Their controls show their own ring. */
+:is(main, [role="dialog"], [role="alertdialog"], [role="menu"], [role="group"]):focus-visible {
+  outline: none;
+}
+
+/* The first stop for Tab. It passes the toolbar and the sidebar. */
+.astrid-skip-link {
+  position: fixed;
+  top: var(--space-2);
+  left: 50%;
+  z-index: 3400;
+  padding: var(--space-2) var(--space-4);
+  border: none;
+  border-radius: var(--radius-md);
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-size: var(--text-callout);
+  font-weight: var(--weight-medium);
+  transform: translate(-50%, -200%);
+}
+
+.astrid-skip-link:focus {
+  transform: translate(-50%, 0);
+}
+
 .astrid-visually-hidden {
   position: absolute;
   width: 1px;
@@ -167,7 +193,7 @@ img {
   font-size: var(--text-caption);
 }
 
-.astrid-button:disabled,
+.astrid-button:is(:disabled, [data-held]),
 .astrid-selection-bar .astrid-button[aria-disabled="true"] {
   opacity: 0.45;
   cursor: default;
@@ -294,7 +320,7 @@ img[data-artwork-loading][data-in-view] {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 24%, transparent);
 }
 
-.astrid-input:disabled {
+.astrid-input:is(:disabled, [data-held]) {
   opacity: 0.55;
   cursor: not-allowed;
 }
@@ -1242,7 +1268,7 @@ html {
   flex: 0 0 auto;
   width: 16px;
   height: 16px;
-  border: 1px solid var(--control-border);
+  border: 1px solid var(--checkbox-border);
   border-radius: var(--radius-xs);
   background: var(--pressed-wash);
   color: var(--accent-contrast);

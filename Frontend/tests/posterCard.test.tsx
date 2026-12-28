@@ -57,7 +57,9 @@ describe("PosterCard", () => {
       const open = container.querySelector<HTMLButtonElement>(
         'button[aria-label="For All Mankind"]',
       )!;
-      const play = container.querySelector<HTMLButtonElement>('button[aria-label="Play"]')!;
+      const play = container.querySelector<HTMLButtonElement>(
+        'button[aria-label="Play For All Mankind"]',
+      )!;
       expect(open).toBeInstanceOf(HTMLButtonElement);
       expect(play).toBeInstanceOf(HTMLButtonElement);
       expect(open.parentElement).toBe(play.parentElement);

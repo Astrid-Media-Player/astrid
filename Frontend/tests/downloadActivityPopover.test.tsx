@@ -133,7 +133,9 @@ describe("Download activity popover", () => {
     const trigger = rendered.container.querySelector<HTMLButtonElement>(
       ".astrid-download-activity__trigger",
     );
-    expect(trigger?.getAttribute("aria-label")).toBe(t("Show download activity"));
+    expect(trigger?.getAttribute("aria-label")).toBe(
+      "Show download activity, 3 active downloads · 42%",
+    );
     expect(trigger?.getAttribute("aria-haspopup")).toBe("dialog");
     expect(trigger?.getAttribute("aria-expanded")).toBe("false");
     expect(trigger?.querySelector(".astrid-circular-progress")).not.toBeNull();

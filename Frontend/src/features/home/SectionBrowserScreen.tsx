@@ -103,7 +103,7 @@ export function SectionBrowserScreen({
     <div className="astrid-page--scroll">
       {titles.toolbar(
         <div className="astrid-section-browser__header">
-          <h2 className="astrid-page__title">{state.title}</h2>
+          <h1 className="astrid-page__title">{state.title}</h1>
           {total !== undefined ? (
             <span className="astrid-section-browser__count">
               {t(total === 1 ? "1 title" : "{count} titles", { count: formatCount(total) })}

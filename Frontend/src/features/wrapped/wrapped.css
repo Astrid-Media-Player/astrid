@@ -92,6 +92,10 @@
 
 /* --- Stage --- */
 .wrapped,
+.wrapped-stage {
+  display: contents;
+}
+
 .wrapped-scene {
   position: fixed;
   inset: 0;

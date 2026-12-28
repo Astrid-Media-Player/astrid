@@ -1,3 +1,4 @@
+import { prefersReducedMotion } from "../../utils/reducedMotion";
 import { Component } from "react";
 import type { ReactNode, RefObject } from "react";
 
@@ -40,10 +41,6 @@ function overlaps(rect: DOMRect, view: DOMRect): boolean {
     rect.right > view.left &&
     rect.left < view.right
   );
-}
-
-function reducesMotion(): boolean {
-  return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 }
 
 /**
@@ -114,7 +111,7 @@ export class LiveItems extends Component<LiveItemsProps> {
     const absorbed = offsetOf(scroller, axis) - before;
 
     const known = new Set(previous.ids);
-    const still = reducesMotion();
+    const still = prefersReducedMotion();
     for (const [id, child] of children) {
       const rect = rects.get(id);
       if (!rect) continue;

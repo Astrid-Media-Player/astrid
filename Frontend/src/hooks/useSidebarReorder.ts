@@ -14,6 +14,7 @@
 //
 // Rows are identified by `data-sidebar-row="<id>"`; Home carries `data-fixed`
 // and never takes part.
+import { prefersReducedMotion } from "../utils/reducedMotion";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import type { IconName } from "../components/common/Icon";
@@ -132,10 +133,7 @@ export function useSidebarReorder({
         if (!previous) return;
         const delta = previous.top - rect.top;
         if (Math.abs(delta) < 0.5) return;
-        if (
-          typeof element.animate === "function" &&
-          !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
-        ) {
+        if (typeof element.animate === "function" && !prefersReducedMotion()) {
           element.animate(
             [{ transform: `translateY(${delta}px)` }, { transform: "translateY(0)" }],
             {

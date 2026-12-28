@@ -47,7 +47,7 @@ export function HomeLiveTVRows({
         return (
           <section key={row.id} className="astrid-row" data-layout="landscape" aria-label={title}>
             <header className="astrid-row__header">
-              <h3 className="astrid-row__title">{title}</h3>
+              <h2 className="astrid-row__title">{title}</h2>
               <Button type="button" variant="subtle" size="sm" onClick={() => openLiveTV?.(filter)}>
                 {t("See all")}
               </Button>

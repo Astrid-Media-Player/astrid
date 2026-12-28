@@ -297,7 +297,11 @@ export function DownloadActionButton({
         data-download-state={resolved.state}
         disabled={!available && !downloaded && !manage}
         aria-disabled={(!available && !manage) || undefined}
-        aria-label={ariaLabel ?? resolved.label}
+        aria-label={
+          resolved.state === "downloading"
+            ? `${ariaLabel ?? resolved.label}, ${percent}%`
+            : (ariaLabel ?? resolved.label)
+        }
         aria-haspopup={available ? "dialog" : undefined}
         aria-busy={
           resolved.state === "downloading" ||
@@ -306,9 +310,6 @@ export function DownloadActionButton({
           resolved.state === "retrying"
             ? true
             : undefined
-        }
-        aria-valuetext={
-          resolved.state === "downloading" && !resolved.indeterminate ? `${percent}%` : undefined
         }
         onClick={() => {
           if (available) onDownload();

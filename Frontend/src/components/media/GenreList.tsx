@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { t } from "../../i18n";
 import { MetadataLink } from "./MetadataLink";
 
@@ -15,9 +15,14 @@ export function GenreList({
   onSelect?: (genre: string) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const list = useRef<HTMLSpanElement>(null);
+  // The button that was pressed is gone, so focus goes to what it revealed.
+  useEffect(() => {
+    if (expanded) list.current?.querySelectorAll("button")[SHOWN]?.focus();
+  }, [expanded]);
   if (genres.length === 0) return null;
   return (
-    <span className="astrid-detail__genres">
+    <span className="astrid-detail__genres" ref={list}>
       {(expanded ? genres : genres.slice(0, SHOWN)).map((genre, index) => (
         <Fragment key={`${genre}-${index}`}>
           {index > 0 ? ", " : null}

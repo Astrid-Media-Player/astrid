@@ -129,6 +129,8 @@ export function SettingsOverlay({
         return;
       }
       if (search?.value && event.target === search) return;
+      // A field being edited in place closes itself first.
+      if (event.target instanceof Element && event.target.closest("[data-owns-escape]")) return;
       event.stopPropagation();
       requestClose();
     };
@@ -1226,7 +1228,7 @@ function PreferenceRow({
         enumNumberOptions.length > SEARCHABLE_SELECT_THRESHOLD ? (
           <SearchableSelect
             className="astrid-pref-select--control"
-            aria-label={item.title}
+            aria-label={preferenceTitle(item)}
             disabled={busy}
             value={typeof item.value === "number" ? String(item.value) : ""}
             options={enumNumberOptions}
@@ -1235,7 +1237,7 @@ function PreferenceRow({
         ) : (
           <Select
             className="astrid-pref-select--control"
-            aria-label={item.title}
+            aria-label={preferenceTitle(item)}
             disabled={busy}
             value={typeof item.value === "number" ? String(item.value) : ""}
             onChange={(event) => onSet(Number(event.target.value))}
@@ -1327,7 +1329,7 @@ function IntegerControl({
     <input
       className="astrid-input astrid-settings__integer"
       type="number"
-      aria-label={item.title}
+      aria-label={preferenceTitle(item)}
       disabled={disabled}
       value={text}
       min={item.minimum}
@@ -1381,7 +1383,7 @@ function NumberControl({
     <input
       className="astrid-input astrid-settings__integer"
       type="number"
-      aria-label={item.title}
+      aria-label={preferenceTitle(item)}
       disabled={disabled}
       value={text}
       min={item.minimum}

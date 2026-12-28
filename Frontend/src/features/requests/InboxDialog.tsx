@@ -86,13 +86,19 @@ export function InboxDialog({
         {inbox.data?.items.map((item) => (
           <li key={item.id} data-unread={!item.isRead || undefined}>
             <div>
-              <strong>{inboxLabel(item.type)}</strong>
+              <strong>
+                {item.isRead ? null : (
+                  <span className="astrid-visually-hidden">{t("Unread")}: </span>
+                )}
+                {inboxLabel(item.type)}
+              </strong>
               <p>{[item.subject, formatInstant(item.createdAt)].filter(Boolean).join(" · ")}</p>
             </div>
             {item.itemID ? (
               <Button
                 type="button"
                 size="sm"
+                aria-label={item.subject ? t("Open {title}", { title: item.subject }) : undefined}
                 onClick={() => {
                   onClose();
                   openTitle(item.itemID as string);

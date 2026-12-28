@@ -1,3 +1,4 @@
+import { moveMenuFocus } from "../../utils/menuFocus";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { createPortal } from "react-dom";
@@ -180,16 +181,10 @@ export function EpisodeNavigator({
               onKeyDown={(event) => {
                 if (event.key === "Tab") {
                   setOpen(false);
+                  triggerRef.current?.focus();
                   return;
                 }
-                if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-                event.preventDefault();
-                const buttons = Array.from(
-                  event.currentTarget.querySelectorAll<HTMLButtonElement>("button:enabled"),
-                );
-                const index = buttons.findIndex((button) => button === document.activeElement);
-                const step = event.key === "ArrowDown" ? 1 : -1;
-                buttons[(index + step + buttons.length) % buttons.length]?.focus();
+                moveMenuFocus(event);
               }}
             >
               {episodes.map((episode) => {

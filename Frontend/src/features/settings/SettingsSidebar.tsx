@@ -103,7 +103,7 @@ export function SettingsSidebar({
   };
 
   return (
-    <aside className="astrid-settings__sidebar" aria-label={t("Settings sections")}>
+    <div className="astrid-settings__sidebar">
       <div className="astrid-settings__search">
         <SearchInput
           size="sm"
@@ -147,7 +147,7 @@ export function SettingsSidebar({
           className="astrid-settings__nav-list"
           key={searching ? "results" : "sections"}
           id="settings-results"
-          role={searching ? "listbox" : "list"}
+          role={searching ? "listbox" : undefined}
           aria-label={searching ? t("Settings search results") : undefined}
           onKeyDown={onListKeyDown}
         >
@@ -200,7 +200,7 @@ export function SettingsSidebar({
                         key={spec.resultID}
                         ref={registerRow(spec.resultID)}
                         id={searching ? "settings-result-" + spec.resultID : undefined}
-                        role={searching ? "option" : "listitem"}
+                        role={searching ? "option" : undefined}
                         aria-selected={searching ? selected : undefined}
                         className="astrid-settings__nav-item"
                         aria-current={!searching && selected ? "page" : undefined}
@@ -230,6 +230,6 @@ export function SettingsSidebar({
           })}
         </div>
       </nav>
-    </aside>
+    </div>
   );
 }

@@ -2,7 +2,9 @@
 // selected at a time. Used for small fixed option sets (the Show-only
 // Watched / Media filters, the synced chart's media and time window) where a
 // native select feels heavy and hard to hit.
-import { Fragment, type ReactNode } from "react";
+import { Fragment, forwardRef, useImperativeHandle, useRef } from "react";
+import type { ComponentPropsWithoutRef, ReactNode } from "react";
+import { useHeldDisabled } from "../../hooks/useHeldDisabled";
 import { Tooltip } from "./Tooltip";
 
 export interface SegmentedOption {
@@ -35,18 +37,16 @@ export function SegmentedControl({
       {options.map((option) => {
         const selected = option.value === value;
         const button = (
-          <button
-            type="button"
+          <SegmentButton
             aria-pressed={selected}
             aria-label={option.ariaLabel}
-            className="astrid-segmented__option"
             disabled={option.disabled}
             onClick={() => {
               if (!selected) onChange(option.value);
             }}
           >
             {option.label}
-          </button>
+          </SegmentButton>
         );
         if (!option.tooltip) return <Fragment key={option.value}>{button}</Fragment>;
         return (
@@ -58,3 +58,22 @@ export function SegmentedControl({
     </div>
   );
 }
+
+/** One option. It keeps focus while the choice is being saved. */
+const SegmentButton = forwardRef<HTMLButtonElement, ComponentPropsWithoutRef<"button">>(
+  function SegmentButton({ disabled, onClick, ...props }, ref) {
+    const button = useRef<HTMLButtonElement>(null);
+    useImperativeHandle(ref, () => button.current as HTMLButtonElement);
+    const { isHeld, props: disabledProps } = useHeldDisabled(button, disabled);
+    return (
+      <button
+        {...props}
+        {...disabledProps}
+        ref={button}
+        type="button"
+        className="astrid-segmented__option"
+        onClick={isHeld ? undefined : onClick}
+      />
+    );
+  },
+);

@@ -1,7 +1,8 @@
 import { Tooltip } from "./Tooltip";
-import { forwardRef } from "react";
+import { forwardRef, useImperativeHandle, useRef } from "react";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { ContextMenu, type ContextMenuProps } from "../menus/ContextMenu";
+import { useHeldDisabled } from "../../hooks/useHeldDisabled";
 import { Icon, type IconName, type IconProps } from "./Icon";
 
 export type ButtonVariant = "default" | "primary" | "subtle" | "destructive";
@@ -20,19 +21,36 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 /** The forwarded ref and native button attributes belong to the main action. */
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { variant = "default", size = "md", icon, iconWeight, className, children, menu, title, ...rest },
+  {
+    variant = "default",
+    size = "md",
+    icon,
+    iconWeight,
+    className,
+    children,
+    menu,
+    title,
+    disabled,
+    onClick,
+    ...rest
+  },
   ref,
 ) {
+  const button = useRef<HTMLButtonElement>(null);
+  useImperativeHandle(ref, () => button.current as HTMLButtonElement);
+  const { isHeld, props: disabledProps } = useHeldDisabled(button, disabled);
   const iconOnly = icon !== undefined && (children === undefined || children === null);
   const classes = ["astrid-button", className].filter(Boolean).join(" ");
   const action = (
     <button
-      ref={ref}
+      ref={button}
       className={classes}
       data-variant={variant}
       data-size={size}
       data-icon-only={iconOnly || undefined}
       {...rest}
+      {...disabledProps}
+      onClick={isHeld ? (event) => event.preventDefault() : onClick}
     >
       {icon ? (
         <Icon name={icon} weight={iconWeight} size={size === "sm" ? 16 : size === "lg" ? 20 : 18} />
@@ -48,7 +66,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   return (
     <div className="astrid-split-button">
       {mainAction}
-      <ContextMenu trigger="trigger" {...options} disabled={rest.disabled}>
+      <ContextMenu trigger="trigger" {...options} disabled={disabled}>
         {(expanded) => (
           <Tooltip label={label}>
             <button
@@ -56,7 +74,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
               className="astrid-button astrid-split-button__trigger"
               data-variant={variant}
               data-size={size}
-              disabled={rest.disabled}
+              disabled={disabled}
               aria-label={label}
               aria-haspopup="menu"
               aria-expanded={expanded}

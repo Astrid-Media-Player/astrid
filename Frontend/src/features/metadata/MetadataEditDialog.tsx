@@ -332,12 +332,13 @@ export function MetadataEditDialog({
     return () => window.removeEventListener("keydown", onSaveShortcut);
   });
 
-  // Tab keyboard navigation: left/right move between tabs (roving focus).
+  // Tab keyboard navigation: the arrows move between tabs (roving focus).
   const onTabKeyDown = (event: React.KeyboardEvent, index: number) => {
     if (!tabs.length) return;
-    if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+    const isForward = event.key === "ArrowDown" || event.key === "ArrowRight";
+    if (!isForward && event.key !== "ArrowUp" && event.key !== "ArrowLeft") return;
     event.preventDefault();
-    const step = event.key === "ArrowRight" ? 1 : -1;
+    const step = isForward ? 1 : -1;
     const nextIndex = (index + step + tabs.length) % tabs.length;
     const next = tabs[nextIndex];
     if (!next) return;
@@ -373,10 +374,7 @@ export function MetadataEditDialog({
           </button>
         </Tooltip>
 
-        <aside
-          className="astrid-settings__sidebar astrid-metadata-sidebar"
-          aria-label={t("Metadata sections")}
-        >
+        <div className="astrid-settings__sidebar astrid-metadata-sidebar">
           <div className="astrid-metadata-sidebar__heading">
             <h2 id="astrid-metadata-dialog-title" className="astrid-metadata-sidebar__title">
               {t("Edit Metadata")}
@@ -390,12 +388,7 @@ export function MetadataEditDialog({
             ) : null}
           </div>
           <nav className="astrid-settings__nav" aria-label={t("Metadata sections")}>
-            <div
-              className="astrid-settings__nav-list"
-              role="tablist"
-              aria-label={t("Metadata sections")}
-              aria-orientation="vertical"
-            >
+            <div className="astrid-settings__nav-list" role="tablist" aria-orientation="vertical">
               {tabs.map((spec, index) => {
                 const selected = spec.id === activeTab?.id;
                 return (
@@ -405,7 +398,7 @@ export function MetadataEditDialog({
                     id={`astrid-metadata-tab-${spec.id}`}
                     data-metadata-tab={spec.id}
                     aria-selected={selected}
-                    aria-controls={`astrid-metadata-panel-${spec.id}`}
+                    aria-controls={selected ? `astrid-metadata-panel-${spec.id}` : undefined}
                     tabIndex={selected ? 0 : -1}
                     className="astrid-settings__nav-item astrid-metadata-nav-item"
                     icon={spec.icon as IconName}
@@ -416,14 +409,17 @@ export function MetadataEditDialog({
                     <span>{t(spec.label)}</span>
                     {spec.id !== "images" &&
                     spec.groups.some((g) => g.fields.some((f) => changedKeys.has(f.key))) ? (
-                      <span className="astrid-metadata-dialog__dot" aria-hidden="true" />
+                      <>
+                        <span className="astrid-metadata-dialog__dot" aria-hidden="true" />
+                        <span className="astrid-visually-hidden">{t("Unsaved changes")}</span>
+                      </>
                     ) : null}
                   </SidebarRow>
                 );
               })}
             </div>
           </nav>
-        </aside>
+        </div>
 
         <div className="astrid-settings__content astrid-metadata-content">
           <div className="astrid-settings__content-inner astrid-metadata-content__inner">
@@ -442,7 +438,11 @@ export function MetadataEditDialog({
               aria-labelledby={activeTab ? `astrid-metadata-tab-${activeTab.id}` : undefined}
             >
               {loading ? (
-                <div className="astrid-metadata-dialog__loading">
+                <div
+                  className="astrid-metadata-dialog__loading"
+                  role="status"
+                  aria-label={t("Loading…")}
+                >
                   <Skeleton height={28} width={"60%"} />
                   <Skeleton height={14} width={"100%"} />
                   <Skeleton height={14} width={"90%"} />
@@ -519,7 +519,7 @@ export function MetadataEditDialog({
               ) : null}
             </div>
 
-            <footer className="astrid-metadata-dialog__footer">
+            <div className="astrid-metadata-dialog__footer">
               {isImages || isRefresh ? (
                 <>
                   <span className="astrid-metadata-dialog__spacer" />
@@ -550,7 +550,7 @@ export function MetadataEditDialog({
                   </Button>
                 </>
               )}
-            </footer>
+            </div>
           </div>
         </div>
       </div>
@@ -599,8 +599,8 @@ function MetadataField({
   const id = `astrid-metadata-field-${field.key}`;
   const marker = changed ? (
     <Tooltip label={t("Changed")}>
-      <span className="astrid-metadata-form__changed" aria-label={t("Changed")}>
-        <Icon name="pencil" size={13} />
+      <span className="astrid-metadata-form__changed">
+        <Icon name="pencil" size={13} label={t("Changed")} />
       </span>
     </Tooltip>
   ) : null;

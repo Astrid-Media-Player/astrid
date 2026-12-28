@@ -2,7 +2,7 @@
 // top, a title, an optional short message, and two full-width buttons side by
 // side — Cancel on the left, the confirmed action (destructive styling when it
 // is) on the right. Used for Sign out and any other destructive confirmation.
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useId, useRef } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "./Button";
 import { Icon, type IconName } from "./Icon";
@@ -42,6 +42,7 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   const { closing, requestClose: leave, transition } = useDialogTransition();
   const dialogRef = useRef<HTMLDivElement>(null);
+  const messageID = useId();
   useFocusTrap(dialogRef);
 
   /** Plays the exit transition, then runs `action` (the caller closes the dialog). */
@@ -80,6 +81,7 @@ export function ConfirmDialog({
         role="alertdialog"
         aria-modal="true"
         aria-label={title}
+        aria-describedby={message ? messageID : undefined}
       >
         <span
           className="astrid-confirm__icon"
@@ -89,7 +91,11 @@ export function ConfirmDialog({
           <Icon name={icon} size={24} />
         </span>
         <h2 className="astrid-confirm__title">{title}</h2>
-        {message ? <p className="astrid-confirm__message">{message}</p> : null}
+        {message ? (
+          <p id={messageID} className="astrid-confirm__message">
+            {message}
+          </p>
+        ) : null}
         <div className="astrid-confirm__actions">
           <Button
             type="button"

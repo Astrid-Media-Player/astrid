@@ -50,7 +50,7 @@ export function TitleCollectionsRow({
   const single = state.collections.length === 1 ? state.collections[0] : undefined;
   return (
     <section className="astrid-title-collections" aria-label={t("Also in")}>
-      <h3 className="astrid-detail__section-title">{t("Also in")}</h3>
+      <h2 className="astrid-detail__section-title">{t("Also in")}</h2>
       <div className="astrid-title-collections__cards">
         {state.collections.map((collection) => (
           <CollectionChip
@@ -68,9 +68,9 @@ export function TitleCollectionsRow({
       </div>
       {single && state.previewItems.length > 0 ? (
         <div className="astrid-title-collections__preview">
-          <h4 className="astrid-title-collections__preview-heading">
+          <h3 className="astrid-title-collections__preview-heading">
             {t("More from {collection}", { collection: single.title })}
-          </h4>
+          </h3>
           <div className="astrid-grid">
             {state.previewItems.map((card) => (
               <PreviewTitleCard key={card.id} card={card} onOpen={() => openTitle(card.id)} />

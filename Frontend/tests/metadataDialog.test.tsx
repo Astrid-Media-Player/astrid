@@ -488,7 +488,9 @@ describe("MetadataEditDialog", () => {
     expect(document.body.textContent).toContain("Silo is unavailable.");
     expect(document.body.textContent).not.toContain(emptyMessage);
     await click(button("Try again"));
-    expect(document.querySelectorAll('[role="option"]')).toHaveLength(1);
+    expect(document.querySelectorAll(".astrid-metadata-images__cell[aria-pressed]")).toHaveLength(
+      1,
+    );
     harness.cleanup();
   });
 

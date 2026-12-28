@@ -161,11 +161,16 @@ function EditorGroup({ kind, order, destinations, onSort, onMove, onPin, onHide 
   const pinned = kind === "pinned";
   const hidden = kind === "hidden";
   const movable = !hidden && order.length > 1;
+  const heading = pinned ? t("Pinned") : hidden ? t("Hidden") : t("Visible");
   return (
-    <div ref={containerRef} className="astrid-sidebar__group" data-group={kind}>
-      <div className="astrid-sidebar__heading">
-        {pinned ? t("Pinned") : hidden ? t("Hidden") : t("Visible")}
-      </div>
+    <div
+      ref={containerRef}
+      className="astrid-sidebar__group"
+      data-group={kind}
+      role="group"
+      aria-label={heading}
+    >
+      <div className="astrid-sidebar__heading">{heading}</div>
       {shown.map((id) => {
         const entry = destinations.get(id);
         if (!entry) return null;
@@ -212,7 +217,6 @@ function EditorGroup({ kind, order, destinations, onSort, onMove, onPin, onHide 
                 size="sm"
                 icon={pinned ? "unpin" : "pin"}
                 aria-label={pinned ? t("Unpin {title}", { title }) : t("Pin {title}", { title })}
-                aria-pressed={pinned}
                 onClick={() => onPin(id)}
               />
             )}

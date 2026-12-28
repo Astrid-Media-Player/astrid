@@ -54,7 +54,7 @@ import { StateView } from "../../components/common/StateView";
 import { Skeleton } from "../../components/common/Skeleton";
 import { reasonFrom, withReason } from "../../components/common/toastMessages";
 import { showToast } from "../../components/common/toasts";
-import { formatCount, formatDate, t } from "../../i18n";
+import { formatCount, formatDate, formatPercent, t } from "../../i18n";
 import { TitleCollectionsRow } from "../collections";
 import type { CollectionOpenTarget } from "../collections";
 import { artworkSource } from "../../utils/artworkSource";
@@ -1407,7 +1407,7 @@ export function TitleDetailScreen({
 
         {seasons.length > 0 ? (
           <section style={{ display: "flex", flexDirection: "column" }}>
-            <h3 className="astrid-detail__section-title">{t("Seasons")}</h3>
+            <h2 className="astrid-detail__section-title">{t("Seasons")}</h2>
             <HorizontalScroller
               className="astrid-seasons"
               trackClassName="astrid-seasons__track"
@@ -1482,7 +1482,13 @@ export function TitleDetailScreen({
                   onToggleFavorite={(episodeID, value) => setEpisodeFavorite(episodeID, value)}
                   onToggleWatchlist={(episodeID, value) => setEpisodeWatchlist(episodeID, value)}
                   onRefreshMetadata={onRefreshItemMetadata}
-                  onClose={() => setOpenSeason(null)}
+                  onClose={() => {
+                    setOpenSeason(null);
+                    // The close button leaves with the panel.
+                    headerRef.current
+                      ?.querySelector<HTMLElement>(".astrid-season-card[data-selected] button")
+                      ?.focus({ preventScroll: true });
+                  }}
                 />
               );
             })()}
@@ -1496,7 +1502,7 @@ export function TitleDetailScreen({
             its place, so the header never jumps as the credits settle. */}
         {detail.cast?.length ? (
           <section>
-            <h3 className="astrid-detail__section-title">{t("Cast")}</h3>
+            <h2 className="astrid-detail__section-title">{t("Cast")}</h2>
             <HorizontalScroller
               className="astrid-cast"
               trackClassName="astrid-cast__track"
@@ -1647,6 +1653,7 @@ function AdvisoryAgeBadge({ age, source }: { age: number; source?: string }) {
     <Tooltip label={title}>
       <span
         className="astrid-detail__rating astrid-detail__advisory"
+        role="img"
         tabIndex={0}
         aria-label={title}
       >
@@ -1701,7 +1708,7 @@ export function CastSkeleton() {
       aria-busy="true"
       aria-label={t("Loading cast")}
     >
-      <h3 className="astrid-detail__section-title">{t("Cast")}</h3>
+      <h2 className="astrid-detail__section-title">{t("Cast")}</h2>
       <div
         className="astrid-cast-skeleton__row astrid-strip__track astrid-skeleton-track"
         aria-hidden="true"
@@ -1892,7 +1899,16 @@ export function SeasonCard({
       className="astrid-season-card__open"
       onClick={onSelect}
       aria-pressed={selected}
-      aria-label={`${season.label}, ${t(season.episodeCount === 1 ? "{count} episode" : "{count} episodes", { count: season.episodeCount })}${partialLabel ? `, ${partialLabel}` : ""}`}
+      aria-label={[
+        season.label,
+        t(season.episodeCount === 1 ? "{count} episode" : "{count} episodes", {
+          count: season.episodeCount,
+        }),
+        season.isPlayed && t("Watched"),
+        partialLabel,
+      ]
+        .filter(Boolean)
+        .join(", ")}
     >
       <div className="astrid-season-card__poster">
         {posterImage.src ? (
@@ -2099,7 +2115,7 @@ export function EpisodesPanel({
     >
       <div className="astrid-episodes-panel__header">
         <div className="astrid-episodes-panel__heading">
-          <h4 className="astrid-episodes-panel__title">{season.label}</h4>
+          <h3 className="astrid-episodes-panel__title">{season.label}</h3>
           <div className="astrid-episodes-panel__tools">
             <SearchInput
               size="sm"
@@ -2317,6 +2333,7 @@ export function EpisodeRow({
     : t("Mark episode as watched");
   const serverUnavailableNow = useServerUnavailable(serverUnavailable);
   const progress = episode.progress?.fraction;
+  const isStarted = progress !== undefined && progress > 0 && progress < 1 && !episode.isPlayed;
   const localStill = useDownloadArtwork(
     offlineArtwork ? offlineRecord?.downloadID : undefined,
     "poster",
@@ -2416,7 +2433,14 @@ export function EpisodeRow({
           }
           disabled={!canPlay}
           onClick={onPlayPreferred ?? onPlay}
-          aria-label={onPlayPreferred ? t("Play Download") : playLabel}
+          aria-label={
+            onPlayPreferred
+              ? `${t("Play Download")} · ${episode.numbering} · ${episode.title}`
+              : playLabel
+          }
+          aria-description={
+            isStarted ? t("{percent} watched", { percent: formatPercent(progress) }) : undefined
+          }
         >
           {stillImage.src ? (
             <ArtworkImage
@@ -2435,7 +2459,7 @@ export function EpisodeRow({
             </span>
           )}
           {canPlay ? <PlayDisc /> : null}
-          {progress !== undefined && progress > 0 && progress < 1 && !episode.isPlayed ? (
+          {isStarted ? (
             <span className="astrid-episode__still-progress" aria-hidden="true">
               <span style={{ width: `${Math.round(Math.min(Math.max(progress, 0), 1) * 100)}%` }} />
             </span>
@@ -2458,13 +2482,15 @@ export function EpisodeRow({
                 data-watched={episode.isPlayed ? "true" : "false"}
                 data-pending={watchedPending || undefined}
                 aria-busy={watchedPending || undefined}
-                role="button"
-                aria-label={watchedLabel}
+                role="checkbox"
+                aria-checked={episode.isPlayed}
+                aria-label={`${t("Watched")}, ${episode.numbering}`}
+                aria-description={t("Double-click to toggle watched status")}
                 tabIndex={0}
                 onKeyDown={(event) => {
-                  if (event.key !== "Enter" && event.key !== " ") return;
+                  if (event.key !== " " && event.key !== "Enter") return;
                   event.preventDefault();
-                  if (!event.repeat) toggleWatchedFromDoubleClick();
+                  toggleWatchedFromDoubleClick();
                 }}
               >
                 <Icon name={episode.isPlayed ? "watched" : "checkCircle"} size={16} />

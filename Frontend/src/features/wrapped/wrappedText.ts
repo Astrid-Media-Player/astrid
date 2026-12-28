@@ -31,6 +31,3 @@ export function instantDay(instant: string | undefined): string {
   const date = new Date(instant ?? "");
   return Number.isNaN(date.getTime()) ? "" : formatDate(localDay(date));
 }
-
-export const prefersReducedMotion = () =>
-  window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;

@@ -1,5 +1,4 @@
 import { usePopover } from "../../hooks/usePopover";
-import { moveMenuFocus } from "../../components/menus/ContextMenu";
 import { libraryTerms, LibraryTermsProvider } from "../../libraryTerms";
 import { DialogPresence } from "../../components/common/DialogPresence";
 import { ServerActionsDisabled } from "../../hooks/useServerUnavailable";
@@ -36,6 +35,9 @@ import { isActingAdmin } from "../../utils/actingAdmin";
 import { analyzeBackdropImage } from "../../utils/backdropContrast";
 import { installScrollbarAutoHide } from "../../utils/scrollbarAutoHide";
 import { useScrollRestoration } from "../../hooks/useScrollRestoration";
+import { useFocusRestoration } from "../../hooks/useFocusRestoration";
+import { focusFirstMenuItem, moveMenuFocus } from "../../utils/menuFocus";
+import { prefersReducedMotion } from "../../utils/reducedMotion";
 import { useBridgeEvent } from "../../hooks/useBridgeEvent";
 import { useCommandState } from "../../hooks/useCommandState";
 import { useTitleChangeRefresh } from "../../hooks/useTitleChangeRefresh";
@@ -456,6 +458,7 @@ export function HomeShell({
     visibleRouteKey,
     route.kind === "section" && !!route.calendarTarget,
   );
+  useFocusRestoration(pageRef, visibleRouteKey);
   // Navigates to a page. Moving between top-level sidebar sections resets the
   // history (they are peers, not a trail); drilling into a title, person,
   // section browser or search pushes the page being left so Back can return.
@@ -500,6 +503,12 @@ export function HomeShell({
     right: number;
   } | null>(null);
   const accountMenuRef = useRef<HTMLDivElement>(null);
+  /** Focus returns to the button first, so a dialog the menu opens can hand it
+   * back there when it closes. */
+  const closeAccountMenu = useCallback(() => {
+    setMenuOpen(false);
+    accountTriggerRef.current?.querySelector("button")?.focus({ preventScroll: true });
+  }, []);
 
   // Give every scrolling surface the native macOS scrollbar behaviour: it
   // appears while scrolling and fades out once the gesture settles.
@@ -547,6 +556,7 @@ export function HomeShell({
     if (!trigger) return;
     const rect = trigger.getBoundingClientRect();
     setAccountMenuAnchor({ bottom: rect.bottom, right: window.innerWidth - rect.right });
+    focusFirstMenuItem(accountMenuRef.current);
   }, [menuOpen]);
   const [searchText, setSearchText] = useState("");
   const [scopeOverride, setSearchScope] = useState<SearchScope | undefined>(undefined);
@@ -685,7 +695,7 @@ export function HomeShell({
     }
     if (splash === "gone" || (!homeReady && !homeFailed)) return;
     if (homeReady && !liveTVReady) return;
-    if (homeFailed || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+    if (homeFailed || prefersReducedMotion()) {
       setSplash("gone");
       return;
     }
@@ -821,7 +831,7 @@ export function HomeShell({
 
   usePopover({
     open: menuOpen,
-    onClose: () => setMenuOpen(false),
+    onClose: closeAccountMenu,
     trigger: accountTriggerRef,
     popover: accountMenuRef,
   });
@@ -1345,12 +1355,36 @@ export function HomeShell({
   const selectedID = sidebarSelectionFor(route, home.data);
   const serverPageDisabled =
     serverUnavailable && !(route.kind === "section" && route.sidebar === "downloads");
+  // Read out when a new page takes focus.
+  const pageName = (() => {
+    switch (route.kind) {
+      case "section":
+        return destinationsByID.get(route.sidebar)?.title;
+      case "person":
+        return route.name;
+      case "browse":
+      case "collection":
+        return route.title;
+      case "search":
+        return t("Search");
+      case "title":
+        return t("Title details");
+    }
+  })();
+
   const terms = useMemo(() => libraryTerms(home.data?.libraries), [home.data?.libraries]);
 
   return (
     <LibraryTermsProvider value={terms}>
       <AppearanceContext.Provider value={appearance}>
         <div className="astrid-main">
+          <button
+            type="button"
+            className="astrid-skip-link"
+            onClick={() => pageRef.current?.focus({ preventScroll: true })}
+          >
+            {t("Skip to page")}
+          </button>
           <Toolbar
             leading={
               <>
@@ -1460,7 +1494,7 @@ export function HomeShell({
                           onKeyDown={(event) => {
                             if (event.key === "Tab") {
                               event.preventDefault();
-                              setMenuOpen(false);
+                              closeAccountMenu();
                               accountTriggerRef.current?.querySelector("button")?.focus();
                             } else moveMenuFocus(event);
                           }}
@@ -1497,7 +1531,7 @@ export function HomeShell({
                                 role="menuitem"
                                 aria-label={t("Admin panel")}
                                 onClick={() => {
-                                  setMenuOpen(false);
+                                  closeAccountMenu();
                                   openAdmin();
                                 }}
                               >
@@ -1515,7 +1549,7 @@ export function HomeShell({
                             className="astrid-account-menu__item"
                             role="menuitem"
                             onClick={() => {
-                              setMenuOpen(false);
+                              closeAccountMenu();
                               setSettingsOpen(true);
                             }}
                           >
@@ -1527,7 +1561,7 @@ export function HomeShell({
                             role="menuitem"
                             disabled={serverUnavailable}
                             onClick={() => {
-                              setMenuOpen(false);
+                              closeAccountMenu();
                               setAccountDialog("homeLayout");
                             }}
                           >
@@ -1540,7 +1574,7 @@ export function HomeShell({
                               role="menuitem"
                               disabled={serverUnavailable}
                               onClick={() => {
-                                setMenuOpen(false);
+                                closeAccountMenu();
                                 setAccountDialog("requests");
                               }}
                             >
@@ -1554,7 +1588,7 @@ export function HomeShell({
                               role="menuitem"
                               disabled={serverUnavailable}
                               onClick={() => {
-                                setMenuOpen(false);
+                                closeAccountMenu();
                                 setAccountDialog("inbox");
                               }}
                             >
@@ -1567,7 +1601,7 @@ export function HomeShell({
                             role="menuitem"
                             disabled={serverUnavailable}
                             onClick={() => {
-                              setMenuOpen(false);
+                              closeAccountMenu();
                               void bridge.send(Commands.profileSwitch, {}).catch(() => {});
                             }}
                           >
@@ -1578,7 +1612,7 @@ export function HomeShell({
                             className="astrid-account-menu__item"
                             role="menuitem"
                             onClick={() => {
-                              setMenuOpen(false);
+                              closeAccountMenu();
                               manageServers();
                             }}
                           >
@@ -1590,7 +1624,7 @@ export function HomeShell({
                             role="menuitem"
                             data-tone="destructive"
                             onClick={() => {
-                              setMenuOpen(false);
+                              closeAccountMenu();
                               setConfirmingSignOut(true);
                             }}
                           >
@@ -1671,7 +1705,7 @@ export function HomeShell({
           <ShellBackdrop source={shownBackdrop} />
           <div className="astrid-main__content">
             {home.data?.failure && !serverUnavailable ? (
-              <div className="astrid-connection-notice">
+              <div className="astrid-connection-notice" role="alert">
                 <Icon name="warning" size={16} />
                 <span className="astrid-connection-notice__title">{home.data.failure.title}</span>
                 <span className="astrid-connection-notice__message">
@@ -1685,7 +1719,7 @@ export function HomeShell({
               </div>
             ) : null}
 
-            <main ref={pageRef} className="astrid-page">
+            <main ref={pageRef} className="astrid-page" tabIndex={-1} aria-label={pageName}>
               {/* Keying the page by its route replays the short enter transition
               whenever the page changes, without remounting on search typing. */}
               <div

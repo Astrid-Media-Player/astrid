@@ -299,6 +299,34 @@ not render a toast, or keep its timer, in a screen.
   `neutral` reports progress or that nothing changed.
 - When a dialog stays open and shows the error itself, do not raise a toast too.
 
+### 4.1 Keyboard and VoiceOver
+
+The shared components carry these rules. Follow them when you add one.
+
+- **Names.** Name the thing as well as the action where a page repeats it
+  ("Play Heat"), or put the buttons in a `role="group"` named after it
+  (`SettingsRow actionsLabel`). A label that changes with its state says it all,
+  so do not add `aria-pressed` to it. State drawn on artwork, such as watched or
+  progress, also goes in the control's description.
+- **Explanations.** A row that explains a control wraps it in
+  `FieldDescriptionContext`, as `SettingsRow` and `SwitchRow` do.
+- **Headings.** The page title is an `h1`, its sections `h2`, and their parts
+  `h3`. A dialog starts at `h2`.
+- **Focus.** Every dialog and popover uses `useFocusTrap`, which moves focus in
+  and hands it back. `useFocusRestoration` does the same for pages. Do not
+  write either by hand. A control that turns off while it saves uses
+  `useHeldDisabled`, so that it keeps focus.
+- **Menus and tabs.** A menu is one tab stop with `moveMenuFocus`, and a tab
+  strip is one with `Tabs`. ⌃↩ opens a `ContextMenu` on the focused control.
+- **Popups over a dialog.** VoiceOver sees only the frontmost `aria-modal`
+  element. A popup drawn in a portal needs focus and `aria-modal` of its own.
+- **Contrast.** Text meets 4.5:1 and marks 3:1 on every surface token. Use
+  `--accent-text` for words in the accent colour, never `--accent`.
+- **Targets.** A control smaller than 24px gets its hit area from the shared
+  pointer target rule in `screens.css`.
+- **Player.** Dialogs use `dialogKeyboard` and their buttons `dialogControl`. Say
+  what appears by itself with `announces`.
+
 ## 5. Seasonal decorations
 
 `Season.all` in Swift owns the dates, and the app snapshot carries the

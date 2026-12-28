@@ -98,7 +98,7 @@ export function LiveTVScreen({
   return (
     <div className="astrid-page--scroll astrid-live">
       <header className="astrid-live__header">
-        <h2 className="astrid-page__title">{t("Live TV")}</h2>
+        <h1 className="astrid-page__title">{t("Live TV")}</h1>
       </header>
       {isKnown ? (
         <StateView
@@ -152,7 +152,7 @@ function LiveTVChannels({
   return (
     <div className="astrid-page--scroll astrid-live" ref={pageRef}>
       <header className="astrid-live__header">
-        <h2 className="astrid-page__title">{t("Live TV")}</h2>
+        <h1 className="astrid-page__title">{t("Live TV")}</h1>
       </header>
       <FilterToolbar
         label={t("Live TV filters")}

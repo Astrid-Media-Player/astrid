@@ -151,6 +151,19 @@
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
 }
 
+/* A small window zoomed in from the View menu. The logo gives up its room so
+ * that search and the account stay in reach. */
+@media (max-width: 760px) {
+  .astrid-toolbar {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: var(--space-2);
+  }
+
+  .astrid-toolbar .astrid-toolbar__logo {
+    display: none;
+  }
+}
+
 .astrid-toolbar__leading,
 .astrid-toolbar__trailing {
   display: flex;

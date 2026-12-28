@@ -24,9 +24,9 @@ export function TitleClips({
     ).catch(() => {});
   return (
     <section>
-      <h3 className="astrid-detail__section-title">
+      <h2 className="astrid-detail__section-title">
         {extras.length > 0 ? t("Extras & Trailers") : t("Trailers")}
-      </h3>
+      </h2>
       <div className="astrid-detail__clips">
         {clips.map((clip) => (
           <Button

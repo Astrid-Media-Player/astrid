@@ -115,6 +115,7 @@ export function LiveTVCard({
             type="button"
             className="astrid-poster-card__open"
             aria-label={t("Watch {channel}", { channel: channel.name })}
+            aria-description={channel.isPlayable ? undefined : t("Your server can't play this")}
             disabled={!channel.isPlayable}
             onClick={() => actions.watch(channel)}
           >

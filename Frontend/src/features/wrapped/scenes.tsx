@@ -9,9 +9,9 @@ import {
   episodeCount,
   instantDay,
   monthName,
-  prefersReducedMotion,
   weekdayName,
 } from "./wrappedText";
+import { prefersReducedMotion } from "../../utils/reducedMotion";
 
 export type Tone = "pink" | "yellow" | "violet" | "lime" | "orange" | "blue" | "teal" | "red";
 

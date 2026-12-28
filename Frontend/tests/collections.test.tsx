@@ -2514,7 +2514,7 @@ describe("Collection drag reorder", () => {
     expect(handle).toBeTruthy();
     // The label uses the app's custom tooltip, not the stock HTML title hint.
     expect(handle?.getAttribute("aria-label")).toBe(
-      t("Drag to reorder, or use the left and right arrow keys"),
+      "Reorder Rainy days with the left and right arrow keys",
     );
     expect(handle?.hasAttribute("title")).toBe(false);
     await act(async () => {
