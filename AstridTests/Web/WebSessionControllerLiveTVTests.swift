@@ -192,6 +192,35 @@ struct WebSessionControllerLiveTVTests {
         controller.stop()
     }
 
+    @Test func resumeAtLiveIsALocalSwitchThatReachesTheOpenChannel() async throws {
+        let suite = "astrid.tests.resumeAtLive.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let controller = try makeController()
+        defer { controller.stop() }
+        controller.localPreferences = defaults
+        let model = AccountPreferencesModel(client: HomeClient(), scope: { nil })
+        let key = WebPreferenceItem.resumeAtLiveKey
+        func shown() -> WebPreferenceItem? {
+            controller.preferenceGroup(PreferenceGroup(id: "tv", title: "Live TV", items: []), model: model)
+                .items.first { $0.key == key }
+        }
+        #expect(shown()?.value == .bool(false) && shown()?.writeScope == "client_local")
+        // Offered before the server's own settings are read.
+        let unread = controller.settingsGroups([], model: model)
+        #expect(unread.first { $0.id == "tv" }?.items.map(\.key) == [key])
+
+        _ = try await controller.handle(command: "tv.watch", payload: ["channelID": .string("ch-000")])
+        let channel = try #require(controller.playback.channel)
+        #expect(!channel.info.resumesAtLive())
+        #expect(WebPreferenceItem.isLocalKey(key))
+        _ = try await controller.handleLocalPreferenceSet(key: key, fields: ["value": .bool(true)], model: model)
+        #expect(channel.info.resumesAtLive() && shown()?.value == .bool(true))
+        _ = try controller.handleLocalPreferenceReset(key: key, model: model)
+        #expect(!channel.info.resumesAtLive())
+        controller.retireLiveTV()
+    }
+
     @Test func theChannelFollowsTheConnectionAndLeavesWithTheProfile() async throws {
         let controller = try makeController()
         let monitor = ConnectionAvailabilityMonitor(probe: SiloConnectionProbe())

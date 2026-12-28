@@ -20,6 +20,13 @@ extension PlayerModel {
         !wantsToPlay || channel?.allowsTimeshift != false
     }
 
+    /// Whether Play is to pick a paused channel up at live. A place the viewer
+    /// chose during the pause is kept.
+    var playReturnsToLive: Bool {
+        guard !wantsToPlay, let channel else { return false }
+        return channel.resumesAtLive() && !channel.hasSoughtWhilePaused
+    }
+
     /// What the play button does, for its tooltip and for VoiceOver.
     var playbackToggleLabel: String {
         guard canTogglePlayback else { return L10n.string("This channel can't be paused") }

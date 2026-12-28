@@ -8,7 +8,8 @@ import Foundation
 extension WebPreferenceItem {
     /// Keys stored in this Mac's preferences rather than the server.
     static func isLocalKey(_ key: String) -> Bool {
-        [smoothScrollingKey, posterGlowKey, seasonalDecorationsKey, defaultLibraryTabKey].contains(key)
+        [smoothScrollingKey, posterGlowKey, seasonalDecorationsKey, defaultLibraryTabKey, resumeAtLiveKey]
+            .contains(key)
     }
 
     static func localAppearance(defaults: UserDefaults) -> [WebPreferenceItem] {
@@ -97,6 +98,22 @@ extension WebPreferenceItem {
             category: "appearance", kind: "boolean", options: [],
             value: .bool(enabled), defaultValue: .bool(true), isSet: !enabled,
             source: enabled ? "default" : "client_local", writeScope: "client_local", isWriting: false)
+    }
+
+    static let resumeAtLiveKey = "astrid.resumeAtLive"
+
+    static func resumesAtLive(in defaults: UserDefaults = .standard) -> Bool {
+        defaults.bool(forKey: resumeAtLiveKey)
+    }
+
+    static func resumeAtLive(defaults: UserDefaults = .standard) -> WebPreferenceItem {
+        let enabled = resumesAtLive(in: defaults)
+        return WebPreferenceItem(
+            key: resumeAtLiveKey, title: "Resume at live",
+            detail: "Play a paused channel from what is on now, not from where you paused.",
+            category: "tv", kind: "boolean", options: [],
+            value: .bool(enabled), defaultValue: .bool(false), isSet: enabled,
+            source: enabled ? "client_local" : "default", writeScope: "client_local", isWriting: false)
     }
 
     @MainActor

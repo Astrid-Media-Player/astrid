@@ -13,10 +13,12 @@ extension PlayerSession {
 
     func play() {
         model.stillWatching.automaticStarts = 0
+        let live = model.playReturnsToLive ? model.channel?.livePosition?() : nil
         model.flashPlayPause(isPause: false)
         model.update(wantsToPlay: true)
         if model.stage == .paused { model.update(stage: .playing) }
         syncControlsVisibility()
+        if let live { seek(toSourcePosition: live) }
         engine.play()
         reportProgressNow()
     }
@@ -25,17 +27,20 @@ extension PlayerSession {
         model.stillWatching.automaticStarts = 0
         model.flashPlayPause(isPause: true)
         model.update(wantsToPlay: false)
+        model.channel?.hasSoughtWhilePaused = false
         syncControlsVisibility()
         engine.pause()
         coordinator.notePaused()
         reportProgressNow()
     }
 
+    /// Play goes through the model: a channel answers it itself once another
+    /// programme has come on behind the pause.
     func toggle() {
         if model.wantsToPlay {
             pause()
         } else {
-            play()
+            model.onPlay()
         }
     }
 
@@ -68,6 +73,7 @@ extension PlayerSession {
     private func seek(toSourcePosition position: Double, tolerance: Double) {
         model.stillWatching.automaticStarts = 0
         guard let plan = coordinator.currentPlan else { return }
+        if !model.wantsToPlay { model.channel?.hasSoughtWhilePaused = true }
         let lower = max(0, position)
         let target = plan.sourceDurationSeconds.map { min(lower, $0) } ?? lower
         let origin = model.positionSeconds

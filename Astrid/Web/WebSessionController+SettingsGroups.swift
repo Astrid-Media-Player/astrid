@@ -56,6 +56,10 @@ extension WebSessionController {
             mapped.append(WebPreferenceGroup(
                 id: "playback", title: "Playback", items: [.stillWatching()]))
         }
+        if !mapped.contains(where: { $0.id == "tv" }) {
+            mapped.append(WebPreferenceGroup(
+                id: "tv", title: "Live TV", items: [.resumeAtLive(defaults: localPreferences)]))
+        }
         if !mapped.contains(where: { $0.id == "appearance" }) {
             mapped.append(WebPreferenceGroup(
                 id: "appearance", title: "Appearance", items: WebPreferenceItem.localAppearance(defaults: localPreferences)))
@@ -103,6 +107,7 @@ extension WebSessionController {
             items: (group.id == "navigation" ? localNavigationItems() : [])
                 + serverItems
                 + (group.id == "playback" ? [.stillWatching()] : [])
+                + (group.id == "tv" ? [.resumeAtLive(defaults: localPreferences)] : [])
                 + (group.id == "appearance" ? WebPreferenceItem.localAppearance(defaults: localPreferences) : [])
         )
     }

@@ -155,7 +155,7 @@ extension PlayerSession {
     // MARK: - Start
 
     private func connectNowPlayingControls() {
-        nowPlaying.onPlay = { [weak self] in self?.play() }
+        nowPlaying.onPlay = { [weak self] in self?.model.onPlay() }
         nowPlaying.onPause = { [weak self] in self?.pause() }
         nowPlaying.onToggle = { [weak self] in self?.toggle() }
         nowPlaying.onSeek = { [weak self] in self?.seek(toSourcePosition: $0) }

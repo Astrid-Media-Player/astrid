@@ -52,7 +52,7 @@ extension PlayerSession {
         case "pause":
             if model.wantsToPlay { pause() }
         case "unpause":
-            if !model.wantsToPlay { play() }
+            if !model.wantsToPlay { model.onPlay() }
         case "play_pause":
             toggle()
         default:

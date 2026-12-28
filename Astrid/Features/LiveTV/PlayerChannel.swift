@@ -79,6 +79,10 @@ final class PlayerChannel {
     var markers: [MarkerSpan] = []
     /// Whether the viewer may pause and rewind. Only a live session can say no.
     var allowsTimeshift = true
+    /// The viewer's setting: Play after a pause goes to live.
+    @ObservationIgnored var resumesAtLive: () -> Bool = { false }
+    /// The viewer moved to a place of their own during this pause.
+    @ObservationIgnored var hasSoughtWhilePaused = false
     /// When the logo was first shown for this tune.
     @ObservationIgnored var logoTunedAt: Date?
 

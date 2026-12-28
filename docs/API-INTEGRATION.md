@@ -2787,7 +2787,8 @@ Inspected at Silo Server `c682ea51cdcbeabd898f21dab9c6c77377c385af`:
 - **Settings.** `tv.timezone`, `tv.on_screen_logos` and
   `tv.live_buffer_seconds` are in Settings → Live TV. The buffer is offered only
   when the capability carries `live_buffer_default_seconds`. `tv.last_channel` is
-  written for the device after a channel plays.
+  written for the device after a channel plays. Resume at live in the same
+  section belongs to Astrid and is never sent to the server (PLAYBACK.md §20).
 - **Events.** The `tv` channel of the events socket refreshes the lists on a
   lineup, guide or collection change. `tv.session_ended` reaches the player.
   The lists also refresh when a programme ends, so a missed event is not lost.

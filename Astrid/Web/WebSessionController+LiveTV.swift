@@ -241,6 +241,9 @@ extension WebSessionController {
             // Again with each channel and programme, in case an earlier read failed.
             self?.updateScreenLogos()
         }
+        channel.info.resumesAtLive = { [weak self] in
+            self.map { WebPreferenceItem.resumesAtLive(in: $0.localPreferences) } ?? false
+        }
         channel.onSetFavorite = { [weak self, weak model] id, favorite in
             guard let self, let model else { return }
             try await self.setLiveTVFavorite(favorite, channelID: id, model)
