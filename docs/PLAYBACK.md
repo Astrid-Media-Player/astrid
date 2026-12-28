@@ -63,6 +63,11 @@ Playback also needs `GET /api/v2/watch/{id}` (`getWatchState`), which is where a
 `file_id`, the media versions, marker ranges and artwork come from. It is the
 existing browse→play hand-off and not part of this subsystem's ownership.
 
+Before preparing a stream, Astrid checks `getPlaybackCapabilities` for
+permission, a nonempty `installation_id` and protocol 3. When present, `state`
+must be `available`. A `not_configured` response takes precedence over the
+empty protocol list so viewers see the server configuration problem.
+
 ### 2.2 The five rules that shape the design
 
 1. **The server owns the decision.** The client reports what it can do; the
@@ -1583,7 +1588,10 @@ episodes with their own state, the season rollups, the series-level watched
 flag and the viewer's intent. For each episode it uses the server's
 `user_data`:
 
-- `played` — the episode is completed. A completed episode never resumes.
+- `played` records a previous completion. Silo clears the position on
+  completion and can save a new position during a rewatch while keeping
+  `played` true. With a watched series or season rollup, only played episodes
+  qualify for resume. This excludes stale first-viewing progress.
 - `position_seconds`/`duration_seconds` — a saved resume point only when past
   the 30-second start grace and not within 5 seconds of the end
   (`PlaybackResumePoint`); `is_in_progress` is not trusted on its own.
@@ -1599,17 +1607,18 @@ episode number, then id (the official `sortedForDisplay`/episode sort).
 
 | State | Target | Start | Label |
 |---|---|---|---|
-| Series/season marked watched, or every episode completed | first regular episode (episode 1) | `0` (resume points ignored) | `Play from episode 1` |
+| Watched series or season without an active rewatch, or explicit Start Over | first regular episode (episode 1) | `0` | `Play from episode 1` |
 | No playback history | first regular episode | `0` | `Play from episode 1` |
-| An incomplete episode exists | the most recently active incomplete episode (season Play: within that season only) | saved resume position | `Resume` |
+| A first viewing or rewatch has a resume point | the most recently active incomplete episode (season Play: within that season only) | saved resume position | `Resume` |
 | Previous episode(s) completed, an unwatched episode remains | first unwatched episode in canonical order | `0` | `Continue S1 E4` (or `Play from episode 1` when nothing was completed yet) |
-| Explicitly chosen episode (thumbnail, episode page) | that episode, never redirected | saved resume position if incomplete, else `0` (unwatched and completed alike) | episode's own `Resume S1 E2` / `Play S1 E2` |
+| Explicitly chosen episode (thumbnail, episode page) | that episode, never redirected | saved position if available, else `0` | episode's own `Resume S1 E2` / `Play S1 E2` |
 
 The resume dialog shows the title and saved position (`m:ss` or `h:mm:ss`)
 above **Start over** and **Resume**. Only the displayed timestamp drops
-fractional seconds. Series, season and episode plans send an **explicit**
-`start_position` (`0` or the saved position) so the server can never silently
-resume an old position the viewer did not ask for.
+fractional seconds. Fresh watch progress takes precedence over the episode
+list, including when a completion has cleared the position. Start Over and
+automatic advancement send `0`. Resume uses the saved position, leaving
+placement of a split title to Silo as described in §17.
 
 ### 18.2 Queue and automatic continuation
 
@@ -1637,8 +1646,8 @@ selection is never overridden by an older continuation.
   start-from-the-beginning. Watched thumbnails are dimmed with a check, and a
   watched episode shows no partial progress bar.
 - **Marking watched** — `markWatched` on a series or season sets the watched
-  flag locally, clears episode resume state and re-reads the page; a watched
-  series therefore offers `Play from episode 1` and starts a new session.
+  flag locally and re-reads the page. Marking a series or season watched
+  clears first-viewing positions and preserves active rewatches.
 - **After playback** — `PlaybackStage` bumps `stateRevision` when an item ends,
   the player stops or it enters the mini (PiP) card; the open title page re-reads
   its playback state, so the Play label and progress follow what happened.

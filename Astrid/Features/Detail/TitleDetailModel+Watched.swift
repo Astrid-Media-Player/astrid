@@ -53,15 +53,8 @@ extension TitleDetailModel {
     func seasonWatchedChanged(_ seasonID: String, watched: Bool) {
         guard let index = seasons.firstIndex(where: { $0.id == seasonID }) else { return }
         let number = seasons[index].seasonNumber
-        if var list = episodesBySeason[number] {
-            for position in list.indices {
-                let progress = EpisodeProgress(
-                    played: watched,
-                    isInProgress: false,
-                    positionSeconds: nil,
-                    durationSeconds: list[position].progress?.durationSeconds)
-                list[position] = list[position].replacingProgress(progress)
-            }
+        if let episodes = episodesBySeason[number] {
+            let list = episodes.map { $0.applyingContainerWatched(watched) }
             episodesBySeason[number] = list
             applySeasonProgress(at: index, episodes: list)
         } else {

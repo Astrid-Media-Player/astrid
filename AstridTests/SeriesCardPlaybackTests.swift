@@ -43,18 +43,17 @@ struct SeriesCardPlaybackTests {
     }
 
     @Test
-    func aSeriesMarkedWatchedStartsFromEpisodeOneIgnoringResumePoints() async {
+    func aWatchedSeriesCardResumesTheCurrentRewatch() async {
         let stub = SeriesCardStub(seriesWatched: true, seasons: [
             SeriesCardStub.season(1, episodes: [
-                .init(id: "e1", season: 1, number: 1, played: true, position: 2650, duration: 2700),
-                .init(id: "e2", season: 1, number: 2, played: true)
+                .init(id: "e1", season: 1, number: 1, played: true),
+                .init(id: "e2", season: 1, number: 2, played: true, position: 650, duration: 2700)
             ])
         ])
         let plan = await resolution(stub)?.plan
-        #expect(plan?.targetEpisodeID == "e1")
-        #expect(plan?.start == .fromBeginning)
-        #expect(plan?.start.startPositionSeconds == 0)
-        #expect(plan?.label.title == "Play from episode 1")
+        #expect(plan?.targetEpisodeID == "e2")
+        #expect(plan?.start == .resume(atPosition: 650))
+        #expect(plan?.label == .resume)
     }
 
     /// Every episode played is a completed series even without the series-level

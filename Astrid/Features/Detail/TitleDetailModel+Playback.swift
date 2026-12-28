@@ -40,9 +40,7 @@ extension TitleDetailModel {
             seriesWatched: false)
     }
 
-    /// What an episode thumbnail's Play button does: this episode's own state
-    /// decides — incomplete resumes, unwatched or completed starts fresh —
-    /// and the choice is never redirected to another episode.
+    /// Play the chosen episode at its own saved position, if any.
     func playResolution(forEpisode episodeID: String) -> PlaybackResolution {
         guard episodes.contains(where: { $0.id == episodeID && $0.hasReadableFile }) else {
             return .unavailable(.episodeNotFound)
@@ -85,10 +83,7 @@ extension TitleDetailModel {
     ///
     /// For a series the contract's watched route takes the series' own id, so
     /// the server rolls it up across the episodes; the page then reflects what
-    /// was asked for rather than waiting to re-read every episode. Marking a
-    /// series watched also clears every episode's resume state locally: an
-    /// explicit rewatch starts from episode 1 and must not silently resume an
-    /// old episode.
+    /// was asked for while it refreshes the server's rollups.
     @discardableResult
     func setWatched(_ watched: Bool) async -> Bool {
         guard var current = detail, beginTitleAction() else { return false }
@@ -149,21 +144,9 @@ extension TitleDetailModel {
         }
     }
 
-    /// Applies a watched change to every cached episode locally: marked
-    /// watched clears its resume position (so it can never resume); marked
-    /// unwatched clears the played flag.
     private func markEpisodes(played: Bool) {
-        for (number, list) in episodesBySeason {
-            episodesBySeason[number] = list.map { episode in
-                var episode = episode
-                let progress = EpisodeProgress(
-                    played: played,
-                    isInProgress: false,
-                    positionSeconds: nil,
-                    durationSeconds: episode.progress?.durationSeconds)
-                episode = episode.replacingProgress(progress)
-                return episode
-            }
+        episodesBySeason = episodesBySeason.mapValues { list in
+            list.map { $0.applyingContainerWatched(played) }
         }
         rebuildEpisodes()
     }
