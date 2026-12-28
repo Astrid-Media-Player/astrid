@@ -20,6 +20,8 @@ import { restrictions } from "./restrictionsFixture";
 let root: Root;
 
 afterEach(() => {
+  // A saved dialog is still fading out. Left mounted, its timer can fire after
+  // jsdom is torn down and fail the run with "window is not defined".
   act(() => root.unmount());
   document.body.innerHTML = "";
 });
