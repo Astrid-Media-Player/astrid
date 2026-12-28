@@ -316,11 +316,9 @@ nonisolated extension SiloDiagnostics {
         maximumBytes: Int = ResponseLimit.document
     ) async throws -> SiloDiagnosticHTTPResponse {
         let response = try await exchangeOnce(request, session, context, operationName, maximumBytes)
-        guard response.status == 401, operationName != "getCurrentUser",
-              request.httpBodyStream == nil, !Task.isCancelled,
-              let problem = try? JSONDecoder().decode(SiloProblem.self, from: response.data),
-              ["token_refresh_required", "session_expired", "authentication_required"].contains(problem.code),
-              let replacement = await SessionCoordinator.replacement(for: request) else { return response }
+        guard operationName != "getCurrentUser", request.httpBodyStream == nil,
+              let replacement = await SessionCoordinator.replacement(
+                  for: request, refusedWith: response.status, body: response.data) else { return response }
         completeHTTPFailure(response)
         var retry = request
         retry.setValue("Bearer \(replacement)", forHTTPHeaderField: "Authorization")

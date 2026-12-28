@@ -17,6 +17,16 @@ protocol NowPlayingInfoCenterProtocol: AnyObject {
 
 extension MPNowPlayingInfoCenter: NowPlayingInfoCenterProtocol {}
 
+/// Adds and removes handlers on the system's shared media commands, which
+/// outlive every player.
+@MainActor
+struct RemoteCommandTargets {
+    typealias Handler = (MPRemoteCommandEvent) -> MPRemoteCommandHandlerStatus
+
+    var add: (MPRemoteCommand, @escaping Handler) -> Any = { $0.addTarget(handler: $1) }
+    var remove: (MPRemoteCommand, Any) -> Void = { $0.removeTarget($1) }
+}
+
 /// An image decoded off the main actor, ready to hand to MediaPlayer.
 private nonisolated struct PreparedNowPlayingArtwork: @unchecked Sendable {
     let image: NSImage
@@ -32,7 +42,8 @@ final class PlayerNowPlaying {
 
     private let center: any NowPlayingInfoCenterProtocol
     private let loadArtwork: ArtworkLoader
-    private var configuredRemoteCommands = false
+    private let commandTargets: RemoteCommandTargets
+    private var registrations: [(command: MPRemoteCommand, target: Any)] = []
     private var artworkTask: Task<Void, Never>?
     private var artworkGeneration: UInt64 = 0
 
@@ -44,9 +55,11 @@ final class PlayerNowPlaying {
 
     init(
         center: any NowPlayingInfoCenterProtocol = MPNowPlayingInfoCenter.default(),
-        artworkPipeline: ArtworkImagePipeline = .shared
+        artworkPipeline: ArtworkImagePipeline = .shared,
+        commandTargets: RemoteCommandTargets? = nil
     ) {
         self.center = center
+        self.commandTargets = commandTargets ?? RemoteCommandTargets()
         self.loadArtwork = { try await artworkPipeline.load($0) }
     }
 
@@ -55,6 +68,7 @@ final class PlayerNowPlaying {
         loadArtwork: @escaping ArtworkLoader
     ) {
         self.center = center
+        self.commandTargets = RemoteCommandTargets()
         self.loadArtwork = loadArtwork
     }
 
@@ -117,6 +131,8 @@ final class PlayerNowPlaying {
 
     func stop() {
         cancelArtwork()
+        for (command, target) in registrations { commandTargets.remove(command, target) }
+        registrations = []
         center.nowPlayingInfo = nil
         center.playbackState = .stopped
     }
@@ -149,32 +165,32 @@ final class PlayerNowPlaying {
         }.value
     }
 
-    /// Registers the transport keys once. Registering twice would leave the
-    /// earlier handlers in place and double-fire them.
+    /// Registers the transport keys once per playback. `stop` takes them away
+    /// again: the commands are the system's, so a handler left behind would
+    /// answer for a player that has closed.
     private func configureRemoteCommandsIfNeeded() {
-        guard !configuredRemoteCommands else { return }
-        configuredRemoteCommands = true
+        guard registrations.isEmpty else { return }
         let centre = MPRemoteCommandCenter.shared()
 
-        centre.playCommand.addTarget { [weak self] _ in
+        register(centre.playCommand) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.onPlay?()
                 return .success
             }
         }
-        centre.pauseCommand.addTarget { [weak self] _ in
+        register(centre.pauseCommand) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.onPause?()
                 return .success
             }
         }
-        centre.togglePlayPauseCommand.addTarget { [weak self] _ in
+        register(centre.togglePlayPauseCommand) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.onToggle?()
                 return .success
             }
         }
-        centre.changePlaybackPositionCommand.addTarget { [weak self] event in
+        register(centre.changePlaybackPositionCommand) { [weak self] event in
             guard let position = event as? MPChangePlaybackPositionCommandEvent else {
                 return .commandFailed
             }
@@ -187,5 +203,9 @@ final class PlayerNowPlaying {
         // make the system offer actions the player cannot take.
         centre.nextTrackCommand.isEnabled = false
         centre.previousTrackCommand.isEnabled = false
+    }
+
+    private func register(_ command: MPRemoteCommand, handler: @escaping RemoteCommandTargets.Handler) {
+        registrations.append((command, commandTargets.add(command, handler)))
     }
 }
