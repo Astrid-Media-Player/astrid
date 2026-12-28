@@ -127,6 +127,19 @@ nonisolated struct PreferenceItem: Equatable, Sendable, Identifiable {
         self.unit = unit
         self.nullable = nullable
     }
+
+    /// This item with another value, before Silo confirms which one applies.
+    /// Pass the scope once the value is stored there.
+    func showing(_ value: PreferenceValue, storedAt storedScope: String? = nil) -> PreferenceItem {
+        let isSet = storedScope != nil || value != defaultValue
+        let scope = storedScope ?? writeScope
+        return PreferenceItem(
+            key: key, title: title, detail: detail, category: category, kind: kind, options: options,
+            value: value, defaultValue: defaultValue, isSet: isSet,
+            source: isSet ? scope : "default", writeScope: scope,
+            unsetLabel: unsetLabel, minimum: minimum, maximum: maximum,
+            step: step, unit: unit, nullable: nullable)
+    }
 }
 
 /// One settings category as the page groups them.
@@ -285,6 +298,14 @@ nonisolated protocol PreferencesReading: Sendable {
 }
 
 extension PreferencesReading {
+    /// Clears one stored value. Nothing stored there is already the result
+    /// this asks for.
+    func clearSetting(key: String, scopeName: String, _ scope: ProfileScope) async throws {
+        do {
+            try await deleteSetting(key: key, scopeName: scopeName, scope)
+        } catch SiloAPIError.problem(let problem) where problem.status == 404 {}
+    }
+
     /// Stubs that predate the request-status read answer "not available".
     func requestsStatus(_ scope: ProfileScope) async throws -> RequestsStatus {
         throw SiloAPIError.malformedProblem(statusCode: 404)
