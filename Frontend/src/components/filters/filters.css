@@ -1,0 +1,257 @@
+/* The toolbar above a list (FilterToolbar). Filters are filled and turn blue
+ * when on, sorting is plain text, and view switches keep their track, so the
+ * three read apart without boxes around them. */
+.astrid-filters {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+/* Each group drops to the next line as a whole when it runs out of room. */
+.astrid-filters__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.astrid-filters__group,
+.astrid-filters__active {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.astrid-filters__group--end {
+  margin-left: auto;
+}
+
+/* --- One height for every control in the toolbar --- */
+.astrid-filters__bar :is(.astrid-button, .astrid-input, .astrid-search-field) {
+  height: var(--control-height);
+  font-size: var(--text-caption);
+}
+
+.astrid-filters__bar .astrid-button {
+  padding-inline: var(--space-3);
+}
+
+.astrid-filters__bar .astrid-button[data-icon-only] {
+  width: var(--control-height);
+  padding: 0;
+}
+
+.astrid-filters__bar .astrid-segmented {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.astrid-filters__bar .astrid-segmented::-webkit-scrollbar {
+  display: none;
+}
+
+.astrid-filters__bar .astrid-segmented__option {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: calc(var(--control-height) - 6px);
+}
+
+.astrid-filters__bar .astrid-segmented__option:focus-visible {
+  outline-offset: -2px;
+}
+
+.astrid-filters__bar .astrid-search-field {
+  width: 220px;
+  max-width: 100%;
+}
+
+.astrid-filters__bar .astrid-search-field__input {
+  font-size: var(--text-caption);
+}
+
+/* --- Filter buttons --- */
+.astrid-filter-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--control-height);
+  padding: 0 var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background var(--motion-fast),
+    color var(--motion-fast),
+    border-color var(--motion-fast);
+}
+
+.astrid-filter-button:hover,
+.astrid-filter-button[aria-expanded="true"] {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.astrid-filter-button[data-active] {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.astrid-filter-button[data-active]:hover,
+.astrid-filter-button[data-active][aria-expanded="true"] {
+  background: var(--accent-soft-strong);
+}
+
+:root[data-contrast="high"] .astrid-filter-button {
+  border-color: var(--border);
+}
+
+:root[data-contrast="high"] :is(.astrid-filter-button[data-active], .astrid-filter-chip) {
+  border-color: var(--accent-text);
+}
+
+.astrid-filter-button__count {
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- Sorting --- */
+.astrid-sort {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-secondary);
+}
+
+.astrid-sort > svg {
+  position: absolute;
+  left: var(--space-2);
+  z-index: 1;
+  pointer-events: none;
+}
+
+.astrid-sort .astrid-input {
+  padding-left: 28px;
+  padding-right: 26px;
+  background: transparent;
+  color: inherit;
+  font-weight: var(--weight-medium);
+}
+
+.astrid-sort .astrid-input:is(:hover, [aria-expanded="true"]) {
+  background: var(--hover-wash);
+  color: var(--text-primary);
+}
+
+.astrid-sort .astrid-select__chevron {
+  right: var(--space-2);
+}
+
+/* --- Active filters --- */
+.astrid-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: calc(26px * var(--type-scale, 1));
+  max-width: 100%;
+  padding: 0 3px 0 var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: var(--text-caption2);
+  white-space: nowrap;
+}
+
+.astrid-filter-chip__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.astrid-filter-chip__remove {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  transition: background var(--motion-fast);
+}
+
+.astrid-filter-chip__remove:hover {
+  background: var(--accent-soft-strong);
+}
+
+.astrid-filter-clear {
+  padding: 2px 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--text-caption2);
+  cursor: pointer;
+}
+
+.astrid-filter-clear:hover:enabled {
+  color: var(--text-primary);
+  text-decoration: underline;
+}
+
+.astrid-filter-clear:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+:is(.astrid-filter-button, .astrid-filter-chip__remove, .astrid-filter-clear):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+/* --- The grouped filters' panel --- */
+.astrid-filter-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 320px;
+  padding: var(--space-3);
+  outline: none;
+}
+
+.astrid-filter-panel__row {
+  display: grid;
+  grid-template-columns: minmax(84px, auto) minmax(0, 200px);
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--text-secondary);
+  font-size: var(--text-caption);
+}
+
+.astrid-filter-panel__row .astrid-input {
+  height: var(--control-height);
+  font-size: var(--text-caption);
+}
+
+.astrid-filter-panel__row[data-active] .astrid-input {
+  color: var(--accent-text);
+}
+
+.astrid-filter-panel > .astrid-filter-clear {
+  align-self: flex-end;
+}

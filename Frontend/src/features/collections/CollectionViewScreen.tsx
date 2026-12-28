@@ -1,4 +1,5 @@
 import { SearchInput } from "../../components/forms/SearchInput";
+import { FilterToolbar } from "../../components/filters/FilterToolbar";
 import { Button } from "../../components/common/Button";
 import { PageContinuation } from "../../components/common/PageContinuation";
 import { Tooltip } from "../../components/common/Tooltip";
@@ -487,16 +488,19 @@ export function CollectionViewScreen({
       ) : null}
 
       {state.items.length > 0 ? (
-        <div className="astrid-collection-view__filter">
-          <SearchInput
-            className="astrid-collection-view__filter-field"
-            label={t("Search this collection's titles")}
-            placeholder={t("Search in this collection")}
-            value={filterText}
-            onChange={setFilterText}
-            clearsOnEscape
-          />
-        </div>
+        <FilterToolbar
+          label={t("Collection filters")}
+          leading={
+            <SearchInput
+              inputRef={filterInputRef}
+              label={t("Search this collection's titles")}
+              placeholder={t("Search in this collection")}
+              value={filterText}
+              onChange={setFilterText}
+              clearsOnEscape
+            />
+          }
+        />
       ) : null}
 
       {state.itemsError ? (

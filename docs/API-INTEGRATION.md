@@ -2339,8 +2339,9 @@ Operations used (both documented v2 reads, with Bearer authorization,
   catalog pages are invalidated (profile change, sign out, metadata change or
   playback state refresh).
 
-The filter UI is a compact genre `SearchableSelect` and removable active-filter
-chips with a `Clear all` action; filtered empty results offer `Clear filters`
+The filter UI is a `FilterToolbar`: Genre has its own button, the other
+criteria share the Filters panel, and removable active-filter chips sit below
+with a `Clear all` action; filtered empty results offer `Clear filters`
 while loading skeletons and failure retries follow the existing library states.
 The bridge validates `filters` as an array of `{kind, value}` objects with
 known kinds (`genre`, `content_rating`, `resolution`, `audio_language`,

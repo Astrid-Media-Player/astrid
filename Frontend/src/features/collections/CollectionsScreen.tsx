@@ -1,5 +1,6 @@
 import { Tooltip } from "../../components/common/Tooltip";
 import { Tabs } from "../../components/common/Tabs";
+import { FilterToolbar, type FilterField } from "../../components/filters/FilterToolbar";
 import { DIALOG_CLOSE_MS } from "../../hooks/useDialogTransition";
 import { DialogPresence } from "../../components/common/DialogPresence";
 import { Button } from "../../components/common/Button";
@@ -101,15 +102,6 @@ export function CollectionsScreen({ openCollection }: CollectionsScreenProps) {
     if ((state?.serverLibraries.length ?? 0) > 0) {
       list.push({ id: "server", label: t("Server collections"), count: serverCount });
     }
-    if ((state?.serverLibraries.length ?? 0) > 1) {
-      for (const library of state?.serverLibraries ?? []) {
-        list.push({
-          id: `library:${library.libraryID}`,
-          label: library.libraryName,
-          count: library.totalCount,
-        });
-      }
-    }
     return list;
   }, [own.length, sharedCount, serverCount, state?.serverLibraries]);
 
@@ -142,6 +134,24 @@ export function CollectionsScreen({ openCollection }: CollectionsScreenProps) {
       ? [pickedLibrary]
       : (state?.serverLibraries ?? [])
     : [];
+
+  const libraryFilters: FilterField[] =
+    state && state.serverLibraries.length > 1
+      ? [
+          {
+            id: "library",
+            label: t("Library"),
+            value: pickedLibrary?.libraryID,
+            options: state.serverLibraries.map((library) => ({
+              value: library.libraryID,
+              label: library.libraryName,
+              count: library.totalCount,
+            })),
+            anyLabel: t("All libraries"),
+            onChange: (id) => setFilter(id ? `library:${id}` : "server"),
+          },
+        ]
+      : [];
 
   const reload = useCallback(() => void collections.reload(), [collections]);
 
@@ -268,21 +278,28 @@ export function CollectionsScreen({ openCollection }: CollectionsScreenProps) {
     content = (
       <>
         {showFilters ? (
-          <Tabs
-            ariaLabel={t("Show collections")}
-            items={filters.map((option) => ({
-              id: option.id,
-              label: (
-                <>
-                  {option.label}
-                  {option.count !== undefined ? (
-                    <span className="astrid-segmented__count">{option.count}</span>
-                  ) : null}
-                </>
-              ),
-            }))}
-            value={filter}
-            onChange={setFilter}
+          <FilterToolbar
+            label={t("Collection filters")}
+            leading={
+              <Tabs
+                ariaLabel={t("Show collections")}
+                items={filters.map((option) => ({
+                  id: option.id,
+                  label: (
+                    <>
+                      {option.label}
+                      {option.count !== undefined ? (
+                        <span className="astrid-segmented__count">{option.count}</span>
+                      ) : null}
+                    </>
+                  ),
+                }))}
+                value={pickedLibrary ? "server" : filter}
+                onChange={setFilter}
+              />
+            }
+            filters={libraryFilters}
+            onClear={() => setFilter("server")}
           />
         ) : null}
         {loaded &&

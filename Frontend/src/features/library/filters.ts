@@ -80,10 +80,6 @@ export function libraryFilterID(filter: LibraryFilter): string {
   return `${filter.kind}:${filter.value}`;
 }
 
-export function sameLibraryFilter(a: LibraryFilter, b: LibraryFilter): boolean {
-  return a.kind === b.kind && a.value === b.value;
-}
-
 /**
  * Canonical list of criteria: empty values are dropped, one criterion per
  * kind (the latest wins), and an empty selection becomes `undefined` so an
@@ -121,15 +117,6 @@ export function filterValueLabel({ kind, value }: LibraryFilter): string {
   if (kind === "resolution") return value.toLowerCase() === "2160p" ? "4K" : value;
   if (kind !== "audio_language" && kind !== "subtitle_language") return value;
   return languageName(value);
-}
-
-export function removeLibraryFilter(
-  filters: readonly LibraryFilter[] | undefined,
-  target: LibraryFilter,
-): LibraryFilter[] | undefined {
-  return normalizeLibraryFilters(
-    (filters ?? []).filter((filter) => !sameLibraryFilter(filter, target)),
-  );
 }
 
 /** Stable key for native model caches and command state. */

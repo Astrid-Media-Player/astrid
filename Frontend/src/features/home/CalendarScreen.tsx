@@ -1,6 +1,6 @@
 import { SearchInput } from "../../components/forms/SearchInput";
 import { Button } from "../../components/common/Button";
-import { Select } from "../../components/forms/Input";
+import { FilterToolbar } from "../../components/filters/FilterToolbar";
 import { useEffect, useRef, useState } from "react";
 import {
   Commands,
@@ -242,6 +242,7 @@ export function CalendarScreen({
     }
   };
 
+  const clearLibrary = () => onChange(selected, undefined);
   const options = (values: string[]) =>
     values.map((value) => ({ value, label: t(calendarLabels[value] ?? value) }));
 
@@ -259,49 +260,50 @@ export function CalendarScreen({
       ) : null}
       <header>
         <h2 className="astrid-page__title">{t("Calendar")}</h2>
-        <SegmentedControl
-          ariaLabel={t("Calendar filter")}
-          options={options(filters)}
-          value={filter}
-          onChange={setFilter}
-        />
-        {libraries.length > 1 && (
-          <div className="release-calendar__select">
-            <Select
-              aria-label={t("All libraries")}
-              value={libraryID ?? ""}
-              onChange={(e) => onChange(selected, e.target.value || undefined)}
-            >
-              <option value="">{t("All libraries")}</option>
-              {libraries.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-            </Select>
-          </div>
-        )}
+      </header>
+      <FilterToolbar
+        label={t("Calendar filters")}
+        leading={
+          <SegmentedControl
+            ariaLabel={t("Calendar filter")}
+            options={options(filters)}
+            value={filter}
+            onChange={setFilter}
+          />
+        }
+        filters={
+          libraries.length > 1
+            ? [
+                {
+                  id: "library",
+                  label: t("Library"),
+                  value: libraryID,
+                  options: libraries.map((item) => ({ value: item.id, label: item.name })),
+                  anyLabel: t("All libraries"),
+                  onChange: (id) => onChange(selected, id),
+                },
+              ]
+            : []
+        }
+        onClear={clearLibrary}
+      >
         <SearchInput
-          className="release-calendar__search"
           label={t("Search releases")}
           placeholder={t("Search releases…")}
           value={search}
           onChange={setSearch}
           clearsOnEscape
         />
+      </FilterToolbar>
+      <FilterToolbar
+        label={t("Month")}
+        leading={
+          <h3 aria-live="polite">
+            {monthStart(month).toLocaleDateString(locale, { month: "long", year: "numeric" })}
+          </h3>
+        }
+      >
         <Button
-          size="sm"
-          icon="refresh"
-          aria-label={t("Refresh")}
-          onClick={() => void handleRefresh()}
-        />
-      </header>
-      <header>
-        <h3 aria-live="polite">
-          {monthStart(month).toLocaleDateString(locale, { month: "long", year: "numeric" })}
-        </h3>
-        <Button
-          size="sm"
           icon="chevronLeft"
           aria-label={t("Previous month")}
           onClick={() => {
@@ -309,11 +311,8 @@ export function CalendarScreen({
             else move(-1);
           }}
         />
-        <Button size="sm" onClick={() => onChange(undefined, libraryID)}>
-          {t("Today")}
-        </Button>
+        <Button onClick={() => onChange(undefined, libraryID)}>{t("Today")}</Button>
         <Button
-          size="sm"
           icon="chevronRight"
           aria-label={t("Next month")}
           onClick={() => {
@@ -321,19 +320,29 @@ export function CalendarScreen({
             else move(1);
           }}
         />
+        <Button icon="refresh" aria-label={t("Refresh")} onClick={() => void handleRefresh()} />
         <SegmentedControl
           ariaLabel={t("Calendar display")}
           options={options(modes)}
           value={mode}
           onChange={setMode}
         />
-      </header>
+      </FilterToolbar>
       {result.error ? (
         <div role="alert">{t("Couldn’t load the calendar")}</div>
       ) : result.loading ? (
         <div role="status">{t("Loading…")}</div>
       ) : !hasAny ? (
-        <div role="status">{t("Nothing scheduled this month")}</div>
+        <div role="status" className="release-calendar__empty">
+          {libraryID
+            ? t("Nothing scheduled this month in this library")
+            : t("Nothing scheduled this month")}
+          {libraryID ? (
+            <Button size="sm" onClick={clearLibrary}>
+              {t("Show all libraries")}
+            </Button>
+          ) : null}
+        </div>
       ) : search && totalMatches === 0 ? (
         <div role="status">{t("Nothing matches “{query}”.", { query: search })}</div>
       ) : null}

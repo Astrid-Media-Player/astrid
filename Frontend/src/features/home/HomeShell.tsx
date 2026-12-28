@@ -803,6 +803,9 @@ export function HomeShell({
     if (route.kind !== "search" || letter === route.letter) return;
     navigate({ ...route, letter });
   };
+  const clearSearchFilters = () => {
+    if (route.kind === "search") navigate({ ...route, genre: undefined, letter: undefined });
+  };
 
   // Clearing the query empties the field and resets the search route in place
   // — the viewer stays on the search page (the suggestions view). With
@@ -1686,6 +1689,7 @@ export function HomeShell({
                       onGenreChange: setSearchGenre,
                       letter: route.kind === "search" ? route.letter : undefined,
                       onLetterChange: setSearchLetter,
+                      onClearFilters: clearSearchFilters,
                     }}
                   />
                 </CardFlagsContext.Provider>
@@ -2020,6 +2024,7 @@ function RouteView({
     /** The route's initial filter, kept the same way. */
     letter?: string;
     onLetterChange: (letter: string | undefined) => void;
+    onClearFilters: () => void;
   };
 }) {
   const browseLibraries = firstLibraryDestination
@@ -2129,6 +2134,7 @@ function RouteView({
           onGenreChange={search.onGenreChange}
           letter={search.letter}
           onLetterChange={search.onLetterChange}
+          onClearFilters={search.onClearFilters}
           onClearSearch={clearSearch}
           openTitle={openTitle}
           openPerson={(personID, name) =>

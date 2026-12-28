@@ -1,26 +1,19 @@
 .astrid-page--scroll.release-calendar {
   gap: var(--space-4);
 }
-.release-calendar header {
+.release-calendar :is(h2, h3) {
+  margin: 0;
+}
+.release-calendar__empty {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--space-2);
-}
-.release-calendar h2,
-.release-calendar h3 {
-  margin: 0 auto 0 0;
+  gap: var(--space-3);
 }
 .release-calendar h3 {
   font-size: var(--text-title3);
   font-weight: var(--weight-section);
   letter-spacing: -0.005em;
-}
-.release-calendar__select {
-  width: 180px;
-}
-.release-calendar__search {
-  width: 230px;
 }
 .release-grid button {
   cursor: pointer;

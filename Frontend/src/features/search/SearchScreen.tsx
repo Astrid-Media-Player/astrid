@@ -1,4 +1,5 @@
-import { FilterChip } from "../../components/common/FilterChip";
+import { SegmentedControl } from "../../components/common/SegmentedControl";
+import { FilterToolbar, type FilterField } from "../../components/filters/FilterToolbar";
 import { PageContinuation } from "../../components/common/PageContinuation";
 import { GridSkeleton } from "../../components/media/CardSkeleton";
 import { ArtworkImage } from "../../components/media/ArtworkImage";
@@ -26,7 +27,6 @@ import { usePlaybackChangeRefresh } from "../../hooks/usePlaybackSurfaceRefresh"
 import { PosterCard } from "../../components/media/PosterCard";
 import { useSeriesCounts } from "../../components/media/SeriesCounts";
 import { Icon } from "../../components/common/Icon";
-import { Select } from "../../components/forms/Input";
 import { Skeleton } from "../../components/common/Skeleton";
 import { StateView } from "../../components/common/StateView";
 import { t } from "../../i18n";
@@ -48,6 +48,7 @@ export function SearchScreen({
   onGenreChange,
   letter,
   onLetterChange,
+  onClearFilters,
   hasLiveTV = false,
   onNotice,
 }: {
@@ -74,6 +75,8 @@ export function SearchScreen({
   /** The initial the titles are narrowed to, owned by the route like `genre`. */
   letter?: string;
   onLetterChange?: (letter: string | undefined) => void;
+  /** Turns the genre and letter off in one change of route. */
+  onClearFilters?: () => void;
   /** The profile has channels to watch, so a search looks among them too. */
   hasLiveTV?: boolean;
   onNotice?: (message: string, tone: "success" | "error") => void;
@@ -82,13 +85,16 @@ export function SearchScreen({
   const hasQuery = trimmed.length > 0;
   const [localGenre, setLocalGenre] = useState<string | undefined>(undefined);
   const genre = genreProp ?? localGenre;
-  const setGenre = (
-    next: string | undefined | ((current: string | undefined) => string | undefined),
-  ) => {
-    const value = typeof next === "function" ? next(genre) : next;
-    if (onGenreChange) onGenreChange(value);
-    else setLocalGenre(value);
+  const setGenre = (next: string | undefined) => {
+    if (onGenreChange) onGenreChange(next);
+    else setLocalGenre(next);
   };
+  const clearFilters =
+    onClearFilters ??
+    (() => {
+      setGenre(undefined);
+      onLetterChange?.(undefined);
+    });
 
   const search = useCommandState<SearchState>(
     Commands.searchQuery,
@@ -161,6 +167,44 @@ export function SearchScreen({
   const activeScope = (loaded?.scope as SearchScope | undefined) ?? scope;
   const scopePayloads = suggestions.data?.scopes ?? [];
   const facetPayloads = facets.data?.values ?? [];
+  const scopes =
+    suggestions.data?.scopesAvailable && scopePayloads.length > 0 ? (
+      <SegmentedControl
+        ariaLabel={t("Search scope")}
+        value={activeScope ?? ""}
+        options={scopePayloads.map((item) => ({ value: item.id, label: item.title }))}
+        onChange={(id) => onScopeChange(id as SearchScope)}
+      />
+    ) : null;
+  const filters: FilterField[] = [];
+  if (hasQuery && (facetPayloads.length > 0 || genre)) {
+    filters.push({
+      id: "genre",
+      label: t("Genre"),
+      value: genre,
+      options: facetPayloads.map(({ value, count }) => ({ value, label: value, count })),
+      anyLabel: t("All genres"),
+      searchPlaceholder: t("Search genres…"),
+      searchLabel: t("Search genres"),
+      clearSearchLabel: t("Clear genre search"),
+      emptyLabel: t("No genres match"),
+      onChange: setGenre,
+    });
+  }
+  if (hasQuery && onLetterChange && (offersLetters || letter)) {
+    filters.push({
+      id: "letter",
+      label: t("Starts with"),
+      value: letter,
+      options: ALPHABET_LETTERS.map((initial) => ({
+        value: initial,
+        label: initial === "#" ? t("Numbers and symbols") : initial,
+      })),
+      anyLabel: t("Any letter"),
+      searchLabel: t("Search letters"),
+      onChange: onLetterChange,
+    });
+  }
 
   return (
     <div className="astrid-page--scroll astrid-search">
@@ -179,63 +223,20 @@ export function SearchScreen({
         ) : null}
       </div>
 
-      {suggestions.data?.scopesAvailable && scopePayloads.length > 0 ? (
-        <div className="astrid-search__scopes" aria-label={t("Search scope")}>
-          {scopePayloads.map((item) => (
-            <FilterChip
-              key={item.id}
-              selected={item.id === activeScope}
-              onClick={() => onScopeChange(item.id)}
-            >
-              {item.title}
-            </FilterChip>
-          ))}
-        </div>
-      ) : null}
-
-      {hasQuery && facetPayloads.length > 0 ? (
-        <div className="astrid-search__scopes" aria-label={t("Genre filter")}>
-          {facetPayloads.slice(0, 10).map((facet) => (
-            <FilterChip
-              key={facet.value}
-              selected={genre === facet.value}
-              count={facet.count}
-              onClick={() =>
-                setGenre((current) => (current === facet.value ? undefined : facet.value))
-              }
-            >
-              {facet.value}
-            </FilterChip>
-          ))}
-        </div>
-      ) : null}
-
-      {hasQuery && onLetterChange && (offersLetters || letter) ? (
-        <div className="astrid-library__sort-picker">
-          <span className="astrid-library__filter-label" aria-hidden="true">
-            {t("Titles starting with")}
-          </span>
-          <div className="astrid-library__sort-select-wrap">
-            <Select
-              aria-label={t("Titles starting with")}
-              value={letter ?? ""}
-              onChange={(event) => onLetterChange(event.target.value || undefined)}
-            >
-              <option value="">{t("Any letter")}</option>
-              {ALPHABET_LETTERS.map((initial) => (
-                <option key={initial} value={initial}>
-                  {initial === "#" ? t("Numbers and symbols") : initial}
-                </option>
-              ))}
-            </Select>
-          </div>
-        </div>
+      {scopes || filters.length ? (
+        <FilterToolbar
+          label={t("Search filters")}
+          leading={scopes}
+          filters={filters}
+          onClear={clearFilters}
+        />
       ) : null}
 
       {hasQuery ? (
         <QueryView
           query={trimmed}
           searchesChannels={hasLiveTV && !letter && searchesLiveTV(scope, genre)}
+          onClearFilters={genre ? clearFilters : undefined}
           onClearLetter={letter && onLetterChange ? () => onLetterChange(undefined) : undefined}
           onNotice={onNotice}
           onClearSearch={onClearSearch}
@@ -282,6 +283,7 @@ function QueryView({
   onNotice,
   onClearSearch,
   onClearLetter,
+  onClearFilters,
   state,
   error,
   loading,
@@ -300,6 +302,8 @@ function QueryView({
   onClearSearch?: () => void;
   /** Present while a letter narrows the titles. */
   onClearLetter?: () => void;
+  /** Present while a genre narrows the titles, with or without a letter. */
+  onClearFilters?: () => void;
   state?: SearchState;
   error?: { code: string; message: string };
   loading: boolean;
@@ -337,7 +341,14 @@ function QueryView({
     );
   }
   const isEmpty = state.items.length === 0 && state.people.length === 0 && !state.hasMore;
-  const nothing = onClearLetter ? (
+  const nothing = onClearFilters ? (
+    <StateView
+      icon="search"
+      title={t("No results")}
+      detail={t("No titles matching “{query}” match these filters.", { query: state.query })}
+      action={{ label: t("Clear filters"), onClick: onClearFilters }}
+    />
+  ) : onClearLetter ? (
     <StateView
       icon="search"
       title={t("No results")}

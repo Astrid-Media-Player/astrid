@@ -313,6 +313,44 @@ describe("CollectionsScreen", () => {
     await unmount();
   });
 
+  it("narrows server collections to one library without a tab for each", async () => {
+    const [movies] = listState.serverLibraries;
+    const { container, unmount } = await renderWith(
+      {
+        ...listState,
+        serverLibraries: [
+          movies!,
+          {
+            libraryID: "2",
+            libraryName: "Anime",
+            totalCount: 1,
+            collections: [
+              { ...movies!.collections[0]!, id: "s2", title: "Ghibli", libraryID: "2" },
+            ],
+          },
+        ],
+      },
+      <CollectionsScreen openCollection={() => {}} />,
+    );
+    const selected = () => container.querySelector('[role="tab"][aria-selected="true"]');
+    expect(container.querySelectorAll('[role="tab"]')).toHaveLength(4);
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('button[aria-label="Library"]')!.click(),
+    );
+    await act(async () =>
+      document.querySelector<HTMLElement>('[role="option"][data-value="2"]')!.click(),
+    );
+    expect(container.textContent).toContain("Ghibli");
+    expect(container.textContent).not.toContain("Oscar Winners");
+    expect(selected()?.textContent).toContain("Server collections");
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('[aria-label="Remove Library: Anime"]')!.click(),
+    );
+    expect(container.textContent).toContain("Oscar Winners");
+    expect(selected()?.textContent).toContain("Server collections");
+    await unmount();
+  });
+
   it("shows the header New collection button when there are collections", async () => {
     const { container, unmount } = await renderWith(
       listState,
@@ -1863,7 +1901,7 @@ describe("CollectionViewScreen", () => {
     });
     const view = await renderView(twoTitles);
     const input = view.container.querySelector(
-      ".astrid-collection-view__filter input",
+      `[aria-label="Search this collection's titles"]`,
     ) as HTMLInputElement | null;
     expect(input).toBeTruthy();
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
@@ -1889,6 +1927,7 @@ describe("CollectionViewScreen", () => {
       clear?.click();
     });
     expect(input!.value).toBe("");
+    expect(document.activeElement).toBe(input);
     expect(view.container.querySelectorAll(".astrid-poster-card").length).toBe(2);
     await view.unmount();
 

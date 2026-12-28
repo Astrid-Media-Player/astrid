@@ -485,6 +485,17 @@ describe("Live TV page", () => {
     expect(onFilterChange).toHaveBeenCalledWith({});
   });
 
+  it("names the filters that are on, a hidden collection's included, and removes one", async () => {
+    const onFilterChange = vi.fn();
+    const filter = { collectionID: "c2", programKind: "news" };
+    await show(screen({ filter, onFilterChange }), {});
+    expect(
+      [...document.querySelectorAll(".astrid-filter-chip")].map((chip) => chip.textContent),
+    ).toEqual(["Channels: Hidden", "Programme type: News"]);
+    await press(labelled("Remove Channels: Hidden"));
+    expect(onFilterChange).toHaveBeenCalledWith({ programKind: "news" });
+  });
+
   it("keeps looking while the server is still searching", async () => {
     await show(screen({ filter: { programKind: "news" } }), {
       "tv.onNow": () => ({ items: [], page: page({ total: 0, isPartial: true }) }),
