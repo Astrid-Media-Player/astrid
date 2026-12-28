@@ -1,3 +1,4 @@
+import { useFocusTrap } from "../../hooks/useFocusTrap";
 import { Button } from "../../components/common/Button";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePopover } from "../../hooks/usePopover";
@@ -84,6 +85,7 @@ export function ServerActivityButton({ openTitle }: { openTitle: (itemID: string
   const [anchor, setAnchor] = useState<{ top: number; right: number } | null>(null);
   const triggerRef = useRef<HTMLDivElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(popoverRef, open);
   const polling = useRef<{ open: boolean } | null>(null);
   // Reads now, instead of when the timer is next due.
   const readNow = useRef<() => void>(() => {});
@@ -216,10 +218,10 @@ export function ServerActivityButton({ openTitle }: { openTitle: (itemID: string
                 zIndex: 4000,
               }}
             >
-              <header className="astrid-activity-popover__header">
+              <div className="astrid-activity-popover__header">
                 <h2 className="astrid-activity-popover__title">{t("Server activity")}</h2>
                 {watching > 0 ? <span className="astrid-activity-pill">{watching}</span> : null}
-              </header>
+              </div>
 
               {state?.failure ? (
                 <div className="astrid-activity-popover__error" role="alert">
@@ -291,11 +293,11 @@ export function ServerActivityButton({ openTitle }: { openTitle: (itemID: string
                 </ul>
               )}
 
-              <footer className="astrid-activity-popover__footer">
+              <div className="astrid-activity-popover__footer">
                 <Button type="button" size="sm" onClick={() => void refresh()}>
                   {t("Refresh")}
                 </Button>
-              </footer>
+              </div>
             </div>,
             document.body,
           )

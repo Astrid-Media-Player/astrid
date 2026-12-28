@@ -109,7 +109,7 @@ export function LiveTVSearchGroup({
   return (
     <section className="astrid-search__group" aria-label={t("Live TV")}>
       <div className="astrid-row__header">
-        <h3 className="astrid-search__group-title">{t("Live TV")}</h3>
+        <h2 className="astrid-search__group-title">{t("Live TV")}</h2>
         {showMore ? (
           <Button
             type="button"

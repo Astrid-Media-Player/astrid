@@ -1405,6 +1405,14 @@ surfaced two runtime defects, both fixed:
   neither moves the pointer to bring them back. The seek and volume tracks
   answer VoiceOver's increment and decrement with the skip intervals and 10%
   volume steps.
+- Tab brings the controls up for five seconds, long enough to reach one with
+  Keyboard Navigation on. The mini player's controls stay up for VoiceOver and
+  Switch Control.
+- Player dialogs take keyboard focus when they open. The arrow keys move
+  through their rows, Return or Space chooses and Escape closes. The Playback
+  menu opens them with ⇧⌘S and ⇧⌘P.
+- Return takes the offered skip button, and plays the next item from Playing
+  Next.
 - Press `F` or use the full-screen button to toggle full screen.
 
 The full player's timeline shows elapsed time on the left and remaining time

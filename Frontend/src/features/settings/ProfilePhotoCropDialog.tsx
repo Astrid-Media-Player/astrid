@@ -14,7 +14,7 @@ import { isSearchableSelectTarget } from "../../components/forms/selectNavigatio
 import { useDialogTransition } from "../../hooks/useDialogTransition";
 import { useFocusTrap } from "../../hooks/useFocusTrap";
 import { Icon } from "../../components/common/Icon";
-import { t } from "../../i18n";
+import { formatPercent, t } from "../../i18n";
 import {
   PROFILE_PHOTO_CROP_OUTPUT_SIZE,
   PROFILE_PHOTO_MAX_ZOOM,
@@ -222,7 +222,7 @@ export function ProfilePhotoCropDialog({
       setCrop((current) =>
         zoomTo(current, current.zoom - 0.1, image.width, image.height, FRAME_SIZE),
       );
-    } else if (event.key === "Enter") {
+    } else if (event.key === "Enter" && !(event.target instanceof HTMLButtonElement)) {
       event.preventDefault();
       void confirm();
     }
@@ -273,7 +273,7 @@ export function ProfilePhotoCropDialog({
         onKeyDown={onKeyDown}
         tabIndex={-1}
       >
-        <header className="astrid-crop__head">
+        <div className="astrid-crop__head">
           <span className="astrid-crop__icon" aria-hidden="true">
             <Icon name="crop" size={18} />
           </span>
@@ -283,7 +283,7 @@ export function ProfilePhotoCropDialog({
               {t("Drag to reposition and zoom to frame the photo.")}
             </p>
           </div>
-        </header>
+        </div>
 
         <div className="astrid-crop__body">
           <div
@@ -296,7 +296,9 @@ export function ProfilePhotoCropDialog({
             onPointerUp={endDrag}
             onPointerCancel={endDrag}
             role="img"
-            aria-label={t("Drag to move the photo; scroll or use the slider to zoom")}
+            aria-label={t(
+              "Drag or use the arrow keys to move the photo. Scroll or use the slider to zoom.",
+            )}
           >
             <img
               className="astrid-crop__image"
@@ -356,6 +358,7 @@ export function ProfilePhotoCropDialog({
           <Slider
             className="astrid-crop__slider"
             aria-label={t("Zoom")}
+            aria-valuetext={formatPercent(crop.zoom)}
             min={PROFILE_PHOTO_MIN_ZOOM}
             max={PROFILE_PHOTO_MAX_ZOOM}
             step={0.01}

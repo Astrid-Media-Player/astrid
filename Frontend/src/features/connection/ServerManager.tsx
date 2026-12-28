@@ -26,8 +26,6 @@ export function ServerManager({ onClose }: { onClose: () => void }) {
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    const previous = document.activeElement;
-    ref.current?.focus();
     let live = true;
     void bridge
       .send<SavedServerRow[]>(Commands.manageServers, { action: "list" })
@@ -39,7 +37,6 @@ export function ServerManager({ onClose }: { onClose: () => void }) {
       });
     return () => {
       live = false;
-      if (previous instanceof HTMLElement) previous.focus();
     };
   }, [bridge]);
 
@@ -75,6 +72,7 @@ export function ServerManager({ onClose }: { onClose: () => void }) {
     if (adding || editing) {
       setAdding(false);
       setEditing(undefined);
+      ref.current?.focus();
     } else onClose();
   };
 
@@ -85,6 +83,7 @@ export function ServerManager({ onClose }: { onClose: () => void }) {
       return;
     }
     setEditing(undefined);
+    ref.current?.focus();
     try {
       setServers(await bridge.send<SavedServerRow[]>(Commands.manageServers, { action: "list" }));
     } catch {

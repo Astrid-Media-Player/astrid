@@ -734,9 +734,11 @@ function ProfileTile({
           aria-label={
             status === "signedIn"
               ? t("{name}, signed in", { name: profile.name })
-              : hasPIN
-                ? t("{name}, needs a PIN", { name: profile.name })
-                : profile.name
+              : status === "pending"
+                ? `${profile.name}, ${t("Signing in…")}`
+                : hasPIN
+                  ? t("{name}, needs a PIN", { name: profile.name })
+                  : profile.name
           }
           onClick={onSelect}
         >

@@ -1,3 +1,4 @@
+import { useFocusTrap } from "../../hooks/useFocusTrap";
 import { Button } from "../../components/common/Button";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { usePopover } from "../../hooks/usePopover";
@@ -171,6 +172,7 @@ export function DownloadActivityButton({
   const [anchor, setAnchor] = useState<{ top: number; left: number } | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(popoverRef, open);
   const liveEntries = entries.filter(isLiveTransfer);
   const summary = summarizeDownloadActivity(entries);
   const activeCount = liveEntries.filter(
@@ -227,7 +229,7 @@ export function DownloadActivityButton({
           ref={triggerRef}
           type="button"
           className="astrid-download-activity__trigger"
-          aria-label={t("Show download activity")}
+          aria-label={`${t("Show download activity")}, ${activityLabel}`}
           aria-haspopup="dialog"
           aria-expanded={open}
           data-open={open || undefined}
@@ -257,10 +259,10 @@ export function DownloadActivityButton({
                 zIndex: 4000,
               }}
             >
-              <header className="astrid-activity-popover__header">
+              <div className="astrid-activity-popover__header">
                 <h2 className="astrid-activity-popover__title">{t("Downloads")}</h2>
                 <span className="astrid-download-activity__counts">{counts}</span>
-              </header>
+              </div>
 
               {!hasActivity ? (
                 <div className="astrid-activity-popover__quiet">
@@ -287,7 +289,7 @@ export function DownloadActivityButton({
                 </ul>
               )}
 
-              <footer className="astrid-activity-popover__footer">
+              <div className="astrid-activity-popover__footer">
                 <Button
                   type="button"
                   size="sm"
@@ -298,7 +300,7 @@ export function DownloadActivityButton({
                 >
                   {t("View Downloads")}
                 </Button>
-              </footer>
+              </div>
             </div>,
             document.body,
           )

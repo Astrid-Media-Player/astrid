@@ -10,7 +10,7 @@
   flex-wrap: wrap;
   gap: var(--space-3);
 }
-.release-calendar h3 {
+.release-calendar h2 {
   font-size: var(--text-title3);
   font-weight: var(--weight-section);
   letter-spacing: -0.005em;

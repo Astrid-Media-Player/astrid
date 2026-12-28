@@ -78,7 +78,7 @@ describe.each([
   it("offer an action as soon as the list has it", () => {
     mount();
     const onPlay = vi.fn();
-    const play = () => container.querySelector<HTMLButtonElement>('button[aria-label="Play"]');
+    const play = () => container.querySelector<HTMLButtonElement>('button[aria-label="Play a"]');
     show(list({ items: [card("a")], onOpen: () => {} }));
     expect(play()).toBeNull();
     show(list({ items: [card("a")], onOpen: () => {}, onPlay }));

@@ -36,7 +36,7 @@
   /* --- Text --- */
   --text-primary: #f3ece4;
   --text-secondary: rgba(243, 236, 228, 0.66);
-  --text-tertiary: rgba(243, 236, 228, 0.52);
+  --text-tertiary: rgba(243, 236, 228, 0.56);
 
   /* --- Lines ---
    * Borders are a last resort: surfaces separate by tone first. Where a line
@@ -45,8 +45,10 @@
    * recedes into the surface rather than boxing the component in. */
   --border: rgba(243, 236, 228, 0.07);
   --border-strong: rgba(243, 236, 228, 0.13);
-  /* A switch or checkbox reads by its fill. High Contrast adds an edge. */
+  /* A switch reads by its white thumb, so only High Contrast gives it an edge.
+   * An empty checkbox has nothing else to show where it is. */
   --control-border: transparent;
+  --checkbox-border: rgba(243, 236, 228, 0.42);
   /* A segmented control or tab strip, and its selected option. */
   --segment-track: rgba(243, 236, 228, 0.055);
   --segment-selected: rgba(243, 236, 228, 0.14);
@@ -63,7 +65,8 @@
   --accent-contrast: #ffffff;
   --accent-soft: color-mix(in srgb, var(--accent) 20%, transparent);
   --accent-soft-strong: color-mix(in srgb, var(--accent) 30%, transparent);
-  --focus-ring: var(--accent-hover);
+  /* Light enough to stand out from every surface and from the accent itself. */
+  --focus-ring: color-mix(in srgb, var(--accent) 60%, white);
   --preview-light: color-mix(in srgb, var(--accent) 20%, #a09a94);
   --preview-shadow: color-mix(in srgb, var(--accent) 16%, var(--bg));
   --preview-mid: color-mix(in srgb, var(--accent) 32%, #39332e);
@@ -79,7 +82,7 @@
   --success-soft: rgba(127, 184, 148, 0.14);
   --warning: #d1a25e;
   --warning-soft: rgba(209, 162, 94, 0.14);
-  --danger: #d8776d;
+  --danger: #e2897f;
   --danger-soft: rgba(216, 119, 109, 0.14);
   --info: rgba(243, 236, 228, 0.72);
   --info-soft: rgba(243, 236, 228, 0.07);
@@ -240,6 +243,9 @@
   --border: #888;
   --border-strong: #ccc;
   --control-border: #ccc;
+  --checkbox-border: #ccc;
+  --segment-selected: rgba(255, 255, 255, 0.34);
+  --focus-ring: #fff;
   --separator: #777;
 }
 :root[data-poster-size="compact"] {

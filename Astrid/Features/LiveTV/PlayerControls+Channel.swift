@@ -11,11 +11,7 @@ extension PlayerControls {
     /// The channel shows no picture, so there is nothing to pause or adjust.
     var showsChannelMessage: Bool { model.channel?.message != nil }
 
-    var hasSubtitleMenu: Bool {
-        if showsChannelMessage { return false }
-        guard let channel = model.channel, channel.isLive else { return true }
-        return !channel.captions.isEmpty
-    }
+    var hasSubtitleMenu: Bool { model.offersSubtitleMenu }
 
     func favouriteButton(_ channel: PlayerChannel) -> some View {
         let label = channel.isFavorite

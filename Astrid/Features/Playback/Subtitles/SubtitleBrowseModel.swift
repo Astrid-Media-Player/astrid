@@ -331,6 +331,7 @@ final class SubtitleBrowseModel {
         }
     }
 
+    var resultCount: Int { ranked.count }
     var hasMoreRows: Bool { visibleCount < ranked.count }
 
     /// Loads the next page of rows as the list scrolls toward its end.

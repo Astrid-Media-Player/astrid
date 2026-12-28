@@ -1,3 +1,5 @@
+import { useFieldDescription } from "./fieldDescription";
+import { useHeldDisabled } from "../../hooks/useHeldDisabled";
 import { forwardRef, useId, useRef, useState } from "react";
 import type { FocusEventHandler, MouseEventHandler } from "react";
 import { Icon } from "../common/Icon";
@@ -66,9 +68,13 @@ export const SearchableSelect = forwardRef<HTMLButtonElement, SearchableSelectPr
     const uid = useId();
     const controlID = id ?? uid;
     const listID = `${uid}-listbox`;
+    const hintID = `${uid}-hint`;
+    const description = useFieldDescription(hint ? hintID : undefined);
     const triggerRef = useRef<HTMLButtonElement | null>(null);
+    const { props: disabledProps } = useHeldDisabled(triggerRef, disabled);
     const [open, setOpen] = useState(false);
     const selected = options.find((option) => option.value === value);
+    const name = ariaLabel ?? label;
     const setTriggerRef = (node: HTMLButtonElement | null) => {
       triggerRef.current = node;
       if (typeof ref === "function") ref(node);
@@ -89,19 +95,24 @@ export const SearchableSelect = forwardRef<HTMLButtonElement, SearchableSelectPr
           ]
             .filter(Boolean)
             .join(" ")}
-          aria-haspopup="listbox"
+          aria-haspopup="dialog"
           aria-expanded={open}
           aria-controls={open ? listID : undefined}
-          aria-label={ariaLabel ?? label}
+          aria-describedby={description}
+          aria-label={
+            name && selected && !name.endsWith(`: ${selected.label}`)
+              ? `${name}: ${selected.label}`
+              : name
+          }
           aria-invalid={invalid || undefined}
-          disabled={disabled}
+          {...disabledProps}
           onMouseEnter={onMouseEnter}
           onMouseLeave={onMouseLeave}
           onFocus={onFocus}
           onBlur={onBlur}
-          onClick={() => setOpen(!open)}
+          onClick={() => !disabled && setOpen(!open)}
           onKeyDown={(event) => {
-            if (!open && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+            if (!disabled && !open && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
               event.preventDefault();
               setOpen(true);
             }
@@ -140,7 +151,11 @@ export const SearchableSelect = forwardRef<HTMLButtonElement, SearchableSelectPr
       <div className="astrid-field">
         {label ? <label htmlFor={controlID}>{label}</label> : null}
         {field}
-        {hint ? <span className="astrid-field__hint">{hint}</span> : null}
+        {hint ? (
+          <span id={hintID} className="astrid-field__hint">
+            {hint}
+          </span>
+        ) : null}
       </div>
     );
   },

@@ -74,7 +74,7 @@ describe("EpisodeRow", () => {
       <EpisodeRow episode={episode()} onOpen={noop} onPlay={noop} onToggleWatched={noop} />,
     );
     expect(unwatched).toContain('data-watched="false"');
-    expect(unwatched).toContain('aria-label="Mark episode as watched"');
+    expect(unwatched).toContain('aria-checked="false"');
     expect(unwatched).not.toContain("astrid-episode__still-progress");
 
     const watched = renderRowMarkup(
@@ -86,7 +86,7 @@ describe("EpisodeRow", () => {
       />,
     );
     expect(watched).toContain('data-watched="true"');
-    expect(watched).toContain('aria-label="Mark episode as unwatched"');
+    expect(watched).toContain('aria-checked="true"');
   });
 
   it("plays from the thumbnail and opens details from the title", () => {
@@ -609,5 +609,5 @@ it("renders the inline download control for available and downloaded states", ()
   );
   expect(downloaded).toContain('data-download-state="downloaded"');
   expect(downloaded).toContain("Downloaded");
-  expect(downloaded).toContain('aria-label="Play Download"');
+  expect(downloaded).toContain('aria-label="Play Download · ');
 });

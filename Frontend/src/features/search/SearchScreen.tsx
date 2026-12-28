@@ -163,6 +163,11 @@ export function SearchScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scope]);
 
+  // An empty search says so itself.
+  const found =
+    hasQuery && loaded?.loading === "loaded" && loaded.query === trimmed
+      ? (loaded.total ?? loaded.items.length + loaded.people.length)
+      : 0;
   const loadMore = () => search.continuePage(Commands.searchMore, {}, appendState);
 
   const activeScope = (loaded?.scope as SearchScope | undefined) ?? scope;
@@ -210,7 +215,7 @@ export function SearchScreen({
   return (
     <div className="astrid-page--scroll astrid-search">
       <div className="astrid-search__header">
-        <h2 className="astrid-page__title">{hasQuery ? t("Search") : t("Explore")}</h2>
+        <h1 className="astrid-page__title">{hasQuery ? t("Search") : t("Explore")}</h1>
         {hasQuery && loaded?.total && loaded.totalExact ? (
           <span className="astrid-carousel__count">
             {t(loaded.total === 1 ? "1 result" : "{count} results", { count: loaded.total })}
@@ -226,6 +231,9 @@ export function SearchScreen({
         ) : null}
       </div>
 
+      <span role="status" className="astrid-visually-hidden">
+        {found > 0 ? t(found === 1 ? "1 result" : "{count} results", { count: found }) : ""}
+      </span>
       {scopes || filters.length ? (
         <FilterToolbar
           label={t("Search filters")}
@@ -373,7 +381,7 @@ function QueryView({
     <>
       {state.people.length > 0 ? (
         <section className="astrid-search__group" aria-label={t("People")}>
-          <h3 className="astrid-search__group-title">{t("People")}</h3>
+          <h2 className="astrid-search__group-title">{t("People")}</h2>
           <PeopleRow people={state.people} onOpen={openPerson} />
         </section>
       ) : null}
@@ -382,15 +390,16 @@ function QueryView({
         <section className="astrid-search__group" aria-label={t("Titles")}>
           {titles.toolbar(
             <div className="astrid-page__heading">
-              <h3 className="astrid-search__group-title">{t("Titles")}</h3>
+              <h2 className="astrid-search__group-title">{t("Titles")}</h2>
               {titles.button}
             </div>,
           )}
-          <div className="astrid-grid">
+          <div className="astrid-grid" role="list">
             {state.items.map((card) => (
               <PosterCard
                 key={card.id}
                 card={card}
+                inList
                 onOpen={openTitle}
                 onPlay={playCard}
                 onEditMetadata={onEditMetadata ? () => onEditMetadata(card) : undefined}
@@ -467,15 +476,16 @@ function SuggestionsView({
         <section className="astrid-search__group" aria-label={t("Top results")}>
           {titles.toolbar(
             <div className="astrid-page__heading">
-              <h3 className="astrid-search__group-title">{t("Top results")}</h3>
+              <h2 className="astrid-search__group-title">{t("Top results")}</h2>
               {titles.button}
             </div>,
           )}
-          <div className="astrid-grid">
+          <div className="astrid-grid" role="list">
             {data.topResults.map((card) => (
               <PosterCard
                 key={card.id}
                 card={card}
+                inList
                 onOpen={openTitle}
                 onPlay={playCard}
                 onEditMetadata={onEditMetadata ? () => onEditMetadata(card) : undefined}
@@ -489,7 +499,7 @@ function SuggestionsView({
       ) : null}
       {data.people.length > 0 ? (
         <section className="astrid-search__group" aria-label={t("People")}>
-          <h3 className="astrid-search__group-title">{t("People")}</h3>
+          <h2 className="astrid-search__group-title">{t("People")}</h2>
           <PeopleRow people={data.people} onOpen={openPerson} />
         </section>
       ) : null}

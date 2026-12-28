@@ -138,6 +138,18 @@ extension PlayerModel {
     }
 
     /// Opens a player menu (drawn as an Astrid dialog over the picture).
+    /// Whether there is anything to choose in the subtitles menu.
+    var offersSubtitleMenu: Bool {
+        if channel?.message != nil { return false }
+        guard let channel = channel, channel.isLive else { return true }
+        return !channel.captions.isEmpty
+    }
+
+    /// A live session has one picture, one sound and one speed.
+    var offersSettingsMenu: Bool {
+        channel?.isLive != true && channel?.message == nil
+    }
+
     func openMenu(_ menu: PlayerMenu) {
         openMenu = menu
     }

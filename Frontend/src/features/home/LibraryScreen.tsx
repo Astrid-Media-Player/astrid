@@ -1,5 +1,6 @@
 import { Tabs } from "../../components/common/Tabs";
 import { DIALOG_CLOSE_MS } from "../../hooks/useDialogTransition";
+import { isFocusLost } from "../../hooks/useFocusTrap";
 import { DialogPresence } from "../../components/common/DialogPresence";
 import { Button } from "../../components/common/Button";
 import { PageContinuation } from "../../components/common/PageContinuation";
@@ -125,14 +126,23 @@ export function LibraryScreen(props: LibraryScreenProps) {
 
   const title = props.libraryName ?? "";
 
+  // The Library tab draws the strip inside its own layout, so choosing a tab can
+  // replace the button that was pressed.
+  const picked = useRef<LibraryTab>();
   const selectTab = (next: LibraryTab) => {
+    picked.current = next;
     setTab(next);
   };
+  useEffect(() => {
+    if (picked.current === tab && isFocusLost())
+      document.getElementById(`astrid-library-tab-${tab}`)?.focus({ preventScroll: true });
+    picked.current = undefined;
+  }, [tab]);
 
   const renderHeader = (count?: string) => (
     <header className="astrid-library__header">
       <div className="astrid-library__heading">
-        <h2 className="astrid-page__title">{title}</h2>
+        <h1 className="astrid-page__title">{title}</h1>
         {count && <span className="astrid-library__count">{count}</span>}
       </div>
       <Tabs
@@ -154,7 +164,9 @@ export function LibraryScreen(props: LibraryScreenProps) {
       {tab !== "library" && renderHeader()}
 
       {tab === "recommended" ? (
-        <RecommendedTab {...props} />
+        <TabPanel id="recommended">
+          <RecommendedTab {...props} />
+        </TabPanel>
       ) : tab === "library" ? (
         <LibraryTitlesTab
           key={libraryID}
@@ -167,18 +179,34 @@ export function LibraryScreen(props: LibraryScreenProps) {
           kind={props.libraryKind}
         />
       ) : (
-        <CollectionsTab
-          libraryID={libraryID}
-          libraryName={title}
-          onOpen={(collection) =>
-            props.openCollection?.({
-              id: collection.id,
-              source: collection.source,
-              title: collection.title,
-            })
-          }
-        />
+        <TabPanel id="collections">
+          <CollectionsTab
+            libraryID={libraryID}
+            libraryName={title}
+            onOpen={(collection) =>
+              props.openCollection?.({
+                id: collection.id,
+                source: collection.source,
+                title: collection.title,
+              })
+            }
+          />
+        </TabPanel>
       )}
+    </div>
+  );
+}
+
+/** What a tab shows, whether it is loading, failed or ready. */
+function TabPanel({ id, children }: { id: LibraryTab; children: React.ReactNode }) {
+  return (
+    <div
+      className="astrid-library__tab-panel"
+      role="tabpanel"
+      id={`astrid-library-panel-${id}`}
+      aria-labelledby={`astrid-library-tab-${id}`}
+    >
+      {children}
     </div>
   );
 }
@@ -228,12 +256,7 @@ function RecommendedTab({
   const rows = state.groups.flatMap((group) => group.rows);
   if (rows.length === 0 || rows.every((row) => row.items.length === 0)) {
     return (
-      <div
-        className="astrid-library__panel astrid-library__panel--rows"
-        role="tabpanel"
-        id="astrid-library-panel-recommended"
-        aria-labelledby="astrid-library-tab-recommended"
-      >
+      <div className="astrid-library__panel astrid-library__panel--rows">
         <StateView
           icon={
             state.library?.kind === "tvShows"
@@ -253,12 +276,7 @@ function RecommendedTab({
   }
 
   return (
-    <div
-      className="astrid-library__panel astrid-library__panel--rows"
-      role="tabpanel"
-      id="astrid-library-panel-recommended"
-      aria-labelledby="astrid-library-tab-recommended"
-    >
+    <div className="astrid-library__panel astrid-library__panel--rows">
       {state.groups.map((group) => (
         <div key={group.group} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
           {group.rows.map((row) => (
@@ -516,12 +534,7 @@ function CollectionsTab({
   const canCreate = capabilities.data?.canCreate === true;
   const empty = state.groups.length === 0 && state.ungrouped.length === 0;
   return (
-    <div
-      className="astrid-library__panel astrid-library__panel--rows"
-      role="tabpanel"
-      id="astrid-library-panel-collections"
-      aria-labelledby="astrid-library-tab-collections"
-    >
+    <div className="astrid-library__panel astrid-library__panel--rows">
       {empty ? (
         <StateView
           icon="library"
@@ -546,7 +559,7 @@ function CollectionsTab({
               className="astrid-library__collections-group"
               aria-label={group.name}
             >
-              <h3 className="astrid-library__collections-title">{group.name}</h3>
+              <h2 className="astrid-library__collections-title">{group.name}</h2>
               <CollectionGrid collections={group.collections} onOpen={onOpen} />
             </section>
           ))}

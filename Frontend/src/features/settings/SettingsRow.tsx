@@ -1,3 +1,5 @@
+import { useId } from "react";
+import { FieldDescriptionContext } from "../../components/forms/fieldDescription";
 import { Icon } from "../../components/common/Icon";
 import { t } from "../../i18n";
 import type { ReactNode } from "react";
@@ -41,6 +43,9 @@ export function SettingsFact({
 
 interface SettingsRowProps extends RowProps {
   details?: ReactNode;
+  /** Names the row's buttons as a group, for actions such as "Sign out" that say
+   * nothing about what they act on. */
+  actionsLabel?: string;
   leading?: ReactNode;
   className?: string;
   controlClassName?: string;
@@ -49,20 +54,34 @@ interface SettingsRowProps extends RowProps {
 export function SettingsRow({
   label,
   details,
+  actionsLabel,
   leading,
   children,
   className = "",
   controlClassName = "",
   ...attributes
 }: SettingsRowProps) {
+  const detailsID = useId();
   return (
     <div className={`astrid-pref-row ${className}`.trim()} {...attributes}>
       {leading}
       <div className="astrid-pref-row__text">
         <SettingsLabel className="astrid-pref-row__label">{label}</SettingsLabel>
-        {details}
+        {details ? (
+          <div id={detailsID} className="astrid-pref-row__details">
+            {details}
+          </div>
+        ) : null}
       </div>
-      <div className={`astrid-pref-row__control ${controlClassName}`.trim()}>{children}</div>
+      <FieldDescriptionContext.Provider value={details ? detailsID : undefined}>
+        <div
+          className={`astrid-pref-row__control ${controlClassName}`.trim()}
+          role={actionsLabel ? "group" : undefined}
+          aria-label={actionsLabel}
+        >
+          {children}
+        </div>
+      </FieldDescriptionContext.Provider>
     </div>
   );
 }

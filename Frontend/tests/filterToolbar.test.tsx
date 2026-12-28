@@ -103,8 +103,8 @@ describe("FilterToolbar", () => {
   it("keeps the grouped filters open while several are chosen", () => {
     show();
     press(named("Filters"));
-    expect(document.activeElement).toBe(named("Rating"));
-    press(named("Rating"));
+    expect(document.activeElement).toBe(named("Rating: Any"));
+    press(named("Rating: Any"));
     act(() => {
       list()!.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
     });
@@ -115,7 +115,7 @@ describe("FilterToolbar", () => {
       window.dispatchEvent(new Event("scroll"));
     });
     expect(panel()).not.toBeNull();
-    press(named("Audio"));
+    press(named("Audio: Any"));
     pick("French");
     expect(chips()).toEqual(["Rating: PG", "Audio: French"]);
     act(() => {
@@ -127,11 +127,11 @@ describe("FilterToolbar", () => {
   it("closes one layer for each Escape and returns focus to its button", () => {
     show();
     press(named("Filters"));
-    press(named("Rating"));
+    press(named("Rating: Any"));
     key("Escape");
     expect(list()).toBeNull();
     expect(panel()).not.toBeNull();
-    expect(document.activeElement).toBe(named("Rating"));
+    expect(document.activeElement).toBe(named("Rating: Any"));
     key("Escape");
     expect(panel()).toBeNull();
     expect(document.activeElement).toBe(named("Filters"));

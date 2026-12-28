@@ -13,6 +13,7 @@ import { ServerActionsDisabled } from "../../hooks/useServerUnavailable";
 import {
   PosterIndicators,
   QuickActions,
+  posterUnplayedCount,
   posterContentRatingDescription,
   useWatchedAction,
 } from "./PosterAppearance";
@@ -55,6 +56,7 @@ export function PosterCard({
   extraMenuItems,
   onExtraMenuSelect,
   selection,
+  inList = false,
 }: {
   card: CatalogCardPayload;
   /** Landscape presentation for stills-led rows (Continue Watching): the 16:9
@@ -99,6 +101,8 @@ export function PosterCard({
   /** Extra right-click actions appended to the card's shared contextual menu
    * (for example download management). Callers provide unique ids. */
   extraMenuItems?: ContextMenuItem[];
+  /** The card stands in a `list`, which VoiceOver counts and steps through. */
+  inList?: boolean;
   /** Handles an item selected from `extraMenuItems`. */
   onExtraMenuSelect?: (id: string) => void;
   /** The card can be selected with others on its page. */
@@ -117,6 +121,7 @@ export function PosterCard({
   const appearance = useAppearance();
   const contentRatingDescription = posterContentRatingDescription(card, appearance);
   const contentRatingDescriptionID = useId();
+  const statusID = useId();
   // Per-item refresh in flight (from the shared refresh store): the menu item
   // says "Refreshing metadata…" and is disabled so it cannot be sent twice.
   const refreshing = useItemRefreshBusy(card.id) || refreshMetadataBusy;
@@ -159,6 +164,17 @@ export function PosterCard({
 
   const progress = card.progress ?? 0;
   const hasResumePoint = !card.isWatched && progress > 0 && progress < 1;
+  // The marks drawn on the artwork, in words.
+  const unplayed = posterUnplayedCount(card, appearance);
+  const status = card.isWatched
+    ? t("Watched")
+    : hasResumePoint
+      ? t("{percent} watched", { percent: formatPercent(progress) })
+      : unplayed
+        ? t("{count, plural, one {# unwatched episode} other {# unwatched episodes}}", {
+            count: unplayed,
+          })
+        : undefined;
   const selecting = selection?.active === true;
   // Taking the click on its way down keeps selecting from ever opening or
   // playing a title, whichever part of the card is under the pointer.
@@ -174,6 +190,7 @@ export function PosterCard({
       data-selecting={selecting || undefined}
       data-selected={(selecting && selection?.selected) || undefined}
       onClickCapture={selection ? selectOnClick : undefined}
+      role={inList ? "listitem" : undefined}
       data-card-id={card.id}
       data-arrived={arrived || undefined}
       data-layout={landscape ? "landscape" : undefined}
@@ -187,7 +204,11 @@ export function PosterCard({
           aria-label={card.headline}
           role={selecting ? "checkbox" : undefined}
           aria-checked={selecting ? selection?.selected : undefined}
-          aria-describedby={contentRatingDescription ? contentRatingDescriptionID : undefined}
+          aria-describedby={
+            [status && statusID, contentRatingDescription && contentRatingDescriptionID]
+              .filter(Boolean)
+              .join(" ") || undefined
+          }
         >
           <div className="astrid-poster-card__media">
             {image.src ? (
@@ -244,8 +265,15 @@ export function PosterCard({
             {selecting && selection.selected ? <Icon name="check" size={14} /> : null}
           </button>
         ) : null}
-        {onPlay && card.isPlayable && !selecting ? <PlayBadge onClick={handlePlay} /> : null}
+        {onPlay && card.isPlayable && !selecting ? (
+          <PlayBadge title={card.headline} onClick={handlePlay} />
+        ) : null}
       </div>
+      {status ? (
+        <span id={statusID} className="astrid-visually-hidden">
+          {status}
+        </span>
+      ) : null}
       {contentRatingDescription ? (
         <span id={contentRatingDescriptionID} className="astrid-visually-hidden">
           {contentRatingDescription}
@@ -262,11 +290,13 @@ export function PosterCard({
       {watched.failed ? <span role="alert">{t("Couldn't update. Try again.")}</span> : null}
       {/* The title and subtitle are their own clickable targets, so the
           lettering opens the title just like the poster does. For an episode
-          the title is the show and the subtitle is the episode itself. */}
+          the title is the show and the subtitle is the episode itself. The
+          title repeats the artwork's button, so only the pointer needs it. */}
       <button
         type="button"
         className="astrid-poster-card__title"
-        tabIndex={selecting ? -1 : undefined}
+        tabIndex={-1}
+        aria-hidden="true"
         onClick={handleOpen}
       >
         {card.headline}
@@ -462,14 +492,14 @@ export function PosterFallback({ title }: { title: string }) {
   return <div className="astrid-poster-card__fallback">{title.charAt(0).toUpperCase()}</div>;
 }
 
-function PlayBadge({ onClick }: { onClick: (e: React.MouseEvent) => void }) {
+function PlayBadge({ title, onClick }: { title: string; onClick: (e: React.MouseEvent) => void }) {
   return (
     <Tooltip label={t("Play")}>
       <button
         type="button"
         className="astrid-poster-card__play astrid-play-disc"
         onClick={onClick}
-        aria-label={t("Play")}
+        aria-label={t("Play {title}", { title })}
       >
         <PlayDiscIcon />
       </button>
@@ -580,6 +610,7 @@ const ListCard = memo(function ListCard({
   return (
     <PosterCard
       card={card}
+      inList
       {...actions}
       {...rest}
       selection={
@@ -686,17 +717,15 @@ export function PosterRow({
         itemCount={items.length}
         live={{ ids: items.map((card) => card.id), revision: liveRevision }}
         ariaLabel={title}
+        role="list"
       >
         {items.map((card) => {
           if (removingIDs?.has(card.id)) {
             return (
-              <div
-                key={card.id}
-                className="astrid-row__item"
-                role="status"
-                aria-busy="true"
-                aria-label={t("Loading…")}
-              >
+              <div key={card.id} className="astrid-row__item" role="listitem" aria-busy="true">
+                <span role="status" className="astrid-visually-hidden">
+                  {t("Loading…")}
+                </span>
                 <CardSkeleton landscape={layout === "landscape"} />
               </div>
             );
@@ -787,7 +816,7 @@ export function PosterGrid({
     return <>{empty}</>;
   }
   return (
-    <div className="astrid-grid" ref={gridRef}>
+    <div className="astrid-grid" ref={gridRef} role="list">
       <LiveItems
         container={gridRef}
         ids={items.map((card) => card.id)}

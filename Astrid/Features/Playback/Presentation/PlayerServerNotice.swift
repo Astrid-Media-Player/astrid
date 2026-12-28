@@ -39,6 +39,7 @@ struct PlayerServerNotice: Identifiable {
 struct PlayerServerBanner: View {
     let notice: PlayerServerNotice
     let dismiss: () -> Void
+    @Environment(\.accessibilityVoiceOverEnabled) private var usesVoiceOver
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -61,7 +62,10 @@ struct PlayerServerBanner: View {
             in: RoundedRectangle(cornerRadius: AstridTokens.radiusLg, style: .continuous))
         .shadow(color: .black.opacity(0.4), radius: 12, y: 4)
         .padding(.horizontal)
+        .announces([notice.title, notice.message].compactMap(\.self).joined(separator: ". "))
         .task(id: notice.id) {
+            // Finding it with VoiceOver can take longer than it would stay.
+            guard !usesVoiceOver else { return }
             do { try await Task.sleep(for: .seconds(12)) } catch { return }
             dismiss()
         }

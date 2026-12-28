@@ -45,6 +45,23 @@ struct PlayerControlsVisibilityTests {
         #expect(!controls.isHideScheduled)
     }
 
+    /// Each control takes another press of Tab, so half a second is not enough.
+    @Test
+    func tabBringsTheControlsUpForLongEnoughToUseThem() {
+        let timer = ManualControlsTimer()
+        let controls = PlayerControlsVisibility(delay: .milliseconds(20), scheduleTimer: timer.schedule)
+        controls.setPlaying(true)
+        timer.advance(by: .milliseconds(20))
+        #expect(!controls.isShown)
+
+        controls.revealForKeyboard()
+        #expect(controls.isShown)
+        timer.advance(by: .milliseconds(4999))
+        #expect(controls.isShown)
+        timer.advance(by: .milliseconds(1))
+        #expect(!controls.isShown)
+    }
+
     /// VoiceOver never moves the pointer, so controls that hid could not return.
     @Test
     func controlsStayUpForAssistiveNavigation() {

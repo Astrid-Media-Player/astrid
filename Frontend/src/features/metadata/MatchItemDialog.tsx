@@ -19,7 +19,7 @@ import { Button } from "../../components/common/Button";
 import { Tooltip } from "../../components/common/Tooltip";
 import { ArtworkImage } from "../../components/media/ArtworkImage";
 import { Skeleton } from "../../components/common/Skeleton";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { isSearchableSelectTarget } from "../../components/forms/selectNavigation";
 import { useDialogTransition } from "../../hooks/useDialogTransition";
@@ -49,17 +49,6 @@ export function MatchItemDialog({
   const terms = useLibraryTerms();
   const sheet = useRef<HTMLDivElement>(null);
   useFocusTrap(sheet);
-
-  useLayoutEffect(() => {
-    // The context menu restores focus to its trigger before opening Match.
-    // Move focus into the dialog immediately, even while metadata loads.
-    const previous = document.activeElement;
-    sheet.current?.focus({ preventScroll: true });
-    return () => {
-      if (previous instanceof HTMLElement && previous.isConnected)
-        previous.focus({ preventScroll: true });
-    };
-  }, []);
 
   const [state, setState] = useState<MetadataEditState | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -236,7 +225,7 @@ export function MatchItemDialog({
           </button>
         </Tooltip>
         <div className="astrid-match">
-          <header className="astrid-match__header">
+          <div className="astrid-match__header">
             <h2 id="astrid-match-dialog-title" className="astrid-match__title">
               {t("Fix match")}
             </h2>
@@ -252,7 +241,7 @@ export function MatchItemDialog({
               </p>
             ) : null}
             {item ? <MatchFolders paths={item.folderPaths ?? []} /> : null}
-          </header>
+          </div>
 
           {shownError && !failure ? <Notice tone="error">{shownError}</Notice> : null}
 
@@ -366,6 +355,11 @@ export function MatchItemDialog({
                       />
                     ) : (
                       <>
+                        <span role="status" className="astrid-visually-hidden">
+                          {t(candidates.length === 1 ? "1 result" : "{count} results", {
+                            count: candidates.length,
+                          })}
+                        </span>
                         {state.matchResults.truncated ? (
                           <p className="astrid-metadata-match__hint">
                             {t(
@@ -375,9 +369,8 @@ export function MatchItemDialog({
                         ) : null}
                         <div
                           className="astrid-match__list"
-                          role="listbox"
+                          role="group"
                           aria-label={t("Match results")}
-                          tabIndex={0}
                         >
                           {candidates.map((candidate) => {
                             const selected = candidate.id === selectedID;
@@ -388,8 +381,7 @@ export function MatchItemDialog({
                               <button
                                 key={candidate.id}
                                 type="button"
-                                role="option"
-                                aria-selected={selected}
+                                aria-pressed={selected}
                                 className="astrid-match__candidate"
                                 data-selected={selected || undefined}
                                 onClick={() => setSelectedID(selected ? null : candidate.id)}
@@ -452,7 +444,7 @@ export function MatchItemDialog({
             ) : null}
           </div>
 
-          <footer className="astrid-match__footer">
+          <div className="astrid-match__footer">
             <Button type="button" onClick={onClose} disabled={matchBusy}>
               {t("Cancel")}
             </Button>
@@ -464,7 +456,7 @@ export function MatchItemDialog({
             >
               {matchPhase === "applying" ? t("Applying…") : t("Apply")}
             </Button>
-          </footer>
+          </div>
         </div>
       </div>
     </div>

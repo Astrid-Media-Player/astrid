@@ -198,7 +198,7 @@ export function DownloadDialog({
         aria-modal="true"
         aria-labelledby={titleID}
       >
-        <header className="astrid-download-dialog__header">
+        <div className="astrid-download-dialog__header">
           <div className="astrid-download-dialog__hero">
             {target.posterURL && !posterFailed ? (
               <ArtworkImage
@@ -239,7 +239,7 @@ export function DownloadDialog({
           >
             <Icon name="close" size={16} />
           </button>
-        </header>
+        </div>
 
         <div className="astrid-download-dialog__scroll">
           {!isChangeQuality && canChooseScope && target.seasons ? (
@@ -346,7 +346,7 @@ export function DownloadDialog({
           </fieldset>
         </div>
 
-        <footer className="astrid-download-dialog__footer">
+        <div className="astrid-download-dialog__footer">
           {selectedEstimate !== undefined ? (
             <p className="astrid-download-dialog__estimate" role="status">
               <Icon name="folder" size={15} />
@@ -384,7 +384,7 @@ export function DownloadDialog({
               {busy ? (isChangeQuality ? t("Changing…") : t("Starting…")) : confirmLabel}
             </Button>
           </div>
-        </footer>
+        </div>
       </div>
     </div>,
     document.body,

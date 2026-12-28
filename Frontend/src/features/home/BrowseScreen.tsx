@@ -195,7 +195,7 @@ export function BrowseScreen({
     <div className="astrid-page--scroll">
       {titles.toolbar(
         <header className="astrid-page__heading">
-          <h2 className="astrid-page__title">{t(TITLES[kind] ?? "Watchlist")}</h2>
+          <h1 className="astrid-page__title">{t(TITLES[kind] ?? "Watchlist")}</h1>
           <div className="astrid-page__heading-actions">
             {onOpenWrapped ? (
               <Button type="button" onClick={(event) => onOpenWrapped(event.currentTarget)}>

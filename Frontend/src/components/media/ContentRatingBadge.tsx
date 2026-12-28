@@ -181,6 +181,7 @@ export function ContentRatingBadge({
       <span
         className={className}
         style={style}
+        role="img"
         tabIndex={focusable ? 0 : undefined}
         aria-label={contentRatingAccessibleLabel(rating, guidance)}
       >

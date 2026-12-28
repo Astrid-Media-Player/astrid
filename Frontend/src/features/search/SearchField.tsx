@@ -142,6 +142,7 @@ export function SearchField({
         disabled={disabled}
         className="astrid-search-field__input"
         type="search"
+        role="combobox"
         placeholder={
           actions.hasLiveTV
             ? t("Search titles, people and channels…")
@@ -310,6 +311,7 @@ function Preview({
   );
   useTitleChangeRefresh(refresh);
   const hasChannels = channels.items.length > 0;
+  const found = data ? data.items.length + data.people.length + channels.items.length : 0;
   const liveTV = <LiveTVQuickRows matches={channels} onPick={commit} />;
   if (error || data?.failure)
     return (
@@ -376,6 +378,9 @@ function Preview({
   const split = isSplit ? 5 : data.items.length;
   return (
     <>
+      <span role="status" className="astrid-visually-hidden">
+        {t(found === 1 ? "1 result" : "{count} results", { count: found })}
+      </span>
       {data.items.length ? <h3>{isSplit ? t("Top results") : t("Titles")}</h3> : null}
       {data.items.slice(0, split).map(titleRow)}
       {liveTV}

@@ -4,7 +4,7 @@ import { errorMessage } from "../../bridge/client";
 // sign-in providers, signed-in devices, app keys and the acting profile's
 // settings devices. These are account-level concerns, distinct from the acting
 // profile's own settings.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Commands } from "../../bridge/types";
 import type {
   AccountSecurityState,
@@ -388,6 +388,7 @@ export function SettingsIdentitiesCard({
             <SettingsRow
               key={identity.id}
               data-identity-row={identity.id}
+              actionsLabel={identityName(identity)}
               label={
                 <>
                   <RowIcon name="link" />
@@ -516,6 +517,7 @@ export function SettingsSessionsCard({
               <SettingsRow
                 key={session.id}
                 data-session-current={session.current || undefined}
+                actionsLabel={session.deviceName || t("Unknown device")}
                 className="astrid-session"
                 leading={<RowIcon name={platformIcon(session.devicePlatform)} />}
                 label={
@@ -618,6 +620,7 @@ export function SettingsAppKeysCard({
         {appKeys.keys.map((key) => (
           <SettingsRow
             key={key.id}
+            actionsLabel={key.name || t("Unknown device")}
             label={
               <>
                 <RowIcon name="key" />
@@ -722,6 +725,14 @@ export function SettingsDevicesCard({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
 
+  const card = useRef<HTMLElement>(null);
+  const stopEditing = (deviceID: string) => {
+    setEditing(null);
+    const row = Array.from(
+      card.current?.querySelectorAll<HTMLElement>("[data-device-row]") ?? [],
+    ).find((element) => element.dataset.deviceRow === deviceID);
+    row?.querySelector<HTMLElement>(".astrid-settings-device-actions button")?.focus();
+  };
   if (!state) return null;
   const devices = state.devices ?? [];
   const run = (command: DeviceCommand, device: SettingsDevicePayload, customName?: string) => {
@@ -746,7 +757,12 @@ export function SettingsDevicesCard({
   };
 
   return (
-    <section className="astrid-settings-card" data-setting="devices" aria-label={t("Devices")}>
+    <section
+      ref={card}
+      className="astrid-settings-card"
+      data-setting="devices"
+      aria-label={t("Devices")}
+    >
       <header className="astrid-settings-card__head">
         <h3>{t("Devices")}</h3>
         <p className="astrid-settings-card__hint">
@@ -777,6 +793,7 @@ export function SettingsDevicesCard({
               <SettingsRow
                 key={device.deviceID}
                 data-device-row={device.deviceID}
+                actionsLabel={displayName}
                 controlClassName="astrid-settings-device-actions"
                 label={
                   <>
@@ -808,10 +825,11 @@ export function SettingsDevicesCard({
                         .join(" · ")}
                     </span>
                     {editing === device.deviceID ? (
-                      <div className="astrid-settings-inline-field">
+                      <div className="astrid-settings-inline-field" data-owns-escape>
                         <input
                           className="astrid-input"
                           type="text"
+                          autoFocus
                           maxLength={120}
                           placeholder={device.deviceName}
                           aria-label={t("Device name")}
@@ -820,7 +838,7 @@ export function SettingsDevicesCard({
                           onChange={(event) => setName(event.target.value)}
                           onKeyDown={(event) => {
                             if (event.key === "Enter") saveName();
-                            if (event.key === "Escape") setEditing(null);
+                            if (event.key === "Escape") stopEditing(device.deviceID);
                           }}
                         />
                         <Button size="sm" variant="primary" disabled={busy} onClick={saveName}>
@@ -830,7 +848,7 @@ export function SettingsDevicesCard({
                           size="sm"
                           variant="subtle"
                           disabled={busy}
-                          onClick={() => setEditing(null)}
+                          onClick={() => stopEditing(device.deviceID)}
                         >
                           {t("Cancel")}
                         </Button>

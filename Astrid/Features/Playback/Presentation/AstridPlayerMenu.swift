@@ -382,83 +382,16 @@ private struct PlayerSettingHeader: View {
         .buttonStyle(PlayerTrackStyle())
         .onHover { isHovered = $0 }
         .pointingHand()
-        .accessibilityValue(expanded ? L10n.string("Expanded") : L10n.string("Collapsed"))
+        .accessibilityLabel(label)
+        .accessibilityValue([
+            value ?? L10n.string("Automatic"),
+            expanded ? L10n.string("Expanded") : L10n.string("Collapsed")
+        ].joined(separator: ", "))
+        .dialogControl(cornerRadius: AstridTokens.radiusSm, action: action)
     }
 }
 
-/// A plain menu row model for the dialog list.
-struct AstridMenuRowModel: Identifiable {
-    let id: String
-    let title: String
-    let detail: String?
-    let isSelected: Bool
-    let isEnabled: Bool
-    let action: () -> Void
-}
-
-/// One row of the menu dialog: title + detail leading, a trailing Phosphor
-/// check when selected, hover wash, accent-soft when selected.
-struct AstridMenuDialogRow<Leading: View>: View {
-    let row: AstridMenuRowModel
-    @ViewBuilder var leading: Leading
-    @State private var isHovered = false
-
-    var body: some View {
-        Button(action: row.action) { contents }
-            .buttonStyle(PlayerTrackStyle())
-            .disabled(!row.isEnabled)
-            .onHover { isHovered = $0 }
-            .pointingHand(row.isEnabled)
-            .animation(.easeInOut(duration: 0.12), value: isHovered)
-            .accessibilityAddTraits(row.isSelected ? .isSelected : [])
-    }
-
-    private var contents: some View {
-        HStack(spacing: 8) {
-            leading
-            VStack(alignment: .leading, spacing: 1) {
-                Text(row.title)
-                    .font(AstridFont.text(.callout))
-                    .foregroundStyle(row.isEnabled ? AstridTokens.textPrimary : AstridTokens.textTertiary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                if let detail = row.detail {
-                    Text(detail)
-                        .font(AstridFont.text(.caption2))
-                        .foregroundStyle(AstridTokens.textTertiary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            Spacer(minLength: 0)
-            if row.isSelected {
-                PhosphorIcon(name: .check)
-                    .frame(width: 15, height: 15)
-                    .foregroundStyle(AstridTokens.accent)
-                    .accessibilityHidden(true)
-            }
-        }
-        .padding(.vertical, 7)
-        .padding(.horizontal, 8)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            RoundedRectangle(cornerRadius: AstridTokens.radiusSm, style: .continuous)
-                .fill(background)
-        }
-        .contentShape(RoundedRectangle(cornerRadius: AstridTokens.radiusSm, style: .continuous))
-    }
-
-    private var background: Color {
-        if row.isSelected { return AstridTokens.accentSoft }
-        if isHovered, row.isEnabled { return AstridTokens.hoverWash }
-        return .clear
-    }
-}
-
-extension AstridMenuDialogRow where Leading == EmptyView {
-    init(row: AstridMenuRowModel) { self.init(row: row) { EmptyView() } }
-}
-
-private struct PlayerTrackStyle: ButtonStyle {
+struct PlayerTrackStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.opacity(configuration.isPressed ? 0.75 : 1)
     }
@@ -489,5 +422,6 @@ private struct DelayStepButton: View {
         .animation(.easeInOut(duration: 0.12), value: isHovered)
         .help(label)
         .accessibilityLabel(label)
+        .dialogControl(action: action)
     }
 }

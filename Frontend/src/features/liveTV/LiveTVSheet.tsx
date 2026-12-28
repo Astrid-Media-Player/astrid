@@ -60,19 +60,27 @@ export function LiveTVSheet({
   const [hidden, setHidden] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  const [announcement, announce] = useState("");
   useEffect(() => setRows(saved.data?.rows), [saved.data]);
   const changed =
     rows !== undefined && JSON.stringify(rows) !== JSON.stringify(saved.data?.rows ?? []);
 
   const update = (index: number, change: Partial<LiveTVHomeRow>) =>
     setRows((current) => current?.map((row, at) => (at === index ? { ...row, ...change } : row)));
-  const move = (index: number, step: -1 | 1) =>
-    setRows((current) => {
-      const next = [...(current ?? [])];
-      const [row] = next.splice(index, 1);
-      if (row) next.splice(index + step, 0, row);
-      return next;
-    });
+  const move = (index: number, step: -1 | 1) => {
+    const next = [...(rows ?? [])];
+    const [row] = next.splice(index, 1);
+    if (!row) return;
+    next.splice(index + step, 0, row);
+    setRows(next);
+    announce(
+      t("{title}, {position} of {count}", {
+        title: homeRowTitle(row),
+        position: index + step + 1,
+        count: next.length,
+      }),
+    );
+  };
   const add = (value: string) => {
     const { favoritesOnly, collectionID, group } = sourceFilter(value);
     const collection = lineup.collections.find((item) => item.id === collectionID);
@@ -127,7 +135,6 @@ export function LiveTVSheet({
       onClose={onClose}
       dirty={changed}
       busy={busy}
-      sectionsLabel={t("Live TV sections")}
       sidebar={
         <CollectionSheetNav
           label={t("Live TV sections")}
@@ -204,6 +211,9 @@ export function LiveTVSheet({
               </div>
             ) : (
               <>
+                <span className="astrid-visually-hidden" role="status">
+                  {announcement}
+                </span>
                 <div className="astrid-live-sheet__list">
                   {rows.map((row, index) => (
                     <HomeRowEditor
@@ -291,8 +301,11 @@ function HomeRowEditor({
             type="button"
             className="astrid-icon-button"
             aria-label={t("Move {title} up", { title })}
-            disabled={isFirst}
-            onClick={() => onMove(-1)}
+            // At the end of the list the button that was pressed keeps focus.
+            aria-disabled={isFirst || undefined}
+            onClick={() => {
+              if (!isFirst) onMove(-1);
+            }}
           >
             <Icon name="arrowUp" size={15} />
           </button>
@@ -302,8 +315,10 @@ function HomeRowEditor({
             type="button"
             className="astrid-icon-button"
             aria-label={t("Move {title} down", { title })}
-            disabled={isLast}
-            onClick={() => onMove(1)}
+            aria-disabled={isLast || undefined}
+            onClick={() => {
+              if (!isLast) onMove(1);
+            }}
           >
             <Icon name="arrowDown" size={15} />
           </button>

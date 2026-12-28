@@ -214,7 +214,7 @@ describe("Episode listing playback source", () => {
       h.container.querySelector<HTMLButtonElement>(".astrid-season-card__open")?.click();
     });
     const localPlay = h.container.querySelector<HTMLButtonElement>(".astrid-episode__still");
-    expect(localPlay?.getAttribute("aria-label")).toBe(t("Play Download"));
+    expect(localPlay?.getAttribute("aria-label")).toBe("Play Download · S1 E1 · Pilot");
     await act(async () => {
       localPlay?.click();
     });

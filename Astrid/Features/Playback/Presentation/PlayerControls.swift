@@ -78,9 +78,20 @@ struct PlayerControls: View {
         // Keyboard control while the player has focus (macOS media-player
         // conventions): space toggles, arrows skip or change volume, M mutes,
         // F toggles full screen, and Escape is handled by the player view.
-        .focusable()
-        .focused($isFocused)
-        .focusEffectDisabled()
+        // Focus rests on an empty view behind the controls, so that a button that
+        // takes it with Keyboard Navigation on still draws its own ring.
+        .background {
+            Color.clear
+                .focusable(model.openMenu == nil || model.openMenu == .episodes)
+                .focused($isFocused)
+                .focusEffectDisabled()
+                .accessibilityHidden(true)
+        }
+        // Tab may land on a control that has faded out.
+        .onKeyPress(.tab) {
+            controls.revealForKeyboard()
+            return .ignored
+        }
         // While a menu dialog is open, the transport shortcuts must not fire
         // underneath it: a key pass returns `.ignored` (unhandled) only when no
         // menu is showing, so the dialog owns the keyboard until it closes.
@@ -99,6 +110,7 @@ struct PlayerControls: View {
                 onMenuOpen(true)
             } else {
                 onMenuClose()
+                isFocused = true
             }
         }
         .onKeyPress(.space) {
@@ -118,16 +130,19 @@ struct PlayerControls: View {
         }
         .onKeyPress(.upArrow) {
             model.stepVolume(by: 0.1)
+            VoiceOver.announce(model.spokenVolume)
             controls.reveal()
             return .handled
         }
         .onKeyPress(.downArrow) {
             model.stepVolume(by: -0.1)
+            VoiceOver.announce(model.spokenVolume)
             controls.reveal()
             return .handled
         }
         .onKeyPress("m") {
             model.toggleMute()
+            VoiceOver.announce(model.spokenVolume)
             controls.reveal()
             return .handled
         }
@@ -243,8 +258,7 @@ struct PlayerControls: View {
             volumeControl
             if model.episodeSwitcher != nil { episodesButton }
             if hasSubtitleMenu { subtitleMenu }
-            // A live session has one picture, one sound and one speed.
-            if model.channel?.isLive != true, !showsChannelMessage { settingsMenu }
+            if model.offersSettingsMenu { settingsMenu }
         }
     }
 

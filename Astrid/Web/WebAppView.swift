@@ -22,6 +22,8 @@ import WebKit
 struct WebAppView: NSViewRepresentable {
     /// The session controller that answers the frontend's commands.
     let controller: WebSessionController
+    /// `InterfaceZoom`, from the View menu.
+    var zoom: Double = 1
     /// Opens a URL in the default browser (external/admin links). Injected so
     /// the host stays free of NSWorkspace for tests.
     var openExternal: (URL) -> Void = { url in _ = NSWorkspace.shared.open(url) }
@@ -32,6 +34,7 @@ struct WebAppView: NSViewRepresentable {
 
     func updateNSView(_ nsView: WebHostView, context: Context) {
         nsView.openExternal = openExternal
+        nsView.zoom = zoom
     }
 }
 
@@ -86,6 +89,11 @@ final class WebHostView: NSView {
 
     var openExternal: (URL) -> Void {
         didSet { navigationDelegate.openExternal = openExternal }
+    }
+
+    var zoom: Double {
+        get { webView.pageZoom }
+        set { if webView.pageZoom != newValue { webView.pageZoom = newValue } }
     }
 
     static func makeWebView() -> WKWebView {

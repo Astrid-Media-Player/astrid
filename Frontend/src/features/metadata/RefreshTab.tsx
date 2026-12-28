@@ -77,13 +77,13 @@ export function RefreshTab({
       {actions.map((action) => (
         <div key={action.mode} className="astrid-metadata-refresh__row">
           <div className="astrid-metadata-refresh__text">
-            <h4>{action.title}</h4>
+            <h3>{action.title}</h3>
             <p>{action.detail}</p>
           </div>
           <Button
             variant={action.mode === "reset" ? "destructive" : undefined}
             disabled={disabled || running !== undefined}
-            aria-label={action.title}
+            aria-label={running === action.mode ? undefined : action.title}
             onClick={() =>
               action.mode === "reset" ? setConfirmingReset(true) : onRefresh(action.mode)
             }

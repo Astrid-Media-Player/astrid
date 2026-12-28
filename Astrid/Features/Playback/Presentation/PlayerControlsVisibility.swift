@@ -19,6 +19,8 @@ import Observation
 final class PlayerControlsVisibility {
     /// Quiet time before the controls fade while playing.
     static let autoHideDelay: Duration = .milliseconds(500)
+    /// Quiet time after Tab, which has to be pressed again for each control.
+    static let keyboardDelay: Duration = .seconds(5)
 
     typealias CancelTimer = @MainActor () -> Void
     typealias ScheduleTimer = @MainActor (Duration, @escaping @MainActor () -> Void) -> CancelTimer
@@ -72,6 +74,12 @@ final class PlayerControlsVisibility {
         scheduleHide()
     }
 
+    /// Tab is moving through the controls, so they stay long enough to use one.
+    func revealForKeyboard() {
+        if !isShown { isShown = true }
+        scheduleHide(after: Self.keyboardDelay)
+    }
+
     /// Return to the shorter delay when the pointer leaves the player.
     func pointerLeftPlayer() {
         setPointerOverControls(false)
@@ -122,9 +130,12 @@ final class PlayerControlsVisibility {
 
     /// Recomputes the hide timer from the current state.
     func scheduleHide() {
+        scheduleHide(after: isPointerOverControls ? hoverDelay : delay)
+    }
+
+    private func scheduleHide(after quietPeriod: Duration) {
         cancelHide()
         guard canHide else { return }
-        let quietPeriod = isPointerOverControls ? hoverDelay : delay
         cancelTimer = scheduleTimer(quietPeriod) { [weak self] in
             self?.hideIfAllowed()
         }

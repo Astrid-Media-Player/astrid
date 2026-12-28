@@ -37,6 +37,7 @@ struct PlayerPlayingNextCard: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("player-playing-next")
+        .announces("\(model.asksStillWatching ? L10n.string("Still watching?") : L10n.string("Playing Next")) \(item.title)")
     }
 
     // MARK: - Header (kicker + countdown)
@@ -167,6 +168,8 @@ struct PlayerPlayingNextCard: View {
         .buttonStyle(PlayerPromptButtonStyle(hoverFill: AstridTokens.accentHover,
                                             baseFill: AstridTokens.accent))
         .help(L10n.string("Play now"))
+        // An open menu needs Return for its own rows.
+        .keyboardShortcut(model.openMenu == nil ? .defaultAction : nil)
         .accessibilityIdentifier("player-playing-next-play")
     }
 

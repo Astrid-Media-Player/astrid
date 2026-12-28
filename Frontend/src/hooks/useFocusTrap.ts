@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 
 /** Elements that participate in sequential keyboard navigation. */
 const FOCUSABLE_SELECTOR = [
@@ -16,8 +16,8 @@ const FOCUSABLE_SELECTOR = [
   "[tabindex]:not([tabindex='-1'])",
 ].join(",");
 
-/** Mounted traps in stacking order: the last one is the frontmost dialog. */
-const trapStack: symbol[] = [];
+/** The dialogs with a trap, in stacking order: the last one is frontmost. */
+const trapStack: HTMLElement[] = [];
 
 function isVisible(element: HTMLElement, boundary: HTMLElement): boolean {
   let node: HTMLElement | null = element;
@@ -45,25 +45,52 @@ function focusableElements(container: HTMLElement): HTMLElement[] {
   );
 }
 
+/** Whether nothing in the page holds keyboard focus. */
+export function isFocusLost(): boolean {
+  return !document.activeElement || document.activeElement === document.body;
+}
+
+/** Where focus goes once a dialog has gone: back to what opened it, else to the
+ * dialog or page that is now in front. */
+function restoreFocus(opener: Element | null) {
+  const target =
+    opener instanceof HTMLElement && opener !== document.body && opener.isConnected
+      ? opener
+      : (trapStack[trapStack.length - 1] ?? document.querySelector<HTMLElement>("main"));
+  target?.focus({ preventScroll: true });
+}
+
 /**
- * Keeps sequential keyboard focus inside a modal dialog.
+ * Keeps keyboard focus inside a dialog or popover for as long as it is open.
  *
- * Tab and Shift+Tab cycle through the dialog's focusable controls instead of
- * moving into the browsing interface behind it. When a second dialog opens on
- * top, only the frontmost trap handles Tab; closing it restores the outer one.
+ * Focus moves in when it opens, unless one of its fields took it already, and
+ * returns to the control that opened it when it closes. Tab and Shift+Tab cycle
+ * through its controls instead of moving into the interface behind it. When a
+ * second dialog opens on top, only the frontmost trap handles Tab.
  */
 export function useFocusTrap<T extends HTMLElement>(ref: RefObject<T>, active = true): void {
+  // Read while rendering: an `autoFocus` field takes focus before effects run.
+  const opener = useRef<Element | null>(null);
+  const wasActive = useRef(false);
+  if (wasActive.current !== active) {
+    wasActive.current = active;
+    if (active) opener.current = document.activeElement;
+  }
+
   useEffect(() => {
     if (!active) return;
     const container = ref.current;
     if (!container) return;
-    const id = Symbol("focus-trap");
-    trapStack.push(id);
+    trapStack.push(container);
+    if (!container.contains(document.activeElement)) {
+      if (!container.hasAttribute("tabindex")) container.tabIndex = -1;
+      container.focus({ preventScroll: true });
+    }
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Tab" || event.altKey || event.ctrlKey || event.metaKey) return;
       if (event.defaultPrevented) return;
-      if (trapStack[trapStack.length - 1] !== id) return;
+      if (trapStack[trapStack.length - 1] !== container) return;
       const currentContainer = ref.current;
       if (!currentContainer) return;
 
@@ -98,8 +125,11 @@ export function useFocusTrap<T extends HTMLElement>(ref: RefObject<T>, active = 
     window.addEventListener("keydown", onKeyDown);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
-      const index = trapStack.lastIndexOf(id);
+      const index = trapStack.lastIndexOf(container);
       if (index >= 0) trapStack.splice(index, 1);
+      // Still on screen when StrictMode runs the effect twice.
+      if (container.isConnected) return;
+      if (isFocusLost()) restoreFocus(opener.current);
     };
   }, [ref, active]);
 }

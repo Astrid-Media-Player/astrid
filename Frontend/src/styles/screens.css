@@ -227,7 +227,7 @@
 /* The profile the session is signed in as: its secondary line carries the
  * cue in the brand blue (the same accent as the ring and the check). */
 .astrid-profile-tile__meta[data-status="signedIn"] {
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: var(--weight-medium);
 }
 
@@ -353,7 +353,7 @@
 
 .astrid-profile-tile--new:hover:not([data-disabled]) .astrid-profile-photo--new {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--accent-soft);
 }
 
@@ -495,7 +495,7 @@
 }
 
 .astrid-requests__list li[data-unread] strong {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .astrid-home-layout {
@@ -1436,7 +1436,7 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
 
 .astrid-poster-card__subtitle--link:hover,
 .astrid-poster-card__subtitle--link:focus-visible {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* --- Horizontal poster rows --- */
@@ -1973,7 +1973,7 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
 }
 
 .astrid-detail__series-link:hover {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .astrid-detail__series-link:focus-visible {
@@ -2366,7 +2366,7 @@ button.astrid-detail__upcoming {
 }
 
 button.astrid-detail__upcoming:hover {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 button.astrid-detail__upcoming:active {
@@ -2940,7 +2940,7 @@ button.astrid-detail__upcoming:focus-visible {
 
 .astrid-episode[data-watched] .astrid-episode__title--play:hover,
 .astrid-episode[data-watched] .astrid-episode__title--play:focus-visible {
-  color: var(--accent-hover);
+  color: var(--accent-text);
 }
 
 /* The ellipsis menu button sits at the row's trailing edge. */
@@ -2997,7 +2997,7 @@ button.astrid-detail__upcoming:focus-visible {
 
 .astrid-episode__title--play:hover,
 .astrid-episode__title--play:focus-visible {
-  color: var(--accent-hover);
+  color: var(--accent-text);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -3326,7 +3326,7 @@ button.astrid-detail__upcoming:focus-visible {
 }
 
 .astrid-settings__content:focus-visible {
-  outline: none;
+  outline-offset: -3px;
 }
 
 .astrid-settings__content-inner {
@@ -3613,7 +3613,7 @@ button.astrid-detail__upcoming:focus-visible {
   border-color: var(--accent);
 }
 
-.astrid-switch:disabled {
+.astrid-switch:is(:disabled, [data-held]) {
   opacity: 0.55;
   cursor: not-allowed;
 }
@@ -3657,14 +3657,43 @@ button.astrid-detail__upcoming:focus-visible {
     color var(--motion-fast);
 }
 
-.astrid-icon-button:hover:not(:disabled) {
+.astrid-icon-button:hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--surface-hover);
   color: var(--text-primary);
 }
 
-.astrid-icon-button:disabled {
+.astrid-icon-button:is(:disabled, [aria-disabled="true"]) {
   opacity: 0.4;
   cursor: not-allowed;
+}
+
+/* --- Pointer targets ---
+ * These marks stay small, so the area that answers a click reaches past them to
+ * the 24px that WCAG 2.2 asks for (2.5.8). */
+.astrid-switch,
+.astrid-search-field__clear,
+.astrid-metadata-form__lock,
+.astrid-filter-chip__remove {
+  position: relative;
+}
+
+.astrid-switch::after,
+.astrid-search-field__clear::after,
+.astrid-metadata-form__lock::after,
+.astrid-filter-chip__remove::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 100%;
+  min-width: 24px;
+  height: 24px;
+  transform: translate(-50%, -50%);
+}
+
+/* Only names the text for the control it explains. */
+.astrid-pref-row__details {
+  display: contents;
 }
 
 .astrid-pref-list {
@@ -3688,8 +3717,8 @@ button.astrid-detail__upcoming:focus-visible {
 /* Optimistic writes disable their control until the server answers. Keep the
  * row and control at full opacity while writing: a quick round trip would
  * otherwise flash the whole setting dim and back. */
-[data-writing] .astrid-input:disabled,
-[data-writing] .astrid-switch:disabled {
+[data-writing] .astrid-input:is(:disabled, [data-held]),
+[data-writing] .astrid-switch:is(:disabled, [data-held]) {
   opacity: 1;
 }
 
@@ -3816,6 +3845,7 @@ button.astrid-detail__upcoming:focus-visible {
 }
 
 .astrid-state__title {
+  margin: 0;
   font-size: var(--text-title3);
   font-weight: var(--weight-section);
   letter-spacing: -0.005em;
@@ -5165,6 +5195,11 @@ button.astrid-detail__upcoming:focus-visible {
   gap: var(--space-6);
 }
 
+/* Only gives the tab strip something to point at. */
+.astrid-library__tab-panel {
+  display: contents;
+}
+
 .astrid-library__header {
   display: flex;
   flex-direction: column;
@@ -5748,12 +5783,12 @@ button.astrid-detail__upcoming:focus-visible {
   flex: none;
 }
 
-.astrid-metadata-refresh__text h4,
+.astrid-metadata-refresh__text h3,
 .astrid-metadata-refresh__text p {
   margin: 0;
 }
 
-.astrid-metadata-refresh__text h4 {
+.astrid-metadata-refresh__text h3 {
   color: var(--text-primary);
   font-size: var(--text-body);
   font-weight: var(--weight-medium);
@@ -6275,7 +6310,7 @@ button.astrid-detail__upcoming:focus-visible {
   border: none;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--accent);
+  color: var(--accent-text);
   font: inherit;
   font-size: var(--text-caption);
   font-weight: var(--weight-medium);
@@ -6687,7 +6722,7 @@ button.astrid-detail__upcoming:focus-visible {
   font-size: var(--text-caption2);
 }
 
-.astrid-segmented__option:disabled {
+.astrid-segmented__option:is(:disabled, [data-held]) {
   opacity: 0.5;
   cursor: default;
 }
@@ -7670,7 +7705,7 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   cursor: pointer;
 }
 .astrid-quick-actions button:hover,
-.astrid-quick-actions button[aria-pressed="true"] {
+.astrid-quick-actions button[data-on="true"] {
   background: var(--accent);
 }
 .astrid-quick-actions .astrid-quick-actions__watched[aria-pressed="true"] {
@@ -8448,6 +8483,21 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 .astrid-download-option[data-selected] {
   border-color: var(--accent);
   background: var(--accent-soft);
+}
+
+/* The radio itself is hidden, so its focus is drawn around the whole choice. */
+.astrid-download-option {
+  position: relative;
+}
+
+.astrid-download-option input:focus-visible + .astrid-download-option__copy::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: var(--radius-md);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  pointer-events: none;
 }
 
 .astrid-download-option input[type="radio"] {

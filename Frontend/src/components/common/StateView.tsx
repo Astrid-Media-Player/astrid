@@ -38,12 +38,18 @@ export function StateView({
 }) {
   const primary =
     action ?? (retry ? { label: retryLabel ?? t("Try again"), onClick: retry } : undefined);
+  // Compact states sit in a dialog, under its own heading.
+  const Title = compact ? "h3" : "h2";
   return (
-    <div className="astrid-state" data-compact={compact || undefined}>
+    <div
+      className="astrid-state"
+      data-compact={compact || undefined}
+      role={retry ? "alert" : "status"}
+    >
       <span className="astrid-state__glyph" aria-hidden="true">
         <Icon name={icon} size={compact ? 24 : 32} />
       </span>
-      <span className="astrid-state__title">{title}</span>
+      <Title className="astrid-state__title">{title}</Title>
       {detail ? <span className="astrid-state__detail">{detail}</span> : null}
       {primary || secondary ? (
         <div className="astrid-state__actions">

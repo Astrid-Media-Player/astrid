@@ -9,6 +9,8 @@ import { createPortal } from "react-dom";
 const GAP_PX = 6;
 const MARGIN_PX = 8;
 const SHOW_DELAY_MS = 350;
+/** Time to cross the gap between the control and a pill worth reading. */
+const LEAVE_DELAY_MS = 120;
 
 /** The Settings sheet is always dark whatever the system theme; a pill over
  * it takes that palette (the pill is portalled to the body, outside the
@@ -205,9 +207,10 @@ export function Tooltip({
     },
     onMouseLeave: (event: React.MouseEvent) => {
       child.props.onMouseLeave?.(event);
-      const next = event.relatedTarget;
-      if (next instanceof Node && pillRef.current?.contains(next)) return;
-      hide();
+      if (hasContent && visible) {
+        clearTimer();
+        showTimer.current = window.setTimeout(hide, LEAVE_DELAY_MS);
+      } else hide();
     },
     onFocus: (event: React.FocusEvent) => {
       child.props.onFocus?.(event);

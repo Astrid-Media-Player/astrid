@@ -66,9 +66,7 @@ struct AstridDialogScrim<Content: View>: View {
     var body: some View {
         ZStack {
             // `.astrid-dialog-backdrop`: playerOverlay + blur.
-            AstridTokens.playerOverlay
-                .background(.ultraThinMaterial.opacity(0.35))
-                .contentShape(Rectangle())
+            DialogBackdrop()
                 .onTapGesture { onDismiss() }
 
             VStack(alignment: .leading, spacing: 16) {
@@ -87,6 +85,7 @@ struct AstridDialogScrim<Content: View>: View {
             }
             .shadow(color: .black.opacity(0.5), radius: 28, y: 8)
             .shadow(color: .black.opacity(0.3), radius: 7, y: 2)
+            .dialogKeyboard(onDismiss: onDismiss)
         }
     }
 }
@@ -120,6 +119,7 @@ struct AstridDialogCloseButton: View {
         .animation(.easeInOut(duration: 0.12), value: isHovered)
         .help(L10n.string("Close"))
         .accessibilityLabel(L10n.string("Close"))
+        .dialogControl(action: onClose)
         .accessibilityIdentifier("astrid-dialog-close")
     }
 }
@@ -132,6 +132,7 @@ struct AstridDialogTitle: View {
         Text(text)
             .font(AstridFont.text(.title3, weight: .semibold))
             .foregroundStyle(AstridTokens.textPrimary)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -172,6 +173,7 @@ struct AstridDialogButton: View {
         .onHover { isHovered = $0 }
         .pointingHand()
         .animation(.easeInOut(duration: 0.12), value: isHovered)
+        .dialogControl(action: action)
     }
 
     private var foreground: Color {

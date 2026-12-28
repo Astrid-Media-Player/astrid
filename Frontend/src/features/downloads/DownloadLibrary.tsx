@@ -1,6 +1,6 @@
 import type { Selection } from "../../hooks/useSelection";
 import { type LibraryTerms } from "../../libraryTerms";
-import { useMemo, useState } from "react";
+import { useRef, useEffect, useMemo, useState } from "react";
 import type {
   CatalogCardPayload,
   DownloadRecord,
@@ -402,6 +402,7 @@ function DownloadMediaCard({
       onOpen={() => open()}
       onPlay={firstPlayable ? () => onPlay(firstPlayable.downloadID) : undefined}
       quickActions={false}
+      inList
       contextMenuOnCard
       extraMenuItems={menuItems}
       onExtraMenuSelect={handleExtraMenu}
@@ -452,7 +453,7 @@ export function DownloadMediaLibrary({
       ? "astrid-grid astrid-download-library astrid-download-library--grid astrid-download-cards astrid-download-cards--grid"
       : "astrid-download-library astrid-download-library--list astrid-download-cards astrid-download-cards--list";
   return (
-    <div className={className} data-layout={layout}>
+    <div className={className} data-layout={layout} role="list">
       {groups.map((group) => (
         <DownloadMediaCard
           key={group.key}
@@ -565,8 +566,20 @@ export function DownloadedSeriesView({
     (season) => season.seasonNumber === activeSection?.seasonNumber,
   );
 
+  // It takes the place of the list, along with the card that was pressed.
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    root.current?.focus({ preventScroll: true });
+  }, []);
+
   return (
-    <div className="astrid-downloads__series">
+    <div
+      className="astrid-downloads__series"
+      ref={root}
+      tabIndex={-1}
+      aria-label={group.title}
+      role="group"
+    >
       <header className="astrid-downloads__series-header">
         <Tooltip label={t("Back to Downloads")}>
           <button
@@ -579,13 +592,13 @@ export function DownloadedSeriesView({
           </button>
         </Tooltip>
         <div className="astrid-downloads__series-heading">
-          <h2 className="astrid-page__title">{group.title}</h2>
+          <h1 className="astrid-page__title">{group.title}</h1>
           <p className="astrid-downloads__hint">{metadata}</p>
         </div>
       </header>
       {sections.length > 0 ? (
         <section className="astrid-downloads__series-seasons" aria-label={t("Seasons")}>
-          <h3 className="astrid-detail__section-title">{t("Seasons")}</h3>
+          <h2 className="astrid-detail__section-title">{t("Seasons")}</h2>
           <HorizontalScroller
             className="astrid-seasons"
             trackClassName="astrid-seasons__track"

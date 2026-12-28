@@ -79,7 +79,7 @@ struct PlayerNowPlayingDetails: View {
                 .contentShape(.rect)
         }
         .buttonStyle(PlayerTextLinkButtonStyle())
-        .help(id.isEmpty ? "" : "Show \(text)")
+        .help(id.isEmpty ? "" : L10n.string("Show {title}", arguments: ["title": text]))
         .accessibilityIdentifier(identifier)
     }
 }

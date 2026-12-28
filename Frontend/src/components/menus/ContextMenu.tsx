@@ -4,6 +4,8 @@ import type { CSSProperties, HTMLAttributes, ReactNode, RefObject } from "react"
 import { Icon, type IconName } from "../common/Icon";
 import { useFadeOut } from "./Popup";
 import { ServerActionsDisabled } from "../../hooks/useServerUnavailable";
+import { focusFirstMenuItem, moveMenuFocus } from "../../utils/menuFocus";
+import { t } from "../../i18n";
 
 export interface ContextMenuItem {
   id: string;
@@ -75,15 +77,13 @@ function MenuSurface({
   return <div ref={surfaceRef} {...rest} />;
 }
 
-export function moveMenuFocus(event: React.KeyboardEvent<HTMLDivElement>) {
-  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-  event.preventDefault();
-  const buttons = Array.from(
-    event.currentTarget.querySelectorAll<HTMLButtonElement>("button:enabled"),
+/** The keys that open a context menu: ⌃↩ on macOS, ⇧F10 and Menu elsewhere. */
+function opensContextMenu(event: React.KeyboardEvent): boolean {
+  return (
+    event.key === "ContextMenu" ||
+    (event.key === "F10" && event.shiftKey) ||
+    (event.key === "Enter" && event.ctrlKey)
   );
-  const index = buttons.findIndex((button) => button === document.activeElement);
-  if (event.key === "ArrowDown") buttons[(index + 1) % buttons.length]?.focus();
-  else buttons[index > 0 ? index - 1 : buttons.length - 1]?.focus();
 }
 
 /**
@@ -91,7 +91,7 @@ export function moveMenuFocus(event: React.KeyboardEvent<HTMLDivElement>) {
  * wrapped element opens it: the menu is rendered in a portal so it is never
  * clipped by a scrolling row, and it closes on an outside press, a scroll, or
  * Escape. Items may open a nested submenu for grouped choices like monitoring
- * modes. This is the app's custom replacement for the native context menu.
+ * modes. From the keyboard, ⌃↩ opens it under the focused control. This is the app's custom replacement for the native context menu.
  */
 export function ContextMenu({
   children,
@@ -117,7 +117,9 @@ export function ContextMenu({
   const submenuTriggerRef = useRef<HTMLButtonElement | null>(null);
   const focusSubmenuRef = useRef(false);
 
+  /** The control the menu belongs to, which gets focus back when it closes. */
   const triggerRef = useRef<HTMLElement | null>(null);
+  const openedByKeyboard = useRef(false);
 
   useEffect(() => {
     if (disabled) {
@@ -187,12 +189,9 @@ export function ContextMenu({
     const { offsetWidth: width, offsetHeight: height } = menu;
     const origin = trigger === "trigger" ? { ...anchor, x: anchor.x - width } : anchor;
     setPosition(clampAnchor(origin, width, height));
-    if (trigger === "trigger") {
-      menu.querySelector<HTMLButtonElement>("button:enabled")?.focus({ preventScroll: true });
-    } else {
-      // As in a native menu, the arrow keys work but nothing is picked out yet.
-      menu.focus({ preventScroll: true });
-    }
+    // Under the pointer nothing is chosen yet, but the menu takes the keyboard.
+    if (trigger === "trigger" || openedByKeyboard.current) focusFirstMenuItem(menu);
+    else menu.focus({ preventScroll: true });
   }, [anchor, trigger]);
 
   // Keep the nested submenu beside its parent item, flipping left at the edge.
@@ -213,7 +212,7 @@ export function ContextMenu({
     setSubmenuPosition({ x: Math.max(8, x), y });
     if (focusSubmenuRef.current) {
       focusSubmenuRef.current = false;
-      menu.querySelector<HTMLButtonElement>("button:enabled")?.focus({ preventScroll: true });
+      focusFirstMenuItem(menu);
     }
   }, [submenu]);
 
@@ -242,11 +241,26 @@ export function ContextMenu({
     }
     event.preventDefault();
     event.stopPropagation();
-    // Focus goes back to where it was once the menu is dismissed.
-    const focused = document.activeElement;
-    if (!anchor) triggerRef.current = focused instanceof HTMLElement ? focused : null;
+    openedByKeyboard.current = false;
+    const reachable = 'button:not([tabindex="-1"]), a';
+    triggerRef.current =
+      (event.target as Element | null)?.closest<HTMLElement>(reachable) ??
+      rootRef.current?.querySelector<HTMLElement>(reachable) ??
+      null;
     setAnchor({ x: event.clientX, y: event.clientY });
     setSubmenu(null);
+  };
+
+  const openFromKeyboard = (event: React.KeyboardEvent) => {
+    const target = event.target as HTMLElement;
+    if (disabled || anchor || !opensContextMenu(event)) return;
+    if (openOnSelector && !target.closest(openOnSelector)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    openedByKeyboard.current = true;
+    triggerRef.current = target;
+    const rect = target.getBoundingClientRect();
+    setAnchor({ x: rect.left + 12, y: Math.min(rect.bottom, rect.top + 48) });
   };
 
   const openSubmenu = (item: ContextMenuItem, button: HTMLButtonElement, focusFirst: boolean) => {
@@ -278,7 +292,7 @@ export function ContextMenu({
   };
 
   const renderItem = (item: ContextMenuItem, index: number, nested = false) => (
-    <div key={item.id} className="astrid-context-menu__entry">
+    <div key={item.id} className="astrid-context-menu__entry" role="none">
       {item.separatorBefore && index > 0 && !nested ? (
         <div className="astrid-context-menu__separator" role="separator" />
       ) : null}
@@ -353,6 +367,7 @@ export function ContextMenu({
     <div
       ref={rootRef}
       onContextMenu={trigger === "contextmenu" ? openAt : undefined}
+      onKeyDown={trigger === "contextmenu" ? openFromKeyboard : undefined}
       onClick={trigger === "click" || trigger === "trigger" ? openAt : undefined}
     >
       {typeof children === "function" ? children(Boolean(anchor && !disabled)) : children}
@@ -366,7 +381,7 @@ export function ContextMenu({
                 role="menu"
                 tabIndex={-1}
                 style={style}
-                aria-label={triggerRef.current?.getAttribute("aria-label") ?? undefined}
+                aria-label={triggerRef.current?.getAttribute("aria-label") ?? t("Options")}
                 onKeyDown={(event) => {
                   if (event.key === "Tab") {
                     event.preventDefault();

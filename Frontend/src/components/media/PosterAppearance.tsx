@@ -88,19 +88,27 @@ export function posterContentRatingDescription(
   return badge ? contentRatingAccessibleLabel(badge.label, card.contentRatingGuidance) : undefined;
 }
 
+/** How many episodes of a show or season are left, when its card says so. */
+export function posterUnplayedCount(
+  card: CatalogCardPayload,
+  prefs: Appearance,
+): number | undefined {
+  return !card.isWatched &&
+    (card.isSeries || card.kind === "season") &&
+    (card.unplayedCount ?? 0) > 0 &&
+    ((card.watchedCount ?? 0) > 0 || prefs["ui.card_unstarted_episode_counts"])
+    ? card.unplayedCount
+    : undefined;
+}
+
 export function PosterIndicators({ card }: { card: CatalogCardPayload }) {
   const prefs = useAppearance();
   const config = prefs["ui.card_overlays"] ?? prefs.defaults;
   const style = config?.style;
-  const count =
-    (card.isSeries || card.kind === "season") &&
-    (card.unplayedCount ?? 0) > 0 &&
-    ((card.watchedCount ?? 0) > 0 || prefs["ui.card_unstarted_episode_counts"])
-      ? card.unplayedCount
-      : undefined;
+  const count = posterUnplayedCount(card, prefs);
   return (
     <>
-      {!card.isWatched && count ? <span className="astrid-watch-status">{count}</span> : null}
+      {count ? <span className="astrid-watch-status">{count}</span> : null}
       {posterBadges(card, prefs).map(({ position, badges }) => (
         <span
           key={position}
@@ -189,7 +197,7 @@ function FavoriteButton({
   const text = favorite ? t("Remove from Favourites") : t("Add to Favourites");
   return (
     <Tooltip label={text}>
-      <button type="button" aria-pressed={favorite} onClick={onClick} aria-label={label ?? text}>
+      <button type="button" data-on={favorite} onClick={onClick} aria-label={label ?? text}>
         <Icon name="heart" size={16} weight={favorite ? "fill" : "regular"} />
       </button>
     </Tooltip>
@@ -224,17 +232,21 @@ export function QuickActions({
   return (
     <div className="astrid-quick-actions">
       {toggle && mode !== "watched" ? (
-        <FavoriteButton favorite={favorite} onClick={toggle} />
+        <FavoriteButton
+          favorite={favorite}
+          onClick={toggle}
+          label={`${favorite ? t("Remove from Favourites") : t("Add to Favourites")}: ${card.headline}`}
+        />
       ) : null}
       {mode !== "favorites" ? (
         <Tooltip label={watchedLabel}>
           <button
             type="button"
             className="astrid-quick-actions__watched"
-            aria-pressed={card.isWatched}
+            data-on={card.isWatched}
             onClick={watched.toggle}
             disabled={watched.pending}
-            aria-label={watchedLabel}
+            aria-label={`${watchedLabel}: ${card.headline}`}
           >
             <Icon name={card.isWatched ? "watched" : "check"} size={16} />
           </button>

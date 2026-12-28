@@ -46,9 +46,7 @@ struct SubtitleBrowseDialog: View {
             // The list gives up height first when the window is short.
             let listHeight = max(Self.minimumListHeight, min(Self.listHeight, geometry.size.height - 360))
             ZStack {
-                AstridTokens.playerOverlay
-                    .background(.ultraThinMaterial.opacity(0.35))
-                    .contentShape(Rectangle())
+                DialogBackdrop()
                     .onTapGesture {
                         // An operation that is activating a subtitle is not
                         // abandoned by a stray click on the scrim; the close
@@ -81,6 +79,9 @@ struct SubtitleBrowseDialog: View {
                 }
                 .shadow(color: .black.opacity(0.5), radius: 28, y: 8)
                 .shadow(color: .black.opacity(0.3), radius: 7, y: 2)
+                .accessibilityElement(children: .contain)
+                .accessibilityAddTraits(.isModal)
+                .announces(spokenStatus)
             }
         }
         .onAppear {
@@ -184,7 +185,7 @@ struct SubtitleBrowseDialog: View {
         .overlay(
             RoundedRectangle(cornerRadius: AstridTokens.radiusMd, style: .continuous)
                 .strokeBorder(
-                    isSearchFocused ? AstridTokens.accent : AstridTokens.border,
+                    isSearchFocused ? AstridTokens.focusRing : AstridTokens.border,
                     lineWidth: isSearchFocused ? 1.5 : 1)
         )
     }
@@ -228,6 +229,7 @@ struct SubtitleBrowseDialog: View {
         .animation(.easeInOut(duration: 0.12), value: isLanguageHovered)
         .help(L10n.string("Subtitle language"))
         .accessibilityLabel(L10n.string("Subtitle language"))
+        .accessibilityValue(browser.language.displayName)
         .accessibilityIdentifier("subtitle-browse-language")
     }
 
@@ -324,7 +326,7 @@ struct SubtitleResultRow: View {
         .overlay {
             if isFocused && isSelectable {
                 RoundedRectangle(cornerRadius: AstridTokens.radiusSm, style: .continuous)
-                    .strokeBorder(AstridTokens.accent.opacity(0.85), lineWidth: 2)
+                    .strokeBorder(AstridTokens.focusRing, lineWidth: 2)
                     .padding(.horizontal, 4)
                     .padding(.vertical, 2)
             }
@@ -353,6 +355,9 @@ struct SubtitleResultRow: View {
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isSelectable ? .isButton : [])
         .accessibilityLabel(accessibilityText)
+        .accessibilityAction {
+            if isSelectable { onSelect() }
+        }
         .accessibilityIdentifier("subtitle-result-\(row.index)")
     }
 
@@ -423,7 +428,7 @@ struct SubtitleResultRow: View {
     func foreground(for tone: TagTone) -> Color {
         switch tone {
         case .neutral: AstridTokens.textSecondary
-        case .info: AstridTokens.accent
+        case .info: AstridTokens.accentText
         case .match: AstridTokens.accentContrast
         }
     }
@@ -457,18 +462,27 @@ struct SubtitleResultRow: View {
             PhosphorIcon(name: .warning)
                 .frame(width: 16, height: 16)
                 .foregroundStyle(AstridTokens.warning)
-                .help(L10n.string(
-                    "The server did not confirm whether this subtitle was added. "
-                        + "If it was, it will be available the next time you play this title."
-                ))
+                .help(Self.unconfirmedText)
         case .idle:
             EmptyView()
         }
     }
 
+    static var unconfirmedText: String {
+        L10n.string(
+            "The server did not confirm whether this subtitle was added. "
+                + "If it was, it will be available the next time you play this title.")
+    }
+
     var accessibilityText: String {
         var parts = [SubtitleLanguageName.displayName(for: result.language), primaryTitle]
-        if state == .stored { parts.append(L10n.string("Already on server")) }
+        switch state {
+        case .stored: parts.append(L10n.string("Already on server"))
+        case .retrieving: parts.append(L10n.string("Adding subtitle"))
+        case .activationFailed(let message): parts.append(message)
+        case .unconfirmed: parts.append(Self.unconfirmedText)
+        case .idle: break
+        }
         if row.isExactReleaseMatch { parts.append(L10n.string("Exact release match")) }
         if row.isDuplicate { parts.append(L10n.string("Duplicate")) }
         if !result.format.isEmpty { parts.append(result.format.uppercased()) }

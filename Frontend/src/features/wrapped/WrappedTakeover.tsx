@@ -20,7 +20,8 @@ import { formatCount, t } from "../../i18n";
 import { artworkSource } from "../../utils/artworkSource";
 import { Gift } from "./Gift";
 import { buildScenes, castOf, Confetti, fill, Poster, type Tone } from "./scenes";
-import { duration, prefersReducedMotion } from "./wrappedText";
+import { prefersReducedMotion } from "../../utils/reducedMotion";
+import { duration } from "./wrappedText";
 
 /** The point the takeover bursts out of: the present that was clicked. */
 export interface TakeoverOrigin {
@@ -87,14 +88,6 @@ export function WrappedTakeover({
       if (source) new Image().src = source;
     }
   }, [cast]);
-
-  useEffect(() => {
-    const previous = document.activeElement;
-    root.current?.focus({ preventScroll: true });
-    return () => {
-      if (previous instanceof HTMLElement) previous.focus({ preventScroll: true });
-    };
-  }, []);
 
   const close = useCallback(() => setClosing(true), []);
   useEffect(() => {
@@ -184,15 +177,17 @@ export function WrappedTakeover({
       data-closing={closing || undefined}
       style={vars({ "--from-x": `${origin.x}px`, "--from-y": `${origin.y}px` })}
     >
-      <div
-        key={`${year}-${index}`}
-        className="wrapped-scene"
-        data-scene={scene?.id ?? (finale ? "finale" : "opening")}
-        data-tone={tone}
-        data-wipe={index % 3}
-        aria-live="polite"
-      >
-        {content}
+      {/* The region stays while its scenes come and go, so each one is read out. */}
+      <div className="wrapped-stage" aria-live="polite">
+        <div
+          key={`${year}-${index}`}
+          className="wrapped-scene"
+          data-scene={scene?.id ?? (finale ? "finale" : "opening")}
+          data-tone={tone}
+          data-wipe={index % 3}
+        >
+          {content}
+        </div>
       </div>
 
       {playable ? (

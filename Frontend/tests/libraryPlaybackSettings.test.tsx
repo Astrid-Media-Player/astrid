@@ -38,7 +38,7 @@ it("saves one library's choice and returns it to the profile's", async () => {
   expect(document.body.textContent).not.toContain("Books");
   const choose = async (picker: string, label: string) => {
     await act(async () =>
-      document.querySelector<HTMLButtonElement>(`button[aria-label="${picker}"]`)!.click(),
+      document.querySelector<HTMLButtonElement>(`button[aria-label^="${picker}:"]`)!.click(),
     );
     await act(async () =>
       [...document.querySelectorAll<HTMLElement>('[role="option"]')]

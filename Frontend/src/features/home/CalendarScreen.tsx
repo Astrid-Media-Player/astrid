@@ -1,3 +1,4 @@
+import { prefersReducedMotion } from "../../utils/reducedMotion";
 import { StateView } from "../../components/common/StateView";
 import { SearchInput } from "../../components/forms/SearchInput";
 import { Button } from "../../components/common/Button";
@@ -17,7 +18,7 @@ import { useBridge } from "../../app/BridgeContext";
 import { useCommandState } from "../../hooks/useCommandState";
 import { usePlaybackChangeRefresh } from "../../hooks/usePlaybackSurfaceRefresh";
 import { useTitleChangeRefresh } from "../../hooks/useTitleChangeRefresh";
-import { getLocale, t } from "../../i18n";
+import { formatDate, getLocale, t } from "../../i18n";
 import {
   filterEvents,
   localDay,
@@ -52,13 +53,10 @@ type OpenTitle = (id: string) => void;
 
 function scrollToCalendarElement(element: HTMLElement | undefined) {
   if (!element) return;
-  const reducedMotion =
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   element.scrollIntoView?.({
     block: "nearest",
     inline: "nearest",
-    behavior: reducedMotion ? "auto" : "smooth",
+    behavior: prefersReducedMotion() ? "auto" : "smooth",
   });
 }
 
@@ -259,7 +257,7 @@ export function CalendarScreen({
   return (
     <div className="astrid-page--scroll release-calendar">
       <header>
-        <h2 className="astrid-page__title">{t("Calendar")}</h2>
+        <h1 className="astrid-page__title">{t("Calendar")}</h1>
       </header>
       <FilterToolbar
         label={t("Calendar filters")}
@@ -354,17 +352,23 @@ export function CalendarScreen({
       ) : null}
       <div className="release-grid">
         {Array.from({ length: 7 }, (_, i) => (
-          <strong key={i}>{weekday.format(new Date(2024, 0, 1 + i))}</strong>
+          <strong key={i} aria-hidden="true">
+            {weekday.format(new Date(2024, 0, 1 + i))}
+          </strong>
         ))}
         {monthCells(month).map((date, index) =>
           date ? (
             <section
               key={date}
+              role="group"
+              aria-label={formatDate(date, { weekday: "long", month: "long", day: "numeric" })}
               ref={date === selectedDate ? selectedDay : undefined}
               data-selected={date === selectedDate || undefined}
               aria-current={date === today.day ? "date" : undefined}
             >
-              <time dateTime={date}>{Number(date.slice(-2))}</time>
+              <time dateTime={date} aria-hidden="true">
+                {Number(date.slice(-2))}
+              </time>
               <div className={mode}>
                 {days.get(date)?.map((event) => (
                   <Entry

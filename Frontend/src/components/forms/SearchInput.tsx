@@ -34,11 +34,7 @@ export function SearchInput({
   const own = useRef<HTMLInputElement>(null);
   const input = inputRef ?? own;
   return (
-    <div
-      className={["astrid-search-field", className].filter(Boolean).join(" ")}
-      data-size={size}
-      role="search"
-    >
+    <div className={["astrid-search-field", className].filter(Boolean).join(" ")} data-size={size}>
       <Icon name="search" size={size === "sm" ? 14 : 16} className="astrid-search-field__icon" />
       <input
         {...rest}

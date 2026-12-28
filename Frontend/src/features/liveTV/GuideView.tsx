@@ -204,7 +204,7 @@ function GuideRow({
   const now = cells.find((cell) => cell.startMs <= nowMs && nowMs < cell.endMs)?.program;
   const item = { channel, now };
   return (
-    <div className="astrid-guide__row" data-guide-row>
+    <div className="astrid-guide__row" data-guide-row role="group" aria-label={channel.name}>
       <ContextMenu
         items={channelMenu(item)}
         onSelect={(action) => runChannelAction(action, item, actions)}
@@ -237,7 +237,9 @@ function GuideRow({
           const times = program?.isUnlisted
             ? undefined
             : timeRange(program?.startMs ?? cell.startMs, program?.endMs ?? cell.endMs, timeZone);
-          const label = [title, program?.detail, times].filter(Boolean).join(", ");
+          const label = [title, program?.detail, times, isOn && isListed && t("On now")]
+            .filter(Boolean)
+            .join(", ");
           const button = (
             <button
               type="button"

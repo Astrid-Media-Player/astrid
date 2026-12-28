@@ -17,6 +17,7 @@
 //
 // No third-party dependency: pointer events + the Web Animations API, both
 // supported by the hosted WKWebView.
+import { prefersReducedMotion } from "../../utils/reducedMotion";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 
@@ -155,7 +156,7 @@ export function useGridReorder<T extends { id: string }>({
       const dx = old.left - now.left;
       const dy = old.top - now.top;
       if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
-      if (typeof element.animate !== "function") continue;
+      if (typeof element.animate !== "function" || prefersReducedMotion()) continue;
       element.animate(
         [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "translate(0, 0)" }],
         { duration: 240, easing: EASE_SETTLE },

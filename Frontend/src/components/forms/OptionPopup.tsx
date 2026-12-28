@@ -126,7 +126,14 @@ export function OptionPopup({
   };
 
   return (
-    <Popup anchor={anchor} onClose={onClose} className="astrid-searchable-select-menu">
+    <Popup
+      role="dialog"
+      aria-modal="true"
+      aria-label={label}
+      anchor={anchor}
+      onClose={onClose}
+      className="astrid-searchable-select-menu"
+    >
       {searchable ? (
         <div className="astrid-searchable-select__search">
           <SearchInput

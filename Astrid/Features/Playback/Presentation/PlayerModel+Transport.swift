@@ -64,6 +64,12 @@ extension PlayerModel {
             arguments: ["position": position, "duration": Self.spokenTime(duration)])
     }
 
+    /// How loud playback is, as VoiceOver reads it.
+    var spokenVolume: String {
+        audibleVolume == 0 ? L10n.string("Muted")
+            : audibleVolume.formatted(.percent.precision(.fractionLength(0)).locale(L10nFormat.locale))
+    }
+
     private nonisolated static func spokenTime(_ seconds: Double) -> String {
         Duration.seconds(Int(saturating: max(0, seconds).rounded()))
             .formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide).locale(L10nFormat.locale))

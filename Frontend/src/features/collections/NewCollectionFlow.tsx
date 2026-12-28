@@ -692,7 +692,9 @@ function SyncedPicker({
   if (activeTab === "results") {
     body =
       discovery.isSearching && remoteResults.length === 0 ? (
-        <p className="astrid-synced-picker__empty">{t("Searching MDBList…")}</p>
+        <p className="astrid-synced-picker__empty" role="status">
+          {t("Searching MDBList…")}
+        </p>
       ) : (
         <ul className="astrid-synced-picker__list">
           {remoteResults.map((list) =>

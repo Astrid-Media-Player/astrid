@@ -338,7 +338,7 @@ export function CollectionViewScreen({
         </div>
         <div className="astrid-collection-view__heading">
           <div className="astrid-collection-view__title-row">
-            <h2 className="astrid-page__title">{displayTitle}</h2>
+            <h1 className="astrid-page__title">{displayTitle}</h1>
             {collection ? (
               <Tooltip content={kindHint(collection)}>
                 <span
@@ -436,7 +436,9 @@ export function CollectionViewScreen({
             onChange={(event) => onSearchChange(event.target.value)}
           />
           {state.searchLoading ? (
-            <p className="astrid-collection-detail__hint">{t("Searching…")}</p>
+            <p className="astrid-collection-detail__hint" role="status">
+              {t("Searching…")}
+            </p>
           ) : null}
           {searchText.trim() && addResults.length > 0 ? (
             <ul
@@ -486,7 +488,7 @@ export function CollectionViewScreen({
             </ul>
           ) : null}
           {searchText.trim() && !state.searchLoading && addResults.length === 0 ? (
-            <p className="astrid-collection-detail__hint">
+            <p className="astrid-collection-detail__hint" role="status">
               {state.searchResults.length > 0
                 ? t("All matching titles are already in this collection.")
                 : t("No titles match your search.")}
@@ -523,7 +525,9 @@ export function CollectionViewScreen({
           retry={() => void detail.reload()}
         />
       ) : state.itemsLoading && state.items.length === 0 ? (
-        <p className="astrid-collection-detail__hint">{t("Loading titles…")}</p>
+        <p className="astrid-collection-detail__hint" role="status">
+          {t("Loading titles…")}
+        </p>
       ) : filtering && cards.length === 0 && !state.hasMoreItems ? (
         <StateView
           icon="search"
@@ -631,7 +635,7 @@ function ViewHeader({ title }: { title: string }) {
   return (
     <header className="astrid-collection-view__header">
       <div className="astrid-collection-view__heading">
-        <h2 className="astrid-page__title">{title}</h2>
+        <h1 className="astrid-page__title">{title}</h1>
       </div>
     </header>
   );
@@ -649,7 +653,7 @@ function CollectionViewSkeleton({ title }: { title?: string }) {
         <Skeleton width={72} height={108} />
         <div className="astrid-collection-view__heading">
           {title ? (
-            <h2 className="astrid-page__title">{title}</h2>
+            <h1 className="astrid-page__title">{title}</h1>
           ) : (
             <Skeleton width={220} height={28} />
           )}

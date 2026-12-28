@@ -405,7 +405,7 @@ export function CollectionsScreen({ openCollection }: CollectionsScreenProps) {
     <div className="astrid-page--scroll astrid-collections">
       <header className="astrid-collections__header">
         <div className="astrid-collections__title-block">
-          <h2 className="astrid-page__title">{t("Collections")}</h2>
+          <h1 className="astrid-page__title">{t("Collections")}</h1>
         </div>
         {state?.capabilities?.canCreate !== false && hasCollections ? (
           <Button
@@ -620,7 +620,9 @@ function OwnCollectionCard({
               <button
                 type="button"
                 className="astrid-collections__drag"
-                aria-label={t("Drag to reorder, or use the left and right arrow keys")}
+                aria-label={t("Reorder {title} with the left and right arrow keys", {
+                  title: collection.name,
+                })}
                 disabled={dragging}
                 onClick={(event) => event.stopPropagation()}
                 onKeyDown={(event) => {
@@ -656,7 +658,12 @@ function SharedGroup({
       className="astrid-collections__section"
       aria-label={`${t("Shared with me")} — ${creator}`}
     >
-      <h3 className="astrid-collections__heading">{t("Shared by {name}", { name: creator })}</h3>
+      <h2 className="astrid-collections__heading">
+        {creator}
+        <span className="astrid-collections__heading-note">
+          {t("by {name}", { name: creator })}
+        </span>
+      </h2>
       <div className="astrid-grid">
         {group.collections.map((collection) => (
           <button
@@ -690,12 +697,12 @@ function ServerLibraryGroup({
 }) {
   return (
     <section className="astrid-collections__section" aria-label={library.libraryName}>
-      <h3 className="astrid-collections__heading">
+      <h2 className="astrid-collections__heading">
         {library.libraryName}
         {library.totalCount > library.collections.length ? (
           <span className="astrid-collections__heading-note">{countLabel(library.totalCount)}</span>
         ) : null}
-      </h3>
+      </h2>
       <div className="astrid-grid">
         {library.collections.map((collection) => (
           <button

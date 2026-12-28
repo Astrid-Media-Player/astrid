@@ -141,6 +141,12 @@ For main window resizing, drag each edge and a corner inward with the sidebar ex
 
 Move and resize the window, quit with ⌘Q and reopen Astrid. It should return to the same place. Repeat after closing the window, after quitting in full screen, and after unplugging the display it was on.
 
+For keyboard use, put the pointer aside and press Tab from a fresh window. The first stop is **Skip to page**. Open a title from a card, go back and check that the same card has focus. Press ⌃↩ on a card for its menu, open and close Settings and a confirmation, and check that focus returns each time. During playback open Subtitles with ⇧⌘S, choose a track with the arrow keys and Return, and close the menu with Escape. Repeat with Keyboard Navigation on in System Settings and check that every player button shows a ring.
+
+For VoiceOver, repeat the same journey with ⌘F5. Listen for the page name after opening a page, watched state and progress on cards, the explanation after a setting, the options of a dropdown inside a dialog, and results and errors as they appear. In the player check the scrubber and volume with ⌃⌥↑ and ⌃⌥↓, that an open menu hides what is behind it, and that Playing Next and connection notices are read out. Collapse to the mini player and check that its controls can be reached. Run Accessibility Inspector's audit on Home, a title, Settings and the player.
+
+Zoom to 200% with ⌘+ in the smallest window and check that every page can still be used with the sidebar collapsed.
+
 Turn on Increase Contrast and Reduce Transparency in System Settings while Astrid is open. Text and lines should brighten in the pages and the player, and the background behind Settings and dialogs should turn solid. Turn them off again and check that both return.
 
 With no saved server, open the connection screen on the same network as a Silo server. Allow local network access, pick the server under **On your network** and check that its address is filled in. The [local Silo server](#local-silo-server) does not advertise itself. Deny access and check that the screen says where to allow it.

@@ -1,4 +1,7 @@
-import { forwardRef, useId, useLayoutEffect, useRef, useState } from "react";
+import { useFieldDescription } from "./fieldDescription";
+import { useHeldDisabled } from "../../hooks/useHeldDisabled";
+import { t } from "../../i18n";
+import { forwardRef, useImperativeHandle, useId, useLayoutEffect, useRef, useState } from "react";
 import { Popup } from "../menus/Popup";
 import { matchTyped, nextOption } from "./selectNavigation";
 import type {
@@ -35,7 +38,11 @@ function useField({
   const controlID = id ?? uid;
   const hintID = `${controlID}-hint`;
   const errorID = `${controlID}-error`;
-  const described = [describedBy, hint && hintID, error && errorID].filter(Boolean).join(" ");
+  const described = useFieldDescription(
+    describedBy,
+    hint ? hintID : undefined,
+    error ? errorID : undefined,
+  );
   return {
     hintID,
     errorID,
@@ -172,14 +179,21 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
   const uid = useId();
   const controlID = id ?? uid;
   const listID = uid + "-options";
+  const hintID = uid + "-hint";
+  const description = useFieldDescription(rest["aria-describedby"], hint ? hintID : undefined);
   const list = useRef<HTMLDivElement>(null);
+  const select = useRef<HTMLSelectElement>(null);
+  useImperativeHandle(ref, () => select.current as HTMLSelectElement);
+  const { isHeld, props: disabledProps } = useHeldDisabled(select, rest.disabled);
+  // The options as the arrow keys move through them, for VoiceOver.
+  const [spoken, setSpoken] = useState("");
   const [control, setControl] = useState<HTMLSelectElement | null>(null);
   const [active, setActive] = useState(-1);
   const open = Boolean(control && !rest.disabled);
   const options = control ? Array.from(control.options) : [];
 
   const show = (select: HTMLSelectElement) => {
-    if (select.disabled || !select.options.length) return;
+    if (isHeld || select.disabled || !select.options.length) return;
     select.focus({ preventScroll: true });
     setControl(select);
     setActive(
@@ -211,8 +225,10 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
     <span className="astrid-input-wrap">
       <select
         {...rest}
-        ref={ref}
+        {...disabledProps}
+        ref={select}
         id={controlID}
+        aria-describedby={description}
         className={["astrid-input", "astrid-select", className].filter(Boolean).join(" ")}
         aria-expanded={open}
         aria-controls={open ? listID : undefined}
@@ -245,6 +261,18 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
           }
           event.preventDefault();
           event.stopPropagation();
+          const move = (index: number) => {
+            setActive(index);
+            const option = options[index];
+            if (option)
+              setSpoken(
+                t("{title}, {position} of {count}", {
+                  title: option.getAttribute("aria-label") ?? option.text,
+                  position: index + 1,
+                  count: options.length,
+                }),
+              );
+          };
           switch (key) {
             case "Escape":
               setControl(null);
@@ -254,22 +282,22 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
               choose(active);
               break;
             case "Home":
-              setActive(nextOption(options, -1, 1));
+              move(nextOption(options, -1, 1));
               break;
             case "End":
-              setActive(nextOption(options, options.length, -1));
+              move(nextOption(options, options.length, -1));
               break;
             case "ArrowDown":
-              setActive(nextOption(options, active, 1));
+              move(nextOption(options, active, 1));
               break;
             case "ArrowUp":
-              setActive(nextOption(options, active, -1));
+              move(nextOption(options, active, -1));
               break;
             default:
               if (key.length === 1) {
                 const labels = options.map(({ text, disabled }) => ({ label: text, disabled }));
                 const match = matchTyped(labels, active, key);
-                if (match >= 0) setActive(match);
+                if (match >= 0) move(match);
               }
           }
         }}
@@ -278,6 +306,9 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
       </select>
       <span className="astrid-select__chevron" aria-hidden="true">
         <Icon name="chevronDown" size={14} />
+      </span>
+      <span className="astrid-visually-hidden" aria-live="assertive">
+        {open ? spoken : ""}
       </span>
       {open && control && (
         <Popup
@@ -317,7 +348,11 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
     <div className="astrid-field">
       {label ? <label htmlFor={controlID}>{label}</label> : null}
       {field}
-      {hint ? <span className="astrid-field__hint">{hint}</span> : null}
+      {hint ? (
+        <span id={hintID} className="astrid-field__hint">
+          {hint}
+        </span>
+      ) : null}
     </div>
   );
 });

@@ -199,7 +199,7 @@ export function PersonScreen({
           </div>
         </div>
         <section>
-          <h3 className="astrid-detail__section-title">{t("Titles")}</h3>
+          <h2 className="astrid-detail__section-title">{t("Titles")}</h2>
           <GridSkeleton />
         </section>
       </div>
@@ -293,7 +293,7 @@ export function PersonScreen({
         <section>
           {titles.toolbar(
             <div className="astrid-page__heading">
-              <h3 className="astrid-detail__section-title">{t("Titles")}</h3>
+              <h2 className="astrid-detail__section-title">{t("Titles")}</h2>
               {titles.button}
             </div>,
           )}
