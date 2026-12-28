@@ -14,11 +14,10 @@ import Foundation
 /// raw panel facts with an evidence tier so the server can tell a confirmed SDR
 /// panel from a failed probe.
 ///
-/// The format claim comes from the platform's own answer to "can this Mac/TV
-/// present HDR through AVPlayer" (`AVPlayer.eligibleForHDRPlayback`), not from
-/// EDR headroom. Headroom only says the panel can get brighter; it does not say
-/// which HDR formats it accepts, and guessing `hdr10: true` from headroom is
-/// how a planner is told to promise HDR a panel cannot present.
+/// The format claim needs two answers. `AVPlayer.eligibleForHDRPlayback` says
+/// the Mac can present HDR on some display, but not which one. EDR headroom says
+/// this display can get brighter, but not which HDR formats it accepts. Either
+/// alone would let the planner promise HDR that this display cannot present.
 nonisolated struct PlaybackOutputProbe: Equatable, Sendable {
     /// Extended dynamic range headroom the panel reports. `1.0` is no headroom
     /// at all: a confirmed SDR panel.
@@ -93,7 +92,9 @@ nonisolated struct PlaybackOutputProbe: Equatable, Sendable {
         let supportsTenBitHEVC = decoder.videoDecodeEntries.contains {
             $0.codec == "hevc" && $0.bitDepths.contains(10)
         }
-        let supportsHDR = eligible && supportsTenBitHEVC
+        // Eligibility covers every display attached to the Mac. Headroom says
+        // whether this one can go beyond SDR.
+        let supportsHDR = eligible && hasExtendedDynamicRange && supportsTenBitHEVC
         let details = HDRDetails(hdr10: supportsHDR, hlg: supportsHDR)
         // The display record is sent only with a confirmed panel: an exact
         // record is a real measurement, never inferred from headroom.

@@ -54,6 +54,8 @@ private struct FullPlayerView: View {
     @State private var showsStats = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var usesVoiceOver
+    @Environment(\.accessibilitySwitchControlEnabled) private var usesSwitchControl
 
     private var controls: PlayerControlsVisibility { model.controls }
 
@@ -244,6 +246,9 @@ private struct FullPlayerView: View {
             isFullScreen = fullScreen
         })
         .onAppear { controls.reveal() }
+        .onChange(of: usesVoiceOver || usesSwitchControl, initial: true) { _, isOn in
+            controls.setAssistiveNavigation(isOn)
+        }
         .onDisappear {
             if statsAnchor != nil { controls.setMenuOpen(false) }
         }

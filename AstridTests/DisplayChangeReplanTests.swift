@@ -65,6 +65,20 @@ struct DisplayChangeReplanTests {
         return (harness, transport)
     }
 
+    /// `eligibleForHDRPlayback` is true for a Mac with an HDR display attached,
+    /// even while the player is on an SDR one beside it.
+    @Test
+    func anSDRDisplayBesideAnHDROneClaimsNoHDR() {
+        let decoder = DecodeCapabilities(
+            videoCodecs: ["h264", "hevc"], audioCodecs: ["aac"], containers: ["mp4"])
+        let output = PlaybackOutputProbe(
+            maximumEDR: 1, maximumPotentialEDR: 1, referenceEDR: 0, displayID: "2",
+            isEligibleForHDRPlayback: true).output(decoder: decoder)
+        #expect(output.hdrDetails?.hdr10 == false)
+        #expect(output.hdrDetails?.hlg == false)
+        #expect(output.display?.hdrEvidence == .exact)
+    }
+
     /// A display move whose measured output differs from the negotiated one
     /// sends one `output_change` replan. Further notifications that measure the
     /// same output (a full-screen transition fires several) do not queue
