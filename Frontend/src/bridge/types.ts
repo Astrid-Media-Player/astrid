@@ -250,6 +250,7 @@ export const Commands = {
 
   // Settings (account, server and effective settings)
   appearance: "preferences.appearance",
+  /** Pass cachedOnly: true for the immediate snapshot while the full read runs. */
   preferencesState: "preferences.state",
   preferencesSync: "preferences.sync",
   preferencesSet: "preferences.set",

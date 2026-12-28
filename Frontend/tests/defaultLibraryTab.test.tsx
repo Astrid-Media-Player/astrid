@@ -487,9 +487,18 @@ function accountSecurity(): AccountSecurityState {
   };
 }
 
-async function openNavigationSettings(optionValues: string[], value: string) {
+async function openNavigationSettings(optionValues: string[], value: string, offline = false) {
   const posts: { command: string; payload?: unknown }[] = [];
   const state = preferences(optionValues, value);
+  if (offline) {
+    state.loading = "failed";
+    state.failure = {
+      kind: "unreachable",
+      canRetry: true,
+      title: "Offline",
+      message: "Unavailable",
+    };
+  }
   const bridge = new BridgeClient({
     send: (command, payload) => {
       posts.push({ command, payload });
@@ -504,7 +513,7 @@ async function openNavigationSettings(optionValues: string[], value: string) {
   await act(async () => {
     root.render(
       <BridgeProvider bridge={bridge}>
-        <SettingsPanel onClose={() => {}} />
+        <SettingsPanel onClose={() => {}} serverUnavailable={offline} />
       </BridgeProvider>,
     );
   });
@@ -562,17 +571,28 @@ describe("default library tab setting", () => {
     await unmount();
   });
 
-  it("does not offer Collections when it is unavailable", async () => {
-    const { container, unmount } = await openNavigationSettings(
+  it("keeps local navigation available offline without offering unavailable Collections", async () => {
+    const { container, posts, unmount } = await openNavigationSettings(
       ["recommended", "library"],
       "library",
+      true,
     );
     const row = container.querySelector('[data-key="astrid.defaultLibraryTab"]');
+    expect(row?.closest("[inert]")).toBeNull();
     const labels = Array.from(
       row!.querySelectorAll<HTMLButtonElement>(".astrid-segmented__option"),
     ).map((button) => button.textContent);
     expect(labels).toEqual(["Recommended", "Library"]);
     expect(labels).not.toContain("Collections");
+    const reset = row?.querySelector<HTMLButtonElement>(
+      'button[aria-label="Reset Default library tab on this Mac"]',
+    );
+    expect(reset).toBeTruthy();
+    await act(async () => reset?.click());
+    expect(posts).toContainEqual({
+      command: Commands.preferencesReset,
+      payload: { key: "astrid.defaultLibraryTab" },
+    });
     await unmount();
   });
 });

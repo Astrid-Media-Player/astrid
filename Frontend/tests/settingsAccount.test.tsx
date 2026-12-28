@@ -7,6 +7,7 @@ import type { AccountSecurityState, SettingsProfilePayload } from "../src/bridge
 import { BridgeClient } from "../src/bridge/client";
 import { BridgeProvider } from "../src/app/BridgeContext";
 import {
+  platformIcon,
   SettingsAccountCard,
   SettingsSessionsCard,
   SettingsIdentitiesCard,
@@ -384,4 +385,11 @@ describe("Settings account panel", () => {
     act(() => root.unmount());
     cleanup();
   });
+});
+
+it("distinguishes Mac devices from browser sessions and unknown computers", () => {
+  expect(platformIcon("macOS")).toBe("mac");
+  expect(platformIcon("Mac OS X")).toBe("mac");
+  expect(platformIcon("macOS browser")).toBe("globe");
+  expect(platformIcon(undefined)).toBe("laptop");
 });

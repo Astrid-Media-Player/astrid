@@ -14,7 +14,7 @@ export function downloadOptionLabels() {
     alertsDetail(),
     t("Download on hotspots and in Low Data Mode"),
     limitedNetworksDetail(),
-  ];
+  ] as const;
 }
 
 function alertsDetail() {
@@ -55,6 +55,7 @@ export function DownloadOptionsCard() {
     <div className="astrid-settings-card astrid-settings-card--list">
       <div className="astrid-pref-list astrid-pref-list--plain">
         <ClientSwitchRow
+          data-setting="sendsAlerts"
           label={t("Notify me when downloads finish")}
           detail={alertsDetail()}
           checked={options.data?.sendsAlerts ?? false}
@@ -63,6 +64,7 @@ export function DownloadOptionsCard() {
           onChange={(enabled) => void update("sendsAlerts", enabled)}
         />
         <ClientSwitchRow
+          data-setting="usesLimitedNetworks"
           label={t("Download on hotspots and in Low Data Mode")}
           detail={limitedNetworksDetail()}
           checked={options.data?.usesLimitedNetworks ?? false}

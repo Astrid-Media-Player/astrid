@@ -13,7 +13,7 @@ import { Icon, type IconName } from "../../components/common/Icon";
 import { ConfirmDialog } from "../../components/common/ConfirmDialog";
 import { Switch } from "../../components/common/Switch";
 import { t, formatCount, formatInstant as formatInstantLocalized } from "../../i18n";
-import { SettingsFact, SettingsRow } from "./SettingsRow";
+import { SavingStatus, SettingsFact, SettingsRow } from "./SettingsRow";
 
 /** Loads the account-level settings material (password capability, login
  * sessions, linked identities, devices) once per mount. */
@@ -57,7 +57,7 @@ export function formatInstant(raw: string | undefined | null): string {
 
 /** The glyph that stands for a device, by the platform name the server
  * reported (`tvOS`, `iOS`, `macOS`, …). An unknown or empty platform gets the
- * plain monitor. */
+ * generic laptop. */
 export function platformIcon(platform: string | undefined | null): IconName {
   const value = (platform ?? "").toLowerCase();
   if (value === "tvos" || value.includes("tv")) return "tv";
@@ -71,6 +71,7 @@ export function platformIcon(platform: string | undefined | null): IconName {
     return "phone";
   }
   if (value.includes("web") || value.includes("browser")) return "globe";
+  if (/^mac(?:os| os|intosh|$)/.test(value)) return "mac";
   return "laptop";
 }
 
@@ -106,7 +107,7 @@ export function SettingsAccountCard({
   if (!state) return null;
   if (!password) {
     return (
-      <section className="astrid-settings-card" aria-label={t("Password")}>
+      <section className="astrid-settings-card" data-setting="password" aria-label={t("Password")}>
         <header className="astrid-settings-card__head">
           <h3>{t("Password")}</h3>
         </header>
@@ -169,7 +170,7 @@ export function SettingsAccountCard({
   };
 
   return (
-    <section className="astrid-settings-card" aria-label={t("Password")}>
+    <section className="astrid-settings-card" data-setting="password" aria-label={t("Password")}>
       <header className="astrid-settings-card__head">
         <h3>{t("Password")}</h3>
         <p className="astrid-settings-card__hint">
@@ -268,6 +269,7 @@ export function SettingsAccountCard({
             </div>
           ) : null}
           <div className="astrid-settings-card__actions">
+            {busy && <SavingStatus />}
             <Button
               variant="primary"
               size="sm"
@@ -301,7 +303,11 @@ export function SettingsIdentitiesCard({
   if (!state) return null;
   if (!identities) {
     return (
-      <section className="astrid-settings-card" aria-label={t("Linked sign-in")}>
+      <section
+        className="astrid-settings-card"
+        data-setting="identities"
+        aria-label={t("Linked sign-in")}
+      >
         <header className="astrid-settings-card__head">
           <h3>{t("Linked sign-in")}</h3>
         </header>
@@ -324,7 +330,11 @@ export function SettingsIdentitiesCard({
       .finally(() => setBusy(false));
   };
   return (
-    <section className="astrid-settings-card" aria-label={t("Linked sign-in")}>
+    <section
+      className="astrid-settings-card"
+      data-setting="identities"
+      aria-label={t("Linked sign-in")}
+    >
       <header className="astrid-settings-card__head">
         <h3>{t("Linked sign-in")}</h3>
         <p className="astrid-settings-card__hint">{t("Providers linked to your account.")}</p>
@@ -421,7 +431,11 @@ export function SettingsSessionsCard({
   if (!state) return null;
   if (!sessions) {
     return (
-      <section className="astrid-settings-card" aria-label={t("Signed-in devices")}>
+      <section
+        className="astrid-settings-card"
+        data-setting="sessions"
+        aria-label={t("Signed-in devices")}
+      >
         <header className="astrid-settings-card__head">
           <h3>{t("Signed-in devices")}</h3>
         </header>
@@ -447,7 +461,11 @@ export function SettingsSessionsCard({
   };
 
   return (
-    <section className="astrid-settings-card" aria-label={t("Signed-in devices")}>
+    <section
+      className="astrid-settings-card"
+      data-setting="sessions"
+      aria-label={t("Signed-in devices")}
+    >
       <header className="astrid-settings-card__head">
         <h3>{t("Signed-in devices")}</h3>
       </header>
@@ -560,7 +578,7 @@ export function SettingsAppKeysCard({
       .finally(() => setBusy(false));
   };
   return (
-    <section className="astrid-settings-card" aria-label={t("App keys")}>
+    <section className="astrid-settings-card" data-setting="keys" aria-label={t("App keys")}>
       <header className="astrid-settings-card__head">
         <h3>{t("App keys")}</h3>
         <p className="astrid-settings-card__hint">
@@ -670,7 +688,7 @@ export function SettingsDevicesCard({
   };
 
   return (
-    <section className="astrid-settings-card" aria-label={t("Devices")}>
+    <section className="astrid-settings-card" data-setting="devices" aria-label={t("Devices")}>
       <header className="astrid-settings-card__head">
         <h3>{t("Devices")}</h3>
         <p className="astrid-settings-card__hint">
@@ -680,7 +698,13 @@ export function SettingsDevicesCard({
       {state.failures?.devices ? (
         <p className="astrid-settings-card__note">{state.failures.devices}</p>
       ) : null}
-      {notice ? (
+      {busy && <SavingStatus />}
+      {notice?.tone === "error" ? (
+        <div className="astrid-settings-profile-card__error" role="alert">
+          <Icon name="warningCircle" size={13} />
+          <span>{notice.message}</span>
+        </div>
+      ) : notice ? (
         <ToastRegion>
           <Toast {...notice} dismissAfter={3500} onDismiss={dismissNotice} />
         </ToastRegion>

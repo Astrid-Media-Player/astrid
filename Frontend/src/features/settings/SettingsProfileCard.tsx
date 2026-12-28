@@ -164,7 +164,7 @@ export function SettingsProfileCard({
       </header>
 
       <div className="astrid-settings-profile-edit">
-        <div className="astrid-settings-photo">
+        <div data-setting="photo" className="astrid-settings-photo">
           <span className="astrid-settings-photo__frame">
             <ProfileImage
               id={profile.id}
@@ -349,9 +349,11 @@ export function SettingsProfileCard({
             field
             label={
               profile.isChild ? (
-                <span>{t("PIN")}</span>
+                <span data-setting="pin">{t("PIN")}</span>
               ) : (
-                <label htmlFor="astrid-settings-profile-pin">{t("PIN")}</label>
+                <label data-setting="pin" htmlFor="astrid-settings-profile-pin">
+                  {t("PIN")}
+                </label>
               )
             }
           >

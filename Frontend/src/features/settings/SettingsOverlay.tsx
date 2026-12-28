@@ -3,16 +3,20 @@
 // grouped sections — including a settings search — and an independently
 // scrolling dark content pane.
 //
-// Settings are written to the server as soon as they change (no save button);
+// Settings are saved as soon as they change (no save button);
 // a refused write reverts the control and says why.
-import { SearchInput } from "../../components/forms/SearchInput";
 import { Notice } from "../../components/common/Notice";
 import { Button } from "../../components/common/Button";
 import { SheetHeader } from "../../components/common/SheetHeader";
 import { Slider } from "../../components/forms/Slider";
-import { SidebarRow } from "../../components/layout/SidebarRow";
+import { useStoredChoice } from "../../hooks/useStoredChoice";
+import { SettingsSidebar } from "./SettingsSidebar";
+import { legacySections, preferenceScope, settingsSections } from "./settingsSections";
+import { localSettings, searchSettings, type SettingsResult } from "./settingsIndex";
+export { searchSettings } from "./settingsIndex";
+export { groupedSections, settingsSections, type SettingsSection } from "./settingsSections";
 import { Tooltip } from "../../components/common/Tooltip";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useConnectionCheck } from "../../hooks/useConnectionCheck";
 import { useServerUnavailable } from "../../hooks/useServerUnavailable";
@@ -28,9 +32,9 @@ import type {
 } from "../../bridge/types";
 import { useBridge } from "../../app/BridgeContext";
 import { useCommandState } from "../../hooks/useCommandState";
-import { Icon, type IconName } from "../../components/common/Icon";
 import { LibraryPlaybackSettings } from "./LibraryPlaybackSettings";
-import { SubtitleAppearanceSettings, subtitleSearchLabels } from "./SubtitleAppearanceSettings";
+import { Icon } from "../../components/common/Icon";
+import { SubtitleAppearanceSettings } from "./SubtitleAppearanceSettings";
 import { Skeleton } from "../../components/common/Skeleton";
 import { Select } from "../../components/forms/Input";
 import {
@@ -40,7 +44,7 @@ import {
 import { isSearchableSelectTarget } from "../../components/forms/selectNavigation";
 import { useDialogTransition } from "../../hooks/useDialogTransition";
 import { useFocusTrap } from "../../hooks/useFocusTrap";
-import { Checkbox } from "../../components/common/Checkbox";
+
 import { Switch } from "../../components/common/Switch";
 import { SegmentedControl } from "../../components/common/SegmentedControl";
 import { StateView } from "../../components/common/StateView";
@@ -53,6 +57,7 @@ import {
   preferenceUnsetLabel,
 } from "./settingsText";
 import { useLogoLabels } from "../liveTV";
+
 import { SettingsDisclosure } from "./SettingsDisclosure";
 import { DownloadsStorageSettings } from "./DownloadsStorageSettings";
 import { SettingsProfileCard } from "./SettingsProfileCard";
@@ -65,257 +70,14 @@ import {
   SettingsAppKeysCard,
   SettingsDevicesCard,
 } from "./SettingsAccountPanel";
-import { DownloadOptionsCard, downloadOptionLabels } from "./DownloadOptionsCard";
-import { ClientSwitchRow, SettingsFact, SettingsLabel, SettingsRow } from "./SettingsRow";
-
-export type SettingsSection =
-  | "account"
-  | "sessions"
-  | "server"
-  | "profile"
-  | "appearance"
-  | "playback"
-  | "downloads"
-  | "player"
-  | "tv"
-  | "updates"
-  | "audio"
-  | "subtitles"
-  | "navigation"
-  | "catalog"
-  | "search"
-  | "devices";
-
-interface SectionSpec {
-  id: SettingsSection;
-  label: string;
-  /** A line under the heading, where it says more than the label does. */
-  description?: string;
-  icon: IconName;
-  /** Sidebar group the section belongs to: the login account, the acting
-   * profile, or the connected server. */
-  group: "account" | "profile" | "server";
-  /** The settings category the section lists; absent for account/profile/server. */
-  category?: string;
-}
-
-export function settingsSections(state?: PreferencesState | null): SectionSpec[] {
-  const sections: SectionSpec[] = [
-    // Profile: the household profile you're watching as.
-    {
-      id: "profile",
-      label: "Profile",
-      description: "The profile you're currently signed in as.",
-      icon: "profile",
-      group: "profile",
-    },
-    {
-      id: "appearance",
-      label: "Appearance",
-      icon: "paintBrush",
-      group: "profile",
-      category: "appearance",
-    },
-    {
-      id: "playback",
-      label: "Playback",
-      icon: "play",
-      group: "profile",
-      category: "playback",
-    },
-    {
-      id: "audio",
-      label: "Audio",
-      description: "Preferred audio language and additional audio preferences.",
-      icon: "audio",
-      group: "profile",
-      category: "audio",
-    },
-    {
-      id: "subtitles",
-      label: "Subtitles",
-      description: "Subtitle language, mode and appearance.",
-      icon: "subtitles",
-      group: "profile",
-      category: "subtitles",
-    },
-    {
-      id: "player",
-      label: "Player",
-      description: "Playback controls and device behaviour on this Mac.",
-      icon: "player",
-      group: "profile",
-      category: "player",
-    },
-    {
-      id: "tv",
-      label: "Live TV",
-      description: "Guide times, buffering and channel logos.",
-      icon: "liveTV",
-      group: "profile",
-      category: "tv",
-    },
-    {
-      id: "downloads",
-      label: "Downloads",
-      description:
-        "Storage used by offline downloads, available disk space and removing downloads from this Mac.",
-      icon: "download",
-      group: "profile",
-    },
-    {
-      id: "navigation",
-      label: "Navigation",
-      description: "Change how Home and rows appear for your profile.",
-      icon: "sidebar",
-      group: "profile",
-      category: "navigation",
-    },
-    {
-      id: "catalog",
-      label: "Content",
-      description: "Metadata language, advisory ages and episode spoilers.",
-      icon: "library",
-      group: "profile",
-      category: "catalog",
-    },
-    {
-      id: "search",
-      label: "Search",
-      icon: "search",
-      group: "profile",
-      category: "search",
-    },
-    {
-      id: "devices",
-      label: "Devices",
-      description: "Devices that have saved settings for this profile.",
-      icon: "devices",
-      group: "profile",
-    },
-    {
-      id: "updates",
-      label: "Updates",
-      icon: "refresh",
-      group: "profile",
-    },
-    // Account: shared by every household profile on the login account.
-    {
-      id: "account",
-      label: "Account",
-      icon: "account",
-      group: "account",
-    },
-    {
-      id: "sessions",
-      label: "Sign-in",
-      description: "An overview of devices that are signed into your account.",
-      icon: "lock",
-      group: "account",
-    },
-  ];
-  const summary = state?.profile?.isPrimary === false;
-  const primaryAdmin = state?.role === "admin" && state.profile?.isPrimary === true;
-  if (state?.server && (summary || primaryAdmin)) {
-    sections.push({
-      id: "server",
-      label: "Server",
-      description: summary
-        ? "The Silo server you’re connected to."
-        : "The connected server and information about it.",
-      icon: "servers",
-      group: "server",
-    });
-  }
-  return sections;
-}
-
-/** Keep section-only matches intact. A more specific hit narrows the pane to
- * the matching preferences or local control groups. */
-export function searchSettings(state: PreferencesState | null | undefined, query: string) {
-  const term = query.trim().toLowerCase().replace(/\s+/g, " ");
-  const includes = (text: string) => text.toLowerCase().includes(term);
-  const exact = (text: string) => text.toLowerCase() === term;
-  return settingsSections(state)
-    .map((spec) => {
-      const preferences = state?.groups.find((group) => group.id === spec.category);
-      const label = t(spec.label);
-      const whole = !term || exact(label);
-      const items = whole
-        ? []
-        : (preferences?.items.filter(
-            (item) =>
-              includes(preferenceTitle(item)) ||
-              includes(preferenceDetail(item)) ||
-              includes(item.key),
-          ) ?? []);
-      const audio = spec.id === "audio" && !whole;
-      const subtitles = spec.id === "subtitles" && !whole ? subtitleSearchLabels() : undefined;
-      const audioGroup =
-        audio &&
-        [
-          t("Audio options"),
-          t("These settings apply only to this Mac and are not synced with your server."),
-        ].some(includes);
-      const controls = {
-        dockProgress:
-          spec.id === "player" &&
-          !whole &&
-          [t("Show progress in the Dock"), dockProgressDetail()].some(includes),
-        remote:
-          spec.id === "player" &&
-          !whole &&
-          [t("Silo Remote"), remoteDetail(), t("Disconnect phone")].some(includes),
-        channelLogos:
-          spec.id === "tv" &&
-          !whole &&
-          [t("Show logos instead of channel names"), channelLogosDetail()].some(includes),
-        downloadOptions: spec.id === "downloads" && !whole && downloadOptionLabels().some(includes),
-        updateChecks:
-          spec.id === "updates" &&
-          !whole &&
-          [t("Automatically check for updates on launch"), automaticUpdatesDetail()].some(includes),
-        volume: audioGroup || (audio && includes(t("Volume"))),
-        downmix:
-          audioGroup ||
-          (audio &&
-            [
-              t("Downmix to stereo"),
-              t("Play multichannel audio as stereo. Applies the next time you start playback."),
-            ].some(includes)),
-        sources:
-          audioGroup ||
-          (audio &&
-            [
-              t("Audio source filter"),
-              t("Hide commentary and audio-description tracks from Astrid's players audio menu."),
-            ].some(includes)),
-        appearance: subtitles?.appearance.some(includes) ?? false,
-        brightness: subtitles?.brightness.some(includes) ?? false,
-      };
-      const specific = items.length > 0 || Object.values(controls).some(Boolean);
-      const rank =
-        whole || items.some((item) => exact(preferenceTitle(item)))
-          ? 3
-          : specific
-            ? 2
-            : includes(label) || (spec.description && includes(t(spec.description)))
-              ? 1
-              : 0;
-      return {
-        ...spec,
-        rank,
-        preferences: !specific
-          ? preferences
-          : preferences && items.length
-            ? { ...preferences, items }
-            : undefined,
-        local: specific ? controls : undefined,
-      };
-    })
-    .filter((result) => result.rank > 0)
-    .sort((a, b) => b.rank - a.rank);
-}
+import { DownloadOptionsCard } from "./DownloadOptionsCard";
+import {
+  ClientSwitchRow,
+  SavingStatus,
+  SettingsFact,
+  SettingsLabel,
+  SettingsRow,
+} from "./SettingsRow";
 
 /** Settings rendered as a full-screen sheet over the window. Escape, the
  * Close button or a click outside the dialog closes it (unless a write is in
@@ -346,10 +108,22 @@ export function SettingsOverlay({
         event.target.getAttribute("aria-expanded") === "true"
       )
         return;
-      if (event.key !== "Escape") return;
+      if (event.isComposing) return;
+      if (event.key !== "Escape" && !(event.metaKey && event.key.toLowerCase() === "f")) return;
       // A dialog raised on top of Settings (the profile photo cropper, a confirmation)
       // owns Escape: it closes that dialog, not the whole sheet.
       if (document.querySelector(".astrid-dialog-backdrop")) return;
+      const search = dialogRef.current?.querySelector<HTMLInputElement>(
+        ".astrid-settings__search-input",
+      );
+      if (event.key !== "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        search?.focus();
+        search?.select();
+        return;
+      }
+      if (search?.value && event.target === search) return;
       event.stopPropagation();
       requestClose();
     };
@@ -390,6 +164,23 @@ export function SettingsOverlay({
   return createPortal(sheet, document.body);
 }
 
+// Store only presentation identifiers, never account or profile information.
+const macSectionChoices: [string, ...string[]] = [
+  "appearance",
+  ...Object.keys(legacySections),
+  ...settingsSections()
+    .filter((section) => section.scopes.includes("mac") && section.id !== "appearance")
+    .map((section) => section.id),
+];
+const sectionChoices: [string, ...string[]] = [
+  "profile",
+  "server",
+  ...Object.keys(legacySections),
+  ...settingsSections()
+    .filter((section) => section.id !== "profile")
+    .map((section) => section.id),
+];
+
 /** The inner two-panel surface: sidebar + scrolling content. Exported so the
  * sidebar/list structure can be rendered on its own in tests. */
 export function SettingsPanel({
@@ -404,10 +195,14 @@ export function SettingsPanel({
 }) {
   const bridge = useBridge();
   const track = trackWrite ?? (<T,>(run: () => Promise<T>) => run());
+  const cached = useCommandState<PreferencesState>(Commands.preferencesState, { cachedOnly: true });
   const preferences = useCommandState<PreferencesState>(Commands.preferencesState, {});
   const accountSecurity = useAccountSecurityState();
-  const [section, setSection] = useState<SettingsSection>("profile");
-  const [searchSelection, setSearchSelection] = useState<SettingsSection>();
+  const [section, setSection] = useStoredChoice(
+    "astrid.settings.section",
+    serverUnavailable ? macSectionChoices : sectionChoices,
+  );
+  const [searchSelection, setSearchSelection] = useState<string>();
   const [query, setQuery] = useState("");
   const [synced, setSynced] = useState<PreferencesState | null>(null);
   const [writeErrors, setWriteErrors] = useState<Record<string, string>>({});
@@ -415,76 +210,70 @@ export function SettingsPanel({
   // server answers, so a click never looks dead while the request runs.
   const [pendingProfile, setPendingProfile] = useState(false);
 
-  // The latest sync/write answer replaces the loaded state until the next
-  // server read (or the sheet remounts).
-  const state = synced ?? preferences.data;
+  // A local write can finish before the initial server read. Its partial snapshot
+  // must not hide the full response when that arrives.
+  const partial = synced?.loading === "idle" || synced?.loading === "loading";
+  const state =
+    (partial ? (preferences.data ?? synced) : (synced ?? preferences.data)) ?? cached.data;
   const offline = useServerUnavailable(serverUnavailable);
   useBridgeEvent<PreferencesState>(Events.preferencesChanged, setSynced);
   useBridgeEvent(Events.connectionRestored, () => {
     accountSecurity.reload();
-    if (!state?.syncError) return;
+    if (!state?.syncError && state?.loading !== "failed") return;
     bridge.send<PreferencesState>(Commands.preferencesSync, {}).then(setSynced, () => {});
   });
 
-  // Writes a setting to the server as soon as the control changes. The answer
-  // carries the whole settings state (the server's normalized value, or the
-  // previous value and the refusal when it failed).
-  const setValue = (
+  // Keep pending resets visible too, even when another write refreshes the snapshot.
+  const [pendingKeys, setPendingKeys] = useState<Set<string>>(() => new Set());
+  const writePreference = (
     item: PreferenceItemPayload,
-    value: boolean | string | number,
+    value?: boolean | string | number,
     allDevices?: boolean,
   ) => {
-    const optimistic = applyValueToState(state ?? null, item.key, value);
-    if (optimistic) {
-      setSynced(optimistic);
-      setWriteErrors((current) => {
-        const next = { ...current };
-        delete next[item.key];
-        return next;
-      });
-    }
+    if (pendingKeys.has(item.key)) return;
+    const key = item.key;
+    setPendingKeys((current) => new Set(current).add(key));
+    setWriteErrors((current) => {
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
+    if (value !== undefined) setSynced(applyValueToState(state ?? null, key, value));
     track(() =>
-      bridge.send<PreferencesState>(Commands.preferencesSet, {
-        key: item.key,
-        value,
-        ...(allDevices === undefined ? {} : { allDevices }),
-      }),
+      value === undefined
+        ? bridge.send<PreferencesState>(Commands.preferencesReset, { key })
+        : bridge.send<PreferencesState>(Commands.preferencesSet, {
+            key,
+            value,
+            ...(allDevices === undefined ? {} : { allDevices }),
+          }),
     )
-      .then((next) => {
-        setSynced(next);
-        const failure = next.groups
-          .flatMap((group) => group.items)
-          .find((entry) => entry.key === item.key)?.writeError;
-        if (failure) {
-          setWriteErrors((current) => ({ ...current, [item.key]: failure }));
-        }
-      })
+      .then(setSynced)
       .catch((error) => {
         setWriteErrors((current) => ({
           ...current,
-          [item.key]: error?.message ?? t("Could not sync from server"),
+          [key]: error?.message ?? t("Could not save this setting. Try again."),
         }));
-        if (state) setSynced(state);
-      });
-  };
-
-  const resetValue = (item: PreferenceItemPayload) => {
-    track(() => bridge.send<PreferencesState>(Commands.preferencesReset, { key: item.key }))
-      .then((next) => {
-        setSynced(next);
-        const failure = next.groups
-          .flatMap((group) => group.items)
-          .find((entry) => entry.key === item.key)?.writeError;
-        if (failure) {
-          setWriteErrors((current) => ({ ...current, [item.key]: failure }));
+        if (value !== undefined && state) {
+          setSynced(
+            (current) =>
+              current && {
+                ...current,
+                groups: current.groups.map((group) => ({
+                  ...group,
+                  items: group.items.map((entry) => (entry.key === key ? item : entry)),
+                })),
+              },
+          );
         }
       })
-      .catch((error) => {
-        setWriteErrors((current) => ({
-          ...current,
-          [item.key]: error?.message ?? t("Could not sync from server"),
-        }));
-      });
+      .finally(() =>
+        setPendingKeys((current) => {
+          const next = new Set(current);
+          next.delete(key);
+          return next;
+        }),
+      );
   };
 
   // Profile writes: each answers the refreshed settings state (the profile's
@@ -545,23 +334,82 @@ export function SettingsPanel({
       bridge.send<PreferencesState>(Commands.preferencesRemoveProfilePhoto, {}),
     );
 
-  const results = searchSettings(state, query);
-  const selection = query.trim() ? searchSelection : section;
-  const active = results.find((result) => result.id === selection) ?? results[0];
-  const group = active?.preferences;
+  const [jump, setJump] = useState<Pick<SettingsResult, "id" | "target">>();
+  const results = useMemo(
+    () => searchSettings(state, query, accountSecurity.state ?? null),
+    [state, query, accountSecurity.state],
+  );
+  const selection = query.trim() ? searchSelection : (legacySections[section] ?? section);
+  const active = results.find((result) => result.resultID === selection) ?? results[0];
+  const items = active?.preferences?.items ?? [];
+  const localItems = items.filter((item) => item.writeScope === "client_local");
+  const savedItems = items.filter(
+    (item) => item.writeScope !== "client_local" && preferenceScope(item) === "mac",
+  );
+  const profileItems = items.filter((item) => preferenceScope(item) === "profile");
+  const group =
+    active && profileItems.length
+      ? { id: active.id, title: t("Silo Profile"), items: profileItems }
+      : undefined;
+  const showMac = active?.scope === "mac" || (!active?.scope && active?.scopes.includes("mac"));
+  const mixed = showMac && active?.scopes.includes("profile");
+  const target = jump?.id === active?.id && !query.trim() ? jump?.target : undefined;
   const local = active?.local;
   const content = useRef<HTMLDivElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   useLayoutEffect(() => {
     if (content.current) content.current.scrollTop = 0;
-  }, [active?.id, query]);
+  }, [active?.resultID, query]);
+  useLayoutEffect(() => {
+    const root = content.current;
+    if (!root || !target) return;
+    // Account and subtitle controls can mount after their bridge response.
+    const locate = () => {
+      const row = Array.from(root.querySelectorAll<HTMLElement>("[data-key], [data-setting]")).find(
+        (el) => el.dataset.key === target || el.dataset.setting === target,
+      );
+      if (!row) return false;
+      const control =
+        row.querySelector<HTMLElement>(
+          ".astrid-pref-row__control :is(input,button,select):enabled",
+        ) ?? row.querySelector<HTMLElement>("input:enabled,button:enabled,select:enabled");
+      if (!control) row.tabIndex = -1;
+      (control ?? row).focus({ preventScroll: true });
+      row.scrollIntoView?.({ block: "center" });
+      row.classList.add("astrid-settings__located");
+      observer.disconnect();
+      return true;
+    };
+    const observer = new MutationObserver(locate);
+    if (!locate()) observer.observe(root, { childList: true, subtree: true });
+    // Never move focus back to a delayed result after the user has moved on.
+    const cancel = () => observer.disconnect();
+    root.ownerDocument.addEventListener("focusin", cancel);
+    return () => {
+      root.ownerDocument.removeEventListener("focusin", cancel);
+      observer.disconnect();
+      root.querySelector(".astrid-settings__located")?.classList.remove("astrid-settings__located");
+    };
+  }, [target, jump]);
   const clearSearch = () => {
     setSearchSelection(undefined);
     setQuery("");
     searchInput.current?.focus();
   };
 
-  const failed = !state && preferences.error;
+  const categoryFor = (group?: PreferenceGroupPayload, extra?: React.ReactNode) => (
+    <CategorySettings
+      extra={extra}
+      reveal={!!local || !!target}
+      group={group}
+      writeErrors={writeErrors}
+      pendingKeys={pendingKeys}
+      onSet={writePreference}
+      onReset={writePreference}
+    />
+  );
+  const category = categoryFor(group);
+  const failed = state?.loading !== "loaded" && preferences.error;
   const loadFailure = state?.loading === "failed" ? state.failure : undefined;
   const unavailable = !!failed || !!loadFailure || (offline && state?.loading !== "loaded");
   // Settings kept on the server stay readable but cannot change offline.
@@ -584,15 +432,23 @@ export function SettingsPanel({
         </button>
       </Tooltip>
       <SettingsSidebar
+        state={state}
         sections={results}
-        activeID={active?.id ?? section}
-        onSelect={(id) => {
-          setSection(id);
-          setSearchSelection(id);
+        activeID={active?.resultID ?? section}
+        onPreview={setSearchSelection}
+        onSelect={(result) => {
+          setSection(result.id);
+          setJump(query.trim() ? { id: result.id, target: result.target } : undefined);
+          if (query.trim()) {
+            setQuery("");
+            setSearchSelection(undefined);
+            content.current?.focus();
+          }
         }}
         query={query}
         inputRef={searchInput}
         onQueryChange={(value) => {
+          setJump(undefined);
           setSearchSelection(undefined);
           setQuery(value);
         }}
@@ -614,45 +470,88 @@ export function SettingsPanel({
             />
           )}
 
-          {/* Keep local volume above the floating mini player, even while
-              server preferences are loading or unavailable. */}
-          {active?.id === "audio" && (!local || local.volume) && (
-            <div className="astrid-settings-card">
-              <PlayerVolumeRow />
-            </div>
+          {offline && mixed && !local && (
+            <Notice
+              tone="warning"
+              role="status"
+              icon="wifiSlash"
+              action={<ServerConnectionCheck />}
+            >
+              {t("Silo is offline. You can still change settings stored on this Mac.")}
+            </Notice>
           )}
 
-          {active?.id === "downloads" ? (
+          {active &&
+            showMac &&
+            (localItems.length > 0 ||
+              ["audio", "playback", "tv", "downloads", "updates"].includes(active.id)) && (
+              <>
+                <h3 className="astrid-settings__subheading">
+                  <Icon name="mac" size={15} />
+                  {t("On this Mac")}
+                </h3>
+                {active.id === "audio" && (
+                  <>
+                    {(!local || local.volume) && (
+                      <div className="astrid-settings-card">
+                        <PlayerVolumeRow />
+                      </div>
+                    )}
+                    {(!local || local.downmix || local.sources) && (
+                      <AudioClientSettings reveal={!!target} matches={local} />
+                    )}
+                  </>
+                )}
+                {(localItems.length > 0 || active.id === "tv") &&
+                  categoryFor(
+                    { id: active.id + "-mac", title: t("On this Mac"), items: localItems },
+                    active.id === "tv" && (!local || local.channelLogos) && <ChannelLogosRow />,
+                  )}
+                {active.id === "playback" && (!local || local.dockProgress) && <DockProgressCard />}
+                {active.id === "playback" && (!local || local.remote) && <PhoneRemoteCard />}
+              </>
+            )}
+          {savedItems.length > 0 && (
+            <>
+              <h3 className="astrid-settings__subheading">
+                <Icon name="servers" size={15} />
+                {offline ? t("Saved by Silo · Offline") : t("Saved by Silo")}
+              </h3>
+              {remote(categoryFor({ id: "display", title: t("Saved by Silo"), items: savedItems }))}
+            </>
+          )}
+
+          {!active ? (
+            <StateView
+              icon="search"
+              title={t("No settings match.")}
+              detail={t("Try a shorter search, such as “volume”, “subtitles” or “Mac”.")}
+              action={{ label: t("Clear search"), onClick: clearSearch }}
+            />
+          ) : active.id === "downloads" ? (
             <>
               <DownloadsStorageSettings />
               <DownloadOptionsCard />
             </>
-          ) : active?.id === "updates" ? (
+          ) : active.id === "updates" ? (
             <UpdatesCard />
-          ) : unavailable ? (
-            <>
-              {offline ? (
-                <OfflineSettings />
-              ) : (
-                <StateView
-                  icon="warningCircle"
-                  title={loadFailure?.title ?? t("Unable to load settings")}
-                  detail={loadFailure?.message ?? preferences.error?.message}
-                  retry={loadFailure?.canRetry === false ? undefined : preferences.reload}
-                />
-              )}
-              {active?.id === "audio" && (!local || local.downmix || local.sources) && (
-                <AudioClientSettings matches={local} />
-              )}
-            </>
-          ) : !state || (preferences.loading && state.loading !== "loaded") ? (
-            preferences.loading || !state ? (
-              <SettingsContentSkeleton />
-            ) : null
+          ) : active.scope === "mac" || (mixed && offline && unavailable) ? null : unavailable ? (
+            offline ? (
+              <OfflineSettings />
+            ) : (
+              <StateView
+                icon="warningCircle"
+                title={loadFailure?.title ?? t("Unable to load settings")}
+                detail={loadFailure?.message ?? preferences.error?.message}
+                retry={loadFailure?.canRetry === false ? undefined : preferences.reload}
+              />
+            )
+          ) : !state || state.loading === "idle" || state.loading === "loading" ? (
+            <SettingsContentSkeleton />
           ) : (
             <>
               {offline ? (
-                active?.id === "server" ? null : (
+                active?.id === "server" || mixed ? null : (
                   <Notice tone="warning" role="status" icon="wifiSlash">
                     {t("Connection lost. You can change these when Astrid reconnects.")}
                   </Notice>
@@ -661,13 +560,13 @@ export function SettingsPanel({
                 <Notice tone="error">{state.syncError}</Notice>
               ) : null}
 
-              {!active ? (
-                <StateView
-                  icon="search"
-                  title={t("No settings match.")}
-                  action={{ label: t("Clear search"), onClick: clearSearch }}
-                />
-              ) : active.id === "account" ? (
+              {active.group === "settings" && (group || active.id === "subtitles") && (
+                <h3 className="astrid-settings__subheading">
+                  <Icon name="profile" size={15} />
+                  {t("Silo Profile")}
+                </h3>
+              )}
+              {active.id === "account" ? (
                 remote(<AccountSection state={state} accountSecurity={accountSecurity} />)
               ) : active.id === "sessions" ? (
                 remote(
@@ -711,37 +610,12 @@ export function SettingsPanel({
                 ) : (
                   <ServerDetails server={state.server} />
                 )
-              ) : active.id === "audio" ? (
-                <>
-                  {(!local || group) &&
-                    remote(
-                      <CategorySettings
-                        reveal={!!local}
-                        group={group}
-                        writeErrors={writeErrors}
-                        onSet={setValue}
-                        onReset={resetValue}
-                      />,
-                    )}
-                  {!local && <ThemeMusicServerNote state={state} />}
-                  {(!local || local.downmix || local.sources) && (
-                    <AudioClientSettings matches={local} />
-                  )}
-                </>
               ) : active.id === "subtitles" ? (
                 remote(
                   <>
-                    {(!local || group) && (
-                      <CategorySettings
-                        reveal={!!local}
-                        group={group}
-                        writeErrors={writeErrors}
-                        onSet={setValue}
-                        onReset={resetValue}
-                      />
-                    )}
+                    {(!local || group) && category}
                     {(!local || local.appearance || local.brightness) && (
-                      <SubtitleAppearanceSettings track={track} matches={local} />
+                      <SubtitleAppearanceSettings reveal={!!target} track={track} matches={local} />
                     )}
                     {!local && state ? (
                       <LibraryPlaybackSettings
@@ -751,137 +625,17 @@ export function SettingsPanel({
                     ) : null}
                   </>,
                 )
-              ) : ["playback", "player", "tv"].includes(active.id) &&
-                !group?.items.length ? null : (
-                remote(
-                  <CategorySettings
-                    reveal={!!local}
-                    group={group}
-                    writeErrors={writeErrors}
-                    onSet={setValue}
-                    onReset={resetValue}
-                  />,
-                )
+              ) : (
+                <>
+                  {(!mixed || group) && remote(category)}
+                  {active.id === "audio" && !local && <ThemeMusicServerNote state={state} />}
+                </>
               )}
             </>
           )}
-          {active?.id === "tv" && (!local || local.channelLogos) && <ChannelLogosCard />}
-          {active?.id === "player" && (!local || local.dockProgress) && <DockProgressCard />}
-          {active?.id === "player" && (!local || local.remote) && <PhoneRemoteCard />}
         </div>
       </div>
     </div>
-  );
-}
-
-/** Splits the visible sections into their labelled sidebar groups, keeping the
- * declared order: the login account first, then the acting profile, then the
- * connected server. */
-export function groupedSections<
-  T extends { id: SettingsSection; group: "account" | "profile" | "server" },
->(sections: T[]): { group: "account" | "profile" | "server"; heading: string; specs: T[] }[] {
-  const heading = {
-    account: "Account",
-    profile: "Profile",
-    server: "Server",
-  } as const;
-  const groups: ("profile" | "account" | "server")[] = ["profile", "account", "server"];
-  return groups
-    .map((group) => ({
-      group,
-      heading: heading[group],
-      specs: sections.filter((spec) => spec.group === group),
-    }))
-    .filter((entry) => entry.specs.length > 0);
-}
-
-function SettingsSidebar({
-  sections,
-  activeID,
-  onSelect,
-  query,
-  inputRef,
-  onQueryChange,
-}: {
-  sections: SectionSpec[];
-  activeID: SettingsSection;
-  onSelect: (id: SettingsSection) => void;
-  query: string;
-  inputRef: React.RefObject<HTMLInputElement>;
-  onQueryChange: (value: string) => void;
-}) {
-  const rowRefs = useRef(new Map<SettingsSection, HTMLButtonElement>());
-
-  const registerRow = useCallback(
-    (id: SettingsSection) => (element: HTMLButtonElement | null) => {
-      if (element) rowRefs.current.set(id, element);
-      else rowRefs.current.delete(id);
-    },
-    [],
-  );
-
-  // Arrow keys move between sections when focus is in the list.
-  const onListKeyDown = (event: React.KeyboardEvent) => {
-    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-    event.preventDefault();
-    const index = sections.findIndex((candidate) => candidate.id === activeID);
-    const step = event.key === "ArrowDown" ? 1 : -1;
-    const next = sections[(index + step + sections.length) % sections.length];
-    if (!next) return;
-    onSelect(next.id);
-    rowRefs.current.get(next.id)?.focus();
-  };
-
-  return (
-    <aside className="astrid-settings__sidebar" aria-label={t("Settings sections")}>
-      <div className="astrid-settings__search">
-        <SearchInput
-          size="sm"
-          inputRef={inputRef}
-          label={t("Search settings")}
-          value={query}
-          onChange={onQueryChange}
-        />
-      </div>
-
-      <nav className="astrid-settings__nav" aria-label={t("Settings sections")}>
-        {sections.length === 0 ? (
-          <div className="astrid-settings__nav-empty">{t("No settings match.")}</div>
-        ) : null}
-        <div className="astrid-settings__nav-list" role="list" onKeyDown={onListKeyDown}>
-          {groupedSections(sections).map((entry) => (
-            <div
-              key={entry.group}
-              className="astrid-settings__nav-group"
-              role="group"
-              aria-label={t(entry.heading)}
-            >
-              <span className="astrid-settings__nav-heading" aria-hidden="true">
-                {t(entry.heading)}
-              </span>
-              {entry.specs.map((spec) => {
-                const selected = spec.id === activeID;
-                return (
-                  <SidebarRow
-                    key={spec.id}
-                    ref={registerRow(spec.id)}
-                    role="listitem"
-                    className="astrid-settings__nav-item"
-                    aria-current={selected ? "page" : undefined}
-                    icon={spec.icon}
-                    selected={selected}
-                    tabIndex={selected ? 0 : -1}
-                    onClick={() => onSelect(spec.id)}
-                  >
-                    <span>{t(spec.label)}</span>
-                  </SidebarRow>
-                );
-              })}
-            </div>
-          ))}
-        </div>
-      </nav>
-    </aside>
   );
 }
 
@@ -979,7 +733,7 @@ function AccountSection({
           "Your account details are managed by your server admin and cannot be changed inside Astrid.",
         )}
       >
-        <dl className="astrid-settings-facts">
+        <dl data-setting="account" className="astrid-settings-facts">
           {rows.map((row) => (
             <SettingsFact key={row.label} label={row.label}>
               {row.value}
@@ -1022,6 +776,7 @@ function ProfileSection({
   }
   return (
     <div className="astrid-settings-tab" data-writing={isUpdatingProfile || undefined}>
+      {isUpdatingProfile && <SavingStatus />}
       <SettingsProfileCard
         profile={state.profile}
         categories={state.profilePhotoCategories}
@@ -1139,7 +894,7 @@ function ServerDetails({ server }: { server?: SettingsServerPayload }) {
     </dl>
   );
   return (
-    <div className="astrid-settings-tab">
+    <div data-setting="server" className="astrid-settings-tab">
       <SettingsCard title={t("Server")}>
         <ServerConnectionCheck />
         {facts(rows)}
@@ -1185,15 +940,19 @@ function ServerDetails({ server }: { server?: SettingsServerPayload }) {
 }
 
 function CategorySettings({
+  extra,
   reveal,
   group,
   writeErrors,
+  pendingKeys,
   onSet,
   onReset,
 }: {
+  extra?: React.ReactNode;
   reveal: boolean;
   group?: PreferenceGroupPayload;
   writeErrors: Record<string, string>;
+  pendingKeys: Set<string>;
   onSet: (
     item: PreferenceItemPayload,
     value: boolean | string | number,
@@ -1201,7 +960,7 @@ function CategorySettings({
   ) => void;
   onReset: (item: PreferenceItemPayload) => void;
 }) {
-  if (!group || group.items.length === 0) {
+  if (!group || (!group.items.length && !extra)) {
     return (
       <StateView
         icon="settings"
@@ -1210,16 +969,13 @@ function CategorySettings({
       />
     );
   }
-  // The card's accessible name is the section's own localized label, not the
-  // server-composed English group title.
-  const sectionLabel = settingsSections().find((section) => section.category === group.id);
-  const groupLabel = sectionLabel ? t(sectionLabel.label) : group.title;
   const basic = group.items.filter((item) => !isAdvancedPreference(item));
   const advanced = group.items.filter(isAdvancedPreference);
   const row = (item: PreferenceItemPayload) => (
     <PreferenceRow
       key={item.key}
       item={item}
+      pending={pendingKeys.has(item.key)}
       writeError={writeErrors[item.key] ?? item.writeError}
       onSet={(value, allDevices) => onSet(item, value, allDevices)}
       onReset={() => onReset(item)}
@@ -1227,9 +983,10 @@ function CategorySettings({
   );
   return (
     <div className="astrid-settings-tab">
-      <section className="astrid-settings-card" aria-label={groupLabel}>
+      <section className="astrid-settings-card" aria-label={group.title}>
         <div className="astrid-pref-list">
           {basic.map(row)}
+          {extra}
           {advanced.length > 0 && (
             <SettingsDisclosure
               name={group.id}
@@ -1248,16 +1005,18 @@ function CategorySettings({
 
 function PreferenceRow({
   item,
+  pending,
   writeError,
   onSet,
   onReset,
 }: {
   item: PreferenceItemPayload;
+  pending: boolean;
   writeError?: string;
   onSet: (value: boolean | string | number, allDevices?: boolean) => void;
   onReset: () => void;
 }) {
-  const busy = item.isWriting;
+  const busy = pending || item.isWriting;
   const title = preferenceTitle(item);
   const detail = preferenceDetail(item);
   // The app-language setting names a stored tag this build does not ship:
@@ -1300,18 +1059,51 @@ function PreferenceRow({
     <SettingsRow
       data-writing={busy || undefined}
       data-key={item.key}
-      label={title}
+      label={
+        <>
+          {title}
+          {busy && item.writeScope !== "client_local" && <SavingStatus />}
+        </>
+      }
       details={
         <>
           {detail ? <span className="astrid-pref-row__detail">{detail}</span> : null}
           {item.key === "ui.title_art" ? (
-            <Checkbox
-              className="astrid-pref-row__detail"
-              checked={item.source === "profile"}
-              disabled={busy}
-              label={t("Apply to all devices")}
-              onChange={(next) => onSet(item.value === true, next)}
-            />
+            <div>
+              {item.writeScope === "profile" && (
+                <p className="astrid-pref-row__detail">
+                  {t("Choosing This Mac removes the title art preference from your Silo profile.")}
+                </p>
+              )}
+              <SegmentedControl
+                className="astrid-settings__scope"
+                ariaLabel={t("Apply title art to")}
+                value={item.writeScope}
+                options={[
+                  {
+                    value: "profile_device",
+                    label: (
+                      <span className="astrid-settings__scope-label">
+                        <Icon name="mac" size={14} />
+                        {t("This Mac")}
+                      </span>
+                    ),
+                    disabled: busy,
+                  },
+                  {
+                    value: "profile",
+                    label: (
+                      <span className="astrid-settings__scope-label">
+                        <Icon name="devices" size={14} />
+                        {t("All devices")}
+                      </span>
+                    ),
+                    disabled: busy,
+                  },
+                ]}
+                onChange={(next) => onSet(item.value === true, next === "profile")}
+              />
+            </div>
           ) : null}
           {item.key === "ui.theme_music_enabled" ? (
             <span className="astrid-pref-row__detail">
@@ -1330,7 +1122,7 @@ function PreferenceRow({
           {item.unit && item.kind !== "enum" && item.kind !== "enum_number" ? (
             <span className="astrid-pref-row__detail">{item.unit}</span>
           ) : null}
-          {writeError ? (
+          {!busy && writeError ? (
             <span className="astrid-pref-row__error" role="alert">
               <Icon name="warningCircle" size={13} />
               {writeError}
@@ -1444,6 +1236,27 @@ function PreferenceRow({
         <NumberControl item={item} disabled={busy} onSet={onSet} />
       ) : (
         <IntegerControl item={item} disabled={busy} onSet={onSet} />
+      )}
+      {item.isSet && (
+        <Tooltip
+          label={
+            item.writeScope === "profile_device" ? t("Use profile default") : t("Reset to default")
+          }
+        >
+          <button
+            className="astrid-settings__reset"
+            type="button"
+            disabled={busy}
+            onClick={onReset}
+            aria-label={
+              item.writeScope === "profile"
+                ? t("Reset {setting} for this profile", { setting: title })
+                : t("Reset {setting} on this Mac", { setting: title })
+            }
+          >
+            <Icon name="retry" size={15} />
+          </button>
+        </Tooltip>
       )}
     </SettingsRow>
   );
@@ -1581,7 +1394,7 @@ function PlayerVolumeRow() {
   const [error, setError] = useState<string | null>(null);
   const pending = useRef(0);
   const confirmed = useRef<number | null>(null);
-  const label = t("Volume");
+  const label = localSettings.volume().label;
 
   useBridgeEvent<PlaybackStateSnapshot>(Events.playbackState, (state) => {
     if (state.mode !== "hidden" && !pending.current) {
@@ -1629,6 +1442,7 @@ function PlayerVolumeRow() {
 
   return (
     <SettingsRow
+      data-setting="volume"
       label={label}
       details={
         error && (
@@ -1655,7 +1469,13 @@ function PlayerVolumeRow() {
   );
 }
 
-function AudioClientSettings({ matches }: { matches?: { downmix: boolean; sources: boolean } }) {
+function AudioClientSettings({
+  matches,
+  reveal,
+}: {
+  reveal: boolean;
+  matches?: { downmix: boolean; sources: boolean };
+}) {
   const bridge = useBridge();
   const [downmix, setDownmix] = useState<EnabledPreferencePayload | null>(null);
   const [sourceFilter, setSourceFilter] = useState<EnabledPreferencePayload | null>(null);
@@ -1724,13 +1544,11 @@ function AudioClientSettings({ matches }: { matches?: { downmix: boolean; source
       </header>
       <div className="astrid-pref-list">
         {(!matches || matches.downmix || matches.sources) && (
-          <SettingsDisclosure name="audio-output" reveal={!!matches}>
+          <SettingsDisclosure name="audio-output" reveal={!!matches || reveal}>
             {(!matches || matches.downmix) && (
               <ClientSwitchRow
-                label={t("Downmix to stereo")}
-                detail={t(
-                  "Play multichannel audio as stereo. Applies the next time you start playback.",
-                )}
+                data-setting="downmix"
+                {...localSettings.downmix()}
                 checked={downmix?.enabled ?? false}
                 disabled={!downmix}
                 onChange={writeDownmix}
@@ -1738,10 +1556,8 @@ function AudioClientSettings({ matches }: { matches?: { downmix: boolean; source
             )}
             {(!matches || matches.sources) && (
               <ClientSwitchRow
-                label={t("Audio source filter")}
-                detail={t(
-                  "Hide commentary and audio-description tracks from Astrid's players audio menu.",
-                )}
+                data-setting="sources"
+                {...localSettings.sources()}
                 checked={sourceFilter?.enabled ?? false}
                 disabled={!sourceFilter}
                 onChange={writeSourceFilter}
@@ -1760,36 +1576,16 @@ function AudioClientSettings({ matches }: { matches?: { downmix: boolean; source
   );
 }
 
-function channelLogosDetail() {
-  return t(
-    "Use logos on Live TV cards and in programme details on this Mac. Channels without a logo keep their name.",
-  );
-}
-
-function ChannelLogosCard() {
+function ChannelLogosRow() {
   const [logoLabels, setLogoLabels] = useLogoLabels();
   return (
-    <div className="astrid-settings-card">
-      <div className="astrid-pref-list">
-        <ClientSwitchRow
-          label={t("Show logos instead of channel names")}
-          detail={channelLogosDetail()}
-          checked={logoLabels}
-          disabled={false}
-          onChange={setLogoLabels}
-        />
-      </div>
-    </div>
-  );
-}
-
-function dockProgressDetail() {
-  return t("Show a playback or download progress bar on Astrid’s Dock icon on this Mac.");
-}
-
-function automaticUpdatesDetail() {
-  return t(
-    "Check for new stable Astrid releases when the app opens on this Mac. You choose whether to download and install an update.",
+    <ClientSwitchRow
+      data-setting="channelLogos"
+      {...localSettings.channelLogos()}
+      checked={logoLabels}
+      disabled={false}
+      onChange={setLogoLabels}
+    />
   );
 }
 
@@ -1822,8 +1618,8 @@ function UpdatesCard() {
     <div className="astrid-settings-card">
       <div className="astrid-pref-list">
         <ClientSwitchRow
-          label={t("Automatically check for updates on launch")}
-          detail={automaticUpdatesDetail()}
+          data-setting="updateChecks"
+          {...localSettings.updateChecks()}
           checked={automaticChecks.data?.enabled ?? true}
           disabled={saving || !automaticChecks.data}
           writing={saving}
@@ -1863,8 +1659,8 @@ function DockProgressCard() {
     <div className="astrid-settings-card">
       <div className="astrid-pref-list">
         <ClientSwitchRow
-          label={t("Show progress in the Dock")}
-          detail={dockProgressDetail()}
+          data-setting="dockProgress"
+          {...localSettings.dockProgress()}
           checked={progress.data?.enabled ?? true}
           disabled={saving || !progress.data}
           writing={saving}
@@ -1877,12 +1673,6 @@ function DockProgressCard() {
         </span>
       )}
     </div>
-  );
-}
-
-function remoteDetail() {
-  return t(
-    "Let the Silo app on your phone control playback on this Mac. Nearby devices can see your server address during playback. Approve each connection on your Mac.",
   );
 }
 
@@ -1913,8 +1703,8 @@ function PhoneRemoteCard() {
     <section className="astrid-settings-card" aria-label={t("Silo Remote")}>
       <div className="astrid-pref-list">
         <ClientSwitchRow
-          label={t("Silo Remote")}
-          detail={remoteDetail()}
+          data-setting="remote"
+          {...localSettings.remote()}
           checked={remote.data?.enabled ?? false}
           disabled={saving || !remote.data}
           writing={saving}

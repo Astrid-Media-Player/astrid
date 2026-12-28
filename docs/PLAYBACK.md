@@ -550,7 +550,7 @@ or following season can continue automatically. An unrelated in-progress item ne
 
 ### Still watching
 
-Settings → Playback exposes Silo’s client-local `player.passout_threshold`.
+Settings → Playback → On this Mac exposes Silo’s client-local `player.passout_threshold`.
 The [settings manifest](https://github.com/Silo-Server/silo-server/blob/e95214f838adb262ba8144377322fdf8d5a4e58b/contracts/settings/v1/manifest.json)
 defines 0–20 episodes, default 3. Zero disables the check. Astrid stores the
 threshold in the Mac’s player preferences and keeps the count in memory.
@@ -1481,7 +1481,7 @@ click closes the compact dialogs.
 
 - A Phosphor speaker button (`SpeakerX` when muted or silent) and a horizontal
   slider. `M` mutes, `↑`/`↓` step by 10 %; a nonzero volume unmutes.
-- Settings → Audio shares the player's 0–100% slider. It shows zero while
+- Settings → Audio → On this Mac shares the player's 0–100% slider. It shows zero while
   muted and writes to the same local store when no session is open.
 - The level is the player's own gain under the system volume: it is applied
   immediately to whichever engine is active — `AetherEngine.volume` (0…1,

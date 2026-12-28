@@ -122,7 +122,10 @@ describe("connection banner", () => {
     await h.mount({ ...homeSnapshot, interruption: interruptedPayload() });
     await h.emit(Events.command, { command: "settings" });
     const sheet = document.querySelector(".astrid-settings")!;
-    expect(sheet.textContent).toContain(t("These settings aren't available offline"));
+    expect(sheet.textContent).toContain(
+      t("Silo is offline. You can still change settings stored on this Mac."),
+    );
+    expect(sheet.querySelector(".astrid-settings__section-title")?.textContent).toBe("Appearance");
     expect(sheet.textContent).not.toContain("—");
     expect(sheet.textContent).not.toContain("No server");
     const check = Array.from(sheet.querySelectorAll("button")).find(

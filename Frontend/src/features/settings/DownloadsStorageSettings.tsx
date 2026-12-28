@@ -419,7 +419,7 @@ export function DownloadsStorageSettings() {
             {availableBytes !== undefined ? formatBytes(availableBytes) : t("Unknown")}
           </span>
         </div>
-        <div className="astrid-storage-location">
+        <div data-setting="folder" className="astrid-storage-location">
           <div className="astrid-storage-location__copy">
             <span className="astrid-storage-summary__label">{t("Download location")}</span>
             <span className="astrid-storage-location__path" title={downloadDirectory}>

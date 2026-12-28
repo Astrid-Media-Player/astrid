@@ -1,3 +1,5 @@
+import { Icon } from "../../components/common/Icon";
+import { t } from "../../i18n";
 import type { ReactNode } from "react";
 import { Switch } from "../../components/common/Switch";
 
@@ -71,6 +73,7 @@ export function ClientSwitchRow({
   detail,
   checked,
   disabled,
+  "data-setting": setting,
   writing = false,
   onChange,
 }: {
@@ -78,16 +81,27 @@ export function ClientSwitchRow({
   detail: string;
   checked: boolean;
   disabled: boolean;
+  "data-setting"?: string;
   writing?: boolean;
   onChange: (enabled: boolean) => void;
 }) {
   return (
     <SettingsRow
+      data-setting={setting}
       label={label}
       details={<span className="astrid-pref-row__detail">{detail}</span>}
       data-writing={writing || undefined}
     >
       <Switch checked={checked} disabled={disabled} label={label} onChange={onChange} />
     </SettingsRow>
+  );
+}
+
+export function SavingStatus() {
+  return (
+    <span className="astrid-settings__saving" role="status">
+      <Icon name="spinner" className="astrid-spin" size={13} />
+      {t("Saving…")}
+    </span>
   );
 }

@@ -2164,7 +2164,7 @@ The preference is re-read with the profile's effective settings:
 
 - when the profile's Home becomes active (`makeHome` → `refreshAppLanguage`),
   before its first screen settles;
-- from every Settings answer — `preferences.state`, `preferences.sync`, the
+- from full Settings reads — `preferences.state`, `preferences.sync`, the
   `ui.app_language` write/reset (the server's normalized value is adopted);
 - when the connection is restored after an interruption;
 - when Astrid returns to the foreground (`NSApplication.didBecomeActiveNotification`)
@@ -2902,9 +2902,9 @@ write or reset prompts the browsing UI to read the resolved settings again.
 
 - Text size, weight, contrast and poster size write a device override. The
   poster-size object always sends the required retired caption value
-  `title_metadata`. Title art follows the profile-first rule. Turning off
-  “Apply to all devices” saves this Mac's value before deleting the profile
-  override.
+  `title_metadata`. Title art stays in Appearance → Saved by Silo and follows the
+  profile-first rule. Switching from All devices to This Mac saves the device
+  value before removing the profile override.
 - Date and clock formats, interface language, badge visibility, counts on
   unstarted shows, quick-action visibility and action selection are profile
   choices. The watch-status corner remains independent of badge visibility.
