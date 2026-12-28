@@ -125,7 +125,9 @@ Unicode/emoji icons. The licence notice is in `Frontend/THIRD_PARTY_NOTICES`.
   + soft ring/tinted background (`[data-selected]` / `[aria-pressed="true"]` /
   `[aria-selected="true"]`). A check mark is reserved for inline menu rows
   (`Dropdown`) and the episode-watched state; do not float a check badge over
-  a thumbnail or avatar preset.
+  a thumbnail or avatar preset. The one exception is selecting several titles,
+  where a square in the poster's top-left corner is the checkbox. It appears on
+  hover, on keyboard focus and in selection mode.
 - **Sizes match their neighbour.** Icon-only buttons use `.astrid-icon-button`
   (26 px, transparent, `--text-tertiary`) with an `aria-label` and tooltip; a
   `Button` passes its `icon` prop at 16 px for `sm`, 18 px for `md`, 20 px for
@@ -200,6 +202,7 @@ whole when the window is narrow.
 | **Facts line** | A title's rating pill, year and genres. More than two genres fold behind "and more". | `ContentRatingBadge`, `GenreList`, `.astrid-detail__facts` |
 | **Changing artwork** | A picture that is replaced while on screen fades into the next, never swaps. | `CrossfadeArtwork` |
 | **Play disc** | The blue disc that appears in the middle of a thumbnail on hover or keyboard focus when it can play. Every card uses this one. | `PlayDisc`, `.astrid-play-disc` |
+| **Selecting several titles** | A **Select** button in the toolbar of any page with a grid or list of titles. Selecting puts `SelectionBar` over that toolbar, so nothing below moves. Pages of catalogue titles use `useTitleSelection`, which also supplies the actions. Any other list uses `useSelection` with its own actions. | `useSelection`, `useTitleSelection`, `SelectButton`, `SelectionBar`, `SelectionSlot` |
 | **Channel** | A TV channel: its logo, or its initials on the colour the server names, then its name and number ("Ch 1"). An On Now card and the programme dialog name the channel on the picture (`ChannelChip`, or its logo when the viewer chose that in Settings → Live TV → On this Mac) and keep the text below for the programme: title and time left, then episode or genre, then times. Native views use `PlayerChannelBadge`. | `ChannelLogo`, `ChannelName`, `ChannelChip`, `LiveTVCard`, `ProgramDialog` |
 | **Collection card** | A collection poster + name + count (Collections wall, Library Collections tab, Home collections row). | `.astrid-collection-card` |
 | **Header / toolbar actions** | Page-level actions belong to the page header, and actions on its list to the `FilterToolbar`; a tab's action belongs to the tab panel. Do not show a create button twice — an empty view offers its one action from the empty state (`StateView action`), and the header/toolbar button is hidden until there is content. | page header, `.astrid-library__collections-toolbar` |

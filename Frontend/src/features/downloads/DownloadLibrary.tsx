@@ -1,3 +1,4 @@
+import type { Selection } from "../../hooks/useSelection";
 import { useMemo, useState } from "react";
 import type {
   CatalogCardPayload,
@@ -257,6 +258,7 @@ function DownloadMediaCard({
   onChangeQuality,
   onCancelQualityChange,
   onOpenSeries,
+  selection,
 }: {
   group: DownloadGroup;
   qualityText: (preset: string) => string;
@@ -270,6 +272,7 @@ function DownloadMediaCard({
   onChangeQuality: OnChangeQuality;
   onCancelQualityChange: (downloadIDs: string[]) => void;
   onOpenSeries: (groupKey: string) => void;
+  selection: Selection<DownloadGroup>;
 }) {
   const playable = group.entries.filter((entry) => entry.isPlayable && !entry.pendingDelete);
   const firstPlayable = playable[0];
@@ -402,6 +405,11 @@ function DownloadMediaCard({
       contextMenuOnCard
       extraMenuItems={menuItems}
       onExtraMenuSelect={handleExtraMenu}
+      selection={{
+        active: selection.active,
+        selected: selection.has(group.key),
+        onSelect: (range) => selection.toggle(group.key, range),
+      }}
     />
   );
 }
@@ -422,6 +430,7 @@ export function DownloadMediaLibrary({
   onChangeQuality,
   onCancelQualityChange,
   onOpenSeries,
+  selection,
 }: {
   groups: DownloadGroup[];
   layout: DownloadLayout;
@@ -436,6 +445,7 @@ export function DownloadMediaLibrary({
   onChangeQuality: OnChangeQuality;
   onCancelQualityChange: (downloadIDs: string[]) => void;
   onOpenSeries: (groupKey: string) => void;
+  selection: Selection<DownloadGroup>;
 }) {
   const className =
     layout === "grid"
@@ -458,6 +468,7 @@ export function DownloadMediaLibrary({
           onChangeQuality={onChangeQuality}
           onCancelQualityChange={onCancelQualityChange}
           onOpenSeries={onOpenSeries}
+          selection={selection}
         />
       ))}
     </div>

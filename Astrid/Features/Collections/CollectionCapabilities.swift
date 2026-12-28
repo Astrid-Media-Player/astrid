@@ -64,6 +64,10 @@ nonisolated struct CollectionCapabilities: Decodable, Equatable, Sendable {
     let posterCollages: Bool
     /// `schedule_time_zone`: the node's current zone for cron schedules.
     let scheduleTimeZone: CollectionScheduleTimeZone?
+    /// `patchCollectionItems` adds and removes many titles in one transaction.
+    let itemsBatch: Bool
+    /// The most titles one `patchCollectionItems` request accepts, when stated.
+    let maxItemsPerPatch: Int?
     let revision: String
 
     /// The caller may use the collections feature at all. Silo's common
@@ -90,6 +94,8 @@ nonisolated struct CollectionCapabilities: Decodable, Equatable, Sendable {
         case previewPosters = "preview_posters"
         case posterCollages = "poster_collages"
         case scheduleTimeZone = "schedule_time_zone"
+        case itemsBatch = "items_batch"
+        case maxItemsPerPatch = "max_items_per_patch"
     }
 
     init(
@@ -114,6 +120,8 @@ nonisolated struct CollectionCapabilities: Decodable, Equatable, Sendable {
         previewPosters: Bool = false,
         posterCollages: Bool = false,
         scheduleTimeZone: CollectionScheduleTimeZone? = nil,
+        itemsBatch: Bool = false,
+        maxItemsPerPatch: Int? = nil,
         revision: String = ""
     ) {
         self.state = state
@@ -137,6 +145,8 @@ nonisolated struct CollectionCapabilities: Decodable, Equatable, Sendable {
         self.previewPosters = previewPosters
         self.posterCollages = posterCollages
         self.scheduleTimeZone = scheduleTimeZone
+        self.itemsBatch = itemsBatch
+        self.maxItemsPerPatch = maxItemsPerPatch
         self.revision = revision
     }
 
@@ -164,6 +174,8 @@ nonisolated struct CollectionCapabilities: Decodable, Equatable, Sendable {
         previewPosters = try container.decodeIfPresent(Bool.self, forKey: .previewPosters) ?? false
         posterCollages = try container.decodeIfPresent(Bool.self, forKey: .posterCollages) ?? false
         scheduleTimeZone = try container.decodeIfPresent(CollectionScheduleTimeZone.self, forKey: .scheduleTimeZone)
+        itemsBatch = try container.decodeIfPresent(Bool.self, forKey: .itemsBatch) ?? false
+        maxItemsPerPatch = try container.decodeIfPresent(Int.self, forKey: .maxItemsPerPatch)
         revision = try container.decodeIfPresent(String.self, forKey: .revision) ?? ""
     }
 }

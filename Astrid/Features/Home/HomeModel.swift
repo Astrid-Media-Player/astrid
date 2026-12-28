@@ -449,3 +449,17 @@ final class HomeModel {
         LoadFailure.describe(error)
     }
 }
+
+extension HomeModel {
+    /// Shows flags a multi-title write already confirmed on the Home rows.
+    func applyConfirmedFlags(favorite: Bool?, inWatchlist: Bool?, cardIDs: Set<String>) {
+        for cardID in cardIDs where card(cardID: cardID) != nil {
+            updateCard(cardID: cardID) { card in
+                var updated = card
+                if let favorite { updated = updated.settingFavorite(favorite) }
+                if let inWatchlist { updated = updated.settingInWatchlist(inWatchlist) }
+                return updated
+            }
+        }
+    }
+}

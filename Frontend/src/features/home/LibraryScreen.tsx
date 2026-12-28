@@ -22,7 +22,7 @@ import { useCommandState } from "../../hooks/useCommandState";
 import { useCatalogChangeRefresh } from "../../hooks/useCatalogItemEvents";
 import { useTitleChangeRefresh } from "../../hooks/useTitleChangeRefresh";
 import { usePlaybackChangeRefresh } from "../../hooks/usePlaybackSurfaceRefresh";
-import { PosterGrid, PosterRow } from "../../components/media/PosterCard";
+import { PosterGrid, PosterRow, type CardSelection } from "../../components/media/PosterCard";
 import { Toast, ToastRegion } from "../../components/common/Toast";
 import { StateView } from "../../components/common/StateView";
 import { LibrarySkeleton, PosterGridSkeleton } from "./PageSkeletons";
@@ -31,6 +31,7 @@ import { CollectionPlaceholder } from "../collections/CollectionPlaceholder";
 import { formatCount, t } from "../../i18n";
 import { canContinueLibrary, libraryCountLabel } from "./libraryPaging";
 import { rowTitle } from "./sectionTitle";
+import { useTitleSelection } from "../selection/useTitleSelection";
 import { LibraryFilterBar } from "../library/LibraryFilterBar";
 import { LibraryAlphabetRail } from "../library/LibraryAlphabetRail";
 import {
@@ -366,6 +367,13 @@ function LibraryTitlesTab({
   const loadEarlier = () =>
     browse.continuePage(Commands.libraryEarlier, browsePayload, (_, next) => next);
 
+  const titles = useTitleSelection({
+    items: browse.data?.items ?? [],
+    scope: `${libraryID}\u0000${viewKey}`,
+    hasMore: browse.data?.hasEarlier || (browse.data ? canContinueLibrary(browse.data) : false),
+    canRefreshMetadata: onRefreshMetadata !== undefined,
+  });
+
   const showAlphabet = isTitleLibrarySort(sort);
   const showAlphabetRail =
     showAlphabet && browse.data?.loading === "loaded" && browse.data.items.length > 0;
@@ -378,25 +386,28 @@ function LibraryTitlesTab({
     >
       <div className="astrid-library__browse-main">
         {renderHeader(libraryCountLabel(browse.data))}
-        <LibraryFilterBar
-          filters={filters}
-          genres={filterOptions.data?.genres ?? []}
-          facets={filterOptions.data}
-          onShuffle={
-            support?.shuffle?.includes("library")
-              ? () =>
-                  void bridge
-                    .send(Commands.personalShuffle, { kind: "library", id: libraryID })
-                    .catch(() => {})
-              : undefined
-          }
-          genresLoading={filterOptions.loading}
-          genresFailure={genresFailure}
-          onRetryGenres={() => void filterOptions.reload()}
-          sort={sort}
-          onSortChange={onSortChange}
-          onChange={onFiltersChange}
-        />
+        {titles.toolbar(
+          <LibraryFilterBar
+            filters={filters}
+            genres={filterOptions.data?.genres ?? []}
+            facets={filterOptions.data}
+            onShuffle={
+              support?.shuffle?.includes("library")
+                ? () =>
+                    void bridge
+                      .send(Commands.personalShuffle, { kind: "library", id: libraryID })
+                      .catch(() => {})
+                : undefined
+            }
+            genresLoading={filterOptions.loading}
+            genresFailure={genresFailure}
+            onRetryGenres={() => void filterOptions.reload()}
+            sort={sort}
+            onSortChange={onSortChange}
+            onChange={onFiltersChange}
+            selectButton={titles.button}
+          />,
+        )}
         <div
           className="astrid-library__panel"
           role="tabpanel"
@@ -443,6 +454,7 @@ function LibraryTitlesTab({
             onEditMetadata={onEditMetadata}
             onMatch={onMatch}
             onRefreshMetadata={onRefreshMetadata}
+            selection={titles.cards}
           />
         </div>
       </div>
@@ -644,6 +656,7 @@ function CatalogGrid({
   onEditMetadata,
   onMatch,
   onRefreshMetadata,
+  selection,
 }: {
   state?: CatalogGridState;
   error?: { code: string; message: string };
@@ -661,6 +674,7 @@ function CatalogGrid({
   onEditMetadata?: (card: CatalogCardPayload) => void;
   onMatch?: (card: CatalogCardPayload) => void;
   onRefreshMetadata?: (card: CatalogCardPayload) => void;
+  selection: CardSelection;
 }) {
   if (error) {
     return (
@@ -711,6 +725,7 @@ function CatalogGrid({
         onMatch={onMatch}
         onRefreshMetadata={onRefreshMetadata}
         empty={empty}
+        selection={selection}
       />
       {canContinueLibrary(state) && (
         <PageContinuation key={shown} shown={shown} loadMore={loadMore} />

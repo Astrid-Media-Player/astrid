@@ -145,6 +145,10 @@ export const Commands = {
   homeDismiss: "home.dismiss",
   /** Toggle a card's favourite or watchlist flag. */
   homeToggleCard: "home.toggleCard",
+  /** Which changes the server can make to many titles at once. */
+  bulkSupport: "bulk.support",
+  /** Makes one change to every selected title. */
+  bulkApply: "bulk.apply",
   /** Which personal actions (ratings, Not Interested) this profile may take. */
   personalSupport: "personal.support",
   /** Takes a title, or an episode's whole show, out of the watch history. */
@@ -1115,6 +1119,43 @@ export interface CardToggleResult {
   accepted: boolean;
   /** The flag's new value: true = added, false = removed. */
   added?: boolean;
+}
+
+// --- Changes to many titles --------------------------------------------------
+
+export interface BulkSupport {
+  schema: "bulk.support.v1";
+  watched: boolean;
+  favorites: boolean;
+  watchlist: boolean;
+  collections: boolean;
+  /** The card kinds Silo can mark watched. */
+  watchedKinds: string[];
+  /** The most titles one metadata refresh may name. */
+  refreshLimit: number;
+}
+
+export interface BulkApplyRequest {
+  action:
+    | "watched"
+    | "favorite"
+    | "watchlist"
+    | "collection"
+    | "removeFromHistory"
+    | "refreshMetadata";
+  itemIDs: string[];
+  /** Turns the state on or off, for the actions that have two directions. */
+  value?: boolean;
+  collectionID?: string;
+}
+
+/** Every title asked for is in exactly one of the two lists. */
+export interface BulkResult {
+  schema: "bulk.result.v1";
+  changedIDs: string[];
+  failedIDs: string[];
+  /** Why the first title that did not change was refused. */
+  message?: string;
 }
 
 // --- Library ---------------------------------------------------------------

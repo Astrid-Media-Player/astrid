@@ -286,7 +286,7 @@ extension WebSessionController {
     func propagateConfirmedWatchlist(
         itemID: String,
         inWatchlist: Bool,
-        excluding origin: TitleDetailModel
+        excluding origin: TitleDetailModel? = nil
     ) {
         for (_, cached) in titleModels where cached !== origin {
             // A cached episode page of this item, or a cached series page

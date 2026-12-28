@@ -45,7 +45,7 @@ extension WebSessionController {
         case WebBridgeCommands.personalRemoveHistory:
             try await writePersonalState(payload, allowed: ["itemID", "wholeShow"]) { client, itemID, fields, scope in
                 try await client.removeFromHistory(
-                    itemID: itemID, wholeShow: fields["wholeShow"]?.boolValue() == true, scope)
+                    itemIDs: [itemID], wholeShow: fields["wholeShow"]?.boolValue() == true, scope)
             }
             return nil
         case WebBridgeCommands.personalShuffle:

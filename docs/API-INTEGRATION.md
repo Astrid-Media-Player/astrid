@@ -2949,3 +2949,37 @@ write or reset prompts the browsing UI to read the resolved settings again.
   poster renderer uses text badges for available catalog fields. Uploaded
   marks, advanced styling and badges without corresponding card data are
   not fully reproduced.
+
+## 11z. Changes to several titles
+
+`bulk.apply` makes one change to every selected title
+(`Astrid/Features/Home/BulkTitleEdit.swift`).
+
+| Change | Operation | Offered when |
+|---|---|---|
+| Watched, unwatched | `patchWatched` (`PATCH /api/v2/watched`) | `batch_watched` in `getProgressCapabilities` |
+| Favourites | `patchFavorites` (`PATCH /api/v2/favorites`) | `batch_favorites` in `getPersonalListCapability` |
+| Watchlist | `patchWatchlist` (`PATCH /api/v2/watchlist`) | `batch_watchlist` in `getPersonalListCapability` |
+| Add to or remove from a collection | `patchCollectionItems` (`PATCH /api/v2/collections/{id}/items`) | `items_batch` in `getCollectionCapabilities`, on the profile's own manual collections |
+| Remove from History | `removeHistoryEntries` with several `targets` | Always, on History |
+| Refresh Metadata | `refreshAdminItemMetadata`, once per title | The account may edit metadata |
+
+Source: `contracts/api/v2/openapi.json` in
+https://github.com/Silo-Server/silo-server (inspected 2026-12-28). Silo has no
+operation that edits metadata fields of several titles, so Astrid offers none.
+
+- Titles are sent in groups of 100, the documented cap of the first three
+  operations. A collection accepts 500 but uses the same groups.
+- A `PATCH` applies to its whole group or to none of it. One title that is gone
+  or hidden refuses the group with `404`, and an unsuitable one with `422`.
+  Astrid halves a refused group to find the title, for at most 40 extra
+  requests. The contract makes no such promise for `removeHistoryEntries`, so a
+  refused removal is never repeated.
+- An outage or an ended session stops the remaining groups.
+- The answer lists every title as changed or failed, with the first reason. The
+  page deselects the changed ones and keeps the rest selected.
+- A refresh takes up to 25 titles, because Astrid follows each job to its end.
+
+Tests: `AstridTests/BulkTitleEditTests.swift`,
+`Frontend/tests/titleSelection.test.tsx` and
+`Frontend/tests/downloadSelection.test.tsx`.

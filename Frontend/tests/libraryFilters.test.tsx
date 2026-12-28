@@ -386,6 +386,23 @@ describe("year navigation", () => {
     expect(onOpen).not.toHaveBeenCalled();
     await view.unmount();
 
+    const onSelect = vi.fn();
+    const selecting = await mount(
+      <PosterCard
+        card={film}
+        onOpen={onOpen}
+        selection={{ active: true, selected: false, onSelect }}
+      />,
+    );
+    expect(selecting.container.querySelector(".astrid-metadata-link")).toBeNull();
+    const year = selecting.container.querySelector<HTMLElement>(".astrid-poster-card__subtitle");
+    expect(year?.textContent).toBe("1995");
+    await act(async () => year!.click());
+    expect(onSelect).toHaveBeenCalledWith(false);
+    expect(selecting.open).not.toHaveBeenCalled();
+    expect(onOpen).not.toHaveBeenCalled();
+    await selecting.unmount();
+
     const played = await mount(<PosterCard card={{ ...film, sortPlayCount: 3 }} onOpen={onOpen} />);
     expect(played.container.querySelector(".astrid-metadata-link")).toBeNull();
     await played.unmount();

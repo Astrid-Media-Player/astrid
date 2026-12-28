@@ -2,6 +2,7 @@ import { Button } from "../../components/common/Button";
 import { PageContinuation } from "../../components/common/PageContinuation";
 import { Commands } from "../../bridge/types";
 import type { BrowseGridState, CatalogCardPayload } from "../../bridge/types";
+import { useTitleSelection } from "../selection/useTitleSelection";
 import { useCommandState } from "../../hooks/useCommandState";
 import { useCatalogChangeRefresh } from "../../hooks/useCatalogItemEvents";
 import { useTitleChangeRefresh } from "../../hooks/useTitleChangeRefresh";
@@ -93,6 +94,22 @@ export function BrowseScreen({
       if (confirmed) browse.refresh();
     });
   };
+  const titles = useTitleSelection({
+    items: state?.items ?? [],
+    scope: kind,
+    hasMore: state?.hasMore,
+    canRefreshMetadata: onRefreshMetadata !== undefined,
+    inHistory: kind === "history",
+    // These two lists are what the action changes, so read them again.
+    onChanged: (action) => {
+      if (
+        (action === "watchlist" && kind === "watchlist") ||
+        (action === "favorite" && kind === "favorites")
+      ) {
+        void browse.refresh();
+      }
+    },
+  });
   const titleWidth = TITLE_WIDTHS[kind] ?? 180;
 
   // Until data arrive, the placeholder is shown only if the request is slow
@@ -174,15 +191,20 @@ export function BrowseScreen({
 
   return (
     <div className="astrid-page--scroll">
-      <header className="astrid-page__heading">
-        <h2 className="astrid-page__title">{t(TITLES[kind] ?? "Watchlist")}</h2>
-        {onOpenWrapped ? (
-          <Button type="button" onClick={(event) => onOpenWrapped(event.currentTarget)}>
-            <Gift />
-            {t("Silo Wrapped")}
-          </Button>
-        ) : null}
-      </header>
+      {titles.toolbar(
+        <header className="astrid-page__heading">
+          <h2 className="astrid-page__title">{t(TITLES[kind] ?? "Watchlist")}</h2>
+          <div className="astrid-page__heading-actions">
+            {onOpenWrapped ? (
+              <Button type="button" onClick={(event) => onOpenWrapped(event.currentTarget)}>
+                <Gift />
+                {t("Silo Wrapped")}
+              </Button>
+            ) : null}
+            {titles.button}
+          </div>
+        </header>,
+      )}
       <PosterGrid
         items={state.items}
         liveRevision={browse.liveRevision}
@@ -198,6 +220,7 @@ export function BrowseScreen({
         onMenuItem={personal.onMenuItem}
         kindLabel={kind === "history"}
         empty={empty}
+        selection={titles.cards}
       />
       {state.hasMore && !state.isLoadingMore && (
         <PageContinuation

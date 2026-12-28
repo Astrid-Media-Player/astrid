@@ -21,10 +21,11 @@ import type {
   SearchState,
   SearchSuggestions,
 } from "../../bridge/types";
+import { useTitleSelection } from "../selection/useTitleSelection";
 import { useCommandState } from "../../hooks/useCommandState";
 import { useTitleChangeRefresh } from "../../hooks/useTitleChangeRefresh";
 import { usePlaybackChangeRefresh } from "../../hooks/usePlaybackSurfaceRefresh";
-import { PosterCard } from "../../components/media/PosterCard";
+import { PosterCard, cardSelection } from "../../components/media/PosterCard";
 import { useSeriesCounts } from "../../components/media/SeriesCounts";
 import { Icon } from "../../components/common/Icon";
 import { Skeleton } from "../../components/common/Skeleton";
@@ -317,6 +318,12 @@ function QueryView({
   onRefreshMetadata?: (card: CatalogCardPayload) => void;
 }) {
   useSeriesCounts(state?.items ?? []);
+  const titles = useTitleSelection({
+    items: state?.items ?? [],
+    scope: [query, state?.scope, state?.genreFilter, state?.letterFilter].join("\u0000"),
+    hasMore: state?.hasMore,
+    canRefreshMetadata: onRefreshMetadata !== undefined,
+  });
   if (error) {
     return (
       <StateView
@@ -374,7 +381,12 @@ function QueryView({
       {channels}
       {state.items.length > 0 ? (
         <section className="astrid-search__group" aria-label={t("Titles")}>
-          <h3 className="astrid-search__group-title">{t("Titles")}</h3>
+          {titles.toolbar(
+            <div className="astrid-page__heading">
+              <h3 className="astrid-search__group-title">{t("Titles")}</h3>
+              {titles.button}
+            </div>,
+          )}
           <div className="astrid-grid">
             {state.items.map((card) => (
               <PosterCard
@@ -385,6 +397,7 @@ function QueryView({
                 onEditMetadata={onEditMetadata ? () => onEditMetadata(card) : undefined}
                 onMatch={onMatch ? () => onMatch(card) : undefined}
                 onRefreshMetadata={onRefreshMetadata ? () => onRefreshMetadata(card) : undefined}
+                selection={cardSelection(titles.cards, card.id)}
               />
             ))}
           </div>
@@ -430,6 +443,11 @@ function SuggestionsView({
   onRefreshMetadata?: (card: CatalogCardPayload) => void;
 }) {
   useSeriesCounts(data?.topResults ?? []);
+  const titles = useTitleSelection({
+    items: data?.topResults ?? [],
+    scope: "suggestions",
+    canRefreshMetadata: onRefreshMetadata !== undefined,
+  });
   if (loading) {
     return <SearchSkeleton suggestions />;
   }
@@ -446,7 +464,12 @@ function SuggestionsView({
     <>
       {data.topResults.length > 0 ? (
         <section className="astrid-search__group" aria-label={t("Top results")}>
-          <h3 className="astrid-search__group-title">{t("Top results")}</h3>
+          {titles.toolbar(
+            <div className="astrid-page__heading">
+              <h3 className="astrid-search__group-title">{t("Top results")}</h3>
+              {titles.button}
+            </div>,
+          )}
           <div className="astrid-grid">
             {data.topResults.map((card) => (
               <PosterCard
@@ -457,6 +480,7 @@ function SuggestionsView({
                 onEditMetadata={onEditMetadata ? () => onEditMetadata(card) : undefined}
                 onMatch={onMatch ? () => onMatch(card) : undefined}
                 onRefreshMetadata={onRefreshMetadata ? () => onRefreshMetadata(card) : undefined}
+                selection={cardSelection(titles.cards, card.id)}
               />
             ))}
           </div>

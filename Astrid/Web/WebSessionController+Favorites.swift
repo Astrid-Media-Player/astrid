@@ -27,7 +27,7 @@ extension WebSessionController {
     func propagateConfirmedFavorite(
         itemID: String,
         isFavorite: Bool,
-        excluding origin: TitleDetailModel
+        excluding origin: TitleDetailModel? = nil
     ) {
         for (_, cached) in titleModels where cached !== origin {
             if cached.detail?.id == itemID || cached.listsEpisode(itemID) {

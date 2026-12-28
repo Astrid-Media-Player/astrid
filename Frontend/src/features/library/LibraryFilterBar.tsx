@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { LibraryFiltersState, LoadFailurePayload } from "../../bridge/types";
 import { Button } from "../../components/common/Button";
 import {
@@ -33,6 +34,7 @@ export function LibraryFilterBar({
   sort,
   onSortChange,
   onChange,
+  selectButton,
 }: {
   filters?: LibraryFilter[];
   genres: string[];
@@ -46,6 +48,8 @@ export function LibraryFilterBar({
   sort: LibrarySort;
   onSortChange: (sort: LibrarySort) => void;
   onChange: (filters: LibraryFilter[] | undefined) => void;
+  /** Turns on selection of the titles below. */
+  selectButton?: ReactNode;
 }) {
   const active = filters ?? [];
   const field = (
@@ -111,6 +115,7 @@ export function LibraryFilterBar({
             {t("Shuffle")}
           </Button>
         ) : null}
+        {selectButton}
       </FilterToolbar>
       {genresFailure ? (
         <div className="astrid-library__filter-error" role="status">

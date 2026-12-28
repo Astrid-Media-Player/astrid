@@ -113,7 +113,7 @@ extension HomeClient: CollectionStore, CollectionCapabilityReading {
         SiloRequestURL.make(path: path, baseURL: baseURL)
     }
 
-    private func encoded(_ id: String) -> String {
+    func encodedCollectionID(_ id: String) -> String {
         // Identifiers are opaque and usually URL-safe; encode anything that
         // could change the path structure.
         var allowed = CharacterSet.urlPathAllowed
@@ -140,7 +140,7 @@ extension HomeClient: CollectionStore, CollectionCapabilityReading {
     }
 
     func collection(id: String, _ scope: ProfileScope) async throws -> (collection: PersonalCollection, etag: String?) {
-        let url = collectionURL("/api/v2/collections/\(encoded(id))", baseURL: scope.baseURL)
+        let url = collectionURL("/api/v2/collections/\(encodedCollectionID(id))", baseURL: scope.baseURL)
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
         request.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -153,7 +153,7 @@ extension HomeClient: CollectionStore, CollectionCapabilityReading {
         collectionID: String, cursor: String?, limit: Int, _ scope: ProfileScope
     ) async throws -> PersonalCollectionItemsPage {
         var components = URLComponents(
-            url: collectionURL("/api/v2/collections/\(encoded(collectionID))/items", baseURL: scope.baseURL),
+            url: collectionURL("/api/v2/collections/\(encodedCollectionID(collectionID))/items", baseURL: scope.baseURL),
             resolvingAgainstBaseURL: false)
         var query = [URLQueryItem(name: "limit", value: String(limit))]
         if let cursor { query.append(URLQueryItem(name: "cursor", value: cursor)) }
@@ -164,7 +164,7 @@ extension HomeClient: CollectionStore, CollectionCapabilityReading {
     }
 
     func itemsOrder(collectionID: String, _ scope: ProfileScope) async throws -> (order: CollectionItemsOrder, etag: String?) {
-        let url = collectionURL("/api/v2/collections/\(encoded(collectionID))/items/order", baseURL: scope.baseURL)
+        let url = collectionURL("/api/v2/collections/\(encodedCollectionID(collectionID))/items/order", baseURL: scope.baseURL)
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
         request.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -236,7 +236,7 @@ extension HomeClient: CollectionStore, CollectionCapabilityReading {
 
     func itemCollections(itemID: String, _ scope: ProfileScope) async throws -> CatalogItemCollections {
         try await get(
-            collectionURL("/api/v2/catalog/items/\(encoded(itemID))/collections", baseURL: scope.baseURL),
+            collectionURL("/api/v2/catalog/items/\(encodedCollectionID(itemID))/collections", baseURL: scope.baseURL),
             scope: scope, decoding: CatalogItemCollections.self, operationName: "listCatalogItemCollections"
         )
     }
@@ -285,7 +285,7 @@ extension HomeClient: CollectionStore, CollectionCapabilityReading {
     func update(
         id: String, body: PersonalCollectionUpdate, ifMatch: String, _ scope: ProfileScope
     ) async throws -> (collection: PersonalCollection, etag: String?) {
-        let url = collectionURL("/api/v2/collections/\(encoded(id))", baseURL: scope.baseURL)
+        let url = collectionURL("/api/v2/collections/\(encodedCollectionID(id))", baseURL: scope.baseURL)
         let result = try await sendJSON(url: url, method: "PATCH", body: body, scope: scope,
                                         decoding: PersonalCollection.self, operationName: "updateCollection",
                                         ifMatch: ifMatch)
@@ -293,7 +293,7 @@ extension HomeClient: CollectionStore, CollectionCapabilityReading {
     }
 
     func delete(id: String, ifMatch: String, _ scope: ProfileScope) async throws {
-        let url = collectionURL("/api/v2/collections/\(encoded(id))", baseURL: scope.baseURL)
+        let url = collectionURL("/api/v2/collections/\(encodedCollectionID(id))", baseURL: scope.baseURL)
         var request = URLRequest(url: url)
         request.httpMethod = "DELETE"
         request.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -307,7 +307,7 @@ extension HomeClient: CollectionStore, CollectionCapabilityReading {
         collectionID: String, itemID: String, position: Int, _ scope: ProfileScope
     ) async throws {
         let url = collectionURL(
-            "/api/v2/collections/\(encoded(collectionID))/items/\(encoded(itemID))", baseURL: scope.baseURL)
+            "/api/v2/collections/\(encodedCollectionID(collectionID))/items/\(encodedCollectionID(itemID))", baseURL: scope.baseURL)
         var request = URLRequest(url: url)
         request.httpMethod = "PUT"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -321,7 +321,7 @@ extension HomeClient: CollectionStore, CollectionCapabilityReading {
 
     func removeItem(collectionID: String, itemID: String, _ scope: ProfileScope) async throws {
         let url = collectionURL(
-            "/api/v2/collections/\(encoded(collectionID))/items/\(encoded(itemID))", baseURL: scope.baseURL)
+            "/api/v2/collections/\(encodedCollectionID(collectionID))/items/\(encodedCollectionID(itemID))", baseURL: scope.baseURL)
         var request = URLRequest(url: url)
         request.httpMethod = "DELETE"
         request.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -331,7 +331,7 @@ extension HomeClient: CollectionStore, CollectionCapabilityReading {
     func reorderItems(
         collectionID: String, orderedIDs: [String], ifMatch: String, _ scope: ProfileScope
     ) async throws -> (order: CollectionItemsOrder, etag: String?) {
-        let url = collectionURL("/api/v2/collections/\(encoded(collectionID))/items/order", baseURL: scope.baseURL)
+        let url = collectionURL("/api/v2/collections/\(encodedCollectionID(collectionID))/items/order", baseURL: scope.baseURL)
         let result = try await sendJSON(url: url, method: "PUT", body: CollectionItemsOrderBody(orderedIDs: orderedIDs),
                                         scope: scope, decoding: CollectionItemsOrder.self,
                                         operationName: "reorderCollectionItems", ifMatch: ifMatch)
@@ -360,7 +360,7 @@ extension HomeClient: CollectionStore, CollectionCapabilityReading {
         body.append(Data("Content-Type: \(contentType)\r\n\r\n".utf8))
         body.append(data)
         body.append(Data("\r\n--\(boundary)--\r\n".utf8))
-        let url = collectionURL("/api/v2/collections/\(encoded(collectionID))/poster", baseURL: scope.baseURL)
+        let url = collectionURL("/api/v2/collections/\(encodedCollectionID(collectionID))/poster", baseURL: scope.baseURL)
         var request = URLRequest(url: url)
         request.httpMethod = "PUT"
         request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
@@ -373,7 +373,7 @@ extension HomeClient: CollectionStore, CollectionCapabilityReading {
 
     func removePoster(collectionID: String, _ scope: ProfileScope) async throws {
         var components = URLComponents(
-            url: collectionURL("/api/v2/collections/\(encoded(collectionID))/image", baseURL: scope.baseURL),
+            url: collectionURL("/api/v2/collections/\(encodedCollectionID(collectionID))/image", baseURL: scope.baseURL),
             resolvingAgainstBaseURL: false)
         components?.queryItems = [URLQueryItem(name: "type", value: "poster")]
         guard let url = components?.url else { throw SiloAPIError.malformedProblem(statusCode: 0) }
@@ -384,7 +384,7 @@ extension HomeClient: CollectionStore, CollectionCapabilityReading {
     }
 
     func sync(collectionID: String, _ scope: ProfileScope) async throws -> CollectionSyncResult {
-        let url = collectionURL("/api/v2/collections/\(encoded(collectionID))/sync", baseURL: scope.baseURL)
+        let url = collectionURL("/api/v2/collections/\(encodedCollectionID(collectionID))/sync", baseURL: scope.baseURL)
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Accept")

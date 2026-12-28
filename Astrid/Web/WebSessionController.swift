@@ -164,6 +164,9 @@ final class WebSessionController {
     /// The per-item refresh client behind `metadata.itemRefresh`. Injectable
     /// so tests can script a server; production uses the live `HomeClient`.
     @ObservationIgnored var itemRefreshClient: (any ItemMetadataRefreshClientProtocol)?
+    /// The multi-title writes behind `bulk.apply`. Injectable so tests can
+    /// script a server; production uses the live `HomeClient`.
+    @ObservationIgnored var bulkTitleEditor: (any BulkTitleEditing)?
     /// Waits between per-item refresh job polls. Injectable so tests script
     /// job progression without real `Retry-After` delays; production sleeps.
     @ObservationIgnored var itemRefreshSleep: (@Sendable (Duration) async throws -> Void)?

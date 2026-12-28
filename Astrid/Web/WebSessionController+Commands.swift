@@ -17,6 +17,7 @@ extension WebSessionController {
         do {
             if command.hasPrefix("tv.") { return try await handleLiveTVCommand(command, payload) }
             if command.hasPrefix("personal.") { return try await handlePersonalCommand(command, payload) }
+            if command.hasPrefix("bulk.") { return try await handleBulkCommand(command, payload) }
             if command.hasPrefix("mac.") { return try await handleMacCommand(command, payload) }
             if command.hasPrefix("playback.") { return try await handlePlaybackCommand(command, payload) }
             return try await handleScreenCommand(command, payload)
@@ -46,7 +47,6 @@ extension WebSessionController {
             return try WebJSON.encode(await handleLibraryAdminRefresh(payload))
         case WebBridgeCommands.libraryAdminCancel:
             return try WebJSON.encode(await handleLibraryAdminCancel(payload))
-
         case WebBridgeCommands.connectPreview:
             return try WebJSON.encode(handleConnectPreview(payload))
         case WebBridgeCommands.connect:
