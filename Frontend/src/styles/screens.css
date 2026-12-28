@@ -4728,6 +4728,9 @@ button.astrid-detail__upcoming:focus-visible {
 
 /* Sidebar search box. */
 .astrid-settings__search {
+  position: relative;
+  display: flex;
+  align-items: center;
   margin: var(--space-4) var(--space-3) var(--space-2);
   flex: 0 0 auto;
 }
@@ -4740,7 +4743,9 @@ button.astrid-detail__upcoming:focus-visible {
 }
 
 .astrid-settings__nav-group + .astrid-settings__nav-group {
-  margin-top: var(--space-4);
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
 }
 
 .astrid-settings__nav-heading {
@@ -9574,4 +9579,166 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 
 .astrid-download-replacement[data-tone="error"] .astrid-download-card__status-line svg {
   color: var(--danger);
+}
+
+.astrid-settings__nav-item:has(.astrid-settings__match) {
+  height: auto;
+  min-height: 50px;
+  padding-block: var(--space-2);
+}
+
+.astrid-settings__match {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+.astrid-settings__match small {
+  font-size: var(--text-caption);
+  color: var(--text-secondary);
+}
+
+.astrid-settings__nav-group .astrid-settings__nav-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  font-weight: var(--weight-semibold);
+}
+button.astrid-settings__nav-heading {
+  cursor: pointer;
+}
+.astrid-settings__nav-heading > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.astrid-settings__nav-heading > :last-child {
+  margin-left: auto;
+  color: var(--text-secondary);
+}
+.astrid-settings__avatar {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.astrid-settings__nav-item mark {
+  color: var(--accent-text);
+  background: var(--accent-soft);
+  border-radius: 3px;
+}
+.astrid-settings__subheading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-callout);
+  color: var(--text-secondary);
+  margin: var(--space-3) 0 0;
+}
+.astrid-settings__located {
+  animation: astrid-setting-highlight 1.6s ease-out;
+}
+@keyframes astrid-setting-highlight {
+  from {
+    background-color: var(--accent-soft);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .astrid-settings__located {
+    animation: none;
+  }
+}
+
+.astrid-settings__scope-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  vertical-align: middle;
+}
+
+.astrid-settings__nav-heading:hover > svg:last-child,
+.astrid-settings__nav-heading:focus-visible > svg:last-child {
+  color: var(--text-primary);
+}
+.astrid-settings__shortcut {
+  position: absolute;
+  right: 9px;
+  font: inherit;
+  font-size: var(--text-caption);
+  color: var(--text-secondary);
+  pointer-events: none;
+}
+.astrid-settings__search .astrid-search-field__input:placeholder-shown {
+  padding-right: 38px;
+}
+.astrid-settings__scope {
+  margin-top: var(--space-2);
+}
+.astrid-settings__saving {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--text-secondary);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-regular);
+}
+.astrid-pref-row__label .astrid-settings__saving {
+  margin-left: var(--space-2);
+}
+.astrid-settings__reset {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  order: -1;
+}
+.astrid-settings__reset:hover,
+.astrid-settings__reset:focus-visible {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+@media (hover: hover) {
+  .astrid-pref-row:not(:hover):not(:focus-within) .astrid-settings__reset {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .astrid-settings__nav-list[id="settings-results"] {
+    animation: astrid-settings-results 130ms ease-out;
+  }
+  .astrid-settings__reset,
+  .astrid-settings__nav-heading > svg:last-child {
+    transition:
+      color var(--motion-fast),
+      opacity var(--motion-fast);
+  }
+}
+@keyframes astrid-settings-results {
+  from {
+    opacity: 0.55;
+    transform: translateY(2px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .astrid-settings-overlay,
+  .astrid-settings-overlay::before,
+  .astrid-settings-overlay *,
+  .astrid-settings-overlay *::before,
+  .astrid-settings-overlay *::after {
+    animation: none;
+    transition: none;
+  }
 }

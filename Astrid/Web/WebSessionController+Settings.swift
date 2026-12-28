@@ -104,10 +104,15 @@ extension WebSessionController {
     }
 
     func handlePreferencesState(_ payload: [String: WebJSON]?) async throws -> WebPreferencesState {
-        _ = try Self.requireObject(payload, allowed: [])
+        let fields = try Self.requireObject(payload, allowed: ["cachedOnly"])
+        if let cachedOnly = fields["cachedOnly"], cachedOnly.boolValue() == nil {
+            throw WebBridgeError.invalidPayload("Expected a boolean for cachedOnly")
+        }
         guard let model = makePreferencesModelIfNeeded() else {
             throw WebBridgeError(.internalError, "not on the home screen")
         }
+        // Return the local controls and any already-loaded profile without waiting for Silo.
+        if fields["cachedOnly"]?.boolValue() == true { return preferencesState(model) }
         await model.load()
         await ensureCollectionCapabilitiesForActiveProfile()
         adoptSettingsProfile(model)

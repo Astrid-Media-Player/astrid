@@ -196,8 +196,20 @@ struct DefaultLibraryTabSessionTests {
         #expect(controller.currentSnapshot().defaultLibraryTab == "recommended")
         #expect(controller.currentSnapshot().collectionsAvailable == true)
 
-        _ = try await controller.handlePreferencesSet(
+        let cached = try await controller.handlePreferencesState(["cachedOnly": .bool(true)])
+        #expect(cached.loading == .idle)
+        #expect(cached.groups.flatMap(\.items).contains { $0.key == WebPreferenceItem.defaultLibraryTabKey })
+        await #expect(throws: WebBridgeError.self) {
+            try await controller.handlePreferencesState(["cachedOnly": .string("true")])
+        }
+        let state = try await controller.handlePreferencesSet(
             try payload(#"{"key": "astrid.defaultLibraryTab", "value": "library"}"#))
+        // Local settings remain available before any Silo preferences have loaded.
+        let items = state.groups.flatMap(\.items)
+        #expect(items.allSatisfy { $0.writeScope == "client_local" })
+        #expect(items.contains { $0.key == WebPreferenceItem.defaultLibraryTabKey && $0.value == .string("library") })
+        #expect(items.contains { $0.key == WebPreferenceItem.posterGlowKey })
+        #expect(items.contains { $0.key == StillWatching.key })
         #expect(controller.currentSnapshot().defaultLibraryTab == "library")
         #expect(controller.defaultLibraryTabStore.tab(for: try #require(controller.libraryTabScope)) == .library)
 

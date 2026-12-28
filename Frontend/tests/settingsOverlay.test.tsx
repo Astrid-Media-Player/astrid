@@ -14,6 +14,8 @@ import { SettingsOverlay, SettingsPanel } from "../src/features/settings";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 afterEach(() => {
+  localStorage.removeItem("astrid.settings.section");
+  localStorage.removeItem("astrid.settings.group.account");
   vi.useRealTimers();
 });
 
@@ -300,9 +302,11 @@ describe("SettingsOverlay", () => {
         </BridgeProvider>,
       );
     });
-    // Switch to Appearance and toggle its boolean setting (the first switch).
+    // Switch to Interface and toggle its boolean setting (the first switch).
     const nav = Array.from(document.querySelectorAll(".astrid-settings__nav-item"));
-    const appearance = nav.find((item) => item.textContent === "Appearance") as HTMLButtonElement;
+    const appearance = nav.find(
+      (item) => item.textContent === "Appearance" && item.closest('[aria-label="Settings"]'),
+    ) as HTMLButtonElement;
     await act(async () => {
       appearance.click();
     });
@@ -313,6 +317,7 @@ describe("SettingsOverlay", () => {
     await act(async () => {
       toggle?.click();
     });
+    expect(document.querySelector(".astrid-settings__saving")?.textContent).toBe("Saving…");
     // While the write is in flight the backdrop press is ignored.
     const overlay = document.querySelector(".astrid-settings-overlay") as HTMLDivElement;
     act(() => {
@@ -354,42 +359,154 @@ describe("SettingsOverlay", () => {
         </BridgeProvider>,
       );
     });
-    // The sidebar entries, the first (Profile) selected. Profile comes first;
-    // the account sections follow it.
+    // Keep the current profile selected when the sheet opens.
     const items = Array.from(document.querySelectorAll(".astrid-settings__nav-item"));
-    expect(items).toHaveLength(16);
+    expect(items).toHaveLength(14);
     const glyphs = items.map((item) => item.querySelector("svg")?.innerHTML);
     expect(glyphs.every(Boolean)).toBe(true);
     expect(new Set(glyphs).size).toBe(items.length);
     expect(items.map((item) => item.textContent)).not.toContain("Sidebar");
-    expect(items[0]?.getAttribute("data-selected")).toBe("true");
-    expect(items[0]?.getAttribute("aria-current")).toBe("page");
+    const profileIndex = items.findIndex((item) => item.textContent === "Profile");
+    expect(items[profileIndex]?.getAttribute("data-selected")).toBe("true");
+    expect(items[profileIndex]?.getAttribute("aria-current")).toBe("page");
     expect(document.querySelector(".astrid-settings__section-title")?.textContent).toBe("Profile");
-    const accountIndex = items.findIndex((item) => item.textContent === "Account");
+    const accountIndex = items.findIndex((item) => item.textContent === "Account & Security");
     expect(accountIndex).toBeGreaterThan(items.findIndex((item) => item.textContent === "Devices"));
 
     // Selecting Appearance moves the selection and changes the content.
-    const appearanceIndex = items.findIndex((item) => item.textContent === "Appearance");
+    const appearanceIndex = items.findIndex(
+      (item) => item.textContent === "Appearance" && item.closest('[aria-label="Settings"]'),
+    );
     await act(async () => {
       (items[appearanceIndex] as HTMLButtonElement).click();
     });
     const after = Array.from(document.querySelectorAll(".astrid-settings__nav-item"));
     expect(after[appearanceIndex]?.getAttribute("data-selected")).toBe("true");
     expect(after[appearanceIndex]?.getAttribute("aria-current")).toBe("page");
-    expect(after[0]?.hasAttribute("aria-current")).toBe(false);
-    expect(after[0]?.getAttribute("data-selected")).toBeNull();
+    expect(after[profileIndex]?.hasAttribute("aria-current")).toBe(false);
+    expect(after[profileIndex]?.getAttribute("data-selected")).toBeNull();
     expect(document.querySelector(".astrid-settings__section-title")?.textContent).toBe(
       "Appearance",
     );
     const theme = document.querySelector('[data-key="ui.theme"]');
     expect(theme?.querySelector("select")?.value).toBe("dark");
-    expect(theme?.querySelector('[aria-label="Reset to default"]')).toBeNull();
+    expect(theme?.querySelector('[aria-label="Reset Theme for this profile"]')).not.toBeNull();
+    expect(localStorage.getItem("astrid.settings.section")).toBe("appearance");
     // The content is inside the scrolling region; the sidebar is outside it.
     const region = document.querySelector(".astrid-settings__content");
     expect(region?.querySelector(".astrid-settings__section-title")).not.toBeNull();
     expect(region?.querySelector(".astrid-settings__sidebar")).toBeNull();
     act(() => root.unmount());
     document.body.innerHTML = "";
+  });
+
+  it("restores the last selected section and collapsed groups without storing profile details", async () => {
+    localStorage.setItem("astrid.settings.section", "interface");
+    localStorage.setItem("astrid.settings.group.account", "closed");
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    await act(async () =>
+      root.render(
+        <BridgeProvider bridge={stubBridge()}>
+          <SettingsPanel onClose={() => {}} />
+        </BridgeProvider>,
+      ),
+    );
+    expect(container.querySelector('[data-key="ui.theme"]')).not.toBeNull();
+    expect(container.querySelector('[aria-label="Account"] .astrid-settings__nav-item')).toBeNull();
+    expect(container.querySelector("kbd")?.textContent).toBe("⌘F");
+    act(() => root.unmount());
+  });
+
+  it("shows a rejected preference inline and keeps the control enabled for retry", async () => {
+    localStorage.setItem("astrid.settings.section", "interface");
+    const data = state();
+    data.groups[0]!.items[1]!.writeError = "Unable to save the preference.";
+    const bridge = new BridgeClient({
+      send: (command) =>
+        Promise.resolve(command === Commands.settingsAccount ? accountSecurity() : data),
+      on: () => () => {},
+    });
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    await act(async () =>
+      root.render(
+        <BridgeProvider bridge={bridge}>
+          <SettingsPanel onClose={() => {}} />
+        </BridgeProvider>,
+      ),
+    );
+    const row = container.querySelector('[data-key="ui.reduce_motion"]');
+    expect(row?.querySelector('[role="alert"]')?.textContent).toContain(
+      "Unable to save the preference.",
+    );
+    expect(row?.querySelector<HTMLButtonElement>('[role="switch"]')?.disabled).toBe(false);
+    act(() => root.unmount());
+  });
+
+  it("renders Mac controls from the cached snapshot while Silo is still loading", async () => {
+    localStorage.setItem("astrid.settings.section", "account");
+    const cached = state();
+    cached.loading = "idle";
+    const item = cached.groups[0]!.items[1]!;
+    cached.groups[0]!.items = [{ ...item, key: "astrid.posterGlow", writeScope: "client_local" }];
+    const bridge = new BridgeClient({
+      send: (command, payload) => {
+        if (command === Commands.preferencesState) {
+          return (payload as { cachedOnly?: boolean }).cachedOnly
+            ? Promise.resolve(cached)
+            : new Promise(() => {});
+        }
+        return Promise.resolve(accountSecurity());
+      },
+      on: () => () => {},
+    });
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    await act(async () =>
+      root.render(
+        <BridgeProvider bridge={bridge}>
+          <SettingsPanel onClose={() => {}} serverUnavailable />
+        </BridgeProvider>,
+      ),
+    );
+    const row = container.querySelector('[data-key="astrid.posterGlow"]');
+    expect(row?.textContent).toContain("Poster glow");
+    expect(row?.closest("[inert]")).toBeNull();
+    act(() => root.unmount());
+  });
+
+  it("keeps Mac controls editable beside locked profile controls in the same topic", async () => {
+    localStorage.setItem("astrid.settings.section", "appearance");
+    const data = state();
+    const items = data.groups[0]!.items;
+    items.push({ ...items[1]!, key: "astrid.posterGlow", writeScope: "client_local" });
+    const bridge = new BridgeClient({
+      send: (command) =>
+        Promise.resolve(command === Commands.settingsAccount ? accountSecurity() : data),
+      on: () => () => {},
+    });
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    await act(async () =>
+      root.render(
+        <BridgeProvider bridge={bridge}>
+          <SettingsPanel onClose={() => {}} serverUnavailable />
+        </BridgeProvider>,
+      ),
+    );
+    expect(
+      Array.from(
+        container.querySelectorAll(".astrid-settings__subheading"),
+        (heading) => heading.textContent,
+      ),
+    ).toEqual(["On this Mac", "Silo Profile"]);
+    expect(container.querySelector(".astrid-settings__subheading svg")).not.toBeNull();
+    expect(
+      container.querySelector('[data-key="astrid.posterGlow"]')?.closest("[inert]"),
+    ).toBeNull();
+    expect(container.querySelector('[data-key="ui.theme"]')?.closest("[inert]")).not.toBeNull();
+    act(() => root.unmount());
   });
 
   it("keeps loaded server settings readable but locked while offline", async () => {
@@ -409,6 +526,7 @@ describe("SettingsOverlay", () => {
           </BridgeProvider>,
         ),
       );
+    await render(false);
     await render(true);
     const card = document.querySelector(".astrid-settings-profile-card, .astrid-settings-card")!;
     expect(card.closest("[inert]")).not.toBeNull();
@@ -420,7 +538,7 @@ describe("SettingsOverlay", () => {
     document.body.innerHTML = "";
   });
 
-  it("has a search box that filters the sidebar sections", async () => {
+  it("shows ranked setting names with their section and accessible keyboard selection", async () => {
     const bridge = new BridgeClient({
       send: (command) =>
         command === Commands.settingsAccount
@@ -445,11 +563,13 @@ describe("SettingsOverlay", () => {
       setter?.call(search, "theme");
       search.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    // "Theme" is a setting inside Appearance, so Appearance matches (the
-    // search box's own label mentions "settings", so only count section rows).
+    // The exact preference ranks above the theme music description.
     const items = Array.from(document.querySelectorAll(".astrid-settings__nav-item"));
-    expect(items.length).toBe(1);
-    expect(items[0]?.textContent).toBe("Appearance");
+    expect(items.map((item) => item.textContent)).toEqual(["ThemeAppearance", "Audio"]);
+    expect(items[0]?.querySelector("small")?.textContent).toBe("Appearance");
+    expect(search.getAttribute("aria-activedescendant")).toBe(items[0]?.id);
+    expect(items[0]?.getAttribute("aria-selected")).toBe("true");
+    expect(document.querySelector('[data-key="ui.reduce_motion"]')).toBeNull();
     act(() => root.unmount());
     document.body.innerHTML = "";
   });
@@ -510,7 +630,7 @@ describe("SettingsOverlay", () => {
     document.body.innerHTML = "";
   });
 
-  it("groups the sidebar under Profile, Account and Server headings", async () => {
+  it("groups the sidebar by topic, profile, account and server", async () => {
     const bridge = new BridgeClient({
       send: (command) =>
         command === Commands.settingsAccount
@@ -531,7 +651,7 @@ describe("SettingsOverlay", () => {
     const headings = Array.from(document.querySelectorAll(".astrid-settings__nav-heading")).map(
       (h) => h.textContent,
     );
-    expect(headings).toEqual(["Profile", "Account", "Server"]);
+    expect(headings).toEqual(["Settings", "Laura · Profile", "Account", "Server"]);
     act(() => root.unmount());
     document.body.innerHTML = "";
   });
@@ -694,7 +814,9 @@ describe("SettingsOverlay", () => {
       );
     });
     const items = Array.from(document.querySelectorAll(".astrid-settings__nav-item"));
-    const appearanceIndex = items.findIndex((item) => item.textContent === "Appearance");
+    const appearanceIndex = items.findIndex(
+      (item) => item.textContent === "Appearance" && item.closest('[aria-label="Settings"]'),
+    );
     await act(async () => {
       (items[appearanceIndex] as HTMLButtonElement).click();
     });
@@ -739,7 +861,7 @@ describe("SettingsOverlay", () => {
     document.body.innerHTML = "";
   });
 
-  it("uses the Astrid checkbox for Title art's Apply to all devices choice", async () => {
+  it("keeps Title art in Mac Appearance with an explicit device scope", async () => {
     const withTitleArt = state();
     const appearance = withTitleArt.groups.find((group) => group.id === "appearance");
     appearance?.items.push({
@@ -776,19 +898,16 @@ describe("SettingsOverlay", () => {
       );
     });
     const items = Array.from(document.querySelectorAll(".astrid-settings__nav-item"));
-    const appearanceIndex = items.findIndex((item) => item.textContent === "Appearance");
-    await act(async () => {
-      (items[appearanceIndex] as HTMLButtonElement).click();
-    });
+    const mac = items.find(
+      (item) => item.textContent === "Appearance" && item.closest('[aria-label="Settings"]'),
+    ) as HTMLButtonElement;
+    await act(async () => mac.click());
     const row = document.querySelector('[data-key="ui.title_art"]');
-    const label = row?.querySelector<HTMLLabelElement>(".astrid-checkbox");
-    const input = row?.querySelector<HTMLInputElement>('input[type="checkbox"]');
-    expect(label?.textContent).toBe("Apply to all devices");
-    expect(input?.checked).toBe(true);
-    expect(input?.closest(".astrid-pref-row__detail")).not.toBeNull();
-    await act(async () => {
-      input?.click();
-    });
+    expect(row?.closest("section")?.getAttribute("aria-label")).toBe("Saved by Silo");
+    expect(row?.querySelectorAll(".astrid-settings__scope-label svg")).toHaveLength(2);
+    const choices = row?.querySelectorAll<HTMLButtonElement>(".astrid-segmented__option");
+    expect(choices?.[1]?.getAttribute("aria-pressed")).toBe("true");
+    await act(async () => choices?.[0]?.click());
     expect(
       posts.some(
         (entry) =>
@@ -799,6 +918,12 @@ describe("SettingsOverlay", () => {
           (entry.payload as { allDevices?: unknown })?.allDevices === false,
       ),
     ).toBe(true);
+    expect(document.querySelector('[data-setting="channelLogos"]')).toBeNull();
+    const tv = items.find((item) => item.textContent === "Live TV") as HTMLButtonElement;
+    await act(async () => tv.click());
+    const logos = document.querySelector('[data-setting="channelLogos"]');
+    expect(logos?.closest("section")?.getAttribute("aria-label")).toBe("On this Mac");
+    expect(logos?.textContent).toContain("Use channel logos");
     act(() => root.unmount());
     document.body.innerHTML = "";
   });
@@ -843,7 +968,9 @@ describe("SettingsOverlay", () => {
       );
     });
     const items = Array.from(document.querySelectorAll(".astrid-settings__nav-item"));
-    const appearanceIndex = items.findIndex((item) => item.textContent === "Appearance");
+    const appearanceIndex = items.findIndex(
+      (item) => item.textContent === "Appearance" && item.closest('[aria-label="Settings"]'),
+    );
     await act(async () => {
       (items[appearanceIndex] as HTMLButtonElement).click();
     });

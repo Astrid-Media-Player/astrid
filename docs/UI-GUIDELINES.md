@@ -33,6 +33,16 @@ what the sheet is for.
 
 ### 1.2 Sheet rules (Settings / Edit Metadata / Collections)
 
+The Settings sidebar lists each topic once, followed by Profile, Account and Server.
+Within a topic, separate On this Mac controls from Silo Profile preferences.
+Search groups individual matches by scope and opens the corresponding topic.
+Use the current profile avatar and connected server name when available.
+Search expands matching groups. Arrow keys preview results, Enter reveals the
+control in its section, and Escape in the search field clears the query.
+Keep controls with selectable scope in one location when the scope changes.
+In Appearance, show device overrides under Saved by Silo. Remember only section identifiers and collapsed groups
+for sidebar navigation. Offline, restore a topic with Mac controls or open Appearance.
+
 Structure (all three sheets share it, so new sheets should too):
 
 ```text
@@ -71,7 +81,7 @@ Structure (all three sheets share it, so new sheets should too):
 | Element | Use it for | Avoid it for | Component / class |
 |---|---|---|---|
 | **Switch row** | A boolean option inside a form or settings list: title + short detail on the left, macOS-style toggle on the right. Rows sit flat on their surface with a hairline between them, never in a box. This is Astrid's checkbox — **prefer switches over checkboxes** for on/off settings ("Show to other profiles", "Show in the library's Collections tab" under Visibility, every Settings row). | A list of mutually exclusive values | `SwitchRow` (+ `Switch`); `.astrid-switch-row` |
-| **Checkbox** | A secondary boolean choice or acknowledgement beside a row or inside a form, such as "Apply to all devices" on Title art. Use Astrid's brand-accented checkbox, never a browser-default control. | Primary on/off settings (use a Switch) or a list of mutually exclusive values | `Checkbox` (`.astrid-checkbox`) |
+| **Checkbox** | A secondary boolean choice or acknowledgement beside a row or inside a form. Use Astrid's brand-accented checkbox, never a browser-default control. | Primary on/off settings (use a Switch) or a list of mutually exclusive values | `Checkbox` (`.astrid-checkbox`) |
 | **Segmented control** | 2–4 mutually exclusive options that should all be visible at once and change as you click (Show only → Watched / Media, chart media Movies / TV, time window Today / This week, synced source MDBList / TMDB chart / TMDB list). | Long lists, dynamic lists, more than ~4 options | `SegmentedControl` (`.astrid-segmented__option`, `aria-pressed`) |
 | **Select** | Choosing from a longer or dynamic list (sort field, schedule cadence, TMDB chart names, any list the server defines). Native form control with the Astrid popup menu and `.astrid-select` chevron. | 2–4 fixed options — the segmented control reads and clicks better | `Select` from `components/forms/Input.tsx` |
 | **Searchable dropdown** | A longer or dynamic list where typing to filter helps (languages, providers, large catalogues). Opens a searchable popup with a clear-`x` button. | Short fixed lists, or a plain action menu (`Dropdown`) | `SearchableSelect` from `components/forms/SearchableSelect.tsx` |
@@ -162,7 +172,7 @@ without the icon and that no tooltip repeats another.
 | **Facts line** | A title's rating pill, year and genres. More than two genres fold behind "and more". | `ContentRatingBadge`, `GenreList`, `.astrid-detail__facts` |
 | **Changing artwork** | A picture that is replaced while on screen fades into the next, never swaps. | `CrossfadeArtwork` |
 | **Play disc** | The blue disc that appears in the middle of a thumbnail on hover or keyboard focus when it can play. Every card uses this one. | `PlayDisc`, `.astrid-play-disc` |
-| **Channel** | A TV channel: its logo, or its initials on the colour the server names, then its name and number ("Ch 1"). An On Now card and the programme dialog name the channel on the picture (`ChannelChip`, or its logo when the viewer chose that in Settings → Live TV) and keep the text below for the programme: title and time left, then episode or genre, then times. Native views use `PlayerChannelBadge`. | `ChannelLogo`, `ChannelName`, `ChannelChip`, `LiveTVCard`, `ProgramDialog` |
+| **Channel** | A TV channel: its logo, or its initials on the colour the server names, then its name and number ("Ch 1"). An On Now card and the programme dialog name the channel on the picture (`ChannelChip`, or its logo when the viewer chose that in Settings → Live TV → On this Mac) and keep the text below for the programme: title and time left, then episode or genre, then times. Native views use `PlayerChannelBadge`. | `ChannelLogo`, `ChannelName`, `ChannelChip`, `LiveTVCard`, `ProgramDialog` |
 | **Collection card** | A collection poster + name + count (Collections wall, Library Collections tab, Home collections row). | `.astrid-collection-card` |
 | **Header / toolbar actions** | Page-level actions belong to the page header; a tab's action belongs to the tab panel. Do not show a create button twice — an empty view offers its one action from the empty state (`StateView action`), and the header/toolbar button is hidden until there is content. | page header, `.astrid-library__collections-toolbar` |
 | **Filter pills / tabs** | Peer views of one page (library tabs, Collections wall All / Mine / Shared / Server). They look like the segmented control but switch what is on screen; to set a value inside a form use the segmented control (§2). | `Tabs` |

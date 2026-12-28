@@ -102,7 +102,7 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-async function openAudio(initial: PreferencesState) {
+async function openAudio(initial: PreferencesState, section = "Audio") {
   let playbackState: ((payload: unknown) => void) | undefined;
   const volumes: unknown[] = [];
   const written: { key: string; value: unknown }[] = [];
@@ -149,7 +149,7 @@ async function openAudio(initial: PreferencesState) {
     );
   });
   const nav = Array.from(document.querySelectorAll(".astrid-settings__nav-item"));
-  const audio = nav.find((item) => item.textContent === "Audio") as HTMLButtonElement;
+  const audio = nav.find((item) => item.textContent === section) as HTMLButtonElement;
   await act(async () => {
     audio.click();
   });
@@ -158,11 +158,14 @@ async function openAudio(initial: PreferencesState) {
 
 describe("Settings volume", () => {
   it("keeps volume first and follows mini player changes while preferences are unavailable", async () => {
-    const { root, volumes, playbackState } = await openAudio({
-      ...state(),
-      loading: "failed",
-      failure: { kind: "unreachable", canRetry: true, title: "Offline", message: "Unavailable" },
-    });
+    const { root, volumes, playbackState } = await openAudio(
+      {
+        ...state(),
+        loading: "failed",
+        failure: { kind: "unreachable", canRetry: true, title: "Offline", message: "Unavailable" },
+      },
+      "Audio",
+    );
     const slider = document.querySelector<HTMLInputElement>('.astrid-pref-row input[type="range"]');
     expect(slider?.value).toBe("42");
     expect(slider?.style.getPropertyValue("--slider-fill")).toBe("42%");
@@ -200,7 +203,7 @@ describe("Settings theme music", () => {
     expect(text).toContain("Loop theme music");
     expect(text).not.toContain("Theme music unavailable");
     const rows = Array.from(document.querySelectorAll(".astrid-pref-row"));
-    expect(rows[0]?.querySelector('input[type="range"][aria-label="Volume"]')).not.toBeNull();
+    expect(document.querySelector('input[type="range"][aria-label="Volume"]')).not.toBeNull();
     const themeRow = document.querySelector('[data-key="ui.theme_music_enabled"]');
     expect(themeRow?.textContent).toContain("Place your own theme.mp3");
     expect(themeRow?.textContent).toContain("inside a TV show or movie folder");

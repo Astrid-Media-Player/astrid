@@ -9,7 +9,7 @@ import { Switch } from "../../components/common/Switch";
 import { Select } from "../../components/forms/Input";
 import { SettingsDisclosure } from "./SettingsDisclosure";
 import { t } from "../../i18n";
-import { SettingsRow } from "./SettingsRow";
+import { SavingStatus, SettingsRow } from "./SettingsRow";
 
 type Setting = "appearance" | "brightness";
 type Style = Settings["appearance"];
@@ -240,7 +240,9 @@ export function subtitleSearchLabels() {
 export function SubtitleAppearanceSettings({
   track,
   matches,
+  reveal = false,
 }: {
+  reveal?: boolean;
   track: <T>(run: () => Promise<T>) => Promise<T>;
   matches?: { appearance: boolean; brightness: boolean };
 }) {
@@ -349,7 +351,11 @@ export function SubtitleAppearanceSettings({
   return (
     <>
       {(!matches || matches.appearance) && appearanceScope !== "unavailable" && (
-        <section className="astrid-settings-card" aria-label={t("Subtitle appearance")}>
+        <section
+          className="astrid-settings-card"
+          data-setting="appearance"
+          aria-label={t("Subtitle appearance")}
+        >
           <header className="astrid-settings-card__head">
             <h3>{t("Subtitle appearance")}</h3>
             <p className="astrid-settings-card__hint">
@@ -358,7 +364,7 @@ export function SubtitleAppearanceSettings({
           </header>
           <Preview style={appearance} brightness={brightness[range]} />
           <StyleRows
-            reveal={!!matches}
+            reveal={!!matches || reveal}
             style={appearance}
             update={(patch) => write("appearance", { ...appearance, ...patch })}
           />
@@ -366,11 +372,15 @@ export function SubtitleAppearanceSettings({
         </section>
       )}
       {(!matches || matches.brightness) && brightnessScope !== "unavailable" && (
-        <section className="astrid-settings-card" aria-label={t("Subtitle brightness")}>
+        <section
+          className="astrid-settings-card"
+          data-setting="brightness"
+          aria-label={t("Subtitle brightness")}
+        >
           <SettingsDisclosure
             name="subtitle-brightness"
             label={t("Subtitle brightness")}
-            reveal={!!matches}
+            reveal={!!matches || reveal}
           >
             <header className="astrid-settings-card__head">
               {matches && <h3>{t("Subtitle brightness")}</h3>}
@@ -397,9 +407,10 @@ export function SubtitleAppearanceSettings({
           </SettingsDisclosure>
         </section>
       )}
+      {saving && <SavingStatus />}
       {error && (
         <span className="astrid-pref-row__error" role="alert">
-          {t("Could not sync from server")}
+          {t("Could not save subtitle settings. Try again.")}
         </span>
       )}
       {reset && (

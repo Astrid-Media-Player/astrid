@@ -28,7 +28,11 @@ export function SettingsProfileRestrictions({
   onProfile: (changes: ProfileRestrictionChanges) => Promise<boolean> | void;
 }) {
   return (
-    <section className="astrid-settings-card" aria-label={t("Restrictions")}>
+    <section
+      className="astrid-settings-card"
+      data-setting="restrictions"
+      aria-label={t("Restrictions")}
+    >
       <header className="astrid-settings-card__head">
         <h3>{t("Restrictions")}</h3>
         <p className="astrid-settings-card__hint">

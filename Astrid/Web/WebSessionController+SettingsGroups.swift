@@ -52,7 +52,10 @@ extension WebSessionController {
         _ groups: [PreferenceGroup], model: AccountPreferencesModel
     ) -> [WebPreferenceGroup] {
         var mapped = groups.map { preferenceGroup($0, model: model) }
-        guard model.preferences != nil else { return mapped }
+        if !mapped.contains(where: { $0.id == "playback" }) {
+            mapped.append(WebPreferenceGroup(
+                id: "playback", title: "Playback", items: [.stillWatching()]))
+        }
         if !mapped.contains(where: { $0.id == "appearance" }) {
             mapped.append(WebPreferenceGroup(
                 id: "appearance", title: "Appearance", items: WebPreferenceItem.localAppearance(defaults: localPreferences)))

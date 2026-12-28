@@ -50,6 +50,7 @@ import {
   Key,
   LinkSimple,
   LinkSimpleBreak,
+  Desktop,
   Laptop,
   DeviceMobile,
   DeviceTablet,
@@ -150,6 +151,7 @@ export type IconName =
   | "link"
   | "linkBreak"
   | "devices"
+  | "mac"
   | "laptop"
   | "phone"
   | "tablet"
@@ -259,6 +261,7 @@ const ICONS: Record<Exclude<IconName, "finder">, PhosphorIcon> = {
   link: LinkSimple,
   linkBreak: LinkSimpleBreak,
   devices: Devices,
+  mac: Desktop,
   laptop: Laptop,
   phone: DeviceMobile,
   tablet: DeviceTablet,

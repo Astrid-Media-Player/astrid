@@ -1,4 +1,5 @@
 import { restrictions } from "./restrictionsFixture";
+import { searchWords, nextSettingsResult } from "../src/features/settings/settingsSearch";
 import { describe, expect, it } from "vitest";
 import { Commands } from "../src/bridge/types";
 import type { PreferencesState } from "../src/bridge/types";
@@ -150,22 +151,20 @@ describe("settings screen", () => {
     }
   });
 
-  it("has a sidebar split into account, profile and server sections", () => {
+  it("lists each topic once before profile, account and server", () => {
     const sections = settingsSections(state());
     expect(sections.map((section) => section.id)).toEqual([
-      "profile",
       "appearance",
+      "navigation",
       "playback",
       "audio",
       "subtitles",
-      "player",
       "tv",
-      "downloads",
-      "navigation",
       "catalog",
-      "search",
-      "devices",
+      "downloads",
       "updates",
+      "profile",
+      "devices",
       "account",
       "sessions",
       "server",
@@ -177,12 +176,66 @@ describe("settings screen", () => {
     expect(sections.find((section) => section.id === "server")?.group).toBe("server");
     expect(sections.find((section) => section.id === "appearance")?.category).toBe("appearance");
     expect(sections.find((section) => section.id === "playback")?.category).toBe("playback");
-    expect(sections.find((section) => section.id === "player")?.category).toBe("player");
-    expect(sections.find((section) => section.id === "updates")?.group).toBe("profile");
+    expect(new Set(sections.map((section) => section.label)).size).toBe(sections.length);
+    expect(sections.find((section) => section.id === "updates")?.group).toBe("settings");
     expect(sections.find((section) => section.id === "audio")?.category).toBe("audio");
     expect(sections.find((section) => section.id === "subtitles")?.category).toBe("subtitles");
-    expect(sections.find((section) => section.id === "catalog")?.label).toBe("Content");
+    expect(sections.find((section) => section.id === "catalog")?.label).toBe("Content & Search");
     expect(sections.find((section) => section.id === "catalog")?.category).toBe("catalog");
+  });
+
+  it("shows each preference once according to where a change will apply", () => {
+    const data = state();
+    const example = data.groups[0]!.items[0]!;
+    data.groups[0]!.items.push(
+      { ...example, key: "astrid.posterGlow", title: "Poster glow", writeScope: "client_local" },
+      { ...example, key: "ui.text_scale", title: "Text size", writeScope: "profile_device" },
+    );
+    data.groups.push(
+      {
+        id: "playback",
+        title: "Playback",
+        items: [{ ...example, key: "prompt", writeScope: "client_local" }],
+      },
+      { id: "player", title: "Player", items: [{ ...example, key: "skip" }] },
+    );
+    const results = searchSettings(data, "");
+    expect(
+      results.flatMap(
+        (result) => result.preferences?.items.map((item) => [result.id, item.key]) ?? [],
+      ),
+    ).toEqual([
+      ["appearance", "ui.theme"],
+      ["appearance", "ui.reduce_motion"],
+      ["appearance", "astrid.posterGlow"],
+      ["appearance", "ui.text_scale"],
+      ["playback", "prompt"],
+      ["playback", "skip"],
+    ]);
+    expect(
+      searchSettings(data, "Mac Appearance")[0]?.preferences?.items.map((item) => item.key),
+    ).toEqual(["astrid.posterGlow", "ui.text_scale"]);
+    expect(
+      searchSettings(data, "Silo Profile Appearance")[0]?.preferences?.items.map(
+        (item) => item.key,
+      ),
+    ).toEqual(["ui.theme", "ui.reduce_motion"]);
+    expect(
+      searchSettings(data, "Appearance").filter(
+        (result) => !result.target && result.id === "appearance",
+      ),
+    ).toHaveLength(1);
+    expect(searchSettings(data, "Text size")[0]).toMatchObject({ id: "appearance", scope: "mac" });
+    expect(searchSettings(data, "Volume")[0]?.id).toBe("audio");
+    expect(searchSettings(data, "This Mac").map((result) => result.id)).toEqual([
+      "appearance",
+      "navigation",
+      "playback",
+      "audio",
+      "tv",
+      "downloads",
+      "updates",
+    ]);
   });
 
   it("names the account settings bridge commands", () => {
@@ -273,6 +326,109 @@ describe("settings search", () => {
     });
   });
 
+  it.each(["mac volume", "This Mac → Audio Output → Volume", "local mute", "voluem", "volúme"])(
+    "finds the volume control for %s",
+    (query) => {
+      expect(searchSettings(null, query)[0]).toMatchObject({
+        scope: "mac",
+        title: "Volume",
+        local: { volume: true },
+      });
+    },
+  );
+
+  it("matches words across group, section and setting in any order", () => {
+    const results = searchSettings(preferences(), "profile language preferred subtitle");
+    expect(results.map((result) => result.title)).toEqual(["Preferred subtitle language"]);
+    expect(searchSettings(preferences(), "mac preferred subtitle language")).toEqual([]);
+    expect(searchSettings(preferences(), "Silo Account").map((result) => result.id)).toEqual([
+      "account",
+      "sessions",
+    ]);
+    expect(
+      searchSettings(preferences(), "Silo Profile → Subtitles")[0]?.preferences?.items,
+    ).toHaveLength(2);
+    expect(searchSettings(null, "account password")[0]?.id).toBe("account");
+    expect(searchSettings(null, "profile avatar")[0]?.id).toBe("profile");
+  });
+
+  it("limits matches to the requested scope within a shared topic", () => {
+    expect(searchSettings(state(), "profile volume")).toEqual([]);
+    expect(searchSettings(state(), "mac theme music")).toEqual([]);
+    expect(searchSettings(state(), "silo audio")[0]).toMatchObject({
+      id: "audio",
+      scope: "profile",
+    });
+    expect(searchSettings(state(), "profile")[0]?.id).toBe("profile");
+  });
+
+  it("keeps separate results for controls in the same section", () => {
+    const results = searchSettings(null, "stereo");
+    expect(results[0]?.title).toBe("Downmix to stereo");
+    const matches = searchSettings(preferences(), "ui");
+    expect(
+      matches.filter((result) => result.id === "appearance").map((result) => result.title),
+    ).toEqual(["Theme", "Reduce motion"]);
+    expect(new Set(matches.map((result) => result.resultID)).size).toBe(matches.length);
+  });
+
+  it.each([
+    ["change password", "password"],
+    ["subtitle color", "appearance"],
+    ["caption font", "appearance"],
+    ["volume local", "volume"],
+    ["profile photo", "photo"],
+    ["download folder", "folder"],
+    ["low data mode", "usesLimitedNetworks"],
+    ["notify me", "sendsAlerts"],
+    ["app keys", "keys"],
+    ["sign out", "sessions"],
+  ])("finds the destination for %s", (query, target) => {
+    expect(searchSettings(preferences(), query)[0]?.target).toBe(target);
+  });
+
+  it("keeps title art in Mac Appearance when its write scope changes", () => {
+    const data = preferences();
+    const art = { ...data.groups[0]!.items[0]!, key: "ui.title_art", title: "Title art" };
+    data.groups[0]!.items.push(art);
+    for (const scope of ["profile_device", "profile"]) {
+      art.writeScope = scope;
+      expect(searchSettings(data, "title art").map((result) => result.id)).toEqual(["appearance"]);
+    }
+  });
+
+  it("includes the matching option and treats Mac settings as a group", () => {
+    expect(searchSettings(state(), "dark")[0]?.option).toBe("Dark");
+    expect(searchSettings(state(), "mac settings")).toEqual(searchSettings(state(), "This Mac"));
+    expect(searchSettings(state(), "audio").map((result) => result.title)).toContain(
+      "Audio source filter",
+    );
+  });
+
+  it("wraps keyboard navigation in visible order and handles empty results", () => {
+    const visible = ["volume", "audio", "subtitles"];
+    expect(nextSettingsResult(visible, 0, "ArrowUp")).toBe("subtitles");
+    expect(nextSettingsResult(visible, 2, "ArrowDown")).toBe("volume");
+    expect(nextSettingsResult(visible, 0, "ArrowDown")).toBe("audio");
+    expect(nextSettingsResult([], 0, "ArrowDown")).toBeUndefined();
+  });
+  it("hides unavailable app keys and groups matching audio controls", () => {
+    expect(searchSettings(state(), "app keys", null)).toEqual([]);
+    const results = searchSettings(state(), "audio");
+    expect(
+      results.filter((result) => result.scope === "mac").map((result) => result.title),
+    ).toEqual(expect.arrayContaining(["Volume", "Downmix to stereo", "Audio source filter"]));
+  });
+
+  it.each([
+    ["customize colors", "customise colours"],
+    ["favorite programs", "favourite programmes"],
+    ["behavior", "behaviour"],
+    ["center", "centre"],
+    ["cancelled", "canceled"],
+    ["organizing", "organising"],
+  ])("matches both spellings of %s", (us, uk) => expect(searchWords(us)).toBe(searchWords(uk)));
+
   it("keeps full sections for section names and restores everything when cleared", () => {
     const data = preferences();
     expect(searchSettings(data, "Subtitles")[0]?.preferences?.items).toHaveLength(2);
@@ -288,7 +444,7 @@ it.each(["Silo Remote", "phone", "Disconnect phone"])(
   "finds the local remote control for %s without server settings",
   (query) => {
     const matches = searchSettings(null, query);
-    expect(matches[0]).toMatchObject({ id: "player", local: { remote: true } });
+    expect(matches[0]).toMatchObject({ id: "playback", local: { remote: true } });
     expect(matches[0]?.preferences).toBeUndefined();
     expect(searchSettings(null, "Volume").some((result) => result.local?.remote)).toBe(false);
   },
@@ -298,7 +454,7 @@ it.each(["Dock", "progress bar", "Show progress in the Dock"])(
   "finds the Dock preference for %s without server settings",
   (query) => {
     expect(searchSettings(null, query)[0]).toMatchObject({
-      id: "player",
+      id: "playback",
       local: { dockProgress: true, remote: false },
     });
     expect(searchSettings(null, "Silo Remote")[0]?.local?.dockProgress).toBe(false);
@@ -321,7 +477,7 @@ it.each(["storage", "disk space", "downloads"])(
   },
 );
 
-it.each(["Show logos instead of channel names", "keep their name"])(
+it.each(["Use channel logos", "Show logos instead of channel names", "keep their name"])(
   "finds the channel logo option for %s without server settings",
   (query) => {
     expect(searchSettings(null, query)[0]).toMatchObject({
