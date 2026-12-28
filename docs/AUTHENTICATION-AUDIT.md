@@ -48,7 +48,7 @@ assumed:
 
 | Flow | Operations and behaviour verified |
 | --- | --- |
-| Password | `POST /api/v2/auth/login` with username and password; no provider field; 401 asks the user to check credentials; rate limiting and validation failures remain server decisions. Password visibility is toggled locally and the field is masked again on submission. Passwords are never persisted or logged. |
+| Password | `POST /api/v2/auth/login` with username and password; no provider field; 401 marks both fields without saying which was wrong; rate limiting and validation failures remain server decisions. Password visibility is toggled locally and the field is masked again on submission. Passwords are never persisted or logged. |
 | SSO | `listAuthProviders` filters to OAuth providers with a documented numeric native start path; `getOAuthHandshakeCapabilities` must report available and native; browser opens the saved server’s `/api/v2/auth/oauth/{install_id}/native/start` with PKCE S256 and `app_state`; `completeOAuthLogin` sends the verifier only to the saved base. |
 | Callback validation | The callback must be the private-use path `/auth/callback`, with no host or fragment, unique query names, matching `state`, matching saved-origin `iss`, matching saved `server_id`, and exactly one of `code` or `error`. |
 | Device code | `getDeviceLoginCapability`, `startDeviceLogin`, `pollDeviceLogin` and, when advertised, `cancelDeviceLogin`. Protocol 2 and available state are required. The private device code stays in Swift; only the manual verification address, activation link, grouped user code and opened flag reach the interface. Links must agree except for the eight-digit code. |

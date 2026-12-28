@@ -404,8 +404,8 @@ final class CollectionEditorModel {
     /// message.
     nonisolated static func describe(_ error: Error) -> String {
         if case .problem(let problem) = error as? SiloAPIError {
-            let explanation = problem.explanation
-            return explanation.isEmpty ? problem.title : explanation
+            let guidance = problem.guidance
+            return guidance.isEmpty ? problem.title : guidance
         }
         return LoadFailure.describe(error).message
     }

@@ -32,9 +32,15 @@ export type BridgeErrorCode =
   | "invalid_url" // an external/admin URL was refused
   | "internal_error";
 
+/** A form field an error can belong to. Mirrored as `InputField` in Swift. */
+export type InputFieldName =
+  "address" | "port" | "username" | "password" | "currentPassword" | "newPassword" | "name" | "pin";
+
 export interface BridgeError {
   code: BridgeErrorCode;
   message: string;
+  /** The form fields to correct. Absent when the failure names none. */
+  fields?: InputFieldName[];
 }
 
 /** The JS → Swift envelope. */
@@ -812,8 +818,8 @@ export interface ConnectionState {
   port: string;
   isConnecting: boolean;
   errorMessage?: string;
-  /** The field Astrid could not read. Absent when the attempt itself failed. */
-  errorField?: "address" | "port";
+  /** The fields `errorMessage` belongs to; empty for the whole form. */
+  errorFields?: InputFieldName[];
   transportWarning?: string;
   candidates: string[];
   attempts: ConnectionAttemptPayload[];
@@ -903,9 +909,8 @@ export interface SignInState {
   nativeSignInServed: boolean;
   notes: SignInNotePayload[];
   errorMessage?: string;
-  /** The input the error is about. Absent when the server gave no verdict. */
-  errorField?: "username" | "password";
-  /** Whose session ended on this server, to sign in again. */
+  /** The fields `errorMessage` belongs to; empty for the whole form. */
+  errorFields?: InputFieldName[];
   previousUsername?: string;
   signedInAccount?: SignedInAccountPayload;
 }
@@ -956,6 +961,8 @@ export interface ProfilePickerState {
   isCheckingPIN: boolean;
   isSigningOut: boolean;
   errorMessage?: string;
+  /** The fields `errorMessage` belongs to; empty for the whole form. */
+  errorFields?: InputFieldName[];
   restoredProfileNotice?: string;
   selected?: ProfilePayload;
 }
@@ -1883,6 +1890,8 @@ export interface PreferencesState {
   farmProfilePhotosSupported: boolean;
   isUpdatingProfile: boolean;
   profileError?: string;
+  /** The fields `profileError` belongs to; empty for the whole card. */
+  profileErrorFields?: InputFieldName[];
   groups: PreferenceGroupPayload[];
   /** The libraries the profile may browse, for library restrictions. */
   libraries?: SettingsLibraryPayload[];

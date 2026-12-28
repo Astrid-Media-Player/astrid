@@ -91,43 +91,6 @@ extension WebJSON: Codable {
     }
 }
 
-// MARK: - Error
-
-/// The typed error codes shared with `BridgeErrorCode` in the TS contract.
-nonisolated enum WebBridgeErrorCode: String, Codable, Sendable {
-    case invalidMessage = "invalid_message"
-    case invalidPayload = "invalid_payload"
-    case unknownCommand = "unknown_command"
-    case notImplemented = "not_implemented"
-    case invalidURL = "invalid_url"
-    case internalError = "internal_error"
-}
-
-nonisolated struct WebBridgeError: Error, Equatable, Sendable {
-    let code: WebBridgeErrorCode
-    let message: String
-
-    init(_ code: WebBridgeErrorCode, _ message: String) {
-        self.code = code
-        self.message = message
-    }
-
-    static func invalidMessage(_ message: String) -> WebBridgeError {
-        WebBridgeError(.invalidMessage, message)
-    }
-
-    static func invalidPayload(_ message: String) -> WebBridgeError {
-        WebBridgeError(.invalidPayload, message)
-    }
-}
-
-extension WebBridgeError: Codable {
-    private enum CodingKeys: String, CodingKey {
-        case code
-        case message
-    }
-}
-
 // MARK: - Envelope
 
 /// The JS → Swift request envelope: `{ id, command, payload }`. Decoded and
@@ -209,10 +172,11 @@ extension WebBridgeResponse: WebBridgeMessage {
             fields["result"] = result
             return .object(fields)
         case .failure(let id, let error):
-            return .object([
-                "id": .string(id), "ok": .bool(false),
-                "error": .object(["code": .string(error.code.rawValue), "message": .string(error.message)])
-            ])
+            var fields: [String: WebJSON] = [
+                "code": .string(error.code.rawValue), "message": .string(error.message)
+            ]
+            fields["fields"] = error.fields.map { .array($0.map { .string($0.rawValue) }) }
+            return .object(["id": .string(id), "ok": .bool(false), "error": .object(fields)])
         }
     }
 }

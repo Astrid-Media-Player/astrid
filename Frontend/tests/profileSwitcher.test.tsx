@@ -169,9 +169,17 @@ describe("profile switcher", () => {
       pickerState({ unlockingProfileID: "p-sam", pinRejected: true }),
       Commands.profileList,
     );
-    expect(document.querySelector(".astrid-profile-pin__error")?.textContent).toContain(
-      "not accepted",
-    );
+    const input = document.querySelector<HTMLInputElement>("#astrid-profile-pin-input")!;
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    const described = document.getElementById(input.getAttribute("aria-describedby")!);
+    expect(described?.textContent).toBe("Incorrect PIN. Please try again.");
+
+    // Typing the next PIN retires the refusal.
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "1");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(input.hasAttribute("aria-invalid")).toBe(false);
     h.cleanup();
   });
 
@@ -607,6 +615,7 @@ describe("EditProfileDialog", () => {
       root.render(
         <EditProfileDialog
           profile={{ id: "p-sam", name: "Sam", hasPIN: false, isChild: false, isPrimary: false }}
+          pinLength={4}
           categories={[
             {
               id: "animals",

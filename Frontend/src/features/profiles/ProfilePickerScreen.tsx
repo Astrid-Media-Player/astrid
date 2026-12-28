@@ -1,3 +1,14 @@
+import { FieldError, invalidProps } from "../../components/forms/FieldError";
+import { Input } from "../../components/forms/Input";
+import {
+  commandFailure,
+  fieldMessage,
+  formMessage,
+  stateFailure,
+  useCorrectable,
+  useRequiredField,
+  type InputFailure,
+} from "../../components/forms/inputFailure";
 import { Notice } from "../../components/common/Notice";
 import { DialogPresence } from "../../components/common/DialogPresence";
 import { ProfileImage } from "../../components/media/ProfileImage";
@@ -85,8 +96,8 @@ export function ProfilePickerScreen({
     { profile: ProfilePayload; loaded: HouseholdRestrictionsPayload } | undefined
   >(undefined);
   // Why the last create or edit was refused, shown inside that dialog.
-  const [createError, setCreateError] = useState<string | undefined>(undefined);
-  const [editError, setEditError] = useState<string | undefined>(undefined);
+  const [createError, setCreateError] = useState<InputFailure>();
+  const [editError, setEditError] = useState<InputFailure>();
   // A household write waiting for the primary profile's PIN: Silo requires
   // the verified primary profile to create, edit or delete profiles. Once its
   // PIN is accepted, the stored write is sent again.
@@ -171,16 +182,38 @@ export function ProfilePickerScreen({
       })
       .catch(() => setChosenID(null));
   };
+  // The dialog that made a request shows its refusal. The picker behind it
+  // speaks only for itself.
+  const answeredElsewhere =
+    unlockingProfile ||
+    state?.managerPINProfileID ||
+    creatingProfile ||
+    editingProfile ||
+    restricting;
+  const pickerError = answeredElsewhere ? undefined : state?.errorMessage;
+  // Typing a new PIN retires the last refusal.
+  const pinError = pin
+    ? undefined
+    : state?.pinRejected
+      ? t("Incorrect PIN. Please try again.")
+      : undefined;
   const pinLength = state?.pinLength ?? 4;
+  const patchState = (changes: Partial<ProfilePickerState>) =>
+    setState((current) => (current ? { ...current, ...changes } : current));
+  const pinCheckFailure = (cause: unknown) =>
+    commandFailure(cause, t("The PIN could not be checked. Try again."));
   const submitPIN = () => {
     if (!unlockingID || pin.length !== pinLength || state?.isCheckingPIN) return;
+    patchState({ isCheckingPIN: true, pinRejected: false, errorMessage: undefined });
     bridge
       .send<ProfilePickerState>(Commands.profileSubmitPIN, { pin })
       .then((next) => {
         if (next.stage === "selected") setChosenID(null);
         setState(next);
       })
-      .catch(() => {});
+      .catch((cause) =>
+        patchState({ isCheckingPIN: false, errorMessage: pinCheckFailure(cause).message }),
+      );
     setPin("");
   };
   const cancelPIN = () => {
@@ -198,9 +231,10 @@ export function ProfilePickerScreen({
       .catch(() => {});
 
   // The PIN field takes focus as soon as a locked profile asks for it.
+  // The check disables it, so it takes focus back with the answer.
   useEffect(() => {
-    if (unlockingProfile) pinInput.current?.focus();
-  }, [unlockingProfile?.id]);
+    if (unlockingProfile && !state?.isCheckingPIN) pinInput.current?.focus();
+  }, [unlockingProfile?.id, state?.isCheckingPIN]);
 
   const onGridKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const focusables = Array.from(
@@ -300,7 +334,7 @@ export function ProfilePickerScreen({
         }
         if (write.kind === "create") {
           if (next.errorMessage) {
-            setCreateError(next.errorMessage);
+            setCreateError(stateFailure(next));
           } else {
             setCreatingProfile(false);
             setCreateError(undefined);
@@ -308,7 +342,7 @@ export function ProfilePickerScreen({
           }
         } else if (write.kind === "edit") {
           if (next.errorMessage) {
-            setEditError(next.errorMessage);
+            setEditError(stateFailure(next));
           } else {
             setEditingProfile(null);
             setRestricting(undefined);
@@ -331,13 +365,10 @@ export function ProfilePickerScreen({
         }
       })
       .catch((failure: unknown) => {
-        const message =
-          typeof failure === "object" && failure !== null && "message" in failure
-            ? String((failure as { message?: unknown }).message ?? "")
-            : "";
-        if (write.kind === "create") setCreateError(message || t("Couldn’t create profile"));
+        if (write.kind === "create")
+          setCreateError(commandFailure(failure, t("Couldn’t create profile")));
         else if (write.kind === "edit")
-          setEditError(message || t("The profile could not be saved. Try again."));
+          setEditError(commandFailure(failure, t("The profile could not be saved. Try again.")));
         else showDeleteFailure(write.name, reasonFrom(failure));
       });
   };
@@ -373,12 +404,7 @@ export function ProfilePickerScreen({
           </h1>
         ) : null}
 
-        {state?.errorMessage ? (
-          <div className="astrid-screen__error astrid-profile-screen__error" role="alert">
-            <Icon name="warningCircle" size={16} />
-            <span>{state.errorMessage}</span>
-          </div>
-        ) : null}
+        {pickerError ? <Notice tone="error">{pickerError}</Notice> : null}
 
         {requestFailed || state?.listLoadFailed ? (
           <Button variant="primary" onClick={() => setRequest((value) => value + 1)}>
@@ -448,8 +474,7 @@ export function ProfilePickerScreen({
                 maxLength={pinLength}
                 placeholder={t("PIN")}
                 disabled={state?.isCheckingPIN === true}
-                aria-invalid={state?.pinRejected || undefined}
-                aria-describedby={state?.pinRejected ? "astrid-profile-pin-error" : undefined}
+                {...invalidProps("astrid-profile-pin-error", pinError)}
                 onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, pinLength))}
                 onKeyDown={(e) => {
                   if (e.key === "Escape") {
@@ -475,16 +500,8 @@ export function ProfilePickerScreen({
                 {t("Cancel")}
               </Button>
             </div>
-            {state?.pinRejected ? (
-              <span
-                id="astrid-profile-pin-error"
-                className="astrid-profile-pin__error"
-                role="alert"
-              >
-                <Icon name="warningCircle" size={14} />
-                {t("The PIN was not accepted. Try again.")}
-              </span>
-            ) : null}
+            <FieldError id="astrid-profile-pin-error" message={pinError} />
+            {state?.errorMessage ? <Notice tone="error">{state.errorMessage}</Notice> : null}
           </form>
         ) : null}
 
@@ -520,6 +537,7 @@ export function ProfilePickerScreen({
           <EditProfileDialog
             profile={editingProfile}
             categories={state?.profilePhotoCategories ?? []}
+            pinLength={pinLength}
             busy={state?.isUpdatingProfile === true}
             error={editError}
             onCancel={() => {
@@ -545,7 +563,7 @@ export function ProfilePickerScreen({
             restrictions={restricting.loaded.restrictions}
             libraries={restricting.loaded.libraries}
             busy={state?.isUpdatingProfile === true}
-            error={editError}
+            error={editError?.message}
             onCancel={() => {
               setRestricting(undefined);
               setEditError(undefined);
@@ -590,6 +608,7 @@ export function ProfilePickerScreen({
             }
             busy={state.isCheckingManagerPIN === true}
             rejected={state.managerPINRejected === true}
+            error={state.errorMessage}
             onCancel={() => {
               setPendingWrite(null);
               bridge
@@ -598,13 +617,23 @@ export function ProfilePickerScreen({
                 .catch(() => {});
             }}
             onSubmit={(value) => {
+              patchState({
+                isCheckingManagerPIN: true,
+                managerPINRejected: false,
+                errorMessage: undefined,
+              });
               bridge
                 .send<ProfilePickerState>(Commands.profileSubmitManagerPIN, { pin: value })
                 .then((next) => {
                   setState(next);
                   if (!next.managerPINProfileID) onManagerPINVerified();
                 })
-                .catch(() => {});
+                .catch((cause) =>
+                  patchState({
+                    isCheckingManagerPIN: false,
+                    errorMessage: pinCheckFailure(cause).message,
+                  }),
+                );
             }}
           />
         ) : null}
@@ -799,13 +828,15 @@ export function NewProfileDialog({
 }: {
   busy: boolean;
   /** Why the last creation was refused, shown inside the dialog. */
-  error?: string;
+  error?: InputFailure;
   onCancel: () => void;
   onCreate: (name: string, isChild: boolean) => void;
 }) {
   const [name, setName] = useState("");
   const [isChild, setIsChild] = useState(false);
   const trimmed = name.trim();
+  const [failure, correct] = useCorrectable(error);
+  const formError = formMessage(failure, ["name"]);
 
   return (
     <DialogFrame
@@ -830,22 +861,22 @@ export function NewProfileDialog({
           if (trimmed && !busy) onCreate(trimmed, isChild);
         }}
       >
-        <label className="astrid-field" htmlFor="astrid-new-profile-name">
-          <span>{t("Profile name")}</span>
-          <input
-            id="astrid-new-profile-name"
-            className="astrid-input"
-            type="text"
-            value={name}
-            maxLength={64}
-            placeholder={t("e.g. Alex")}
-            autoFocus
-            autoComplete="off"
-            spellCheck={false}
-            disabled={busy}
-            onChange={(event) => setName(event.target.value)}
-          />
-        </label>
+        <Input
+          id="astrid-new-profile-name"
+          label={t("Profile name")}
+          error={fieldMessage(failure, "name")}
+          value={name}
+          maxLength={64}
+          placeholder={t("e.g. Alex")}
+          autoFocus
+          autoComplete="off"
+          spellCheck={false}
+          disabled={busy}
+          onChange={(event) => {
+            setName(event.target.value);
+            correct();
+          }}
+        />
         <div className="astrid-new-profile__toggle">
           <div className="astrid-new-profile__toggle-text">
             <span>{t("Child profile")}</span>
@@ -860,7 +891,7 @@ export function NewProfileDialog({
             onChange={setIsChild}
           />
         </div>
-        {error ? <Notice tone="error">{error}</Notice> : null}
+        {formError ? <Notice tone="error">{formError}</Notice> : null}
         <div className="astrid-confirm__actions">
           <Button
             type="button"
@@ -891,6 +922,7 @@ export function NewProfileDialog({
 export function EditProfileDialog({
   profile,
   categories,
+  pinLength,
   busy,
   error,
   onCancel,
@@ -898,9 +930,11 @@ export function EditProfileDialog({
 }: {
   profile: ProfilePayload;
   categories: ProfilePhotoCategoryPayload[];
+  /** The length of the PIN Astrid asks for when the profile is opened. */
+  pinLength: number;
   busy: boolean;
   /** Why the last save was refused, shown inside the dialog. */
-  error?: string;
+  error?: InputFailure;
   onCancel: () => void;
   onSave: (changes: Record<string, unknown>) => void;
 }) {
@@ -916,6 +950,10 @@ export function EditProfileDialog({
 
   const trimmedName = name.trim();
   const pinTrimmed = pin.trim();
+  const required = useRequiredField(name, t("Enter a name for the profile."));
+  const [failure, correct] = useCorrectable(error);
+  const formError = formMessage(failure, clearPIN ? ["name"] : ["name", "pin"]);
+  const pinError = fieldMessage(failure, "pin");
   const nameChanged = trimmedName.length > 0 && trimmedName !== profile.name;
   const childChanged = isChild !== profile.isChild;
   const pinChanged = pinTrimmed.length > 0;
@@ -956,20 +994,22 @@ export function EditProfileDialog({
         {t("Edit profile")}
       </h2>
       <form className="astrid-new-profile__form" onSubmit={submit}>
-        <label className="astrid-field" htmlFor="astrid-edit-profile-name">
-          <span>{t("Profile name")}</span>
-          <input
-            id="astrid-edit-profile-name"
-            className="astrid-input"
-            type="text"
-            value={name}
-            maxLength={64}
-            autoComplete="off"
-            spellCheck={false}
-            disabled={busy}
-            onChange={(event) => setName(event.target.value)}
-          />
-        </label>
+        <Input
+          id="astrid-edit-profile-name"
+          label={t("Profile name")}
+          error={required.error ?? fieldMessage(failure, "name")}
+          type="text"
+          value={name}
+          maxLength={64}
+          autoComplete="off"
+          spellCheck={false}
+          disabled={busy}
+          onBlur={required.onBlur}
+          onChange={(event) => {
+            setName(event.target.value);
+            correct();
+          }}
+        />
 
         <div className="astrid-new-profile__toggle">
           <div className="astrid-new-profile__toggle-text">
@@ -1014,7 +1054,11 @@ export function EditProfileDialog({
                 value={pin}
                 disabled={busy}
                 placeholder={profile.hasPIN ? t("New PIN") : t("PIN (numbers)")}
-                onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 8))}
+                {...invalidProps("astrid-edit-profile-pin-error", pinError)}
+                onChange={(event) => {
+                  setPin(event.target.value.replace(/\D/g, "").slice(0, pinLength));
+                  correct();
+                }}
               />
               {profile.hasPIN ? (
                 <Button
@@ -1032,6 +1076,10 @@ export function EditProfileDialog({
               ) : null}
             </div>
           )}
+          <FieldError
+            id="astrid-edit-profile-pin-error"
+            message={clearPIN ? undefined : pinError}
+          />
         </div>
 
         {presets.length > 0 ? (
@@ -1064,7 +1112,7 @@ export function EditProfileDialog({
           </div>
         ) : null}
 
-        {error ? <Notice tone="error">{error}</Notice> : null}
+        {formError ? <Notice tone="error">{formError}</Notice> : null}
 
         <div className="astrid-confirm__actions">
           <Button
@@ -1097,12 +1145,15 @@ export function ManagerPINDialog({
   profileName,
   busy,
   rejected,
+  error,
   onCancel,
   onSubmit,
 }: {
   profileName: string;
   busy: boolean;
   rejected: boolean;
+  /** Why the PIN could not be checked, when it was not simply wrong. */
+  error?: string;
   onCancel: () => void;
   onSubmit: (pin: string) => void;
 }) {
@@ -1110,10 +1161,14 @@ export function ManagerPINDialog({
   const input = useRef<HTMLInputElement>(null);
   const length = 4;
 
+  // Typing a new PIN retires the last refusal.
+  const pinError = rejected && !pin ? t("Incorrect PIN. Please try again.") : undefined;
+
   useEffect(() => {
+    if (busy) return;
     if (rejected) setPin("");
     input.current?.focus();
-  }, [rejected]);
+  }, [rejected, busy]);
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
     if (pin.length !== length || busy) return;
@@ -1150,15 +1205,11 @@ export function ManagerPINDialog({
           maxLength={length}
           placeholder={t("PIN")}
           disabled={busy}
-          aria-invalid={rejected || undefined}
+          {...invalidProps("astrid-manager-pin-error", pinError)}
           onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, length))}
         />
-        {rejected ? (
-          <span className="astrid-profile-pin__error" role="alert">
-            <Icon name="warningCircle" size={14} />
-            {t("The PIN was not accepted. Try again.")}
-          </span>
-        ) : null}
+        <FieldError id="astrid-manager-pin-error" message={pinError} />
+        {error ? <Notice tone="error">{error}</Notice> : null}
         <div className="astrid-confirm__actions">
           <Button
             type="button"

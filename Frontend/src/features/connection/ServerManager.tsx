@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useBridge } from "../../app/BridgeContext";
 import { Commands, type SavedServerRow } from "../../bridge/types";
+import { Notice } from "../../components/common/Notice";
 import { Button } from "../../components/common/Button";
 import { Icon } from "../../components/common/Icon";
 import { ConfirmDialog } from "../../components/common/ConfirmDialog";
@@ -195,9 +196,9 @@ export function ServerManager({ onClose }: { onClose: () => void }) {
                 ))}
               </ul>
               {failed ? (
-                <span role="alert" className="astrid-screen__error">
+                <Notice tone="error">
                   {t("Couldn’t update saved servers. Check Keychain access and try again.")}
-                </span>
+                </Notice>
               ) : null}
               <Button
                 icon="plus"

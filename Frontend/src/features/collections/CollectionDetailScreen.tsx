@@ -1,3 +1,4 @@
+import { useRequiredField } from "../../components/forms/inputFailure";
 import { Notice } from "../../components/common/Notice";
 import { Button } from "../../components/common/Button";
 import { SheetHeader } from "../../components/common/SheetHeader";
@@ -89,6 +90,7 @@ export function CollectionDetailScreen({
   // owner can switch to Details, Rules, Display, Poster or Sync in the sidebar.
   const [section, setSection] = useState<SectionID>("titles");
   const [draft, setDraft] = useState<CollectionDraftPayload | null>(null);
+  const requiredName = useRequiredField(draft?.name ?? "", t("Enter a name for the collection."));
   const [draftBase, setDraftBase] = useState<string>("");
   const [schema, setSchema] = useState<CollectionSchemaPayload | undefined>(undefined);
   const [busy, setBusy] = useState(false);
@@ -160,6 +162,11 @@ export function CollectionDetailScreen({
 
   const save = () => {
     if (!draft || !canEdit) return;
+    if (!draft.name.trim()) {
+      requiredName.onBlur();
+      setSection("details");
+      return;
+    }
     setBusy(true);
     send(
       Commands.collectionUpdate,
@@ -464,8 +471,8 @@ export function CollectionDetailScreen({
               <Input
                 label={t("Name")}
                 value={draft.name}
-                invalid={!draft.name.trim()}
-                hint={!draft.name.trim() ? t("Enter a name for the collection.") : undefined}
+                error={requiredName.error}
+                onBlur={requiredName.onBlur}
                 onChange={(event) => updateDraft({ name: event.target.value })}
               />
             </CollectionField>

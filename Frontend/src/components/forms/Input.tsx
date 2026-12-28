@@ -8,108 +8,155 @@ import type {
   TextareaHTMLAttributes,
 } from "react";
 import { Icon } from "../common/Icon";
+import { FieldError } from "./FieldError";
 
-export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
+interface FieldProps {
   label?: string;
-  /** Marks the field as failed validation, for a red border. */
-  invalid?: boolean;
-  /** Help or error text under the field. */
+  /** Help under the field. */
   hint?: string;
-  /** Small leading glyph inside the field. */
-  leadingIcon?: ReactNode;
-  /** A small button inside the field's trailing edge. */
-  trailingAction?: ReactNode;
+  /** Why the value needs correcting, shown beneath the field. */
+  error?: string;
+  /** Marks the field when a neighbouring field carries the message. */
+  invalid?: boolean;
 }
 
-/** A labelled text field, with invalid and hint states. */
-export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
-  { label, invalid = false, hint, id, className, leadingIcon, trailingAction, ...rest },
-  ref,
-) {
+/** The ids and ARIA state that tie a control to its label, hint and error. */
+function useField({
+  id,
+  hint,
+  error,
+  invalid = false,
+  describedBy,
+}: FieldProps & {
+  id?: string;
+  describedBy?: string;
+}) {
   const uid = useId();
   const controlID = id ?? uid;
-  const hintID = uid + "-hint";
-  const classes = ["astrid-input", leadingIcon ? "astrid-input--with-icon" : "", className]
-    .filter(Boolean)
-    .join(" ");
-  const field = (
-    <span className="astrid-input-wrap">
-      {leadingIcon ? (
-        <span className="astrid-input__icon" aria-hidden="true">
-          {leadingIcon}
-        </span>
-      ) : null}
-      <input
-        ref={ref}
-        id={controlID}
-        className={classes}
-        data-invalid={invalid || undefined}
-        aria-invalid={invalid || undefined}
-        aria-describedby={hint ? hintID : undefined}
-        {...rest}
-      />
-      {trailingAction ? <span className="astrid-input__action">{trailingAction}</span> : null}
-    </span>
-  );
-  if (!label && !hint) {
-    return field;
-  }
+  const hintID = `${controlID}-hint`;
+  const errorID = `${controlID}-error`;
+  const described = [describedBy, hint && hintID, error && errorID].filter(Boolean).join(" ");
+  return {
+    hintID,
+    errorID,
+    control: {
+      id: controlID,
+      "aria-invalid": invalid || error ? true : undefined,
+      "aria-describedby": described || undefined,
+    },
+  };
+}
+
+function Field({
+  bare,
+  label,
+  hint,
+  error,
+  field,
+  children,
+}: FieldProps & {
+  /** Only the control. Fixed for the field's life, so an error never remounts it. */
+  bare: boolean;
+  field: ReturnType<typeof useField>;
+  children: ReactNode;
+}) {
+  if (bare) return <>{children}</>;
   return (
     <div className="astrid-field">
-      {label ? <label htmlFor={controlID}>{label}</label> : null}
-      {field}
+      {label ? <label htmlFor={field.control.id}>{label}</label> : null}
+      {children}
       {hint ? (
-        <span
-          id={hintID}
-          role={invalid ? "alert" : undefined}
-          className="astrid-field__hint"
-          data-tone={invalid ? "error" : undefined}
-        >
+        <span id={field.hintID} className="astrid-field__hint">
           {hint}
         </span>
       ) : null}
+      <FieldError id={field.errorID} message={error} />
     </div>
+  );
+}
+
+export interface InputProps extends FieldProps, InputHTMLAttributes<HTMLInputElement> {
+  /** Small leading glyph inside the field. */
+  leadingIcon?: ReactNode;
+  /** A small control inside the field's trailing edge. */
+  trailingAction?: ReactNode;
+}
+
+/** A labelled text field, with its hint and error beneath it. */
+export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(props, ref) {
+  const {
+    label,
+    invalid,
+    hint,
+    error,
+    id,
+    className,
+    leadingIcon,
+    trailingAction,
+    "aria-describedby": describedBy,
+    ...rest
+  } = props;
+  const field = useField({ id, hint, error, invalid, describedBy });
+  const classes = ["astrid-input", leadingIcon ? "astrid-input--with-icon" : "", className]
+    .filter(Boolean)
+    .join(" ");
+  return (
+    <Field
+      bare={!label && !hint && !("error" in props)}
+      label={label}
+      hint={hint}
+      error={error}
+      field={field}
+    >
+      <span className="astrid-input-wrap">
+        {leadingIcon ? (
+          <span className="astrid-input__icon" aria-hidden="true">
+            {leadingIcon}
+          </span>
+        ) : null}
+        <input ref={ref} className={classes} {...rest} {...field.control} />
+        {trailingAction ? <span className="astrid-input__action">{trailingAction}</span> : null}
+      </span>
+    </Field>
   );
 });
 
-export interface TextAreaProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
-  label?: string;
-  invalid?: boolean;
-  hint?: string;
+export interface TextAreaProps extends FieldProps, TextareaHTMLAttributes<HTMLTextAreaElement> {
   /** Rows the text area opens at; it grows with its content. */
   rows?: number;
 }
 
 /** A labelled multi-line field that grows with its content. */
-export const TextArea = forwardRef<HTMLTextAreaElement, TextAreaProps>(function TextArea(
-  { label, invalid = false, hint, id, className, rows = 3, ...rest },
-  ref,
-) {
-  const classes = ["astrid-input", "astrid-input--multiline", className].filter(Boolean).join(" ");
-  const field = (
-    <textarea
-      ref={ref}
-      id={id}
-      rows={rows}
-      className={classes}
-      data-invalid={invalid || undefined}
-      aria-invalid={invalid || undefined}
-      {...rest}
-    />
-  );
-  if (!label && !hint) return field;
-  return (
-    <div className="astrid-field">
-      {label ? <label htmlFor={id}>{label}</label> : null}
-      {field}
-      {hint ? (
-        <span className="astrid-field__hint" data-tone={invalid ? "error" : undefined}>
-          {hint}
-        </span>
-      ) : null}
-    </div>
-  );
-});
+export const TextArea = forwardRef<HTMLTextAreaElement, TextAreaProps>(
+  function TextArea(props, ref) {
+    const {
+      label,
+      invalid,
+      hint,
+      error,
+      id,
+      className,
+      rows = 3,
+      "aria-describedby": describedBy,
+      ...rest
+    } = props;
+    const field = useField({ id, hint, error, invalid, describedBy });
+    const classes = ["astrid-input", "astrid-input--multiline", className]
+      .filter(Boolean)
+      .join(" ");
+    return (
+      <Field
+        bare={!label && !hint && !("error" in props)}
+        label={label}
+        hint={hint}
+        error={error}
+        field={field}
+      >
+        <textarea ref={ref} rows={rows} className={classes} {...rest} {...field.control} />
+      </Field>
+    );
+  },
+);
 
 export interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
   label?: string;

@@ -244,7 +244,7 @@ struct SignInModelTests {
             title: "Invalid credentials", status: 401, detail: "", instance: ""
         ))
         let unreachable = SiloAPIError.network(URLError(.cannotConnectToHost))
-        for (error, field) in [(refused, SignInField.password), (unreachable, nil)] {
+        for (error, field) in [(refused, [InputField.username, .password]), (unreachable, nil)] {
             let model = makeModel(client: StubAuthenticator(loginError: error)).model
             await model.loadOffer()
             model.passwordLogin(username: "laura", password: "wrong")
@@ -252,7 +252,7 @@ struct SignInModelTests {
             for _ in 0..<100 where model.stage == .waiting { await Task.yield() }
             #expect(model.stage == .ready)
             #expect(model.errorMessage != nil)
-            #expect(model.errorField == field)
+            #expect(model.inputFailure?.fields == (field ?? []))
         }
     }
 

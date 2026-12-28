@@ -32,10 +32,13 @@ final class SignInModel {
     private(set) var devicePrompt: DevicePrompt?
     private(set) var activity: String?
     var onChange: (() -> Void)?
-    private(set) var errorMessage: String? { didSet { errorField = nil } }
-    /// The input the current error is about, when one input is at fault.
-    private(set) var errorField: SignInField?
-    /// Whose session ended here, so they only need to enter their password.
+    /// Why the last attempt failed, with the fields to correct.
+    private(set) var inputFailure: InputFailure?
+    /// Setting a message alone reports a failure of the whole form.
+    private(set) var errorMessage: String? {
+        get { inputFailure?.message }
+        set { inputFailure = newValue.map { InputFailure($0) } }
+    }
     private(set) var previousUsername: String?
 
     @ObservationIgnored let flow: SignInFlow
@@ -387,8 +390,8 @@ extension SignInModel {
         let name = username.trimmingCharacters(in: .whitespacesAndNewlines)
         guard offer?.passwordLoginAvailable == true else { return }
         guard !name.isEmpty, name.count <= 254, (1...1024).contains(password.count) else {
-            errorMessage = L10n.string("Enter your username and password.")
-            errorField = name.isEmpty || name.count > 254 ? .username : .password
+            let field: InputField = name.isEmpty || name.count > 254 ? .username : .password
+            inputFailure = InputFailure(L10n.string("Enter your username and password."), fields: [field])
             return
         }
         performLogin("password") { [flow, baseURL] in
@@ -421,8 +424,9 @@ extension SignInModel {
                 try self?.complete(session, provider: provider)
             } catch SiloAPIError.problem(let problem) where method == "password" && problem.rejectsCredentials {
                 guard !Task.isCancelled else { return }
-                self?.endAttempt(with: L10n.string("Check your username and password and try again."))
-                self?.errorField = .password
+                // Silo never says which of the two was wrong.
+                self?.endAttempt(with: L10n.string("Incorrect username or password. Please try again."),
+                                 fields: [.username, .password])
             } catch {
                 guard !Task.isCancelled else { return }
                 self?.endAttempt(with: (error as? DeviceFailure)?.message ?? SignInMessage.describe(SignInError(transport: error)))
@@ -456,10 +460,10 @@ extension SignInModel {
         onChange?()
     }
 
-    private func endAttempt(with message: String) {
+    private func endAttempt(with message: String, fields: [InputField] = []) {
         stopWaiting()
         pending = nil
-        errorMessage = message
+        inputFailure = InputFailure(message, fields: fields)
         stage = .ready
     }
 

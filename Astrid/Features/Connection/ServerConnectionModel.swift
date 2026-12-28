@@ -17,16 +17,15 @@ final class ServerConnectionModel {
     var input = ServerAddressFormatter.Input() {
         didSet {
             guard input != oldValue, !isConnecting else { return }
-            errorMessage = nil
+            inputFailure = nil
             showsAddressConflict = false
             attempts = []
         }
     }
 
-    /// Failure shown under the address field.
-    private(set) var errorMessage: String? { didSet { errorField = nil } }
-    /// The field that could not be read, or nil when the attempt itself failed.
-    private(set) var errorField: Field?
+    /// Why the address was not accepted or did not connect.
+    private(set) var inputFailure: InputFailure?
+    var errorMessage: String? { inputFailure?.message }
     /// Plain-HTTP notice. Stays up for as long as traffic would be unencrypted.
     private(set) var transportWarning: String?
     private(set) var isConnecting = false
@@ -35,11 +34,6 @@ final class ServerConnectionModel {
     /// Set when the address belongs to a different Silo deployment than a
     /// server already saved, so the two cannot share one local record.
     private(set) var showsAddressConflict = false
-
-    enum Field: String {
-        case address
-        case port
-    }
 
     /// The saved address being corrected, or nil when connecting to a server.
     @ObservationIgnored var editedAddress: String?
@@ -60,6 +54,13 @@ final class ServerConnectionModel {
     /// What each candidate answered in the last attempt, so a failure is not
     /// indistinguishable from an address that was never tried.
     private(set) var attempts: [ConnectionAttempt] = []
+
+    /// Takes what is typed. A correction retires the last attempt's failure,
+    /// and nothing is judged again until the next attempt.
+    func edit(_ next: ServerAddressFormatter.Input) {
+        input = next
+        refreshPreview()
+    }
 
     /// Re-derives everything that depends on the typed fields. Called when they
     /// change and before connecting, never while a view is being drawn.
@@ -104,13 +105,12 @@ final class ServerConnectionModel {
         do {
             candidates = try ServerAddressFormatter.candidateURLs(for: input)
         } catch {
-            errorMessage = ServerConnectionMessage.validationMessage(for: error)
-            errorField = error as? ServerAddressFormatter.ValidationError == .invalidPort ? .port : .address
+            inputFailure = ServerConnectionMessage.validationFailure(for: error)
             showsAddressConflict = false
             return
         }
         refreshPreview()
-        errorMessage = nil
+        inputFailure = nil
         showsAddressConflict = false
         attempts = candidates.map { ConnectionAttempt(address: $0, outcome: .notTried) }
         ServerDiagnosticStore.shared.reset()
@@ -180,7 +180,7 @@ final class ServerConnectionModel {
             recordSuccess(at: verified.address.url)
             finishSaving(verified, modelContext: modelContext)
         } else if let refusal = outcome.refusal {
-            errorMessage = ServerConnectionMessage.describe(refusal)
+            inputFailure = ServerConnectionMessage.failure(for: refusal)
         }
     }
 
@@ -191,17 +191,17 @@ final class ServerConnectionModel {
             connectedServer = verified
         } catch ServerSaveError.addressBelongsToAnotherServer {
             showsAddressConflict = true
-            errorMessage = L10n.string(
+            inputFailure = InputFailure(L10n.string(
                 "This address now belongs to a different Silo server than the one saved for it. "
                     + "Remove the saved server first, then connect again."
-            )
+            ), fields: [.address])
         } catch ServerSaveError.notTheEditedServer {
-            errorMessage = L10n.string(
+            inputFailure = InputFailure(L10n.string(
                 "Astrid couldn’t confirm that this is the same Silo server. "
-                    + "To use a different server, add it instead.")
+                    + "To use a different server, add it instead."), fields: [.address])
         } catch {
             AstridDiagnosticIssueLog.shared.record(.persistenceSaveFailure)
-            errorMessage = L10n.string("Astrid could not connect to this server.")
+            inputFailure = InputFailure(L10n.string("Astrid could not save this server. Try again."))
         }
     }
 

@@ -38,20 +38,6 @@
   text-align: center;
 }
 
-.astrid-screen__error {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
-  color: var(--text-primary);
-  font-size: var(--text-callout);
-}
-
-.astrid-screen__error > svg {
-  flex: 0 0 auto;
-  margin-top: 2px;
-  color: var(--danger);
-}
-
 .astrid-form {
   display: flex;
   flex-direction: column;
@@ -139,16 +125,6 @@
 
 .astrid-profile-screen__title {
   margin-bottom: var(--space-2);
-}
-
-.astrid-profile-screen__error {
-  align-self: center;
-  justify-content: center;
-  max-width: 52ch;
-  padding: var(--space-2) var(--space-4);
-  border-radius: var(--radius-md);
-  background: var(--danger-soft);
-  font-size: var(--text-caption);
 }
 
 .astrid-profile-grid {
@@ -417,22 +393,6 @@
 .astrid-profile-pin__input::placeholder {
   font-size: var(--text-caption);
   color: var(--text-secondary);
-}
-
-.astrid-profile-pin__input[aria-invalid="true"] {
-  border-color: var(--danger);
-}
-
-.astrid-profile-pin__error {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--text-caption);
-  color: var(--danger);
-}
-
-.astrid-profile-pin__error svg {
-  flex: 0 0 auto;
 }
 
 .astrid-profile-screen__signout {
@@ -4629,10 +4589,6 @@ button.astrid-detail__upcoming:focus-visible {
   color: var(--text-secondary);
 }
 
-.astrid-manager-pin__input[aria-invalid="true"] {
-  border-color: var(--danger);
-}
-
 /* --- Profile switcher: the new-profile dialog --- */
 .astrid-new-profile {
   width: min(380px, calc(100vw - 32px));
@@ -4651,7 +4607,7 @@ button.astrid-detail__upcoming:focus-visible {
   text-align: left;
 }
 
-.astrid-new-profile__form .astrid-field > span {
+.astrid-new-profile__form .astrid-field > label {
   font-size: var(--text-caption);
   font-weight: var(--weight-medium);
   color: var(--text-secondary);
@@ -4979,21 +4935,33 @@ button.astrid-detail__upcoming:focus-visible {
   justify-content: flex-end;
 }
 
+/* An input with its error beneath it, in one column. */
+.astrid-settings-inline-field__control {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 280px;
+}
+
+/* The label and buttons stay level with the input as the error unfolds. */
+.astrid-settings-inline-field:has(.astrid-field-error),
+.astrid-settings-fact--field:has(.astrid-field-error) {
+  align-items: flex-start;
+}
+
+.astrid-settings-inline-field:has(.astrid-field-error) > .astrid-button {
+  margin-top: 2px;
+}
+
+.astrid-settings-fact--field:has(.astrid-field-error) dt {
+  margin-top: 6px;
+}
+
 .astrid-settings-inline-field .astrid-input {
   flex: 1 1 auto;
   min-width: 0;
   max-width: 280px;
   height: 32px;
   text-align: left;
-}
-
-.astrid-settings-profile-card__error {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-4) var(--space-3);
-  color: var(--danger);
-  font-size: var(--text-caption);
 }
 
 /* A child profile's PIN is read-only here: the primary profile manages it. */
@@ -7602,10 +7570,6 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   gap: var(--space-1);
 }
 
-.astrid-settings-profile-card__error[data-tone="success"] {
-  color: var(--success);
-}
-
 /* The dark sheet's insets for the new card pieces: the head and fact rows sit
  * on the sheet's edges (`--space-1`), so notes, sub-heads and actions match. */
 .astrid-title-logo {
@@ -7791,7 +7755,7 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   min-height: 40px;
 }
 
-.astrid-auth .astrid-input:not(:focus) {
+.astrid-auth .astrid-input:not(:focus):not([aria-invalid="true"]) {
   border-color: var(--border-strong);
 }
 

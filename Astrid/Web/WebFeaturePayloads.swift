@@ -54,48 +54,6 @@ nonisolated struct WebLoadFailure: Codable, Equatable, Sendable {
     }
 }
 
-// MARK: - Connection
-
-nonisolated struct WebConnectionState: Codable, Equatable, Sendable {
-    static let schemaVersion = "connection.state.v1"
-    var hasSavedServers = false
-    var errorField: String?
-
-    let schema: String
-    let address: String
-    let transport: String
-    let port: String
-    let isConnecting: Bool
-    let errorMessage: String?
-    let transportWarning: String?
-    let candidates: [String]
-    let attempts: [WebConnectionAttempt]
-    let connectedServer: WebConnectedServer?
-
-    init(
-        address: String,
-        transport: String,
-        port: String,
-        isConnecting: Bool,
-        errorMessage: String?,
-        transportWarning: String?,
-        candidates: [String],
-        attempts: [WebConnectionAttempt],
-        connectedServer: WebConnectedServer?
-    ) {
-        schema = Self.schemaVersion
-        self.address = address
-        self.transport = transport
-        self.port = port
-        self.isConnecting = isConnecting
-        self.errorMessage = errorMessage
-        self.transportWarning = transportWarning
-        self.candidates = candidates
-        self.attempts = attempts
-        self.connectedServer = connectedServer
-    }
-}
-
 // MARK: - Sign-in
 
 nonisolated struct WebSignInState: Codable, Equatable, Sendable {
@@ -109,7 +67,8 @@ nonisolated struct WebSignInState: Codable, Equatable, Sendable {
     var activity: String?
     var credentialProviders: [WebSignInProvider] = []
     var passwordResetAvailable = false
-    var errorField: String?
+    /// The fields `errorMessage` belongs to; empty for the whole form.
+    var errorFields: [InputField] = []
     var previousUsername: String?
     let passwordLoginAvailable: Bool
     let nativeSignInServed: Bool
@@ -160,6 +119,8 @@ nonisolated struct WebSignedInAccount: Codable, Equatable, Sendable {
 
 nonisolated struct WebProfilePickerState: Codable, Equatable, Sendable {
     static let schemaVersion = "profiles.state.v1"
+    /// The fields `errorMessage` belongs to; empty for the whole form.
+    var errorFields: [InputField] = []
 
     let schema: String
     let stage: String

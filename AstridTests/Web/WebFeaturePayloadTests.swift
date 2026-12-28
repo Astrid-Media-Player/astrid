@@ -49,7 +49,7 @@ struct WebFeaturePayloadTests {
         // are actually encoded.
         #expect(Set(object.keys) == [
             "schema", "address", "transport", "port", "isConnecting",
-            "candidates", "attempts", "connectedServer", "hasSavedServers"
+            "candidates", "attempts", "connectedServer", "hasSavedServers", "errorFields"
         ])
         #expect(object["schema"] as? String == "connection.state.v1")
         let attempt = (object["attempts"] as? [[String: Any]])?.first

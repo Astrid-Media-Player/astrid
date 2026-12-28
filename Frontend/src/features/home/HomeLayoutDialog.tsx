@@ -1,3 +1,4 @@
+import { Notice } from "../../components/common/Notice";
 // Edits the rows of Home for the acting profile. Silo keeps the arrangement,
 // so it applies everywhere the profile signs in.
 import { useRef, useState } from "react";
@@ -102,7 +103,7 @@ export function HomeLayoutDialog({ onClose }: { onClose: () => void }) {
       <p className="astrid-home-layout__note">
         {t("Changes apply to this profile on all your devices.")}
       </p>
-      {layout.error ? <p role="alert">{layout.error.message}</p> : null}
+      {layout.error ? <Notice tone="error">{layout.error.message}</Notice> : null}
       {!layout.data && !layout.error ? <SkeletonText lines={6} /> : null}
       <div ref={list} className="sidebar-editor astrid-home-layout__rows">
         {shown.map((row) => (
@@ -160,7 +161,7 @@ export function HomeLayoutDialog({ onClose }: { onClose: () => void }) {
       <span className="astrid-visually-hidden" role="status">
         {announcement}
       </span>
-      {error ? <p role="alert">{error}</p> : null}
+      {error ? <Notice tone="error">{error}</Notice> : null}
       <div className="astrid-home-layout__actions">
         <Button
           type="button"

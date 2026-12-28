@@ -299,12 +299,13 @@ img[data-artwork-loading][data-in-view] {
   cursor: not-allowed;
 }
 
-.astrid-input[data-invalid="true"] {
+.astrid-input[aria-invalid="true"],
+.astrid-input[aria-invalid="true"]:hover:not(:disabled):not(:focus) {
   border-color: var(--danger);
 }
 
-.astrid-input[data-invalid="true"]:focus {
-  box-shadow: 0 0 0 3px var(--danger-soft, var(--accent-soft));
+.astrid-input[aria-invalid="true"]:focus {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 32%, transparent);
 }
 
 .astrid-input--with-icon,
@@ -379,8 +380,59 @@ img[data-artwork-loading][data-in-view] {
   color: var(--text-tertiary);
 }
 
-.astrid-field__hint[data-tone="error"] {
+/* The message under a field that needs correcting. The row folds open and shut
+ * so the fields below glide instead of jumping. */
+.astrid-field-error {
+  display: grid;
+  grid-template-rows: 1fr;
   color: var(--danger);
+  font-size: var(--text-caption);
+  line-height: 1.4;
+  text-align: left;
+  transition:
+    grid-template-rows 0.16s var(--ease-settle),
+    opacity 0.16s var(--ease-settle);
+}
+
+@starting-style {
+  .astrid-field-error {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+
+.astrid-field-error[data-clearing] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+
+.astrid-field-error__body {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-height: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.astrid-field-error__body > * {
+  margin-top: 6px;
+}
+
+.astrid-field-error__body > svg {
+  flex: none;
+  translate: 0 1px;
+}
+
+/* The message brings its own space, so the field's gap would double it. */
+.astrid-field > .astrid-field-error {
+  margin-top: -6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .astrid-field-error {
+    transition: none;
+  }
 }
 
 /* --- Notice ---

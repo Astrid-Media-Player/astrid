@@ -86,7 +86,7 @@ Structure (all three sheets share it, so new sheets should too):
 | **Segmented control** | 2–4 mutually exclusive options that should all be visible at once and change as you click (Show only → Watched / Media, chart media Movies / TV, time window Today / This week, synced source MDBList / TMDB chart / TMDB list). | Long lists, dynamic lists, more than ~4 options | `SegmentedControl` (`.astrid-segmented__option`, `aria-pressed`) |
 | **Select** | Choosing from a longer or dynamic list (sort field, schedule cadence, TMDB chart names, any list the server defines). Native form control with the Astrid popup menu and `.astrid-select` chevron. | 2–4 fixed options — the segmented control reads and clicks better | `Select` from `components/forms/Input.tsx` |
 | **Searchable dropdown** | A longer or dynamic list where typing to filter helps (languages, providers, large catalogues). Opens a searchable popup with a clear-`x` button. | Short fixed lists, or a plain action menu (`Dropdown`) | `SearchableSelect` from `components/forms/SearchableSelect.tsx` |
-| **Input / TextArea** | Single-line values (name, link, numeric limit) / multi-line text (description). Use `invalid` + `hint` for validation messages; never leave a refused value without saying why. | — | `Input`, `TextArea` |
+| **Input / TextArea** | Single-line values (name, link, numeric limit) / multi-line text (description). Pass `error` for a refused value (§2.3); never leave one without saying why. | — | `Input`, `TextArea` |
 | **Search field** | Filtering a list or picking something from a catalogue (library search, add titles, synced-list search). Debounce remote searches (~250–300 ms); filter local lists instantly. | The toolbar's quick search, which is `SearchField` | `SearchInput` (`size="sm"` in a sidebar, popup or panel header) |
 | **Page filters** | Anything that narrows, orders or lays out a page's list. See [Filtering a page](#23-filtering-a-page). | Values inside a form | `FilterToolbar`, `SortSelect` |
 | **Filter chips** | Values that toggle on or off inside a sheet or editor: rule libraries, artwork providers. | Filtering a page, or form values with 2–4 fixed options | `FilterChip` (`size="sm"` in a dense toolbar) |
@@ -192,6 +192,28 @@ whole when the window is narrow.
   Clearing fields one after another would overwrite each other's change.
 - An empty list says that filters are on and offers to clear them.
 - Popups hang from `Popup`, which owns their position, dismissal and animation.
+
+### 2.4 Input errors
+
+One pattern covers every form.
+
+- **A field's error** goes directly beneath it: `error` on `Input` and
+  `TextArea`, or `FieldError` with `invalidProps` around a custom row. The
+  border turns red, and an icon and message appear. The message is announced
+  and read with the field.
+- **A form's error** goes in a `Notice` or an authentication screen alert near the action. Use it for a lost
+  connection, a server fault, a rate limit, or a refusal that names no field.
+- **Swift decides** the message and which fields it belongs to. Read them with
+  `stateFailure` or `commandFailure`, then place them with `fieldMessage` and
+  `formMessage`. Never match on the message text.
+- **Timing**: judge a value on submit, or when a required field is left empty
+  (`useRequiredField`). Never judge a first value while it is being typed.
+  Clear the error when the viewer edits the field it names.
+- **Values**: keep what was entered. Select a refused password so typing replaces it.
+  Clear a rejected unlock PIN.
+- **Wording**: say what is wrong and what to do, in one or two short sentences.
+  Name a cause only when the server did. Silo does not say whether the username
+  or the password was wrong, so neither does Astrid.
 
 ## 3. Content elements
 

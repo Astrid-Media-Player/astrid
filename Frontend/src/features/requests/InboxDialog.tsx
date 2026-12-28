@@ -1,3 +1,4 @@
+import { Notice } from "../../components/common/Notice";
 // The notification inbox: new episodes of followed shows, and what became of
 // requests.
 import { useEffect } from "react";
@@ -60,7 +61,7 @@ export function InboxDialog({
       <h2 id="astrid-inbox-title" className="astrid-confirm__title">
         {t("Notifications")}
       </h2>
-      {inbox.error ? <p role="alert">{inbox.error.message}</p> : null}
+      {inbox.error ? <Notice tone="error">{inbox.error.message}</Notice> : null}
       <ul className="astrid-requests__list" aria-label={t("Notifications")}>
         {inbox.data?.items.length === 0 ? <li>{t("You're all caught up.")}</li> : null}
         {inbox.data?.items.map((item) => (

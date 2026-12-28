@@ -8,6 +8,7 @@
 import { Notice } from "../../components/common/Notice";
 import { Button } from "../../components/common/Button";
 import { SheetHeader } from "../../components/common/SheetHeader";
+import { commandFailure, stateFailure } from "../../components/forms/inputFailure";
 import { Slider } from "../../components/forms/Slider";
 import { useStoredChoice } from "../../hooks/useStoredChoice";
 import { SettingsSidebar } from "./SettingsSidebar";
@@ -293,6 +294,7 @@ export function SettingsPanel({
         setSynced({
           ...previous,
           profileError: error?.message ?? t("Could not sync from server"),
+          profileErrorFields: commandFailure(error, "").fields,
         });
         return false;
       })
@@ -323,6 +325,7 @@ export function SettingsPanel({
         setSynced({
           ...current,
           profileError: t("That photo could not be prepared. Try another one."),
+          profileErrorFields: [],
         });
         resolve(false);
       };
@@ -765,6 +768,10 @@ function ProfileSection({
   onUploadPhoto: (file: File) => Promise<boolean>;
   onRemovePhoto: () => Promise<boolean>;
 }) {
+  const profileFailure = useMemo(
+    () => stateFailure({ errorMessage: state.profileError, errorFields: state.profileErrorFields }),
+    [state],
+  );
   if (!state.profile) {
     return (
       <StateView
@@ -782,7 +789,7 @@ function ProfileSection({
         categories={state.profilePhotoCategories}
         uploadEnabled={state.profilePhotoUploadEnabled}
         busy={isUpdatingProfile}
-        error={state.profileError}
+        error={profileFailure}
         handlers={{ onProfile, onUploadPhoto, onRemovePhoto }}
       />
       <SettingsProfileRestrictions
