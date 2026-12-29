@@ -1,6 +1,8 @@
 import { forwardRef, type ComponentPropsWithoutRef } from "react";
 import { Icon, type IconName } from "../common/Icon";
 
+export const SIDEBAR_ICON_SIZE = 18;
+
 interface SidebarRowProps extends ComponentPropsWithoutRef<"button"> {
   icon: IconName;
   selected: boolean;
@@ -19,7 +21,7 @@ export const SidebarRow = forwardRef<HTMLButtonElement, SidebarRowProps>(functio
       className={`astrid-nav-row ${className ?? ""}`}
       data-selected={selected || undefined}
     >
-      <Icon name={icon} size={18} weight={selected ? "fill" : "regular"} />
+      <Icon name={icon} size={SIDEBAR_ICON_SIZE} weight={selected ? "fill" : "regular"} />
       {children}
     </button>
   );

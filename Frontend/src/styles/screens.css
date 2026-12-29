@@ -7499,6 +7499,13 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   animation: astrid-sidebar-ghost-in 120ms ease-out both;
 }
 
+.astrid-sidebar-row--ghost[data-sidebar] {
+  min-height: 0;
+  padding: 0 10px;
+  gap: 10px;
+  font-size: var(--text-sidebar);
+}
+
 @keyframes astrid-sidebar-ghost-in {
   from {
     opacity: 0;

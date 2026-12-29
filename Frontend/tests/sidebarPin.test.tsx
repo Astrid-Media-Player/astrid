@@ -334,6 +334,7 @@ describe("Sidebar with arranged groups", () => {
     const press = async (selector: string) => {
       await act(async () => container.querySelector<HTMLButtonElement>(selector)!.click());
     };
+    const iconSize = container.querySelector(".astrid-sidebar__row svg")?.getAttribute("width");
     await press('[aria-label="Collapse sidebar"]');
     await press('[aria-label="Edit Sidebar"]');
     const favourite = container.querySelector(
@@ -341,6 +342,9 @@ describe("Sidebar with arranged groups", () => {
     );
     expect(favourite?.textContent).toContain("Favourites");
     expect(favourite?.getAttribute("data-sidebar-icon")).toBe("heart");
+    const reorder = favourite?.querySelector("button.astrid-nav-row");
+    expect(reorder?.firstElementChild?.getAttribute("width")).toBe(iconSize);
+    expect(reorder?.querySelector(".astrid-sidebar__label + svg")).toBeTruthy();
     await press('[aria-label="Pin Favourites"]');
     await press('.sidebar-editor footer [data-variant="primary"]');
     expect(container.querySelector(".astrid-sidebar")?.hasAttribute("data-compact")).toBe(true);
