@@ -1,18 +1,7 @@
 <p align="center">
   <picture>
-    <source
-      media="(prefers-color-scheme: dark)"
-      srcset="https://raw.githubusercontent.com/Astrid-Media-Player/art/main/logo%20%28white%29/astrid-logo-white.svg"
-    />
-    <source
-      media="(prefers-color-scheme: light)"
-      srcset="https://raw.githubusercontent.com/Astrid-Media-Player/art/main/logo%20%28dark%29/astrid-logo-dark.svg"
-    />
-    <img
-      src="https://raw.githubusercontent.com/Astrid-Media-Player/art/main/logo%20%28dark%29/astrid-logo-dark.svg"
-      alt="Astrid Media Player"
-      width="280"
-    />
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Astrid-Media-Player/art/main/marketing/banners/banner-dark.svg">
+    <img src="https://raw.githubusercontent.com/Astrid-Media-Player/art/main/marketing/banners/banner-light.svg" alt="Astrid Media Player" width="100%">
   </picture>
 </p>
 
@@ -33,17 +22,25 @@ Inspired by Plex's media player but with a modern aesthetic, Astrid brings your 
 
 ## Screenshots
 
-Click any screenshot to open it full size.
+Click a preview to open the full screenshot.
 
-<table>
+<table align="center">
   <tr>
     <td width="50%" align="center">
-      <a href="images/home.png"><img src="images/home.png" alt="Astrid home screen" width="100%"></a>
-      <br><sub>Home</sub>
+      <a href="images/home.png">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Astrid-Media-Player/art/main/marketing/screenshots/library-dark.webp">
+          <img src="https://raw.githubusercontent.com/Astrid-Media-Player/art/main/marketing/screenshots/library-light.webp" alt="Astrid library with Big Buck Bunny selected" width="100%">
+        </picture>
+      </a>
     </td>
     <td width="50%" align="center">
-      <a href="images/player.png"><img src="images/player.png" alt="Astrid video player" width="100%"></a>
-      <br><sub>Player</sub>
+      <a href="images/player.png">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Astrid-Media-Player/art/main/marketing/screenshots/playback-dark.webp">
+          <img src="https://raw.githubusercontent.com/Astrid-Media-Player/art/main/marketing/screenshots/playback-light.webp" alt="Big Buck Bunny playing in Astrid" width="100%">
+        </picture>
+      </a>
     </td>
   </tr>
   <tr>
@@ -58,7 +55,7 @@ Click any screenshot to open it full size.
   </tr>
 </table>
 
-<table>
+<table align="center">
   <tr>
     <td align="center" width="50%">
       <a href="images/connect.png"><img src="images/connect.png" alt="Astrid server connection screen" width="100%"></a>
@@ -70,6 +67,10 @@ Click any screenshot to open it full size.
     </td>
   </tr>
 </table>
+
+<p align="center">
+  <sub><a href="https://peach.blender.org/about/">Big Buck Bunny</a> © 2008 Blender Foundation, licensed under <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.</sub>
+</p>
 
 ## Features
 
