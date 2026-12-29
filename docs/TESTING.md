@@ -134,8 +134,6 @@ commits you no longer use while the server is stopped.
 
 Do not add UI test targets, drive the app or web view, simulate interaction
 or automate screenshots. Check user-visible behaviour manually as needed.
-Take the screenshots and recordings that
-[UI changes](../CONTRIBUTING.md#visual-evidence) requires by hand.
 
 For main window resizing, drag each edge and a corner inward with the sidebar expanded. Verify that the content stops at 900 × 640 points, can grow again, and keeps the same minimum after closing and reopening the window.
 

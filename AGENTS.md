@@ -141,13 +141,10 @@ including small changes to existing screens.
   continue while you wait.
 - Return for approval if the design has to change materially during
   implementation.
-- Put the approved mockups and real before and after screenshots in the pull
-  request. Add a recording when motion or interaction changed.
 - Never present a mockup or generated image as a screenshot of working
   software. Mockups and screenshots do not replace functional checks.
 
-Follow [UI changes](CONTRIBUTING.md#ui-changes) for what mockups must show, how
-to capture and attach the evidence, and what to do when you cannot.
+Follow [UI changes](CONTRIBUTING.md#ui-changes) for what mockups must show.
 
 ## Interface translations
 
@@ -288,9 +285,8 @@ squash merge uses it as the commit message.
 
 - Follow [Pull requests](CONTRIBUTING.md#pull-requests) and the
   [template](.github/pull_request_template.md), including the AI disclosure.
-- For a visible change, complete the template's Visual changes section as
-  described in [UI changes](CONTRIBUTING.md#ui-changes). Keep the pull request
-  a draft until the evidence is attached.
+- For a visible change, describe it in the template's Visual changes section.
+  Mockups, screenshots and recordings are optional in pull requests.
 - Add appropriate labels to every pull request you open or update, using the
   repository's labels where they apply (for example `playback`, `ui/ux`,
   `silo`, `accessibility` or `documentation`).
