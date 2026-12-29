@@ -39,6 +39,7 @@ export type HomeScreenState = Pick<
 
 export function HomeScreen({
   home,
+  onEditHome,
   openTitle,
   openSection,
   playCard,
@@ -59,6 +60,7 @@ export function HomeScreen({
    * `home.toggleCard` answers replace, so the rendered rows stay in lockstep
    * with a removal or a toggle instead of a second copy of the request. */
   home: HomeScreenState;
+  onEditHome?: () => void;
   openTitle: (itemID: string) => void;
   openSection: (location: {
     sectionID: string;
@@ -144,7 +146,12 @@ export function HomeScreen({
         axis="y"
         arrivals={false}
       >
-        <h1 className="astrid-page__title">{t("Home")}</h1>
+        <header className="astrid-page__heading">
+          <h1 className="astrid-page__title">{t("Home")}</h1>
+          <Button type="button" icon="pencil" disabled={!onEditHome} onClick={onEditHome}>
+            {t("Edit Home")}
+          </Button>
+        </header>
         {liveTVSlot()}
         {featured ? <HeroSection section={featured} onOpen={openTitle} onPlay={playCard} /> : null}
         {featured ? liveTVSlot(featured.id) : null}

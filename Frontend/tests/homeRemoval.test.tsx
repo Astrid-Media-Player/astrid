@@ -90,6 +90,28 @@ function homeWith(data: HomeState | undefined): HomeScreenState {
   };
 }
 
+it("keeps Edit Home in the heading even when there are no rows", () => {
+  const home = homeWith({ ...state([]), rows: [] });
+  const heading = (onEditHome?: () => void) => {
+    const page = document.createElement("div");
+    page.innerHTML = renderToStaticMarkup(
+      <HomeScreen
+        home={home}
+        onEditHome={onEditHome}
+        openTitle={noop}
+        openSection={noop}
+        playCard={noop}
+      />,
+    );
+    return page.querySelector("header button");
+  };
+
+  const edit = heading(noop);
+  expect(edit?.textContent).toBe("Edit Home");
+  expect(edit?.hasAttribute("disabled")).toBe(false);
+  expect(heading()?.hasAttribute("disabled")).toBe(true);
+});
+
 // Removing a card from Continue Watching answers a refreshed Home page. The
 // screen must render that page from the shell's state: it previously fetched
 // its own copy of `home.layout`, so the card stayed until the screen was left
