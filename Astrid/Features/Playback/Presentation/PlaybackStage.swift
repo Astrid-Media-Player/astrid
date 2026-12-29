@@ -22,6 +22,7 @@ nonisolated enum PlaybackStageMode: Equatable, Sendable {
 @Observable
 final class PlaybackStage {
     let phoneRemote = PhoneRemote()
+    let listeningTimer = ListeningTimer()
     @ObservationIgnored var playbackContainer: ModelContainer?
     private(set) var mode: PlaybackStageMode = .hidden
     /// The live session, while one plays.
@@ -119,9 +120,15 @@ final class PlaybackStage {
     @discardableResult
     func start(
         _ playback: PlaybackRequest, relativeTo window: NSWindow?, automaticStarts: Int = 0,
-        channel: ChannelPlayback? = nil
+        channel: ChannelPlayback? = nil, part: NextPart? = nil
     ) async -> PlayerModel? {
-        let shape = clear(for: channel)
+        let shape: PlaybackStageMode
+        if playback.watch.isAudiobook, currentRequest?.itemID == playback.itemID, mode != .hidden {
+            shape = mode
+            tearDown()
+        } else {
+            shape = clear(for: channel)
+        }
         PlaybackTermination.shared.activeStage = self
         currentRequest = playback
         SubtitleAppearance.shared.apply(playback.subtitleAppearance)
@@ -129,43 +136,20 @@ final class PlaybackStage {
         let router = makeRouter()
         router.aetherEngine.watch = playback.watch
         router.aetherEngine.mixToStereo = playback.mixesOriginalToStereo
-        let model = makeModel(for: playback)
+        let model = makeModel(for: playback, part: part)
         model.channel = channel?.info
         model.stillWatching.automaticStarts = automaticStarts
         if case .playNext = playback.endOfMediaAction(playingNextDismissed: false) {
             model.hasAutomaticContinuation = true
         }
         let session = makeSession(for: playback, model: model, router: router)
-        if !session.isOffline, !playback.isBroadcast {
-            session.onProgressSample = { [weak self] position, duration in
-                guard let self, let request = self.currentRequest else { return }
-                self.onPlaybackProgress?(request, position, duration)
-            }
-        }
-        session.outage.onServerUnreachable = { [weak self] in self?.onServerUnreachable?() }
-        session.onServerNotice = { [weak self] notice in self?.serverNotice = notice }
-        session.onPausedTimeout = { [weak self, weak session] position, tracks in
-            guard let self, self.session === session, let request = self.currentRequest else { return }
-            if let channel = self.channel { return channel.programPausedTooLong() }
-            let offlineDownloadID = request.isOfflinePlayback
-                ? self.sourceResolver?.localDownload(forItemID: request.itemID)?.downloadID : nil
-            self.stop()
-            self.pausedTimeoutPrompt = ResumePrompt(
-                itemID: request.itemID, scope: request.scope, watch: request.watch,
-                position: position, queue: request.queue, tracks: tracks,
-                offlineDownloadID: offlineDownloadID, positionFileID: tracks?.fileID)
-        }
-        session.onPartEnded = { [weak self, weak session] part in
-            guard let self, self.session === session, let model = self.model, let request = self.currentRequest else { return }
-            self.continueToPart(part, of: request, model: model)
-        }
-        session.volumeStore = volumeStore
+        configureSession(session, model: model, playback: playback)
         self.model = model
         self.session = session
         mode = shape
         hostWindow = window ?? hostWindow
-        if !playback.isBroadcast { beginEpisodeNavigation(for: playback, model: model) }
-        configurePictureInPicture(for: model, router: router)
+        if !playback.isBroadcast, !playback.watch.isAudiobook { beginEpisodeNavigation(for: playback, model: model) }
+        if !playback.watch.isAudiobook { configurePictureInPicture(for: model, router: router) }
         observeScreenChanges(for: window)
         let task = Task { await session.begin(request: playback.startRequest) }
         session.attemptTask = task
@@ -190,19 +174,20 @@ final class PlaybackStage {
 
     /// Builds the presentation model for a playback, wiring the intents the
     /// stage answers (play next, stop, end of media).
-    private func makeModel(for playback: PlaybackRequest) -> PlayerModel {
+    func makeModel(for playback: PlaybackRequest, part: NextPart?) -> PlayerModel {
         let model = PlayerModel(
-            title: playback.title, subtitle: playback.subtitle,
+            title: playback.title, subtitle: playback.audiobookCredits.first ?? playback.subtitle,
             seriesTitle: playback.seriesTitle,
             nowPlayingSeriesTitle: playback.seriesTitle,
             year: playback.year,
             itemID: playback.itemID, seriesID: playback.seriesID,
             backdropURL: playback.backdropURL,
             artworkServer: ArtworkServerContext(scope: playback.scope))
+        model.update(wantsToPlay: part?.wantsToPlay ?? true)
         model.timeFormat = playback.timeFormat
         model.episodeSpoilers = playback.episodeSpoilers
-        skipIntervals = playback.skipIntervals
-        model.update(skipIntervals: skipIntervals)
+        if !playback.watch.isAudiobook { skipIntervals = playback.skipIntervals }
+        model.update(skipIntervals: playback.skipIntervals)
         model.onPlayNext = { [weak self] in
             guard let self, let current = self.currentRequest,
                   self.interceptPlayNext?(self.model?.playingNext?.id ?? "") != true else { return }
@@ -366,6 +351,7 @@ final class PlaybackStage {
 
     /// Ends playback and clears the player.
     func stop() {
+        listeningTimer.cancel()
         let watched = channel
         channel = nil
         tearDown()

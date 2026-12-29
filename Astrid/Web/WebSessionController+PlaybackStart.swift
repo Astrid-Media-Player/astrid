@@ -74,9 +74,16 @@ extension WebSessionController {
 
     func handleStartItem(_ payload: [String: WebJSON]?) async throws {
         let fields = try Self.requireObject(
-            payload, allowed: ["itemID", "fromBeginning", "source"])
+            payload, allowed: ["itemID", "fromBeginning", "source", "chapterIndex"])
         let itemID = try Self.stringField(fields, "itemID")
         let preference = try playbackSourcePreference(fields["source"]?.stringValue)
+        if fields["chapterIndex"] != nil {
+            guard let index = fields["chapterIndex"]?.intValue, index >= 0 else {
+                throw WebBridgeError.invalidPayload("invalid chapter index")
+            }
+            await startResolvedPlayback(itemID: itemID, preference: .server, chapterIndex: index)
+            return
+        }
         play(
             itemID, fromBeginning: fields["fromBeginning"]?.boolValue() ?? false,
             preference: preference)
@@ -229,6 +236,14 @@ extension WebSessionController {
         do {
             var request = try await makePlaybackRequest(
                 prompt, startPosition: startPosition, queue: queue)
+            if request.watch.isAudiobook {
+                var book = titleModels[request.itemID]?.detail?.audiobook
+                if book == nil {
+                    book = try? await HomeClient().item(
+                        itemID: request.itemID, request.scope, posterWidth: nil, backdropWidth: nil).audiobook
+                }
+                request.audiobookCredits = book?.creditLines ?? []
+            }
             request.requestedAt = requestedAt
             playback.reconcileEpisodeSpoilers(of: &request, preparedAt: spoilerRevision)
             playback.reconcileSkipIntervals(of: &request, preparedWith: skipIntervals)

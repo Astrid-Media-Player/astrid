@@ -155,3 +155,28 @@ extension PlayerModel {
         }
     }
 }
+
+extension PlayerModel {
+    /// Moves the playhead. The value is source time, which is what every other
+    /// number the window shows is in (§5).
+    func seek(toSourcePosition position: Double) {
+        onSeek(clampedToTitle(position))
+    }
+
+    func skip(by seconds: Double) {
+        if let onBookSeek {
+            onBookSeek(bookOffset + positionSeconds + seconds)
+        } else {
+            onSkip(clampedToTitle(positionSeconds + seconds))
+        }
+    }
+
+    private func clampedToTitle(_ position: Double) -> Double {
+        // The lower bound always holds: a position before the media starts is
+        // never valid. The upper bound only exists when the server said how
+        // long the title is.
+        let lower = max(0, position)
+        // A channel can be paused and rewound, but never run ahead of what is on.
+        return [scrubbableDuration, channel?.livePosition?()].compactMap { $0 }.reduce(lower, min)
+    }
+}

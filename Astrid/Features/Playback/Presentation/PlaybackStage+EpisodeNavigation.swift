@@ -112,7 +112,7 @@ extension PlaybackStage {
         beginEpisodeTransition(
             to: current.itemID, from: current, model: model,
             options: EpisodeTransitionOptions(
-                queue: current.queue, startPosition: 0, restoresPlayingNext: false, part: part,
+                queue: current.queue, startPosition: part.position, restoresPlayingNext: false, part: part,
                 automaticStarts: model.stillWatching.automaticStarts))
     }
 
@@ -164,6 +164,7 @@ extension PlaybackStage {
                             startPosition: options.startPosition, positionFileID: options.part?.fileID,
                             queue: options.queue, tracks: options.part?.tracks, container: container)
                 }
+                if options.part != nil { request.audiobookCredits = current.audiobookCredits }
                 self.reconcileEpisodeSpoilers(of: &request, preparedAt: spoilerRevision)
                 self.reconcileSkipIntervals(of: &request, preparedWith: skipIntervals)
                 guard generation == self.episodeTransitionGeneration,
@@ -173,7 +174,8 @@ extension PlaybackStage {
                 // `start` calls `stop`, which cancels pending transitions; this
                 // one has already succeeded, so clear it first.
                 self.episodeTransitionTask = nil
-                await self.start(request, relativeTo: window, automaticStarts: options.automaticStarts)
+                await self.start(
+                    request, relativeTo: window, automaticStarts: options.automaticStarts, part: options.part)
             } catch {
                 self.failEpisodeTransition(
                     generation: generation, model: model,

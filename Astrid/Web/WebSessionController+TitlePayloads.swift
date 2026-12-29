@@ -17,14 +17,13 @@ extension WebSessionController {
         var playLabel: String?
         var seriesResume: WebSeriesResume?
         var playUnavailableReason: String?
-        if let resolution = model.playResolution {
-            switch resolution {
-            case .play(let selection):
-                playItemID = selection.targetEpisodeID
-                playLabel = selection.label.title
-                seriesResume = detail.isSeries ? WebSeriesResume(selection: selection, model: model) : nil
-            case .unavailable(let reason): playUnavailableReason = reason.help
-            }
+        switch model.playResolution {
+        case .play(let selection):
+            playItemID = selection.targetEpisodeID
+            playLabel = selection.label.title
+            seriesResume = detail.isSeries ? WebSeriesResume(selection: selection, model: model) : nil
+        case .unavailable(let reason): playUnavailableReason = reason.help
+        case nil: break
         }
         return WebTitleDetailPayload(
             id: detail.id,
@@ -72,7 +71,8 @@ extension WebSessionController {
             themes: themeSongsPayload(detail.themeSongs),
             contentRatingGuidance: ContentRatingInterpreter.guidance(for: detail.contentRating)
                 .map(WebContentRatingGuidance.init),
-            extras: detail.extras.map(WebTitleClip.init), trailers: detail.trailers.map(WebTitleClip.init))
+            extras: detail.extras.map(WebTitleClip.init), trailers: detail.trailers.map(WebTitleClip.init),
+            audiobook: detail.audiobook)
     }
 
     private static func themeSongsPayload(_ themeSongs: ThemeSongSet?) -> WebThemeSongSet? {

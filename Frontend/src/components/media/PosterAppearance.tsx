@@ -165,9 +165,12 @@ export function useWatchedAction(card: CatalogCardPayload) {
     showToast({
       operation,
       tone: "error",
-      message: card.isWatched
-        ? t("Could not mark “{title}” as unwatched.", { title })
-        : t("Could not mark “{title}” as watched.", { title }),
+      message:
+        card.kind === "audiobook"
+          ? t("Could not update listening status for “{title}”.", { title })
+          : card.isWatched
+            ? t("Could not mark “{title}” as unwatched.", { title })
+            : t("Could not mark “{title}” as watched.", { title }),
       detail: sentence(reason ?? ""),
       action: { label: t("Try again"), onSelect: () => void watched() },
     });
@@ -187,9 +190,14 @@ export function useWatchedAction(card: CatalogCardPayload) {
         showToast({
           operation,
           tone: "success",
-          message: card.isWatched
-            ? t("Marked “{title}” as unwatched.", { title })
-            : t("Marked “{title}” as watched.", { title }),
+          message:
+            card.kind === "audiobook"
+              ? card.isWatched
+                ? t("Marked “{title}” as unfinished.", { title })
+                : t("Marked “{title}” as finished.", { title })
+              : card.isWatched
+                ? t("Marked “{title}” as unwatched.", { title })
+                : t("Marked “{title}” as watched.", { title }),
         });
       }
     } catch (error) {
@@ -252,7 +260,14 @@ export function QuickActions({
 }) {
   const mode = useQuickActionsMode();
   if (!mode) return null;
-  const watchedLabel = card.isWatched ? t("Mark as unwatched") : t("Mark as watched");
+  const watchedLabel =
+    card.kind === "audiobook"
+      ? card.isWatched
+        ? t("Mark as unfinished")
+        : t("Mark as finished")
+      : card.isWatched
+        ? t("Mark as unwatched")
+        : t("Mark as watched");
   return (
     <div className="astrid-quick-actions">
       {toggle && mode !== "watched" ? (

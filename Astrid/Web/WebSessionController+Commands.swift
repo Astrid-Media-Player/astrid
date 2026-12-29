@@ -135,6 +135,8 @@ extension WebSessionController {
             return try await WebJSON.encode(handleLibraryCollections(payload))
         case WebBridgeCommands.libraryBrowse:
             return try await WebJSON.encode(handleLibraryBrowse(payload))
+        case WebBridgeCommands.audiobookGroups:
+            return try await WebJSON.encode(handleAudiobookGroups(payload))
         case WebBridgeCommands.libraryFilters:
             return try await WebJSON.encode(handleLibraryFilters(payload))
         case WebBridgeCommands.libraryLetters:

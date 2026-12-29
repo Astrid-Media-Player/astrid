@@ -6,6 +6,7 @@
 // imports `<Icon name="…" />`, so the family and stroke weight stay consistent
 // and can be swapped in one file.
 import {
+  Headphones,
   Bell,
   ArrowClockwise,
   ArrowDown,
@@ -108,6 +109,7 @@ export type IconName =
   | "watchlist"
   | "calendar"
   | "history"
+  | "audiobook"
   | "movies"
   | "tv"
   | "liveTV"
@@ -220,6 +222,7 @@ const ICONS: Record<Exclude<IconName, "finder">, PhosphorIcon> = {
   watchlist: BookmarkSimple,
   calendar: CalendarBlank,
   history: ClockCounterClockwise,
+  audiobook: Headphones,
   movies: FilmReel,
   tv: TelevisionSimple,
   liveTV: MonitorPlay,

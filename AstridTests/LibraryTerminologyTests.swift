@@ -153,7 +153,7 @@ struct LibraryTerminologyTests {
     @Test
     func bookLibraryNamesFollowTheirTypes() {
         let terminology = LibraryTerminology(libraries: [
-            library("3", "Audiobooks", .other("audiobooks")),
+            library("3", "Audiobooks", .audiobooks),
             library("4", "My Books", .other("ebooks")),
             library("5", "Manga Shelf", .other("manga"))
         ])

@@ -16,6 +16,7 @@ nonisolated struct Library: Identifiable, Equatable, Sendable {
     enum Kind: Equatable, Sendable {
         case movies
         case tvShows
+        case audiobooks
         case other(String)
     }
 
@@ -37,6 +38,7 @@ nonisolated struct Library: Identifiable, Equatable, Sendable {
         switch kind {
         case .movies: "film"
         case .tvShows: "tv"
+        case .audiobooks: "headphones"
         case .other: "square.stack"
         }
     }
@@ -58,6 +60,7 @@ extension Library: Decodable {
         // The contract calls this free-form until the vocabulary is ratified,
         // so an unknown kind is kept rather than refused.
         switch try container.decodeIfPresent(String.self, forKey: .type)?.lowercased() {
+        case "audiobooks": kind = .audiobooks
         case "movies", "movie": kind = .movies
         case "series", "tv", "tvshows", "shows": kind = .tvShows
         case let other?: kind = .other(other)

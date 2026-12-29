@@ -116,3 +116,39 @@ extension PlaybackStage {
                 queue: queue, startPosition: 0, restoresPlayingNext: true))
     }
 }
+
+extension PlaybackStage {
+    func configureSession(_ session: PlayerSession, model: PlayerModel, playback: PlaybackRequest) {
+        if let book = playback.watch.audiobookTimeline {
+            model.bookOffset = book.parts.first { $0.fileID == playback.startRequest.fileID }?.offset ?? 0
+            model.onBookSeek = { [weak self, weak model] position in
+                guard let self, self.model === model else { return }
+                self.seekInBook(to: position)
+            }
+        }
+        if !session.isOffline, !playback.isBroadcast {
+            session.onProgressSample = { [weak self] position, duration in
+                self?.onPlaybackProgress?(playback, position, duration)
+            }
+        }
+        session.outage.onServerUnreachable = { [weak self] in self?.onServerUnreachable?() }
+        session.onServerNotice = { [weak self] notice in self?.serverNotice = notice }
+        session.onPausedTimeout = { [weak self, weak session] position, tracks in
+            guard let self, self.session === session, let request = self.currentRequest else { return }
+            if let channel = self.channel { return channel.programPausedTooLong() }
+            let offlineDownloadID = request.isOfflinePlayback
+                ? self.sourceResolver?.localDownload(forItemID: request.itemID)?.downloadID : nil
+            self.stop()
+            self.pausedTimeoutPrompt = ResumePrompt(
+                itemID: request.itemID, scope: request.scope, watch: request.watch,
+                position: position, queue: request.queue, tracks: tracks,
+                offlineDownloadID: offlineDownloadID, positionFileID: tracks?.fileID)
+        }
+        session.onPartEnded = { [weak self, weak session] part in
+            guard let self, self.session === session, let model = self.model, let request = self.currentRequest else { return }
+            self.continueToPart(part, of: request, model: model)
+        }
+        if playback.watch.isAudiobook { session.speedStore = PlayerSpeedStore(audiobook: true) }
+        session.volumeStore = volumeStore
+    }
+}

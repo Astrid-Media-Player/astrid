@@ -1,3 +1,4 @@
+import { formatTime } from "../../utils";
 import { Spinner } from "../common/Spinner";
 import { kindName, useLibraryTerms } from "../../libraryTerms";
 import { Button } from "../common/Button";
@@ -51,7 +52,7 @@ export function PosterCard({
   removeFromCollectionDisabled = false,
   arrived = false,
   kindLabel = false,
-  landscape = false,
+  landscape: requestedLandscape = false,
   quickActions = true,
   contextMenuOnCard = false,
   extraMenuItems,
@@ -120,6 +121,7 @@ export function PosterCard({
   const watched = useWatchedAction(card);
   const flags = useCardFlags(card.id);
   const appearance = useAppearance();
+  const landscape = requestedLandscape && card.kind !== "audiobook";
   const contentRatingDescription = posterContentRatingDescription(card, appearance);
   const contentRatingDescriptionID = useId();
   const statusID = useId();
@@ -144,7 +146,9 @@ export function PosterCard({
     card.isTelevision ??
     (card.isSeries || card.kind === "series" || card.kind === "season" || card.kind === "episode");
   const terms = useLibraryTerms();
-  const kindText = kindLabel ? kindName(isTelevision ? "series" : "movie", terms) : undefined;
+  const kindText = kindLabel
+    ? kindName(card.kind === "audiobook" ? card.kind : isTelevision ? "series" : "movie", terms)
+    : undefined;
   // An episode card names two things: the show on the headline/poster and
   // the episode itself on the line underneath. Each name opens its own page:
   // the show's headline (and poster) opens the series, and the episode line
@@ -168,9 +172,13 @@ export function PosterCard({
   // The marks drawn on the artwork, in words.
   const unplayed = posterUnplayedCount(card, appearance);
   const status = card.isWatched
-    ? t("Watched")
+    ? card.kind === "audiobook"
+      ? t("Finished")
+      : t("Watched")
     : hasResumePoint
-      ? t("{percent} watched", { percent: formatPercent(progress) })
+      ? card.kind === "audiobook"
+        ? t("{percent} listened", { percent: formatPercent(progress) })
+        : t("{percent} watched", { percent: formatPercent(progress) })
       : unplayed
         ? t("{count, plural, one {# unwatched episode} other {# unwatched episodes}}", {
             count: unplayed,
@@ -194,7 +202,7 @@ export function PosterCard({
       role={inList ? "listitem" : undefined}
       data-card-id={card.id}
       data-arrived={arrived || undefined}
-      data-layout={landscape ? "landscape" : undefined}
+      data-layout={card.kind === "audiobook" ? "square" : landscape ? "landscape" : undefined}
       data-metadata-loading={metadataLoading || undefined}
     >
       <div className="astrid-poster-card__artwork">
@@ -223,8 +231,12 @@ export function PosterCard({
                 loading="lazy"
                 draggable={false}
                 width={landscape ? 320 : 150}
-                height={landscape ? 180 : 225}
+                height={card.kind === "audiobook" ? 150 : landscape ? 180 : 225}
               />
+            ) : card.kind === "audiobook" ? (
+              <div className="astrid-poster-card__fallback">
+                <Icon name="audiobook" size={44} />
+              </div>
             ) : (
               <PosterFallback title={card.headline} />
             )}
@@ -247,7 +259,11 @@ export function PosterCard({
             ) : null}
             {card.isWatched ? (
               <span className="astrid-watched-badge">
-                <Icon name="watched" size={18} label={t("Watched")} />
+                <Icon
+                  name="watched"
+                  size={18}
+                  label={card.kind === "audiobook" ? t("Finished") : t("Watched")}
+                />
               </span>
             ) : null}
             {!landscape ? <PosterIndicators card={card} /> : null}
@@ -328,6 +344,17 @@ export function PosterCard({
           </span>
         )
       ) : null}
+      {card.kind === "audiobook" && (card.isWatched || card.listeningSeconds !== undefined) && (
+        <span className="astrid-poster-card__subtitle">
+          {card.isWatched
+            ? t("Finished")
+            : card.listeningSeconds !== undefined
+              ? card.progress !== undefined
+                ? t("{time} left", { time: formatTime(card.listeningSeconds) })
+                : formatTime(card.listeningSeconds)
+              : null}
+        </span>
+      )}
     </div>
   );
 
@@ -354,11 +381,19 @@ export function PosterCard({
   // server keys `user_state` by the card's content id). The menu names the
   // episode so the action is not mistaken for adding the whole show.
   const hasPlaybackActions = items.length > 0;
-  const canToggleWatched = inContinueWatching && (card.kind === "movie" || isEpisode);
+  const canToggleWatched =
+    card.kind === "audiobook" || (inContinueWatching && (card.kind === "movie" || isEpisode));
   if (canToggleWatched) {
     items.push({
       id: "watched",
-      label: card.isWatched ? t("Mark as Unwatched") : t("Mark as Watched"),
+      label:
+        card.kind === "audiobook"
+          ? card.isWatched
+            ? t("Mark as unfinished")
+            : t("Mark as finished")
+          : card.isWatched
+            ? t("Mark as Unwatched")
+            : t("Mark as Watched"),
       icon: card.isWatched ? "watched" : "checkCircle",
       disabled: watched.pending,
       separatorBefore: hasPlaybackActions,
@@ -476,7 +511,7 @@ export function PosterCard({
  * value: a show with one episode part way through is at 0%. An episode card
  * keeps its subtitle, which is the link to the episode. */
 function sortMetricLabel(card: CatalogCardPayload): string | undefined {
-  if (card.kind === "episode") return undefined;
+  if (card.kind === "episode" || card.kind === "audiobook") return undefined;
   if (card.sortProgressRatio !== undefined) {
     return t("{percent} watched", { percent: formatPercent(card.sortProgressRatio) });
   }

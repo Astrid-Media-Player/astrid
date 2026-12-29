@@ -261,6 +261,7 @@ nonisolated enum WebBridgeCommands {
     /// optionally filtered by the wire `filters` criteria.
     static let libraryBrowse = "library.browse"
     /// `library.filters`: the genre values available to filter a library.
+    static let audiobookGroups = "library.audiobookGroups"
     static let libraryFilters = "library.filters"
     /// `library.letters`: the alphabet index of a title-ordered, filtered library.
     static let libraryLetters = "library.letters"
@@ -424,7 +425,7 @@ nonisolated enum WebBridgeCommands {
         profileList, profilePhoto, profileCreate, profileSelect, profileSubmitPIN, profileCancelPIN, profileSwitch,
         profileUpdate, profileRestrictions, profileDelete, profileSubmitManagerPIN, profileCancelManagerPIN, profileClearNotice,
         homeLayout, homeDismiss, homeToggleCard,
-        libraryList, libraryPage, libraryCollections, libraryBrowse, libraryFilters, libraryLetters, libraryJump,
+        libraryList, libraryPage, libraryCollections, libraryBrowse, audiobookGroups, libraryFilters, libraryLetters, libraryJump,
         libraryEarlier, collectionItems, sectionItems, sectionMore, browseGrid,
         collectionsList, collectionsCapabilities, collectionsSchema, collectionsReorder,
         collectionsDiscovery, collectionsMDBSearch, collectionsCreate, collectionsImport,

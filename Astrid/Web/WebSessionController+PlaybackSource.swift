@@ -40,6 +40,17 @@ extension WebSessionController {
     func mirrorPlaybackProgress(
         request: PlaybackRequest, position: Double, duration: Double
     ) {
+        if let book = request.watch.audiobookTimeline, book.parts.count > 1,
+           let part = book.parts.first(where: { $0.fileID == request.startRequest.fileID }),
+           let total = book.duration, let length = part.duration {
+            guard let manager = playbackSourceResolver.downloadManager(),
+                  manager.profileID == request.scope.profileID,
+                  manager.serverURL == request.scope.baseURL.absoluteString else { return }
+            manager.queueProgress(
+                mediaItemID: request.itemID, positionSeconds: part.offset + min(max(position, 0), length),
+                durationSeconds: total, immediate: true)
+            return
+        }
         // The row holds a position in the downloaded file. A part's end written
         // there could later sync as the end of the whole title.
         guard !request.isOfflinePlayback,
@@ -60,6 +71,7 @@ extension WebSessionController {
         itemID: String,
         preference: PlaybackSourcePreference,
         requiredDownloadID: String? = nil,
+        chapterIndex: Int? = nil,
         fromBeginning: Bool = false,
         queue: [String]? = nil,
         tracks: TitleTrackChoice? = nil,
@@ -96,13 +108,11 @@ extension WebSessionController {
                     fromBeginning: fromBeginning && !(isEpisodePlay && prompt.position != nil),
                     automaticStarts: automaticStarts, offerResumePrompt: offerResumePrompt)
             case .server(let scope, let watch, let serverResume, let localAuthoritative, let positionFileID):
-                // A fresh position can appear after the episode list was read.
-                // An explicit reset or completion also supersedes the list.
-                let hasProgress = localAuthoritative || watch.userData?.positionSeconds != nil
-                    || watch.userData?.isPlayed == true
-                let resume = hasProgress ? serverResume : fallbackStartPosition
+                let resume = try watch.openingPosition(
+                    chapter: chapterIndex, serverResume: serverResume, localAuthoritative: localAuthoritative,
+                    fallback: fallbackStartPosition)
                 let fromBeginning = fromBeginning && !(isEpisodePlay && resume != nil)
-                if offerResumePrompt, !fromBeginning, let position = resume {
+                if offerResumePrompt, !watch.isAudiobook, !fromBeginning, let position = resume {
                     presentResumePrompt(
                         itemID: itemID, scope: scope, watch: watch,
                         position: position, queue: queue ?? [itemID], tracks: tracks,

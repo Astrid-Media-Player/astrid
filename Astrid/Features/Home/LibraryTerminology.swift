@@ -40,7 +40,7 @@ nonisolated struct LibraryTerminology: Equatable, Sendable {
         }
         movies = name(of: .movies)
         shows = name(of: .tvShows)
-        audiobooks = name(of: .other("audiobooks"))
+        audiobooks = name(of: .audiobooks)
         ebooks = name(of: .other("ebooks"))
         manga = name(of: .other("manga"))
     }

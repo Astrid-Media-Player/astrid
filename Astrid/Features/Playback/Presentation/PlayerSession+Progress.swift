@@ -45,7 +45,10 @@ extension PlayerSession {
               let sessionID = coordinator.currentPlan?.sessionID else { return }
         let paused = !model.wantsToPlay
         let duration = coordinator.currentPlan?.sourceDurationSeconds ?? model.scrubbableDuration ?? 0
-        onProgressSample?(position, duration)
+        if originalWatch?.isAudiobook != true || lastBookSample != position {
+            if originalWatch?.isAudiobook == true { lastBookSample = position }
+            onProgressSample?(position, duration)
+        }
         let sample = progress.allocate(sourcePosition: position, isPaused: paused)
         do {
             // Allocate and report are separate statements so the struct is not

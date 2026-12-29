@@ -9799,3 +9799,55 @@ button.astrid-settings__nav-heading {
     transition: none;
   }
 }
+
+.astrid-poster-card[data-layout="square"] .astrid-poster-card__media,
+.astrid-book .astrid-detail__poster {
+  aspect-ratio: 1;
+}
+
+.astrid-book .astrid-detail__poster {
+  display: grid;
+  place-items: center;
+  flex-basis: clamp(180px, 29%, 296px);
+  background: var(--surface-raised);
+}
+
+.astrid-book .astrid-detail__poster img,
+.astrid-poster-card[data-layout="square"] img {
+  object-fit: contain;
+  object-position: center;
+}
+
+.astrid-book-row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  text-align: left;
+  font-size: var(--text-body);
+  font-variant-numeric: tabular-nums;
+}
+
+.astrid-book-row img {
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+}
+
+.astrid-book-row small {
+  margin-left: auto;
+  color: var(--text-secondary);
+  font-size: var(--text-caption);
+  white-space: nowrap;
+}
+
+.astrid-book-row:hover:enabled {
+  background: var(--surface-hover);
+}
+
+.astrid-book-row[aria-current="true"] {
+  color: var(--focus-ring);
+  background: var(--accent-soft);
+}

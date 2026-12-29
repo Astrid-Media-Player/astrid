@@ -47,6 +47,7 @@ nonisolated struct CatalogCard: Identifiable, Equatable, Sendable {
     var userState: CardUserState?
     /// The value the server sorted this card by, on a list ordered by progress
     /// or plays. Absent on every other list.
+    var authors: [String] = []
     var sortMetrics: CardSortMetrics?
 
     /// `status`: the item's metadata match state as Silo reports it on every
@@ -101,6 +102,7 @@ nonisolated struct CatalogCard: Identifiable, Equatable, Sendable {
     /// Episodes show their number and title. For a series the year is the
     /// fallback until the poster has a positive season count.
     var subtitle: String? {
+        if kind == "audiobook", !authors.isEmpty { return authors.joined(separator: ", ") }
         if isSeries { return year.map(String.init) }
         if isEpisode {
             var parts: [String] = []
@@ -171,6 +173,11 @@ nonisolated struct CatalogCard: Identifiable, Equatable, Sendable {
     /// item plays itself, a series plays its resolved episode. Everything else
     /// (a season, a collection, an unknown kind) offers no Play at all.
     var isPlayable: Bool { isDirectlyPlayable || isSeries }
+
+    var listeningSeconds: Double? {
+        guard kind == "audiobook", let durationSeconds, durationSeconds > 0 else { return nil }
+        return progress.map { durationSeconds * (1 - $0) } ?? durationSeconds
+    }
 
     var isWatched: Bool { userState?.played == true }
     var isInWatchlist: Bool { userState?.inWatchlist == true }
@@ -255,6 +262,7 @@ extension CatalogCard: Decodable {
         case episodeNumber = "episode_number"
         case seasonNumber = "season_number"
         case userState = "user_state"
+        case authors
         case sortMetrics = "sort_metrics"
         case status
         case playContentID = "play_content_id"
@@ -283,6 +291,7 @@ extension CatalogCard: Decodable {
         episodeNumber = try container.decodeIfPresent(Int.self, forKey: .episodeNumber)
         seasonNumber = try container.decodeIfPresent(Int.self, forKey: .seasonNumber)
         userState = try container.decodeIfPresent(CardUserState.self, forKey: .userState)
+        authors = (try? container.decode([String].self, forKey: .authors)) ?? []
         sortMetrics = (try? container.decode(CardSortMetrics.self, forKey: .sortMetrics))
             .flatMap { $0.isEmpty ? nil : $0 }
         var badges = (try? container.decode([String: WebJSON].self, forKey: .overlaySummary)) ?? [:]

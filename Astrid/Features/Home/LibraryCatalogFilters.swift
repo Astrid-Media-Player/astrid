@@ -15,6 +15,7 @@ import Foundation
 nonisolated struct LibraryFilter: Equatable, Hashable, Sendable {
     enum Kind: String, CaseIterable, Sendable {
         case genre
+        case author, narrator, series
         case year
         case contentRating = "content_rating"
         case resolution
@@ -91,6 +92,7 @@ nonisolated struct CatalogFilterOptions: Decodable, Equatable, Sendable {
 /// query takes the field and an explicit `order`.
 nonisolated enum LibrarySortField: String, CaseIterable, Sendable {
     case title
+    case author, narrator, series
     case addedAt = "added_at"
     case progress
     case plays

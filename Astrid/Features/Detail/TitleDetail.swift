@@ -87,6 +87,7 @@ nonisolated struct TitleDetail: Identifiable, Equatable, Sendable {
     /// least one version's resolution was known. Download presets above this
     /// are disabled because Silo never upscales a source.
     var maxReadableVersionHeight: Int?
+    var audiobook: AudiobookDetail?
 
     /// Whether every episode of a series has been played.
     ///
@@ -330,6 +331,9 @@ extension TitleDetail: Decodable {
         // Only download eligibility reads this, so an unreadable list is
         // unknown rather than a page that fails to open.
         let versions = try? container.decodeIfPresent([MediaVersion].self, forKey: .versions)
+        if kind == "audiobook" {
+            audiobook = try AudiobookDetail(detail: decoder, progress: rollup)
+        }
         hasMediaFile = versions?.contains { !$0.fileID.isEmpty }
         let heights = versions?
             .filter { !$0.fileID.isEmpty }

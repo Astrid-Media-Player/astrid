@@ -27,6 +27,7 @@ export function LibraryFilterBar({
   filters,
   genres,
   facets,
+  audiobooks = false,
   genresLoading = false,
   genresFailure,
   onRetryGenres,
@@ -36,6 +37,7 @@ export function LibraryFilterBar({
   onChange,
   selectButton,
 }: {
+  audiobooks?: boolean;
   filters?: LibraryFilter[];
   genres: string[];
   /** The other values this library can be narrowed by. */
@@ -86,10 +88,18 @@ export function LibraryFilterBar({
     // title's link applied.
     field("year", t("Year")),
     field("content_rating", t("Rating"), facets?.contentRatings),
+    field("author", t("Author")),
+    field("narrator", t("Narrator")),
+    field("series", t("Series")),
     field("resolution", t("Resolution"), facets?.resolutions),
     field("audio_language", t("Audio"), facets?.audioLanguages),
     field("subtitle_language", t("Subtitles"), facets?.subtitleLanguages),
-  ].filter((item) => item.options.length > 1 || item.value);
+  ].filter(
+    (item) =>
+      item.value ||
+      (item.options.length > 1 &&
+        (!audiobooks || !["resolution", "subtitle_language"].includes(item.id))),
+  );
 
   return (
     <>
@@ -104,7 +114,11 @@ export function LibraryFilterBar({
           value={librarySortID(sort)}
           onChange={(event) => onSortChange(librarySortFromID(event.target.value))}
         >
-          {LIBRARY_SORT_OPTIONS.map((option) => (
+          {LIBRARY_SORT_OPTIONS.filter(({ sort }) =>
+            audiobooks
+              ? !["resolution", "bitrate", "rating_imdb"].includes(sort.field)
+              : !["author", "narrator", "series"].includes(sort.field),
+          ).map((option) => (
             <option key={option.id} value={option.id}>
               {t(option.label)}
             </option>

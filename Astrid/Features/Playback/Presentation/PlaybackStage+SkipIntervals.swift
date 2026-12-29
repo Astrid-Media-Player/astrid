@@ -16,7 +16,7 @@ extension PlaybackStage {
         skipIntervalRead?.cancel()
         skipIntervalRead = nil
         self.skipIntervals = skipIntervals
-        model?.update(skipIntervals: skipIntervals)
+        if currentRequest?.watch.isAudiobook != true { model?.update(skipIntervals: skipIntervals) }
     }
 
     /// Reads the intervals again. A failed read keeps the last known values.
@@ -33,7 +33,7 @@ extension PlaybackStage {
     /// A change that arrived while `request` was being prepared is newer than
     /// the settings the request read.
     func reconcileSkipIntervals(of request: inout PlaybackRequest, preparedWith known: PlaybackSkipIntervals) {
-        if skipIntervals != known { request.skipIntervals = skipIntervals }
+        if !request.watch.isAudiobook, skipIntervals != known { request.skipIntervals = skipIntervals }
     }
 
     /// Forgets what belonged to the departing profile.

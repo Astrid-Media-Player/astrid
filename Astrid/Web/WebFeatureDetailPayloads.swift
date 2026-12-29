@@ -167,6 +167,7 @@ nonisolated struct WebTitleDetailPayload: Codable, Equatable, Sendable {
     var contentRatingGuidance: WebContentRatingGuidance?
     var extras: [WebTitleClip] = []
     var trailers: [WebTitleClip] = []
+    var audiobook: AudiobookDetail?
 }
 
 nonisolated struct WebSeasonSummary: Codable, Equatable, Sendable {
