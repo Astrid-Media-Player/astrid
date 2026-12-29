@@ -120,7 +120,7 @@ final class PlaybackStage {
     @discardableResult
     func start(
         _ playback: PlaybackRequest, relativeTo window: NSWindow?, automaticStarts: Int = 0,
-        channel: ChannelPlayback? = nil
+        channel: ChannelPlayback? = nil, part: NextPart? = nil
     ) async -> PlayerModel? {
         let shape: PlaybackStageMode
         if playback.watch.isAudiobook, currentRequest?.itemID == playback.itemID, mode != .hidden {
@@ -136,7 +136,7 @@ final class PlaybackStage {
         let router = makeRouter()
         router.aetherEngine.watch = playback.watch
         router.aetherEngine.mixToStereo = playback.mixesOriginalToStereo
-        let model = makeModel(for: playback)
+        let model = makeModel(for: playback, part: part)
         model.channel = channel?.info
         model.stillWatching.automaticStarts = automaticStarts
         if case .playNext = playback.endOfMediaAction(playingNextDismissed: false) {
@@ -174,7 +174,7 @@ final class PlaybackStage {
 
     /// Builds the presentation model for a playback, wiring the intents the
     /// stage answers (play next, stop, end of media).
-    private func makeModel(for playback: PlaybackRequest) -> PlayerModel {
+    func makeModel(for playback: PlaybackRequest, part: NextPart?) -> PlayerModel {
         let model = PlayerModel(
             title: playback.title, subtitle: playback.audiobookCredits.first ?? playback.subtitle,
             seriesTitle: playback.seriesTitle,
@@ -183,6 +183,7 @@ final class PlaybackStage {
             itemID: playback.itemID, seriesID: playback.seriesID,
             backdropURL: playback.backdropURL,
             artworkServer: ArtworkServerContext(scope: playback.scope))
+        model.update(wantsToPlay: part?.wantsToPlay ?? true)
         model.timeFormat = playback.timeFormat
         model.episodeSpoilers = playback.episodeSpoilers
         if !playback.watch.isAudiobook { skipIntervals = playback.skipIntervals }

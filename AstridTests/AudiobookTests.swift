@@ -111,4 +111,44 @@ extension PlaybackStartingTests {
         #expect(restart.startRequest.fileID == 41)
         #expect(restart.startRequest.startPositionSeconds == 0)
     }
+
+    @MainActor @Test
+    func pausedBookSeekAcrossFilesLoadsWithoutPlaying() async throws {
+        let watch = try WatchState(data: Data(#"""
+        {"type":"audiobook","content_id":"book","title":"Dune",
+         "versions":[{"file_id":"41","duration_seconds":120},{"file_id":"42","duration_seconds":180}]}
+        """#.utf8))
+        let book = try #require(watch.audiobookTimeline)
+        let current = PlayerModel(title: "Dune", subtitle: nil, itemID: "book")
+        current.update(positionSeconds: 119)
+        current.update(wantsToPlay: false)
+        let part = try #require(current.bookSeekTarget(in: book, to: current.positionSeconds + 6))
+        #expect(part.fileID == 42)
+        #expect(part.position == 5)
+
+        let starter = PlaybackStarter(client: FakePlaybackClient(watch: watch, capabilities: Self.capabilities))
+        let request = try await starter.prepare(
+            itemID: "book", scope: Self.scope, attemptID: "attempt-abcdefgh",
+            capabilitiesProbe: Self.probe, startPosition: part.position, positionFileID: part.fileID)
+        let stage = PlaybackStage()
+        let model = stage.makeModel(for: request, part: part)
+        let transport = ReacquireTransport()
+        transport.effectiveFileID = part.fileID
+        let engine = SessionEngine()
+        let router = PlaybackEngineRouter(scriptedEngine: engine)
+        let session = PlayerSession(
+            model: model, engine: router,
+            coordinator: PlaybackCoordinator(transport: transport, engine: router, mediaBaseURL: Self.scope.baseURL),
+            nowPlaying: PlayerNowPlaying(), installationID: "install-1", transport: transport,
+            capabilities: request.startRequest.capabilities, playbackContext: request.startRequest.playbackContext)
+        defer { session.finish() }
+        session.originalWatch = watch
+        await session.begin(request: request.startRequest)
+        #expect(engine.loadedPlans.count == 1)
+        #expect(!model.wantsToPlay)
+        #expect(!engine.playing)
+
+        let automatic = NextPart(fileID: 42, tracks: nil)
+        #expect(stage.makeModel(for: request, part: automatic).wantsToPlay)
+    }
 }

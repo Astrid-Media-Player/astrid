@@ -35,17 +35,23 @@ final class ListeningTimer {
     }
 }
 
+extension PlayerModel {
+    func bookSeekTarget(in book: AudiobookTimeline, to position: Double) -> NextPart? {
+        guard position.isFinite else { return nil }
+        let target = max(0, min(position, book.duration?.nextDown ?? position))
+        guard let part = book.part(at: target) else { return nil }
+        return NextPart(fileID: part.fileID, tracks: nil, position: target - part.offset, wantsToPlay: wantsToPlay)
+    }
+}
+
 extension PlaybackStage {
     func seekInBook(to position: Double) {
         guard let model, let request = currentRequest, let book = request.watch.audiobookTimeline,
-              position.isFinite else { return }
-        let target = max(0, min(position, book.duration?.nextDown ?? position))
-        guard let part = book.part(at: target) else { return }
-        let local = target - part.offset
+              let part = model.bookSeekTarget(in: book, to: position) else { return }
         if part.fileID == request.startRequest.fileID {
-            model.seek(toSourcePosition: local)
+            model.seek(toSourcePosition: part.position)
         } else {
-            continueToPart(NextPart(fileID: part.fileID, tracks: nil, position: local), of: request, model: model)
+            continueToPart(part, of: request, model: model)
         }
     }
 }

@@ -16,6 +16,7 @@ nonisolated struct NextPart: Sendable {
     let fileID: Int
     let tracks: TitleTrackChoice?
     var position: Double = 0
+    var wantsToPlay = true
 }
 
 nonisolated extension PlayableVersion {

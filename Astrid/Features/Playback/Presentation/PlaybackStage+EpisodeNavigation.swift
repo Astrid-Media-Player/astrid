@@ -174,7 +174,8 @@ extension PlaybackStage {
                 // `start` calls `stop`, which cancels pending transitions; this
                 // one has already succeeded, so clear it first.
                 self.episodeTransitionTask = nil
-                await self.start(request, relativeTo: window, automaticStarts: options.automaticStarts)
+                await self.start(
+                    request, relativeTo: window, automaticStarts: options.automaticStarts, part: options.part)
             } catch {
                 self.failEpisodeTransition(
                     generation: generation, model: model,
