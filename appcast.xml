@@ -5,45 +5,32 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>Astrid</title>
         <sparkle:bundleIdentifier>lewislarsen.Astrid</sparkle:bundleIdentifier>
         <item>
-            <title>0.11.0</title>
-            <pubDate>Mon, 28 Dec 2026 19:04:10 +0000</pubDate>
-            <link>https://github.com/Astrid-Media-Player/astrid/releases/tag/v0.11.0</link>
-            <sparkle:version>15</sparkle:version>
-            <sparkle:shortVersionString>0.11.0</sparkle:shortVersionString>
+            <title>0.12.0</title>
+            <pubDate>Tue, 29 Dec 2026 11:24:50 +0000</pubDate>
+            <link>https://github.com/Astrid-Media-Player/astrid/releases/tag/v0.12.0</link>
+            <sparkle:version>16</sparkle:version>
+            <sparkle:shortVersionString>0.12.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>15.8</sparkle:minimumSystemVersion>
             <description sparkle:format="markdown"><![CDATA[## What's Changed
 
-- The new 'Episodes' button lets you browse seasons and switch episodes without leaving the player.
-- You can now select multiple titles to update their watched status, manage favourites and watchlists, add them to collections or refresh their metadata together.
-- Multiple downloads can now be removed at once.
-- Clicking a film or series release year opens the corresponding library filtered by that year.
-- The 'View' menu now lets you enlarge the interface up to 200%.
-- Pressing ⌘[ now takes you back to the previous page or returns you to browsing from the player.
-- Library, Search, Live TV, Calendar, Collections and Downloads now share a consistent toolbar with individually removable filters.
-- Search now lists every available genre, removing the previous limit of ten.
-- Browsing labels now reflect the library names configured for your profile.
-- Astrid now asks before discarding unsaved changes when closing supported editing windows.
-- Keyboard navigation and focus handling have been improved throughout Astrid, including in player menus and dialogues.
-- VoiceOver now announces more control names, selected filters and notification updates.
-- Notifications now identify the affected title or action and explain failures where possible.
-- Errors and retry actions remain available until dismissed or resolved.
-- Subtitle notifications no longer replace playback errors or quality selection prompts.
-- Form validation messages now appear beneath the fields that need attention.
-- Menu items now use consistent capitalisation throughout Astrid.
-- Fixed an issue where a failed server connection could leave Astrid displaying 'Connecting…'.
-- Fixed an issue where a failed sign-in cleared the password and interrupted keyboard navigation.
-- Fixed a bug where valid IPv6 server addresses could be rejected when pasted with a trailing slash.
-- Fixed an issue where Astrid accepted profile PINs that could not be entered on the unlock screen.
-- Fixed incorrect error messages when entering an incorrect current password or choosing a profile name already in use.
-- Fixed a bug where the 'Create' button remained disabled after a failed attempt to create a collection.
-- Fixed an issue where Calendar could report a successful refresh after it had failed.
+- Astrid now supports audiobook browsing and playback. Browse by author, narrator or series, choose a chapter and keep listening while browsing.
+- Audiobooks remember their playback speed separately from videos.
+- Resuming an audiobook now takes you back ten seconds for context.
+- Fixed an issue where audiobooks split across multiple files could resume in the wrong file.
+- The 'Resume' button on TV shows now identifies the episode that will play, with its title, progress and remaining time shown underneath.
+- Saved servers now display their names alongside their addresses, and the active server is easier to identify.
+- You can now right-click the Wrapped present in the toolbar and choose 'Dismiss'. Your recap remains available in History.
+- Loading indicators are now consistent across browsing and playback.
+- Fixed an issue where buttons could change width while loading.
+- Fixed an issue where subtitle searches could display two loading indicators at once.
+- Fixed an issue where opening 'Edit Sidebar' caused icons to shrink and labels to move sideways.
 
-**Full Changelog**: https://github.com/Astrid-Media-Player/astrid/compare/v0.10.0...v0.11.0
+**Full Changelog**: https://github.com/Astrid-Media-Player/astrid/compare/v0.11.0...v0.12.0
 ]]></description>
-            <enclosure url="https://github.com/Astrid-Media-Player/astrid/releases/download/v0.11.0/Astrid-0.11.0.dmg" length="59061840" type="application/octet-stream" sparkle:edSignature="v5xXM8IqghBJxV/Ozbw5fYPQVEa2rbGY4l8g5KGtMcpgTtRhDi+2nti3XBMqmUsCu/4hYcLJHykEdG/535baAg=="></enclosure>
+            <enclosure url="https://github.com/Astrid-Media-Player/astrid/releases/download/v0.12.0/Astrid-0.12.0.dmg" length="59303231" type="application/octet-stream" sparkle:edSignature="eH1lR2sFMbzT1hMAAOY5v6PoxW9+J+K4uKcNpWgwlYRR/YzySXStuIS8GYQl6RAB2OQxfgj7Hp0fOZWYhaM4Dg=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: b8wYdriSMxNLh1cd52o200HdtIWkvVIsC1rIR2ZcPGCuQqjibk/Pv5exsM45tKittL8T7jucRLi2apWNkRX4Ag==
-length: 3684
+edSignature: rnUwHfM1ZAibThU3cCSX0z5togNSCga/wv1hnZQ3PGUK9hWLIskUWv8/hhO+ygF2ulMdEu6qXsZlVu1cOe0GCg==
+length: 2483
 -->
