@@ -337,9 +337,18 @@ final class PlaybackSourceResolver {
               scope.addressesSameProfile(as: currentScope) else {
             throw PlaybackSourceError.scopeUnavailable
         }
+        let watch = try await streamClient().watchState(itemID: targetID, scope: scope)
+        // Warm the shared cache during negotiation, without delaying playback for artwork.
+        let artwork = watch.playerBackdropURL.map { url in
+            Task {
+                let request = ArtworkImageRequest(
+                    url: url, kind: .backdrop, mediaID: targetID, server: ArtworkServerContext(scope: scope))
+                _ = try? await ArtworkImagePipeline.shared.load(request)
+            }
+        }
+        defer { artwork?.cancel() }
         return try await makeStreamRequest(StreamRequestSpec(
-            itemID: targetID, scope: scope,
-            watch: try await streamClient().watchState(itemID: targetID, scope: scope),
+            itemID: targetID, scope: scope, watch: watch,
             startPosition: startPosition, positionFileID: part?.fileID, queue: queue, tracks: part?.tracks))
     }
 

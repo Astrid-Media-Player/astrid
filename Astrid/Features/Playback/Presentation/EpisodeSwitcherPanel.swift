@@ -261,7 +261,7 @@ private struct EpisodeSwitcherRow: View {
             }
             if isStarting {
                 AstridTokens.playerOverlay
-                LoadingSpinner().foregroundStyle(AstridTokens.textPrimary)
+                LoadingSpinner(size: .page).foregroundStyle(AstridTokens.textPrimary)
             }
         }
         .frame(width: Self.stillSize.width, height: Self.stillSize.height)

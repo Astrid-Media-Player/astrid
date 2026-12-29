@@ -405,15 +405,20 @@ extension PlayerSession {
 
     // MARK: - Engine faults
 
-    private func giveUpOnMedia() {
+    private func giveUpOnMedia(_ fault: EngineFault, timedOut: Bool) {
         if isOffline {
             fail(offlineFailureNotice())
-        } else {
+        } else if model.isServerUnavailable || fault == .lostStream {
             failConnectionLost()
+        } else {
+            let message = timedOut
+                ? L10n.string("Playback timed out. Try again.")
+                : L10n.string("Playback could not start. Try again.")
+            fail(PlaybackNotice(kind: .failure, message: message))
         }
     }
 
-    func handleEngineFault(_ fault: EngineFault, message: String?, beforeFirstFrame: Bool) {
+    func handleEngineFault(_ fault: EngineFault, message: String?, beforeFirstFrame: Bool, timedOut: Bool = false) {
         // A fault that arrives while a replan or replacement load is in flight
         // belongs to the plan being replaced: the replan's answer decides.
         if replanTask != nil || reconnecting { return }
@@ -437,7 +442,7 @@ extension PlayerSession {
             }
             startReconnectCycle()
         case .gaveUp:
-            giveUpOnMedia()
+            giveUpOnMedia(fault, timedOut: timedOut)
         case .leave(let reason):
             Task { await leave(reason: reason) }
         case .startNewAttempt(let position):

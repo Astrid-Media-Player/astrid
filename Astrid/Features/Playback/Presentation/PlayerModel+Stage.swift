@@ -42,11 +42,8 @@ extension PlayerModel {
             }
         }
 
-        /// Whether the spinner/indicator belongs on screen: only while the
-        /// player is actually waiting for something it is trying to resolve,
-        /// never while paused, stopped or seeking. A seek is the playhead
-        /// moving, not a wait: the play/pause button stays usable and the
-        /// scrubber already shows the requested position.
+        /// Stages in which we are waiting for media or a route. A seek has
+        /// separate recovery rules, even when it lasts long enough to show a spinner.
         var showsActivity: Bool {
             switch self {
             case .connecting, .preparing, .ready, .buffering, .rebuffering, .reconnecting, .recovering:

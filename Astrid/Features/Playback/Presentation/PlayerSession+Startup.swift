@@ -48,7 +48,6 @@ extension PlayerSession {
         seeking = false
         shownFirstFrame = false
         reportedFirstFrame = false
-        model.startupFraction = nil
         model.update(hasVideo: false)
         model.update(bufferedAheadSeconds: nil)
         model.update(isPlaying: false)
@@ -69,7 +68,7 @@ extension PlayerSession {
                 case .resume:
                     self.engine.resumeBufferedStart()
                 case .recover:
-                    self.handleEngineFault(.failedToLoad, message: nil, beforeFirstFrame: true)
+                    self.handleEngineFault(.failedToLoad, message: nil, beforeFirstFrame: true, timedOut: true)
                     return
                 }
             }
@@ -82,7 +81,6 @@ extension PlayerSession {
                               playing: model.wantsToPlay && !seeking) else { return }
         startupTask?.cancel()
         coordinator.noteFirstFrame()
-        model.startupFraction = nil
         model.update(hasVideo: true)
         model.update(isPlaying: true)
         model.update(stage: .playing)
