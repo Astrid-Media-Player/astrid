@@ -13,6 +13,7 @@ extension WebSessionController {
 
     func handle(command: String, payload: [String: WebJSON]?) async throws -> WebJSON? {
         do {
+            if command.hasPrefix("wrapped.") { return try await handleWrappedCommand(command, payload) }
             if command.hasPrefix("tv.") { return try await handleLiveTVCommand(command, payload) }
             if command.hasPrefix("personal.") { return try await handlePersonalCommand(command, payload) }
             if command.hasPrefix("bulk.") { return try await handleBulkCommand(command, payload) }
@@ -223,15 +224,6 @@ extension WebSessionController {
             return try await WebJSON.encode(handleSearchSuggestions(payload))
         case WebBridgeCommands.calendarMonth:
             return try await WebJSON.encode(handleCalendarMonth(payload))
-        case WebBridgeCommands.wrappedState:
-            return try await WebJSON.encode(handleWrappedState(payload))
-        case WebBridgeCommands.wrappedReport:
-            return try await WebJSON.encode(handleWrappedReport(payload))
-        case WebBridgeCommands.wrappedClaimInvitation:
-            return try await handleWrappedClaimInvitation(payload)
-        case WebBridgeCommands.wrappedDismissInvitation:
-            try await handleWrappedDismissInvitation(payload)
-            return nil
         case WebBridgeCommands.searchFacets:
             return try await WebJSON.encode(handleSearchFacets(payload))
         case WebBridgeCommands.searchLetters:

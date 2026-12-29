@@ -12,8 +12,8 @@ nonisolated struct WebWrappedState: Codable, Equatable, Sendable {
     let available: Bool
     /// The recap to open first: the season's, or this year's outside it.
     var year: Int?
-    /// The season is on, so the toolbar offers the present.
-    var seasonal = false
+    /// The toolbar offers this edition until the viewer dismisses it.
+    var showPresent = false
     /// The recap the viewer may be invited to now.
     var invitationYear: Int?
 }
@@ -67,6 +67,7 @@ final class WrappedModel {
     }
 
     private let client: HomeClient
+    private let preferences: UserDefaults
     private let now: () -> Date
     private let timeZone: () -> TimeZone
     private var invitingProfiles: Set<ProfileKey> = []
@@ -74,16 +75,31 @@ final class WrappedModel {
 
     init(
         client: HomeClient = HomeClient(),
+        preferences: UserDefaults = .standard,
         now: @escaping () -> Date = { .now },
         timeZone: @escaping () -> TimeZone = { .current }
     ) {
         self.client = client
+        self.preferences = preferences
         self.now = now
         self.timeZone = timeZone
     }
 
     private var currentYear: Int { WrappedYear.current(on: now(), timeZone: timeZone()) }
     private var invitedYear: Int? { WrappedYear.invited(on: now(), timeZone: timeZone()) }
+
+    // The toolbar preference belongs to this Mac. It never answers a Silo invitation.
+    private func dismissalKey(_ scope: ProfileScope) -> String {
+        "wrapped.dismissedYear.\(scope.baseURL.absoluteString)#\(scope.profileID)"
+    }
+
+    func dismissPresent(year: Int, _ scope: ProfileScope) throws {
+        guard year == invitedYear else {
+            throw WebBridgeError.invalidPayload("expected the current Wrapped edition")
+        }
+        preferences.set(year, forKey: dismissalKey(scope))
+        invitingProfiles.remove(ProfileKey(scope))
+    }
 
     // MARK: - Reads
 
@@ -108,14 +124,15 @@ final class WrappedModel {
             return WebWrappedState(available: false)
         }
         let season = invitedYear
-        if capabilities.invitations == true {
+        let present = season.flatMap { preferences.integer(forKey: dismissalKey(scope)) == $0 ? nil : $0 }
+        if capabilities.invitations == true, present != nil {
             invitingProfiles.insert(profile)
         } else {
             invitingProfiles.remove(profile)
         }
         return WebWrappedState(
-            available: true, year: season ?? currentYear, seasonal: season != nil,
-            invitationYear: capabilities.invitations == true ? season : nil)
+            available: true, year: season ?? currentYear, showPresent: present != nil,
+            invitationYear: capabilities.invitations == true ? present : nil)
     }
 
     /// Nothing here is cached: Silo marks the report `no-store`.

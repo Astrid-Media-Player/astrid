@@ -4,6 +4,9 @@ import { Commands, Events } from "../../bridge/types";
 import type { PlaybackStateSnapshot, WrappedInvitationAnswer } from "../../bridge/types";
 import { Icon } from "../../components/common/Icon";
 import { Tooltip } from "../../components/common/Tooltip";
+import { ContextMenu } from "../../components/menus/ContextMenu";
+import { showToast } from "../../components/common/toasts";
+import { prefersReducedMotion } from "../../utils/reducedMotion";
 import { useBridgeEvent } from "../../hooks/useBridgeEvent";
 import { t } from "../../i18n";
 import { Gift } from "./Gift";
@@ -59,7 +62,9 @@ export function WrappedPresent({
     setPlaying(state.mode !== "hidden"),
   );
   const [awarded, setAwarded] = useState(false);
-  const canClaim = useClearPage(inviting && ready && !playing);
+  const [dismissed, setDismissed] = useState(false);
+  const container = useRef<HTMLDivElement>(null);
+  const canClaim = useClearPage(!dismissed && inviting && ready && !playing);
   const present = useRef<HTMLButtonElement>(null);
   const claimed = useRef(false);
 
@@ -72,24 +77,54 @@ export function WrappedPresent({
       .catch(() => {});
   }, [bridge, canClaim]);
 
+  if (dismissed) return null;
+
+  const dismiss = async () => {
+    const node = container.current;
+    if (!node || node.inert) return;
+    node.inert = true;
+    // ContextMenu restores focus to the trigger, which is about to disappear.
+    const next = node.nextElementSibling;
+    if (next instanceof HTMLButtonElement) next.focus({ preventScroll: true });
+    const fade = prefersReducedMotion()
+      ? undefined
+      : node.animate?.({ opacity: [1, 0] }, { duration: 120, fill: "forwards" });
+    try {
+      await Promise.all([bridge.send(Commands.wrappedDismissPresent, { year }), fade?.finished]);
+      setDismissed(true);
+    } catch {
+      fade?.cancel();
+      node.inert = false;
+      showToast({ message: t("Could not dismiss the present."), tone: "error" });
+    }
+  };
+
   const open = () => {
     setAwarded(false);
     if (present.current) onOpen(present.current);
   };
   const label = t("Unwrap your {year}", { year: String(year) });
   return (
-    <div className="wrapped-present" data-awarded={awarded || undefined}>
-      <Tooltip label={awarded ? undefined : label}>
-        <button
-          ref={present}
-          type="button"
-          className="wrapped-present__button"
-          aria-label={label}
-          onClick={open}
-        >
-          <Gift />
-        </button>
-      </Tooltip>
+    <div ref={container} className="wrapped-present" data-awarded={awarded || undefined}>
+      <ContextMenu
+        surface="chrome"
+        items={[{ id: "dismiss", label: t("Dismiss"), icon: "close" }]}
+        onSelect={() => void dismiss()}
+      >
+        {(expanded) => (
+          <Tooltip disabled={expanded} label={awarded ? undefined : label}>
+            <button
+              ref={present}
+              type="button"
+              className="wrapped-present__button"
+              aria-label={label}
+              onClick={open}
+            >
+              <Gift />
+            </button>
+          </Tooltip>
+        )}
+      </ContextMenu>
       {awarded ? (
         <div className="wrapped-tag" role="status">
           <button type="button" className="wrapped-tag__open" onClick={open}>
