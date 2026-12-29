@@ -13,6 +13,45 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
+async function renderManager(send: ReturnType<typeof vi.fn>, unavailable = false) {
+  const onClose = vi.fn();
+  const bridge = { send, on: () => () => {} } as unknown as BridgeClient;
+  const container = document.body.appendChild(document.createElement("div"));
+  root = createRoot(container);
+  await act(async () =>
+    root.render(
+      <BridgeProvider bridge={bridge}>
+        <ServerManager unavailable={unavailable} onClose={onClose} />
+      </BridgeProvider>,
+    ),
+  );
+  return onClose;
+}
+
+it("keeps addresses and HTTP warnings accessible independently of branding and availability", async () => {
+  const http = "http://10.0.0.5:8090";
+  const https = "https://archive.test/silo";
+  await renderManager(
+    vi.fn(async (_command: string, payload: { action: string; address?: string }) => {
+      if (payload.action === "list")
+        return [
+          { address: http, active: true },
+          { address: https, active: false },
+        ];
+      if (payload.action === "name" && payload.address === http) return "Home NAS";
+      throw new Error("Branding unavailable");
+    }),
+    true,
+  );
+  const [active, other] = document.querySelectorAll(".astrid-servers__select");
+  expect(active?.getAttribute("aria-current")).toBe("true");
+  expect(active?.getAttribute("aria-label")).toContain("Home NAS, " + http);
+  expect(active?.getAttribute("aria-description")).toContain("Unencrypted HTTP");
+  expect(active?.textContent).toContain("Server unavailable");
+  expect(other?.textContent).toBe(https);
+  expect(other?.hasAttribute("aria-description")).toBe(false);
+});
+
 async function openEditor(active: boolean, connected: boolean) {
   const send = vi.fn(async (_command: string, payload: { action: string }) => {
     if (payload.action === "list") return [{ address: "http://10.0.0.5:8090", active }];
@@ -23,17 +62,7 @@ async function openEditor(active: boolean, connected: boolean) {
       connectedServer: connected ? { baseURL: "http://10.0.0.6:8090", isEncrypted: false } : null,
     };
   });
-  const onClose = vi.fn();
-  const bridge = { send, on: () => () => {} } as unknown as BridgeClient;
-  const container = document.body.appendChild(document.createElement("div"));
-  root = createRoot(container);
-  await act(async () =>
-    root.render(
-      <BridgeProvider bridge={bridge}>
-        <ServerManager onClose={onClose} />
-      </BridgeProvider>,
-    ),
-  );
+  const onClose = await renderManager(send);
   await act(async () =>
     document.querySelector<HTMLElement>('[aria-label^="Edit address of"]')?.click(),
   );

@@ -76,7 +76,7 @@ struct ServerDiscoveryTests {
 
     @Test func anAdvertisedNameIsShownAsPlainShortText() {
         #expect(LiveServerAdvertisementChecker.displayName(" Living\u{7}\nroom ") == "Livingroom")
-        #expect(LiveServerAdvertisementChecker.displayName("\n") == "Silo")
-        #expect(LiveServerAdvertisementChecker.displayName(String(repeating: "a", count: 300)).count == 80)
+        #expect(LiveServerAdvertisementChecker.displayName("\n") == nil)
+        #expect(LiveServerAdvertisementChecker.displayName(String(repeating: "a", count: 300))?.count == 80)
     }
 }
