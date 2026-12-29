@@ -61,7 +61,6 @@ final class AetherPlaybackEngine: PlaybackEngine {
     /// `headroom_kbps`) and the clean window's headroom.
     var readMeter = UpstreamReadMeter()
     private var interfaceCounter = InterfaceReceiveCounter()
-    var onStartupProgress: ((Double?) -> Void)?
 
     /// A stalled seek can land minutes later. Keep its identity until
     /// another seek supersedes it or the matching frame actually lands.
@@ -130,16 +129,6 @@ final class AetherPlaybackEngine: PlaybackEngine {
                 MainActor.assumeIsolated {
                     guard let self, self.loadedStartPosition != nil else { return }
                     self.publishSettings()
-                }
-            }
-            .store(in: &cancellables)
-        engine.$startupProgress
-            .dropFirst()
-            .sink { [weak self] progress in
-                MainActor.assumeIsolated {
-                    guard let self, self.loadedStartPosition != nil else { return }
-                    // Reserve the last step for Astrid's moving-clock check.
-                    self.onStartupProgress?(progress.map { Double($0.completed) / Double($0.total + 1) })
                 }
             }
             .store(in: &cancellables)

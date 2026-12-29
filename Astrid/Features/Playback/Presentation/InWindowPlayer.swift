@@ -83,9 +83,8 @@ private struct FullPlayerView: View {
 
             // Keep the rendering surface mounted underneath the loading artwork.
             if model.isWaitingForPlayback {
-                PlayerLoadingBackdrop(url: model.backdropURL, server: model.artworkServer,
-                                      mediaID: model.itemID, title: model.title,
-                                      status: model.stage.spinnerLabel, progress: model.startupFraction)
+                PlayerLoadingBackdrop(model: model)
+                    .id(model.itemID)
                     .overlay(alignment: .topTrailing) {
                         PlayerFullScreenButton(isFullScreen: isFullScreen, onToggleFullScreen: toggleFullScreen)
                             .padding(24)
@@ -96,10 +95,9 @@ private struct FullPlayerView: View {
                 PlayerChannelMessage(channel: channel, message: message)
                     .transition(.opacity)
                     .zIndex(3.2)
-            } else if model.wantsToPlay, model.stage.showsActivity {
-                // No artwork to show: the restrained state indicator over the
-                // black surface while connecting, preparing or buffering.
-                PlayerStateIndicator(stage: model.stage)
+            } else if model.loadingPhase == .waiting {
+                PlayerBufferingIndicator()
+                    .id(model.itemID)
                     .transition(.opacity)
                     .zIndex(1)
             }
@@ -225,8 +223,7 @@ private struct FullPlayerView: View {
             controls.setMenuOpen(open || model.openMenu != nil)
             controls.reveal()
         }
-        .animation(.easeInOut(duration: 0.25), value: model.isWaitingForPlayback)
-        .animation(.easeInOut(duration: 0.18), value: model.stage.showsActivity)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: model.isWaitingForPlayback)
         // Escape closes an open menu dialog first, then leaves native full
         // screen, then dismisses the player.
         .onExitCommand {

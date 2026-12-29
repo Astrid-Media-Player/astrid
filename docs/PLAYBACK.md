@@ -1084,10 +1084,9 @@ confirmed start, it invokes bounded route recovery. Pausing suspends this check.
 
 `PlayerModel.Stage` distinguishes `.connecting`, `.preparing`, `.buffering`,
 `.ready`, `.playing`, `.paused`, `.seeking`, `.rebuffering`, `.reconnecting`,
-`.recovering`, `.ended` and `.failed`. The indicator (`PlayerStateIndicator`)
-shows only while the viewer wants playback and the stage is an active waiting
-state; the play/pause button follows the viewer's intent (`wantsToPlay`), not
-the momentary `timeControlStatus`.
+`.recovering`, `.ended` and `.failed`. The play/pause button follows the viewer's
+intent (`wantsToPlay`). The player keeps one loading presentation across
+stage changes until a frame and clock movement confirm playback.
 
 ### 15.2 Recovery is executed, not just classified
 
@@ -1221,18 +1220,16 @@ platform-attested. Astrid makes no bitstream passthrough claim.
   `backdrop_url` / `poster_url` (`WatchState.playerBackdropURL`, with
   root-relative signed routes resolved against the server). `PlaybackRequest`
   carries it to the player; through preparation and startup the full player shows
-  it full-bleed, dimmed and softened. `PlayerStatusCard` shows the accent
-  progress bar in a card when the engine reports a fraction. Otherwise a
-  bare spinner sits above the current step on the artwork. Connecting,
-  preparing and ready share “Getting ready to play…”.
-  The backdrop shows “Finding your place…” during a seek and “Trying again…”
-  during recovery. The stats panel keeps the individual playback stages.
-  Once the clock advances with a frame ready it fades out and
-  the picture takes over; a replacement load (route change) restores it. The
-  floating Picture in Picture card shows the same still as its backdrop until video exists. A title
-  with no artwork uses the same indicators on a black surface.
-  Buffering without measured progress stays a bare spinner with no card or
-  words.
+  it full-bleed, dimmed and softened, behind one status card (`PlayerLoadingBackdrop`,
+  `PlayerStatusCard`). After 250 ms the card shows the media title, episode
+  context when available, and Astrid’s 28 pt `LoadingSpinner`. Changes in engine
+  stage leave the title and spinner in place. Artwork that misses the initial
+  delay leaves the warm background in place. Streamed episode transitions
+  begin fetching the next backdrop during negotiation.
+  Once the clock advances with a frame ready, the backdrop and card fade out
+  together over 200 ms. Reduce Motion skips the fade and rotation. Replacing
+  a plan resets readiness for the engine but keeps the player surface visible
+  for the rest of this title. The engine may clear its frame on a route change.
 
 ## 16. Direct play with AetherEngine
 
@@ -1513,13 +1510,11 @@ click closes the compact dialogs.
 
 ### 17.3 Buffering has no toast
 
-`PlayerModel.Stage.spinnerLabel` is `nil` for `.buffering`/`.rebuffering`;
-`PlayerStateIndicator` shows a plain spinner only (`PlayerBufferingIndicator`,
-after a 500 ms delay, no capsule or words). The artwork backdrop shows the
-spinner without text during buffering. When the engine reports startup progress,
-`PlayerStatusCard` draws the accent progress bar in place of the spinner, so the two indicators never appear together. `PlaybackStallAccounting`,
-`plan_summary`, `PlaybackLog.engineWait` and the buffering-quality trigger are
-unchanged.
+After playback starts, buffering and slow seeks share the same 28 pt spinner
+over the picture. It appears after 500 ms without a card or status text.
+The episode picker handles its own selection while open. Confirmed outages
+and terminal failures suppress loading indicators and use the existing notices.
+These presentation delays do not affect stall accounting or recovery budgets.
 
 ### 17.4 Bandwidth decisions
 
@@ -1706,8 +1701,7 @@ audio into AVPlayer does not establish the physical output mode.
 
 ### Original-file startup and seeking
 
-The loading backdrop reserves the last progress step for a moving playback
-clock. Aether's paused software route can start once it has a frame. The
+The loading backdrop remains until a frame and forward clock movement confirm startup. Aether's paused software route can start once it has a frame. The
 native route targets two seconds of preroll with a bounded wait. A small
 MP4-family opening read uses only the plan's resolved URL and headers, with
 a 256 KiB head budget and cancellation after 350 ms. No extra session is

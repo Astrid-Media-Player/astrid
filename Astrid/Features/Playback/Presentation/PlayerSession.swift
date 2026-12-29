@@ -288,10 +288,6 @@ final class PlayerSession {
         model.onDialogueEnhancement = { [weak adapter] in adapter?.setDialogueEnhanced($0) }
         model.onAudioDelaySteps = { [weak adapter] in adapter?.setDelaySteps($0) }
         model.onPictureFit = { [weak adapter] in adapter?.setPictureFit($0) }
-        engine.aetherEngine.onStartupProgress = { [weak self] fraction in
-            guard let self, !self.finished, !self.model.hasVideo, self.engine.surface == .aether else { return }
-            self.model.startupFraction = fraction
-        }
         engine.observe { [weak self] event in
             MainActor.assumeIsolated { self?.apply(event) }
         }

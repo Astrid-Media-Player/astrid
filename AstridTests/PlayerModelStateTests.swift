@@ -21,7 +21,7 @@ struct PlayerModelStateTests {
         #expect(sizes.map(\.rawValue) == [14, 20, 28])
         #expect(sizes.map(\.stroke) == [1.75, 2, 2.5])
         #expect(LoadingSpinner().delay == .milliseconds(200))
-        #expect(PlayerBufferingIndicator.showDelay == .milliseconds(500))
+        #expect(PlayerLoadingPhase.waiting.delay == .milliseconds(500))
     }
 
     @Test func subtitleFeedbackPreservesPlaybackDecisions() {
@@ -70,16 +70,7 @@ struct PlayerModelStateTests {
         #expect(!PlayerModel.Stage.paused.showsActivity)
         #expect(!PlayerModel.Stage.ended.showsActivity)
         #expect(!PlayerModel.Stage.failed(.connectionLost).showsActivity)
-        // Buffering is internal state: it never carries a "Buffering…" toast
-        // or any other text label; only a quiet spinner (PlayerBufferingIndicator).
-        #expect(PlayerStateIndicator.label(for: .buffering) == nil)
-        #expect(PlayerStateIndicator.label(for: .rebuffering) == nil)
-        #expect(PlayerModel.Stage.buffering.spinnerLabel == nil)
-        #expect(PlayerModel.Stage.rebuffering.spinnerLabel == nil)
-        // A seek is not a waiting state for the play button or an indicator.
         #expect(!PlayerModel.Stage.seeking.showsActivity)
-        #expect(PlayerStateIndicator.label(for: .seeking) == nil)
-        #expect(PlayerStateIndicator.label(for: .playing) == nil)
     }
 
     @Test
@@ -129,46 +120,103 @@ struct PlayerModelStateTests {
         // A later rebuffer keeps the video frame, not the artwork.
         model.update(stage: .rebuffering)
         #expect(!model.showsArtworkBackdrop)
-        // A replacement load (route change) starts without video again.
+        // Replacing a plan resets readiness, but this is still the same title.
         model.update(hasVideo: false)
         model.update(stage: .preparing)
-        #expect(model.showsArtworkBackdrop)
-    }
-
-    @Test
-    func startupUsesSteadyCopyAndSeeksStayQuietOverVideo() {
-        let startup = PlayerModel.Stage.connecting.spinnerLabel
-        #expect(startup == L10n.string("Getting ready to play…"))
-        #expect(PlayerModel.Stage.preparing.spinnerLabel == startup)
-        #expect(PlayerModel.Stage.ready.spinnerLabel == startup)
-        #expect(PlayerModel.Stage.seeking.spinnerLabel == L10n.string("Finding your place…"))
-        #expect(PlayerStateIndicator.label(for: .seeking) == nil)
-        #expect(PlayerStateIndicator.label(for: .recovering) == L10n.string("Trying again…"))
-    }
-
-    @Test
-    func startupProgressReplacesTheSpinnerInsideTheStatusCard() {
-        // No measured progress, or a non-finite one, leaves the spinner.
-        #expect(PlayerLoadingProgress(nil) == nil)
-        #expect(PlayerLoadingProgress(.nan) == nil)
-        // Any finite fraction, including zero, draws the bar and hides the
-        // spinner. Out-of-range values stay on the track.
-        #expect(PlayerLoadingProgress(0)?.fraction == 0)
-        #expect(PlayerLoadingProgress(0.42)?.fraction == 0.42)
-        #expect(PlayerLoadingProgress(-0.3)?.fraction == 0)
-        #expect(PlayerLoadingProgress(1.5)?.fraction == 1)
-    }
-
-    @Test
-    func aTitleWithoutArtworkNeverShowsTheBackdrop() {
-        let model = PlayerModel(title: "T", subtitle: nil)
-        model.update(stage: .preparing)
         #expect(!model.showsArtworkBackdrop)
-        // Connecting and preparing say what the player is doing; buffering
-        // does not (it is a quiet spinner), and playing says nothing.
-        #expect(PlayerModel.Stage.preparing.spinnerLabel == L10n.string("Getting ready to play…"))
-        #expect(PlayerModel.Stage.buffering.spinnerLabel == nil)
-        #expect(PlayerModel.Stage.playing.spinnerLabel == nil)
+        #expect(model.loadingPhase == .waiting)
+    }
+
+    @Test
+    func startupStaysStableThroughEveryStageEvenWithoutArtwork() {
+        let model = PlayerModel(title: "The Crossing", subtitle: "Show · S1E3")
+        for stage in [PlayerModel.Stage.connecting, .preparing, .ready, .buffering, .seeking, .ready] {
+            model.update(stage: stage)
+            #expect(!model.showsArtworkBackdrop)
+            #expect(model.loadingPhase == .startup)
+            #expect(model.loadingPhase?.delay == .milliseconds(250))
+        }
+        model.update(hasVideo: true)
+        model.update(stage: .playing)
+        #expect(model.loadingPhase == nil)
+    }
+
+    @Test
+    func slowSeeksStallsAndEpisodeSwitchesShareOneDelayedIndicator() {
+        let model = PlayerModel(title: "Heat", subtitle: nil)
+        model.update(hasVideo: true)
+        for stage in [PlayerModel.Stage.seeking, .rebuffering, .buffering, .recovering, .reconnecting] {
+            model.update(stage: stage)
+            #expect(model.loadingPhase == .waiting)
+            #expect(model.loadingPhase?.delay == .milliseconds(500))
+        }
+        model.update(stage: .playing)
+        model.update(isChangingEpisode: true)
+        #expect(model.loadingPhase == .waiting)
+        model.openMenu = .episodes
+        #expect(model.loadingPhase == nil)
+        model.openMenu = nil
+        model.update(isChangingEpisode: false)
+        #expect(model.loadingPhase == nil)
+    }
+
+    @Test
+    func playbackIntentAndOutagesTakePrecedenceOverLoading() {
+        let model = PlayerModel(title: "Heat", subtitle: nil)
+        model.update(stage: .reconnecting)
+        model.show(.reconnecting)
+        #expect(PlayerOutageNotice.message(for: model) == PlaybackNotice.reconnecting.message)
+        model.isServerUnavailable = true
+        #expect(model.loadingPhase == nil)
+        #expect(PlayerOutageNotice.message(for: model) == "Connection lost")
+        model.isServerUnavailable = false
+        model.update(wantsToPlay: false)
+        #expect(model.loadingPhase == nil)
+        model.update(wantsToPlay: true)
+        model.update(stage: .ended)
+        #expect(model.loadingPhase == nil)
+        model.update(stage: .failed(.connectionLost))
+        #expect(model.loadingPhase == nil)
+        #expect(PlayerOutageNotice.message(for: model) == nil)
+    }
+
+    @Test(arguments: [(EngineFault.failedToLoad, true), (.failedToLoad, false), (.lostStream, false)])
+    func exhaustedStartupOffersRetryWithoutReportingAnOutage(fault: EngineFault, timedOut: Bool) async {
+        let harness = await PlaybackConnectionInterruptionTests().startWatching(at: 0)
+        defer { harness.session.finish() }
+        harness.session.resetStartup()
+        harness.model.update(stage: .buffering)
+        for attempt in 0..<PlaybackRecoveryPolicy.maximumAttemptCount {
+            harness.coordinator.adoptReplan(PlaybackCoordinatorTests.plan(position: 0, key: "route-\(attempt)"))
+            harness.coordinator.excludeCurrentPlan()
+        }
+        harness.session.handleEngineFault(fault, message: nil, beforeFirstFrame: true, timedOut: timedOut)
+        let expected = timedOut ? "Playback timed out. Try again." : "Playback could not start. Try again."
+        #expect(harness.model.notice?.message == expected)
+        #expect(harness.model.loadingPhase == nil)
+        #expect(harness.model.canRetry)
+        #expect(!harness.session.playbackReacquired)
+    }
+
+    @Test
+    func aReplacementPlanKeepsThePictureLayerInUse() async {
+        let harness = await PlaybackConnectionInterruptionTests().startWatching()
+        defer { harness.session.finish() }
+        harness.model.update(hasVideo: true)
+        harness.session.apply(.seeking)
+        #expect(harness.model.loadingPhase == .waiting)
+        harness.session.apply(.rebuffering(reason: nil))
+        #expect(harness.model.loadingPhase == .waiting)
+        harness.session.resetStartup()
+        harness.session.apply(.preparing)
+        #expect(!harness.model.hasVideo)
+        #expect(!harness.model.isWaitingForPlayback)
+        #expect(harness.model.loadingPhase == .waiting)
+        harness.session.apply(.firstFrame)
+        harness.session.apply(.position(500))
+        harness.session.apply(.position(500.25))
+        #expect(harness.model.hasVideo)
+        #expect(harness.model.loadingPhase == nil)
     }
 
     @Test

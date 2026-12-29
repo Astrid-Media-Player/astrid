@@ -94,13 +94,9 @@ final class PlayerModel {
     /// Picture in Picture availability and state, for the controls.
     var isPictureInPicturePossible = false
     var isPictureInPictureActive = false
-    /// Whether a picture has reached the screen for the current plan. Until it
-    /// has, the player shows the title's artwork behind the status card instead
-    /// of an empty black surface.
-    var hasVideo = false
-    /// The engine's measured startup progress (0...1), drawn inside the
-    /// loading card while the first frame is being prepared.
-    var startupFraction: Double?
+    /// Per-plan readiness resets on a replan. The same title only needs its artwork once.
+    private(set) var hasVideo = false
+    private(set) var hasPresentedVideo = false
     var localPlayback: LocalPlaybackSettings?
     @ObservationIgnored var onDialogueEnhancement: (Bool) -> Void = { _ in }
     @ObservationIgnored var onAudioDelaySteps: (Int) -> Void = { _ in }
@@ -421,6 +417,7 @@ final class PlayerModel {
     }
 
     func update(hasVideo: Bool) {
+        if hasVideo, !hasPresentedVideo { hasPresentedVideo = true }
         if self.hasVideo != hasVideo { self.hasVideo = hasVideo }
     }
 

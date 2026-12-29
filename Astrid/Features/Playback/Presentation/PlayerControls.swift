@@ -46,7 +46,7 @@ struct PlayerControls: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if let notice = model.notice {
+            if let notice = model.notice, !(model.isServerUnavailable && notice == .reconnecting) {
                 PlayerNoticeBar(notice: notice, onAction: model.performNoticeAction,
                                 onSecondaryAction: model.performNoticeSecondaryAction,
                                 dismiss: notice.isSubtitleFeedback ? { model.show(nil) } : nil)
