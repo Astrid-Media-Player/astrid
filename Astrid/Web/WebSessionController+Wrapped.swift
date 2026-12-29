@@ -8,12 +8,38 @@
 import Foundation
 
 extension WebSessionController {
-    func handleWrappedState(_ payload: [String: WebJSON]?) async throws -> WebWrappedState {
+    func handleWrappedCommand(_ command: String, _ payload: [String: WebJSON]?) async throws -> WebJSON? {
+        switch command {
+        case WebBridgeCommands.wrappedState:
+            return try await WebJSON.encode(handleWrappedState(payload))
+        case WebBridgeCommands.wrappedDismissPresent:
+            try await handleWrappedDismissPresent(payload)
+            return nil
+        case WebBridgeCommands.wrappedReport:
+            return try await WebJSON.encode(handleWrappedReport(payload))
+        case WebBridgeCommands.wrappedClaimInvitation:
+            return try await handleWrappedClaimInvitation(payload)
+        case WebBridgeCommands.wrappedDismissInvitation:
+            try await handleWrappedDismissInvitation(payload)
+            return nil
+        default:
+            throw WebBridgeError(.unknownCommand, "unknown command \"\(command)\"")
+        }
+    }
+
+    private func handleWrappedState(_ payload: [String: WebJSON]?) async throws -> WebWrappedState {
         _ = try Self.validateObject(payload, allowed: [])
         return try await forActingProfile { try await wrapped.state($0) }
     }
 
-    func handleWrappedReport(_ payload: [String: WebJSON]?) async throws -> WebWrappedReport {
+    private func handleWrappedDismissPresent(_ payload: [String: WebJSON]?) async throws {
+        let fields = try Self.requireObject(payload, allowed: ["year"])
+        let year = try Self.intField(fields, "year")
+        guard let scope = await scope() else { throw WebBridgeError(.internalError, "no active profile") }
+        try wrapped.dismissPresent(year: year, scope)
+    }
+
+    private func handleWrappedReport(_ payload: [String: WebJSON]?) async throws -> WebWrappedReport {
         let fields = try Self.requireObject(payload, allowed: ["year"])
         let year = try Self.intField(fields, "year")
         do {
@@ -25,13 +51,13 @@ extension WebSessionController {
         }
     }
 
-    func handleWrappedClaimInvitation(_ payload: [String: WebJSON]?) async throws -> WebJSON {
+    private func handleWrappedClaimInvitation(_ payload: [String: WebJSON]?) async throws -> WebJSON {
         _ = try Self.validateObject(payload, allowed: [])
         let prompt = try await forActingProfile { await wrapped.claimInvitation($0) }
         return .object(["prompt": .bool(prompt)])
     }
 
-    func handleWrappedDismissInvitation(_ payload: [String: WebJSON]?) async throws {
+    private func handleWrappedDismissInvitation(_ payload: [String: WebJSON]?) async throws {
         _ = try Self.validateObject(payload, allowed: [])
         guard let scope = await scope() else { return }
         await wrapped.dismissInvitation(scope)

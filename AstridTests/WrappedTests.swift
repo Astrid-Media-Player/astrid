@@ -44,11 +44,16 @@ struct WrappedTests {
 
     private static func capabilities(_ text: String) -> SiloStubResponse { .json(200, text) }
 
-    private func model(on day: String = "2026-12-27", zone: String = "Europe/London") throws -> WrappedModel {
+    private func model(
+        on day: String = "2026-12-27",
+        zone: String = "Europe/London",
+        preferences: UserDefaults = .standard
+    ) throws -> WrappedModel {
         let date = try wrappedDate(day)
         let timeZone = try #require(TimeZone(identifier: zone))
         return WrappedModel(
-            client: HomeClient(session: SiloStubProtocol.session()), now: { date }, timeZone: { timeZone })
+            client: HomeClient(session: SiloStubProtocol.session()), preferences: preferences,
+            now: { date }, timeZone: { timeZone })
     }
 
     private func scope(_ host: SiloStubHost, profile: String = "p1") -> ProfileScope {
@@ -61,7 +66,7 @@ struct WrappedTests {
         let host = SiloStubHost([try Self.json(.wrappedCapabilities)])
         defer { host.tearDown() }
         let state = try await model(on: "2027-01-05").state(scope(host))
-        #expect(state == WebWrappedState(available: true, year: 2026, seasonal: true, invitationYear: 2026))
+        #expect(state == WebWrappedState(available: true, year: 2026, showPresent: true, invitationYear: 2026))
         let request = try #require(host.captured.first)
         #expect(request.url.path == "/api/v2/history/wrapped/capabilities")
         #expect(request.header("X-Profile-Id") == "p1" && request.header("X-Profile-Token") == "pin")
@@ -106,7 +111,7 @@ struct WrappedTests {
         defer { host.tearDown() }
         let model = try model()
         #expect(try await model.state(scope(host))
-            == WebWrappedState(available: true, year: 2026, seasonal: true, invitationYear: nil))
+            == WebWrappedState(available: true, year: 2026, showPresent: true, invitationYear: nil))
         #expect(await model.claimInvitation(scope(host)) == false)
         await model.dismissInvitation(scope(host))
         #expect(host.captured.count == 1)
@@ -244,6 +249,35 @@ struct WrappedTests {
             accountName: "a", scope: { await acting.next() }, posterWidth: { nil })
         controller.wrapped = try model()
         return controller
+    }
+
+    @Test func dismissingThePresentIsLocalToOneProfileServerAndEdition() async throws {
+        let suite = "WrappedTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let capabilities = try Self.json(.wrappedCapabilities)
+        let host = SiloStubHost([capabilities, capabilities, capabilities])
+        let other = SiloStubHost([capabilities])
+        defer {
+            host.tearDown()
+            other.tearDown()
+        }
+        let controller = try controller(Acting([scope(host)]))
+        controller.wrapped = try model(preferences: defaults)
+        await #expect(throws: WebBridgeError.self) {
+            _ = try await controller.handle(command: "wrapped.dismissPresent", payload: ["year": .number(2027)])
+        }
+        _ = try await controller.handle(command: "wrapped.dismissPresent", payload: ["year": .number(2026)])
+        #expect(host.captured.isEmpty)
+
+        let reopened = try model(on: "2027-01-05", preferences: #require(UserDefaults(suiteName: suite)))
+        #expect(try await reopened.state(scope(host)) == WebWrappedState(available: true, year: 2026))
+        #expect(await reopened.claimInvitation(scope(host)) == false)
+        #expect(try await reopened.state(scope(host, profile: "p2")).showPresent)
+        #expect(try await reopened.state(scope(other)).showPresent)
+        let next = try model(on: "2027-12-20", preferences: defaults)
+        #expect(try await next.state(scope(host)).invitationYear == 2027)
+        #expect(host.captured.allSatisfy { $0.method == "GET" })
     }
 
     @Test func anAnswerForThePreviousProfileIsDropped() async throws {

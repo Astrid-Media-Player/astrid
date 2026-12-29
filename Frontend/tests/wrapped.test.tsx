@@ -242,6 +242,41 @@ describe("the present", () => {
     expect(onOpen).toHaveBeenCalledTimes(1);
   });
 
+  it.each(["pointer", "keyboard"])("dismisses just the toolbar present by %s", async (input) => {
+    answers[Commands.wrappedClaimInvitation] = { prompt: true };
+    await render(
+      <>
+        {present()}
+        <button type="button">Full Screen</button>
+      </>,
+    );
+    const gift = button("Unwrap your 2026")!;
+    gift.focus();
+    await act(async () => {
+      gift.dispatchEvent(
+        input === "pointer"
+          ? new MouseEvent("contextmenu", { bubbles: true, cancelable: true })
+          : new KeyboardEvent("keydown", {
+              key: "F10",
+              shiftKey: true,
+              bubbles: true,
+              cancelable: true,
+            }),
+      );
+    });
+    const action = button("Dismiss")!;
+    expect(action.getAttribute("role")).toBe("menuitem");
+    if (input === "keyboard") expect(document.activeElement).toBe(action);
+    await act(async () => action.click());
+    expect(sent(Commands.wrappedDismissPresent).map((post) => post.payload)).toEqual([
+      { year: 2026 },
+    ]);
+    expect(sent(Commands.wrappedDismissInvitation)).toHaveLength(0);
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(document.querySelector(".wrapped-present")).toBeNull();
+    expect(document.activeElement).toBe(button("Full Screen"));
+  });
+
   it("claims once and hangs a tag that can be put away", async () => {
     answers[Commands.wrappedClaimInvitation] = { prompt: true };
     await render(<StrictMode>{present()}</StrictMode>);

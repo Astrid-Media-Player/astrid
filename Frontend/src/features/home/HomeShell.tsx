@@ -1445,9 +1445,9 @@ export function HomeShell({
             }
             trailing={
               <>
-                {wrapped?.seasonal && wrappedYear !== undefined && openWrapped ? (
+                {wrapped?.showPresent && wrappedYear !== undefined && openWrapped ? (
                   <WrappedPresent
-                    key={wrappedYear}
+                    key={JSON.stringify([profileID, wrappedYear])}
                     year={wrappedYear}
                     inviting={wrapped.invitationYear !== undefined}
                     ready={splash === "gone" && homeReady && !serverUnavailable}

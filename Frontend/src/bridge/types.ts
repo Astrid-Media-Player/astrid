@@ -392,6 +392,7 @@ export const Commands = {
   // Silo Wrapped
   /** Whether the profile can open Silo Wrapped, and which year to open. */
   wrappedState: "wrapped.state",
+  wrappedDismissPresent: "wrapped.dismissPresent",
   wrappedReport: "wrapped.report",
   /** Asks Silo, once, whether to show the seasonal invitation. */
   wrappedClaimInvitation: "wrapped.claimInvitation",
@@ -3062,8 +3063,8 @@ export interface WrappedState {
   available: boolean;
   /** The recap to open first. */
   year?: number;
-  /** From 17 December through 16 January, when the toolbar offers the present. */
-  seasonal: boolean;
+  /** The seasonal present is available and has not been dismissed. */
+  showPresent: boolean;
   /** The recap the viewer may be invited to now. */
   invitationYear?: number;
 }
