@@ -203,10 +203,9 @@ strings, complete the interface text checks below before building. Run the
 
 ## UI changes
 
-Every change a user can see needs approved mockups before implementation and
-visual evidence in the pull request. This covers layout, styling, visible text,
-motion, the native player, windows and menus. A reviewer should be able to
-judge the change without building Astrid.
+Every change a user can see needs approved mockups before implementation.
+This covers layout, styling, visible text, motion, the native player, windows
+and menus.
 
 ### Mockups
 
@@ -234,21 +233,11 @@ interface code.
 Scale the mockups to the change. A spacing fix may need one image of the
 affected area, but it still needs approval.
 
-### Visual evidence
+### Visual changes in pull requests
 
-Fill in the Visual changes section of the pull request template:
-
-- **Approved mockups.** Embed the versions that were approved, labelled as
-  mockups.
-- **Before and after.** Use screenshots of the running app with the same
-  content, window size and appearance. Capture the before image from the base
-  branch. For a new screen, write "New screen" instead. Cover the states,
-  appearances and sizes that the mockups cover, and name any you could not
-  reproduce.
-- **Recordings.** Add a short recording or GIF when an animation, transition
-  or interaction changed.
-- **Differences from the mockups.** List each one with its reason, or write
-  "None".
+Briefly describe what users will see and explain any differences from the
+approved mockups. Mockups, screenshots and recordings are optional. If you
+include them, label mockups clearly and capture the running app manually.
 
 The repository is public. Capture from the
 [local Silo server](docs/TESTING.md#local-silo-server) with test accounts and
@@ -258,12 +247,6 @@ token or personal media is visible.
 Upload images and recordings as GitHub attachments by dragging them into the
 pull request description. Do not commit them to the branch, or link to local
 files, private pages or links that expire. Give each image alt text.
-
-Agents must not drive the app or automate screenshots. An agent gives the
-developer a list of the captures needed, with the screen, state, appearance and
-window size for each. If it cannot upload attachments, it gives the developer
-the mockup files too. It marks missing evidence as "Pending" in the
-description and keeps the pull request a draft until the evidence is attached.
 
 ## Interface translations
 
@@ -330,7 +313,7 @@ since the last relevant edit.
 
 Complete the [pull request template](.github/pull_request_template.md),
 including the AI disclosure and, for visible changes, the
-[visual evidence](#visual-evidence). Add `Closes #NNN` for each issue resolved.
+[Visual changes section](#visual-changes-in-pull-requests). Add `Closes #NNN` for each issue resolved.
 
 Pull requests are squash merged, so the title becomes the commit message.
 
