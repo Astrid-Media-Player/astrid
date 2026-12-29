@@ -15,12 +15,14 @@ extension WebSessionController {
     ) -> WebTitleDetailPayload {
         var playItemID: String?
         var playLabel: String?
+        var seriesResume: WebSeriesResume?
         var playUnavailableReason: String?
         if let resolution = model.playResolution {
             switch resolution {
             case .play(let selection):
                 playItemID = selection.targetEpisodeID
                 playLabel = selection.label.title
+                seriesResume = detail.isSeries ? WebSeriesResume(selection: selection, model: model) : nil
             case .unavailable(let reason): playUnavailableReason = reason.help
             }
         }
@@ -65,6 +67,7 @@ extension WebSessionController {
             isSeriesWatched: detail.isSeriesWatched,
             playItemID: playItemID,
             playLabel: playLabel,
+            seriesResume: seriesResume,
             playUnavailableReason: playUnavailableReason,
             themes: themeSongsPayload(detail.themeSongs),
             contentRatingGuidance: ContentRatingInterpreter.guidance(for: detail.contentRating)
@@ -108,5 +111,35 @@ extension WebSessionController {
             label: season.label,
             playLabel: playLabel
         )
+    }
+}
+
+/// Derived from the same selection as the series primary action.
+nonisolated struct WebSeriesResume: Codable, Equatable, Sendable {
+    let code: String?
+    let title: String?
+    let fraction: Double?
+    let remainingMinutes: Int?
+
+    @MainActor
+    init?(selection: PlaybackSelection, model: TitleDetailModel) {
+        guard case .resume(let position) = selection.start,
+              let episode = model.episodesBySeason.values.lazy.joined().first(where: {
+                  $0.id == selection.targetEpisodeID
+              }) else { return nil }
+
+        // A missing season number also decodes as zero. Confirm it against the season listing.
+        let knownSeason = episode.seasonNumber > 0 || (episode.seasonNumber == 0
+            && model.episodesBySeason[0]?.contains(where: { $0.id == episode.id }) == true)
+        code = knownSeason && episode.episodeNumber > 0 ? episode.numbering : nil
+        let name = episode.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        title = name.isEmpty ? nil : name
+        if let duration = selection.resumeDurationSeconds, duration.isFinite, duration > position {
+            fraction = position / duration
+            remainingMinutes = Int(saturating: ceil((duration - position) / 60))
+        } else {
+            fraction = nil
+            remainingMinutes = nil
+        }
     }
 }

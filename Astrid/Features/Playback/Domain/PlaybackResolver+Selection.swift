@@ -261,7 +261,8 @@ extension PlaybackResolver {
             queue: queue(from: episode, in: ordered),
             label: choice.label,
             resumesSession: choice.resumesSession,
-            action: choice.action)
+            action: choice.action,
+            resumeDurationSeconds: choice.resumesSession ? episode.durationSeconds : nil)
     }
 
     /// Keep the selected start and all readable successors, including rewatches.

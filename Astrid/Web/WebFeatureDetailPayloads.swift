@@ -158,6 +158,7 @@ nonisolated struct WebTitleDetailPayload: Codable, Equatable, Sendable {
     let isSeriesWatched: Bool
     let playItemID: String?
     let playLabel: String?
+    var seriesResume: WebSeriesResume?
     let playUnavailableReason: String?
     /// The local theme songs the item inherits, when it has a set.
     let themes: WebThemeSongSet?

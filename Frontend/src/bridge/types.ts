@@ -1537,6 +1537,13 @@ export interface TitleDetailPayload {
   playItemID?: string;
   /** The primary Play button's label, resolved natively. */
   playLabel?: string;
+  /** Saved playback for the primary series target (playItemID). */
+  seriesResume?: {
+    code?: string;
+    title?: string;
+    fraction?: number;
+    remainingMinutes?: number;
+  };
   playUnavailableReason?: string;
   /** The local theme songs the item inherits, when it has a set. */
   themes?: TitleThemeSongSetPayload;

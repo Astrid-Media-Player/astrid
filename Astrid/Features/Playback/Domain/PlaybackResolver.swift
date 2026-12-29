@@ -282,6 +282,8 @@ nonisolated struct PlaybackSelection: Equatable, Sendable {
     /// The category of action, so a surface can word a tooltip or affordance
     /// without re-deriving the decision.
     let action: Action
+    /// Duration paired with the saved position after overlapping rows are folded.
+    var resumeDurationSeconds: Double?
 
     enum Action: Equatable, Sendable {
         /// Starting a series, a season or a rewatch from episode 1.
