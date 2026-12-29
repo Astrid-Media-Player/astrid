@@ -4,6 +4,7 @@ import { Button } from "../../components/common/Button";
 import { Icon } from "../../components/common/Icon";
 import { Tooltip } from "../../components/common/Tooltip";
 import { ReorderGhost } from "../../components/layout/ReorderGhost";
+import { SIDEBAR_ICON_SIZE } from "../../components/layout/SidebarRow";
 import type { SidebarDestination } from "../../components/layout/Sidebar";
 import { useSidebarReorder } from "../../hooks/useSidebarReorder";
 import { t } from "../../i18n";
@@ -17,6 +18,8 @@ import {
   toggleSidebarPin,
   type SidebarLayout,
 } from "../../utils/sidebarLayout";
+
+const destinationClass = "astrid-nav-row sidebar-editor__destination";
 
 interface EditorProps {
   destinations: Map<string, SidebarDestination>;
@@ -92,9 +95,9 @@ export function SidebarEditor({ destinations, initial, onCancel, onSave }: Edito
         </Button>
       </header>
       <div className="astrid-sidebar__scroll">
-        <div className="sidebar-editor__home">
-          <Icon name="home" size={16} />
-          {t("Home")}
+        <div className={destinationClass}>
+          <Icon name="home" size={SIDEBAR_ICON_SIZE} />
+          <span className="astrid-sidebar__label">{t("Home")}</span>
         </div>
         {(["pinned", "visible", "hidden"] as const).map((kind) => {
           const order = kind === "hidden" ? draft.hidden : arranged[kind];
@@ -177,8 +180,8 @@ function EditorGroup({ kind, order, destinations, onSort, onMove, onPin, onHide 
         const { title, icon } = entry;
         const content = (
           <>
-            <Icon name={icon} size={15} />
-            <span>{title}</span>
+            <Icon name={icon} size={SIDEBAR_ICON_SIZE} />
+            <span className="astrid-sidebar__label">{title}</span>
           </>
         );
         const moveLabel = t("Reorder {title} with the up and down arrow keys", { title });
@@ -195,7 +198,7 @@ function EditorGroup({ kind, order, destinations, onSort, onMove, onPin, onHide 
               <Tooltip label={moveLabel}>
                 <button
                   type="button"
-                  className="sidebar-editor__item"
+                  className={destinationClass}
                   aria-label={moveLabel}
                   onPointerDown={(event) => startDrag(id, event)}
                   onKeyDown={(event) => {
@@ -204,12 +207,12 @@ function EditorGroup({ kind, order, destinations, onSort, onMove, onPin, onHide 
                     if (!draggingID) onMove(id, event.key === "ArrowUp" ? -1 : 1);
                   }}
                 >
-                  <Icon name="dragHandle" size={14} />
                   {content}
+                  <Icon name="dragHandle" size={14} />
                 </button>
               </Tooltip>
             ) : (
-              <div className="sidebar-editor__item">{content}</div>
+              <div className={destinationClass}>{content}</div>
             )}
             {!hidden && (
               <Button
@@ -234,7 +237,7 @@ function EditorGroup({ kind, order, destinations, onSort, onMove, onPin, onHide 
           </div>
         );
       })}
-      <ReorderGhost ghost={ghost} ghostRef={ghostRef} />
+      <ReorderGhost sidebar ghost={ghost} ghostRef={ghostRef} />
     </div>
   );
 }
