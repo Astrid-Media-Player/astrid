@@ -408,7 +408,7 @@ extension PlayerSession {
     private func giveUpOnMedia(_ fault: EngineFault, timedOut: Bool) {
         if isOffline {
             fail(offlineFailureNotice())
-        } else if model.isServerUnavailable || fault == .lostStream {
+        } else if model.isServerUnavailable || (fault == .lostStream && coordinator.phase == .playing) {
             failConnectionLost()
         } else {
             let message = timedOut

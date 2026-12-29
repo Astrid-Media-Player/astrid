@@ -180,8 +180,8 @@ struct PlayerModelStateTests {
         #expect(PlayerOutageNotice.message(for: model) == nil)
     }
 
-    @Test(arguments: [true, false])
-    func exhaustedStartupOffersRetryWithoutReportingAnOutage(timedOut: Bool) async {
+    @Test(arguments: [(EngineFault.failedToLoad, true), (.failedToLoad, false), (.lostStream, false)])
+    func exhaustedStartupOffersRetryWithoutReportingAnOutage(fault: EngineFault, timedOut: Bool) async {
         let harness = await PlaybackConnectionInterruptionTests().startWatching(at: 0)
         defer { harness.session.finish() }
         harness.session.resetStartup()
@@ -190,7 +190,7 @@ struct PlayerModelStateTests {
             harness.coordinator.adoptReplan(PlaybackCoordinatorTests.plan(position: 0, key: "route-\(attempt)"))
             harness.coordinator.excludeCurrentPlan()
         }
-        harness.session.handleEngineFault(.failedToLoad, message: nil, beforeFirstFrame: true, timedOut: timedOut)
+        harness.session.handleEngineFault(fault, message: nil, beforeFirstFrame: true, timedOut: timedOut)
         let expected = timedOut ? "Playback timed out. Try again." : "Playback could not start. Try again."
         #expect(harness.model.notice?.message == expected)
         #expect(harness.model.loadingPhase == nil)
