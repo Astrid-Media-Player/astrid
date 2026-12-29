@@ -10,10 +10,17 @@ import { useDialogTransition } from "../../hooks/useDialogTransition";
 import { useFocusTrap } from "../../hooks/useFocusTrap";
 import { t } from "../../i18n";
 import mark from "../../assets/silo-mark-flat.svg";
+import { Spinner } from "../../components/common/Spinner";
 import { serverLabel } from "./ServerLink";
 import { ConnectionScreen } from "./ConnectionScreen";
 
-export function ServerManager({ onClose }: { onClose: () => void }) {
+export function ServerManager({
+  onClose,
+  unavailable,
+}: {
+  onClose: () => void;
+  unavailable: boolean;
+}) {
   const bridge = useBridge();
   const ref = useRef<HTMLDivElement>(null);
   useFocusTrap(ref);
@@ -23,6 +30,7 @@ export function ServerManager({ onClose }: { onClose: () => void }) {
   const [editing, setEditing] = useState<SavedServerRow>();
   const [removal, setRemoval] = useState<SavedServerRow>();
   const [busy, setBusy] = useState(false);
+  const [switching, setSwitching] = useState<string>();
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -49,6 +57,7 @@ export function ServerManager({ onClose }: { onClose: () => void }) {
   const change = async (action: "switch" | "forget", server: SavedServerRow) => {
     if (busy) return;
     setBusy(true);
+    if (action === "switch") setSwitching(server.address);
     setFailed(false);
     try {
       const rows = await bridge.send<SavedServerRow[] | null>(Commands.manageServers, {
@@ -63,6 +72,7 @@ export function ServerManager({ onClose }: { onClose: () => void }) {
     } catch {
       setFailed(true);
     } finally {
+      setSwitching(undefined);
       setBusy(false);
     }
   };
@@ -124,7 +134,9 @@ export function ServerManager({ onClose }: { onClose: () => void }) {
                 disabled={busy}
                 onClick={back}
               />
-            ) : null}
+            ) : (
+              <img src={mark} alt="" width={14} height={24} />
+            )}
             <h2 className="astrid-dialog__title" id="servers-title">
               {editing ? t("Edit server address") : adding ? t("Add server") : t("Servers")}
             </h2>
@@ -146,60 +158,44 @@ export function ServerManager({ onClose }: { onClose: () => void }) {
             />
           ) : (
             <>
-              {!servers && !failed ? <span role="status">{t("Loading…")}</span> : null}
-              <ul className="astrid-servers__list" aria-label={t("Saved servers")}>
-                {servers?.map((server) => (
-                  <li key={server.address}>
-                    <Button
-                      variant="subtle"
-                      className="astrid-servers__select"
-                      aria-current={server.active || undefined}
-                      aria-label={
-                        server.active
-                          ? t("{address}, active server", { address: server.address })
-                          : t("Switch to {address}", { address: server.address })
-                      }
-                      disabled={busy}
-                      onClick={() => (server.active ? onClose() : void change("switch", server))}
-                    >
-                      <img src={mark} alt="" />
-                      <span className="astrid-servers__address" dir="ltr">
-                        {serverLabel(server.address)}
-                        {server.address.startsWith("http://") ? (
-                          <small>{t("Unencrypted")}</small>
-                        ) : null}
-                      </span>
-                      {server.active ? <Icon name="check" size={17} /> : null}
-                    </Button>
-                    <Button
-                      variant="subtle"
-                      size="sm"
-                      icon="pencil"
-                      disabled={busy}
-                      aria-label={t("Edit address of {address}", { address: server.address })}
-                      onClick={() => {
+              {!servers && !failed ? (
+                <span className="astrid-servers__status" role="status">
+                  <Spinner />
+                  {t("Loading…")}
+                </span>
+              ) : null}
+              {servers?.length === 0 ? (
+                <span className="astrid-servers__status" role="status">
+                  {t("No saved servers")}
+                </span>
+              ) : null}
+              {servers?.length ? (
+                <ul className="astrid-servers__list" aria-label={t("Saved servers")}>
+                  {servers.map((server) => (
+                    <ServerRow
+                      key={server.address}
+                      server={server}
+                      busy={busy}
+                      switching={switching === server.address}
+                      unavailable={server.active && unavailable}
+                      onSelect={() => (server.active ? onClose() : void change("switch", server))}
+                      onEdit={() => {
                         setFailed(false);
                         setEditing(server);
                       }}
+                      onForget={() => setRemoval(server)}
                     />
-                    <Button
-                      className="astrid-servers__forget"
-                      variant="subtle"
-                      size="sm"
-                      icon="trash"
-                      disabled={busy}
-                      aria-label={t("Forget {address}", { address: server.address })}
-                      onClick={() => setRemoval(server)}
-                    />
-                  </li>
-                ))}
-              </ul>
+                  ))}
+                </ul>
+              ) : null}
               {failed ? (
                 <Notice tone="error">
                   {t("Couldn’t update saved servers. Check Keychain access and try again.")}
                 </Notice>
               ) : null}
               <Button
+                className="astrid-servers__add"
+                variant="subtle"
                 icon="plus"
                 disabled={busy}
                 onClick={() => {
@@ -231,5 +227,97 @@ export function ServerManager({ onClose }: { onClose: () => void }) {
       ) : null}
     </>,
     document.body,
+  );
+}
+
+function ServerRow({
+  server,
+  busy,
+  switching,
+  unavailable,
+  onSelect,
+  onEdit,
+  onForget,
+}: {
+  server: SavedServerRow;
+  busy: boolean;
+  switching: boolean;
+  unavailable: boolean;
+  onSelect: () => void;
+  onEdit: () => void;
+  onForget: () => void;
+}) {
+  const bridge = useBridge();
+  const { address, active } = server;
+  const [name, setName] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    void bridge
+      .send<string | null>(Commands.manageServers, { action: "name", address })
+      .then((value) => {
+        if (live) setName(value);
+      })
+      .catch(() => {
+        /* The saved address remains usable without public branding. */
+      });
+    return () => {
+      live = false;
+    };
+  }, [address, bridge]);
+
+  const warning = address.startsWith("http://")
+    ? t("Unencrypted HTTP. Others on the network could read your password and activity.")
+    : undefined;
+  const label = name ? t("{name}, {address}", { name, address }) : address;
+  const status = switching ? t("Switching…") : unavailable ? t("Server unavailable") : undefined;
+  return (
+    <li>
+      <Button
+        variant="subtle"
+        className="astrid-servers__select"
+        aria-current={active || undefined}
+        aria-label={
+          active
+            ? t("{server}, active server", { server: label })
+            : t("Switch to {server}", { server: label })
+        }
+        aria-description={[warning, status].filter(Boolean).join(" ") || undefined}
+        title={warning}
+        disabled={busy}
+        onClick={onSelect}
+      >
+        <span className="astrid-servers__details">
+          {name ? <bdi>{name}</bdi> : null}
+          <span className="astrid-servers__address" dir="ltr">
+            {warning ? <Icon name="unlock" size={16} /> : null}
+            <span>{address}</span>
+          </span>
+          {status ? (
+            <span role="status" className="astrid-servers__state">
+              {switching ? <Spinner /> : null}
+              {status}
+            </span>
+          ) : null}
+        </span>
+        {active ? <Icon name="check" size={17} /> : null}
+      </Button>
+      <Button
+        variant="subtle"
+        size="sm"
+        icon="pencil"
+        disabled={busy}
+        aria-label={t("Edit address of {address}", { address })}
+        onClick={onEdit}
+      />
+      <Button
+        className="astrid-servers__forget"
+        variant="subtle"
+        size="sm"
+        icon="trash"
+        disabled={busy}
+        aria-label={t("Forget {address}", { address })}
+        onClick={onForget}
+      />
+    </li>
   );
 }

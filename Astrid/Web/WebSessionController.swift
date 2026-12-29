@@ -233,13 +233,13 @@ final class WebSessionController {
 
     // MARK: - Saved server
 
-    struct SavedServerRef {
-        let baseURL: URL
-        let serverID: String?
-        var rememberedProfileID: String?
-    }
-
     var reloadServer = false
+    @ObservationIgnored var serverNames: [String: String] = [:]
+    @ObservationIgnored var readServerName: (URL) async throws -> String = { url in
+        let client = SiloAPIClient(timeoutSeconds: 4)
+        defer { client.invalidate() }
+        return try await client.fetchServerName(baseURL: url)
+    }
     var serverDraft: ServerConnectionModel?
     var savedServer: SavedServerRef?
     var didResumeProfile = false

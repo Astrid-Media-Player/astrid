@@ -242,7 +242,9 @@ describe("signing in", () => {
 
 it("keeps focus in the server manager after going back, so Escape still closes it", async () => {
   const onClose = vi.fn();
-  await render(<ServerManager onClose={onClose} />, { [Commands.manageServers]: [] });
+  await render(<ServerManager unavailable={false} onClose={onClose} />, {
+    [Commands.manageServers]: [],
+  });
   await act(async () => button("Add server").click());
   expect(document.activeElement).toBe(field("Server address"));
   await act(async () =>

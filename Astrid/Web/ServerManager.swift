@@ -49,6 +49,12 @@ struct ServerRegistry {
 }
 
 extension WebSessionController {
+    struct SavedServerRef {
+        let baseURL: URL
+        let serverID: String?
+        var rememberedProfileID: String?
+    }
+
     private struct ServerRow: Encodable {
         let address: String
         let active: Bool
@@ -83,12 +89,13 @@ extension WebSessionController {
             serverDraft?.stop()
             serverDraft = nil
             return nil
-        case "switch", "forget":
+        case "name", "switch", "forget":
             let address = try Self.stringField(fields, "address")
             let records = try modelContext.fetch(FetchDescriptor<SavedServer>())
             guard let server = records.first(where: { $0.baseURL == address }) else {
                 throw WebBridgeError.invalidPayload("Unknown server")
             }
+            if action == "name" { return await serverName(for: server) }
             try requireDownloadsSettled()
             let registry = ServerRegistry(context: modelContext)
             ServerDiagnosticStore.shared.reset()
@@ -105,12 +112,25 @@ extension WebSessionController {
         }
     }
 
+    /// Branding is optional. Never let a slow server delay listing or switching.
+    private func serverName(for server: SavedServer) async -> WebJSON {
+        let address = server.baseURL
+        if let name = serverNames[address] { return .string(name) }
+        guard let url = URL(string: address), ServerAddress(url) != nil,
+              let raw = try? await readServerName(url),
+              let name = LiveServerAdvertisementChecker.displayName(raw),
+              server.modelContext != nil, server.baseURL == address else { return .null }
+        serverNames[address] = name
+        return .string(name)
+    }
+
     /// Forgets a server and signs out of it. Returns whether it was the one in
     /// use, which then has to be left.
     private func forget(_ server: SavedServer, in registry: ServerRegistry) throws -> Bool {
         let address = server.baseURL
         let key = server.addressKey
         let session = try registry.forget(server)
+        serverNames[address] = nil
         rememberedProfiles.remove(forServerKey: key)
         if let baseURL = URL(string: address) { removeCachedArtwork(forServer: baseURL) }
         let isActive = savedServer?.baseURL.absoluteString == address
@@ -151,6 +171,7 @@ extension WebSessionController {
         await model.waitForResult()
         guard serverDraft === model else { return nil }
         serverDraft = nil
+        if model.connectedServer != nil, let editing { serverNames[editing] = nil }
         // Correcting another server's address leaves the current one in use.
         if model.connectedServer != nil, editing == nil || editsActiveServer {
             signInModel?.detach()

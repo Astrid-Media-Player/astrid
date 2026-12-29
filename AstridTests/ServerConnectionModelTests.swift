@@ -373,3 +373,32 @@ extension ServerConnectionModel {
         }
     }
 }
+
+extension ServerConnectionModelTests {
+    @Test
+    func managerOnlyReadsPublicNamesForSavedAddresses() async throws {
+        let context = try makeContext()
+        let controller = WebSessionController(modelContext: context, openExternal: { _ in })
+        defer { controller.stop() }
+        let server = SavedServer(verified: try verifiedServer(url: "https://one.test/silo", serverID: "one"))
+        context.insert(server)
+        try context.save()
+        let request: [String: WebJSON] = ["action": .string("name"), "address": .string(server.baseURL)]
+        controller.readServerName = { _ in throw URLError(.timedOut) }
+        await #expect(throws: WebBridgeError.self) {
+            try await controller.manageServers(["action": .string("name"), "address": .string("https://unknown.test")])
+        }
+        #expect(try await controller.manageServers(request) == .null)
+        controller.readServerName = { _ in "  " }
+        #expect(try await controller.manageServers(request) == .null)
+        controller.readServerName = { url in
+            #expect(url.absoluteString == "https://one.test/silo")
+            return " Living\n Room "
+        }
+        #expect(try await controller.manageServers(request) == .string("Living Room"))
+        controller.readServerName = { _ in throw URLError(.timedOut) }
+        #expect(try await controller.manageServers(request) == .string("Living Room"))
+        #expect(!controller.reloadServer)
+        #expect(!server.isLastUsed)
+    }
+}

@@ -93,7 +93,9 @@ export function AppShell({ snapshot }: { snapshot: AppStateSnapshot }) {
         ) : null}
       </div>
       <DialogPresence>
-        {managing ? <ServerManager onClose={() => setManaging(false)} /> : null}
+        {managing ? (
+          <ServerManager unavailable={unavailable} onClose={() => setManaging(false)} />
+        ) : null}
       </DialogPresence>
     </ServerManagerContext.Provider>
   );

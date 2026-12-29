@@ -156,15 +156,15 @@ nonisolated struct LiveServerAdvertisementChecker: ServerAdvertisementChecking {
             guard identity == advertisement.serverID else { return nil }
             let name = try? await client.fetchServerName(baseURL: address)
             return DiscoveredServer(
-                id: identity, name: Self.displayName(name ?? advertisement.instanceName), address: address)
+                id: identity, name: Self.displayName(name ?? advertisement.instanceName) ?? "Silo", address: address)
         }
         return nil
     }
 
-    static func displayName(_ raw: String) -> String {
+    static func displayName(_ raw: String) -> String? {
         let visible = raw.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) }
         let name = String(String.UnicodeScalarView(visible)).trimmingCharacters(in: .whitespacesAndNewlines)
-        return name.isEmpty ? "Silo" : String(name.prefix(80))
+        return name.isEmpty ? nil : String(name.prefix(80))
     }
 }
 
