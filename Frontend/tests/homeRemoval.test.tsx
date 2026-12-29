@@ -90,21 +90,37 @@ function homeWith(data: HomeState | undefined): HomeScreenState {
   };
 }
 
+function renderHome(home: HomeScreenState, onEditHome?: () => void) {
+  const page = document.createElement("div");
+  page.innerHTML = renderToStaticMarkup(
+    <HomeScreen
+      home={home}
+      onEditHome={onEditHome}
+      openTitle={noop}
+      openSection={noop}
+      playCard={noop}
+    />,
+  );
+  return page;
+}
+
+it("offers Edit Home alongside retry after a failed initial load only when connected", () => {
+  const home = homeWith(undefined);
+  home.error = { code: "internal_error", message: "Unable to load rows" };
+  const actions = (onEditHome?: () => void) =>
+    Array.from(
+      renderHome(home, onEditHome).querySelectorAll("button"),
+      (button) => button.textContent,
+    );
+
+  expect(actions(noop)).toEqual(["Try again", "Edit Home"]);
+  expect(actions()).toEqual(["Try again"]);
+});
+
 it("keeps Edit Home in the heading even when there are no rows", () => {
   const home = homeWith({ ...state([]), rows: [] });
-  const heading = (onEditHome?: () => void) => {
-    const page = document.createElement("div");
-    page.innerHTML = renderToStaticMarkup(
-      <HomeScreen
-        home={home}
-        onEditHome={onEditHome}
-        openTitle={noop}
-        openSection={noop}
-        playCard={noop}
-      />,
-    );
-    return page.querySelector("header button");
-  };
+  const heading = (onEditHome?: () => void) =>
+    renderHome(home, onEditHome).querySelector("header button");
 
   const edit = heading(noop);
   expect(edit?.textContent).toBe("Edit Home");

@@ -99,6 +99,7 @@ export function HomeScreen({
         title={t("Unable to load Home")}
         detail={home.error.message}
         retry={home.reload}
+        secondary={onEditHome ? { label: t("Edit Home"), onClick: onEditHome } : undefined}
       />
     );
   }
