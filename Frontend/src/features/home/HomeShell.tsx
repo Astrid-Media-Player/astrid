@@ -630,7 +630,7 @@ export function HomeShell({
     {},
     profileID,
   ).data;
-  const [accountDialog, setAccountDialog] = useState<"requests" | "inbox" | "homeLayout">();
+  const [personalDialog, setPersonalDialog] = useState<"requests" | "inbox" | "homeLayout">();
   const metadataCaps = useCommandState<MetadataCapabilities>(
     Commands.metadataCapabilities,
     {},
@@ -1560,18 +1560,6 @@ export function HomeShell({
                             <Icon name="settings" size={18} />
                             <span>{t("Settings")}</span>
                           </button>
-                          <button
-                            className="astrid-account-menu__item"
-                            role="menuitem"
-                            disabled={serverUnavailable}
-                            onClick={() => {
-                              closeAccountMenu();
-                              setAccountDialog("homeLayout");
-                            }}
-                          >
-                            <Icon name="home" size={18} />
-                            <span>{t("Edit Home")}</span>
-                          </button>
                           {personalSupport?.requests ? (
                             <button
                               className="astrid-account-menu__item"
@@ -1579,7 +1567,7 @@ export function HomeShell({
                               disabled={serverUnavailable}
                               onClick={() => {
                                 closeAccountMenu();
-                                setAccountDialog("requests");
+                                setPersonalDialog("requests");
                               }}
                             >
                               <Icon name="request" size={18} />
@@ -1593,7 +1581,7 @@ export function HomeShell({
                               disabled={serverUnavailable}
                               onClick={() => {
                                 closeAccountMenu();
-                                setAccountDialog("inbox");
+                                setPersonalDialog("inbox");
                               }}
                             >
                               <Icon name="notifications" size={18} />
@@ -1645,12 +1633,12 @@ export function HomeShell({
           />
 
           <DialogPresence>
-            {accountDialog === "homeLayout" ? (
-              <HomeLayoutDialog onClose={() => setAccountDialog(undefined)} />
-            ) : accountDialog === "requests" ? (
-              <RequestsDialog onClose={() => setAccountDialog(undefined)} openTitle={openTitle} />
-            ) : accountDialog === "inbox" ? (
-              <InboxDialog onClose={() => setAccountDialog(undefined)} openTitle={openTitle} />
+            {personalDialog === "homeLayout" ? (
+              <HomeLayoutDialog onClose={() => setPersonalDialog(undefined)} />
+            ) : personalDialog === "requests" ? (
+              <RequestsDialog onClose={() => setPersonalDialog(undefined)} openTitle={openTitle} />
+            ) : personalDialog === "inbox" ? (
+              <InboxDialog onClose={() => setPersonalDialog(undefined)} openTitle={openTitle} />
             ) : null}
           </DialogPresence>
 
@@ -1747,6 +1735,9 @@ export function HomeShell({
                           }}
                           firstLibraryDestination={firstLibraryDestination}
                           home={home}
+                          onEditHome={
+                            serverUnavailable ? undefined : () => setPersonalDialog("homeLayout")
+                          }
                           openTitle={openTitle}
                           openWrapped={openWrapped}
                           openCollection={openCollection}
@@ -2017,6 +2008,7 @@ function RouteView({
   openDownloadSettings,
   firstLibraryDestination,
   home,
+  onEditHome,
   openTitle,
   openWrapped,
   openCollection,
@@ -2049,6 +2041,7 @@ function RouteView({
   openDownloadSettings: () => void;
   firstLibraryDestination?: SidebarId;
   home: HomeScreenState;
+  onEditHome?: () => void;
   openTitle: (itemID: string) => void;
   /** Absent when the profile cannot open Silo Wrapped. */
   openWrapped?: (from: Element) => void;
@@ -2236,6 +2229,7 @@ function RouteView({
           return (
             <HomeScreen
               home={home}
+              onEditHome={onEditHome}
               openCollection={openCollection}
               openTitle={openTitle}
               openSection={openSection}

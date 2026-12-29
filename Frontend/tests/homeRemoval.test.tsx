@@ -90,6 +90,44 @@ function homeWith(data: HomeState | undefined): HomeScreenState {
   };
 }
 
+function renderHome(home: HomeScreenState, onEditHome?: () => void) {
+  const page = document.createElement("div");
+  page.innerHTML = renderToStaticMarkup(
+    <HomeScreen
+      home={home}
+      onEditHome={onEditHome}
+      openTitle={noop}
+      openSection={noop}
+      playCard={noop}
+    />,
+  );
+  return page;
+}
+
+it("offers Edit Home alongside retry after a failed initial load only when connected", () => {
+  const home = homeWith(undefined);
+  home.error = { code: "internal_error", message: "Unable to load rows" };
+  const actions = (onEditHome?: () => void) =>
+    Array.from(
+      renderHome(home, onEditHome).querySelectorAll("button"),
+      (button) => button.textContent,
+    );
+
+  expect(actions(noop)).toEqual(["Try again", "Edit Home"]);
+  expect(actions()).toEqual(["Try again"]);
+});
+
+it("keeps Edit Home in the heading even when there are no rows", () => {
+  const home = homeWith({ ...state([]), rows: [] });
+  const heading = (onEditHome?: () => void) =>
+    renderHome(home, onEditHome).querySelector("header button");
+
+  const edit = heading(noop);
+  expect(edit?.textContent).toBe("Edit Home");
+  expect(edit?.hasAttribute("disabled")).toBe(false);
+  expect(heading()?.hasAttribute("disabled")).toBe(true);
+});
+
 // Removing a card from Continue Watching answers a refreshed Home page. The
 // screen must render that page from the shell's state: it previously fetched
 // its own copy of `home.layout`, so the card stayed until the screen was left
