@@ -1892,6 +1892,7 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   background: rgba(0, 0, 0, 0.45);
 }
 
+.astrid-detail__resume-progress > span,
 .astrid-detail__poster-progress > span {
   display: block;
   height: 100%;
@@ -1918,6 +1919,32 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
 .astrid-detail__actions .astrid-button[data-variant="primary"]:disabled {
   filter: grayscale(1);
   pointer-events: none;
+}
+
+.astrid-detail__resume {
+  overflow-wrap: anywhere;
+  font-size: var(--text-headline);
+  font-weight: var(--weight-medium);
+  display: grid;
+  gap: var(--space-1);
+}
+
+.astrid-detail__resume-time {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-regular);
+  color: var(--detail-muted);
+}
+
+.astrid-detail__resume-progress {
+  width: min(180px, 100%);
+  height: 5px;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--segment-selected);
 }
 
 .astrid-detail__meta > .astrid-skeleton {

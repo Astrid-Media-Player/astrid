@@ -29,6 +29,7 @@ import type {
   DownloadsLibraryState,
   PlaybackStateSnapshot,
   SeasonSummaryPayload,
+  TitleDetailPayload,
   TitleDetailState,
   TitleThemeMusicPayload,
 } from "../../bridge/types";
@@ -448,6 +449,7 @@ export function TitleDetailScreen({
       : detail.isSeries
         ? playableSeriesPlayEpisode?.downloadID
         : undefined;
+  const resume = primaryOfflineDownloadID ? undefined : detail.seriesResume;
   const seasonsForDialog = seasons.map((season) => ({
     seasonNumber: season.seasonNumber,
     label: season.label || t("Season {number}", { number: String(season.seasonNumber) }),
@@ -1206,7 +1208,11 @@ export function TitleDetailScreen({
                       : undefined
                   }
                 >
-                  {primaryOfflineDownloadID ? t("Play Download") : detail.playLabel || t("Play")}
+                  {primaryOfflineDownloadID
+                    ? t("Play Download")
+                    : resume?.code
+                      ? t("Resume {code}", { code: resume.code })
+                      : detail.playLabel || t("Play")}
                 </Button>
               ) : null}
               {detail.playUnavailableReason && !primaryOfflineDownloadID ? (
@@ -1382,6 +1388,7 @@ export function TitleDetailScreen({
               </ContextMenu>
             </div>
 
+            {resume && <SeriesResume resume={resume} />}
             {detail.isSeries && title.data?.itemID === itemID && (
               <UpcomingEpisodes
                 key={`upcoming-${detail.id}`}
@@ -2788,6 +2795,33 @@ function episodeLabel(detail: { seasonNumber?: number; episodeNumber?: number })
   const episode = detail.episodeNumber;
   if (season === undefined || episode === undefined) return "";
   return t("Season {season} Episode {episode}", { season, episode });
+}
+
+function SeriesResume({ resume }: { resume: NonNullable<TitleDetailPayload["seriesResume"]> }) {
+  const { title, fraction, remainingMinutes } = resume;
+  if (!title && fraction === undefined && remainingMinutes === undefined) return null;
+  return (
+    <div className="astrid-detail__resume">
+      {title}
+      {fraction !== undefined || remainingMinutes !== undefined ? (
+        <div className="astrid-detail__resume-time">
+          {fraction !== undefined && (
+            <div
+              className="astrid-detail__resume-progress"
+              role="progressbar"
+              aria-label={t("Episode progress")}
+              aria-valuenow={fraction * 100}
+              aria-valuetext={t("{percent} watched", { percent: formatPercent(fraction) })}
+            >
+              <span style={{ width: `${fraction * 100}%` }} />
+            </div>
+          )}
+          {remainingMinutes !== undefined &&
+            t("{runtime} left", { runtime: runtimeLabel(remainingMinutes) })}
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
 function runtimeLabel(minutes: number) {

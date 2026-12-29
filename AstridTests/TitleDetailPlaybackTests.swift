@@ -221,7 +221,7 @@ struct TitleDetailPlaybackTests {
     /// Several incomplete episodes resume the most recently watched one, using
     /// the profile's progress recency.
     @Test
-    func severalIncompleteEpisodesResumeTheMostRecentlyWatched() async {
+    func severalIncompleteEpisodesResumeTheMostRecentlyWatched() async throws {
         let client = SeriesPlaybackStub(
             seasons: [SeriesPlaybackStub.season(1, episodes: [
                 .init(id: "e1", season: 1, number: 1, position: 600, duration: 2700),
@@ -235,7 +235,41 @@ struct TitleDetailPlaybackTests {
         let page = model(client)
         await page.load()
 
+        let detail = try #require(page.detail)
+        let payload = WebSessionController.titleDetail(detail, model: page)
         #expect(page.playResolution?.plan?.targetEpisodeID == "e2")
+        #expect(payload.playItemID == "e2")
+        #expect(payload.seriesResume?.code == "S1 E2")
+        #expect(payload.seriesResume?.title == "Episode 2")
+        #expect(payload.seriesResume?.fraction == 600.0 / 2700)
+        #expect(payload.seriesResume?.remainingMinutes == 35)
+    }
+
+    @Test
+    func resumeContextTracksPlaybackAndOmitsUnknownMetadata() async throws {
+        let client = SeriesPlaybackStub(seasons: [SeriesPlaybackStub.season(1, episodes: [
+            .init(id: "e1", season: 1, number: 0, position: 120, title: "  ")
+        ])])
+        let page = model(client)
+        await page.load()
+        let detail = try #require(page.detail)
+        let initial = try #require(WebSessionController.titleDetail(detail, model: page).seriesResume)
+        #expect(initial.code == nil)
+        #expect(initial.title == nil)
+        #expect(initial.fraction == nil)
+        #expect(initial.remainingMinutes == nil)
+
+        client.episodesBySeason[1] = [.init(id: "e1", season: 1, number: 1, position: 151, duration: 600)]
+        await page.refreshPlaybackState()
+        let updated = try #require(WebSessionController.titleDetail(detail, model: page).seriesResume)
+        #expect(updated.fraction == 151.0 / 600)
+        #expect(updated.remainingMinutes == 8)
+
+        client.episodesBySeason[1] = [.init(id: "e1", season: 1, number: 1)]
+        await page.refreshPlaybackState()
+        let unwatched = WebSessionController.titleDetail(detail, model: page)
+        #expect(unwatched.seriesResume == nil)
+        #expect(unwatched.playLabel == "Play from episode 1")
     }
 
     // MARK: - Refresh after playback
@@ -280,6 +314,7 @@ private final class SeriesPlaybackStub: TitlePageClient, @unchecked Sendable {
         var played = false
         var position: Double?
         var duration: Double?
+        var title: String?
     }
 
     struct SeasonSeed {
@@ -360,7 +395,7 @@ private final class SeriesPlaybackStub: TitlePageClient, @unchecked Sendable {
             if let duration = seed.duration { userData["duration_seconds"] = duration }
             return [
                 "content_id": seed.id, "season_number": seed.season, "episode_number": seed.number,
-                "title": "Episode \(seed.number)", "runtime": 45, "air_date": "2024-01-01",
+                "title": seed.title ?? "Episode \(seed.number)", "runtime": 45, "air_date": "2024-01-01",
                 "files": [["file_id": seed.id, "hdr": false, "file_size": 1024]],
                 "user_data": userData
             ]
