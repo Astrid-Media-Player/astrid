@@ -39,8 +39,9 @@ struct SearchTests {
 
     @Test
     func scopesFollowTheVideoWithEpisodesCapability() {
-        #expect(SearchMediaScope.available(serverSupportsVideoWithEpisodes: true) == [.all, .video, .videoWithEpisodes, .movie, .series, .episode])
-        #expect(SearchMediaScope.available(serverSupportsVideoWithEpisodes: false) == [.all, .video, .movie, .series, .episode])
+        #expect(SearchMediaScope.available(serverSupportsVideoWithEpisodes: true) ==
+            [.all, .video, .videoWithEpisodes, .movie, .series, .episode, .audiobook])
+        #expect(SearchMediaScope.available(serverSupportsVideoWithEpisodes: false) == [.all, .video, .movie, .series, .episode, .audiobook])
         #expect(SearchMediaScope.videoWithEpisodes.wireValue(serverSupportsVideoWithEpisodes: false) == "video")
         #expect(SearchMediaScope.videoWithEpisodes.wireValue(serverSupportsVideoWithEpisodes: true) == "video_with_episodes")
         #expect(SearchMediaScope.movie.wireValue(serverSupportsVideoWithEpisodes: false) == "movie")

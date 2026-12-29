@@ -1,3 +1,4 @@
+import { AudiobookDetailView } from "./AudiobookDetailView";
 import { errorMessage } from "../../bridge/client";
 import { useLibraryTerms } from "../../libraryTerms";
 import { SearchInput } from "../../components/forms/SearchInput";
@@ -1060,6 +1061,18 @@ export function TitleDetailScreen({
   const seasonEpisodes =
     detail.seasonNumber !== undefined ? (episodesBySeason[String(detail.seasonNumber)] ?? []) : [];
 
+  if (detail.audiobook) {
+    return (
+      <AudiobookDetailView
+        detail={detail}
+        book={detail.audiobook}
+        openTitle={openTitle}
+        setFavorite={setFavorite}
+        setWatched={setWatched}
+        offline={isServerUnavailable}
+      />
+    );
+  }
   return (
     <div className="astrid-detail">
       {detail.isEpisode ? (

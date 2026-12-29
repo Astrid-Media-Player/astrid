@@ -274,6 +274,7 @@ extension HomeClient: LibraryTabsReading {
         switch kind {
         case .movies: "movie"
         case .tvShows: "series"
+        case .audiobooks: "audiobook"
         case .other: nil
         }
     }

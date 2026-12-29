@@ -228,6 +228,11 @@ extension PlayerSession {
 
     /// The part that follows the one playing, when Silo saves the whole title.
     var nextPart: NextPart? {
+        if let book = originalWatch?.audiobookTimeline,
+           let playing = model.plan?.effectiveMediaFileID ?? originalRequest?.fileID,
+           let part = book.next(after: playing) {
+            return NextPart(fileID: part.fileID, tracks: nil)
+        }
         guard originalRequest?.usesItemTimeline == true, let watch = originalWatch,
               let playing = model.plan?.effectiveMediaFileID,
               let fileID = watch.part(after: playing)?.fileID else { return nil }
@@ -470,5 +475,14 @@ extension PlayerSession {
             await model.finishEpisode()
         }
         endSessionOnServer()
+    }
+}
+
+extension PlayerSession {
+    /// The advertised feature set in the shape the capability probe consumes.
+    var serverCapabilityView: PlaybackCapabilities {
+        PlaybackCapabilities(
+            installationID: installationID, revision: nil, state: nil, isAllowed: true,
+            protocolVersions: [3], features: serverFeatures, deliveries: [])
     }
 }

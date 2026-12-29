@@ -22,13 +22,17 @@ struct InWindowPlayer: View {
 
     var body: some View {
         if let model = stage.model {
-            switch stage.mode {
-            case .hidden:
-                EmptyView()
-            case .full:
-                fullPlayer(model)
-            case .mini:
-                PictureInPicturePlayer(stage: stage, model: model)
+            if let request = stage.currentRequest, let book = request.watch.audiobookTimeline, stage.mode != .hidden {
+                AudiobookPlayer(stage: stage, model: model, request: request, book: book)
+            } else {
+                switch stage.mode {
+                case .hidden:
+                    EmptyView()
+                case .full:
+                    fullPlayer(model)
+                case .mini:
+                    PictureInPicturePlayer(stage: stage, model: model)
+                }
             }
         }
     }

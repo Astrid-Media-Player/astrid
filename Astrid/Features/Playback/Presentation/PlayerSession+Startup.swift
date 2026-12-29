@@ -78,7 +78,7 @@ extension PlayerSession {
 
     func confirmStartup(at position: Double) {
         guard !model.hasVideo,
-              startup.observe(position: position, hasFrame: shownFirstFrame,
+              startup.observe(position: position, hasFrame: shownFirstFrame || originalWatch?.isAudiobook == true,
                               playing: model.wantsToPlay && !seeking) else { return }
         startupTask?.cancel()
         coordinator.noteFirstFrame()

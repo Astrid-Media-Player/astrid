@@ -21,6 +21,7 @@ extension PlayerSession {
     /// released on pause, end, failure and teardown so nothing keeps the
     /// screen lit once playback stops.
     func acquireDisplaySleepAssertion() {
+        guard originalWatch?.isAudiobook != true else { return }
         displaySleep.hold()
     }
 
@@ -51,7 +52,11 @@ extension PlayerSession {
         if started {
             reportPlanSummary(for: plan)
             if let position = coordinator.sourcePosition() {
-                onProgressSample?(position, plan.sourceDurationSeconds ?? model.scrubbableDuration ?? position)
+                let length = plan.sourceDurationSeconds ?? model.scrubbableDuration
+                if originalWatch?.isAudiobook != true || position != lastBookSample || model.stage == .ended {
+                    let point = originalWatch?.isAudiobook == true && model.stage == .ended ? length ?? position : position
+                    onProgressSample?(point, length ?? position)
+                }
                 sample = progress.allocate(sourcePosition: position, isPaused: true)
             }
         }

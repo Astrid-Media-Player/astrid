@@ -158,7 +158,9 @@ extension PlayerSession {
         nowPlaying.onPlay = { [weak self] in self?.model.onPlay() }
         nowPlaying.onPause = { [weak self] in self?.pause() }
         nowPlaying.onToggle = { [weak self] in self?.toggle() }
-        nowPlaying.onSeek = { [weak self] in self?.seek(toSourcePosition: $0) }
+        nowPlaying.onSeek = { [weak self] position in
+            if let seek = self?.model.onBookSeek { seek(position) } else { self?.seek(toSourcePosition: position) }
+        }
         nowPlaying.onPrevious = { [weak self] in self?.model.goToPreviousEpisode() }
         nowPlaying.onNext = { [weak self] in self?.model.goToNextEpisode() }
         nowPlaying.onSkip = { [weak self] in self?.model.skip(by: $0) }
@@ -173,7 +175,7 @@ extension PlayerSession {
 
     func publishNowPlaying(duration: Double?) {
         nowPlaying.start(
-            title: model.title, subtitle: model.subtitle, duration: duration,
+            title: model.title, subtitle: model.subtitle, duration: originalWatch?.audiobookTimeline?.duration ?? duration,
             artwork: nowPlayingArtworkRequest())
     }
 

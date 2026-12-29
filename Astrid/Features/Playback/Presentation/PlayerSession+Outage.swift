@@ -70,7 +70,7 @@ extension PlayerSession {
         let source = coordinator.sourcePosition() ?? playerSeconds
         if source != model.positionSeconds { noteClockMoved() }
         model.update(positionSeconds: source)
-        nowPlaying.update(positionSeconds: source, isPlaying: model.isPlaying, rate: model.speed)
+        nowPlaying.update(positionSeconds: model.bookOffset + source, isPlaying: model.isPlaying, rate: model.speed)
         notePlaybackTick(position: source, playing: model.isPlaying)
         updateSubtitleCue(at: source)
         evaluatePlayingNext(at: source)

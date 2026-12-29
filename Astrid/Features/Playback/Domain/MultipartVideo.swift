@@ -15,6 +15,7 @@ import Foundation
 nonisolated struct NextPart: Sendable {
     let fileID: Int
     let tracks: TitleTrackChoice?
+    var position: Double = 0
 }
 
 nonisolated extension PlayableVersion {

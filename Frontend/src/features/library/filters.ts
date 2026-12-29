@@ -24,6 +24,9 @@ export interface LibrarySortOption {
 export const LIBRARY_SORT_OPTIONS: readonly LibrarySortOption[] = [
   { id: "title:asc", label: "Title A–Z", sort: { field: "title", order: "asc" } },
   { id: "title:desc", label: "Title Z–A", sort: { field: "title", order: "desc" } },
+  { id: "author:asc", label: "Author", sort: { field: "author", order: "asc" } },
+  { id: "narrator:asc", label: "Narrator", sort: { field: "narrator", order: "asc" } },
+  { id: "series:asc", label: "Series", sort: { field: "series", order: "asc" } },
   { id: "added_at:desc", label: "Recently Added", sort: { field: "added_at", order: "desc" } },
   { id: "progress:desc", label: "Progress", sort: { field: "progress", order: "desc" } },
   { id: "plays:desc", label: "Plays", sort: { field: "plays", order: "desc" } },
@@ -146,6 +149,12 @@ export function libraryBrowsePayload(
 /** The visible label of an applied filter criterion. */
 export function libraryFilterLabel(filter: LibraryFilter): string {
   switch (filter.kind) {
+    case "author":
+      return t("Author: {name}", { name: filter.value });
+    case "narrator":
+      return t("Narrator: {name}", { name: filter.value });
+    case "series":
+      return t("Series: {name}", { name: filter.value });
     case "genre":
       return t("Genre: {genre}", { genre: filter.value });
     case "year":

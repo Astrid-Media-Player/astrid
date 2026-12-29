@@ -66,7 +66,7 @@ nonisolated struct PlaybackStarter: Sendable {
         // rendering and continuation.
         let effective = try await Self.effectiveSettings(client, scope: scope)
         let chosen = Self.chosenVersion(in: watch, broadcast: broadcast, tracks: tracks, quality: effective.preferredQuality)
-        let pinsFile = tracks?.pinsFile == true && tracks?.fileID == chosen?.fileID && server.has(.fixedMediaFile)
+        let pinsFile = (watch.isAudiobook || (tracks?.pinsFile == true && tracks?.fileID == chosen?.fileID)) && server.has(.fixedMediaFile)
         let (version, position) = try Self.opening(
             chosen, of: watch, at: startPosition, in: positionFileID, placesParts: broadcast == nil && server.has(.multipartItemTimeline))
         guard let fileID = version.fileID else {
@@ -106,8 +106,8 @@ nonisolated struct PlaybackStarter: Sendable {
             server: server, estimateKbps: connection.estimateKbps,
             // The channel moved on while the reads above were answered.
             startPositionSeconds: broadcast?.startPosition(in: version, of: watch) ?? position,
-            qualityPreference: effective.preferredQuality, audio: audio, broadcast: broadcast?.selection,
-            pinsFile: pinsFile))
+            qualityPreference: watch.isAudiobook ? "original" : effective.preferredQuality, audio: audio, broadcast: broadcast?.selection,
+            pinsFile: pinsFile, clientTimeline: watch.isAudiobook && watch.versions.count > 1))
         var request = Self.playbackRequest(
             start: PlaybackFacts(
                 startRequest: startRequest, transport: transport, server: server,
@@ -149,6 +149,7 @@ nonisolated struct PlaybackStarter: Sendable {
     private static func opening(
         _ chosen: PlayableVersion?, of watch: WatchState, at position: Double?, in positionFileID: Int?, placesParts: Bool
     ) throws -> (PlayableVersion, Double?) {
+        if watch.isAudiobook { return try watch.bookOpening(position: position, fileID: positionFileID) }
         guard let chosen else { throw PlaybackStartError.noVersions }
         guard placesParts, watch.hasVideoParts else { return (chosen, position) }
         if let positionFileID {
@@ -192,6 +193,7 @@ nonisolated struct PlaybackStarter: Sendable {
         /// How a channel's version was chosen; nil for a library play.
         let broadcast: Broadcast.Selection?
         let pinsFile: Bool
+        let clientTimeline: Bool
     }
 
     private struct PlaybackFacts {
@@ -224,7 +226,7 @@ nonisolated struct PlaybackStarter: Sendable {
             // point (§2.2). A plan's explicit start position is always sent:
             // `0` starts over, anything else resumes there.
             startPositionSeconds: facts.startPositionSeconds,
-            progressPersistence: facts.broadcast == nil ? .server : .client,
+            progressPersistence: facts.broadcast == nil && !facts.clientTimeline ? .server : .client,
             audioTrack: facts.audio,
             subtitleTrack: nil,
             metered: nil,
@@ -267,7 +269,7 @@ nonisolated struct PlaybackStarter: Sendable {
             autoPlayNext: facts.effective.autoPlayNext && !facts.startRequest.isBroadcast,
             prompts: facts.startRequest.isBroadcast
                 ? facts.effective.playbackPrompts.withoutNextUp : facts.effective.playbackPrompts,
-            skipIntervals: facts.effective.videoSkipIntervals,
+            skipIntervals: facts.watch.isAudiobook ? facts.effective.audiobookSkipIntervals : facts.effective.videoSkipIntervals,
             markerSkips: facts.effective.markerSkips,
             timeFormat: facts.effective.playerTimeFormat,
             transport: facts.transport,
@@ -415,6 +417,12 @@ nonisolated extension EffectiveSettings {
     /// The profile's configured video skip intervals (`player.video_skip_back_seconds`
     /// and `player.video_skip_forward_seconds`), with the manifest defaults when
     /// the server does not send a usable value.
+    var audiobookSkipIntervals: PlaybackSkipIntervals {
+        PlaybackSkipIntervals.resolved(
+            backSeconds: items.first { $0.key == "player.audiobook_skip_back_seconds" }?.value?.numberValue() ?? 15,
+            forwardSeconds: items.first { $0.key == "player.audiobook_skip_forward_seconds" }?.value?.numberValue() ?? 30)
+    }
+
     var videoSkipIntervals: PlaybackSkipIntervals {
         PlaybackSkipIntervals.resolved(
             backSeconds: items.first(where: { $0.key == "player.video_skip_back_seconds" })?

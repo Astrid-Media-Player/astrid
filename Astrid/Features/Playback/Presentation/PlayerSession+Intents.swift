@@ -19,11 +19,17 @@ extension PlayerSession {
         if model.stage == .paused { model.update(stage: .playing) }
         syncControlsVisibility()
         if let live { seek(toSourcePosition: live) }
+        if let listeningPause {
+            self.listeningPause = nil
+            let rewind = AudiobookTimeline.rewind(after: nowSeconds() - listeningPause)
+            if rewind > 0 { model.skip(by: -rewind) }
+        }
         engine.play()
         reportProgressNow()
     }
 
     func pause() {
+        if originalWatch?.isAudiobook == true, model.wantsToPlay { listeningPause = nowSeconds() }
         model.stillWatching.automaticStarts = 0
         model.flashPlayPause(isPause: true)
         model.update(wantsToPlay: false)
@@ -72,6 +78,7 @@ extension PlayerSession {
 
     private func seek(toSourcePosition position: Double, tolerance: Double) {
         model.stillWatching.automaticStarts = 0
+        listeningPause = nil
         guard let plan = coordinator.currentPlan else { return }
         if !model.wantsToPlay { model.channel?.hasSoughtWhilePaused = true }
         let lower = max(0, position)

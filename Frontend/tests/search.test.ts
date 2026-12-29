@@ -39,6 +39,15 @@ function state(ids: string[], extra: Partial<SearchState> = {}): SearchState {
 }
 
 describe("search bridge commands", () => {
+  it("labels audiobook results with their author and media type", () => {
+    expect(
+      resultDetails(
+        { ...card("book"), kind: "audiobook", subtitle: "Frank Herbert" },
+        libraryTerms(),
+      ),
+    ).toBe("Audiobook · Frank Herbert");
+    expect(Commands.audiobookGroups).toBe("library.audiobookGroups");
+  });
   it("names the search commands", () => {
     expect(Commands.searchQuery).toBe("search.query");
     expect(Commands.searchMore).toBe("search.more");

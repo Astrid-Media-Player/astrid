@@ -207,6 +207,7 @@ export const Commands = {
   libraryBrowse: "library.browse",
   /** The genre and other facet values available to filter a library. */
   libraryFilters: "library.filters",
+  audiobookGroups: "library.audiobookGroups",
   /** The alphabet index of a title-ordered, filtered library. */
   libraryLetters: "library.letters",
   /** Loads a window of the library starting at a list position (letter jump). */
@@ -634,7 +635,7 @@ export interface AppLanguagePayload {
 // Media browsing payloads (shapes for the upcoming screen migration)
 // ---------------------------------------------------------------------------
 
-export type LibraryKind = "movies" | "tvShows" | "other";
+export type LibraryKind = "movies" | "tvShows" | "audiobooks" | "other";
 
 export interface LibrarySummary {
   id: string;
@@ -1092,6 +1093,7 @@ export interface CatalogCardPayload {
    * Absent on other lists, and for a title the server gave no value. */
   sortProgressRatio?: number;
   sortPlayCount?: number;
+  listeningSeconds?: number;
 }
 
 export interface CollectionCardPayload {
@@ -1124,7 +1126,7 @@ export interface HomeSectionPayload {
   relatedDestination?: string;
 }
 
-export type LibraryKindPayload = "movies" | "tvShows" | "other";
+export type LibraryKindPayload = "movies" | "tvShows" | "audiobooks" | "other";
 
 export interface LibraryPayload {
   id: string;
@@ -1257,7 +1259,16 @@ export interface CatalogGridState {
 /** One criterion applied to a library's title grid. Extend `kind` as more
  * filter criteria are supported; each maps to a documented catalog query. */
 export interface LibraryFilterPayload {
-  kind: "genre" | "year" | "content_rating" | "resolution" | "audio_language" | "subtitle_language";
+  kind:
+    | "author"
+    | "narrator"
+    | "series"
+    | "genre"
+    | "year"
+    | "content_rating"
+    | "resolution"
+    | "audio_language"
+    | "subtitle_language";
   value: string;
 }
 
@@ -1276,6 +1287,9 @@ export interface LibraryFiltersState {
 /** How a library's title grid is ordered. */
 export interface LibrarySortPayload {
   field:
+    | "author"
+    | "narrator"
+    | "series"
     | "title"
     | "added_at"
     | "progress"
@@ -1495,7 +1509,27 @@ export interface TitleClip {
   url?: string;
 }
 
+export interface AudiobookDetail {
+  authors: string[];
+  narrators: string[];
+  publisher?: string;
+  series?: string;
+  narrations: { id: string; names: string[] }[];
+  duration?: number;
+  position?: number;
+  currentChapter?: number;
+  remaining?: number;
+  playable: boolean;
+  chapters: { title: string; start: number; duration?: number }[];
+}
+
+export interface AudiobookGroups {
+  items: { name: string; count: number; duration: number; cover?: string }[];
+  nextCursor?: string;
+}
+
 export interface TitleDetailPayload {
+  audiobook?: AudiobookDetail;
   extras?: TitleClip[];
   trailers?: TitleClip[];
   logoURL?: string;
@@ -2079,7 +2113,8 @@ export interface PersonState {
 
 // --- Search ----------------------------------------------------------------
 
-export type SearchScope = "all" | "video_with_episodes" | "video" | "movie" | "series" | "episode";
+export type SearchScope =
+  "audiobook" | "all" | "video_with_episodes" | "video" | "movie" | "series" | "episode";
 
 export interface SearchScopePayload {
   id: SearchScope;

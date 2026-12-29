@@ -232,6 +232,8 @@ final class PlayerSession {
     /// runs once per playback, off the playback path.
     var playingNext: (loader: PlayingNextLoader, request: PlaybackRequest)?
     /// Streamed playback progress mirrored into the local offline progress row.
+    var lastBookSample: Double?
+    var listeningPause: Double?
     var onProgressSample: (@MainActor (Double, Double) -> Void)?
     /// The next-item lookup in flight, cancelled when the session finishes.
     var playingNextTask: Task<Void, Never>?
@@ -274,13 +276,6 @@ final class PlayerSession {
         self.capabilityProbe = capabilityProbe
         self.progress = PlaybackProgressReporter(installationID: installationID)
         coordinator.wantsToPlay = { [weak model] in model?.wantsToPlay ?? true }
-    }
-
-    /// The advertised feature set in the shape the capability probe consumes.
-    var serverCapabilityView: PlaybackCapabilities {
-        PlaybackCapabilities(
-            installationID: installationID, revision: nil, state: nil, isAllowed: true,
-            protocolVersions: [3], features: serverFeatures, deliveries: [])
     }
 
     /// Translates engine facts into what the window shows.

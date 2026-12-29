@@ -161,6 +161,8 @@ final class PlayerModel {
     @ObservationIgnored var onPause: () -> Void = {}
     @ObservationIgnored var onSeek: (Double) -> Void = { _ in }
     /// A relative skip, already resolved to its source position.
+    @ObservationIgnored var onBookSeek: ((Double) -> Void)?
+    var bookOffset: Double = 0
     @ObservationIgnored var onSkip: (Double) -> Void = { _ in }
     /// Navigates to the previous/next episode of the current season.
     @ObservationIgnored var onPreviousEpisode: () -> Void = {}
@@ -267,25 +269,6 @@ final class PlayerModel {
     /// (show the play triangle).
     func flashPlayPause(isPause: Bool) {
         playPauseFlash = PlayPauseFlash(id: UUID(), isPause: isPause)
-    }
-
-    /// Moves the playhead. The value is source time, which is what every other
-    /// number the window shows is in (§5).
-    func seek(toSourcePosition position: Double) {
-        onSeek(clampedToTitle(position))
-    }
-
-    func skip(by seconds: Double) {
-        onSkip(clampedToTitle(positionSeconds + seconds))
-    }
-
-    private func clampedToTitle(_ position: Double) -> Double {
-        // The lower bound always holds: a position before the media starts is
-        // never valid. The upper bound only exists when the server said how
-        // long the title is.
-        let lower = max(0, position)
-        // A channel can be paused and rewound, but never run ahead of what is on.
-        return [scrubbableDuration, channel?.livePosition?()].compactMap { $0 }.reduce(lower, min)
     }
 
     /// Turns subtitles off, or chooses a track. Off is an explicit choice: the

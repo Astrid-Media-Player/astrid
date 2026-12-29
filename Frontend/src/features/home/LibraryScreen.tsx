@@ -1,3 +1,4 @@
+import { AudiobookGroupsView, type BookAxis } from "../library/AudiobookGroupsView";
 import { Tabs } from "../../components/common/Tabs";
 import { DIALOG_CLOSE_MS } from "../../hooks/useDialogTransition";
 import { isFocusLost } from "../../hooks/useFocusTrap";
@@ -104,7 +105,9 @@ interface LibraryScreenProps {
 export function LibraryScreen(props: LibraryScreenProps) {
   const { libraryID } = props;
   const [localTab, setLocalTab] = useState<LibraryTab>("recommended");
-  const tab = props.tab ?? localTab;
+  const books = props.libraryKind === "audiobooks";
+  const [axis, setAxis] = useState<BookAxis | "books">("books");
+  const tab = books ? "library" : (props.tab ?? localTab);
   const setTab = (next: LibraryTab) => {
     if (props.onTabChange) props.onTabChange(next);
     else setLocalTab(next);
@@ -145,17 +148,31 @@ export function LibraryScreen(props: LibraryScreenProps) {
         <h1 className="astrid-page__title">{title}</h1>
         {count && <span className="astrid-library__count">{count}</span>}
       </div>
-      <Tabs
-        ariaLabel={title || t("Library sections")}
-        items={LIBRARY_TABS.map((spec) => ({
-          id: spec.id,
-          label: t(spec.label),
-          tabID: `astrid-library-tab-${spec.id}`,
-          panelID: `astrid-library-panel-${spec.id}`,
-        }))}
-        value={tab}
-        onChange={selectTab}
-      />
+      {books ? (
+        <Tabs<BookAxis | "books">
+          ariaLabel={title}
+          items={[
+            { id: "books", label: t("Books") },
+            { id: "author", label: t("Authors") },
+            { id: "narrator", label: t("Narrators") },
+            { id: "series", label: t("Series") },
+          ]}
+          value={axis}
+          onChange={setAxis}
+        />
+      ) : (
+        <Tabs
+          ariaLabel={title || t("Library sections")}
+          items={LIBRARY_TABS.map((spec) => ({
+            id: spec.id,
+            label: t(spec.label),
+            tabID: `astrid-library-tab-${spec.id}`,
+            panelID: `astrid-library-panel-${spec.id}`,
+          }))}
+          value={tab}
+          onChange={selectTab}
+        />
+      )}
     </header>
   );
 
@@ -163,7 +180,20 @@ export function LibraryScreen(props: LibraryScreenProps) {
     <div className="astrid-page--scroll astrid-library">
       {tab !== "library" && renderHeader()}
 
-      {tab === "recommended" ? (
+      {books && axis !== "books" ? (
+        <>
+          {renderHeader()}
+          <AudiobookGroupsView
+            key={libraryID + axis}
+            libraryID={libraryID}
+            axis={axis}
+            select={(value) => {
+              setFilters([{ kind: axis, value }]);
+              setAxis("books");
+            }}
+          />
+        </>
+      ) : tab === "recommended" ? (
         <TabPanel id="recommended">
           <RecommendedTab {...props} />
         </TabPanel>
@@ -405,11 +435,12 @@ function LibraryTitlesTab({
         {renderHeader(libraryCountLabel(browse.data))}
         {titles.toolbar(
           <LibraryFilterBar
+            audiobooks={kind === "audiobooks"}
             filters={filters}
             genres={filterOptions.data?.genres ?? []}
             facets={filterOptions.data}
             onShuffle={
-              support?.shuffle?.includes("library")
+              kind !== "audiobooks" && support?.shuffle?.includes("library")
                 ? () =>
                     void bridge
                       .send(Commands.personalShuffle, { kind: "library", id: libraryID })
@@ -454,11 +485,27 @@ function LibraryTitlesTab({
                 />
               ) : (
                 <StateView
-                  icon={kind === "tvShows" ? "tv" : kind === "movies" ? "movies" : "library"}
-                  title={t("Nothing in this library yet")}
-                  detail={t(
-                    "This library has no titles that this profile can see. If you've added titles to your server, check that the library is scanned and that you've been granted access.",
-                  )}
+                  icon={
+                    kind === "audiobooks"
+                      ? "audiobook"
+                      : kind === "tvShows"
+                        ? "tv"
+                        : kind === "movies"
+                          ? "movies"
+                          : "library"
+                  }
+                  title={
+                    kind === "audiobooks"
+                      ? t("No audiobooks yet")
+                      : t("Nothing in this library yet")
+                  }
+                  detail={
+                    kind === "audiobooks"
+                      ? t("Books will appear here when they’re added to this library.")
+                      : t(
+                          "This library has no titles that this profile can see. If you've added titles to your server, check that the library is scanned and that you've been granted access.",
+                        )
+                  }
                   action={onOpenHome ? { label: t("Go to Home"), onClick: onOpenHome } : undefined}
                 />
               )

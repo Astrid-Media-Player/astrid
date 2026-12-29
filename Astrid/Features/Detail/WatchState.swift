@@ -28,6 +28,8 @@ nonisolated struct WatchState: Equatable, Sendable {
     private(set) var versions: [PlayableVersion]
     /// `playback_variants[].edition_key`: the editions, recommended first.
     var editionOrder: [String] = []
+    var isAudiobook = false
+    var audiobookTimeline: AudiobookTimeline?
     /// The wide backdrop the player shows while the media is being prepared.
     /// Self-authorising: a signed server route or a direct object-storage URL
     /// (`docs/images-api.md`), so it is shown by the image loader as issued.
@@ -62,6 +64,10 @@ nonisolated struct WatchState: Equatable, Sendable {
     /// of the end (the same rule the official Apple client's detail pages
     /// use). Nil for a fresh item, one played to the end, or an unknown state.
     var savedResumePosition: Double? {
+        if isAudiobook {
+            return audiobookTimeline?.resumePoint(
+                userData?.positionSeconds, played: userData?.isPlayed, inProgress: userData?.isInProgress)
+        }
         // One part's length says nothing about a position in the whole title.
         let duration = userData?.durationSeconds
             ?? preferredVersion.flatMap { $0.isVideoPart ? nil : $0.durationSeconds }
@@ -92,6 +98,7 @@ nonisolated struct WatchUserData: Equatable, Sendable {
     let durationSeconds: Double?
     /// Whether the profile has played the item to the end.
     let isPlayed: Bool
+    let isInProgress: Bool?
     /// The file (version) last played, as the server names it.
     let lastFileID: String?
     /// The edition last played.
@@ -100,6 +107,7 @@ nonisolated struct WatchUserData: Equatable, Sendable {
     init(dictionary root: [String: Any]) {
         positionSeconds = (root["position_seconds"] as? NSNumber)?.doubleValue
         durationSeconds = (root["duration_seconds"] as? NSNumber)?.doubleValue
+        isInProgress = root["is_in_progress"] as? Bool
         isPlayed = root["played"] as? Bool ?? false
         lastFileID = (root["last_file_id"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         lastEditionKey = (root["last_edition_key"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -245,6 +253,7 @@ nonisolated extension WatchState {
 
         contentID = string("content_id")
         isEpisode = string("type") == "episode"
+        isAudiobook = string("type") == "audiobook"
         title = string("title")
         seriesTitle = string("series_title")
         year = integer("year")
@@ -269,6 +278,11 @@ nonisolated extension WatchState {
         let rawVersions = root["versions"] as? [[String: Any]] ?? []
         versions = rawVersions.enumerated().map { index, version in
             Self.version(version, titleSubtitles: index == 0 ? root["subtitles"] as? [[String: Any]] : nil)
+        }
+        if isAudiobook {
+            audiobookTimeline = AudiobookTimeline(versions.map {
+                .init(id: $0.fileID, duration: $0.durationSeconds, chapters: $0.chapters)
+            })
         }
     }
 

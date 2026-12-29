@@ -20,6 +20,7 @@ enum WebFeatureMapper {
         switch kind {
         case .movies: "movies"
         case .tvShows: "tvShows"
+        case .audiobooks: "audiobooks"
         case .other: "other"
         }
     }
@@ -64,7 +65,8 @@ enum WebFeatureMapper {
                 .flatMap(ContentRatingInterpreter.guidance(for:))
                 .map(WebContentRatingGuidance.init),
             sortProgressRatio: card.sortMetrics?.progressRatio,
-            sortPlayCount: card.sortMetrics?.playCount
+            sortPlayCount: card.sortMetrics?.playCount,
+            listeningSeconds: card.listeningSeconds
         )
     }
 
@@ -128,6 +130,7 @@ enum WebFeatureMapper {
         }
         let kinds = Set(section.items.map(\.kind))
         guard !kinds.isEmpty else { return nil }
+        if kinds == ["audiobook"] { return "audiobooks" }
         if kinds.subtracting(["movie"]).isEmpty { return "movies" }
         if kinds.subtracting(["series", "episode", "season"]).isEmpty { return "tvShows" }
         return nil

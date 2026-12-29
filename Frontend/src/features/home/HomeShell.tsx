@@ -215,8 +215,9 @@ function secondaryDestinations(): SidebarDestination[] {
  * (and their seasons/episodes). Undefined for an empty or mixed row. */
 export function familyFromCards(
   cards: Pick<CatalogCardPayload, "kind">[],
-): "movies" | "tvShows" | undefined {
+): "movies" | "tvShows" | "audiobooks" | undefined {
   if (cards.length === 0) return undefined;
+  if (cards.every((card) => card.kind === "audiobook")) return "audiobooks";
   if (cards.every((card) => card.kind === "movie")) return "movies";
   if (
     cards.every(
@@ -256,6 +257,7 @@ export function relatedLibraryID(
 
 /** The media family a title detail kind belongs to for library navigation. */
 function titleLibraryKind(kind: string | undefined): LibraryPayload["kind"] | undefined {
+  if (kind === "audiobook") return "audiobooks";
   if (kind === "movie") return "movies";
   if (kind === "series" || kind === "season" || kind === "episode") return "tvShows";
   return undefined;
@@ -1130,11 +1132,13 @@ export function HomeShell({
     id: `library:${l.id}`,
     title: l.name,
     icon:
-      l.kind === "movies"
-        ? ("movies" as const)
-        : l.kind === "tvShows"
-          ? ("tv" as const)
-          : ("library" as const),
+      l.kind === "audiobooks"
+        ? ("audiobook" as const)
+        : l.kind === "movies"
+          ? ("movies" as const)
+          : l.kind === "tvShows"
+            ? ("tv" as const)
+            : ("library" as const),
     ...libraryActivity(l.id),
   }));
   const downloadActivity = summarizeDownloadActivity(downloadsLibrary.data?.entries ?? []);

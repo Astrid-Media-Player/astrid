@@ -171,6 +171,7 @@ nonisolated enum SiloAPIEntryPoint: Equatable {
     case catalogBrowse
     /// `getCatalogFilters`: the facet values available in a scope, for filter
     /// menus (the library genre picker).
+    case audiobookGroups
     case catalogFilters
     /// `queryCatalogLetters` (`POST /api/v2/catalog/letters`): the alphabet
     /// index of a title-ordered, filtered query-source browse.
@@ -318,6 +319,7 @@ nonisolated enum SiloAPIEntryPoint: Equatable {
         // The library id is a path parameter, joined by LibraryRequestURL.
         case .librarySections: "/api/v2/library/{id}/sections"
         case .catalogBrowse: "/api/v2/catalog"
+        case .audiobookGroups: "/api/v2/catalog/audiobook-groups"
         case .catalogFilters: "/api/v2/catalog/filters"
         case .catalogLetters: "/api/v2/catalog/letters"
         case .catalogItem: "/api/v2/catalog/items/{id}"

@@ -18,7 +18,7 @@ extension TitleDetailModel {
     /// What the primary Play button does for the open page (film, series or
     /// episode). A retained title can have metadata without a playable version.
     var playResolution: PlaybackResolution? {
-        guard let detail else { return nil }
+        guard let detail, detail.audiobook == nil else { return nil }
         if detail.hasMediaFile == false, detail.kind == "movie" || detail.isEpisode {
             return .unavailable(.noMediaFile)
         }
@@ -112,6 +112,7 @@ extension TitleDetailModel {
                     durationSeconds: current.rollup?.durationSeconds,
                     lastFileID: current.rollup?.lastFileID)
             }
+            if watched { current.audiobook?.clearResume() }
             detail = current
             if current.isSeries {
                 seasons = seasons.map { season in

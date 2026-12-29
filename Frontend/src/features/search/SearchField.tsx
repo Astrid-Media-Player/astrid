@@ -263,6 +263,8 @@ export function SearchField({
 }
 
 export function resultDetails(card: CatalogCardPayload, terms: LibraryTerms) {
+  if (card.kind === "audiobook")
+    return [kindName(card.kind, terms), card.subtitle].filter(Boolean).join(" · ");
   if (card.kind === "episode")
     return [
       card.seriesTitle,

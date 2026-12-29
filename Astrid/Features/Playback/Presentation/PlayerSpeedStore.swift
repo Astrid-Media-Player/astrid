@@ -22,19 +22,22 @@ nonisolated struct PlayerSpeedStore: Equatable, Sendable {
 
     let defaults: UserDefaults
 
-    init(defaults: UserDefaults = .standard) {
+    private let key: String
+
+    init(defaults: UserDefaults = .standard, audiobook: Bool = false) {
+        key = audiobook ? "player.audiobook.speed" : Self.speedKey
         self.defaults = defaults
     }
 
     /// The saved speed, snapped to the nearest offered rate, or 1.0 on a first
     /// launch.
     var speed: Double {
-        guard defaults.object(forKey: Self.speedKey) != nil else { return Self.defaultSpeed }
-        return Self.normalize(defaults.double(forKey: Self.speedKey))
+        guard defaults.object(forKey: key) != nil else { return Self.defaultSpeed }
+        return Self.normalize(defaults.double(forKey: key))
     }
 
     func save(speed: Double) {
-        defaults.set(Self.normalize(speed), forKey: Self.speedKey)
+        defaults.set(Self.normalize(speed), forKey: key)
     }
 
     /// The speed a player starts with, applied to the engine before any media

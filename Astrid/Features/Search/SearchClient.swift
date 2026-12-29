@@ -16,6 +16,7 @@ nonisolated enum SearchMediaScope: String, CaseIterable, Sendable {
     case movie
     case series
     case episode
+    case audiobook
 
     static let profileDefaults: Set<String> = [Self.all.rawValue, Self.video.rawValue]
 
@@ -25,7 +26,7 @@ nonisolated enum SearchMediaScope: String, CaseIterable, Sendable {
             .all, .video,
             .movie,
             .series,
-            .episode
+            .episode, .audiobook
         ]
         if serverSupportsVideoWithEpisodes { scopes.insert(.videoWithEpisodes, at: 2) }
         return scopes
@@ -309,6 +310,7 @@ nonisolated struct SearchScopeTitles: Equatable, Sendable {
         case .movie: moviesTitle
         case .series: showsTitle
         case .episode: L10n.string("Episodes")
+        case .audiobook: L10n.string("Audiobooks")
         }
     }
 
