@@ -2972,18 +2972,37 @@ Source: `contracts/api/v2/openapi.json` in
 https://github.com/Silo-Server/silo-server (inspected 2026-12-28). Silo has no
 operation that edits metadata fields of several titles, so Astrid offers none.
 
-- Titles are sent in groups of 100, the documented cap of the first three
+- PATCH requests send titles in groups of 100, the documented cap of the first three
   operations. A collection accepts 500 but uses the same groups.
 - A `PATCH` applies to its whole group or to none of it. One title that is gone
   or hidden refuses the group with `404`, and an unsuitable one with `422`.
   Astrid halves a refused group to find the title, for at most 40 extra
-  requests. The contract makes no such promise for `removeHistoryEntries`, so a
-  refused removal is never repeated.
+  requests.
 - An outage or an ended session stops the remaining groups.
-- The answer lists every title as changed or failed, with the first reason. The
+- For PATCH, the answer lists every title as changed or failed, with the first reason. The
   page deselects the changed ones and keeps the rest selected.
 - A refresh takes up to 25 titles, because Astrid follows each job to its end.
 
 Tests: `AstridTests/BulkTitleEditTests.swift`,
 `Frontend/tests/titleSelection.test.tsx` and
 `Frontend/tests/downloadSelection.test.tsx`.
+
+### Batch History removal
+
+Verified against [Silo 99a7e16](https://github.com/Silo-Server/silo-server/tree/99a7e168d6c2af4f7847b566bf4492939e7f22bb),
+`docs/progress-api.md`, `docs/architecture/api-contract.md` and the v2 OpenAPI
+operation `removeHistoryEntries`. The fixture `remove_history_entries_not_found.json`
+covers a missing target. There is no mixed-success response body.
+
+Astrid sends the confirmed selection once to `POST /api/v2/history/remove`
+with account authentication, `X-Profile-Id` and, for locked profiles,
+`X-Profile-Token`. Each `HistoryRemoveInputBody.targets` entry names a
+`content_id` and uses `item`. Silo expands a series or season to its episodes.
+Only the separate whole-show action widens a season or episode to `show`.
+
+A `204` can silently skip inaccessible or missing targets. A `404` means none
+were accessible, though older servers can also refuse a mixed batch. Neither
+response identifies individual outcomes. Astrid invalidates the acting
+profile's progress views and reloads History before reporting the batch result.
+A lost response also triggers a read. Repeating the write would choose a new
+cutoff and could hide a later viewing.

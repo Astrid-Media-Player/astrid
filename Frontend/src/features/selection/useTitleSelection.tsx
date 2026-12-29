@@ -1,4 +1,4 @@
-import { useContext, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useBridge } from "../../app/BridgeContext";
 import { Commands } from "../../bridge/types";
@@ -31,7 +31,7 @@ import {
 interface BulkChange {
   request: Omit<BulkApplyRequest, "itemIDs">;
   /** Says what happened to `count` titles. */
-  done: (count: string) => string;
+  done?: (count: string) => string;
 }
 
 interface Failure {
@@ -53,7 +53,7 @@ export function useTitleSelection({
   scope,
   hasMore = false,
   canRefreshMetadata = false,
-  inHistory = false,
+  refreshHistory,
   collection,
   onChanged,
 }: {
@@ -63,13 +63,15 @@ export function useTitleSelection({
   hasMore?: boolean;
   canRefreshMetadata?: boolean;
   /** The page is History, whose titles can be taken out of it. */
-  inHistory?: boolean;
+  refreshHistory?: () => Promise<boolean>;
   /** The page is this collection, whose titles the viewer may remove. */
   collection?: { id: string; name: string };
   /** The server took a change that can alter what this page lists. */
   onChanged?: (action: BulkApplyRequest["action"]) => void;
 }): {
   cards: CardSelection;
+  /** While this is true the command handles the History refresh itself. */
+  isRemovingHistory: () => boolean;
   /** Turns selection mode on. Absent while there is nothing to select. */
   button: ReactNode;
   /** The page's own toolbar, with the selection bar in its place when active. */
@@ -82,12 +84,21 @@ export function useTitleSelection({
   const [failure, setFailure] = useState<Failure>();
   // An answer for a selection the viewer has since left must not touch the next.
   const run = useRef(0);
+  const removingHistory = useRef(false);
+  useEffect(
+    () => () => {
+      run.current += 1;
+    },
+    [],
+  );
   const scopeRef = useRef(scope);
   scopeRef.current = scope;
 
   const apply = async (change: BulkChange, cards: CatalogCardPayload[]) => {
     const current = ++run.current;
     const ids = cards.map(cardID);
+    const { action, value } = change.request;
+    removingHistory.current = action === "removeFromHistory";
     setBusy(true);
     setFailure(undefined);
     let result: BulkResult;
@@ -110,7 +121,29 @@ export function useTitleSelection({
             : t("That didn't work. Try again."),
       };
     }
-    const { action, value } = change.request;
+    if (action === "removeFromHistory") {
+      removingHistory.current = false;
+      if (scopeRef.current !== scope || run.current !== current) {
+        setBusy(false);
+        return;
+      }
+      const refreshed = await refreshHistory?.();
+      setBusy(false);
+      if (scopeRef.current !== scope || run.current !== current) return;
+      selection.end();
+      if (refreshed && result.historyRemoval === "updated") {
+        showToast({ message: t("History updated."), tone: "success" });
+      } else {
+        showToast({
+          message:
+            refreshed && result.historyRemoval === "notFound"
+              ? t("Silo couldn't find or access one or more titles.")
+              : t("Couldn't confirm the changes. Check History before trying again."),
+          tone: "warning",
+        });
+      }
+      return;
+    }
     if (action === "refreshMetadata") settleBulkRefresh(ids, result.changedIDs);
     if (result.changedIDs.length > 0) {
       if (action === "favorite") updateFlags(result.changedIDs, { isFavorite: value });
@@ -123,7 +156,9 @@ export function useTitleSelection({
     }
     setBusy(false);
     const done =
-      result.changedIDs.length > 0 ? change.done(formatCount(result.changedIDs.length)) : undefined;
+      result.changedIDs.length > 0
+        ? change.done?.(formatCount(result.changedIDs.length))
+        : undefined;
     if (result.failedIDs.length === 0) {
       selection.end();
       if (done) showToast({ message: done, tone: "success" });
@@ -142,6 +177,7 @@ export function useTitleSelection({
   };
 
   const end = () => {
+    removingHistory.current = false;
     run.current += 1;
     setFailure(undefined);
     selection.end();
@@ -151,6 +187,7 @@ export function useTitleSelection({
   const retryable = failed ? selection.selected.filter((card) => failed.ids.has(card.id)) : [];
 
   return {
+    isRemovingHistory: () => removingHistory.current,
     cards: {
       active: selection.active,
       has: selection.has,
@@ -168,9 +205,9 @@ export function useTitleSelection({
               busy={busy}
               hasMore={hasMore}
               canRefreshMetadata={canRefreshMetadata}
-              inHistory={inHistory}
+              inHistory={refreshHistory !== undefined}
               collection={collection}
-              apply={(change) => void apply(change, selection.selected)}
+              apply={(change, cards = selection.selected) => void apply(change, cards)}
             />
           }
         >
@@ -200,6 +237,7 @@ export function useTitleSelection({
 
 type Confirmation = Pick<ConfirmDialogProps, "title" | "message" | "icon" | "confirmLabel"> & {
   change: BulkChange;
+  cards?: CatalogCardPayload[];
 };
 
 /** The bar for catalogue titles. Mounted only while selecting, which is when it
@@ -219,7 +257,7 @@ function TitleSelectionBar({
   canRefreshMetadata: boolean;
   inHistory: boolean;
   collection?: { id: string; name: string };
-  apply: (change: BulkChange) => void;
+  apply: (change: BulkChange, cards?: CatalogCardPayload[]) => void;
 }) {
   const flags = useContext(CardFlagsContext);
   const support = useCommandState<BulkSupport>(Commands.bulkSupport, {}).data;
@@ -370,7 +408,8 @@ function TitleSelectionBar({
           message: t("This can't be undone."),
           icon: "trash",
           confirmLabel: t("Remove"),
-          change: { request: { action: "removeFromHistory" }, done: removed },
+          cards: selected,
+          change: { request: { action: "removeFromHistory" } },
         }),
     });
   }
@@ -417,7 +456,7 @@ function TitleSelectionBar({
             onCancel={() => setConfirming(undefined)}
             onConfirm={() => {
               setConfirming(undefined);
-              apply(confirming.change);
+              apply(confirming.change, confirming.cards);
             }}
           />
         ) : null}

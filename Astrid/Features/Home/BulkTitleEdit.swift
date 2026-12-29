@@ -3,8 +3,8 @@
 //  Astrid
 //
 //  One change made to many selected titles, through Silo's documented
-//  multi-title operations. Silo applies each request as a whole or refuses it,
-//  so a large selection is sent in parts and the parts are reported separately.
+//  multi-title operations. History reports only a batch result. The
+//  other operations report which groups changed.
 //
 
 import Foundation
@@ -21,10 +21,11 @@ nonisolated enum BulkTitleEdit: Equatable, Sendable {
     case collection(id: String, isMember: Bool)
     /// `removeHistoryEntries`, for each title itself and never its whole show.
     case removeFromHistory
+}
 
-    /// Whether Silo promises that a refused request changed nothing. Only then
-    /// may a refused group be sent again in smaller parts.
-    var isAtomic: Bool { self != .removeFromHistory }
+/// History has no per-target acknowledgement, even for a successful request.
+nonisolated enum HistoryRemovalResult: String, Codable, Sendable {
+    case updated, notFound, unconfirmed
 }
 
 /// Which multi-title changes the server offers this profile.
@@ -37,6 +38,7 @@ nonisolated struct BulkTitleSupport: Equatable, Sendable {
 
 /// What happened to every title in a selection.
 nonisolated struct BulkTitleOutcome: Equatable, Sendable {
+    var historyRemoval: HistoryRemovalResult?
     var changedIDs: [String] = []
     var failedIDs: [String] = []
     /// Why the first refused title was refused.
@@ -65,6 +67,20 @@ nonisolated enum BulkTitleEditor {
     static func apply(
         _ edit: BulkTitleEdit, itemIDs: [String], with client: any BulkTitleEditing, _ scope: ProfileScope
     ) async -> BulkTitleOutcome {
+        // Silo chooses a cutoff per POST. Send the snapshot once, without
+        // splitting, retrying or inferring which targets were accessible.
+        if edit == .removeFromHistory {
+            do {
+                try await client.applyBulkEdit(edit, itemIDs: itemIDs, scope)
+                return BulkTitleOutcome(historyRemoval: .updated)
+            } catch SiloAPIError.problem(let problem) where problem.status == 404 {
+                return BulkTitleOutcome(historyRemoval: .notFound)
+            } catch SiloAPIError.malformedProblem(404) {
+                return BulkTitleOutcome(historyRemoval: .notFound)
+            } catch {
+                return BulkTitleOutcome(historyRemoval: .unconfirmed)
+            }
+        }
         var pending = stride(from: 0, to: itemIDs.count, by: requestLimit).map {
             Array(itemIDs[$0..<min($0 + requestLimit, itemIDs.count)])
         }
@@ -76,7 +92,7 @@ nonisolated enum BulkTitleEditor {
                 try await client.applyBulkEdit(edit, itemIDs: group, scope)
                 outcome.changedIDs += group
             } catch {
-                if edit.isAtomic, group.count > 1, splits < splitLimit, refusesTitles(error) {
+                if group.count > 1, splits < splitLimit, refusesTitles(error) {
                     splits += 2
                     let middle = group.count / 2
                     pending.insert(contentsOf: [Array(group[..<middle]), Array(group[middle...])], at: 0)
