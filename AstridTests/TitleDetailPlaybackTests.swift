@@ -272,6 +272,35 @@ struct TitleDetailPlaybackTests {
         #expect(unwatched.playLabel == "Play from episode 1")
     }
 
+    @Test
+    func resumeShowsSpecialsOnlyWhenTheSeasonListingConfirmsZero() async throws {
+        for season in [0, 1] {
+            let page = model(SeriesPlaybackStub(seasons: [SeriesPlaybackStub.season(season, episodes: [
+                .init(id: "special", season: 0, number: 2, position: 120, duration: 600)
+            ])]))
+            await page.load()
+            let detail = try #require(page.detail)
+            let resume = try #require(WebSessionController.titleDetail(detail, model: page).seriesResume)
+            #expect(resume.code == (season == 0 ? "S0 E2" : nil))
+        }
+    }
+
+    @Test
+    func resumeUsesTheFoldedDurationAndKeepsThePlayableTitle() async throws {
+        let page = model(SeriesPlaybackStub(seasons: [SeriesPlaybackStub.season(1, episodes: [
+            .init(id: "pair", season: 1, number: 1, end: 2),
+            .init(id: "second", season: 1, number: 2, position: 300, duration: 1200)
+        ])]))
+        await page.load()
+        let detail = try #require(page.detail)
+        let payload = WebSessionController.titleDetail(detail, model: page)
+        #expect(payload.playItemID == "pair")
+        #expect(payload.seriesResume?.title == "Episode 1")
+        #expect(payload.seriesResume?.code == "S1 E1–E2")
+        #expect(payload.seriesResume?.fraction == 0.25)
+        #expect(payload.seriesResume?.remainingMinutes == 15)
+    }
+
     // MARK: - Refresh after playback
 
     /// After playback ends the page re-reads the server's state, so the next
@@ -315,6 +344,7 @@ private final class SeriesPlaybackStub: TitlePageClient, @unchecked Sendable {
         var position: Double?
         var duration: Double?
         var title: String?
+        var end: Int?
     }
 
     struct SeasonSeed {
@@ -395,6 +425,7 @@ private final class SeriesPlaybackStub: TitlePageClient, @unchecked Sendable {
             if let duration = seed.duration { userData["duration_seconds"] = duration }
             return [
                 "content_id": seed.id, "season_number": seed.season, "episode_number": seed.number,
+                "episode_number_end": seed.end as Any,
                 "title": seed.title ?? "Episode \(seed.number)", "runtime": 45, "air_date": "2024-01-01",
                 "files": [["file_id": seed.id, "hdr": false, "file_size": 1024]],
                 "user_data": userData

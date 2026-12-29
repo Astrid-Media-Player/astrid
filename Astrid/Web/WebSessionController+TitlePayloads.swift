@@ -128,10 +128,13 @@ nonisolated struct WebSeriesResume: Codable, Equatable, Sendable {
                   $0.id == selection.targetEpisodeID
               }) else { return nil }
 
-        code = episode.seasonNumber > 0 && episode.episodeNumber > 0 ? episode.numbering : nil
+        // A missing season number also decodes as zero. Confirm it against the season listing.
+        let knownSeason = episode.seasonNumber > 0 || (episode.seasonNumber == 0
+            && model.episodesBySeason[0]?.contains(where: { $0.id == episode.id }) == true)
+        code = knownSeason && episode.episodeNumber > 0 ? episode.numbering : nil
         let name = episode.title.trimmingCharacters(in: .whitespacesAndNewlines)
         title = name.isEmpty ? nil : name
-        if let duration = episode.progress?.durationSeconds, duration.isFinite, duration > position {
+        if let duration = selection.resumeDurationSeconds, duration.isFinite, duration > position {
             fraction = position / duration
             remainingMinutes = Int(saturating: ceil((duration - position) / 60))
         } else {
