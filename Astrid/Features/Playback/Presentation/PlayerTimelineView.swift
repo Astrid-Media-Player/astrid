@@ -74,7 +74,7 @@ struct PlayerTimelineView: View {
             let length = max(1, slot.end.timeIntervalSince(slot.start))
             let progress = min(max(context.date.timeIntervalSince(slot.start) / length, 0), 1)
             GeometryReader { geometry in
-                Capsule().fill(AstridTokens.scrubberTrack)
+                Capsule().fill(AstridTokens.playbackTrack)
                     .overlay(alignment: .leading) {
                         Capsule().fill(AstridTokens.playbackProgress(contrast)).frame(width: geometry.size.width * progress)
                     }
@@ -120,7 +120,7 @@ struct PlayerScrubber: View {
             ZStack(alignment: .leading) {
                 // The empty track.
                 Capsule()
-                    .fill(AstridTokens.scrubberTrack)
+                    .fill(AstridTokens.playbackTrack)
                     .frame(height: 4)
                 // The buffered range ahead of the playhead, when the engine
                 // reports a depth.

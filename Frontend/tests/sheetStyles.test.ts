@@ -76,3 +76,8 @@ it("keeps shortcut examples borderless and enabled switches on the brand colour"
   expect(tokens).toContain("--accent-glyph: var(--accent);");
   expect(tokens).toContain("--focus-ring: var(--text-primary);");
 });
+
+it("keeps selection checks as legible as their labels on tinted rows", () => {
+  expect(screens).toMatch(/\.astrid-episode-nav__check \{[^}]*color: inherit;/);
+  expect(base).toMatch(/\.astrid-select-menu \.astrid-menu-item svg \{[^}]*color: inherit;/);
+});

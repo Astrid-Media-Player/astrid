@@ -21,6 +21,21 @@ struct AstridTypographyTests {
         #expect(AstridTokens.playbackProgress(.increased) != AstridTokens.accent)
     }
 
+    @Test(arguments: [ColorSchemeContrast.standard, .increased])
+    func playbackProgressStandsOutAgainstTheTrack(contrast: ColorSchemeContrast) throws {
+        func luminance(_ color: Color) throws -> CGFloat {
+            let rgb = try #require(NSColor(color).usingColorSpace(.sRGB))
+            #expect(rgb.alphaComponent == 1)
+            func linear(_ value: CGFloat) -> CGFloat {
+                value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * linear(rgb.redComponent) + 0.7152 * linear(rgb.greenComponent) + 0.0722 * linear(rgb.blueComponent)
+        }
+        let fill = try luminance(AstridTokens.playbackProgress(contrast))
+        let track = try luminance(AstridTokens.playbackTrack)
+        #expect((fill + 0.05) / (track + 0.05) >= 3)
+    }
+
     @Test func nativeRolesUseSystemFonts() {
         for weight: Font.Weight in [.regular, .medium, .semibold, .bold] {
             #expect(AstridFont.text(.callout, weight: weight) == Font.system(size: 15, weight: weight))

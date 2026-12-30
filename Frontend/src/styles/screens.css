@@ -2183,7 +2183,7 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
 
 .astrid-episode-nav__check {
   flex: none;
-  color: var(--accent-glyph);
+  color: inherit;
 }
 
 @media (prefers-reduced-motion: reduce) {

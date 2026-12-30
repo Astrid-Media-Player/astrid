@@ -1140,7 +1140,7 @@ html {
 
 .astrid-select-menu .astrid-menu-item svg {
   flex: none;
-  color: var(--accent-glyph);
+  color: inherit;
 }
 
 .astrid-select-menu [aria-disabled="true"] {

@@ -148,7 +148,9 @@ enum AstridTokens {
 
     // MARK: - Scrubber
 
-    /// The empty portion of a scrubber / volume track.
+    /// `--playback-track`: keep the contrast with the progress fill independent of the video.
+    static let playbackTrack = rgb(0x101012)
+    /// The empty portion of a volume or unavailable timeline control.
     static let scrubberTrack = rgba(0xFFFFFF, 0.30, increased: 0x888888)
     /// The buffered range behind the playhead.
     static let scrubberBuffered = rgba(0xFFFFFF, 0.66, increased: 0xDDDDDD)
