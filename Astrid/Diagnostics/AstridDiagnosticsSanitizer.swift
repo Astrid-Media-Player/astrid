@@ -82,6 +82,21 @@ nonisolated enum AstridDiagnosticsSanitizer {
         ])
     }()
 
+    /// Only Silo reports short Git revisions and dirty builds. Keep these
+    /// out of the client version allowlist and never export a full revision.
+    static func safeServerVersion(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        if raw == "unavailable" { return raw }
+        if raw.wholeMatch(of: /[0-9a-f]{8}(?:\+dirty)?/) != nil { return raw }
+        if raw.hasSuffix("+dirty") {
+            let release = raw.dropLast("+dirty".count)
+            guard release.wholeMatch(of: /[0-9]+\.[0-9]+\.[0-9]+(?:-(?:beta|rc)\.[0-9]+)?/) != nil,
+                  safeVersion(String(release)) != nil else { return nil }
+            return raw
+        }
+        return safeVersion(raw)
+    }
+
     static func safeVersion(_ raw: String?) -> String? {
         guard let raw else { return nil }
         let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)

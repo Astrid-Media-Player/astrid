@@ -30,6 +30,20 @@ OpenAPI operation and available fixtures. Flag missing evidence explicitly.
 Prefer the native v2 contract. Tolerate additive fields and handle unsupported
 versions and operations explicitly.
 
+The public [getSystemInfo](https://github.com/Silo-Server/silo-server/blob/878cd81c9c73fa17494292ac6c96f02f61e74619/contracts/api/v2/openapi.json)
+operation uses `GET /api/v2/system/info` without credentials, a request body
+or pagination. It returns `SystemInfo` as JSON with private, no-cache caching.
+Documented errors (400, 406, 422 and 500) use `Problem`. The
+[fixture](https://github.com/Silo-Server/silo-server/blob/878cd81c9c73fa17494292ac6c96f02f61e74619/contracts/api/v2/fixtures/get_system_info_ok.json)
+uses `unavailable`. Connection checks use `api_major` alone. Neither
+`server_version` nor `contract_digest` determines feature support.
+
+Settings displays `server_version` as supplied. Copied diagnostics allow
+[Silo releases](https://github.com/Silo-Server/silo-server/blob/878cd81c9c73fa17494292ac6c96f02f61e74619/docs/release-versioning.md),
+including beta and RC builds, eight-digit hexadecimal revisions, the
+`+dirty` suffix on either build type, and `unavailable`. Astrid reports its
+own version and build separately and never requests administrator build info.
+
 ## 6. Capabilities
 
 Use documented discovery operations where available. Distinguish disabled

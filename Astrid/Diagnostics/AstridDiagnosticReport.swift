@@ -67,7 +67,7 @@ nonisolated enum AstridDiagnosticReport {
         if let compatibility = server.apiCompatibility {
             rows.append(row("API compatibility", compatibility.label))
         }
-        if let version = AstridDiagnosticsSanitizer.safeVersion(server.serverVersion) {
+        if let version = AstridDiagnosticsSanitizer.safeServerVersion(server.serverVersion) {
             rows.append(row("Server version", version))
         }
         appendSection("Server", rows: rows, to: &lines)
