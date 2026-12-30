@@ -109,25 +109,6 @@ struct DownloadLibraryConsistencyTests {
         #expect(manager.storedRecord("movie-0")?.contentID == "movie:movie-0")
     }
 
-    @Test
-    func reconnectDropsUnfinishedAndFailedRowsBeforeRetrying() async throws {
-        defer { cleanUp() }
-        let waiting = manager.upsert(entry: entry("waiting"), facts: nil)
-        waiting.phase = .waiting
-        manager.upsert(entry: entry("failed"), facts: nil).phase = .failed
-        try manager.modelContext.save()
-        service.setListSnapshot([])
-        service.duringList = { [manager] in
-            manager.startPendingTransfers()
-            #expect(manager.transferTasks.isEmpty)
-        }
-        manager.refreshAll()
-        await manager.syncTask?.value
-        #expect(manager.records.isEmpty)
-        #expect(service.manifestsRead.isEmpty)
-        #expect(service.deleted.isEmpty)
-    }
-
     @Test(arguments: [1, 2])
     func revokedMoviesAreConfirmedIndividuallyAfterReconnect(count: Int) async throws {
         defer { cleanUp() }
@@ -344,5 +325,70 @@ struct DownloadLibraryConsistencyTests {
         ])
         #expect(DownloadFileTransferError(writing: wrapped) == .insufficientSpace)
         #expect(DownloadFileTransferError(writing: CocoaError(.fileWriteNoPermission)) == .localFile)
+    }
+}
+
+// MARK: - Registry refresh on reconnect
+
+extension DownloadLibraryConsistencyTests {
+    @Test
+    func reconnectDropsUnfinishedAndFailedRowsBeforeRetrying() async throws {
+        defer { cleanUp() }
+        let waiting = manager.upsert(entry: entry("waiting"), facts: nil)
+        waiting.phase = .waiting
+        manager.upsert(entry: entry("failed"), facts: nil).phase = .failed
+        try manager.modelContext.save()
+        service.setListSnapshot([])
+        service.duringList = { [manager] in
+            manager.startPendingTransfers()
+            #expect(manager.transferTasks.isEmpty)
+        }
+        manager.refreshAll()
+        await manager.syncTask?.value
+        #expect(manager.records.isEmpty)
+        #expect(service.manifestsRead.isEmpty)
+        #expect(service.deleted.isEmpty)
+    }
+
+    @Test
+    func failedRefreshBlocksLaterTransferRetriesUntilACompleteListing() async throws {
+        defer { cleanUp() }
+        manager.upsert(entry: entry("removed"), facts: nil).phase = .failed
+        try manager.modelContext.save()
+        service.setListPages([[entry("partial")], [entry("unused")]])
+        let timeout = SiloAPIError.network(URLError(.timedOut))
+        service.listErrorsByRequest = [2: timeout, 3: timeout]
+        manager.refreshAll()
+        await manager.syncTask?.value
+        #expect(service.listCursors == [nil, "list-1", nil])
+        #expect(manager.storedRecord("partial") == nil)
+        #expect(manager.storedRecord("removed")?.phase == .failed)
+
+        await manager.retryTransfer("removed")
+        #expect(manager.transferTasks.isEmpty)
+        #expect(manager.storedRecord("removed")?.phase == .waiting)
+
+        service.setListSnapshot([entry("survivor")])
+        service.setManifest(try downloadTestManifest(downloadID: "survivor"), for: "survivor")
+        await syncAndWait()
+        await waitForDownload { manager.storedRecord("survivor")?.isPlayable == true }
+        #expect(manager.storedRecord("removed") == nil)
+        #expect(service.manifestsRead == ["survivor"])
+        #expect(manager.storedRecord("survivor")?.isPlayable == true)
+    }
+
+    @Test
+    func transientRefreshFailureRecoversWithoutAnotherReconnect() async throws {
+        defer { cleanUp() }
+        manager.upsert(entry: entry("removed"), facts: nil).phase = .waiting
+        try manager.modelContext.save()
+        service.listErrorsByRequest = [1: .network(URLError(.timedOut))]
+        service.setListSnapshot([])
+        manager.refreshAll()
+        await manager.syncTask?.value
+        #expect(service.listCursors == [nil, nil])
+        #expect(manager.records.isEmpty)
+        #expect(manager.lastError == nil)
+        #expect(service.manifestsRead.isEmpty)
     }
 }

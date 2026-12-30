@@ -101,6 +101,7 @@ final class ScriptedDownloadService: DownloadService, @unchecked Sendable {
     var assetBodies: [String: Data] = [:]
     var preparedEntries: [String: DownloadEntry] = [:]
     var listError: SiloAPIError?
+    var listErrorsByRequest: [Int: SiloAPIError] = [:]
     /// Runs between the listing being read and its answer arriving.
     var duringList: (@MainActor () async -> Void)?
     var listPage: DownloadPageInfo?
@@ -155,7 +156,7 @@ final class ScriptedDownloadService: DownloadService, @unchecked Sendable {
 
     func listDownloads(scope: ProfileScope, cursor: String?) async throws -> DownloadListResponse {
         listCursors.append(cursor)
-        if let listError { throw listError }
+        if let error = listErrorsByRequest[listCursors.count] ?? listError { throw error }
         if let listSnapshot {
             if let duringList {
                 self.duringList = nil

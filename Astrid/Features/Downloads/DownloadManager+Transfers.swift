@@ -412,7 +412,7 @@ extension DownloadManager {
         }
     }
 
-    private static func isTransient(_ error: Error) -> Bool {
+    static func isTransient(_ error: Error) -> Bool {
         switch error {
         case SiloAPIError.network:
             return true

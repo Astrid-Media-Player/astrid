@@ -17,8 +17,8 @@ extension DownloadManager {
     /// A freed slot or a retry timer can also restart the queue while the
     /// registry is in flight. Hold those starts through the last refresh.
     func refreshRegistry() {
+        awaitingRegistryRefresh = true
         sync()
-        awaitingRegistryRefresh = syncTask != nil
         reloadLocal()
     }
 
@@ -38,7 +38,6 @@ extension DownloadManager {
             syncAgain = false
             await performSync()
         } while syncAgain && !Task.isCancelled && !isRetired
-        awaitingRegistryRefresh = false
         syncTask = nil
         isSyncing = false
         notify()
@@ -58,7 +57,7 @@ extension DownloadManager {
             // for: a download created meanwhile is not missing from it, and one
             // deleted meanwhile must not come back.
             let known = Set(records.map(\.downloadID))
-            let entries = try await allEntries(scope: scope)
+            let entries = try await registryEntries(scope: scope)
             let listed = Set(entries.map(\.id))
             guard await adopt(entries, known: known, policy: policy, scope: scope),
                   await reconcileAbsent(known.subtracting(listed), policy: policy, scope: scope) else {
@@ -112,6 +111,19 @@ extension DownloadManager {
             return nil
         }
         return await episodeFactsResolver?(episodeID, entry.contentID)
+    }
+
+    /// Retry a transient reconnect failure once from page one. A later sync
+    /// can still release the queue if this attempt fails too.
+    private func registryEntries(scope: ProfileScope) async throws -> [DownloadEntry] {
+        do {
+            return try await allEntries(scope: scope)
+        } catch where awaitingRegistryRefresh && Self.isTransient(error) && !syncAgain {
+            try await sleep(.seconds(Self.retryDelay(attempt: 1)))
+            try Task.checkCancellation()
+            guard !syncAgain, serverAvailable() else { throw error }
+            return try await allEntries(scope: scope)
+        }
     }
 
     private func allEntries(scope: ProfileScope) async throws -> [DownloadEntry] {
