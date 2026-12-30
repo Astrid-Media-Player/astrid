@@ -17,40 +17,45 @@ enum AstridTokens {
     // MARK: - Surfaces
 
     /// `--bg`: the window canvas, also painted before the frontend loads.
-    private nonisolated static let backgroundRGB: UInt32 = 0x1B1917
+    private nonisolated static let backgroundRGB: UInt32 = 0x19191B
     static let background = rgb(backgroundRGB)
     nonisolated static var backgroundCSS: String {
         String(format: "#%06x", backgroundRGB)
     }
     /// `--surface-overlay`: the floating-menu / popover ground.
-    static let surfaceOverlay = rgb(0x28221F)
+    static let surfaceOverlay = rgb(0x28282A)
     /// `--surface-dialog`: dialogs and context menus.
-    static let surfaceDialog = rgb(0x2A2724)
+    private nonisolated static let surfaceDialogRGB: UInt32 = 0x2B2B2E
+    static let surfaceDialog = rgb(surfaceDialogRGB)
+    nonisolated static var surfaceDialogCSS: String { String(format: "#%06x", surfaceDialogRGB) }
     /// `--surface-inset`: a recessed ground.
-    static let surfaceInset = rgb(0x181614)
+    static let surfaceInset = rgb(0x161618)
     /// `--surface-raised`: a raised card / control ground.
-    static let surfaceRaised = rgb(0x2D2A27)
+    static let surfaceRaised = rgb(0x303033)
     /// `--surface-active`: a control's pressed / hovered ground.
-    static let surfaceActive = rgb(0x3A3531)
+    static let surfaceActive = rgb(0x3A3A3E)
 
     // MARK: - Text
 
+    private nonisolated static let textPrimaryRGB: UInt32 = 0xF2F2F4
+    nonisolated static var textPrimaryCSS: String { String(format: "#%06x", textPrimaryRGB) }
+
     /// `--text-primary`.
     @MainActor static var textPrimary: Color { textPrimaryPair.current }
-    private static let textPrimaryPair = ContrastPair(0xF3EFEB, increased: 0xFFFFFF)
+    private static let textPrimaryPair = ContrastPair(textPrimaryRGB, increased: 0xFFFFFF)
     /// `--text-secondary`.
     @MainActor static var textSecondary: Color { textSecondaryPair.current }
-    private static let textSecondaryPair = ContrastPair(0xC4BAB1, increased: 0xEEEEEE)
+    private static let textSecondaryPair = ContrastPair(0xC0C0C5, increased: 0xEEEEEE)
     /// `--text-tertiary`.
     @MainActor static var textTertiary: Color { textTertiaryPair.current }
-    private static let textTertiaryPair = ContrastPair(0xB0A9A2, increased: 0xDDDDDD)
+    private static let textTertiaryPair = ContrastPair(0xAAAAB0, increased: 0xDDDDDD)
 
     // MARK: - Lines
 
-    /// `--separator`: a hairline that reads as a seam, not an outline.
-    static let separator = rgba(0xF3EFEB, 0.055, increased: 0x777777)
-    /// `--border`: the thin warm-grey edge on floating menus and inputs.
-    static let border = rgba(0xF3EFEB, 0.07, increased: 0x888888)
+    /// `--menu-separator`: a hairline that reads as a seam, not an outline.
+    static let separator = rgba(textPrimaryRGB, 0.055, increased: 0x777777)
+    /// `--border`: the thin neutral edge on floating menus and inputs.
+    static let border = rgba(textPrimaryRGB, 0.07, increased: 0x888888)
 
     // MARK: - Accent (the Astrid logo blue)
 
@@ -99,18 +104,18 @@ enum AstridTokens {
     /// `--success-soft`.
     static let successSoft = rgba(0x9BD5AC, 0.14)
     /// `--info-soft`: a neutral informational wash.
-    static let infoSoft = rgba(0xF3EFEB, 0.07)
+    static let infoSoft = rgba(textPrimaryRGB, 0.07)
     /// A plain white wash for informational notices (`rgba(255,255,255,.05)`).
     static let whiteSoft = rgba(0xFFFFFF, 0.05)
 
     // MARK: - Player (always dark)
 
-    /// `--player-overlay`: the warm scrim over the picture (`rgba(8,6,5,.66)`).
-    static let playerOverlay = rgba(0x080605, 0.66)
+    /// `--player-overlay`: the neutral scrim over the picture (`rgba(6,6,8,.66)`).
+    static let playerOverlay = rgba(0x060608, 0.66)
     /// The bottom scrim behind the player toolbar: a slight dark gradient
     /// rather than the full overlay, so the picture stays visible under the
     /// controls while their white glyphs still read over a bright frame.
-    static let playerToolbarGradient = rgba(0x080605, 0.42)
+    static let playerToolbarGradient = rgba(0x060608, 0.42)
 
     // MARK: - TV channels
 
@@ -137,9 +142,9 @@ enum AstridTokens {
     // MARK: - Hover / press wash
 
     /// `--hover-wash`: the soft wash under the pointer.
-    static let hoverWash = rgba(0xF3EFEB, 0.07)
+    static let hoverWash = rgba(textPrimaryRGB, 0.07)
     /// `--pressed-wash`: the deeper wash while a control is held.
-    static let pressedWash = rgba(0xF3EFEB, 0.12)
+    static let pressedWash = rgba(textPrimaryRGB, 0.12)
 
     // MARK: - Scrubber
 

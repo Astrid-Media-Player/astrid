@@ -21,7 +21,9 @@ describe("built frontend (dist/index.html)", () => {
   it("paints the dark canvas before the deferred script loads", () => {
     const head = html.split("</head>")[0];
     expect(head).toContain('<meta name="color-scheme" content="dark"');
-    expect(head).toContain("background: var(--bg, #1b1917)");
+    const canvas = tokens.match(/--bg: (#[a-f0-9]{6});/)?.[1];
+    expect(canvas).toBeDefined();
+    expect(head).toContain(`background: var(--bg, ${canvas})`);
   });
 
   it("ships the native accent in the committed bundle", () => {

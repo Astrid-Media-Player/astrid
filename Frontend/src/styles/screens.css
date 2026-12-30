@@ -113,7 +113,7 @@
 
 /* --- Profile switcher ---
  * "Who's watching today?" as a lineup, not a form: large round faces in a
- * centred row with names underneath, sitting directly on the warm espresso
+ * centred row with names underneath, sitting directly on the charcoal
  * ground (no card). The chosen or unlocking profile is marked by a
  * restrained blue ring on its face and a small check beside its name; a
  * quiet ⋯ control on the tile (or a right-click) opens the management menu.
@@ -1508,8 +1508,8 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   inset: 0;
   background: linear-gradient(
     to top,
-    rgba(10, 7, 5, 0.62) 0%,
-    rgba(10, 7, 5, 0.12) 38%,
+    rgba(8, 8, 10, 0.62) 0%,
+    rgba(8, 8, 10, 0.12) 38%,
     transparent 62%
   );
   pointer-events: none;
@@ -1615,12 +1615,12 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   background:
     linear-gradient(
       to top,
-      rgba(10, 7, 5, 0.92) 0%,
-      rgba(10, 7, 5, 0.55) 34%,
-      rgba(10, 7, 5, 0.08) 70%,
+      rgba(8, 8, 10, 0.92) 0%,
+      rgba(8, 8, 10, 0.55) 34%,
+      rgba(8, 8, 10, 0.08) 70%,
       transparent 100%
     ),
-    linear-gradient(to right, rgba(10, 7, 5, 0.72) 0%, rgba(10, 7, 5, 0.3) 42%, transparent 72%);
+    linear-gradient(to right, rgba(8, 8, 10, 0.72) 0%, rgba(8, 8, 10, 0.3) 42%, transparent 72%);
   pointer-events: none;
 }
 
@@ -3158,7 +3158,7 @@ button.astrid-detail__upcoming:focus-visible {
   position: absolute;
   inset: 0;
   z-index: 0;
-  background: rgba(8, 5, 4, 0.62);
+  background: rgba(6, 6, 8, 0.62);
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
   pointer-events: none;
@@ -4168,7 +4168,7 @@ button.astrid-detail__upcoming:focus-visible {
   font-size: var(--text-caption);
 }
 
-/* Hover: a slightly lifted warm surface and a single faint hairline — no
+/* Hover: a slightly lifted surface and a single faint hairline — no
  * saturated border and no glow. Applied while unfocused so it never competes
  * with the focused state. */
 .astrid-search-field:hover:not(:focus-within) {
@@ -4233,7 +4233,7 @@ button.astrid-detail__upcoming:focus-visible {
 }
 
 .astrid-search-field__input::placeholder {
-  /* Warm, muted placeholder that stays readable on the lifted focus surface. */
+  /* Muted placeholder that stays readable on the lifted focus surface. */
   color: color-mix(in srgb, var(--text-tertiary) 88%, var(--text-secondary));
   opacity: 1;
 }
@@ -5079,7 +5079,7 @@ button.astrid-detail__upcoming:focus-visible {
   flex: 0 0 auto;
   overflow: hidden;
   border-radius: var(--radius-lg);
-  background: #0d0b0a;
+  background: var(--sidebar-bg);
   cursor: grab;
   touch-action: none;
   user-select: none;
@@ -5136,7 +5136,7 @@ button.astrid-detail__upcoming:focus-visible {
   height: 64px;
   border-radius: 50%;
   overflow: hidden;
-  background: #0d0b0a;
+  background: var(--sidebar-bg);
   box-shadow: 0 0 0 1px var(--border, rgba(255, 255, 255, 0.12));
 }
 
@@ -6166,7 +6166,7 @@ button.astrid-detail__upcoming:focus-visible {
   padding: 0;
   border: none;
   border-radius: var(--radius-sm);
-  background: rgba(17, 13, 11, 0.72);
+  background: rgba(16, 16, 18, 0.72);
   color: var(--text-primary);
   cursor: pointer;
   transition:
@@ -6175,7 +6175,7 @@ button.astrid-detail__upcoming:focus-visible {
 }
 
 .astrid-collections__move:hover:not(:disabled) {
-  background: rgba(17, 13, 11, 0.92);
+  background: rgba(16, 16, 18, 0.92);
 }
 
 .astrid-collections__move:disabled {
@@ -6998,7 +6998,7 @@ button.astrid-detail__upcoming:focus-visible {
  * A collection without artwork shows a tinted gradient tile with its initial
  * and a small glyph, instead of a flat grey icon tile. The tint comes from the
  * name (data-tint 0–3) so neighbouring placeholders differ while staying in
- * the app's muted warm palette. */
+ * the app's muted palette. */
 .astrid-collection-placeholder {
   position: absolute;
   inset: 0;
@@ -7007,7 +7007,7 @@ button.astrid-detail__upcoming:focus-visible {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  color: rgba(243, 236, 228, 0.86);
+  color: rgba(242, 242, 244, 0.86);
   background:
     radial-gradient(120% 90% at 20% 0%, rgba(255, 255, 255, 0.08), transparent 60%),
     linear-gradient(150deg, var(--placeholder-a), var(--placeholder-b));
@@ -7015,8 +7015,8 @@ button.astrid-detail__upcoming:focus-visible {
 }
 
 .astrid-collection-placeholder[data-tint="0"] {
-  --placeholder-a: #3d2c22;
-  --placeholder-b: #221813;
+  --placeholder-a: var(--surface-active);
+  --placeholder-b: var(--bg);
 }
 
 .astrid-collection-placeholder[data-tint="1"] {
@@ -7048,7 +7048,7 @@ button.astrid-detail__upcoming:focus-visible {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: rgba(243, 236, 228, 0.4);
+  color: rgba(242, 242, 244, 0.4);
 }
 
 /* A small tile (a collection chip's 30×45 poster) shows just the initial. */
@@ -7229,7 +7229,7 @@ button.astrid-detail__upcoming:focus-visible {
   padding: 0;
   border: none;
   border-radius: var(--radius-sm);
-  background: rgba(17, 13, 11, 0.72);
+  background: rgba(16, 16, 18, 0.72);
   color: var(--text-primary);
   cursor: grab;
   transition:
@@ -7238,7 +7238,7 @@ button.astrid-detail__upcoming:focus-visible {
 }
 
 .astrid-collections__drag:hover:not(:disabled) {
-  background: rgba(17, 13, 11, 0.92);
+  background: rgba(16, 16, 18, 0.92);
 }
 
 .astrid-collections__drag:active {
@@ -7273,7 +7273,7 @@ button.astrid-detail__upcoming:focus-visible {
 .astrid-collections__ghost .astrid-collection-card__poster {
   box-shadow:
     0 20px 40px rgba(0, 0, 0, 0.5),
-    0 0 0 1px rgba(243, 236, 228, 0.12);
+    0 0 0 1px rgba(242, 242, 244, 0.12);
 }
 
 .astrid-collections__ghost .astrid-collection-card__title {
@@ -7359,7 +7359,7 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   width: 100%;
 }
 
-/* The shared-state badge on a poster: a small warm pill in the same glass
+/* The shared-state badge on a poster: a small pill in the same glass
  * tone as the card's drag handle, the label in primary text and the glyph
  * stepped back to secondary, with a hairline rim instead of a blue tint. */
 .astrid-collection-card__shared {
@@ -7371,7 +7371,7 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   gap: 5px;
   padding: 4px 9px 4px 7px;
   border-radius: var(--radius-full);
-  background: rgba(17, 13, 11, 0.72);
+  background: rgba(16, 16, 18, 0.72);
   color: var(--text-primary);
   font-size: var(--text-caption2);
   font-weight: var(--weight-medium);
@@ -7421,7 +7421,7 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 }
 
 /* A small "Shared with other profiles" note in the collection page's meta
- * row for the owner: the same quiet warm pill as the poster's shared badge,
+ * row for the owner: the same quiet pill as the poster's shared badge,
  * inline with the count sentence. */
 .astrid-collection-view__shared {
   display: inline-flex;
@@ -7516,13 +7516,13 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   z-index: 4100;
   border: none;
   border-radius: var(--radius-md);
-  background: rgba(54, 46, 40, 0.98);
-  color: #f3ece4;
+  background: color-mix(in srgb, var(--surface-raised) 98%, transparent);
+  color: var(--text-primary);
   pointer-events: none;
   will-change: transform;
   box-shadow:
     0 14px 30px rgba(0, 0, 0, 0.5),
-    0 0 0 1px rgba(243, 236, 228, 0.12);
+    0 0 0 1px rgba(242, 242, 244, 0.12);
   cursor: grabbing;
   animation: astrid-sidebar-ghost-in 120ms ease-out both;
 }

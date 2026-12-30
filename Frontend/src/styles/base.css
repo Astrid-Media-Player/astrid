@@ -971,7 +971,7 @@ html {
   z-index: 4200;
   padding: 4px 8px;
   border-radius: var(--radius-sm);
-  background: var(--tooltip-pill-bg, #2e241e);
+  background: var(--tooltip-pill-bg, var(--surface-overlay));
   color: var(--tooltip-pill-fg, #fff);
   font-size: var(--text-caption2);
   font-weight: var(--weight-medium);
@@ -986,7 +986,7 @@ html {
 
 .astrid-tooltip-pill[data-dark-container] {
   --tooltip-pill-bg: rgba(255, 255, 255, 0.16);
-  --tooltip-pill-fg: #f3ece4;
+  --tooltip-pill-fg: var(--text-primary);
 }
 
 .astrid-tooltip-pill[data-toolbar-section] {
@@ -1005,12 +1005,12 @@ html {
 
 .astrid-tooltip-pill[data-side="top"]::before {
   top: 100%;
-  border-top-color: var(--tooltip-pill-bg, #2e241e);
+  border-top-color: var(--tooltip-pill-bg, var(--surface-overlay));
 }
 
 .astrid-tooltip-pill[data-side="bottom"]::before {
   bottom: 100%;
-  border-bottom-color: var(--tooltip-pill-bg, #2e241e);
+  border-bottom-color: var(--tooltip-pill-bg, var(--surface-overlay));
 }
 
 /* Rich tooltip content (for example a content-rating explanation) wraps to a

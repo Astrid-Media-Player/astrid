@@ -1,11 +1,8 @@
 /*
  * Astrid design tokens.
  *
- * The visual language: warm, atmospheric dark surfaces (deep espresso,
- * dark walnut, warm charcoal) paired with blue as the single
- * primary accent. Blue stays the brand colour — primary actions, selection
- * and interactive accents — while browns carry backgrounds, panels and
- * supporting surfaces.
+ * Neutral charcoal surfaces keep the focus on artwork. Astrid blue marks
+ * primary actions, selection and interactive accents.
  *
  *   - Colour: surfaces climb in tone from the toolbar, to the window, to
  *     raised cards and then controls, so hierarchy comes from tonal
@@ -23,49 +20,49 @@
   --spinner-delay: 200ms;
 
   /* --- Surfaces --- */
-  --bg: #1b1917;
-  --sidebar-bg: #100c0a;
+  --bg: #19191b;
+  --sidebar-bg: #101012;
   --selection: var(--accent-soft);
   --selection-text: color-mix(in srgb, var(--accent) 52%, white);
   --playback-progress: var(--accent);
-  --playback-track: #100e0c;
+  --playback-track: #101012;
   --slider-track: var(--text-tertiary);
   --accent-glyph: var(--accent);
-  --detail-muted: #ebe6e1;
-  --bg-toolbar: #11100f;
-  --surface: #25221f;
-  --surface-hover: #302c29;
-  --surface-active: #3a3531;
-  --surface-inset: #181614;
-  --surface-raised: #2d2a27;
-  --surface-overlay: #28221f;
-  --surface-dialog: #2a2724;
-  --surface-toast: #28282a;
+  --detail-muted: #e7e7ea;
+  --bg-toolbar: #111113;
+  --surface: #232325;
+  --surface-hover: #323235;
+  --surface-active: #3a3a3e;
+  --surface-inset: #161618;
+  --surface-raised: #303033;
+  --surface-overlay: #28282a;
+  --surface-dialog: #2b2b2e;
+  --surface-toast: var(--surface-overlay);
   --sheet-bg: #1c1c1e;
-  --sheet-sidebar: #161618;
+  --sheet-sidebar: var(--surface-inset);
 
   /* --- Text --- */
-  --text-primary: #f3efeb;
-  --text-secondary: #c4bab1;
-  --text-tertiary: #b0a9a2;
+  --text-primary: #f2f2f4;
+  --text-secondary: #c0c0c5;
+  --text-tertiary: #aaaab0;
 
   /* --- Lines ---
    * Borders are a last resort: surfaces separate by tone first. Where a line
    * genuinely improves clarity (inputs, dividers between grouped rows, a
-   * subtle edge on floating menus) it is a thin warm-grey hairline that
+   * subtle edge on floating menus) it is a thin neutral hairline that
    * recedes into the surface rather than boxing the component in. */
-  --border: rgba(243, 236, 228, 0.07);
-  --border-strong: rgba(243, 236, 228, 0.13);
+  --border: rgba(242, 242, 244, 0.07);
+  --border-strong: rgba(242, 242, 244, 0.13);
   /* A switch reads by its white thumb, so only High Contrast gives it an edge.
    * An empty checkbox has nothing else to show where it is. */
   --control-border: transparent;
-  --checkbox-border: #8a827b;
+  --checkbox-border: #85858a;
   /* A segmented control or tab strip, and its selected option. */
-  --segment-track: rgba(243, 236, 228, 0.055);
-  --segment-selected: rgba(243, 236, 228, 0.14);
+  --segment-track: rgba(242, 242, 244, 0.055);
+  --segment-selected: rgba(242, 242, 244, 0.14);
   /* Group separators: a hairline that reads as a seam, not an outline. */
-  --separator: #3d3834;
-  --menu-separator: rgba(243, 236, 228, 0.055);
+  --separator: #39393c;
+  --menu-separator: rgba(242, 242, 244, 0.055);
 
   /* --- Accent --- */
   /* Vite supplies --accent from AccentColor.colorset on the root element. */
@@ -79,16 +76,16 @@
   --accent-soft-strong: color-mix(in srgb, var(--accent) 30%, transparent);
   /* Light enough to stand out from every surface and from the accent itself. */
   --focus-ring: var(--text-primary);
-  --preview-light: color-mix(in srgb, var(--accent) 20%, #a09a94);
+  --preview-light: color-mix(in srgb, var(--accent) 20%, #9a9a9f);
   --preview-shadow: color-mix(in srgb, var(--accent) 16%, var(--bg));
-  --preview-mid: color-mix(in srgb, var(--accent) 32%, #39332e);
+  --preview-mid: color-mix(in srgb, var(--accent) 32%, #343437);
   --placeholder-blue: color-mix(in srgb, var(--accent) 24%, var(--surface));
   --placeholder-blue-dark: color-mix(in srgb, var(--accent) 10%, var(--bg));
 
   /* --- Semantic ---
    * Status colour is used sparingly and in muted tones: a soft green for
    * success, a muted warm red for errors, a restrained amber for warnings,
-   * and a warm neutral for informational states. Colour never carries a
+   * and a neutral for informational states. Colour never carries a
    * meaning on its own — a glyph or a word always accompanies it. */
   --success: #9bd5ac;
   --success-soft: rgba(127, 184, 148, 0.14);
@@ -96,16 +93,16 @@
   --warning-soft: rgba(209, 162, 94, 0.14);
   --danger: #ffb0a8;
   --danger-soft: rgba(216, 119, 109, 0.14);
-  --info: rgba(243, 236, 228, 0.72);
-  --info-soft: rgba(243, 236, 228, 0.07);
+  --info: rgba(242, 242, 244, 0.72);
+  --info-soft: rgba(242, 242, 244, 0.07);
 
   /* --- Player (always dark) --- */
   --player-black: #000000;
-  --player-overlay: rgba(8, 6, 5, 0.66);
+  --player-overlay: rgba(6, 6, 8, 0.66);
 
   /* --- TV channels ---
    * A server names a channel's colour from this list, so each client can draw
-   * it from its own theme. Mixed into a warm surface, never used at full. */
+   * it from its own theme. Mixed into a neutral surface, never used at full. */
   --channel-red: #dc2626;
   --channel-orange: #c2410c;
   --channel-amber: #b45309;
@@ -119,8 +116,8 @@
   --channel-slate: #475569;
 
   /* --- Hover wash over primary (`Color.primary.opacity`) --- */
-  --hover-wash: rgba(243, 236, 228, 0.07);
-  --pressed-wash: rgba(243, 236, 228, 0.12);
+  --hover-wash: rgba(242, 242, 244, 0.07);
+  --pressed-wash: rgba(242, 242, 244, 0.12);
 
   /* --- Depth --- */
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);

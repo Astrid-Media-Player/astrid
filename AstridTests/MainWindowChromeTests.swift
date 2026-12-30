@@ -22,9 +22,11 @@ struct MainWindowChromeTests {
         #expect(WebHostView.makeWebView().configuration.preferences.tabFocusesLinks)
     }
 
-    @Test func recoveryPageUsesTheLaunchCanvas() {
+    @Test func recoveryPageUsesTheAppPalette() {
         let html = WebHostView.problemPageHTML(title: "Error", body: "")
         #expect(html.contains("background:\(AstridTokens.backgroundCSS)"))
+        #expect(html.contains("background:\(AstridTokens.surfaceDialogCSS)"))
+        #expect(html.contains("color:\(AstridTokens.textPrimaryCSS)"))
     }
 
     /// Closing the window or quitting from the menu would end the test run.
@@ -80,8 +82,8 @@ struct MainWindowChromeTests {
         }
         let resolved = try #require(color)
         #expect(resolved.alphaComponent == 1)
-        #expect(abs(resolved.redComponent - 176.0 / 255) < 0.01)
-        #expect(abs(resolved.greenComponent - 169.0 / 255) < 0.01)
-        #expect(abs(resolved.blueComponent - 162.0 / 255) < 0.01)
+        #expect(abs(resolved.redComponent - 170.0 / 255) < 0.01)
+        #expect(abs(resolved.greenComponent - 170.0 / 255) < 0.01)
+        #expect(abs(resolved.blueComponent - 176.0 / 255) < 0.01)
     }
 }
