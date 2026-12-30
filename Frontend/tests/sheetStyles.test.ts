@@ -61,5 +61,6 @@ it("uses the brand progress colour with a higher contrast alternative", () => {
 it("shares the dialog shade with context menus while keeping toast surfaces separate", () => {
   expect(screens).toMatch(/\.astrid-dialog \{[^}]*background: var\(--surface-dialog\)/);
   expect(base).toMatch(/\.astrid-context-menu \{[^}]*background: var\(--surface-dialog\)/);
-  expect(base).toMatch(/\.astrid-toast \{[^}]*background: var\(--surface-overlay\)/);
+  expect(base).toMatch(/\.astrid-toast \{[^}]*background: var\(--surface-toast\)/);
+  expect(tokens).toContain("--surface-toast: #28282a;");
 });

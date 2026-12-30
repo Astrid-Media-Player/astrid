@@ -542,7 +542,7 @@ img[data-artwork-loading][data-in-view] {
   max-width: 440px;
   padding: 10px var(--space-3) 10px var(--space-4);
   pointer-events: auto;
-  background: var(--surface-overlay);
+  background: var(--surface-toast);
   border-radius: var(--radius-lg);
   color: var(--text-primary);
   font-size: var(--text-caption);
