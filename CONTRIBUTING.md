@@ -334,3 +334,23 @@ Follow the [versioning policy](AGENTS.md#versioning) for version bumps,
 build numbers, annotated Git tags and release authorisation.
 
 Releases are built, signed and packaged automatically by GitHub Actions.
+
+GitHub locks release assets on publication. After pushing the annotated tag
+and approving the notes, create a **draft** and run the Release workflow from
+`main`. Substitute the approved tag and notes file below.
+
+```sh
+gh release create vX.Y.Z --verify-tag --draft --title vX.Y.Z --notes-file notes.md
+gh workflow run release.yml --ref main -f tag=vX.Y.Z
+```
+
+Dispatching the workflow authorises publication. It builds the tagged commit,
+uploads the DMG and signed appcast to the draft, verifies both files, publishes
+the release and then updates the stable feed. Do not click Publish release
+or omit `--draft`. Creating or editing a draft does not start the workflow.
+
+If a run fails before publication, inspect the draft and fix the failure before
+dispatching again. A rerun replaces the two generated draft assets. Once public,
+assets are immutable. A missing binary needs a new version, build and tag.
+If only the feed update failed, recover the signed appcast from the published
+release after verifying the DMG and checking that the feed has not advanced.

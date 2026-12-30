@@ -1,14 +1,10 @@
 name: Release
 
 on:
-  release:
-    types:
-      - published
-      - edited
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing stable release tag to rebuild (for example v0.4.0)
+        description: Publish the stable draft for this existing tag (for example v0.4.0)
         required: true
         type: string
 
@@ -20,6 +16,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  TAG: ${{ inputs.tag }}
   PROJECT: Astrid.xcodeproj
   SCHEME: Astrid
   CONFIGURATION: Release
@@ -31,14 +28,14 @@ env:
 jobs:
   release:
     name: Stable release
-    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.release.prerelease == false && github.event.release.draft == false) }}
+    if: github.ref == 'refs/heads/main'
     runs-on: xcode-27
     timeout-minutes: 60
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.release.tag_name || inputs.tag }}
+          ref: refs/tags/${{ inputs.tag }}
           persist-credentials: false
 
       - name: Select Xcode
@@ -54,8 +51,6 @@ jobs:
 
       - name: Validate release, signing key and build number
         env:
-          TAG: ${{ github.event.release.tag_name || inputs.tag }}
-          EVENT_ACTION: ${{ github.event.action }}
           GH_TOKEN: ${{ github.token }}
           SPARKLE_EDDSA_PRIVATE_KEY: ${{ secrets.SPARKLE_EDDSA_PRIVATE_KEY }}
         run: |
@@ -66,17 +61,7 @@ jobs:
             exit 1
           fi
           VERSION="${TAG#v}"
-          if ! gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" > build/release.json; then
-            echo "::error::No GitHub Release exists for $TAG."
-            exit 1
-          fi
-          python3 - <<'PY'
-          import json
-
-          release = json.load(open("build/release.json", encoding="utf-8"))
-          if release.get("draft") or release.get("prerelease"):
-              raise SystemExit("Only published stable releases publish update artefacts.")
-          PY
+          python3 Scripts/release.py prepare
           BUILD_SETTINGS="$(
             xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration "$CONFIGURATION" \
               -showBuildSettings 2>/dev/null
@@ -123,10 +108,10 @@ jobs:
             exit 1
           fi
           rm -f build/sparkle-ed25519.der
-          if gh api "repos/${GITHUB_REPOSITORY}/contents/appcast.xml?ref=${FEED_BRANCH}" \
-              > build/previous-appcast.json 2>/dev/null; then
-            PREVIOUS_INFO="$(
-              python3 - <<'PY'
+          gh api "repos/${GITHUB_REPOSITORY}/contents/appcast.xml?ref=${FEED_BRANCH}" \
+            > build/previous-appcast.json
+          PREVIOUS_BUILD="$(
+            python3 - <<'PY'
           import base64
           import json
           import xml.etree.ElementTree as ET
@@ -140,27 +125,18 @@ jobs:
           if item is None:
               raise SystemExit("Previous appcast has no update item.")
           build = item.findtext("sparkle:version", namespaces=namespaces)
-          short = item.findtext("sparkle:shortVersionString", namespaces=namespaces)
-          if not build or not short:
-              raise SystemExit("Previous appcast item is missing its version.")
-          print(f"{build}\t{short}")
+          if not build:
+              raise SystemExit("Previous appcast item is missing its build number.")
+          print(build)
           PY
-            )"
-            IFS=$'\t' read -r PREVIOUS_BUILD PREVIOUS_VERSION <<< "$PREVIOUS_INFO"
-            if [[ ! "$PREVIOUS_BUILD" =~ ^[0-9]+$ ]]; then
-              echo "::error::Previous appcast has an invalid build number."
-              exit 1
-            fi
-            if (( 10#$CURRENT_BUILD < 10#$PREVIOUS_BUILD )); then
-              echo "::error::CURRENT_PROJECT_VERSION $CURRENT_BUILD is older than the published build $PREVIOUS_BUILD."
-              exit 1
-            fi
-            if (( 10#$CURRENT_BUILD == 10#$PREVIOUS_BUILD )); then
-              if [[ "$EVENT_ACTION" == "published" ]] || [[ "$MARKETING_VERSION" != "$PREVIOUS_VERSION" ]]; then
-                echo "::error::CURRENT_PROJECT_VERSION must increase for a new release; $MARKETING_VERSION still uses build $CURRENT_BUILD."
-                exit 1
-              fi
-            fi
+          )"
+          if [[ ! "$PREVIOUS_BUILD" =~ ^[0-9]+$ ]]; then
+            echo "::error::Previous appcast has an invalid build number."
+            exit 1
+          fi
+          if (( 10#$CURRENT_BUILD <= 10#$PREVIOUS_BUILD )); then
+            echo "::error::Build $CURRENT_BUILD must be newer than published build $PREVIOUS_BUILD."
+            exit 1
           fi
 
       # No paid Apple Developer account is required: releases are ad-hoc signed
@@ -220,8 +196,6 @@ jobs:
             2>&1 | tee build/persistence-check.log
 
       - name: Create DMG
-        env:
-          TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: |
           set -euo pipefail
           VERSION="${TAG#v}"
@@ -242,7 +216,6 @@ jobs:
 
       - name: Generate signed appcast
         env:
-          TAG: ${{ github.event.release.tag_name || inputs.tag }}
           SPARKLE_EDDSA_PRIVATE_KEY: ${{ secrets.SPARKLE_EDDSA_PRIVATE_KEY }}
         run: |
           set -euo pipefail
@@ -288,31 +261,18 @@ jobs:
             exit 1
           fi
 
-      - name: Publish release assets
+      - name: Upload and verify assets, then publish the draft
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name || inputs.tag }}
-        run: |
-          set -euo pipefail
-          VERSION="${TAG#v}"
-          gh release upload "$TAG" "build/Astrid-${VERSION}.dmg" \
-            --repo "$GITHUB_REPOSITORY" --clobber
-          gh release upload "$TAG" build/updates/appcast.xml \
-            --repo "$GITHUB_REPOSITORY" --clobber
+        run: python3 Scripts/release.py publish
 
       - name: Publish stable appcast feed
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: |
           set -euo pipefail
           APPCAST="build/updates/appcast.xml"
           test -f "$APPCAST"
-          if ! gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/${FEED_BRANCH}" >/dev/null 2>&1; then
-            gh api --method POST "repos/${GITHUB_REPOSITORY}/git/refs" \
-              -f ref="refs/heads/${FEED_BRANCH}" \
-              -f sha="$(git rev-parse HEAD)" >/dev/null
-          fi
           CONTENT="$(
             python3 - "$APPCAST" <<'PY'
           import base64
@@ -322,19 +282,9 @@ jobs:
           print(base64.b64encode(pathlib.Path(sys.argv[1]).read_bytes()).decode("ascii"))
           PY
           )"
-          SHA="$(
-            gh api "repos/${GITHUB_REPOSITORY}/contents/appcast.xml?ref=${FEED_BRANCH}" \
-              --jq '.sha' 2>/dev/null || true
-          )"
-          if [[ -n "$SHA" ]]; then
-            gh api --method PUT "repos/${GITHUB_REPOSITORY}/contents/appcast.xml" \
-              -f message="chore(updates): publish appcast for ${TAG}" \
-              -f content="$CONTENT" \
-              -f branch="$FEED_BRANCH" \
-              -f sha="$SHA" >/dev/null
-          else
-            gh api --method PUT "repos/${GITHUB_REPOSITORY}/contents/appcast.xml" \
-              -f message="chore(updates): publish appcast for ${TAG}" \
-              -f content="$CONTENT" \
-              -f branch="$FEED_BRANCH" >/dev/null
-          fi
+          SHA="$(jq -er '.sha' build/previous-appcast.json)"
+          gh api --method PUT "repos/${GITHUB_REPOSITORY}/contents/appcast.xml" \
+            -f message="chore(updates): publish appcast for ${TAG}" \
+            -f content="$CONTENT" \
+            -f branch="$FEED_BRANCH" \
+            -f sha="$SHA" >/dev/null
