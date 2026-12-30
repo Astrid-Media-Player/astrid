@@ -220,6 +220,7 @@ struct WebSessionControllerDownloadLibraryTests {
             targetSeason: nil, deleteWatched: false, maxStorageBytes: 0,
             quality: "original", active: false, createdAt: "2026-01-01T00:00:00Z",
             updatedAt: "2026-01-01T00:00:00Z", etag: "\"etag-2\"")
+        service.subscriptionReads = [created, updated]
         service.setCreatedSubscription(created)
         service.setUpdatedSubscription(updated)
         let controller = try makeController(service: service)

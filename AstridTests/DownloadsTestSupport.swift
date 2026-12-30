@@ -117,6 +117,11 @@ final class ScriptedDownloadService: DownloadService, @unchecked Sendable {
         -> DownloadProgressSyncResponse)?
     var progressError: SiloAPIError?
     var createDelay: Duration?
+    var subscriptionReads: [DownloadSubscription] = []
+    var subscriptionMutationError: SiloAPIError?
+    var subscriptionSyncError: SiloAPIError?
+    var onSubscriptionSync: (@MainActor @Sendable () -> Void)?
+    private(set) var subscriptionReadIDs: [String] = []
     var subscriptionPages: [[DownloadSubscription]] = []
     var subscriptionSyncResponses: [DownloadSubscriptionSyncResponse] = []
     var createdSubscription: DownloadSubscription?
@@ -235,6 +240,12 @@ final class ScriptedDownloadService: DownloadService, @unchecked Sendable {
                 hasMore: hasMore, nextCursor: hasMore ? "subs-\(subscriptionListCursors.count)" : nil))
     }
 
+    func getDownloadSubscription(id: String, scope: ProfileScope) async throws -> DownloadSubscription {
+        subscriptionReadIDs.append(id)
+        guard !subscriptionReads.isEmpty else { throw URLError(.badServerResponse) }
+        return subscriptionReads.removeFirst()
+    }
+
     func createDownloadSubscription(
         _ body: DownloadSubscriptionCreate, scope: ProfileScope
     ) async throws -> DownloadSubscription {
@@ -251,6 +262,7 @@ final class ScriptedDownloadService: DownloadService, @unchecked Sendable {
         id: String, body: DownloadSubscriptionPatch, etag: String, scope: ProfileScope
     ) async throws -> DownloadSubscription {
         subscriptionUpdates.append(SubscriptionUpdateCall(id: id, body: body, etag: etag))
+        if let subscriptionMutationError { throw subscriptionMutationError }
         guard let updatedSubscription else {
             throw SiloAPIError.problem(SiloProblem(
                 type: "https://siloserver.org/docs/api/v2/problems/internal_error",
@@ -261,12 +273,15 @@ final class ScriptedDownloadService: DownloadService, @unchecked Sendable {
 
     func deleteDownloadSubscription(id: String, etag: String, scope: ProfileScope) async throws {
         subscriptionDeletes.append((id, etag))
+        if let subscriptionMutationError { throw subscriptionMutationError }
     }
 
     func syncDownloadSubscription(
         id: String, etag: String, cursor: String?, scope: ProfileScope
     ) async throws -> DownloadSubscriptionSyncResponse {
         subscriptionSyncCalls.append(SubscriptionSyncCall(id: id, etag: etag, cursor: cursor))
+        if let subscriptionSyncError { throw subscriptionSyncError }
+        await onSubscriptionSync?()
         guard !subscriptionSyncResponses.isEmpty else {
             return DownloadSubscriptionSyncResponse(
                 subscriptionID: id, registered: 0, examined: 0,

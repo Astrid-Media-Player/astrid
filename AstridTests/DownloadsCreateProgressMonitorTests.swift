@@ -15,10 +15,10 @@ import Testing
 
 private func subscriptionFixture(
     id: String = "sub-1", seriesID: String = "series:severance",
-    mode: String = "latest_season", active: Bool = true, etag: String = "\"etag-1\""
+    mode: String = "latest_season", target: Int? = nil, active: Bool = true, etag: String = "\"etag-1\""
 ) -> DownloadSubscription {
     DownloadSubscription(
-        id: id, seriesID: seriesID, mode: mode, seasonNumbers: [], targetSeason: 2,
+        id: id, seriesID: seriesID, mode: mode, seasonNumbers: [], targetSeason: target,
         deleteWatched: false, maxStorageBytes: 0, quality: "original", active: active,
         createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z", etag: etag)
 }
@@ -171,6 +171,10 @@ struct DownloadsCreateProgressMonitorTests {
         let sub = subscriptionFixture()
         let updated = subscriptionFixture(mode: "all", active: false, etag: "\"etag-2\"")
         let created = subscriptionFixture(id: "sub-2", seriesID: "series:other", etag: "\"etag-new\"")
+        service.subscriptionReads = [
+            subscriptionFixture(target: 8, etag: #""anchored""#),
+            subscriptionFixture(id: created.id, seriesID: created.seriesID, target: 8, etag: #""new-anchor""#)
+        ]
         service.setSubscriptionPages([[sub]])
         service.setSubscriptionSyncResponses([
             DownloadSubscriptionSyncResponse(
@@ -195,7 +199,7 @@ struct DownloadsCreateProgressMonitorTests {
             maxStorageBytes: nil, quality: nil, active: false))
         let updateCall = try #require(service.subscriptionUpdates.first)
         #expect(updateCall.id == "sub-1")
-        #expect(updateCall.etag == "\"etag-1\"")
+        #expect(updateCall.etag == #""anchored""#)
         #expect(updateCall.body.mode == "all")
         #expect(manager.subscriptions.first?.active == false)
         #expect(manager.subscriptions.first?.etag == "\"etag-2\"")
@@ -211,7 +215,8 @@ struct DownloadsCreateProgressMonitorTests {
 
         try await manager.deleteSubscription(id: "sub-2")
         #expect(service.subscriptionDeletes.first?.0 == "sub-2")
-        #expect(service.subscriptionDeletes.first?.1 == "\"etag-new\"")
+        #expect(service.subscriptionDeletes.first?.1 == #""new-anchor""#)
+        #expect(service.subscriptionReadIDs == [sub.id, created.id])
         #expect(manager.subscriptions.count == 1)
     }
 
@@ -281,4 +286,108 @@ struct DownloadsCreateProgressMonitorTests {
         #expect(service.createRequests.isEmpty)
     }
 
+}
+
+extension DownloadsCreateProgressMonitorTests {
+    @Test
+    func syncKeepsItsValidatorAcrossEmptyPagesAndRetries() async throws {
+        let service = ScriptedDownloadService()
+        let initial = subscriptionFixture()
+        let anchored = subscriptionFixture(target: 8, etag: #""anchored""#)
+        let manager = try makeManager(service: service)
+        defer { manager.retire() }
+        func page(_ registered: Int, next: String? = nil) -> DownloadSubscriptionSyncResponse {
+            DownloadSubscriptionSyncResponse(
+                subscriptionID: initial.id, registered: registered, examined: 1,
+                page: DownloadPageInfo(hasMore: next != nil, nextCursor: next))
+        }
+        // Empty series, seasons 1 and 8, a duplicate-free retry, then season 9.
+        for (monitor, pages) in [(initial, [page(0)]), (initial, [page(0, next: "s8"), page(1)]),
+                                 (anchored, [page(0)]), (anchored, [page(1)])] {
+            // A concurrent detail read may refresh the local record between pages.
+            service.onSubscriptionSync = { [weak manager] in
+                if pages.count > 1 { manager?.subscriptions.first?.apply(anchored) }
+            }
+            service.setSubscriptionPages([[monitor]])
+            service.setSubscriptionSyncResponses(pages)
+            manager.syncSubscriptionsIfNeeded()
+            await manager.subscriptionSyncTask?.value
+        }
+        #expect(service.subscriptionSyncCalls.map(\.cursor) == [nil, nil, "s8", nil, nil])
+        #expect(service.subscriptionSyncCalls.map(\.etag) == [
+            initial.etag, initial.etag, initial.etag, anchored.etag, anchored.etag
+        ])
+        #expect(manager.subscriptions.first?.targetSeason == 8)
+        #expect(service.createRequests.isEmpty)
+    }
+
+    @Test(arguments: [true, false])
+    func concurrentMonitorEditsAreReconciledWithoutReplaying(delete: Bool) async throws {
+        let service = ScriptedDownloadService()
+        let initial = subscriptionFixture()
+        let edited = subscriptionFixture(target: 8, active: false, etag: #""edited""#)
+        service.setSubscriptionPages([[initial]])
+        let manager = try makeManager(service: service)
+        defer { manager.retire() }
+        manager.syncSubscriptionsIfNeeded()
+        await manager.subscriptionSyncTask?.value
+        func mutate() async throws {
+            if delete {
+                try await manager.deleteSubscription(id: initial.id)
+            } else {
+                try await manager.updateSubscription(DownloadSubscriptionUpdateCommand(
+                    subscriptionID: initial.id, mode: nil, seasonNumbers: nil, deleteWatched: true,
+                    maxStorageBytes: nil, quality: nil, active: nil))
+            }
+        }
+        service.subscriptionReads = [edited]
+        await #expect(throws: DownloadActionFailure.self) { try await mutate() }
+        #expect(service.subscriptionDeletes.isEmpty && service.subscriptionUpdates.isEmpty)
+        #expect(manager.subscriptions.first?.active == false)
+
+        service.subscriptionReads = [edited, initial]
+        service.subscriptionMutationError = .problem(SiloProblem(
+            type: "precondition_failed", title: "Stale", status: 412, detail: "", instance: ""))
+        await #expect(throws: DownloadActionFailure.self) { try await mutate() }
+        #expect(service.subscriptionDeletes.count + service.subscriptionUpdates.count == 1)
+        #expect(manager.subscriptions.first?.etag == initial.etag)
+        #expect(service.subscriptionReadIDs.count == 3)
+    }
+
+    @Test
+    func syncConflictRefreshesTheMonitorWithoutReplaying() async throws {
+        let service = ScriptedDownloadService()
+        let edited = subscriptionFixture(active: false, etag: #""paused""#)
+        service.setSubscriptionPages([[subscriptionFixture()]])
+        service.subscriptionReads = [edited]
+        service.subscriptionSyncError = .problem(SiloProblem(
+            type: "conflict", title: "Changed", status: 409, detail: "", instance: ""))
+        let manager = try makeManager(service: service)
+        defer { manager.retire() }
+        manager.syncSubscriptionsIfNeeded()
+        await manager.subscriptionSyncTask?.value
+        #expect(service.subscriptionSyncCalls.count == 1)
+        #expect(manager.subscriptions.first?.etag == edited.etag)
+        #expect(manager.subscriptions.first?.active == false)
+    }
+
+    @Test
+    func serverWithoutSubscriptionReadsKeepsCachedMonitor() async throws {
+        let service = ScriptedDownloadService()
+        let manager = try makeManager(service: service, capability: managerCapability { $0.subscriptionReads = nil })
+        defer { manager.retire() }
+        let record = DownloadSubscriptionRecord(
+            serverURL: manager.serverURL, profileID: manager.profileID, subscription: subscriptionFixture())
+        manager.modelContext.insert(record)
+        manager.subscriptions.append(record)
+        manager.syncSubscriptionsIfNeeded()
+        await manager.subscriptionSyncTask?.value
+        await #expect(throws: DownloadActionFailure.self) {
+            try await manager.deleteSubscription(id: record.subscriptionID)
+        }
+        #expect(service.subscriptionListCursors.isEmpty)
+        #expect(service.subscriptionReadIDs.isEmpty)
+        #expect(service.subscriptionDeletes.isEmpty)
+        #expect(manager.subscriptions.count == 1)
+    }
 }

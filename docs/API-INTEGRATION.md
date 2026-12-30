@@ -409,7 +409,7 @@ identifiers and menu choices over the typed bridge; it never calls Silo.
 | Lifecycle | `reportDownloadStatus` `PATCH /api/v2/downloads/{id}`; `deleteDownload` `DELETE /api/v2/downloads/{id}`; `prepareDownloadAgain` `POST /api/v2/downloads/{id}/prepare`; explicit quality replacement via `createDownloads` with `expected_revision` + `expected_download_id` |
 | Offline bundle | `getDownloadManifest` `GET /api/v2/downloads/{id}/manifest`; `getDownloadArtwork` and `getDownloadSubtitle` assets |
 | Bytes | `downloadFile` `GET /api/v2/downloads/{id}/file` with HTTP Range resume |
-| Series monitors | `listDownloadSubscriptions`, `createDownloadSubscription`, `updateDownloadSubscription`, `deleteDownloadSubscription`, `syncDownloadSubscription` |
+| Series monitors | `listDownloadSubscriptions`, `getDownloadSubscription`, `createDownloadSubscription`, `updateDownloadSubscription`, `deleteDownloadSubscription`, `syncDownloadSubscription` |
 | Offline progress | `syncProgress` `POST /api/v2/sync/progress` |
 
 Creation is non-retryable. A single managed request sends `expected_revision: 0`
@@ -490,6 +490,17 @@ Series monitors need `series_monitoring`, both subscription flags, a mode from
 title options menu presents the modes in a nested submenu that explains what
 monitoring does; the hosted UI words movie and show actions with the profile's
 library names from the Home payload and falls back to generic wording.
+
+For [Silo's subscription contract](https://github.com/Silo-Server/silo-server/blob/878cd81c9c73fa17494292ac6c96f02f61e74619/docs/downloads-api.md#83-list-get-update-delete),
+`GET /api/v2/downloads/subscriptions/{id}` returns one `DownloadSubscription`
+without pagination (see the `download_subscription` fixture). Astrid reads it
+before each PATCH or DELETE and sends its quoted `etag` in `If-Match`.
+Silo can assign the first `latest_season` target during sync without changing
+`updated_at`. Only that change with otherwise identical settings can advance
+a pending edit or deletion. Other changes require another user action.
+A sync keeps its starting validator across pages, including empty pages.
+On sync conflict (409) or stale mutation (412), Astrid rereads the monitor
+without replaying the request. Silo owns season selection and deduplication.
 
 ### Local library and transfers
 
