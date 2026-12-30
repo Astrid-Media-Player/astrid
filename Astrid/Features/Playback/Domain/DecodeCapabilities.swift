@@ -250,7 +250,11 @@ nonisolated struct DecodeCapabilities: Equatable, Sendable {
     /// `m2ts`, and `matroska`/`webm` aliases), so both the capability-level
     /// list and the `original_http` delivery list match `source.container`.
     static let nativeContainers = ["mp4", "mov", "m4v", "ts", "m2ts", "mpegts", "mts"]
-    static let containerInventory = nativeContainers + ["mkv", "matroska", "webm", "avi", "wmv", "flv", "ogg"]
+    // Silo reports M4B/M4A as mp4 and Opus as ogg. Standalone audio
+    // files also need their demuxer advertised alongside the audio codec.
+    static let containerInventory = nativeContainers + [
+        "mkv", "matroska", "webm", "avi", "wmv", "flv", "ogg", "mp3", "flac", "aac", "wav"
+    ]
 }
 
 /// The video codecs Astrid may claim, with their AVFoundation identities.

@@ -302,6 +302,7 @@ nonisolated enum WebBridgeCommands {
     static let sectionMore = "section.more"
     static let browseGrid = "browse.grid"
 
+    static let copyChapter = "title.copyChapter"
     static let titleDetail = "title.detail"
     static let titleActions = "title.actions"
     static let titleTracks = "title.tracks"
@@ -433,7 +434,7 @@ nonisolated enum WebBridgeCommands {
         collectionDelete, collectionsSetShared, collectionDeleteRecord, collectionAddItem, collectionRemoveItem,
         collectionReorderItems, collectionUploadPoster, collectionRemovePoster, collectionSync,
         collectionSearchTitles, titleCollections,
-        titleDetail, titleActions, titleTracks, titlePlay, titleThemeMusic, personDetail, seriesCounts,
+        titleDetail, copyChapter, titleActions, titleTracks, titlePlay, titleThemeMusic, personDetail, seriesCounts,
         appearance, preferencesState, preferencesSync, preferencesSet, preferencesReset,
         preferencesProfile, preferencesUploadProfilePhoto, preferencesRemoveProfilePhoto,
         settingsAccount, settingsChangePassword, settingsAddPassword, settingsRevokeSession,

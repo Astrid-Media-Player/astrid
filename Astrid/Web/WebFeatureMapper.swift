@@ -66,7 +66,7 @@ enum WebFeatureMapper {
                 .map(WebContentRatingGuidance.init),
             sortProgressRatio: card.sortMetrics?.progressRatio,
             sortPlayCount: card.sortMetrics?.playCount,
-            listeningSeconds: card.listeningSeconds
+            listeningLabel: L10nFormat.listeningDuration(card.listeningSeconds)
         )
     }
 

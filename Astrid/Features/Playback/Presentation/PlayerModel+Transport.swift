@@ -57,8 +57,12 @@ extension PlayerModel {
 
     /// Where playback is, as VoiceOver reads it from the scrubber.
     var spokenPosition: String {
-        let position = Self.spokenTime(positionSeconds)
-        guard let duration = scrubbableDuration, duration > 0 else { return position }
+        Self.spokenPosition(positionSeconds, duration: scrubbableDuration)
+    }
+
+    nonisolated static func spokenPosition(_ seconds: Double, duration: Double?) -> String {
+        let position = spokenTime(seconds)
+        guard let duration, duration > 0 else { return position }
         return L10n.string(
             "{position} of {duration}",
             arguments: ["position": position, "duration": Self.spokenTime(duration)])

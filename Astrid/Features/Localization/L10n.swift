@@ -103,4 +103,19 @@ nonisolated enum L10nFormat {
     static func count(_ value: Int) -> String {
         value.formatted(.number.locale(locale))
     }
+
+    /// Listening totals use whole minutes, without wrapping at midnight.
+    /// A positive duration below one minute still has a meaningful length.
+    static func listeningDuration(_ seconds: Double?) -> String? {
+        guard let seconds, seconds > 0, let whole = Int(exactly: seconds.rounded(.down)) else { return nil }
+        if whole < 60 {
+            return L10n.string("{seconds} sec", arguments: ["seconds": count(max(1, whole))])
+        }
+        let hours = whole / 3600
+        let minutes = whole / 60 % 60
+        let values = ["hours": count(hours), "minutes": count(minutes)]
+        if hours == 0 { return L10n.string("{minutes} min", arguments: values) }
+        if minutes == 0 { return L10n.string("{hours} hr", arguments: values) }
+        return L10n.string("{hours} hr {minutes} min", arguments: values)
+    }
 }

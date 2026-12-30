@@ -174,7 +174,7 @@ struct AstridPlayerMenu: View {
                 setting(.chapters, label: L10n.string("Chapters"), rows: model.chapterRows)
                 separator
             }
-            if model.channel == nil { setting(.speed, label: L10n.string("Speed"), rows: speedRows) }
+            if model.channel == nil { setting(.speed, label: L10n.string("Speed"), rows: model.speedRows(dismiss: model.closeMenu)) }
             if let local = model.localPlayback { localSettings(local) }
         }
     }
@@ -314,19 +314,6 @@ struct AstridPlayerMenu: View {
         }
     }
 
-    private var speedRows: [AstridMenuRowModel] {
-        model.speedChoices.map { rate in
-            AstridMenuRowModel(
-                id: String(rate),
-                title: PlayerSpeedStore.label(for: rate),
-                detail: nil,
-                isSelected: model.isCurrentSpeed(rate),
-                isEnabled: true,
-                action: { pick { model.setSpeed(rate) } }
-            )
-        }
-    }
-
     // MARK: - Shared pieces
 
     private func pick(_ action: () -> Void) {
@@ -423,5 +410,23 @@ private struct DelayStepButton: View {
         .help(label)
         .accessibilityLabel(label)
         .dialogControl(action: action)
+    }
+}
+
+extension PlayerModel {
+    func speedRows(dismiss: @escaping () -> Void) -> [AstridMenuRowModel] {
+        speedChoices.map { rate in
+            AstridMenuRowModel(
+                id: String(rate),
+                title: PlayerSpeedStore.label(for: rate),
+                detail: nil,
+                isSelected: isCurrentSpeed(rate),
+                isEnabled: true,
+                action: {
+                    self.setSpeed(rate)
+                    dismiss()
+                }
+            )
+        }
     }
 }

@@ -9,6 +9,9 @@ import {
   Headphones,
   Bell,
   ArrowClockwise,
+  ArrowCounterClockwise,
+  Clock,
+  Copy,
   ArrowDown,
   ArrowsDownUp,
   ArrowUp,
@@ -124,6 +127,9 @@ export type IconName =
   // Player transport
   | "player"
   | "play"
+  | "restart"
+  | "copy"
+  | "timestamp"
   | "pause"
   | "stop"
   | "skipBack"
@@ -237,6 +243,9 @@ const ICONS: Record<Exclude<IconName, "finder">, PhosphorIcon> = {
 
   player: SlidersHorizontal,
   play: Play,
+  restart: ArrowCounterClockwise,
+  copy: Copy,
+  timestamp: Clock,
   pause: Pause,
   stop: X,
   skipBack: SkipBack,

@@ -1,4 +1,3 @@
-import { formatTime } from "../../utils";
 import { Spinner } from "../common/Spinner";
 import { kindName, useLibraryTerms } from "../../libraryTerms";
 import { Button } from "../common/Button";
@@ -311,6 +310,7 @@ export function PosterCard({
       <button
         type="button"
         className="astrid-poster-card__title"
+        title={card.kind === "audiobook" ? card.headline : undefined}
         tabIndex={-1}
         aria-hidden="true"
         onClick={handleOpen}
@@ -344,14 +344,14 @@ export function PosterCard({
           </span>
         )
       ) : null}
-      {card.kind === "audiobook" && (card.isWatched || card.listeningSeconds !== undefined) && (
+      {card.kind === "audiobook" && (card.isWatched || card.listeningLabel !== undefined) && (
         <span className="astrid-poster-card__subtitle">
           {card.isWatched
             ? t("Finished")
-            : card.listeningSeconds !== undefined
+            : card.listeningLabel !== undefined
               ? card.progress !== undefined
-                ? t("{time} left", { time: formatTime(card.listeningSeconds) })
-                : formatTime(card.listeningSeconds)
+                ? t("{time} left", { time: card.listeningLabel })
+                : card.listeningLabel
               : null}
         </span>
       )}
@@ -389,8 +389,8 @@ export function PosterCard({
       label:
         card.kind === "audiobook"
           ? card.isWatched
-            ? t("Mark as unfinished")
-            : t("Mark as finished")
+            ? t("Mark as Unfinished")
+            : t("Mark as Finished")
           : card.isWatched
             ? t("Mark as Unwatched")
             : t("Mark as Watched"),

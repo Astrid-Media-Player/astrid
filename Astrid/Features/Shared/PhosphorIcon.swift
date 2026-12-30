@@ -19,6 +19,9 @@ struct PhosphorIcon: View {
     /// weight, except the filled transport controls).
     nonisolated enum Name: String, CaseIterable {
         case play
+        case clock
+        case copy
+        case timer
         case playFill
         case pauseFill
         case minus

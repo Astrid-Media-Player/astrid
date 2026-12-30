@@ -10,7 +10,7 @@ struct PlayerStatsMenu: View {
 
     static let size = CGSize(width: 210, height: 44)
 
-    static func origin(at point: CGPoint, in bounds: CGSize) -> CGPoint {
+    static func origin(at point: CGPoint, in bounds: CGSize, size: CGSize = PlayerStatsMenu.size) -> CGPoint {
         CGPoint(x: max(8, min(point.x, bounds.width - size.width - 8)),
                 y: max(8, min(point.y, bounds.height - size.height - 8)))
     }
@@ -58,36 +58,43 @@ struct PlayerStatsMenu: View {
 
 /// Observe only events in this player without taking left clicks away from
 /// the native video surfaces, controls or the stats panel.
-private struct PlayerMenuEvents: NSViewRepresentable {
+struct PlayerMenuEvents: NSViewRepresentable {
     @Binding var anchor: CGPoint?
+
+    var menuSize = PlayerStatsMenu.size
 
     func makeNSView(context: Context) -> NSView {
         let view = EventArea()
-        context.coordinator.monitor = NSEvent.addLocalMonitorForEvents(
+        let coordinator = context.coordinator
+        coordinator.monitor = NSEvent.addLocalMonitorForEvents(
             matching: [.rightMouseDown, .leftMouseDown, .scrollWheel]
-        ) { [weak view] event in
-            guard let view, let window = view.window, event.window === window else { return event }
-            let local = view.convert(event.locationInWindow, from: nil)
-            let point = CGPoint(x: local.x, y: view.bounds.height - local.y)
-            guard view.bounds.contains(local) else {
-                if anchor != nil { anchor = nil }
-                return event
-            }
-            if event.type == .rightMouseDown ||
-                (event.type == .leftMouseDown && event.modifierFlags.contains(.control)) {
-                anchor = point
-                return nil
-            }
-            if let anchor {
-                let origin = PlayerStatsMenu.origin(at: anchor, in: view.bounds.size)
-                if event.type == .scrollWheel || !CGRect(origin: origin, size: PlayerStatsMenu.size).contains(point) {
-                    self.anchor = nil
-                    return nil
-                }
-            }
-            return event
+        ) { [weak view, weak coordinator] event in
+            guard let view, let coordinator, let window = view.window, event.window === window else { return event }
+            return coordinator.events.handle(event, in: view)
         }
         return view
+    }
+
+    private func handle(_ event: NSEvent, in view: NSView) -> NSEvent? {
+        let local = view.convert(event.locationInWindow, from: nil)
+        let point = CGPoint(x: local.x, y: view.bounds.height - local.y)
+        guard view.bounds.contains(local) else {
+            if anchor != nil { anchor = nil }
+            return event
+        }
+        if event.type == .rightMouseDown ||
+            (event.type == .leftMouseDown && event.modifierFlags.contains(.control)) {
+            anchor = point
+            return nil
+        }
+        if let anchor {
+            let origin = PlayerStatsMenu.origin(at: anchor, in: view.bounds.size, size: menuSize)
+            if event.type == .scrollWheel || !CGRect(origin: origin, size: menuSize).contains(point) {
+                self.anchor = nil
+                return nil
+            }
+        }
+        return event
     }
 
     final class EventArea: NSView {
@@ -96,10 +103,12 @@ private struct PlayerMenuEvents: NSViewRepresentable {
 
     final class Coordinator {
         var monitor: Any?
+        var events: PlayerMenuEvents
+        init(_ events: PlayerMenuEvents) { self.events = events }
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator() }
-    func updateNSView(_ view: NSView, context: Context) {}
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+    func updateNSView(_ view: NSView, context: Context) { context.coordinator.events = self }
 
     static func dismantleNSView(_ view: NSView, coordinator: Coordinator) {
         if let monitor = coordinator.monitor { NSEvent.removeMonitor(monitor) }

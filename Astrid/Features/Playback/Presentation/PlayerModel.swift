@@ -158,6 +158,8 @@ final class PlayerModel {
     @ObservationIgnored var onSeek: (Double) -> Void = { _ in }
     /// A relative skip, already resolved to its source position.
     @ObservationIgnored var onBookSeek: ((Double) -> Void)?
+    /// The loading model precedes the negotiated playback request.
+    @ObservationIgnored var preparingBook: AudiobookTimeline?
     var bookOffset: Double = 0
     @ObservationIgnored var onSkip: (Double) -> Void = { _ in }
     /// Navigates to the previous/next episode of the current season.

@@ -11,6 +11,9 @@ describe("Icon", () => {
     const names = [
       "home",
       "play",
+      "restart",
+      "copy",
+      "timestamp",
       "pause",
       "search",
       "subtitles",

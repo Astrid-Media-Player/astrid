@@ -202,6 +202,9 @@ extension WebSessionController {
         case WebBridgeCommands.browseGrid:
             return try await WebJSON.encode(handleBrowseGrid(payload))
 
+        case WebBridgeCommands.copyChapter:
+            try handleCopyChapter(payload)
+            return nil
         case WebBridgeCommands.titleDetail:
             return try await WebJSON.encode(handleTitleDetail(payload))
         case WebBridgeCommands.titleActions:
