@@ -1241,7 +1241,7 @@ html {
   border-radius: 2px;
   background: linear-gradient(
     to right,
-    var(--accent-glyph) var(--slider-fill),
+    var(--playback-progress) var(--slider-fill),
     var(--text-tertiary) var(--slider-fill)
   );
 }

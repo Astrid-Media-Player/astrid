@@ -48,7 +48,8 @@ it("keeps the toast shadow outside the scroll clip", () => {
   expect(/\.astrid-toast \{([^}]*)\}/.exec(sheets)![1]).not.toContain("box-shadow");
 });
 
-it("uses the brand progress colour with a higher contrast alternative", () => {
+it("uses the brand colour for sliders and progress with a higher contrast alternative", () => {
+  expect(base).toContain("var(--playback-progress) var(--slider-fill)");
   expect(tokens).toContain("--playback-progress: var(--accent);");
   expect(tokens).toMatch(
     /data-contrast="high"\] \{[^}]*--playback-progress: var\(--accent-glyph\)/,
