@@ -32,6 +32,7 @@ nonisolated protocol DownloadService: Sendable {
     func fetchDownloadAsset(path: String, scope: ProfileScope) async throws -> Data
 
     func listDownloadSubscriptions(scope: ProfileScope, cursor: String?) async throws -> DownloadSubscriptionList
+    func getDownloadSubscription(id: String, scope: ProfileScope) async throws -> DownloadSubscription
     func createDownloadSubscription(
         _ body: DownloadSubscriptionCreate, scope: ProfileScope
     ) async throws -> DownloadSubscription
@@ -128,6 +129,12 @@ extension HomeClient: DownloadService {
         return try await get(
             url, scope: scope, decoding: DownloadSubscriptionList.self,
             operationName: "listDownloadSubscriptions")
+    }
+
+    func getDownloadSubscription(id: String, scope: ProfileScope) async throws -> DownloadSubscription {
+        try await get(
+            DownloadRequestURL.subscription(id: id, baseURL: scope.baseURL),
+            scope: scope, decoding: DownloadSubscription.self, operationName: "getDownloadSubscription")
     }
 
     func createDownloadSubscription(

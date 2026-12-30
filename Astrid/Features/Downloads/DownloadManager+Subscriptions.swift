@@ -107,20 +107,21 @@ extension DownloadManager {
     private func syncSubscriptionPages(_ record: DownloadSubscriptionRecord, scope: ProfileScope) async -> Int {
         var cursor: String?
         var seen = Set<String>()
+        // Silo accepts the starting validator across an anchor change, even on a retry.
+        let id = record.subscriptionID
+        let etag = record.etag
         var registered = 0
         do {
             repeat {
                 let response = try await service.syncDownloadSubscription(
-                    id: record.subscriptionID, etag: record.etag, cursor: cursor, scope: scope)
+                    id: id, etag: etag, cursor: cursor, scope: scope)
                 registered += response.registered
                 guard response.page.hasMore, let next = response.page.nextCursor, !next.isEmpty,
                       seen.insert(next).inserted else { break }
                 cursor = next
             } while cursor != nil
         } catch SiloAPIError.problem(let problem) where problem.status == 409 {
-            // The monitor changed under us: a fresh list read replaces the
-            // stale validator on the next pass.
-            lastError = L10n.string("Automatic downloads were changed on another device. The latest settings are shown.")
+            await reconcileConflict(record, scope: scope)
         } catch {
             lastError = Self.message(for: error, context: .subscription)
         }
@@ -170,6 +171,7 @@ extension DownloadManager {
         guard let record = subscriptions.first(where: { $0.subscriptionID == command.subscriptionID }) else {
             throw DownloadActionFailure(message: L10n.string("Those automatic downloads are no longer on this Mac."))
         }
+        let expected = record.etag
         let policy = try await monitorPolicy(
             denied: L10n.string("This profile can't change automatic downloads right now."))
         if let mode = command.mode {
@@ -189,8 +191,9 @@ extension DownloadManager {
             deleteWatched: command.deleteWatched, maxStorageBytes: command.maxStorageBytes,
             quality: command.quality, active: command.active)
         do {
+            let etag = try await refreshMonitor(record, scope: scope, beforeMutation: expected)
             let updated = try await service.updateDownloadSubscription(
-                id: command.subscriptionID, body: patch, etag: record.etag, scope: scope)
+                id: command.subscriptionID, body: patch, etag: etag, scope: scope)
             record.apply(updated)
             guard saveContext() else {
                 throw DownloadActionFailure(
@@ -202,12 +205,52 @@ extension DownloadManager {
         } catch let failure as DownloadActionFailure {
             throw failure
         } catch SiloAPIError.problem(let problem) where problem.status == 412 || problem.status == 409 {
-            lastError = L10n.string("Automatic downloads were changed on another device. Refreshing…")
-            syncSubscriptionsIfNeeded()
-            throw DownloadActionFailure(message: L10n.string("Automatic downloads were changed on another device. Try again."))
+            await reconcileConflict(record, scope: scope)
+            throw monitorConflict
         } catch {
             throw DownloadActionFailure(message: Self.message(for: error, context: .subscription))
         }
+    }
+
+    private var monitorConflict: DownloadActionFailure {
+        DownloadActionFailure(message: L10n.string("Automatic downloads were changed on another device. Try again."))
+    }
+
+    private func refreshMonitor(
+        _ record: DownloadSubscriptionRecord, scope: ProfileScope, beforeMutation expected: String? = nil
+    ) async throws -> String {
+        let previous = record.etag
+        let current = try await service.getDownloadSubscription(id: record.subscriptionID, scope: scope)
+        guard !isRetired, subscriptions.contains(where: { $0 === record }),
+              record.etag == previous, current.id == record.subscriptionID else {
+            throw monitorConflict
+        }
+        guard expected == nil || expected == previous else { throw monitorConflict }
+        if current.etag == previous { return current.etag }
+
+        // Only the first latest-season anchor can advance without a user edit.
+        let anchored = record.mode == "latest_season" && record.targetSeason == nil && current.targetSeason != nil
+            && current.seriesID == record.seriesID && current.mode == record.mode
+            && current.seasonNumbers == record.seasonNumbers && current.active == record.active
+            && current.deleteWatched == record.deleteWatched && current.maxStorageBytes == record.maxStorageBytes
+            && current.quality == record.quality && current.createdAt == record.createdAt && current.updatedAt == record.updatedAt
+        record.apply(current)
+        guard saveContext() else {
+            throw DownloadActionFailure(message: lastError ?? L10n.string("Could not save the local download library."))
+        }
+        notify()
+        if expected != nil, !anchored { throw monitorConflict }
+        return current.etag
+    }
+
+    private func reconcileConflict(_ record: DownloadSubscriptionRecord, scope: ProfileScope) async {
+        do {
+            _ = try await refreshMonitor(record, scope: scope)
+            lastError = L10n.string("Automatic downloads were changed on another device. The latest settings are shown.")
+        } catch {
+            lastError = Self.message(for: error, context: .subscription)
+        }
+        notify()
     }
 
     private func syncIfActive(
@@ -254,33 +297,33 @@ extension DownloadManager {
 
     func deleteSubscription(id: String) async throws {
         guard let record = subscriptions.first(where: { $0.subscriptionID == id }) else { return }
+        let expected = record.etag
+        guard let policy = await capability(), policy.capability.subscriptionReads == true,
+              policy.capability.subscriptionMutations == true else {
+            throw DownloadActionFailure(message: L10n.string("This profile can't change automatic downloads right now."))
+        }
         guard let scope = await scope() else {
             throw DownloadActionFailure(message: L10n.string("Sign in again to stop automatic downloads."))
         }
         do {
-            try await service.deleteDownloadSubscription(id: id, etag: record.etag, scope: scope)
-            subscriptions.removeAll { $0.subscriptionID == id }
-            modelContext.delete(record)
-            guard saveContext() else {
-                throw DownloadActionFailure(
-                    message: lastError ?? L10n.string("Could not save the local download library."))
-            }
-            notify()
+            let etag = try await refreshMonitor(record, scope: scope, beforeMutation: expected)
+            try await service.deleteDownloadSubscription(id: id, etag: etag, scope: scope)
         } catch let failure as DownloadActionFailure {
             throw failure
         } catch SiloAPIError.problem(let problem) where problem.status == 404 {
-            subscriptions.removeAll { $0.subscriptionID == id }
-            modelContext.delete(record)
-            guard saveContext() else {
-                throw DownloadActionFailure(
-                    message: lastError ?? L10n.string("Could not save the local download library."))
-            }
-            notify()
+            // Already absent on this device.
         } catch SiloAPIError.problem(let problem) where problem.status == 412 || problem.status == 409 {
-            syncSubscriptionsIfNeeded()
-            throw DownloadActionFailure(message: L10n.string("Automatic downloads were changed on another device. Try again."))
+            await reconcileConflict(record, scope: scope)
+            throw monitorConflict
         } catch {
             throw DownloadActionFailure(message: Self.message(for: error, context: .subscription))
         }
+        subscriptions.removeAll { $0.subscriptionID == id }
+        modelContext.delete(record)
+        guard saveContext() else {
+            throw DownloadActionFailure(
+                message: lastError ?? L10n.string("Could not save the local download library."))
+        }
+        notify()
     }
 }

@@ -216,6 +216,22 @@ struct DownloadsClientWireTests {
     }
 
     @Test
+    func readsCurrentMonitorForThisDeviceAndProfile() async throws {
+        let host = SiloStubHost([.init(status: 200, headers: ["Content-Type": "application/json"], body: subscriptionFixtureData)])
+        defer { host.tearDown() }
+        let client = HomeClient(session: SiloStubProtocol.session())
+        let monitor = try await client.getDownloadSubscription(id: "monitor", scope: scope(for: host))
+        let read = request(host)
+        #expect(read.method == "GET")
+        #expect(read.url.path == "/api/v2/downloads/subscriptions/monitor")
+        #expect(read.header("Authorization") == "Bearer token")
+        #expect(read.header("X-Profile-Id") == "p-owner")
+        #expect(read.header("X-Profile-Token") == "pin-proof")
+        #expect(read.header("X-Silo-Device-Id")?.isEmpty == false)
+        #expect(monitor == (try JSONDecoder().decode(DownloadSubscription.self, from: subscriptionFixtureData)))
+    }
+
+    @Test
     func assetsSubscriptionsAndProgressUseDocumentedRoutesAndValidators() async throws {
         let subText = String(bytes: subscriptionFixtureData, encoding: .utf8) ?? ""
         let host = SiloStubHost([
