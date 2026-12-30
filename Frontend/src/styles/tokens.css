@@ -76,6 +76,7 @@
   --accent-soft-strong: color-mix(in srgb, var(--accent) 30%, transparent);
   /* Light enough to stand out from every surface and from the accent itself. */
   --focus-ring: var(--text-primary);
+  --field-focus: #97979e;
   --preview-light: color-mix(in srgb, var(--accent) 20%, #9a9a9f);
   --preview-shadow: color-mix(in srgb, var(--accent) 16%, var(--bg));
   --preview-mid: color-mix(in srgb, var(--accent) 32%, #343437);
@@ -259,6 +260,7 @@
   --checkbox-border: #ccc;
   --segment-selected: rgba(255, 255, 255, 0.34);
   --focus-ring: #fff;
+  --field-focus: var(--focus-ring);
   --separator: #777;
   --menu-separator: var(--separator);
 }

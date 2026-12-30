@@ -13,6 +13,7 @@ import SwiftUI
 /// horizontal, and sets the level live as it is dragged (volume is continuous,
 /// unlike a seek).
 struct PlayerVolumeControl: View {
+    @Environment(\.colorSchemeContrast) private var contrast
     @Bindable var model: PlayerModel
     let controls: PlayerControlsVisibility
 
@@ -44,10 +45,10 @@ struct PlayerVolumeControl: View {
 
             ZStack(alignment: .leading) {
                 Capsule()
-                    .fill(AstridTokens.scrubberTrack)
+                    .fill(AstridTokens.playbackTrack)
                     .frame(height: 3)
                 Capsule()
-                    .fill(AstridTokens.accent)
+                    .fill(AstridTokens.playbackProgress(contrast))
                     .frame(width: max(0, width * level), height: 3)
                 Circle()
                     .fill(.white)

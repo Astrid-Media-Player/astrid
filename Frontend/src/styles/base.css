@@ -318,8 +318,7 @@ img[data-artwork-loading][data-in-view] {
 .astrid-input:focus {
   outline: none;
   background: var(--surface);
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 24%, transparent);
+  border-color: var(--field-focus);
 }
 
 .astrid-input:is(:disabled, [data-held]) {
@@ -333,7 +332,15 @@ img[data-artwork-loading][data-in-view] {
 }
 
 .astrid-input[aria-invalid="true"]:focus {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 32%, transparent);
+  box-shadow: inset 0 0 0 1px var(--danger);
+}
+
+/* Keep a single outer ring in High Contrast. Invalid fields retain their red edge. */
+:root[data-contrast="high"]
+  :is(.astrid-input:focus, .astrid-search-field:has(.astrid-search-field__input:focus)) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+  border-color: transparent;
 }
 
 .astrid-input--with-icon,
@@ -858,7 +865,7 @@ img[data-artwork-loading][data-in-view] {
 }
 
 .astrid-context-menu__icon[data-filled] {
-  color: var(--accent-glyph);
+  color: var(--accent-text);
 }
 
 .astrid-context-menu__item[data-tone="destructive"] .astrid-context-menu__icon {
@@ -1314,7 +1321,7 @@ html {
 }
 
 .astrid-checkbox:hover .astrid-checkbox__input:not(:disabled) + .astrid-checkbox__box {
-  border-color: var(--accent-glyph);
+  border-color: var(--text-secondary);
 }
 
 .astrid-checkbox:hover
@@ -1422,12 +1429,11 @@ html {
 }
 
 .astrid-circular-progress__track {
-  stroke: var(--border-strong);
-  opacity: 0.65;
+  stroke: var(--playback-track);
 }
 
 .astrid-circular-progress__value {
-  stroke: var(--accent-glyph);
+  stroke: var(--playback-progress);
   transition: stroke-dashoffset 0.28s linear;
 }
 

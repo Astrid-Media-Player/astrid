@@ -4135,10 +4135,7 @@ button.astrid-detail__upcoming:focus-visible {
   cursor: default;
 }
 
-/* --- Search ---
- * The toolbar search field is deliberately quieter than a form input: tonal
- * surfaces rather than a boxed outline. The states below are scoped to this
- * field only so the shared form-input focus treatment stays untouched. */
+/* --- Search --- */
 .astrid-search-field {
   display: flex;
   align-items: center;
@@ -4177,19 +4174,13 @@ button.astrid-detail__upcoming:focus-visible {
 }
 
 .astrid-search-field:focus-within {
-  border-color: color-mix(in srgb, var(--accent) 26%, var(--border-strong));
   background: color-mix(in srgb, var(--surface) 88%, var(--surface-hover));
   color: var(--text-secondary);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
-.astrid-search-field:has(.astrid-search-field__input:focus-visible) {
-  border-color: var(--focus-ring);
-}
-
-:root[data-contrast="high"] .astrid-search-field:focus-within {
-  outline: 3px solid var(--focus-ring);
-  outline-offset: 2px;
+/* The clear button has its own keyboard focus ring. */
+.astrid-search-field:has(.astrid-search-field__input:focus) {
+  border-color: var(--field-focus);
 }
 
 /* Pressed/active (e.g. mouse down inside the field): a hair darker than the
@@ -6021,7 +6012,7 @@ button.astrid-detail__upcoming:focus-visible {
 }
 
 .astrid-match__candidate[data-selected] {
-  border-color: var(--accent);
+  border-color: var(--text-tertiary);
   background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
@@ -8205,7 +8196,7 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   width: min(320px, 100%);
   height: 6px;
   border-radius: var(--radius-full);
-  background: var(--surface-inset);
+  background: var(--playback-track);
 }
 
 .astrid-download-card__progress--small {
@@ -8216,7 +8207,7 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: var(--accent-glyph);
+  background: var(--playback-progress);
   transition: width var(--motion);
 }
 
@@ -8540,7 +8531,7 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 }
 
 .astrid-download-option[data-selected] {
-  border-color: var(--accent);
+  border-color: var(--text-tertiary);
   background: var(--accent-soft);
 }
 

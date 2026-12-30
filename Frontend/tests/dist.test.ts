@@ -36,12 +36,26 @@ describe("built frontend (dist/index.html)", () => {
     );
   });
 
-  it("keeps white primary button labels readable even on hover", () => {
-    const hex = tokens.match(/--accent-hover: #([a-f0-9]{6});/)?.[1];
-    if (!hex) throw new Error("Missing hover colour");
-    const rgb = Number.parseInt(hex, 16);
-    const luminance = relativeLuminance(rgb >> 16, (rgb >> 8) & 255, rgb & 255);
-    expect(1.05 / (luminance + 0.05)).toBeGreaterThanOrEqual(4.5);
+  it("keeps the brand fill distinct from the canvas and tracks, with readable labels", () => {
+    function tokenLuminance(name: string) {
+      const hex = tokens.match(new RegExp(`--${name}: #([a-f0-9]{6});`))?.[1];
+      if (!hex) throw new Error(`Missing colour token ${name}`);
+      const rgb = Number.parseInt(hex, 16);
+      return relativeLuminance(rgb >> 16, (rgb >> 8) & 255, rgb & 255);
+    }
+
+    const accent = relativeLuminance(channels[0]!, channels[1]!, channels[2]!);
+    for (const background of ["bg", "playback-track"]) {
+      expect((accent + 0.05) / (tokenLuminance(background) + 0.05)).toBeGreaterThanOrEqual(3);
+    }
+    for (const fill of [accent, tokenLuminance("accent-hover"), tokenLuminance("accent-pressed")]) {
+      expect(1.05 / (fill + 0.05)).toBeGreaterThanOrEqual(4.5);
+    }
+    for (const surface of ["surface", "surface-dialog", "surface-raised", "surface-active"]) {
+      expect(
+        (tokenLuminance("field-focus") + 0.05) / (tokenLuminance(surface) + 0.05),
+      ).toBeGreaterThanOrEqual(3);
+    }
   });
 
   it("never marks the bundled script or stylesheet as crossorigin", () => {

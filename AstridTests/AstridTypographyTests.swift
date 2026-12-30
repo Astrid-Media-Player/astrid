@@ -36,6 +36,15 @@ struct AstridTypographyTests {
         #expect((fill + 0.05) / (track + 0.05) >= 3)
     }
 
+    @Test func fieldFocusStrengthensWithContrast() {
+        let standard = AstridTokens.fieldFocus(.standard)
+        let increased = AstridTokens.fieldFocus(.increased)
+        #expect(standard.width == 1)
+        #expect(increased.width == 2)
+        #expect(increased.color == .white)
+        #expect(standard.color != increased.color)
+    }
+
     @Test func nativeRolesUseSystemFonts() {
         for weight: Font.Weight in [.regular, .medium, .semibold, .bold] {
             #expect(AstridFont.text(.callout, weight: weight) == Font.system(size: 15, weight: weight))

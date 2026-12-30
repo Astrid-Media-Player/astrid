@@ -84,6 +84,10 @@ enum AstridTokens {
     }
     /// `--focus-ring`.
     @MainActor static var focusRing: Color { textPrimary }
+    /// `--field-focus`: a single neutral edge around text inputs.
+    @MainActor static func fieldFocus(_ contrast: ColorSchemeContrast) -> (color: Color, width: CGFloat) {
+        contrast == .increased || AstridFont.profile.highContrast ? (.white, 2) : (rgb(0x97979E), 1)
+    }
     /// `--accent-contrast`: text/glyph on an accent fill.
     static let accentContrast = rgb(0xFFFFFF)
     /// `--accent-soft`: the selected-tint wash.
@@ -150,7 +154,7 @@ enum AstridTokens {
 
     /// `--playback-track`: keep the contrast with the progress fill independent of the video.
     static let playbackTrack = rgb(0x101012)
-    /// The empty portion of a volume or unavailable timeline control.
+    /// The empty portion of an unavailable timeline control.
     static let scrubberTrack = rgba(0xFFFFFF, 0.30, increased: 0x888888)
     /// The buffered range behind the playhead.
     static let scrubberBuffered = rgba(0xFFFFFF, 0.66, increased: 0xDDDDDD)

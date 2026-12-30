@@ -81,3 +81,16 @@ it("keeps selection checks as legible as their labels on tinted rows", () => {
   expect(screens).toMatch(/\.astrid-episode-nav__check \{[^}]*color: inherit;/);
   expect(base).toMatch(/\.astrid-select-menu \.astrid-menu-item svg \{[^}]*color: inherit;/);
 });
+
+it("uses a single field edge for forms and search, with distinct errors and High Contrast", () => {
+  expect(base).toMatch(/\.astrid-input:focus \{[^}]*border-color: var\(--field-focus\)/);
+  expect(screens).toMatch(
+    /\.astrid-search-field:has\(\.astrid-search-field__input:focus\) \{[^}]*border-color: var\(--field-focus\)/,
+  );
+  expect(base).toMatch(
+    /\.astrid-input\[aria-invalid="true"\]:focus \{[^}]*inset 0 0 0 1px var\(--danger\)/,
+  );
+  expect(base).toMatch(
+    /data-contrast="high"\]\s+:is\([^)]*\.astrid-input:focus[^}]*outline: 2px solid var\(--focus-ring\)/,
+  );
+});

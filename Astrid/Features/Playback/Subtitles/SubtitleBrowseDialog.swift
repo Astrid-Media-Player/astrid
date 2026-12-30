@@ -24,6 +24,7 @@ struct SubtitleBrowseDialog: View {
     @Bindable var browser: SubtitleBrowseModel
     let onDismiss: () -> Void
 
+    @Environment(\.colorSchemeContrast) private var contrast
     @FocusState private var isSearchFocused: Bool
     @State private var isSearchHovered = false
     @State private var isLanguageHovered = false
@@ -158,7 +159,8 @@ struct SubtitleBrowseDialog: View {
     }
 
     var searchField: some View {
-        HStack(spacing: 8) {
+        let focus = AstridTokens.fieldFocus(contrast)
+        return HStack(spacing: 8) {
             TextField(L10n.string("Filename"), text: $browser.queryText)
                 .textFieldStyle(.plain)
                 .font(AstridFont.text(.callout))
@@ -185,8 +187,8 @@ struct SubtitleBrowseDialog: View {
         .overlay(
             RoundedRectangle(cornerRadius: AstridTokens.radiusMd, style: .continuous)
                 .strokeBorder(
-                    isSearchFocused ? AstridTokens.focusRing : AstridTokens.border,
-                    lineWidth: isSearchFocused ? 1.5 : 1)
+                    isSearchFocused ? focus.color : AstridTokens.border,
+                    lineWidth: isSearchFocused ? focus.width : 1)
         )
     }
 
