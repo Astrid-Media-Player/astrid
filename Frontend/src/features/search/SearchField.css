@@ -76,7 +76,7 @@
   font-weight: var(--weight-medium);
 }
 .quick-row + h3 {
-  border-top: 1px solid var(--separator);
+  border-top: 1px solid var(--menu-separator);
   margin-top: var(--space-2);
   padding-top: var(--space-3);
 }
@@ -109,8 +109,8 @@
   min-width: 0;
   gap: var(--space-3);
   background: transparent;
-  padding: var(--space-2) var(--space-3);
-  font-size: var(--text-callout);
+  padding: 6px var(--space-3);
+  font-size: var(--text-dropdown-item);
   line-height: var(--leading-tight);
 }
 .quick-row button:focus-visible {
@@ -137,7 +137,7 @@
   gap: 2px;
 }
 .quick-copy strong {
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-medium);
 }
 .quick-copy small {
   font-size: var(--text-metadata);
@@ -172,7 +172,7 @@
   display: flex;
   flex: none;
   justify-content: flex-end;
-  border-top: 1px solid var(--separator);
+  border-top: 1px solid var(--menu-separator);
   padding: var(--space-3) var(--space-2) var(--space-2);
   margin-top: var(--space-1);
 }

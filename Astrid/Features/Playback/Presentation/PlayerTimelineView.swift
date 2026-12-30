@@ -9,10 +9,11 @@ import SwiftUI
 ///
 /// The scrubber is a custom drag surface rather than a stock `Slider`: a 4 pt
 /// capsule track (empty and buffered), an accent progress line, and a round
-/// thumb that is invisible at rest and grows in under the pointer. A drag
+/// visible thumb that grows under the pointer when motion is enabled. A drag
 /// shows the position; a release seeks once (a seek per pixel would reanchor
 /// with the server on every frame of the drag, §5).
 struct PlayerTimelineView: View {
+    @Environment(\.colorSchemeContrast) private var contrast
     @Bindable var model: PlayerModel
     let controls: PlayerControlsVisibility
     @Binding var scrubbing: Double?
@@ -75,7 +76,7 @@ struct PlayerTimelineView: View {
             GeometryReader { geometry in
                 Capsule().fill(AstridTokens.scrubberTrack)
                     .overlay(alignment: .leading) {
-                        Capsule().fill(AstridTokens.accentGlyph).frame(width: geometry.size.width * progress)
+                        Capsule().fill(AstridTokens.playbackProgress(contrast)).frame(width: geometry.size.width * progress)
                     }
             }
             .frame(height: 4)
@@ -103,6 +104,7 @@ struct PlayerScrubber: View {
     let spokenPosition: String
     var controls: PlayerControlsVisibility?
     let seek: (Double) -> Void
+    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHovered = false
 
@@ -132,7 +134,7 @@ struct PlayerScrubber: View {
                 }
                 // The progress line.
                 Capsule()
-                    .fill(AstridTokens.accentGlyph)
+                    .fill(AstridTokens.playbackProgress(contrast))
                     .frame(width: max(0, width * progress), height: 4)
                 // The thumb, centred on the playhead.
                 Circle()

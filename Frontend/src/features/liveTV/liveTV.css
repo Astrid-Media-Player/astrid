@@ -449,7 +449,7 @@
     linear-gradient(
       to right,
       var(--accent-soft) calc(var(--elapsed) - 2px),
-      var(--accent-glyph) calc(var(--elapsed) - 2px) var(--elapsed),
+      var(--playback-progress) calc(var(--elapsed) - 2px) var(--elapsed),
       transparent var(--elapsed)
     ),
     color-mix(in srgb, var(--accent) 16%, var(--surface));
@@ -596,7 +596,7 @@
 .astrid-live-program__progress span {
   display: block;
   height: 100%;
-  background: var(--accent-glyph);
+  background: var(--playback-progress);
 }
 .astrid-live-program__credits {
   display: grid;

@@ -24,8 +24,11 @@
 
   /* --- Surfaces --- */
   --bg: #1b1917;
-  --sidebar-bg: #151412;
-  --selection: #24344e;
+  --sidebar-bg: #100c0a;
+  --selection: var(--accent-soft);
+  --selection-text: color-mix(in srgb, var(--accent) 52%, white);
+  --playback-progress: var(--accent);
+  --playback-track: #100e0c;
   --accent-glyph: #729aff;
   --detail-muted: #ebe6e1;
   --bg-toolbar: #11100f;
@@ -34,13 +37,13 @@
   --surface-active: #3a3531;
   --surface-inset: #181614;
   --surface-raised: #2d2a27;
-  --surface-overlay: #2a2724;
+  --surface-overlay: #28221f;
   --sheet-bg: #211e1c;
   --sheet-sidebar: #161412;
 
   /* --- Text --- */
   --text-primary: #f3efeb;
-  --text-secondary: #c9c4bf;
+  --text-secondary: #c4bab1;
   --text-tertiary: #b0a9a2;
 
   /* --- Lines ---
@@ -59,6 +62,7 @@
   --segment-selected: rgba(243, 236, 228, 0.14);
   /* Group separators: a hairline that reads as a seam, not an outline. */
   --separator: #3d3834;
+  --menu-separator: rgba(243, 236, 228, 0.055);
 
   /* --- Accent --- */
   /* Vite supplies --accent from AccentColor.colorset on the root element. */
@@ -148,10 +152,10 @@
   --text-caption: calc(14px * var(--type-scale, 1));
   --text-caption2: calc(13.5px * var(--type-scale, 1));
   --text-badge: calc(12px * var(--type-scale, 1));
-  --text-metadata: calc(14px * var(--type-scale, 1));
-  --text-sidebar: calc(15.5px * var(--type-scale, 1));
-  --text-dropdown-item: calc(15px * var(--type-scale, 1));
-  --text-context-menu-item: calc(15px * var(--type-scale, 1));
+  --text-metadata: var(--text-caption2);
+  --text-sidebar: calc(14.5px * var(--type-scale, 1));
+  --text-dropdown-item: var(--text-caption);
+  --text-context-menu-item: var(--text-dropdown-item);
 
   --leading-tight: 1.25;
   --leading-normal: 1.5;
@@ -202,7 +206,7 @@
   --motion-fast: 0.12s var(--ease-settle);
   --motion: 0.2s var(--ease-settle);
   --motion-slow: 0.32s var(--ease-settle);
-  --motion-glide: 0.24s var(--ease-settle);
+  --motion-glide: 0.42s var(--ease-settle);
 }
 
 :root {
@@ -239,6 +243,8 @@
   --bg: #000;
   --sidebar-bg: #090909;
   --selection: #204888;
+  --selection-text: var(--accent-text);
+  --playback-progress: var(--accent-glyph);
   --detail-muted: #fff;
   --accent-glyph: #b8d1ff;
   --bg-toolbar: #080808;
@@ -252,6 +258,7 @@
   --segment-selected: rgba(255, 255, 255, 0.34);
   --focus-ring: #fff;
   --separator: #777;
+  --menu-separator: var(--separator);
 }
 :root[data-poster-size="compact"] {
   --poster-width: 128px;

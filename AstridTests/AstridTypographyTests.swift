@@ -16,6 +16,11 @@ struct AstridTypographyTests {
         #expect(!profile.highContrast)
     }
 
+    @Test func playbackUsesTheBrandAssetAtStandardContrast() {
+        #expect(AstridTokens.playbackProgress(.standard) == AstridTokens.accent)
+        #expect(AstridTokens.playbackProgress(.increased) != AstridTokens.accent)
+    }
+
     @Test func nativeRolesUseSystemFonts() {
         for weight: Font.Weight in [.regular, .medium, .semibold, .bold] {
             #expect(AstridFont.text(.callout, weight: weight) == Font.system(size: 15, weight: weight))

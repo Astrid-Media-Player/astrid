@@ -544,9 +544,8 @@ img[data-artwork-loading][data-in-view] {
   pointer-events: auto;
   background: var(--surface-overlay);
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-lg);
   color: var(--text-primary);
-  font-size: var(--text-callout);
+  font-size: var(--text-caption);
   animation: astrid-toast-in 160ms var(--ease-settle) both;
 }
 
@@ -692,7 +691,7 @@ img[data-artwork-loading][data-in-view] {
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-primary);
-  font-size: calc(var(--text-callout) + 1px);
+  font-size: var(--text-dropdown-item);
   text-align: left;
   cursor: pointer;
   transition: background var(--motion-fast);
@@ -750,7 +749,7 @@ img[data-artwork-loading][data-in-view] {
 .astrid-account-menu__divider {
   height: 1px;
   margin: 0 calc(var(--space-1) * -1) var(--space-1);
-  background: var(--separator);
+  background: var(--menu-separator);
 }
 
 .astrid-account-menu__item {
@@ -758,7 +757,7 @@ img[data-artwork-loading][data-in-view] {
   align-items: center;
   gap: var(--space-2);
   width: 100%;
-  padding: 7px var(--space-2);
+  padding: 6px var(--space-2);
   border: none;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -875,7 +874,7 @@ img[data-artwork-loading][data-in-view] {
 .astrid-context-menu__separator {
   height: 1px;
   margin: 4px 6px;
-  background: var(--separator);
+  background: var(--menu-separator);
 }
 
 .astrid-context-menu__item[data-tone="destructive"] {

@@ -23,7 +23,7 @@ enum AstridTokens {
         String(format: "#%06x", backgroundRGB)
     }
     /// `--surface-overlay`: the floating-menu / popover ground.
-    static let surfaceOverlay = rgb(0x2A2724)
+    static let surfaceOverlay = rgb(0x28221F)
     /// `--surface-inset`: a recessed ground.
     static let surfaceInset = rgb(0x181614)
     /// `--surface-raised`: a raised card / control ground.
@@ -38,7 +38,7 @@ enum AstridTokens {
     private static let textPrimaryPair = ContrastPair(0xF3EFEB, increased: 0xFFFFFF)
     /// `--text-secondary`.
     @MainActor static var textSecondary: Color { textSecondaryPair.current }
-    private static let textSecondaryPair = ContrastPair(0xC9C4BF, increased: 0xEEEEEE)
+    private static let textSecondaryPair = ContrastPair(0xC4BAB1, increased: 0xEEEEEE)
     /// `--text-tertiary`.
     @MainActor static var textTertiary: Color { textTertiaryPair.current }
     private static let textTertiaryPair = ContrastPair(0xB0A9A2, increased: 0xDDDDDD)
@@ -72,8 +72,10 @@ enum AstridTokens {
     /// `--accent-text`: the accent light enough for words and small glyphs.
     @MainActor static var accentText: Color { accentTextPair.current }
     private static let accentTextPair = ContrastPair(0xA1BBF5, increased: 0xD2E2FF)
-    @MainActor static var accentGlyph: Color { accentGlyphPair.current }
-    private static let accentGlyphPair = ContrastPair(0x729AFF, increased: 0xB8D1FF)
+    /// Use the asset colour unless the system or profile requests higher contrast.
+    @MainActor static func playbackProgress(_ contrast: ColorSchemeContrast) -> Color {
+        contrast == .increased || AstridFont.profile.highContrast ? rgb(0xB8D1FF) : accent
+    }
     /// `--focus-ring`.
     @MainActor static var focusRing: Color { focusRingPair.current }
     private static let focusRingPair = ContrastPair(0xB8D1FF, increased: 0xFFFFFF)

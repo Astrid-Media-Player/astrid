@@ -39,3 +39,21 @@ it("reads only custom properties that something defines", () => {
     .filter((name) => !set.has(name) && !given.some((known) => known.test(name)));
   expect([...new Set(unknown)]).toEqual([]);
 });
+
+it("keeps the toast shadow outside the scroll clip", () => {
+  const region = /\.astrid-toast-region \{([^}]*)\}/.exec(sheets)![1]!;
+  expect(region).toContain("filter: drop-shadow(");
+  expect(region).not.toContain("overflow");
+  expect(sheets).toMatch(/\.astrid-toast-stack \{[^}]*overflow-y: auto/);
+  expect(/\.astrid-toast \{([^}]*)\}/.exec(sheets)![1]).not.toContain("box-shadow");
+});
+
+it("uses the brand progress colour with a higher contrast alternative", () => {
+  expect(tokens).toContain("--playback-progress: var(--accent);");
+  expect(tokens).toMatch(
+    /data-contrast="high"\] \{[^}]*--playback-progress: var\(--accent-glyph\)/,
+  );
+  expect(screens).toMatch(
+    /\.astrid-poster-card__progress span \{[^}]*background: var\(--playback-progress\)/,
+  );
+});
