@@ -58,6 +58,110 @@ struct DownloadLibraryConsistencyTests {
         try? FileManager.default.removeItem(at: root)
     }
 
+    // MARK: - Duplicate movie merges
+
+    private func downloadMovies(_ providers: [[String: String]]) async throws {
+        let entries = providers.indices.map { entry("movie-\($0)") }
+        for (row, ids) in zip(entries, providers) {
+            service.setManifest(try downloadTestManifest(
+                downloadID: row.id, contentID: row.contentID, expectedBytes: Int64(media.count),
+                subtitleURL: "/api/v2/downloads/\(row.id)/subtitles/external:0",
+                movieProviderIDs: ids), for: row.id)
+            transfer.setBody(media, for: row.id)
+        }
+        service.setListSnapshot(entries)
+        await syncAndWait()
+        await waitForDownload { manager.records.allSatisfy(\.hasReportedCompletion) }
+        try #require(manager.records.filter(\.isPlayable).count == entries.count)
+    }
+
+    @Test
+    func aMergeKeepsBothBundlesAndRecoversTheMovieFromTheLastPage() async throws {
+        defer { cleanUp() }
+        try await downloadMovies([["tmdb": "42"], ["tmdb": "42", "imdb": "tt42"]])
+        service.setListPages([[DownloadEntry(id: "another", contentID: "other", status: "failed")], [
+            DownloadEntry(id: "movie-1", contentID: "rescanned", status: "completed")
+        ]])
+        await syncAndWait()
+        #expect(manager.storedRecord("movie-0")?.phase == .orphaned)
+        #expect(manager.storedRecord("movie-1")?.phase == .ready)
+        manager.serverAvailable = { false }
+        manager.refreshAll()
+        for id in ["movie-0", "movie-1"] {
+            let playback = try #require(manager.offlinePlaybackData(downloadID: id))
+            #expect(playback.mediaItemID == "rescanned")
+            #expect(playback.subtitles.count == 1)
+            #expect(try Data(contentsOf: playback.mediaURL) == media)
+        }
+        #expect(service.deleted.isEmpty)
+    }
+
+    @Test
+    func ambiguousOrConflictingProviderIDsDoNotRetargetAnOrphan() async throws {
+        defer { cleanUp() }
+        try await downloadMovies([["tmdb": "42", "imdb": "tt42"], ["tmdb": "42"], ["imdb": "tt42"],
+                                  ["tmdb": "42", "imdb": "tt43"]])
+        service.setListSnapshot([entry("movie-1"), entry("movie-2"), entry("movie-3")])
+        await syncAndWait()
+        #expect(manager.storedRecord("movie-0")?.contentID == "movie:movie-0")
+        service.setListSnapshot([entry("movie-3")])
+        await syncAndWait()
+        #expect(manager.storedRecord("movie-0")?.contentID == "movie:movie-0")
+    }
+
+    @Test
+    func reconnectDropsUnfinishedAndFailedRowsBeforeRetrying() async throws {
+        defer { cleanUp() }
+        let waiting = manager.upsert(entry: entry("waiting"), facts: nil)
+        waiting.phase = .waiting
+        manager.upsert(entry: entry("failed"), facts: nil).phase = .failed
+        try manager.modelContext.save()
+        service.setListSnapshot([])
+        service.duringList = { [manager] in
+            manager.startPendingTransfers()
+            #expect(manager.transferTasks.isEmpty)
+        }
+        manager.refreshAll()
+        await manager.syncTask?.value
+        #expect(manager.records.isEmpty)
+        #expect(service.manifestsRead.isEmpty)
+        #expect(service.deleted.isEmpty)
+    }
+
+    @Test(arguments: [1, 2])
+    func revokedMoviesAreConfirmedIndividuallyAfterReconnect(count: Int) async throws {
+        defer { cleanUp() }
+        try await downloadMovies([["tmdb": "42"], ["tmdb": "42"]])
+        let revoked = (0..<count).map { DownloadEntry(id: "movie-\($0)", contentID: "gone", status: "revoked") }
+        service.setListSnapshot(revoked + (count == 1 ? [entry("movie-1")] : []))
+        service.setDeleteError(.network(URLError(.notConnectedToInternet)))
+        await syncAndWait()
+        for row in revoked {
+            #expect(manager.storedRecord(row.id)?.pendingDelete == true)
+            let folder = manager.store.directory(serverURL: manager.serverURL, profileID: manager.profileID, downloadID: row.id)
+            #expect(!FileManager.default.fileExists(atPath: folder.path))
+        }
+        service.setDeleteError(nil)
+        manager.refreshAll()
+        await manager.syncTask?.value
+        #expect(service.deleted == revoked.map(\.id) + revoked.map(\.id))
+        #expect(manager.records.count == 2 - count)
+        if count == 1 { #expect(manager.offlinePlaybackData(downloadID: "movie-1") != nil) }
+    }
+
+    @Test
+    func aForeignDevicePageCannotRevokeOrDiscardLocalRows() async throws {
+        defer { cleanUp() }
+        _ = try await completeDownload()
+        service.setListPages([[DownloadEntry(id: "dl-1", contentID: "gone", status: "revoked")],
+                              [DownloadEntry(id: "foreign", contentID: "other", deviceID: "other-device", status: "ready")]])
+        await syncAndWait()
+        #expect(manager.lastError != nil)
+        #expect(manager.offlinePlaybackData(downloadID: "dl-1") != nil)
+        #expect(manager.storedRecord("foreign") == nil)
+        #expect(service.deleted.isEmpty)
+    }
+
     // MARK: - Sync races
 
     @Test

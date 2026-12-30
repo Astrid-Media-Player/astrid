@@ -24,7 +24,7 @@ extension DownloadManager {
     /// first. A cancellation, failure or completion calls this again to fill
     /// the freed slot.
     func startPendingTransfers() {
-        guard !isRetired, canChangeFiles, serverAvailable(), !isHeldForNetwork else { return }
+        guard !isRetired, !awaitingRegistryRefresh, canChangeFiles, serverAvailable(), !isHeldForNetwork else { return }
         let waiting = orderedQueue()
         for record in waiting {
             guard transferTasks.count < maxConcurrentTransfers else { break }

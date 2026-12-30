@@ -162,6 +162,28 @@ nonisolated struct DownloadManifestArtwork: Decodable, Equatable, Sendable {
     }
 }
 
+nonisolated struct DownloadStableIdentity: Decodable, Equatable, Sendable {
+    let stableType: String?
+    let providerIDs: [String: String]?
+
+    private enum CodingKeys: String, CodingKey {
+        case stableType = "stable_type"
+        case providerIDs = "provider_ids"
+    }
+
+    func matchesMovie(_ other: Self) -> Bool {
+        guard stableType == "movie", other.stableType == "movie",
+              let providerIDs, let others = other.providerIDs else { return false }
+        var matched = false
+        for (provider, id) in providerIDs where !provider.isEmpty && !id.isEmpty {
+            guard let candidate = others[provider], !candidate.isEmpty else { continue }
+            guard candidate == id else { return false }
+            matched = true
+        }
+        return matched
+    }
+}
+
 /// `OfflineManifest` (`manifest_version: 3`): the stable offline bundle.
 nonisolated struct DownloadManifest: Decodable, Equatable, Sendable {
     let downloadID: String
@@ -200,6 +222,7 @@ nonisolated struct DownloadManifest: Decodable, Equatable, Sendable {
     let preview: DownloadManifestMarker?
     let markerSegments: [DownloadManifestMarkerSegment]
     let subtitles: [DownloadManifestSubtitle]
+    let stableIdentity: DownloadStableIdentity?
     let integrity: DownloadManifestIntegrity
     let manifestVersion: Int
     let generatedAt: String
@@ -211,6 +234,7 @@ nonisolated struct DownloadManifest: Decodable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case type, revision, quality, title, year, overview, runtime, genres, container, hdr, chapters
         case intro, credits, recap, preview, subtitles, integrity, resolution
+        case stableIdentity = "stable_identity"
         case downloadID = "download_id"
         case contentID = "content_id"
         case episodeID = "episode_id"
@@ -240,6 +264,7 @@ nonisolated struct DownloadManifest: Decodable, Equatable, Sendable {
 
     init(from decoder: any Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
+        stableIdentity = try values.decodeIfPresent(DownloadStableIdentity.self, forKey: .stableIdentity)
         downloadID = try values.decodeIfPresent(String.self, forKey: .downloadID) ?? ""
         contentID = try values.decodeIfPresent(String.self, forKey: .contentID) ?? ""
         episodeID = try values.decodeIfPresent(String.self, forKey: .episodeID)

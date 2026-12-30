@@ -9,11 +9,19 @@
 import Foundation
 import SwiftData
 
-/// The server said more pages follow but gave no usable cursor.
+/// A partial or incorrectly scoped listing cannot establish which rows disappeared.
 struct IncompleteDownloadListing: Error {}
 
 @MainActor
 extension DownloadManager {
+    /// A freed slot or a retry timer can also restart the queue while the
+    /// registry is in flight. Hold those starts through the last refresh.
+    func refreshRegistry() {
+        sync()
+        awaitingRegistryRefresh = syncTask != nil
+        reloadLocal()
+    }
+
     /// Starts a registry sync, coalescing a request that arrives while one is
     /// already running into one more pass.
     func sync() {
@@ -30,6 +38,7 @@ extension DownloadManager {
             syncAgain = false
             await performSync()
         } while syncAgain && !Task.isCancelled && !isRetired
+        awaitingRegistryRefresh = false
         syncTask = nil
         isSyncing = false
         notify()
@@ -56,11 +65,13 @@ extension DownloadManager {
                 notify()
                 return
             }
+            recoverMergedMovies(listed: listed)
             lastError = nil
             guard saveContext() else {
                 notify()
                 return
             }
+            if !syncAgain { awaitingRegistryRefresh = false }
             reloadLocal()
             startPendingTransfers()
             startPreparingPollIfNeeded()
@@ -77,7 +88,7 @@ extension DownloadManager {
         _ entries: [DownloadEntry], known: Set<String>, policy: DownloadPolicy?, scope: ProfileScope
     ) async -> Bool {
         for entry in entries {
-            let facts = await syncedEpisodeFacts(for: entry)
+            let facts = entry.status == "revoked" ? nil : await syncedEpisodeFacts(for: entry)
             guard !Task.isCancelled else { return false }
             if known.contains(entry.id), storedRecord(entry.id) == nil { continue }
             let record = upsert(entry: entry, facts: facts)
@@ -109,6 +120,9 @@ extension DownloadManager {
         var seen = Set<String>()
         repeat {
             let page = try await service.listDownloads(scope: scope, cursor: cursor)
+            guard page.items.allSatisfy({ $0.deviceID == nil || $0.deviceID == PlaybackDeviceIdentity.id }) else {
+                throw IncompleteDownloadListing()
+            }
             entries.append(contentsOf: page.items)
             guard page.page.hasMore else { break }
             // Rows absent from a listing are removed locally, so a listing that
@@ -145,6 +159,7 @@ extension DownloadManager {
         // A local ready copy stays playable unless a new revision replaced it;
         // upsert already reset the phase when that happened.
         if record.isPlayable {
+            if record.phase == .orphaned { record.phase = .ready }
             if !record.hasReportedCompletion {
                 _ = await reportStatus(record, status: "completed", scope: scope)
             }

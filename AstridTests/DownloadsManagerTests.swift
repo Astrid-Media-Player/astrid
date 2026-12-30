@@ -187,7 +187,7 @@ struct DownloadsManagerTests {
                 && manager.records.first?.hasReportedCompletion == true
         }
         service.setListPages([[DownloadEntry(
-            id: "dl-1", contentID: "movie:heat", status: "revoked", revision: 1)]])
+            id: "dl-1", contentID: "movie:heat", status: "revoked", revision: 2)]])
         manager.sync()
         await waitForDownload { manager.records.first?.serverStatus == "revoked" }
         #expect(manager.records.first?.isPlayable == true)

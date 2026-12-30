@@ -584,6 +584,12 @@ row is `preparing`. For each row:
   `revoked_removes_local` is true; otherwise the local copy stays playable.
   Unreachable deletes stay as local tombstones until the next sync. Rows that
   disappear from the registry keep playable files marked `orphaned`.
+  On reconnect and wake, queued downloads resume after the complete listing.
+  A page naming another device invalidates the listing. After a
+  [movie merge](https://github.com/Silo-Server/silo-server/blob/878cd81c9c73fa17494292ac6c96f02f61e74619/docs/downloads-api.md#93-robustness-rules),
+  Astrid updates an orphan’s content ID only when cached movie manifests share
+  a provider ID in `stable_identity`, agree on all shared providers and identify
+  one surviving content ID. Each copy keeps its own files and download ID.
 - A realtime `download` event on `user_state` triggers a registry re-read.
 - Progress from local playback is queued per item in `OfflineProgressRecord` and
   reconciled with `syncProgress` when the server is reachable; the latest local

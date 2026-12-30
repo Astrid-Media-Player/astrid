@@ -59,7 +59,7 @@ func makeTestDownloadManager(
 func downloadTestManifest(
     downloadID: String, contentID: String = "movie:heat", title: String = "Heat",
     revision: Int = 1, expectedBytes: Int64 = 0, subtitleURL: String? = nil,
-    posterURL: String? = nil,
+    posterURL: String? = nil, movieProviderIDs: [String: String]? = nil,
     type: String = "movie", episodeID: String? = nil,
     seriesTitle: String? = nil, seasonNumber: Int? = nil, episodeNumber: Int? = nil
 ) throws -> DownloadManifestResponse {
@@ -68,6 +68,11 @@ func downloadTestManifest(
     } ?? ""
     let episode = episodeID.map { #","episode_id":"\#($0)""# } ?? ""
     var extra: [String] = []
+    if let movieProviderIDs {
+        let data = try JSONEncoder().encode(movieProviderIDs)
+        let ids = try #require(String(bytes: data, encoding: .utf8))
+        extra.append(#""stable_identity":{"stable_type":"movie","provider_ids":\#(ids)}"#)
+    }
     if let seriesTitle { extra.append("\"series_title\":\"\(seriesTitle)\"") }
     if let seasonNumber { extra.append("\"season_number\":\(seasonNumber)") }
     if let episodeNumber { extra.append("\"episode_number\":\(episodeNumber)") }

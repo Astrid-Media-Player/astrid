@@ -123,6 +123,7 @@ final class DownloadManager {
     var progressTask: Task<Void, Never>?
     var preparingTask: Task<Void, Never>?
     var syncAgain = false
+    var awaitingRegistryRefresh = false
     var subscriptionSyncTask: Task<Void, Never>?
     /// When transfer progress was last saved and reported. Shared by every
     /// transfer, because a report carries the state of them all.
@@ -383,10 +384,8 @@ final class DownloadManager {
     /// foreground, reconnects or receives a download event.
     func refreshAll() {
         guard !isRetired else { return }
-        reloadLocal()
-        startPendingTransfers()
+        refreshRegistry()
         syncSubscriptionsIfNeeded()
-        sync()
         flushOfflineProgress()
     }
 

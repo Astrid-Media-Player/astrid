@@ -199,6 +199,33 @@ extension DownloadManager {
         return changed
     }
 
+    /// Only a unique match to a surviving movie can change the catalog ID.
+    /// Keep both local bundles and their download IDs independent.
+    func recoverMergedMovies(listed: Set<String>) {
+        guard isStorageAvailable else { return }
+        let movies = records.filter {
+            $0.isPlayable && $0.kind == "movie" && !$0.pendingDelete && $0.serverStatus != "revoked"
+        }
+        let orphans = movies.filter { $0.phase == .orphaned && !listed.contains($0.downloadID) }
+        guard !orphans.isEmpty else { return }
+        let survivors = movies.compactMap { record -> (String, DownloadStableIdentity)? in
+            guard listed.contains(record.downloadID), !record.contentID.isEmpty,
+                  let identity = movieIdentity(record) else { return nil }
+            return (record.contentID, identity)
+        }
+        for orphan in orphans {
+            guard let identity = movieIdentity(orphan) else { continue }
+            let matches = Set(survivors.compactMap { identity.matchesMovie($0.1) ? $0.0 : nil })
+            if matches.count == 1, let id = matches.first { orphan.contentID = id }
+        }
+    }
+
+    private func movieIdentity(_ record: OfflineDownloadRecord) -> DownloadStableIdentity? {
+        guard let manifest = storedManifest(record), manifest.downloadID == record.downloadID,
+              manifest.revision == record.revision else { return nil }
+        return manifest.stableIdentity
+    }
+
     private func storedManifest(_ record: OfflineDownloadRecord) -> DownloadManifest? {
         guard let raw = store.readManifest(
             serverURL: serverURL, profileID: profileID, downloadID: record.downloadID) else {
