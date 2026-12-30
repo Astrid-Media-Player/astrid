@@ -83,12 +83,16 @@ extension LiveSessionController {
             stop(held.session)
             return ended(held, reason: "access_changed")
         case .expired:
-            set(.recovering(channelID: held.channelID))
-            timers[.recover] = Task { [weak self] in await self?.checkEnded(held) }
-            return
+            return checkExpiredGrant(held)
         case .jump:
             setPaused(false)
             return follow(held)
+        case _ where isPaused:
+            // The paused buffer is gone. Release the slot and let Play
+            // start a fresh session, even if connectivity returns first.
+            discard(held)
+            self.held = nil
+            return set(.resting(channelID: held.channelID))
         case .decoder:
             // Aether may reject a hardware route after opening it. Give the
             // same source one clean libavcodec load before requesting HLS.
@@ -101,17 +105,25 @@ extension LiveSessionController {
             set(.recovering(channelID: held.channelID))
             return failedOnce(held, retryAfter: delay)
         case .eof:
-            let now = service.now()
-            held.directEnds.removeAll { now.timeIntervalSince($0) >= 60 }
-            held.directEnds.append(now)
-            if held.directEnds.count < 3 {
-                set(.recovering(channelID: held.channelID))
-                return failedOnce(held)
-            }
+            return directBodyEnded(held)
         case .unsupported:
             refreshCapabilities = true
         }
         replaceDirect(held)
+    }
+
+    private func checkExpiredGrant(_ mine: Held) {
+        if !isPaused { set(.recovering(channelID: mine.channelID)) }
+        timers[.recover] = Task { [weak self] in await self?.checkEnded(mine) }
+    }
+
+    private func directBodyEnded(_ mine: Held) {
+        let now = service.now()
+        mine.directEnds.removeAll { now.timeIntervalSince($0) >= 60 }
+        mine.directEnds.append(now)
+        if mine.directEnds.count >= 3 { return replaceDirect(mine) }
+        set(.recovering(channelID: mine.channelID))
+        failedOnce(mine)
     }
 
     private func replaceDirect(_ mine: Held) {
@@ -200,11 +212,11 @@ extension LiveSessionController {
         if target != mine.channelID || flight != nil || opening != nil { return }
         held = nil
         clear(.retry, .poll, .recover)
+        if isPaused, reason != "access_changed", case .playing = state { return set(.resting(channelID: mine.channelID)) }
         if reason == "source_changed", mine.session.isDirect, restarts < Self.maximumRestarts {
             restarts += 1
             return begin(mine.channelID)
         }
-        if isPaused, reason != "access_changed", case .playing = state { return set(.resting(channelID: mine.channelID)) }
         if reason == "unsupported_source" {
             return refuse(mine.channelID, .unsupported, tookHEVC: mine.tookHEVC)
         }

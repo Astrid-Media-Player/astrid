@@ -15,6 +15,7 @@ nonisolated final class DirectLiveReader: NSObject, IOReader, URLSessionDataDele
     private let condition = NSCondition()
     private var task: URLSessionDataTask?
     private var bytes = Data()
+    private var acceptedStream = false
     private var closed = false
     private var result: End?
     private let onEnd: @MainActor @Sendable (End) -> Void
@@ -92,6 +93,7 @@ nonisolated final class DirectLiveReader: NSObject, IOReader, URLSessionDataDele
             end(Self.refusal(response as? HTTPURLResponse))
             return completionHandler(.cancel)
         }
+        condition.withLock { acceptedStream = true }
         completionHandler(.allow)
     }
 
@@ -116,6 +118,9 @@ nonisolated final class DirectLiveReader: NSObject, IOReader, URLSessionDataDele
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
-        end(error == nil ? .eof : .retry(0))
+        // Once Silo accepted the stream, a broken connection ends the body
+        // just as a clean EOF does. Earlier failures use transport backoff.
+        let receivedResponse = condition.withLock { acceptedStream }
+        end(receivedResponse ? .eof : .retry(0))
     }
 }

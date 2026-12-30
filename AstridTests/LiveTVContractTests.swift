@@ -352,3 +352,24 @@ struct LiveTVContractTests {
         #expect(try area("picture", corner: "middle", aspect: 2) == nil)
     }
 }
+
+extension LiveTVContractTests {
+    @Test func connectionLossOnlyCountsAsEOFOnceTheStreamWasAccepted() throws {
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.invalidateAndCancel() }
+        let task = session.dataTask(with: Self.base)
+        let loss = URLError(.networkConnectionLost)
+        let connecting = DirectLiveReader { _ in }
+        connecting.urlSession(session, task: task, didCompleteWithError: loss)
+        #expect(connecting.termination == .retry(0))
+
+        for status in [200, 503] {
+            let reader = DirectLiveReader { _ in }
+            let response = try #require(HTTPURLResponse(
+                url: Self.base, statusCode: status, httpVersion: nil, headerFields: ["Retry-After": "17"]))
+            reader.urlSession(session, dataTask: task, didReceive: response) { _ in }
+            reader.urlSession(session, task: task, didCompleteWithError: loss)
+            #expect(reader.termination == (status == 200 ? .eof : .retry(17)))
+        }
+    }
+}

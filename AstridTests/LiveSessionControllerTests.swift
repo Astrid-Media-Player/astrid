@@ -332,6 +332,25 @@ extension LiveSessionControllerTests {
         return controller
     }
 
+    @Test func pausedDirectStreamWaitsForPlayAfterEOF() async {
+        let controller = await directController()
+        defer { controller.leave() }
+        controller.setPaused(true)
+        controller.directFailed(.eof)
+        controller.connectionRestored()
+        await clock.advance(60)
+        #expect(controller.state == .resting(channelID: "a"))
+        #expect(controller.isPaused)
+        #expect(controller.loads == 1)
+        #expect(server.starts.count == 1)
+        #expect(server.released == ["s1"])
+
+        controller.retry()
+        await clock.settle()
+        #expect(!controller.isPaused)
+        #expect(playing(controller) == "s2")
+    }
+
     @Test func threeEndsWithinAMinuteReplaceDirectWithHLS() async throws {
         let controller = await directController()
         defer { controller.leave() }
