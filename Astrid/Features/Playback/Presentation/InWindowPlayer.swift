@@ -124,7 +124,7 @@ private struct FullPlayerView: View {
             }
 
             // An open player menu (subtitles / settings) is drawn as an Astrid
-            // dialog over the picture: scrim + surfaceOverlay card, not a native
+            // dialog over the picture: scrim + surfaceDialog card, not a native
             // popover. It sits above the chrome so its scrim covers the bars.
             if let menu = model.openMenu, menu.isCompactMenu {
                 AstridDialogScrim(onDismiss: dismissMenu) {

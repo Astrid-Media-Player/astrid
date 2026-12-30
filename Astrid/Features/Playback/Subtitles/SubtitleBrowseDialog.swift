@@ -70,7 +70,7 @@ struct SubtitleBrowseDialog: View {
                 }
                 .padding(24)
                 .frame(width: dialogWidth, alignment: .leading)
-                .background(AstridTokens.surfaceOverlay)
+                .background(AstridTokens.surfaceDialog)
                 .clipShape(RoundedRectangle(cornerRadius: AstridTokens.radiusXl, style: .continuous))
                 .overlay(alignment: .topTrailing) {
                     AstridDialogCloseButton(onClose: requestDismiss)

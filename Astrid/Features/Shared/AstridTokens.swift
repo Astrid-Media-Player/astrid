@@ -24,6 +24,8 @@ enum AstridTokens {
     }
     /// `--surface-overlay`: the floating-menu / popover ground.
     static let surfaceOverlay = rgb(0x28221F)
+    /// `--surface-dialog`: dialogs and context menus.
+    static let surfaceDialog = rgb(0x2A2724)
     /// `--surface-inset`: a recessed ground.
     static let surfaceInset = rgb(0x181614)
     /// `--surface-raised`: a raised card / control ground.

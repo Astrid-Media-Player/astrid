@@ -805,6 +805,7 @@ img[data-artwork-loading][data-in-view] {
 
 /* --- Context menu (custom right-click menu) --- */
 .astrid-context-menu {
+  background: var(--surface-dialog);
   min-width: 210px;
   padding: 6px;
   border-radius: var(--radius-lg);

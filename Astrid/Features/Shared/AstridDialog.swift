@@ -9,7 +9,7 @@ import SwiftUI
 /// Astrid's dialog design, rendered natively: the twin of the hosted
 /// frontend's `.astrid-dialog` card on an `.astrid-dialog-backdrop` scrim.
 ///
-/// The card is `surfaceOverlay`, radius 20 (`--radius-xl`), padding 24, with a
+/// The card is `surfaceDialog`, radius 20 (`--radius-xl`), padding 24, with a
 /// title, some content, and a button row — no macOS popover arrow, material,
 /// `alert` or `sheet`. It is shown as a full-screen scrim *inside the player
 /// view* (above the chrome), so there is no native window and it looks like the
@@ -74,7 +74,7 @@ struct AstridDialogScrim<Content: View>: View {
             }
             .padding(24)
             .frame(minWidth: 360, maxWidth: 440, alignment: .leading)
-            .background(AstridTokens.surfaceOverlay)
+            .background(AstridTokens.surfaceDialog)
             .clipShape(RoundedRectangle(cornerRadius: AstridTokens.radiusXl, style: .continuous))
             .overlay(alignment: .topTrailing) {
                 // The same close control the frontend sheets use

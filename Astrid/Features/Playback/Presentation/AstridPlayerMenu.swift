@@ -6,7 +6,7 @@
 import SwiftUI
 
 /// The subtitles / settings menu content, drawn as an Astrid dialog card
-/// (surfaceOverlay, radius 20, padding 24) over the picture.
+/// (surfaceDialog, radius 20, padding 24) over the picture.
 ///
 /// Settings expands one choice list at a time. Subtitles keeps track details visible in
 /// a scrollable list with the timing and browse actions outside the scroll.
