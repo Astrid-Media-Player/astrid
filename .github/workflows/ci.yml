@@ -52,6 +52,7 @@ jobs:
             '(docs|images|\.agents|\.claude)/.+'
             '\.github/(ISSUE_TEMPLATE/.+|pull_request_template\.md|actionlint\.yaml|workflows/release\.yml)'
             '\.swiftformat|t3\.json|Frontend/README\.md'
+            'Scripts/(release|test_release)\.py'
             'Scripts/(build-app|check|check-ci|check-dev-scripts|check-frontend|check-staged|check-swiftformat)\.sh'
             'Scripts/(doctor|run|silo-server|start-dev|swiftformat|test-checks|watch-swift)\.sh'
             'Scripts/(check-aether\.mjs|lib/(audit-raw-strings\.mjs|dev-lib\.sh|dev-setsid\.c))'
@@ -312,6 +313,8 @@ jobs:
 
       - name: Check workflows and scripts
         run: PATH="$HOME/.cache/astrid-ci/actionlint:$PATH" Scripts/check-ci.sh
+      - name: Test draft release publication
+        run: python3 -B Scripts/test_release.py
       - name: Check Swift formatting
         run: Scripts/swiftformat.sh --lint
       - name: Test formatter on disposable sources

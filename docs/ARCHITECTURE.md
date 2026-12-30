@@ -355,7 +355,8 @@ custom update interface or download mechanism.
   installed without the viewer choosing to do so.
 - **Signed updates**: `SUVerifyUpdateBeforeExtraction`, `SURequireSignedFeed`
   and `SURequireFeedBundleIdentifier` validate the EdDSA-signed appcast and
-  update archive. Release tags and EdDSA signing are performed by
+  update archive. Maintainers push the tag, then start the release workflow
+  to sign the update and publish the draft via
   `.github/workflows/release.yml` (see [CONTRIBUTING](../CONTRIBUTING.md#releases)).
   Release builds are ad-hoc signed rather than Developer ID signed or
   notarised, so they do not require a paid Apple Developer account; the
