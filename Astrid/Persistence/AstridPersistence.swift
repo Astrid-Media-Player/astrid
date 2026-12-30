@@ -4,10 +4,11 @@
 //
 //  Opens Astrid's local SwiftData store and turns any initialisation failure
 //  into a logged, inspectable startup state instead of terminating the app.
-//  The existing store is never deleted, reset or replaced, and persistence
-//  never falls back to an in-memory container.
+//  Only explicit recovery can replace a store. Production never falls back
+//  to an in-memory container.
 //
 
+import CoreData
 import Darwin
 import Foundation
 import OSLog
@@ -142,7 +143,7 @@ enum AstridPersistence {
 
     static var schema: Schema { Schema(versionedSchema: AstridCurrentSchema.self) }
 
-    static var schemaVersion: String {
+    nonisolated static var schemaVersion: String {
         let version = AstridCurrentSchema.versionIdentifier
         return "\(version.major).\(version.minor).\(version.patch)"
     }
@@ -174,26 +175,42 @@ enum AstridPersistence {
         return open(configurations: [memory], storeURL: nil)
     }
 
+    // Hold the production lease through recovery and the lifetime of the
+    // container. A second process must never resolve an in-flight journal.
+    private static var launchLease: FileHandle?
+
+    static var ownsStore: Bool { launchLease != nil }
+
+    static func acquireLease(for store: URL) throws -> FileHandle {
+        let directory = store.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let lock = directory.appending(path: ".\(store.lastPathComponent).lock")
+        let descriptor = Darwin.open(lock.path, O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0o600)
+        guard descriptor >= 0 else { throw AstridPersistencePreflightError.storeUnreadable(errno: errno) }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else {
+            throw AstridPersistencePreflightError.storeLocked
+        }
+        return handle
+    }
+
     static func open(storeURL: URL? = nil) -> AstridPersistenceStartup {
         let configuration = configuration(storeURL: storeURL)
-        return open(configurations: [configuration], storeURL: configuration.url)
+        return open(configurations: [configuration], storeURL: configuration.url, production: storeURL == nil)
     }
 
     static func open(
         configurations: [ModelConfiguration],
-        storeURL: URL?
+        storeURL: URL?, production: Bool = false
     ) -> AstridPersistenceStartup {
         let storePath = storeURL?.path ?? "unknown"
         do {
-            var existingVersion: Schema.Version?
             if let storeURL, configurations.contains(where: { !$0.isStoredInMemoryOnly }) {
-                existingVersion = try preflight(storeURL: storeURL)
-                if let existingVersion,
-                   existingVersion > AstridCurrentSchema.versionIdentifier {
-                    throw AstridPersistencePreflightError.unsupportedStoreVersion(
-                        found: describe(existingVersion),
-                        supported: schemaVersion)
+                if production, launchLease == nil {
+                    launchLease = try acquireLease(for: storeURL)
                 }
+                try AstridPersistenceRecovery.finishInterruptedRecovery(for: storeURL)
+                let existingVersion = try preflight(storeURL: storeURL)
                 if let existingVersion,
                    existingVersion < AstridCurrentSchema.versionIdentifier {
                     do {
@@ -214,10 +231,9 @@ enum AstridPersistence {
                 // taken after this check is still serialized by SQLite.
                 if existingVersion != nil {
                     let rechecked = try preflight(storeURL: storeURL)
-                    if let rechecked, rechecked > AstridCurrentSchema.versionIdentifier {
-                        throw AstridPersistencePreflightError.unsupportedStoreVersion(
-                            found: describe(rechecked),
-                            supported: schemaVersion)
+                    guard rechecked == existingVersion else {
+                        throw AstridPersistencePreflightError.storeProbeFailed(
+                            message: "The store changed during startup.")
                     }
                 }
             }
@@ -239,9 +255,15 @@ enum AstridPersistence {
         }
     }
 
-    private static func preflight(storeURL: URL) throws -> Schema.Version? {
-        guard FileManager.default.fileExists(atPath: storeURL.path) else { return nil }
+    nonisolated static func preflight(storeURL: URL) throws -> Schema.Version? {
         let descriptor = Darwin.open(storeURL.path, O_RDONLY | O_CLOEXEC)
+        if descriptor < 0, errno == ENOENT {
+            guard try !AstridPersistenceRecovery.hasStoreFiles(at: storeURL) else {
+                throw AstridPersistencePreflightError.storeProbeFailed(
+                    message: "SQLite companions remain without a main store.")
+            }
+            return nil
+        }
         guard descriptor >= 0 else {
             throw AstridPersistencePreflightError.storeUnreadable(errno: errno)
         }
@@ -268,6 +290,10 @@ enum AstridPersistence {
         // finish creating the store in place.
         if try isEmptyDatabase(database) { return nil }
 
+        return try readVersion(database)
+    }
+
+    nonisolated static func readVersion(_ database: OpaquePointer) throws -> Schema.Version {
         var statement: OpaquePointer?
         let prepareResult = sqlite3_prepare_v2(
             database, "SELECT Z_PLIST FROM Z_METADATA LIMIT 1;", -1, &statement, nil)
@@ -286,12 +312,14 @@ enum AstridPersistence {
         guard stepResult == SQLITE_ROW,
               sqlite3_column_type(statement, 0) == SQLITE_BLOB,
               let bytes = sqlite3_column_blob(statement, 0),
-              sqlite3_column_bytes(statement, 0) > 0 else { return nil }
+              sqlite3_column_bytes(statement, 0) > 0 else {
+            throw AstridPersistencePreflightError.storeProbeFailed(message: "Missing store metadata.")
+        }
         let metadata = Data(bytes: bytes, count: Int(sqlite3_column_bytes(statement, 0)))
-        return schemaVersion(from: metadata)
+        return try schemaVersion(from: metadata)
     }
 
-    private static func isEmptyDatabase(_ database: OpaquePointer) throws -> Bool {
+    nonisolated private static func isEmptyDatabase(_ database: OpaquePointer) throws -> Bool {
         var statement: OpaquePointer?
         guard sqlite3_prepare_v2(
             database, "SELECT COUNT(*) FROM sqlite_master;", -1, &statement, nil) == SQLITE_OK,
@@ -309,7 +337,7 @@ enum AstridPersistence {
         return sqlite3_column_int(statement, 0) == 0
     }
 
-    private static func mapProbeError(
+    nonisolated private static func mapProbeError(
         _ code: Int32, message: String
     ) -> AstridPersistencePreflightError {
         switch code & 0xFF {
@@ -320,18 +348,39 @@ enum AstridPersistence {
         }
     }
 
-    private static func schemaVersion(from metadata: Data) -> Schema.Version? {
+    // A version number alone cannot distinguish an unrelated model or a
+    // changed snapshot using a released identifier. Compare Core Data's
+    // entity hashes against the very same schemas used for migration.
+    nonisolated private static func schemaVersion(from metadata: Data) throws -> Schema.Version {
         guard let plist = try? PropertyListSerialization.propertyList(
             from: metadata, options: [], format: nil) as? [String: Any],
             let identifiers = plist["NSStoreModelVersionIdentifiers"] as? [String],
-            let raw = identifiers.first else { return nil }
-        let parts = raw.split(separator: ".").compactMap { Int($0) }
-        guard let major = parts.first, let minor = parts.dropFirst().first else { return nil }
-        return Schema.Version(major, minor, parts.dropFirst(2).first ?? 0)
+            identifiers.count == 1, let raw = identifiers.first,
+            let hashes = plist[NSStoreModelVersionHashesKey] as? [String: Data],
+            !hashes.isEmpty else {
+            throw AstridPersistencePreflightError.storeProbeFailed(message: "Invalid store metadata.")
+        }
+        guard let snapshot = AstridMigration.schemas.first(where: { describe($0.versionIdentifier) == raw }),
+              let model = NSManagedObjectModel.makeManagedObjectModel(for: snapshot.models),
+              model.isConfiguration(withName: nil, compatibleWithStoreMetadata: plist) else {
+            throw AstridPersistencePreflightError.unsupportedStoreVersion(
+                found: raw, supported: schemaVersion)
+        }
+        return snapshot.versionIdentifier
     }
 
-    private static func describe(_ version: Schema.Version) -> String {
+    nonisolated private static func describe(_ version: Schema.Version) -> String {
         "\(version.major).\(version.minor).\(version.patch)"
+    }
+
+    /// Exercise the real migration plan only against a disposable copy.
+    nonisolated static func verifyRecoveryCopy(at url: URL) throws {
+        try autoreleasepool {
+            let schema = Schema(versionedSchema: AstridCurrentSchema.self)
+            _ = try ModelContainer(
+                for: schema, migrationPlan: AstridMigration.self,
+                configurations: [ModelConfiguration(schema: schema, url: url)])
+        }
     }
 
     static func storeURL(for container: ModelContainer) -> URL? {

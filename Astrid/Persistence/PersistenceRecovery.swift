@@ -8,6 +8,7 @@
 //  nothing is deleted.
 //
 
+import Darwin
 import Foundation
 
 nonisolated struct AstridPersistenceRecoveryError: LocalizedError, Equatable {
@@ -22,6 +23,55 @@ nonisolated struct AstridPersistenceRecoveryOutcome: Equatable, Sendable {
 }
 
 nonisolated enum AstridPersistenceRecovery {
+    enum Recommendation: Equatable, Sendable {
+        case retry
+        case restore(URL, Date)
+        case startFresh
+    }
+
+    static func recommendation(for failure: AstridPersistenceFailure) throws -> Recommendation {
+        guard let store = failure.storeURL, failure.kind != .storeLocked, failure.kind != .backupFailed,
+              try !exists(pendingDirectory(for: store)), try hasStoreFiles(at: store) else { return .retry }
+        try checkAccess(to: store)
+        let directory = AstridPersistenceBackup.defaultDirectory(for: store)
+        if try exists(directory) {
+            let candidates = try AstridPersistenceBackup.candidates(in: directory)
+            for backup in candidates {
+                guard (try? AstridPersistenceBackup.validateBackup(at: backup)) != nil else { continue }
+                let date = try backup.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+                guard let date else { continue }
+                // Integrity and a recognised schema alone cannot prove a
+                // particular migration succeeds. Never test on the archive.
+                let scratch = FileManager.default.temporaryDirectory.appending(
+                    path: UUID().uuidString, directoryHint: .isDirectory)
+                defer { try? FileManager.default.removeItem(at: scratch) }
+                let copy = scratch.appending(path: "verification.store")
+                try AstridPersistenceBackup.restore(backup, to: copy)
+                do {
+                    try AstridPersistence.verifyRecoveryCopy(at: copy)
+                    return .restore(backup, date)
+                } catch {
+                    AstridPersistenceDiagnostics.recordBackupEvent("Backup migration failed", error: error)
+                }
+            }
+        }
+        return .startFresh
+    }
+
+    static func perform(_ recommendation: Recommendation, for store: URL) throws {
+        switch recommendation {
+        case .retry: return
+        case .restore(let backup, let date):
+            let values = try URL(fileURLWithPath: backup.path).resourceValues(forKeys: [.contentModificationDateKey])
+            guard values.contentModificationDate == date else {
+                throw AstridPersistenceRecoveryError(message: "The selected backup changed.")
+            }
+            _ = try restore(backup: backup, to: store)
+        case .startFresh:
+            _ = try startFresh(at: store)
+        }
+    }
+
     static func latestValidBackup(
         for storeURL: URL, backupDirectory: URL? = nil
     ) -> URL? {
@@ -43,120 +93,126 @@ nonisolated enum AstridPersistenceRecovery {
                     + "The existing local database was not changed.")
         }
         return try restore(
-            backup: backup, to: storeURL, backupDirectory: backupDirectory)
+            backup: backup, to: storeURL)
     }
 
     static func restore(
-        backup: URL, to storeURL: URL, backupDirectory: URL? = nil
+        backup: URL, to storeURL: URL
     ) throws -> AstridPersistenceRecoveryOutcome {
         do {
             try AstridPersistenceBackup.validateBackup(at: backup)
+            let archive = try replaceStore(at: storeURL, with: backup)
+            return AstridPersistenceRecoveryOutcome(
+                restoredBackupURL: backup, quarantinedStoreURL: archive)
         } catch {
-            throw AstridPersistenceRecoveryError(
-                message: "The selected backup failed validation: \(error.localizedDescription) "
-                    + "The existing local database was not changed.")
+            throw AstridPersistenceRecoveryError(message: error.localizedDescription)
         }
-        let quarantine: URL?
+    }
+
+    static func startFresh(at storeURL: URL) throws -> URL {
+        try replaceStore(at: storeURL, with: nil)
+    }
+
+    // The staged file doubles as a journal. While it exists every move is
+    // reversible. Its exclusive rename to the live path commits the entire
+    // set. Startup resolves this journal before even probing the live store.
+    static func pendingDirectory(for store: URL) -> URL {
+        store.deletingLastPathComponent()
+            .appending(path: ".pending-\(store.lastPathComponent)", directoryHint: .isDirectory)
+    }
+
+    static func archiveDirectory(for store: URL) -> URL {
+        store.deletingLastPathComponent().appending(
+            path: "Astrid/Recovery Quarantine", directoryHint: .isDirectory)
+    }
+
+    private static func files(for store: URL) -> [URL] {
+        ["", "-wal", "-shm", "-journal"].map { URL(fileURLWithPath: store.path + $0) }
+    }
+
+    static func hasStoreFiles(at store: URL) throws -> Bool {
+        try files(for: store).contains { try exists($0) }
+    }
+
+    private static func move(_ source: URL, to destination: URL) throws {
+        guard renamex_np(source.path, destination.path, UInt32(RENAME_EXCL)) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+    }
+
+    private static func replaceStore(at store: URL, with backup: URL?) throws -> URL {
+        let manager = FileManager.default
+        let pending = pendingDirectory(for: store)
+        let parent = archiveDirectory(for: store)
+        let work = parent.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try manager.createDirectory(
+            at: work, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         do {
-            quarantine = try quarantineStore(at: storeURL)
-        } catch let error as AstridPersistenceRecoveryError {
+            let staged = work.appending(path: "replacement")
+            if let backup {
+                try AstridPersistenceBackup.restore(backup, to: staged)
+            } else {
+                // An empty store follows the same creation path as first launch.
+                try Data().write(to: staged, options: .withoutOverwriting)
+                try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: staged.path)
+            }
+            try checkAccess(to: store)
+            try move(work, to: pending)
+        } catch {
+            // This private preparation directory has never held originals.
+            try? manager.removeItem(at: work)
             throw error
-        } catch {
-            throw AstridPersistenceRecoveryError(
-                message: "Could not move the existing database aside safely: \(error.localizedDescription)")
         }
         do {
-            try AstridPersistenceBackup.restore(backup, to: storeURL)
-        } catch {
-            do {
-                try restoreQuarantine(quarantine, to: storeURL)
-            } catch {
-                let location = quarantine?.path ?? storeURL.deletingLastPathComponent().path
-                throw AstridPersistenceRecoveryError(
-                    message: "Could not restore the backup, and the original database could not be moved back. "
-                        + "Original files remain preserved at \(location).")
+            for file in files(for: store) where try exists(file) {
+                try move(file, to: pending.appending(path: file.lastPathComponent))
             }
-            throw AstridPersistenceRecoveryError(
-                message: "Could not restore the backup: \(error.localizedDescription) The existing local database was kept unchanged.")
+            try move(pending.appending(path: "replacement"), to: store)
+        } catch {
+            try finishInterruptedRecovery(for: store)
+            throw error
         }
-        return AstridPersistenceRecoveryOutcome(
-            restoredBackupURL: backup, quarantinedStoreURL: quarantine)
+        try move(pending, to: work)
+        return work
     }
 
-    private static func quarantineStore(at storeURL: URL) throws -> URL? {
-        let manager = FileManager.default
-        let companions = [
-            storeURL,
-            URL(fileURLWithPath: storeURL.path + "-wal"),
-            URL(fileURLWithPath: storeURL.path + "-shm"),
-            URL(fileURLWithPath: storeURL.path + "-journal")
-        ]
-        let existing = companions.filter { manager.fileExists(atPath: $0.path) }
-        guard !existing.isEmpty else { return nil }
-        let quarantine = storeURL.deletingLastPathComponent()
-            .appendingPathComponent("Astrid", isDirectory: true)
-            .appendingPathComponent("Recovery Quarantine", isDirectory: true)
-            .appendingPathComponent(
-                "\(timestamp())-\(UUID().uuidString.prefix(8))", isDirectory: true)
+    private static func checkAccess(to store: URL) throws {
+        for file in files(for: store) where try exists(file) {
+            guard try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
+                throw POSIXError(.EINVAL)
+            }
+        }
         do {
-            try manager.createDirectory(
-                at: quarantine, withIntermediateDirectories: true,
-                attributes: [.posixPermissions: 0o700])
-        } catch {
-            throw AstridPersistenceRecoveryError(
-                message: "Could not create a recovery quarantine folder: \(error.localizedDescription)")
+            _ = try AstridPersistence.preflight(storeURL: store)
+        } catch AstridPersistencePreflightError.unsupportedStoreVersion,
+                AstridPersistencePreflightError.storeProbeFailed {
+            // These are precisely the files recovery can set aside.
         }
-        var moved: [(original: URL, destination: URL)] = []
-        for original in existing {
-            let destination = quarantine.appendingPathComponent(original.lastPathComponent)
-            do {
-                try manager.moveItem(at: original, to: destination)
-                moved.append((original, destination))
-            } catch {
-                for item in moved.reversed() {
-                    try? manager.moveItem(at: item.destination, to: item.original)
-                }
-                try? manager.removeItem(at: quarantine)
-                throw AstridPersistenceRecoveryError(
-                    message: "Could not move the existing database aside safely: \(error.localizedDescription)")
-            }
-        }
-        return quarantine
     }
 
-    private static func restoreQuarantine(_ quarantine: URL?, to storeURL: URL) throws {
-        guard let quarantine, FileManager.default.fileExists(atPath: quarantine.path) else {
-            return
+    private static func exists(_ url: URL) throws -> Bool {
+        var info = stat()
+        if lstat(url.path, &info) == 0 {
+            guard (info.st_mode & S_IFMT) != S_IFLNK else { throw POSIXError(.ELOOP) }
+            return true
         }
-        let manager = FileManager.default
-        let entries = try manager.contentsOfDirectory(
-            at: quarantine, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])
-        var restored: [(original: URL, destination: URL)] = []
-        for entry in entries {
-            let destination = storeURL.deletingLastPathComponent()
-                .appendingPathComponent(entry.lastPathComponent)
-            do {
-                if manager.fileExists(atPath: destination.path) {
-                    try manager.removeItem(at: destination)
-                }
-                try manager.moveItem(at: entry, to: destination)
-                restored.append((entry, destination))
-            } catch {
-                for item in restored.reversed() {
-                    try? manager.moveItem(at: item.destination, to: item.original)
-                }
-                throw error
-            }
-        }
-        try? manager.removeItem(at: quarantine)
+        guard errno == ENOENT else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        return false
     }
 
-    private static func timestamp() -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.timeZone = TimeZone(secondsFromGMT: 0)
-        formatter.dateFormat = "yyyyMMdd-HHmmss"
-        return formatter.string(from: Date())
+    static func finishInterruptedRecovery(for store: URL) throws {
+        let pending = pendingDirectory(for: store)
+        guard try exists(pending) else { return }
+        let staged = pending.appending(path: "replacement")
+        if try exists(staged) {
+            for file in files(for: store).reversed() {
+                let original = pending.appending(path: file.lastPathComponent)
+                if try exists(original) { try move(original, to: file) }
+            }
+        } else if try !exists(store) {
+            throw AstridPersistenceRecoveryError(message: "Recovery is incomplete.")
+        }
+        let archive = archiveDirectory(for: store).appending(path: UUID().uuidString)
+        try move(pending, to: archive)
     }
 }

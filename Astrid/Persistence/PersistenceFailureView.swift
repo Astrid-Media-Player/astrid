@@ -29,174 +29,194 @@ struct PersistenceRoot: View {
             ContentView(windowDelegate: windowDelegate)
                 .modelContainer(container)
         case .failed(let failure):
-            PersistenceFailureView(
-                failure: failure,
-                retry: {
-                    startup = AstridPersistence.open()
-                },
-                recover: {
-                    guard let storeURL = failure.storeURL else {
-                        throw AstridPersistenceRecoveryError(
-                            message: L10n.string("The local database location is unavailable."))
-                    }
-                    _ = try AstridPersistenceRecovery.restoreLatestValidBackup(for: storeURL)
-                    startup = AstridPersistence.open()
-                })
+            PersistenceFailureView(failure: failure) {
+                startup = AstridPersistence.open()
+            }
         }
     }
 }
 
 struct PersistenceFailureView: View {
+    typealias Recommendation = AstridPersistenceRecovery.Recommendation
+
     let failure: AstridPersistenceFailure
     let retry: () -> Void
-    let recover: () throws -> Void
-    private let recoveryAvailable: Bool
 
+    @State private var recommendation: Recommendation?
+    @State private var working = false
     @State private var copiedDetails = false
     @State private var recoveryError: String?
-
-    init(
-        failure: AstridPersistenceFailure,
-        retry: @escaping () -> Void,
-        recover: @escaping () throws -> Void = {}
-    ) {
-        self.failure = failure
-        self.retry = retry
-        self.recover = recover
-        self.recoveryAvailable = Self.canRecover(failure)
-    }
+    @State private var attempt = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             HStack(alignment: .top, spacing: 14) {
-                Image(systemName: "exclamationmark.triangle")
-                    .font(.system(size: 26, weight: .medium))
-                    .foregroundStyle(AstridTokens.warning)
+                Image(nsImage: NSApp.applicationIconImage)
+                    .resizable()
+                    .frame(width: 56, height: 56)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(L10n.string("Astrid couldn't open its local database"))
+                    Text(L10n.string("Let’s get Astrid ready"))
                         .font(AstridFont.text(.title2, weight: .semibold))
                         .foregroundStyle(AstridTokens.textPrimary)
+                        .accessibilityAddTraits(.isHeader)
                     Text(message)
-                        .font(AstridFont.text(.caption))
-                        .foregroundStyle(AstridTokens.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
-
-            VStack(alignment: .leading, spacing: 8) {
-                Text(L10n.string("Diagnostic details"))
-                    .font(AstridFont.text(.caption2, weight: .semibold))
-                    .foregroundStyle(AstridTokens.textSecondary)
-                ScrollView {
-                    Text(failure.diagnosticDetails)
-                        .font(.system(size: 11, weight: .regular, design: .monospaced))
-                        .foregroundStyle(AstridTokens.textSecondary)
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(12)
-                }
-                .frame(minHeight: 130, maxHeight: 220)
-                .background(AstridTokens.surfaceInset)
-                .clipShape(RoundedRectangle(cornerRadius: AstridTokens.radiusMd, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: AstridTokens.radiusMd, style: .continuous)
-                        .stroke(AstridTokens.border, lineWidth: 1)
-                )
+            if let explanation, !working {
+                Text(L10n.string(
+                    "Recovery only changes what Astrid saves on this Mac, like your server list and subtitle timing. "
+                        + "Your library and watch history on Silo stay the same."))
+                Text(explanation)
             }
-
+            if recommendation != nil, !working {
+                details
+            }
             HStack(spacing: 12) {
-                AstridDialogButton(
-                    label: copiedDetails ? L10n.string("Copied") : L10n.string("Copy Error Details"),
-                    variant: .standard,
-                    action: copyDetails
-                )
-                if recoveryAvailable {
-                    AstridDialogButton(
-                        label: L10n.string("Restore Latest Backup"),
-                        variant: .standard,
-                        action: restoreBackup
-                    )
-                }
-                Spacer(minLength: 0)
+                Spacer()
                 AstridDialogButton(label: L10n.string("Quit Astrid"), variant: .subtle) {
                     NSApp.terminate(nil)
                 }
-                AstridDialogButton(label: L10n.string("Try Again"), variant: .primary, action: retry)
-            }
-            if let recoveryError {
-                Text(recoveryError)
-                    .font(AstridFont.text(.caption2))
-                    .foregroundStyle(AstridTokens.danger)
-                    .fixedSize(horizontal: false, vertical: true)
+                if explanation != nil, !working {
+                    AstridDialogButton(label: L10n.string("Try Again"), action: reopen)
+                }
+                AstridDialogButton(label: actionTitle, variant: .primary, action: recover)
+                    .disabled(working || recommendation == nil)
+                    .opacity(working || recommendation == nil ? 0.5 : 1)
             }
         }
+        .font(AstridFont.text(.caption))
+        .foregroundStyle(AstridTokens.textSecondary)
         .padding(32)
         .frame(minWidth: 620, maxWidth: 760, maxHeight: .infinity, alignment: .center)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(AstridTokens.background)
-        .onChange(of: failure) { _, _ in
-            copiedDetails = false
-            recoveryError = nil
+        .announces(message)
+        .task(id: attempt) { await checkBackups() }
+    }
+
+    private var details: some View {
+        DisclosureGroup(L10n.string("Technical details")) {
+            VStack(alignment: .leading, spacing: 8) {
+                ScrollView {
+                    Text(diagnostics)
+                        .font(.system(size: 11, design: .monospaced))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(12)
+                }
+                .frame(height: 130)
+                .background(AstridTokens.surfaceInset)
+                .clipShape(RoundedRectangle(cornerRadius: AstridTokens.radiusMd))
+                AstridDialogButton(
+                    label: copiedDetails ? L10n.string("Copied") : L10n.string("Copy Details")
+                ) {
+                    let pasteboard = NSPasteboard.general
+                    pasteboard.clearContents()
+                    pasteboard.setString(diagnostics, forType: .string)
+                    copiedDetails = true
+                }
+            }
         }
+    }
+
+    private var diagnostics: String {
+        failure.diagnosticDetails + (recoveryError.map { "\nRecovery: \($0)" } ?? "")
     }
 
     private var message: String {
+        if working { return actionTitle }
+        if recommendation == nil { return L10n.string("Checking for a compatible backup…") }
+        if recoveryError != nil {
+            return L10n.string(
+                "Astrid couldn’t finish recovery. Your original files are safe. "
+                    + "Check your available disk space and try again.")
+        }
         switch failure.kind {
         case .newerOrUnknownSchema:
-            L10n.string(
-                "This database was created by a newer version of Astrid, or its schema isn't recognised by this build. "
-                    + "Your data has not been changed. Install the Astrid version that created it, or restore this database "
-                    + "from a backup before continuing."
-            )
+            return L10n.string(
+                "This version of Astrid can’t use your saved data. Open a newer version to keep your latest changes.")
         case .backupFailed:
-            L10n.string(
-                "Astrid couldn't back up its local database before migrating it. Free up disk space or check "
-                    + "Application Support permissions, then try again. Your existing data has not been changed."
-            )
+            return L10n.string(
+                "Astrid needs space and permission to save a backup. Check your disk space and folder permissions, then try again.")
         case .storeLocked:
-            L10n.string(
-                "Another Astrid process has this database open. Quit the other Astrid window or process, then try again. "
-                    + "Your data has not been deleted or replaced."
-            )
-        case .storeUnavailable:
-            L10n.string(
-                "Astrid couldn't open or migrate its local database. It may be damaged, locked, unreadable, "
-                    + "or unable to migrate safely. "
-                    + "Check that the disk has free space and that Astrid has permission to write to its Application "
-                    + "Support folder. Your data has not been deleted or replaced."
-            )
-        case .unknown:
-            L10n.string(
-                "Astrid couldn't open its local database. Your data has not been deleted or replaced. "
-                    + "Copy the diagnostic details below before trying again."
-            )
+            return L10n.string("Quit the other copy of Astrid, then try again.")
+        case .storeUnavailable, .unknown:
+            return L10n.string("Astrid couldn’t open your saved data. Check your available disk space and try again.")
         }
     }
 
-    private func copyDetails() {
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        pasteboard.setString(failure.diagnosticDetails, forType: .string)
-        copiedDetails = true
+    private var explanation: String? {
+        switch recommendation {
+        case .restore(_, let date):
+            L10n.string(
+                "We’ll keep your current files separately. The backup is from {date}. "
+                    + "Later changes, including any unsynced progress, won’t appear.",
+                arguments: ["date": date.formatted(
+                    Date.FormatStyle(date: .abbreviated, time: .shortened, locale: L10nFormat.locale))])
+        case .startFresh:
+            L10n.string(
+                "No compatible backup was found. You can start fresh and add your servers again. "
+                    + "Unsynced progress won’t carry over. We’ll keep your current files separately.")
+        case .retry, nil: nil
+        }
     }
 
-    private func restoreBackup() {
+    private var actionTitle: String {
+        switch recommendation {
+        case nil: return L10n.string("Checking…")
+        case .retry: return L10n.string("Try Again")
+        case .restore: return working ? L10n.string("Restoring your backup…") : L10n.string("Restore Backup")
+        case .startFresh: return working ? L10n.string("Starting fresh…") : L10n.string("Start Fresh")
+        }
+    }
+
+    private func checkBackups() async {
+        guard AstridPersistence.ownsStore else {
+            recommendation = .retry
+            return
+        }
         do {
-            try recover()
-            recoveryError = nil
+            let result = try await Task.detached(priority: .userInitiated) { [failure] in
+                try AstridPersistenceRecovery.recommendation(for: failure)
+            }.value
+            if !Task.isCancelled { recommendation = result }
         } catch {
-            recoveryError = error.localizedDescription
+            report(error)
         }
     }
 
-    private static func canRecover(_ failure: AstridPersistenceFailure) -> Bool {
-        guard let storeURL = failure.storeURL else { return false }
-        switch failure.kind {
-        case .storeUnavailable, .backupFailed, .unknown:
-            return !AstridPersistenceBackup.validBackups(for: storeURL).isEmpty
-        case .newerOrUnknownSchema, .storeLocked:
-            return false
+    private func report(_ error: Error) {
+        copiedDetails = false
+        recoveryError = error.localizedDescription
+        recommendation = .retry
+    }
+
+    private func reopen() {
+        copiedDetails = false
+        recoveryError = nil
+        recommendation = nil
+        retry()
+        attempt += 1
+    }
+
+    private func recover() {
+        guard !working, let recommendation else { return }
+        guard recommendation != .retry, let store = failure.storeURL else {
+            reopen()
+            return
+        }
+        working = true
+        Task {
+            defer { working = false }
+            do {
+                try await Task.detached(priority: .userInitiated) {
+                    try AstridPersistenceRecovery.perform(recommendation, for: store)
+                }.value
+                reopen()
+            } catch {
+                report(error)
+            }
         }
     }
 }

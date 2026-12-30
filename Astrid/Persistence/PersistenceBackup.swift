@@ -9,6 +9,7 @@
 
 import Foundation
 import SQLite3
+import SwiftData
 
 nonisolated struct AstridPersistenceBackupError: LocalizedError, Equatable {
     let message: String
@@ -85,7 +86,8 @@ nonisolated enum AstridPersistenceBackup {
         do {
             try FileManager.default.createDirectory(
                 at: directory, withIntermediateDirectories: true)
-            try FileManager.default.copyItem(at: backupURL, to: temporaryURL)
+            try copyStore(from: backupURL, to: temporaryURL)
+            try validateBackup(at: temporaryURL)
             try FileManager.default.setAttributes(
                 [.posixPermissions: 0o600], ofItemAtPath: temporaryURL.path)
             guard !FileManager.default.fileExists(atPath: destinationURL.path) else {
@@ -104,8 +106,10 @@ nonisolated enum AstridPersistenceBackup {
 
     /// Validates that a backup is a readable, internally consistent SQLite
     /// database carrying SwiftData/CoreData store metadata.
-    static func validateBackup(at backupURL: URL) throws {
-        guard FileManager.default.fileExists(atPath: backupURL.path) else {
+    @discardableResult
+    static func validateBackup(at backupURL: URL) throws -> Schema.Version {
+        guard let values = try? backupURL.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+              values.isRegularFile == true, values.isSymbolicLink != true else {
             throw AstridPersistenceBackupError(message: "The backup file does not exist.")
         }
         let database = try openSQLite(
@@ -116,20 +120,10 @@ nonisolated enum AstridPersistenceBackup {
         try requireSQLiteText(
             database, sql: "PRAGMA integrity_check;", expected: "ok",
             failure: "The backup failed SQLite integrity validation.")
-        var metadataStatement: OpaquePointer?
-        let prepare = sqlite3_prepare_v2(
-            database, "SELECT Z_PLIST FROM Z_METADATA LIMIT 1;", -1, &metadataStatement, nil)
-        guard prepare == SQLITE_OK, let metadataStatement else {
-            throw AstridPersistenceBackupError(
-                message: "The backup does not contain readable store metadata.")
-        }
-        defer { sqlite3_finalize(metadataStatement) }
-        guard sqlite3_step(metadataStatement) == SQLITE_ROW,
-              sqlite3_column_type(metadataStatement, 0) == SQLITE_BLOB,
-              sqlite3_column_blob(metadataStatement, 0) != nil,
-              sqlite3_column_bytes(metadataStatement, 0) > 0 else {
-            throw AstridPersistenceBackupError(
-                message: "The backup does not contain readable store metadata.")
+        do {
+            return try AstridPersistence.readVersion(database)
+        } catch {
+            throw AstridPersistenceBackupError(message: error.localizedDescription)
         }
     }
 
@@ -139,15 +133,8 @@ nonisolated enum AstridPersistenceBackup {
         for storeURL: URL, backupDirectory: URL? = nil
     ) -> [URL] {
         let directory = backupDirectory ?? defaultDirectory(for: storeURL)
-        let urls: [URL]
-        do {
-            urls = try FileManager.default.contentsOfDirectory(
-                at: directory, includingPropertiesForKeys: [.contentModificationDateKey],
-                options: [.skipsHiddenFiles])
-        } catch {
-            return []
-        }
-        return sortBackups(urls).filter { backup in
+        guard let urls = try? candidates(in: directory) else { return [] }
+        return urls.filter { backup in
             do {
                 try validateBackup(at: backup)
                 return true
@@ -266,17 +253,14 @@ nonisolated enum AstridPersistenceBackup {
 
     static func pruneBackups(in directory: URL, maximumBackups: Int) {
         guard maximumBackups > 0 else { return }
-        let urls: [URL]
+        let backups: [URL]
         do {
-            urls = try FileManager.default.contentsOfDirectory(
-                at: directory, includingPropertiesForKeys: [.contentModificationDateKey],
-                options: [.skipsHiddenFiles])
+            backups = try candidates(in: directory)
         } catch {
             AstridPersistenceDiagnostics.recordBackupEvent(
                 "could not list backups for retention", error: error)
             return
         }
-        let backups = sortBackups(urls)
         guard let newest = backups.first else { return }
         do {
             try validateBackup(at: newest)
@@ -285,9 +269,14 @@ nonisolated enum AstridPersistenceBackup {
                 "newest backup failed validation; preserving all backups", error: error)
             return
         }
-        for url in backups.dropFirst(maximumBackups) {
+        // Repeated migration attempts must not evict the last snapshot a
+        // previous release can read. Damaged and unknown files never count.
+        var retained: [Schema.Version: Int] = [:]
+        for url in backups {
             do {
-                try validateBackup(at: url)
+                let version = try validateBackup(at: url)
+                retained[version, default: 0] += 1
+                guard retained[version, default: 0] > maximumBackups else { continue }
                 try FileManager.default.removeItem(at: url)
             } catch {
                 AstridPersistenceDiagnostics.recordBackupEvent(
@@ -296,8 +285,10 @@ nonisolated enum AstridPersistenceBackup {
         }
     }
 
-    private static func sortBackups(_ urls: [URL]) -> [URL] {
-        urls
+    static func candidates(in directory: URL) throws -> [URL] {
+        try FileManager.default.contentsOfDirectory(
+            at: directory, includingPropertiesForKeys: [.contentModificationDateKey],
+            options: [.skipsHiddenFiles])
             .filter { $0.lastPathComponent.hasPrefix("Astrid-") && $0.pathExtension == "store" }
             .sorted { left, right in
                 let leftDate = (try? left.resourceValues(forKeys: [.contentModificationDateKey])
