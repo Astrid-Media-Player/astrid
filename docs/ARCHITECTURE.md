@@ -157,52 +157,42 @@ reconciliation when server operations fail.
   Extend the populated previous-schema migration tests and the locked schema
   fingerprint guard; test custom migration steps against previous schemas and
   reopen the migrated store.
-- **Startup failure handling**: `AstridPersistence` opens the store through
-  `AstridCurrentSchema` and `AstridMigration` and returns either the container
-  or an `AstridPersistenceFailure`. A failed open records a `persistence` OSLog
-  fault with the schema, store path and underlying SwiftData/Cocoa error,
-  records the safe `persistenceUnavailable` diagnostic issue, and shows a
-  controlled startup error screen with Copy Error Details and Try Again. It
-  never deletes, resets or replaces the store and never falls back to an
-  in-memory container.
-- **Interrupted first launch**: a database file without any tables holds no
-  data, so startup lets SwiftData finish creating it.
-- **Startup preflight and recovery**: before SwiftData opens an existing
-  store, `AstridPersistence` performs a read-only SQLite probe with a short
-  busy timeout, checks readability and reads the CoreData model version
-  identifier. A locked, unreadable, corrupt or newer-schema store becomes a
-  recoverable error state before SwiftData's open/migration path runs. A lock
-  taken after the advisory probe is still serialized by SQLite; the probe is
-  not a substitute for SQLite's own locking. Read-only connections are
-  allowed (no false lock failure). Recovery is non-destructive: keep the store
-  files in place, quit other Astrid instances, check Application Support
-  permissions, free disk space and disk locks, or install the newer compatible
-  Astrid build. Copy Error Details or the `persistence` unified log before
-  retrying; never delete or replace the store to "fix" startup.
-- **Pre-migration backups and restore**: when an existing store has an older
-  schema than `AstridCurrentSchema`, `AstridPersistence` creates a consistent
-  SQLite online backup (including committed WAL content) in
-  `Application Support/Astrid/Persistence Backups` before SwiftData migrates;
-  the newest five backups are retained. New backups are SQLite-integrity and
-  metadata validated before they are moved into place; retention validates the
-  newest backup and each candidate before deletion, preserving older copies
-  if validation fails. A backup failure blocks the migration with a
-  recoverable error instead of risking data. Backups are self-contained
-  single-file stores; restores validate first, copy through a temporary file,
-  clean stale restore temporaries and refuse to overwrite an existing
-  database. The failure screen offers **Restore Latest Backup** for an
-  unavailable or failed-backup store when a valid backup exists:
-  `AstridPersistenceRecovery` moves the current store and all SQLite
-  companions into a timestamped `Recovery Quarantine` folder (never deletes
-  them), restores the newest valid backup, and moves the original files back
-  if restoration fails. Locked or newer-schema stores do not offer this
-  action. Recovery can also be done manually by quitting Astrid, moving the
-  damaged store and companions aside and placing a validated backup at the
-  default store location.
-- **Downgrades**: an older build cannot open a store created by a newer schema
-  version. The older binary may reject it, and builds with this safeguard show
-  an incompatible-store error instead of crashing. Do not downgrade against an
-  existing store; restore the newer build or start from a backed-up store.
+- **Startup**. The released app holds a separate advisory file lock across
+  startup, recovery and normal use. Before opening SwiftData it resolves any
+  interrupted recovery, then probes SQLite read-only with a short timeout.
+  An empty database with no tables can finish first launch. For populated
+  stores both the version identifier and the Core Data model hashes must
+  match a schema in `AstridMigration`. A failed open records a persistence
+  fault and the safe `persistenceUnavailable` issue. SwiftUI presents recovery
+  without a container. Technical details can be expanded and copied.
+- **Migration backups**. Before upgrading, Astrid snapshots committed data
+  including the WAL with SQLite online backup, checks integrity and model
+  compatibility and publishes a private, self-contained store under
+  `Application Support/Astrid/Persistence Backups`. Failure blocks migration.
+  Keep the newest five valid backups per source schema so repeated attempts
+  cannot evict every downgrade option. Leave damaged and unknown copies alone.
+- **Recovery**. Locked stores and blocked backups offer retry. Otherwise Astrid
+  checks backups newest first and tests opening and migrating a disposable
+  copy. Restoring uses the specific dated backup shown. If none works, the
+  user can explicitly start fresh. Both actions stage a replacement and
+  preserve the original store, WAL, shared memory and rollback journal under
+  `Application Support/Astrid/Recovery Quarantine`. Quarantines never expire
+  automatically. The hidden pending directory beside the store contains the
+  replacement until an exclusive rename commits the change. Before commit,
+  startup rolls back moved files. After commit, it archives the originals.
+  Conflicts stop startup without overwriting either copy. Recovery makes no
+  Silo requests. It cannot merge later local edits, recover missing media or
+  recreate unsynced progress. Normal sync resumes after launch.
+- **Previously released versions**. Use the build that last opened the store
+  or a compatible newer build to retain all changes. Tagged v0.5.0 through
+  v0.8.1 used schema 9, v0.9.0 through v0.12.0 used schema 10. v0.4.0 used
+  schema 4. The new recovery flow and launch lock cannot protect old binaries.
+  Quit all copies before switching builds. To use an old binary with an
+  incompatible store, first preserve the whole store and companions together
+  outside the live location, then place a copy of a verified, self-contained
+  backup compatible with that binary at the original store path. Never pair
+  a backup with another store's WAL. If no such backup exists, there is no
+  supported reverse migration. Reinstall the compatible app instead.
 - **Runtime writes and ownership**: all SwiftData mutations run on the main
   actor. The session controller owns its session context and a
   `DownloadManager` owns a separate context created from the same container,

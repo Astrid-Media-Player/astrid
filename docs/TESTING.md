@@ -72,7 +72,8 @@ tree still needs its own lint pass.
   and committed data visibility across a fresh container;
   `PersistenceIsolationTests` verifies separate context ownership and
   cross-owner rollback isolation; `PersistenceRecoveryTests` covers validated
-  quarantine recovery and failure preservation; `PersistenceStorageExhaustionTests`
+  downgrade selection, explicit fresh starts, launch locking, interruption
+  before and after the replacement rename, and rollback conflicts; `PersistenceStorageExhaustionTests`
   fills a small isolated disk image to exercise genuine SQLite ENOSPC rollback
   and backup failure/retry; `PersistenceProcessTerminationTests` uses SIGKILL
   on an isolated child transaction process to verify rollback before commit

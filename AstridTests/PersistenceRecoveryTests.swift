@@ -102,4 +102,167 @@ struct PersistenceRecoveryTests {
             configurations: [ModelConfiguration(schema: legacySchema, url: storeURL)])
         try PersistenceTestSupport.verifyFixtures(for: 4, in: ModelContext(container))
     }
+
+    @Test
+    func downgradeSkipsNewerAndDamagedCopiesAndMigratesTheRecommendedSnapshot() throws {
+        let directory = try PersistenceTestSupport.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = directory.appending(path: "default.store")
+        let source = directory.appending(path: "legacy.store")
+        try makeLegacyStore(at: source)
+        let valid = try AstridPersistenceBackup.createBackup(of: source, label: "legacy")
+        let backups = valid.deletingLastPathComponent()
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_700_000_000)], ofItemAtPath: valid.path)
+        let damaged = backups.appending(path: "Astrid-damaged.store")
+        try Data("incomplete".utf8).write(to: damaged)
+        try autoreleasepool {
+            let schema = Schema([PersistenceFutureRecord.self], version: Schema.Version(99, 0, 0))
+            let container = try ModelContainer(
+                for: schema, configurations: [ModelConfiguration(schema: schema, url: store)])
+            let context = ModelContext(container)
+            context.insert(PersistenceFutureRecord(value: "keep me"))
+            try context.save()
+        }
+        let future = backups.appending(path: "Astrid-future.store")
+        try FileManager.default.copyItem(at: store, to: future)
+        let failure = try #require(AstridPersistence.open(storeURL: store).failure)
+        #expect(failure.kind == .newerOrUnknownSchema)
+        let original = PersistenceTestSupport.storeFiles(for: store)
+        let plan = try AstridPersistenceRecovery.recommendation(for: failure)
+        guard case .restore(let selected, _) = plan else {
+            Issue.record("Expected a compatible backup")
+            return
+        }
+        #expect(selected.lastPathComponent == valid.lastPathComponent)
+        #expect(PersistenceTestSupport.storeFiles(for: store) == original)
+        try AstridPersistenceRecovery.perform(plan, for: store)
+        let archived = try FileManager.default.contentsOfDirectory(
+            at: AstridPersistenceRecovery.archiveDirectory(for: store), includingPropertiesForKeys: nil)
+        let folder = try #require(archived.first)
+        #expect(PersistenceTestSupport.storeFiles(for: folder.appending(path: "default.store")) == original)
+        let restored = try #require(AstridPersistence.open(storeURL: store).container)
+        try PersistenceTestSupport.verifyFixtures(for: 4, in: ModelContext(restored))
+        #expect(try Data(contentsOf: damaged) == Data("incomplete".utf8))
+        #expect(try AstridPersistenceBackup.validateBackup(at: valid) == AstridSchemaV4.versionIdentifier)
+    }
+
+    @Test
+    func startingFreshRequiresExplicitActionAndArchivesEveryFile() throws {
+        let directory = try PersistenceTestSupport.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = directory.appending(path: "default.store")
+        let names = ["default.store", "default.store-wal", "default.store-shm", "default.store-journal"]
+        for name in names { try Data(name.utf8).write(to: directory.appending(path: name)) }
+        let failure = try #require(AstridPersistence.open(storeURL: store).failure)
+        let backups = AstridPersistenceBackup.defaultDirectory(for: store)
+        try FileManager.default.createDirectory(at: backups, withIntermediateDirectories: true)
+        try Data("invalid".utf8).write(to: backups.appending(path: "Astrid-broken.store"))
+        #expect(try AstridPersistenceRecovery.recommendation(for: failure) == .startFresh)
+        #expect(try Data(contentsOf: store) == Data("default.store".utf8))
+        let archive = try AstridPersistenceRecovery.startFresh(at: store)
+        for name in names {
+            #expect(try Data(contentsOf: archive.appending(path: name)) == Data(name.utf8))
+        }
+        let container = try #require(AstridPersistence.open(storeURL: store).container)
+        #expect(try ModelContext(container).fetchCount(FetchDescriptor<SavedServer>()) == 0)
+    }
+
+    @Test(arguments: [0, 1, 2, 3, 4])
+    func interruptedMovesRollBackBeforeOpening(moved: Int) throws {
+        let directory = try PersistenceTestSupport.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = directory.appending(path: "default.store")
+        let pending = AstridPersistenceRecovery.pendingDirectory(for: store)
+        try FileManager.default.createDirectory(at: pending, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: AstridPersistenceRecovery.archiveDirectory(for: store), withIntermediateDirectories: true)
+        try Data().write(to: pending.appending(path: "replacement"))
+        let names = ["default.store", "default.store-wal", "default.store-shm", "default.store-journal"]
+        for (index, name) in names.enumerated() {
+            let folder = index < moved ? pending : directory
+            try Data(name.utf8).write(to: folder.appending(path: name))
+        }
+        #expect(AstridPersistence.open(storeURL: store).container == nil)
+        #expect(!FileManager.default.fileExists(atPath: pending.path))
+        for name in names {
+            #expect(try Data(contentsOf: directory.appending(path: name)) == Data(name.utf8))
+        }
+    }
+
+    @Test
+    func interruptedCommitKeepsReplacementAndArchivesOriginal() throws {
+        let directory = try PersistenceTestSupport.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = directory.appending(path: "default.store")
+        let pending = AstridPersistenceRecovery.pendingDirectory(for: store)
+        let archives = AstridPersistenceRecovery.archiveDirectory(for: store)
+        try FileManager.default.createDirectory(at: pending, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: archives, withIntermediateDirectories: true)
+        try Data("old".utf8).write(to: pending.appending(path: "default.store"))
+        try Data().write(to: store)
+        #expect(AstridPersistence.open(storeURL: store).container != nil)
+        let folders = try FileManager.default.contentsOfDirectory(at: archives, includingPropertiesForKeys: nil)
+        let folder = try #require(folders.first)
+        #expect(try Data(contentsOf: folder.appending(path: "default.store")) == Data("old".utf8))
+    }
+
+    @Test
+    func rollbackConflictPreservesBothFilesAndBlocksLaunch() throws {
+        let directory = try PersistenceTestSupport.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = directory.appending(path: "default.store")
+        let pending = AstridPersistenceRecovery.pendingDirectory(for: store)
+        try FileManager.default.createDirectory(at: pending, withIntermediateDirectories: true)
+        try Data().write(to: pending.appending(path: "replacement"))
+        let original = pending.appending(path: "default.store")
+        try Data("original".utf8).write(to: original)
+        try Data().write(to: store)
+        #expect(AstridPersistence.open(storeURL: store).container == nil)
+        #expect(try Data(contentsOf: original) == Data("original".utf8))
+        #expect(try Data(contentsOf: store).isEmpty)
+    }
+
+    @Test
+    func anotherLaunchCannotTakeTheRecoveryLease() throws {
+        let directory = try PersistenceTestSupport.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = directory.appending(path: "default.store")
+        let lease = try AstridPersistence.acquireLease(for: store)
+        #expect(throws: AstridPersistencePreflightError.storeLocked) {
+            try AstridPersistence.acquireLease(for: store)
+        }
+        try lease.close()
+        try AstridPersistence.acquireLease(for: store).close()
+    }
+
+    @Test
+    func missingMainFileDoesNotDiscardAnOrphanedWAL() throws {
+        let directory = try PersistenceTestSupport.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = directory.appending(path: "default.store")
+        let wal = directory.appending(path: "default.store-wal")
+        try Data("pending".utf8).write(to: wal)
+        let failure = try #require(AstridPersistence.open(storeURL: store).failure)
+        #expect(try AstridPersistenceRecovery.recommendation(for: failure) == .startFresh)
+        #expect(!FileManager.default.fileExists(atPath: store.path))
+        #expect(try Data(contentsOf: wal) == Data("pending".utf8))
+    }
+
+    @Test
+    func changedRecommendationCannotSilentlyRestoreAnotherSnapshot() throws {
+        let directory = try PersistenceTestSupport.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = directory.appending(path: "default.store")
+        try makeLegacyStore(at: store)
+        let backup = try AstridPersistenceBackup.createBackup(of: store, label: "original")
+        try Data("damaged".utf8).write(to: store)
+        let failure = try #require(AstridPersistence.open(storeURL: store).failure)
+        let plan = try AstridPersistenceRecovery.recommendation(for: failure)
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date(timeIntervalSince1970: 1_700_000_000)], ofItemAtPath: backup.path)
+        #expect(throws: AstridPersistenceRecoveryError.self) {
+            try AstridPersistenceRecovery.perform(plan, for: store)
+        }
+        #expect(try Data(contentsOf: store) == Data("damaged".utf8))
+    }
 }

@@ -183,7 +183,7 @@ struct PersistenceBackupTests {
                 ofItemAtPath: url.path)
         }
 
-        try AstridPersistenceBackup.pruneBackups(
+        AstridPersistenceBackup.pruneBackups(
             in: backupDirectory, maximumBackups: 1)
         #expect(backupFiles(in: backupDirectory).map(\.lastPathComponent) == [third.lastPathComponent])
 
@@ -193,11 +193,28 @@ struct PersistenceBackupTests {
         try FileManager.default.setAttributes(
             [.modificationDate: baseDate.addingTimeInterval(300)],
             ofItemAtPath: corruptNewest.path)
-        try AstridPersistenceBackup.pruneBackups(
+        AstridPersistenceBackup.pruneBackups(
             in: backupDirectory, maximumBackups: 1)
         #expect(
             Set(backupFiles(in: backupDirectory).map(\.lastPathComponent))
                 == [third.lastPathComponent, corruptNewest.lastPathComponent])
         try AstridPersistenceBackup.validateBackup(at: third)
+    }
+
+    @Test
+    func repeatedMigrationsKeepAnOlderSchemaBackup() throws {
+        let directory = try PersistenceTestSupport.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = directory.appending(path: "legacy.store")
+        try makeLegacyStore(at: store)
+        let legacy = try AstridPersistenceBackup.createBackup(of: store, label: "legacy")
+        let current = directory.appending(path: "current.store")
+        try PersistenceTestSupport.seedClosedCurrentStore(
+            at: current, schemaNumber: AstridCurrentSchema.versionIdentifier.major)
+        for _ in 0..<2 {
+            try AstridPersistenceBackup.createBackup(of: current, label: "current", maximumBackups: 1)
+        }
+        #expect(AstridPersistenceBackup.validBackups(for: store).count == 2)
+        #expect(try AstridPersistenceBackup.validateBackup(at: legacy) == AstridSchemaV4.versionIdentifier)
     }
 }
