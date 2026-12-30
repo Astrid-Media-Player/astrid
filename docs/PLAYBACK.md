@@ -1406,9 +1406,9 @@ surfaced two runtime defects, both fixed:
   answer VoiceOver's increment and decrement with the skip intervals and 10%
   volume steps.
 - Tab reveals the controls for at least five seconds. They stay visible
-  while a header or transport control has keyboard focus. The mini player
-  uses the same timing preference and keeps controls visible for Keyboard
-  Navigation, VoiceOver and Switch Control. At the end of an episode it
+  while a header button, transport control or notice action has keyboard focus.
+  The mini player uses the same timing preference and keeps controls visible
+  for Keyboard Navigation, VoiceOver and Switch Control. At the end of an episode it
   offers Play Now and Dismiss without taking Return away from browsing.
 - Player dialogs take keyboard focus when they open. The arrow keys move
   through their rows, Return or Space chooses and Escape closes. The Playback

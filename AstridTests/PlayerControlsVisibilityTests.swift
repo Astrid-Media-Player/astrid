@@ -11,6 +11,22 @@ import Testing
 @MainActor
 struct PlayerControlsVisibilityTests {
     @Test
+    func focusKeepsControlsVisibleUntilItLeavesTheControlGroup() {
+        let timer = ManualControlsTimer()
+        let controls = PlayerControlsVisibility(scheduleTimer: timer.schedule)
+        controls.setPlaying(true)
+        controls.setControlFocus(true)
+        controls.revealForKeyboard()
+        timer.advance(by: PlayerControlsVisibility.keyboardDelay + .seconds(1))
+        #expect(controls.isShown)
+        #expect(!controls.isHideScheduled)
+
+        controls.setControlFocus(false)
+        timer.advance(by: PlayerControlsVisibility.autoHideDelay)
+        #expect(!controls.isShown)
+    }
+
+    @Test
     func timingAndFocusOverrideTheQuietPeriod() {
         let timer = ManualControlsTimer()
         let controls = PlayerControlsVisibility(scheduleTimer: timer.schedule)

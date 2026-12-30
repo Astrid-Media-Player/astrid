@@ -52,8 +52,9 @@ struct PlayerControls: View {
                 .padding(.bottom, 12)
             }
             controlBar
-                .focusedValue(\.playerControl, true)
         }
+        // Include notice actions, but exclude the shortcut focus target added below.
+        .focusedValue(\.playerControl, true)
         .animation(reduceMotion ? nil : .easeOut(duration: model.notice == nil ? 0.12 : 0.16), value: model.notice)
         .padding(.horizontal, 16)
         .padding(.top, 6)
