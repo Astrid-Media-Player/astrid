@@ -94,6 +94,7 @@ struct AudiobookChapters: View {
 }
 
 private struct ListeningChapterRow: View {
+    @Environment(\.colorSchemeContrast) private var contrast
     let index: Int
     let title: String
     let duration: Double?
@@ -122,7 +123,7 @@ private struct ListeningChapterRow: View {
                     Text(title).font(AstridFont.text(.callout, weight: .semibold)).lineLimit(2)
                     if current, let duration, duration > 0 {
                         ProgressView(value: min(duration, max(0, elapsed)), total: duration)
-                            .progressViewStyle(.linear).tint(AstridTokens.accentText)
+                            .progressViewStyle(.linear).tint(AstridTokens.playbackProgress(contrast))
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

@@ -71,16 +71,14 @@ enum AstridTokens {
     static let accentHover = rgb(0x3266E1)
     /// `--accent-pressed`.
     static let accentPressed = rgb(0x214FBE)
-    /// `--accent-text`: the accent light enough for words and small glyphs.
     @MainActor static var accentText: Color { accentTextPair.current }
-    private static let accentTextPair = ContrastPair(0xA1BBF5, increased: 0xD2E2FF)
+    private static let accentTextPair = ContrastPair(0xDCDCE0, increased: 0xFFFFFF)
     /// Use the asset colour unless the system or profile requests higher contrast.
     @MainActor static func playbackProgress(_ contrast: ColorSchemeContrast) -> Color {
-        contrast == .increased || AstridFont.profile.highContrast ? rgb(0xB8D1FF) : accent
+        contrast == .increased || AstridFont.profile.highContrast ? rgb(0xBCBCBC) : accent
     }
     /// `--focus-ring`.
-    @MainActor static var focusRing: Color { focusRingPair.current }
-    private static let focusRingPair = ContrastPair(0xB8D1FF, increased: 0xFFFFFF)
+    @MainActor static var focusRing: Color { textPrimary }
     /// `--accent-contrast`: text/glyph on an accent fill.
     static let accentContrast = rgb(0xFFFFFF)
     /// `--accent-soft`: the selected-tint wash.

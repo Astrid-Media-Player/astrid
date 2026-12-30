@@ -1,4 +1,6 @@
 import { useId, useState } from "react";
+import type { PreferenceItemPayload } from "../../bridge/types";
+import { preferenceOptionLabel } from "./settingsText";
 import { useAppearance } from "../../appearance";
 import { Icon } from "../../components/common/Icon";
 import { SearchInput } from "../../components/forms/SearchInput";
@@ -7,6 +9,21 @@ import { t } from "../../i18n";
 import { relativeLuminance } from "../../utils/backdropContrast";
 import { SettingsRow } from "./SettingsRow";
 import { searchWords } from "./settingsSearch";
+
+export function displaySummary(items: Pick<PreferenceItemPayload, "key" | "options" | "value">[]) {
+  const labels = ["ui.text_scale", "ui.text_weight"].map((key) => {
+    const item = items.find((entry) => entry.key === key);
+    const option = item?.options.find((choice) => choice.value === item.value);
+    if (!item || !option) return undefined;
+    if (option.value === "default")
+      return key === "ui.text_scale" ? t("Default size") : t("Default weight");
+    return preferenceOptionLabel(item, option, "");
+  });
+  const contrast = items.find((entry) => entry.key === "ui.high_contrast")?.value;
+  if (typeof contrast === "boolean")
+    labels.push(contrast ? t("High contrast") : t("Standard contrast"));
+  return labels.filter(Boolean).join(" · ");
+}
 
 function shortcutRows() {
   return [
@@ -51,10 +68,7 @@ export function ShortcutReference({ expanded }: { expanded: boolean }) {
         onClick={() => setOpen(!open)}
       >
         {t("Keyboard shortcuts")}
-        <span>
-          {open ? t("Hide") : t("Show")}{" "}
-          <Icon name={open ? "chevronDown" : "chevronRight"} size={14} />
-        </span>
+        <Icon name={open ? "chevronDown" : "chevronRight"} size={14} />
       </button>
       <div id={id} hidden={!open}>
         {open && (
@@ -68,7 +82,7 @@ export function ShortcutReference({ expanded }: { expanded: boolean }) {
               clearsOnEscape
               data-owns-escape={query ? true : undefined}
             />
-            <div className="astrid-pref-list">
+            <div className="astrid-pref-list astrid-shortcuts">
               {rows.map(([title, keys]) => (
                 <SettingsRow key={keys} label={title}>
                   <kbd className="astrid-shortcut-keys">{keys}</kbd>

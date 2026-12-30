@@ -29,7 +29,8 @@
   --selection-text: color-mix(in srgb, var(--accent) 52%, white);
   --playback-progress: var(--accent);
   --playback-track: #100e0c;
-  --accent-glyph: #729aff;
+  --slider-track: var(--text-tertiary);
+  --accent-glyph: var(--accent);
   --detail-muted: #ebe6e1;
   --bg-toolbar: #11100f;
   --surface: #25221f;
@@ -40,8 +41,8 @@
   --surface-overlay: #28221f;
   --surface-dialog: #2a2724;
   --surface-toast: #28282a;
-  --sheet-bg: #211e1c;
-  --sheet-sidebar: #161412;
+  --sheet-bg: #1c1c1e;
+  --sheet-sidebar: #161618;
 
   /* --- Text --- */
   --text-primary: #f3efeb;
@@ -71,13 +72,13 @@
   accent-color: var(--accent);
   --accent-hover: #3266e1;
   --accent-pressed: #214fbe;
-  --accent-text: #a1bbf5;
-  --accent-pale: color-mix(in srgb, var(--accent) 18%, white);
+  --accent-text: #dcdce0;
+  --accent-pale: var(--text-primary);
   --accent-contrast: #ffffff;
   --accent-soft: color-mix(in srgb, var(--accent) 20%, transparent);
   --accent-soft-strong: color-mix(in srgb, var(--accent) 30%, transparent);
   /* Light enough to stand out from every surface and from the accent itself. */
-  --focus-ring: #b8d1ff;
+  --focus-ring: var(--text-primary);
   --preview-light: color-mix(in srgb, var(--accent) 20%, #a09a94);
   --preview-shadow: color-mix(in srgb, var(--accent) 16%, var(--bg));
   --preview-mid: color-mix(in srgb, var(--accent) 32%, #39332e);
@@ -247,8 +248,10 @@
   --selection: #204888;
   --selection-text: var(--accent-text);
   --playback-progress: var(--accent-glyph);
+  --slider-track: #484848;
   --detail-muted: #fff;
-  --accent-glyph: #b8d1ff;
+  --accent-glyph: #bcbcbc;
+  --accent-text: #fff;
   --bg-toolbar: #080808;
   --text-primary: #fff;
   --text-secondary: #eee;

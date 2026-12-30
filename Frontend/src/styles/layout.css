@@ -336,7 +336,7 @@
 
 .astrid-nav-row[data-selected] {
   background-color: var(--accent-soft);
-  color: var(--accent-text);
+  color: var(--selection-text);
   font-weight: var(--weight-medium);
 }
 
@@ -357,7 +357,6 @@
 /* The indicator behind the row draws the selected background, so the row
  * itself stays transparent while the pill travels between destinations. */
 .astrid-sidebar__row[data-selected] {
-  color: var(--selection-text);
   background-color: transparent;
 }
 

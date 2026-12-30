@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   badgeNeedsContrast,
+  displaySummary,
   matchingShortcuts,
 } from "../src/features/settings/AccessibilitySettings";
 import { searchSettings } from "../src/features/settings/settingsIndex";
@@ -9,6 +10,34 @@ import { posterTooltipLabel } from "../src/components/media/PosterCard";
 import { isClipped } from "../src/components/common/Tooltip";
 
 describe("Accessibility settings", () => {
+  it("summarises the current display choices in reading order without guessing unavailable values", () => {
+    const size = {
+      key: "ui.text_scale",
+      value: "large",
+      options: [{ value: "large", label: "Large" }],
+    };
+    const weight = {
+      key: "ui.text_weight",
+      value: "strong",
+      options: [{ value: "strong", label: "Strong" }],
+    };
+    const contrast = { key: "ui.high_contrast", value: true, options: [] };
+    expect(displaySummary([weight, contrast, size])).toBe("Large · Strong · High contrast");
+    expect(displaySummary([{ ...contrast, value: false }])).toBe("Standard contrast");
+    expect(displaySummary([{ ...size, value: "unknown" }])).toBe("");
+    expect(displaySummary([])).toBe("");
+  });
+
+  it("distinguishes the two default choices", () => {
+    const defaults = { value: "default", options: [{ value: "default", label: "Default" }] };
+    expect(
+      displaySummary([
+        { ...defaults, key: "ui.text_scale" },
+        { ...defaults, key: "ui.text_weight" },
+      ]),
+    ).toBe("Default size · Default weight");
+  });
+
   it("finds the shortcut and badge sections in Settings", () => {
     expect(searchSettings(null, "keyboard shortcuts")[0]?.target).toBe("shortcuts");
     expect(searchSettings(null, "poster badge preview")[0]?.target).toBe("badges");

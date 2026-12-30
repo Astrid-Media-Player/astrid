@@ -11,7 +11,7 @@ import { SheetHeader } from "../../components/common/SheetHeader";
 import { commandFailure, stateFailure } from "../../components/forms/inputFailure";
 import { Slider } from "../../components/forms/Slider";
 import { useStoredChoice } from "../../hooks/useStoredChoice";
-import { BadgePreview, ShortcutReference } from "./AccessibilitySettings";
+import { BadgePreview, displaySummary, ShortcutReference } from "./AccessibilitySettings";
 import { SettingsSidebar } from "./SettingsSidebar";
 import { legacySections, preferenceScope, settingsSections } from "./settingsSections";
 import { localSettings, searchSettings, type SettingsResult } from "./settingsIndex";
@@ -357,6 +357,10 @@ export function SettingsPanel({
   const selection = query.trim() ? searchSelection : (legacySections[section] ?? section);
   const active = results.find((result) => result.resultID === selection) ?? results[0];
   const items = active?.preferences?.items ?? [];
+  const display =
+    active?.id === "playback" && state
+      ? displaySummary(state.groups.flatMap((group) => group.items))
+      : "";
   const localItems = items.filter((item) => item.writeScope === "client_local");
   const savedItems = items.filter(
     (item) => item.writeScope !== "client_local" && preferenceScope(item) === "mac",
@@ -531,7 +535,7 @@ export function SettingsPanel({
                         <TimingRows matches={local} />
                       )}
                       {(!local || local.shortcuts) && (
-                        <div className="astrid-settings-links">
+                        <div className="astrid-settings-links astrid-accessibility-links">
                           {!local && (
                             <>
                               <button
@@ -539,10 +543,11 @@ export function SettingsPanel({
                                 className="astrid-settings-link"
                                 onClick={() => goToSetting("appearance", "ui.text_scale")}
                               >
-                                {t("Text size, weight and contrast")}
-                                <span>
-                                  {t("Appearance")} <Icon name="chevronRight" size={14} />
+                                <span className="astrid-display-summary">
+                                  {t("Text and display")}
+                                  {display && <small>{display}</small>}
                                 </span>
+                                <Icon name="chevronRight" size={14} />
                               </button>
                               <button
                                 type="button"
@@ -551,9 +556,7 @@ export function SettingsPanel({
                                 onClick={() => goToSetting("subtitles", "appearance")}
                               >
                                 {t("Subtitle appearance")}
-                                <span>
-                                  {t("Subtitles")} <Icon name="chevronRight" size={14} />
-                                </span>
+                                <Icon name="chevronRight" size={14} />
                               </button>
                             </>
                           )}

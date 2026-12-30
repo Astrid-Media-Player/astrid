@@ -1242,7 +1242,7 @@ html {
   background: linear-gradient(
     to right,
     var(--playback-progress) var(--slider-fill),
-    var(--text-tertiary) var(--slider-fill)
+    var(--slider-track) var(--slider-fill)
   );
 }
 
