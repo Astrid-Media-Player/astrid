@@ -173,8 +173,10 @@ reconciliation when server operations fail.
   cannot evict every downgrade option. Leave damaged and unknown copies alone.
 - **Recovery**. Locked stores and blocked backups offer retry. Otherwise Astrid
   checks backups newest first and tests opening and migrating a disposable
-  copy. Restoring uses the specific dated backup shown. If none works, the
-  user can explicitly start fresh. Both actions stage a replacement and
+  copy. Restoring uses the specific dated backup shown. If none passes and
+  any check was inconclusive, Astrid offers retry with diagnostic details.
+  Users can explicitly start fresh only when there are no backups or all
+  are damaged or incompatible. Both actions stage a replacement and
   preserve the original store, WAL, shared memory and rollback journal under
   `Application Support/Astrid/Recovery Quarantine`. Quarantines never expire
   automatically. The hidden pending directory beside the store contains the

@@ -1,4 +1,5 @@
 import Foundation
+import SQLite3
 import SwiftData
 import Testing
 
@@ -124,10 +125,23 @@ struct PersistenceRecoveryTests {
             try context.save()
         }
         let future = backups.appending(path: "Astrid-future.store")
+        // Match the single-file journal mode of an online backup. A copied WAL-mode
+        // store without its companions can fail read-only access before the schema probe.
         try FileManager.default.copyItem(at: store, to: future)
+        do {
+            var database: OpaquePointer?
+            defer { sqlite3_close(database) }
+            try #require(sqlite3_open(future.path, &database) == SQLITE_OK)
+            try #require(sqlite3_exec(database, "PRAGMA journal_mode=DELETE", nil, nil, nil) == SQLITE_OK)
+        }
+        #expect(throws: AstridPersistenceBackupError.self) { try AstridPersistenceBackup.validateBackup(at: future) }
         let failure = try #require(AstridPersistence.open(storeURL: store).failure)
         #expect(failure.kind == .newerOrUnknownSchema)
         let original = PersistenceTestSupport.storeFiles(for: store)
+        let incompatible = try AstridPersistenceRecovery.recommendation(for: failure) { _ in
+            throw SwiftDataError.unknownSchema
+        }
+        #expect(incompatible == .startFresh)
         let plan = try AstridPersistenceRecovery.recommendation(for: failure)
         guard case .restore(let selected, _) = plan else {
             Issue.record("Expected a compatible backup")
@@ -157,6 +171,7 @@ struct PersistenceRecoveryTests {
         let backups = AstridPersistenceBackup.defaultDirectory(for: store)
         try FileManager.default.createDirectory(at: backups, withIntermediateDirectories: true)
         try Data("invalid".utf8).write(to: backups.appending(path: "Astrid-broken.store"))
+        try Data().write(to: backups.appending(path: "Astrid-empty.store"))
         #expect(try AstridPersistenceRecovery.recommendation(for: failure) == .startFresh)
         #expect(try Data(contentsOf: store) == Data("default.store".utf8))
         let archive = try AstridPersistenceRecovery.startFresh(at: store)
@@ -264,5 +279,58 @@ struct PersistenceRecoveryTests {
             try AstridPersistenceRecovery.perform(plan, for: store)
         }
         #expect(try Data(contentsOf: store) == Data("damaged".utf8))
+    }
+}
+
+extension PersistenceRecoveryTests {
+    @Test(arguments: [false, true])
+    func inconclusiveBackupChecksAllowRetryAndOlderBackups(migrationFailure: Bool) throws {
+        let directory = try PersistenceTestSupport.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = directory.appending(path: "default.store")
+        try makeLegacyStore(at: store)
+        let newest = try AstridPersistenceBackup.createBackup(of: store, label: "newest")
+        let older = newest.deletingLastPathComponent().appending(path: "Astrid-older.store")
+        let snapshot = try Data(contentsOf: newest)
+        try Data("damaged".utf8).write(to: store)
+        let failure = try #require(AstridPersistence.open(storeURL: store).failure)
+
+        var database: OpaquePointer?
+        defer { sqlite3_close(database) }
+        if !migrationFailure {
+            try #require(sqlite3_open(newest.path, &database) == SQLITE_OK)
+            try #require(sqlite3_exec(database, "BEGIN EXCLUSIVE", nil, nil, nil) == SQLITE_OK)
+        }
+
+        func checkBackups() throws -> AstridPersistenceRecovery.Recommendation {
+            var first = true
+            return try AstridPersistenceRecovery.recommendation(for: failure) { copy in
+                if migrationFailure, first {
+                    first = false
+                    throw CocoaError(.fileWriteOutOfSpace)
+                }
+                try AstridPersistence.verifyRecoveryCopy(at: copy)
+            }
+        }
+
+        #expect(throws: AstridPersistenceRecoveryError.self) { try checkBackups() }
+        try snapshot.write(to: older)
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date(timeIntervalSince1970: 1_700_000_000)], ofItemAtPath: older.path)
+        guard case .restore(let fallback, _) = try checkBackups() else {
+            Issue.record("Expected the older verified backup")
+            return
+        }
+        #expect(fallback.lastPathComponent == older.lastPathComponent)
+        if !migrationFailure {
+            try #require(sqlite3_exec(database, "ROLLBACK", nil, nil, nil) == SQLITE_OK)
+        }
+        guard case .restore(let recovered, _) = try AstridPersistenceRecovery.recommendation(for: failure) else {
+            Issue.record("Expected the newest backup after retry")
+            return
+        }
+        #expect(recovered.lastPathComponent == newest.lastPathComponent)
+        #expect(try Data(contentsOf: store) == Data("damaged".utf8))
+        #expect(try Data(contentsOf: newest) == snapshot)
     }
 }
