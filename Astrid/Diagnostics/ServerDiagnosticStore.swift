@@ -33,7 +33,7 @@ nonisolated final class ServerDiagnosticStore: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         let updatedMajor = major ?? info.apiMajor
-        let updatedVersion = serverVersion.map(AstridDiagnosticsSanitizer.safeVersion) ?? info.serverVersion
+        let updatedVersion = serverVersion.map(AstridDiagnosticsSanitizer.safeServerVersion) ?? info.serverVersion
         info = AstridServerDiagnosticInfo(apiMajor: updatedMajor, serverVersion: updatedVersion)
     }
 

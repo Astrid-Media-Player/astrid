@@ -39,6 +39,35 @@ struct SiloContractDecodingTests {
         }
     }
 
+    @Test(arguments: [
+        "0.24.0", "1.0.0-beta.1", "1.0.0-rc.1", "ce6a0f53", "ce6a0f53+dirty", "1.0.0-rc.1+dirty", "unavailable"
+    ])
+    func serverBuildIsDiagnosticOnly(version: String) async throws {
+        let fixture = try #require(String(bytes: SiloContractFixture.systemInfoOK.data(), encoding: .utf8))
+        let body = fixture.replacingOccurrences(of: "unavailable", with: version)
+        let host = SiloStubHost([.json(200, body)])
+        defer { host.tearDown() }
+        let client = discoveryClient()
+        #expect(try await client.checkAPICompatibility(baseURL: host.baseURL) == .supported)
+
+        let info = try JSONDecoder().decode(SystemInfo.self, from: Data(body.utf8))
+        let settings = AccountPreferencesModel.compose(
+            account: AccountMe(id: "a1", username: "laura", email: "", role: "user", permissions: [], downloadAllowed: true),
+            manifest: SettingsManifest(revision: 1, definitions: []),
+            effective: EffectiveSettings(items: []),
+            info: info
+        )
+        #expect(settings.server.version == version)
+
+        let store = ServerDiagnosticStore()
+        store.record(apiMajor: info.apiMajor, serverVersion: info.serverVersion)
+        var snapshot = AstridDiagnosticsTestSupport.normalSnapshot()
+        snapshot.server.serverVersion = store.current().serverVersion
+        let lines = AstridDiagnosticReport.format(snapshot).split(separator: "\n")
+        #expect(lines.contains("Server version: \(version)"))
+        #expect(lines.contains("Astrid: 0.3.2 (5)"))
+    }
+
     @Test
     func discoveryRejectsMalformedSuccessBodiesAndHTMLFailures() async {
         let host = SiloStubHost([

@@ -128,6 +128,20 @@ struct AstridDiagnosticsPrivacyTests {
         AstridDiagnosticsTestSupport.assertReportLimits(report)
     }
 
+    @Test(arguments: [
+        "ce6a0f53+secret", "ce6a0f53+dirty\ntoken", "unavailable+dirty", "1.0.0+dirty+dirty",
+        "962f0f1ba3db1026dc4c98e097dcc87d2d8bf74b"
+    ])
+    func unknownBuildDetailsStayOutOfDiagnostics(version: String) {
+        let store = ServerDiagnosticStore()
+        store.record(serverVersion: version)
+        #expect(store.current().serverVersion == nil)
+
+        var snapshot = AstridDiagnosticsTestSupport.normalSnapshot()
+        snapshot.server.serverVersion = version
+        #expect(!AstridDiagnosticReport.format(snapshot).contains("Server version:"))
+    }
+
     @Test
     func serverDiagnosticStoreSanitisesAndResets() {
         let store = ServerDiagnosticStore()
