@@ -49,9 +49,9 @@ nonisolated protocol TVServing: Sendable {
     func tvHomeRows(editing: Bool, _ scope: ProfileScope) async throws -> (rows: TVHomeRows, etag: String?)
     func replaceTVHomeRows(_ rows: [WebJSON], etag: String, _ scope: ProfileScope) async throws
     func startTVLiveSession(channelID: String, _ start: TVLiveStart, _ scope: ProfileScope) async throws -> TVLiveSession
-    func tvLiveSession(_ id: String, _ scope: ProfileScope) async throws -> TVLiveSession
+    func tvLiveSession(_ id: String, wait: Bool, _ scope: ProfileScope) async throws -> TVLiveSession
     func heartbeatTVLiveSession(_ id: String, _ beat: TVLiveHeartbeat, _ scope: ProfileScope) async throws -> TVLiveSession
-    func stopTVLiveSession(_ id: String, _ scope: ProfileScope) async throws
+    func stopTVLiveSession(_ id: String, release: Bool, _ scope: ProfileScope) async throws
 }
 
 nonisolated enum TVRequestURL {
@@ -185,10 +185,13 @@ extension HomeClient: TVServing {
         return try await sendKeepingRetryAfter(request, scope, operationName: "startTVLiveSession")
     }
 
-    func tvLiveSession(_ id: String, _ scope: ProfileScope) async throws -> TVLiveSession {
-        try await sendKeepingRetryAfter(
-            URLRequest(url: TVRequestURL.make("sessions/\(TVRequestURL.segment(id))", baseURL: scope.baseURL)),
-            scope, operationName: "getTVLiveSession")
+    func tvLiveSession(_ id: String, wait: Bool, _ scope: ProfileScope) async throws -> TVLiveSession {
+        let query = wait ? [URLQueryItem(name: "wait_seconds", value: "10")] : []
+        var request = URLRequest(url: TVRequestURL.make(
+            "sessions/\(TVRequestURL.segment(id))", baseURL: scope.baseURL, query: query))
+        // Allow the full server wait plus transport overhead.
+        request.timeoutInterval = wait ? 15 : 10
+        return try await sendKeepingRetryAfter(request, scope, operationName: "getTVLiveSession")
     }
 
     func heartbeatTVLiveSession(
@@ -202,11 +205,16 @@ extension HomeClient: TVServing {
         return try await sendKeepingRetryAfter(request, scope, operationName: "heartbeatTVLiveSession")
     }
 
-    func stopTVLiveSession(_ id: String, _ scope: ProfileScope) async throws {
-        var request = URLRequest(
-            url: TVRequestURL.make("sessions/\(TVRequestURL.segment(id))", baseURL: scope.baseURL))
+    func stopTVLiveSession(_ id: String, release: Bool, _ scope: ProfileScope) async throws {
+        let query = release ? [URLQueryItem(name: "release", value: "true")] : []
+        var request = URLRequest(url: TVRequestURL.make(
+            "sessions/\(TVRequestURL.segment(id))", baseURL: scope.baseURL, query: query))
         request.httpMethod = "DELETE"
-        try await sendWithoutResponse(request, scope: scope, operationName: "stopTVLiveSession")
+        do {
+            try await sendWithoutResponse(request, scope: scope, operationName: "stopTVLiveSession")
+        } catch SiloAPIError.problem(let problem) where release && problem.status == 422 {
+            try await stopTVLiveSession(id, release: false, scope)
+        }
     }
 
     private func jsonRequest(

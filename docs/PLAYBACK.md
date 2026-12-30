@@ -1279,9 +1279,9 @@ AetherEngine (`ApplePlaybackV3Capabilities` / `AppleDecodeCapabilities`), which
 demuxes with FFmpeg and decodes with VideoToolbox, presenting through AVPlayer
 on its loopback route and an `AVSampleBufferDisplayLayer` on its software route.
 Astrid now bundles the same engine (pinned to revision
-`1900f33bc7d5786b11a8a05dd8008944eae5a1cc`, which is `7.82.0-silo.1` plus the
-[refused local address](#refused-local-addresses) fix and matches Silo Apple's
-pin; `Package.resolved` committed; LGPL
+`f2fa0c5f21e86a3834ff59460e339274e70177c4`, matching Silo Apple's pin and
+including the [refused local address](#refused-local-addresses) fix and direct
+Live TV decoding improvements, LGPL
 3.0 with the Apple DRM exception, dynamic FFmpeg frameworks from FFmpegBuild).
 
 **Routing.** `PlaybackEngineRouter` fronts two engines:
@@ -1932,8 +1932,8 @@ first playable Continue Watching card uses the normal resume flow.
 
 ## 20. Live TV channels
 
-The contract is `docs/tv-api.md` at Silo Server
-`c682ea51cdcbeabd898f21dab9c6c77377c385af`. `ChannelPlayback` keeps one channel
+See [the TV contract and revisions](API-INTEGRATION.md#11x-live-tv).
+`ChannelPlayback` keeps one channel
 on the stage and changes the picture beneath it, so a mini player stays mini
 from one programme or channel to the next.
 
@@ -1974,12 +1974,12 @@ in it:
 `LiveSessionController` owns tuner and playlist channels.
 
 - Each press has a new `attempt_id`. The same one is sent again only when a
-  start got no answer. Going to another live channel names the session it
-  replaces and keeps it alive until the new one is ready.
+  start got no answer. A playlist stays alive while its replacement starts.
+  Leaving a direct channel releases its source slot immediately.
 - A final refusal is shown once with what the viewer can do. A source that is
   not answering is tried again no sooner than `Retry-After`, and gives up after
   ten minutes.
-- HEVC is requested only when the server offers `live_hevc` and this Mac
+- Playlist HEVC is requested only when the server offers `live_hevc` and this Mac
   decodes Main and Main 10 in hardware. HDR also needs a display that shows it.
   A channel whose HEVC does not decode is asked for again without it.
 - Rewind covers `timeshift_window_seconds`. A paused session that ends rests
@@ -1991,6 +1991,38 @@ in it:
   plays. Scheduled channels are not affected: Silo applies the setting to live
   channels only.
 - Stopping, closing the window and quitting all delete the session.
+
+### Waiting for a live picture
+
+When Silo offers `live_quick_start`, Astrid waits for a starting session to
+change state instead of polling once a second. Switching channels or closing
+the player cancels the wait. A session end event reads the reason immediately.
+
+Keep `client_capabilities.quick_start` out of the start request. In a local
+HTTP/1.0 simulation on macOS 27.3 with Aether `f2fa0c5f21e8`, ordinary H.264/AAC
+HLS showed a picture about 0.7 seconds after loading the master. With 0.33-second
+parts against a 0.5-second target, AVPlayer showed no picture in ten seconds.
+It requested `_HLS_msn` without `_HLS_part` and reported HTTP/2 and playlist
+continuity errors. This check did not isolate the cause or test a real Silo
+origin. Before opting in, verify short parts, withdrawn hints, blocking reloads,
+epoch changes and startup buffering against Silo on supported Mac routes.
+
+### Direct MPEG-TS
+
+On servers with `live_direct`, Astrid offers progressive H.264 and HEVC within
+the Mac's decode limits, the supported AAC, AC-3, E-AC-3 and MP2 audio codecs,
+and only the HDR formats the display can show. Video over AirPlay stays on HLS.
+The server chooses delivery. A direct stream uses a forward-only Aether reader
+with no range or probe request. The software path keeps the initial burst,
+selects the first audio track and reads captions from the stream. Aether owns
+VideoToolbox eligibility and libavcodec fallback as the format changes.
+If decoding ends the load, Astrid tries the same stream once with hardware
+decoding disabled before asking for HLS.
+
+Go to live and EOF both open a new reader and timeline. Three ends in a minute
+or an undecodable picture trigger a replacement without direct delivery until
+the next channel pick. Temporary refusals respect `Retry-After`. A changed
+source requires fresh negotiation. A revoked grant stops playback.
 
 ### Resuming a paused channel
 

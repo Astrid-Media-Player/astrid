@@ -50,6 +50,10 @@ extension LiveSessionController {
             }
             return set(.refused(channelID: channelID, refusal: refusal, backTo: held.channelID))
         }
+        if let held, held.session.isDirect, avoidsDirect {
+            discard(held)
+            self.held = nil
+        }
         if let held, !held.session.isEnded {
             // A refused change of output or a turned-back pick: go on with what there is.
             set(.recovering(channelID: channelID))
@@ -70,6 +74,63 @@ extension LiveSessionController {
     }
 
     // MARK: - A running session
+
+    func directFailed(_ reason: DirectLiveReader.End) {
+        guard let held, held.session.isDirect, held.channelID == target, case .playing = state,
+              flight == nil, opening == nil else { return }
+        switch reason {
+        case .denied:
+            stop(held.session)
+            return ended(held, reason: "access_changed")
+        case .expired:
+            return checkExpiredGrant(held)
+        case .jump:
+            setPaused(false)
+            return follow(held)
+        case _ where isPaused:
+            // The paused buffer is gone. Release the slot and let Play
+            // start a fresh session, even if connectivity returns first.
+            discard(held)
+            self.held = nil
+            return set(.resting(channelID: held.channelID))
+        case .decoder:
+            // Aether may reject a hardware route after opening it. Give the
+            // same source one clean libavcodec load before requesting HLS.
+            if !held.softwareOnly {
+                held.softwareOnly = true
+                return follow(held)
+            }
+        case .retry(let delay):
+            held.retryAfter = service.now().addingTimeInterval(delay)
+            set(.recovering(channelID: held.channelID))
+            return failedOnce(held, retryAfter: delay)
+        case .eof:
+            return directBodyEnded(held)
+        case .unsupported:
+            refreshCapabilities = true
+        }
+        replaceDirect(held)
+    }
+
+    private func checkExpiredGrant(_ mine: Held) {
+        if !isPaused { set(.recovering(channelID: mine.channelID)) }
+        timers[.recover] = Task { [weak self] in await self?.checkEnded(mine) }
+    }
+
+    private func directBodyEnded(_ mine: Held) {
+        let now = service.now()
+        mine.directEnds.removeAll { now.timeIntervalSince($0) >= 60 }
+        mine.directEnds.append(now)
+        if mine.directEnds.count >= 3 { return replaceDirect(mine) }
+        set(.recovering(channelID: mine.channelID))
+        failedOnce(mine)
+    }
+
+    private func replaceDirect(_ mine: Held) {
+        guard !avoidsDirect else { return unreachable(mine.channelID) }
+        avoidsDirect = true
+        begin(mine.channelID)
+    }
 
     func keepAlive(_ mine: Held) {
         mine.heartbeat?.cancel()
@@ -92,13 +153,19 @@ extension LiveSessionController {
             if session.state == "starting", mine.session.state != "starting" { mine.since = service.now() }
             mine.session = session
             if case .playing = state { onSession?(session) }
-        } catch let refusal as TVRequestRefusal where refusal.problem.status == 410 || refusal.problem.status == 404 {
-            if mine === opening { return readAgain(mine) }
-            let reason = (try? await service.read(mine.session.id))?.endReason ?? "expired"
-            if mine === held, !mine.session.isEnded { ended(mine, reason: reason) }
+        } catch let refusal as TVRequestRefusal where [401, 403].contains(refusal.problem.status) {
+            if mine === held { ended(mine, reason: "access_changed") }
+        } catch let refusal as TVRequestRefusal where [404, 410].contains(refusal.problem.status) {
+            await checkEnded(mine)
         } catch {
             // One that failed in passing: the next, an interval on, says more.
         }
+    }
+
+    private func checkEnded(_ mine: Held) async {
+        if mine === opening { return readAgain(mine) }
+        let reason = (try? await service.read(mine.session.id, false))?.endReason ?? "expired"
+        if mine === held, !mine.session.isEnded { ended(mine, reason: reason) }
     }
 
     func failedOnce(_ mine: Held, retryAfter: TimeInterval = 0) {
@@ -116,7 +183,7 @@ extension LiveSessionController {
         later(.recover, after: wait) { controller in
             controller.timers[.recover] = Task { [weak controller, service = controller.service] in
                 do {
-                    let session = try await service.read(mine.session.id)
+                    let session = try await service.read(mine.session.id, false)
                     guard let controller, !Task.isCancelled, controller.held === mine else { return }
                     mine.session = session
                     mine.isSuspect = false
@@ -125,7 +192,9 @@ extension LiveSessionController {
                 } catch {
                     guard let controller, !Task.isCancelled, controller.held === mine else { return }
                     let refusal = error as? TVRequestRefusal
-                    if refusal.map({ [404, 410].contains($0.problem.status) }) == true {
+                    if let refusal, [401, 403].contains(refusal.problem.status) {
+                        controller.ended(mine, reason: "access_changed")
+                    } else if refusal.map({ [404, 410].contains($0.problem.status) }) == true {
                         controller.ended(mine, reason: "expired")
                     } else {
                         controller.failedOnce(mine, retryAfter: refusal?.retryAfterSeconds ?? 0)
@@ -143,7 +212,11 @@ extension LiveSessionController {
         if target != mine.channelID || flight != nil || opening != nil { return }
         held = nil
         clear(.retry, .poll, .recover)
-        if isPaused, case .playing = state { return set(.resting(channelID: mine.channelID)) }
+        if isPaused, reason != "access_changed", case .playing = state { return set(.resting(channelID: mine.channelID)) }
+        if reason == "source_changed", mine.session.isDirect, restarts < Self.maximumRestarts {
+            restarts += 1
+            return begin(mine.channelID)
+        }
         if reason == "unsupported_source" {
             return refuse(mine.channelID, .unsupported, tookHEVC: mine.tookHEVC)
         }
@@ -159,11 +232,12 @@ extension LiveSessionController {
     func discard(_ mine: Held?) {
         guard let mine else { return }
         mine.heartbeat?.cancel()
-        if !mine.session.isEnded { stop(mine.session.id) }
+        if !mine.session.isEnded { stop(mine.session) }
     }
 
-    func stop(_ sessionID: String) {
-        Task { [service] in await service.stop(sessionID) }
+    func stop(_ session: TVLiveSession) {
+        let deletion = Task { [service] in await service.stop(session.id, session.isDirect) }
+        if session.isDirect { release = deletion }
     }
 
     func later(

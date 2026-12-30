@@ -43,6 +43,8 @@ nonisolated struct TVCapability: Decodable, Equatable, Sendable {
     var supportedModes: [String] = []
     var homeRows: Bool = false
     var liveStallReports: Bool = false
+    var liveQuickStart = false
+    var liveDirect = false
     var liveHEVC: Bool = false
     /// Present only on a server that offers the `tv.live_buffer_seconds` setting.
     var liveBufferDefaultSeconds: Int?
@@ -53,6 +55,8 @@ nonisolated struct TVCapability: Decodable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case state, allowed
         case supportedModes = "supported_modes", homeRows = "home_rows"
+        case liveQuickStart = "live_quick_start"
+        case liveDirect = "live_direct"
         case liveStallReports = "live_stall_reports", liveHEVC = "live_hevc"
         case liveBufferDefaultSeconds = "live_buffer_default_seconds"
     }
@@ -77,6 +81,8 @@ nonisolated struct TVCapability: Decodable, Equatable, Sendable {
         supportedModes = try values.decodeIfPresent([String].self, forKey: .supportedModes) ?? []
         homeRows = try values.decodeIfPresent(Bool.self, forKey: .homeRows) ?? false
         liveStallReports = try values.decodeIfPresent(Bool.self, forKey: .liveStallReports) ?? false
+        liveQuickStart = try values.decodeIfPresent(Bool.self, forKey: .liveQuickStart) ?? false
+        liveDirect = try values.decodeIfPresent(Bool.self, forKey: .liveDirect) ?? false
         liveHEVC = try values.decodeIfPresent(Bool.self, forKey: .liveHEVC) ?? false
         liveBufferDefaultSeconds = try values.decodeIfPresent(Int.self, forKey: .liveBufferDefaultSeconds)
     }

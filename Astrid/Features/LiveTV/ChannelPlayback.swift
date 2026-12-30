@@ -91,6 +91,7 @@ final class ChannelPlayback {
     /// Starts on a channel, or changes to it.
     func watch(_ channelID: String, filter: TVListFilter? = nil) {
         if let filter { self.filter = filter }
+        live.switching(to: channelID)
         tuner?.stop()
         programTask?.cancel()
         retryTask?.cancel()

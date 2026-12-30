@@ -26,21 +26,36 @@ extension AetherPlaybackEngine {
         return generation
     }
 
-    /// Opens a live TV session's playlist through the same remote HLS route.
+    static func liveOptions(direct: Bool, window: Double?, hardwareDecode: Bool = true) -> LoadOptions {
+        var options = LoadOptions()
+        options.nativeRemoteHLS = !direct
+        options.isLive = true
+        options.dvrWindowSeconds = window
+        options.autoplay = false
+        if direct {
+            options.preferredDecodePath = .software
+            options.liveSourcePlacesStart = true
+            options.startsWithFirstAudioTrack = true
+            options.softwarePathHardwareDecode = hardwareDecode
+        }
+        return options
+    }
+
+    /// Opens the negotiated playlist or a single forward-only transport stream.
     /// `window` is how far back the viewer may go, or nil for the live edge only.
-    func loadLive(_ url: URL, window: Double?) async throws {
+    func loadLive(_ url: URL, reader: DirectLiveReader?, window: Double?) async throws {
         guard let engine else {
             throw EngineLoadError.itemFailed(L10n.string("Astrid's player couldn't start. Restart Astrid and try again."))
         }
         let loadGeneration = beginLoad()
-        var options = LoadOptions()
-        options.nativeRemoteHLS = true
-        options.isLive = true
-        options.dvrWindowSeconds = window
-        options.autoplay = false
+        let options = Self.liveOptions(direct: reader != nil, window: window, hardwareDecode: reader?.hardwareDecode == true)
         loadedStartPosition = 0
         do {
-            _ = try await engine.load(url: url, options: options)
+            if let reader {
+                try await engine.load(source: .custom(reader, formatHint: "mpegts"), options: options)
+            } else {
+                try await engine.load(url: url, options: options)
+            }
             guard loadGeneration == generation else { throw CancellationError() }
             emit(.ready)
         } catch is CancellationError {

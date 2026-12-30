@@ -25,7 +25,7 @@ final class LiveSessionController {
     enum State: Equatable {
         case idle
         case starting(channelID: String)
-        /// `load` changes when the player must open the master address again.
+        /// `load` changes when the player must open the stream again.
         case playing(channelID: String, session: TVLiveSession, load: Int)
         /// Playing, but the paused picture has nothing left to go on from.
         case resting(channelID: String)
@@ -36,12 +36,13 @@ final class LiveSessionController {
 
     struct Service {
         var start: @MainActor (_ channelID: String, TVLiveStart) async throws -> TVLiveSession
-        var read: @MainActor (_ sessionID: String) async throws -> TVLiveSession
+        var canWait: @MainActor () -> Bool
+        var read: @MainActor (_ sessionID: String, _ wait: Bool) async throws -> TVLiveSession
         var heartbeat: @MainActor (_ sessionID: String, _ paused: Bool, TVLiveStalls) async throws -> TVLiveSession
-        var stop: @MainActor (_ sessionID: String) async -> Void
+        var stop: @MainActor (_ sessionID: String, _ release: Bool) async -> Void
         var installationID: @MainActor () async throws -> String
         /// What the player takes now. Asked at each start: the output may have changed.
-        var capabilities: @MainActor (_ channelID: String) async -> TVClientCapabilities
+        var capabilities: @MainActor (_ channelID: String, _ refresh: Bool) async -> TVClientCapabilities
         var now: @MainActor () -> Date = { .now }
         var sleep: @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     }
@@ -63,6 +64,10 @@ final class LiveSessionController {
         var session: TVLiveSession
         let tookHEVC: Bool
         var since: Date
+        var directEnds: [Date] = []
+        var pollsOnly = false
+        var softwareOnly = false
+        var retryAfter: Date?
         var stalls = TVLiveStalls()
         var heartbeat: Task<Void, Never>?
         /// It may have ended since it was last read.
@@ -115,6 +120,9 @@ final class LiveSessionController {
     var restarts = 0
     var playerFailures = 0
     var playerFailingSince: Date?
+    var release: Task<Void, Never>?
+    var avoidsDirect = false
+    var refreshCapabilities = false
     var loads = 0
     /// Channels whose HEVC this Mac could not show: asked for as H.264 from then on.
     var undecodable: Set<String> = []
@@ -127,14 +135,28 @@ final class LiveSessionController {
 
     // MARK: - The viewer
 
+    /// Tuning can take time. Cancel the previous start as soon as the viewer
+    /// selects another channel, keeping a playing playlist for replacement.
+    func switching(to channelID: String) {
+        guard target != channelID else { return }
+        target = nil
+        clear(.poll, .retry, .recover)
+        letGo()
+        discard(opening)
+        opening = nil
+        if held?.session.isDirect == true {
+            discard(held)
+            held = nil
+        }
+    }
+
     func watch(_ channelID: String) {
         clear(.away)
         if target == channelID, state != .idle { return }
+        switching(to: channelID)
+        avoidsDirect = false
         pickedAt = service.now()
-        letGo()
         retarget(channelID)
-        discard(opening)
-        opening = nil
         if resume(channelID) { return }
         begin(channelID)
     }
@@ -185,7 +207,8 @@ final class LiveSessionController {
             clear(.retry)
             send(flight)
         } else if let held {
-            recover(held, after: 0)
+            let wait = held.retryAfter?.timeIntervalSince(service.now()) ?? 0
+            recover(held, after: max(0, wait))
         }
     }
 
@@ -218,7 +241,9 @@ final class LiveSessionController {
         guard case .playing(let channelID, _, _) = state, flight == nil, !isPaused else { return }
         begin(channelID, quietly: true)
     }
+}
 
+extension LiveSessionController {
     // MARK: - Starting
 
     func retarget(_ channelID: String) {
@@ -270,12 +295,15 @@ final class LiveSessionController {
         Task { [weak self, service] in
             do {
                 let installation = try await service.installationID()
-                let measured = await service.capabilities(flight.channelID)
+                let refresh = self?.refreshCapabilities == true && self?.avoidsDirect == false
+                let measured = await service.capabilities(flight.channelID, refresh)
+                await self?.release?.value
                 guard let self, !flight.isOver else { return }
                 // A repeat has to say the same as the request it repeats.
                 let leavesOutHEVC = self.undecodable.contains(flight.channelID)
                     || self.restingHEVC.contains(flight.channelID)
-                let capabilities = flight.capabilities ?? (leavesOutHEVC ? .baseline : measured)
+                var capabilities = flight.capabilities ?? (leavesOutHEVC ? .baseline : measured)
+                if self.avoidsDirect { capabilities.direct = nil }
                 flight.capabilities = capabilities
                 let session = try await service.start(flight.channelID, TVLiveStart(
                     installationID: installation, playerInstanceID: self.playerInstanceID,
@@ -291,7 +319,7 @@ final class LiveSessionController {
     func answered(_ flight: Flight, _ session: TVLiveSession) {
         guard !flight.isOver else {
             // Nobody watches what an abandoned start made.
-            if held?.session.id != session.id, opening?.session.id != session.id { stop(session.id) }
+            if held?.session.id != session.id, opening?.session.id != session.id { stop(session) }
             return
         }
         settle(flight)
@@ -307,10 +335,15 @@ final class LiveSessionController {
         guard !flight.isOver else { return }
         if let refusal = error as? TVRequestRefusal, ![408, 429, 502, 504].contains(refusal.problem.status) {
             settle(flight)
+            if refusal.problem.status == 422, refusal.problem.code == "validation_failed", flight.capabilities?.direct != nil {
+                avoidsDirect = true
+                refreshCapabilities = true
+                return begin(flight.channelID)
+            }
             let wait = max(unavailableWait, refusal.retryAfterSeconds ?? 0)
             return refuse(flight.channelID, .from(
                 type: refusal.problem.code, code: refusal.problem.errors.first?.code, wait: wait, now: service.now()),
-                tookHEVC: flight.capabilities?.takesHEVC == true)
+                tookHEVC: refusal.problem.status != 503 && flight.capabilities?.takesHEVC == true)
         }
         // No answer: the same start is asked again, further apart each time.
         let now = service.now()
@@ -348,6 +381,7 @@ final class LiveSessionController {
                 held = mine
                 opening = nil
             }
+            mine.retryAfter = nil
             loads += 1
             return set(.playing(channelID: mine.channelID, session: session, load: loads))
         }
@@ -363,16 +397,32 @@ final class LiveSessionController {
                 mine.channelID, .unavailable(retryAt: service.now().addingTimeInterval(unavailableWait)),
                 tookHEVC: mine.tookHEVC)
         }
-        later(.poll, after: Self.startPoll) { $0.readAgain(mine) }
+        if !mine.pollsOnly, service.canWait() {
+            readAgain(mine, wait: true)
+        } else {
+            later(.poll, after: Self.startPoll) { $0.readAgain(mine) }
+        }
     }
 
-    func readAgain(_ mine: Held) {
+    func readAgain(_ mine: Held, wait: Bool = false) {
         clear(.poll)
         timers[.poll] = Task { [weak self, service] in
-            let next = try? await service.read(mine.session.id)
+            let started = service.now()
+            let next = try? await service.read(mine.session.id, wait)
             guard let self, !Task.isCancelled, mine === self.opening || mine === self.held else { return }
-            // A read that failed in passing is made again; the give-up time still counts.
-            if let next { mine.session = next }
+            if wait, next == nil {
+                // Older nodes reject the query. A failed hold also gets a plain
+                // read immediately, then ordinary polling for this session.
+                mine.pollsOnly = true
+                return self.readAgain(mine)
+            }
+            if let next {
+                mine.session = next
+                // A proxy that ignores the query must not cause a tight loop.
+                if wait, next.state == "starting", service.now().timeIntervalSince(started) < Self.startPoll {
+                    mine.pollsOnly = true
+                }
+            }
             self.follow(mine)
         }
     }

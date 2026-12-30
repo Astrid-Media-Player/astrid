@@ -2864,8 +2864,30 @@ Inspected at Silo Server `c682ea51cdcbeabd898f21dab9c6c77377c385af`:
 - **Unknown values.** Unknown members, statuses and refusal codes never fail a
   decode. A guide cell of an unknown status reads as nothing scheduled.
 
-`master_url` carries a bearer grant in its path. Diagnostics redact it, and
-the player accepts it only below `/api/v2/tv/live/` on the profile's own server.
+Direct delivery and startup were checked at Silo Server `878cd81c9c73fa17494292ac6c96f02f61e74619`
+against [the native TV contract](https://github.com/Silo-Server/silo-server/blob/878cd81c9c73fa17494292ac6c96f02f61e74619/docs/tv-api.md#the-stream-as-it-came),
+the v2 OpenAPI TV operations and `tv_live_session_direct.json`.
+The following profile-authenticated operations have no pagination.
+
+- `getTVCapabilities` advertises optional `live_direct`. Only then may
+  `startTVLiveSession` send `client_capabilities.direct` in its JSON body.
+  A 422 `validation_failed` or 404 on the stream triggers one new attempt
+  without direct delivery and a capability refresh before the next channel.
+- When `getTVCapabilities` returns `live_quick_start: true`, a starting
+  session uses `GET /api/v2/tv/sessions/{session_id}?wait_seconds=10`.
+  The optional query in `getTVLiveSession` holds the request until readiness,
+  termination or timeout. Astrid gives it 15 seconds. A failed wait, including
+  422 `validation_failed`, falls back to an immediate ordinary read and then
+  one-second polls for that session. The heartbeat runs independently.
+  This capability also permits `client_capabilities.quick_start`, which
+  Astrid omits pending Mac playback verification (PLAYBACK.md §20).
+- `getTVLiveSession` and `heartbeatTVLiveSession` return the same session
+  shape as start. For `delivery: "direct"`, GET the signed `stream_url`
+  without credentials or Range. It is an open MPEG-TS response. A 503 can
+  carry `Retry-After`, and 410 ends the grant. Both `stream_url` and the HLS
+  `master_url` are redacted and confined to the server's `/api/v2/tv/live/`.
+- `stopTVLiveSession` deletes a direct session with `?release=true`. Retry
+  the ordinary DELETE if an older server refuses the query with 422.
 
 ## 11y. Silo Wrapped
 

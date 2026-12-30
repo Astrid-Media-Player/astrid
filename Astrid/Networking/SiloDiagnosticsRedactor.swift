@@ -41,7 +41,7 @@ nonisolated enum SiloRedactor {
         "password", "passcode", "passphrase", "secret", "token", "authorization",
         "cookie", "credential", "api_key", "apikey", "api-key", "private_key",
         // A live TV session's address carries its grant in the path.
-        "master_url"
+        "master_url", "stream_url"
     ]
 
     /// Exact JSON member names that are sensitive even though they are short

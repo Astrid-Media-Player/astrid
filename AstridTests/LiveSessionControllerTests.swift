@@ -22,7 +22,12 @@ struct LiveSessionControllerTests {
     /// A server with one live source. Sessions are ready at once unless told otherwise.
     private final class Server {
         var starts: [(channelID: String, body: TVLiveStart)] = []
+        var canWait = false
+        var reads: [Bool] = []
+        var cancelled: [String] = []
+        var waitFailure: TVRequestRefusal?
         var beats: [Beat] = []
+        var released: [String] = []
         var stopped: [String] = []
         var sessions: [String: TVLiveSession] = [:]
         /// Taken in turn by starts. The last one stays.
@@ -70,18 +75,31 @@ struct LiveSessionControllerTests {
 
     private func makeController() -> LiveSessionController {
         LiveSessionController(service: .init(
-            start: { [server] in try server.start($0, $1) }, read: { [server] in try server.read($0) },
+            start: { [server] in try server.start($0, $1) },
+            canWait: { [server] in server.canWait },
+            read: { [server, clock] id, wait in
+                server.reads.append(wait)
+                if wait {
+                    if let failure = server.waitFailure { throw failure }
+                    do { try await clock.sleep(.seconds(10)) } catch {
+                        server.cancelled.append(id)
+                        throw error
+                    }
+                }
+                return try server.read(id)
+            },
             heartbeat: { [server] id, paused, stalls in
                 server.beats.append(Beat(id: id, paused: paused, stalls: stalls))
                 let session = try server.read(id)
                 if session.isEnded { throw Self.refusal(410, "tv_session_ended") }
                 return session
             },
-            stop: { [server] in
-                server.stopped.append($0)
-                server.end($0, "stopped")
+            stop: { [server] id, release in
+                if release { server.released.append(id) }
+                server.stopped.append(id)
+                server.end(id, "stopped")
             },
-            installationID: { "installation" }, capabilities: { [server] _ in server.capabilities },
+            installationID: { "installation" }, capabilities: { [server] _, _ in server.capabilities },
             now: { [clock] in clock.now }, sleep: { [clock] in try await clock.sleep($0) }))
     }
 
@@ -97,6 +115,7 @@ struct LiveSessionControllerTests {
         await clock.settle()
         #expect(controller.state == .starting(channelID: "a"))
         await clock.advance(2)
+        #expect(server.reads == [false, false])
         #expect(playing(controller) == nil)
         server.sessions["s1"]?.state = "ready"
         await clock.advance(1)
@@ -294,5 +313,187 @@ struct LiveSessionControllerTests {
         await clock.advance(31)
         #expect(server.beats.map(\.stalls) == Array(repeating: TVLiveStalls(count: 2, milliseconds: 1_000), count: 2))
         controller.leave()
+    }
+
+}
+
+extension LiveSessionControllerTests {
+    private func directController() async -> LiveSessionController {
+        server.capabilities.direct = .init(videoCodecs: ["h264"], audioCodecs: ["aac"], dynamicRanges: nil)
+        server.onStart = [{
+            var session = $0
+            session.delivery = "direct"
+            session.streamURL = "/api/v2/tv/live/s/grant/stream.ts"
+            return session
+        }, { $0 }]
+        let controller = makeController()
+        controller.watch("a")
+        await clock.settle()
+        return controller
+    }
+
+    @Test func pausedDirectStreamWaitsForPlayAfterEOF() async {
+        let controller = await directController()
+        defer { controller.leave() }
+        controller.setPaused(true)
+        controller.directFailed(.eof)
+        controller.connectionRestored()
+        await clock.advance(60)
+        #expect(controller.state == .resting(channelID: "a"))
+        #expect(controller.isPaused)
+        #expect(controller.loads == 1)
+        #expect(server.starts.count == 1)
+        #expect(server.released == ["s1"])
+
+        controller.retry()
+        await clock.settle()
+        #expect(!controller.isPaused)
+        #expect(playing(controller) == "s2")
+    }
+
+    @Test func threeEndsWithinAMinuteReplaceDirectWithHLS() async throws {
+        let controller = await directController()
+        defer { controller.leave() }
+        for delay in [1, 2] {
+            controller.directFailed(.eof)
+            await clock.advance(Double(delay))
+            #expect(playing(controller) == "s1")
+        }
+        #expect(controller.loads == 3)
+        controller.directFailed(.eof)
+        await clock.settle()
+        #expect(playing(controller) == "s2")
+        let replacement = try #require(server.starts.last?.body)
+        #expect(replacement.clientCapabilities.direct == nil)
+        #expect(replacement.replaceSessionID == "s1")
+    }
+
+    @Test func directReopensAndWaitsForRetryAfterWithoutUsingAnotherSlot() async {
+        let controller = await directController()
+        defer { controller.leave() }
+        controller.directFailed(.jump)
+        #expect(controller.loads == 2)
+        controller.directFailed(.retry(8))
+        controller.connectionRestored()
+        await clock.advance(7)
+        #expect(playing(controller) == nil)
+        await clock.advance(1)
+        #expect(playing(controller) == "s1")
+        #expect(server.starts.count == 1)
+    }
+
+    @Test func expiredGrantChecksForRevocationBeforeReopening() async {
+        let controller = await directController()
+        defer { controller.leave() }
+        server.end("s1", "access_changed")
+        controller.directFailed(.expired)
+        await clock.settle()
+        #expect(controller.state == .ended(channelID: "a", reason: "access_changed"))
+        #expect(server.starts.count == 1)
+    }
+
+    @Test func decoderFailureGetsOneSoftwareLoadBeforeHLS() async {
+        let controller = await directController()
+        defer { controller.leave() }
+        controller.directFailed(.decoder)
+        #expect(controller.held?.softwareOnly == true)
+        #expect(controller.loads == 2)
+        controller.directFailed(.decoder)
+        await clock.settle()
+        #expect(playing(controller) == "s2")
+        #expect(server.starts.last?.body.clientCapabilities.direct == nil)
+    }
+
+    @Test func changingDirectChannelReleasesTheSlotAndIgnoresALateEnd() async {
+        let controller = await directController()
+        defer { controller.leave() }
+        controller.watch("b")
+        controller.sessionEnded(.init(sessionID: "s1", reason: "source_changed"))
+        await clock.settle()
+        #expect(server.released == ["s1"])
+        #expect(server.starts.map(\.channelID) == ["a", "b"])
+        #expect(playing(controller) == "s2")
+    }
+
+    @Test func changedSourceRenegotiatesButRevokedAccessStops() async {
+        let controller = await directController()
+        defer { controller.leave() }
+        controller.sessionEnded(.init(sessionID: "s1", reason: "source_changed"))
+        await clock.settle()
+        #expect(playing(controller) == "s2")
+        #expect(server.starts.last?.body.clientCapabilities.direct != nil)
+        controller.sessionEnded(.init(sessionID: "s2", reason: "access_changed"))
+        #expect(controller.state == .ended(channelID: "a", reason: "access_changed"))
+    }
+
+    @Test func mixedClusterRetriesOnceWithANewAttempt() async throws {
+        server.capabilities.direct = .init(videoCodecs: ["h264"], audioCodecs: [], dynamicRanges: nil)
+        server.onStart = [{ _ in throw Self.refusal(422, "validation_failed") }, { $0 }]
+        let controller = makeController()
+        defer { controller.leave() }
+        controller.watch("a")
+        await clock.settle()
+        try #require(server.starts.count == 2)
+        #expect(server.starts[0].body.clientCapabilities.direct != nil)
+        #expect(server.starts[1].body.clientCapabilities.direct == nil)
+        #expect(server.starts[0].body.attemptID != server.starts[1].body.attemptID)
+    }
+}
+
+extension LiveSessionControllerTests {
+    private func startingController() async -> LiveSessionController {
+        server.canWait = true
+        server.onStart = [{ var session = $0; session.state = "starting"; return session }, { $0 }]
+        let controller = makeController()
+        controller.watch("a")
+        await clock.settle()
+        return controller
+    }
+
+    @Test func waitsImmediatelyAndKeepsTheStartingSessionAlive() async {
+        let controller = await startingController()
+        defer { controller.leave() }
+        #expect(server.reads == [true])
+        await clock.advance(15)
+        #expect(server.reads == [true, true])
+        #expect(server.beats.map(\.id) == ["s1"])
+        server.sessions["s1"]?.state = "ready"
+        await clock.advance(5)
+        #expect(playing(controller) == "s1")
+        #expect(server.reads.count == 2)
+    }
+
+    @Test(arguments: [422, 503])
+    func rejectedWaitFallsBackImmediatelyThenPolls(_ status: Int) async {
+        server.waitFailure = Self.refusal(status, status == 422 ? "validation_failed" : "dependency_unavailable")
+        let controller = await startingController()
+        defer { controller.leave() }
+        #expect(server.reads == [true, false])
+        server.sessions["s1"]?.state = "ready"
+        await clock.advance(1)
+        #expect(server.reads == [true, false, false])
+        #expect(playing(controller) == "s1")
+    }
+
+    @Test(arguments: [true, false])
+    func changingOrLeavingCancelsTheHeldRead(_ switching: Bool) async {
+        let controller = await startingController()
+        defer { controller.leave() }
+        if switching { controller.watch("b") } else { controller.leave() }
+        await clock.advance(11)
+        #expect(server.cancelled == ["s1"])
+        #expect(server.reads == [true])
+        #expect(playing(controller) == (switching ? "s2" : nil))
+    }
+
+    @Test func endDuringWaitReadsTheReasonWithoutWaiting() async {
+        let controller = await startingController()
+        defer { controller.leave() }
+        server.end("s1", "stopped_by_admin")
+        controller.sessionEnded(.init(sessionID: "s1", reason: "stopped_by_admin"))
+        await clock.settle()
+        #expect(server.cancelled == ["s1"])
+        #expect(server.reads == [true, false])
+        #expect(controller.state == .refused(channelID: "a", refusal: .stoppedByAdministrator, backTo: nil))
     }
 }

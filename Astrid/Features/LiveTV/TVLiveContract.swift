@@ -7,8 +7,19 @@
 
 import Foundation
 
+nonisolated struct TVDirectCapabilities: Encodable, Equatable, Sendable {
+    let videoCodecs: [String]
+    let audioCodecs: [String]
+    let dynamicRanges: [String]?
+
+    private enum CodingKeys: String, CodingKey {
+        case videoCodecs = "video_codecs", audioCodecs = "audio_codecs", dynamicRanges = "dynamic_ranges"
+    }
+}
+
 /// What this player takes beyond H.264, AAC-LC and transport stream segments.
 nonisolated struct TVClientCapabilities: Encodable, Equatable, Sendable {
+    var direct: TVDirectCapabilities?
     var videoCodecs: [String]?
     var dynamicRanges: [String]?
     var maxWidth: Int?
@@ -18,6 +29,7 @@ nonisolated struct TVClientCapabilities: Encodable, Equatable, Sendable {
     var takesHEVC: Bool { videoCodecs?.contains("hevc") == true }
 
     private enum CodingKeys: String, CodingKey {
+        case direct
         case videoCodecs = "video_codecs", dynamicRanges = "dynamic_ranges"
         case maxWidth = "max_width", maxHeight = "max_height"
     }
@@ -73,6 +85,21 @@ nonisolated struct TVLiveSession: Decodable, Equatable, Sendable {
     let heartbeatIntervalSeconds: Double
     /// A bearer address: it carries the session's grant and is never logged.
     let playlistURL: String
+    var delivery: String?
+    var quickStart: Bool?
+    var streamURL: String?
+    var isDirect: Bool { delivery == "direct" }
+
+    func mediaURL(baseURL: URL) -> URL? {
+        guard let path = isDirect ? streamURL : playlistURL,
+              path.hasPrefix("/api/v2/tv/live/"),
+              let components = URLComponents(string: path), components.fragment == nil,
+              !components.path.split(separator: "/").contains(".."),
+              !components.path.contains("\\") else { return nil }
+        let url = SiloRequestURL.make(path: path, baseURL: baseURL)
+        return url == baseURL ? nil : url
+    }
+
     let timeshiftWindowSeconds: Double
     var inventory: Inventory?
     var refusal: RefusalReason?
@@ -80,7 +107,7 @@ nonisolated struct TVLiveSession: Decodable, Equatable, Sendable {
     var isEnded: Bool { state == "ended" }
 
     private enum CodingKeys: String, CodingKey {
-        case id, state, inventory, refusal
+        case id, state, inventory, refusal, delivery, streamURL = "stream_url", quickStart = "quick_start"
         case channelID = "channel_id", endReason = "end_reason"
         case heartbeatIntervalSeconds = "heartbeat_interval_seconds", playlistURL = "master_url"
         case timeshiftWindowSeconds = "timeshift_window_seconds"
