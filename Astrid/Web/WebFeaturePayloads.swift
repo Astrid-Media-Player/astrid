@@ -275,7 +275,7 @@ nonisolated struct WebCatalogCard: Codable, Equatable, Sendable {
     /// The server's value for a list sorted by progress (0 to 1) or plays.
     var sortProgressRatio: Double?
     var sortPlayCount: Int?
-    var listeningSeconds: Double?
+    var listeningLabel: String?
 }
 
 nonisolated struct WebHomeSection: Codable, Equatable, Sendable {

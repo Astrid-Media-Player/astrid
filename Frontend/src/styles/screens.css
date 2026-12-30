@@ -9814,21 +9814,32 @@ button.astrid-settings__nav-heading {
 
 .astrid-book .astrid-detail__poster img,
 .astrid-poster-card[data-layout="square"] img {
-  object-fit: contain;
+  object-fit: cover;
   object-position: center;
 }
 
 .astrid-book-row {
+  appearance: none;
+  border: none;
+  background: transparent;
+  line-height: var(--leading-normal);
   display: flex;
   align-items: center;
   width: 100%;
-  gap: var(--space-4);
+  gap: var(--space-3);
+  min-height: 52px;
+  cursor: pointer;
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-md);
   color: var(--text-primary);
   text-align: left;
   font-size: var(--text-body);
   font-variant-numeric: tabular-nums;
+}
+
+.astrid-book .astrid-book-row {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 52px;
 }
 
 .astrid-book-row img {
@@ -9838,16 +9849,166 @@ button.astrid-settings__nav-heading {
 
 .astrid-book-row small {
   margin-left: auto;
+  min-width: 6ch;
+  text-align: right;
   color: var(--text-secondary);
   font-size: var(--text-caption);
   white-space: nowrap;
 }
 
-.astrid-book-row:hover:enabled {
+.astrid-book-row[aria-expanded="true"],
+.astrid-book-row:hover:enabled:not([aria-disabled="true"]) {
   background: var(--surface-hover);
 }
 
 .astrid-book-row[aria-current="true"] {
   color: var(--focus-ring);
   background: var(--accent-soft);
+}
+
+.astrid-book .astrid-detail__title,
+.astrid-book-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.astrid-book .astrid-detail__title {
+  font-size: var(--text-title);
+  line-height: 1.2;
+}
+
+.astrid-book .astrid-detail__meta {
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.astrid-book .astrid-detail__meta > .astrid-button {
+  align-self: flex-start;
+  max-width: 100%;
+  white-space: normal;
+}
+
+.astrid-book-credits,
+.astrid-book-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+  color: var(--text-secondary);
+}
+
+.astrid-book-credits strong,
+.astrid-book-heading h2 {
+  color: var(--text-primary);
+}
+
+.astrid-book-credits strong + span::before {
+  content: "· ";
+}
+
+.astrid-book-credits:empty,
+.astrid-book .astrid-detail__facts:empty {
+  display: none;
+}
+
+.astrid-book-heading {
+  justify-content: space-between;
+  font-size: var(--text-caption);
+}
+
+.astrid-book-remaining,
+.astrid-book-elapsed {
+  font-size: var(--text-caption);
+  color: var(--text-secondary);
+}
+
+.astrid-book-index {
+  display: grid;
+  place-items: center;
+  flex: 0 0 4ch;
+  color: var(--text-secondary);
+}
+
+.astrid-book-row[aria-current="true"] .astrid-book-index,
+.astrid-book-elapsed {
+  color: var(--accent-text);
+}
+
+.astrid-book-name,
+.astrid-book-chapter {
+  min-width: 0;
+  flex: 1;
+  font-weight: var(--weight-section);
+}
+
+.astrid-book-chapter {
+  display: grid;
+  gap: var(--space-2);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.astrid-book-row[aria-current="true"][aria-expanded="true"],
+.astrid-book-row[aria-current="true"]:hover:enabled:not([aria-disabled="true"]) {
+  background: var(--accent-soft-strong);
+}
+
+.astrid-book-row:enabled:active:not([aria-disabled="true"]) {
+  background: var(--surface-active);
+}
+
+.astrid-book-row:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.astrid-book-row:disabled,
+.astrid-book-row[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.astrid-book-cover {
+  display: grid;
+  place-items: center;
+  position: relative;
+  flex: 0 0 54px;
+  height: 54px;
+  background: var(--surface-raised);
+  border-radius: var(--radius-sm);
+}
+
+.astrid-book-cover img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.astrid-book {
+  container-type: inline-size;
+  max-width: 1100px;
+  margin-inline: auto;
+  width: 100%;
+}
+
+@container (max-width: 540px) {
+  .astrid-book .astrid-detail__body {
+    flex-direction: column;
+  }
+  .astrid-book .astrid-detail__poster {
+    flex: none;
+    width: min(180px, 100%);
+  }
+  .astrid-book-row {
+    flex-wrap: wrap;
+    padding-inline: var(--space-2);
+  }
+  .astrid-book-elapsed {
+    order: 1;
+    width: 100%;
+    padding-left: calc(4ch + var(--space-3));
+  }
 }

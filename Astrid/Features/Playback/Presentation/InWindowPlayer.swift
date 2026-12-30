@@ -22,8 +22,8 @@ struct InWindowPlayer: View {
 
     var body: some View {
         if let model = stage.model {
-            if let request = stage.currentRequest, let book = request.watch.audiobookTimeline, stage.mode != .hidden {
-                AudiobookPlayer(stage: stage, model: model, request: request, book: book)
+            if let book = stage.currentRequest?.watch.audiobookTimeline ?? model.preparingBook, stage.mode != .hidden {
+                AudiobookPlayer(stage: stage, model: model, book: book)
             } else {
                 switch stage.mode {
                 case .hidden:

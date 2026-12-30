@@ -7,7 +7,7 @@ import { ArtworkImage } from "../../components/media/ArtworkImage";
 import { FilterToolbar, SortSelect } from "../../components/filters/FilterToolbar";
 import { SearchInput } from "../../components/forms/SearchInput";
 import { formatCount, t } from "../../i18n";
-import { formatTime } from "../../utils";
+import { Icon } from "../../components/common/Icon";
 
 export type BookAxis = "author" | "narrator" | "series";
 
@@ -98,20 +98,25 @@ export function AudiobookGroupsView({
           className="astrid-book-row"
           onClick={() => select(group.name)}
         >
-          <ArtworkImage
-            src={group.cover}
-            kind="poster"
-            width={54}
-            height={54}
-            loading="lazy"
-            alt=""
-          />
-          <span>{group.name}</span>
+          <span className="astrid-book-cover">
+            <Icon name="audiobook" size={24} />
+            <ArtworkImage
+              src={group.cover}
+              kind="poster"
+              width={54}
+              height={54}
+              loading="lazy"
+              alt=""
+            />
+          </span>
+          <span className="astrid-book-name" title={group.name}>
+            {group.name}
+          </span>
           <small>
             {group.count === 1
               ? t("1 book")
               : t("{count} books", { count: formatCount(group.count) })}
-            {group.duration > 0 && " · " + formatTime(group.duration)}
+            {group.durationLabel && " · " + group.durationLabel}
           </small>
         </button>
       ))}

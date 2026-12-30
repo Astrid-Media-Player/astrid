@@ -72,6 +72,7 @@ extension WebSessionController {
         preference: PlaybackSourcePreference,
         requiredDownloadID: String? = nil,
         chapterIndex: Int? = nil,
+        resumeChapter: Bool = false,
         fromBeginning: Bool = false,
         queue: [String]? = nil,
         tracks: TitleTrackChoice? = nil,
@@ -109,7 +110,7 @@ extension WebSessionController {
                     automaticStarts: automaticStarts, offerResumePrompt: offerResumePrompt)
             case .server(let scope, let watch, let serverResume, let localAuthoritative, let positionFileID):
                 let resume = try watch.openingPosition(
-                    chapter: chapterIndex, serverResume: serverResume, localAuthoritative: localAuthoritative,
+                    chapter: chapterIndex, resumeChapter: resumeChapter, serverResume: serverResume, localAuthoritative: localAuthoritative,
                     fallback: fallbackStartPosition)
                 let fromBeginning = fromBeginning && !(isEpisodePlay && resume != nil)
                 if offerResumePrompt, !watch.isAudiobook, !fromBeginning, let position = resume {
@@ -123,7 +124,7 @@ extension WebSessionController {
                 let prompt = ResumePrompt(
                     itemID: itemID, scope: scope, watch: watch, position: nil,
                     queue: queue ?? [itemID], tracks: tracks,
-                    positionFileID: fromBeginning ? nil : positionFileID)
+                    positionFileID: fromBeginning || chapterIndex != nil ? nil : positionFileID)
                 await startPlayback(
                     prompt, startPosition: start, queue: queue ?? [itemID],
                     automaticStarts: automaticStarts, requestedAt: requestedAt)

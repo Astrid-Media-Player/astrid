@@ -153,6 +153,7 @@ struct AstridDialogButton: View {
     enum Variant { case standard, primary, subtle, destructive }
 
     let label: String
+    var icon: PhosphorIcon.Name?
     var variant: Variant = .standard
     let action: () -> Void
 
@@ -161,7 +162,12 @@ struct AstridDialogButton: View {
 
     var body: some View {
         Button(action: action) {
-            Text(label)
+            HStack(spacing: 8) {
+                if let icon {
+                    PhosphorIcon(name: icon).frame(width: 18, height: 18).accessibilityHidden(true)
+                }
+                Text(label)
+            }
                 .font(AstridFont.text(.callout, weight: .medium))
                 .foregroundStyle(foreground)
                 .frame(height: 34)

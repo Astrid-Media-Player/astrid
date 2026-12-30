@@ -174,30 +174,83 @@ private struct PlayerTextLinkBody: View {
     }
 }
 
+extension View {
+    @ViewBuilder func playerIconStyle(mini: MiniPlayerIconStyle.Appearance?) -> some View {
+        if let mini {
+            buttonStyle(MiniPlayerIconStyle(appearance: mini)).focusEffectDisabled()
+        } else {
+            buttonStyle(PlayerIconButtonStyle())
+        }
+    }
+}
+
 /// A mini-player control: a soft round wash under the pointer and the hand.
 struct MiniPlayerIconStyle: ButtonStyle {
+    enum Appearance { case standard, audiobook, audiobookPlayback }
+    var appearance: Appearance = .standard
+
     func makeBody(configuration: Configuration) -> some View {
-        MiniPlayerIconBody(configuration: configuration)
+        MiniPlayerIconBody(configuration: configuration, appearance: appearance)
     }
 }
 
 private struct MiniPlayerIconBody: View {
     let configuration: MiniPlayerIconStyle.Configuration
+    let appearance: MiniPlayerIconStyle.Appearance
     @State private var isHovered = false
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.isFocused) private var isFocused
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        configuration.label
-            .background {
-                Circle().fill(background)
+        Group {
+            if appearance == .standard {
+                configuration.label
+                    .background { Circle().fill(background) }
+                    .scaleEffect(configuration.isPressed ? 0.94 : 1)
+            } else {
+                let feedback = MiniPlayerFeedback(
+                    playback: appearance == .audiobookPlayback, enabled: isEnabled,
+                    hovered: isHovered, pressed: configuration.isPressed)
+                configuration.label
+                    .foregroundStyle(feedback.foreground)
+                    .background(feedback.fill, in: Circle())
+                    .contentShape(.rect)
+                    .opacity(isEnabled ? 1 : 0.45)
+                    .overlay {
+                        if isEnabled && isFocused {
+                            Circle().stroke(AstridTokens.focusRing, lineWidth: 2).padding(-2).allowsHitTesting(false)
+                        }
+                    }
+                    .scaleEffect(configuration.isPressed && isEnabled && !reduceMotion ? 0.92 : 1)
             }
-            .scaleEffect(configuration.isPressed ? 0.94 : 1)
-            .onHover { isHovered = $0 }
-            .pointingHand()
-            .animation(.easeInOut(duration: 0.12), value: isHovered)
+        }
+        .onHover { isHovered = $0 }
+        .pointingHand()
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.12), value: isHovered)
     }
 
     private var background: Color {
         if configuration.isPressed { return AstridTokens.pressedWash }
         return isHovered ? AstridTokens.hoverWash : .clear
+    }
+}
+
+/// The filled Play/Pause disc must change its own colour on hover.
+struct MiniPlayerFeedback {
+    let foreground: Color
+    let fill: Color
+
+    init(playback: Bool, enabled: Bool, hovered: Bool, pressed: Bool) {
+        if enabled && pressed {
+            foreground = AstridTokens.accentContrast
+            fill = AstridTokens.accent.opacity(0.33)
+        } else if playback {
+            foreground = AstridTokens.background
+            fill = enabled && hovered ? AstridTokens.accentText : AstridTokens.textPrimary
+        } else {
+            foreground = enabled && hovered ? AstridTokens.accentText : AstridTokens.textPrimary
+            fill = enabled && hovered ? AstridTokens.accentSoft : .clear
+        }
     }
 }

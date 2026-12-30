@@ -17,13 +17,12 @@ struct PlayerTimelineView: View {
     let controls: PlayerControlsVisibility
     @Binding var scrubbing: Double?
 
-    /// Whether the pointer rests on the scrubber, which brings the thumb up.
-    @State private var isHovered = false
-
     var body: some View {
         VStack(spacing: 4) {
             if let range = model.scrubbableRange {
-                scrubber(range: range)
+                PlayerScrubber(
+                    model: model, range: range, position: model.positionSeconds, scrubbing: $scrubbing,
+                    spokenPosition: model.spokenPosition, controls: controls, seek: model.seek(toSourcePosition:))
             } else if let now = model.channel?.now {
                 programmeProgress(now)
             } else {
@@ -94,13 +93,25 @@ struct PlayerTimelineView: View {
         return PlayerControls.remaining(position: 0, duration: behind)
     }
 
-    private func scrubber(range: ClosedRange<Double>) -> some View {
+}
+
+struct PlayerScrubber: View {
+    let model: PlayerModel
+    let range: ClosedRange<Double>
+    let position: Double
+    @Binding var scrubbing: Double?
+    let spokenPosition: String
+    var controls: PlayerControlsVisibility?
+    let seek: (Double) -> Void
+    @State private var isHovered = false
+
+    var body: some View {
         GeometryReader { geometry in
             let width = geometry.size.width
-            let position = scrubbing ?? model.positionSeconds
+            let preview = scrubbing ?? position
             let length = range.upperBound - range.lowerBound
             let fraction = { (value: Double) in min(max((value - range.lowerBound) / length, 0), 1) }
-            let progress = fraction(position)
+            let progress = fraction(preview)
             let thumbDiameter: CGFloat = isHovered || scrubbing != nil ? 14 : 10
 
             ZStack(alignment: .leading) {
@@ -111,8 +122,8 @@ struct PlayerTimelineView: View {
                 // The buffered range ahead of the playhead, when the engine
                 // reports a depth.
                 if let ahead = model.bufferedAheadSeconds, ahead > 0 {
-                    let startFraction = fraction(model.positionSeconds)
-                    let endFraction = fraction(model.positionSeconds + ahead)
+                    let startFraction = fraction(position)
+                    let endFraction = fraction(position + ahead)
                     Capsule()
                         .fill(AstridTokens.scrubberBuffered)
                         .frame(width: max(0, width * (endFraction - startFraction)), height: 4)
@@ -127,7 +138,7 @@ struct PlayerTimelineView: View {
                     .fill(.white)
                     .frame(width: thumbDiameter, height: thumbDiameter)
                     .offset(x: thumbOffset(progress: progress, width: width, diameter: thumbDiameter))
-                    .opacity(isHovered || scrubbing != nil ? 1 : 0)
+                    .opacity(controls == nil || isHovered || scrubbing != nil ? 1 : 0)
             }
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
@@ -141,7 +152,7 @@ struct PlayerTimelineView: View {
         .accessibilityElement()
         .accessibilityIdentifier("player-scrubber")
         .accessibilityLabel(L10n.string("Playback position"))
-        .accessibilityValue(model.spokenPosition)
+        .accessibilityValue(spokenPosition)
         .accessibilityAdjustableAction { direction in
             switch direction {
             case .increment: model.skipForward()
@@ -163,16 +174,16 @@ struct PlayerTimelineView: View {
                 guard width > 0 else { return }
                 let fraction = min(max(value.location.x / width, 0), 1)
                 scrubbing = range.lowerBound + fraction * (range.upperBound - range.lowerBound)
-                controls.setScrubbing(true)
-                controls.reveal()
+                controls?.setScrubbing(true)
+                controls?.reveal()
             }
             .onEnded { value in
                 guard width > 0 else { return }
                 let fraction = min(max(value.location.x / width, 0), 1)
                 let target = range.lowerBound + fraction * (range.upperBound - range.lowerBound)
                 scrubbing = nil
-                controls.setScrubbing(false)
-                model.seek(toSourcePosition: target)
+                controls?.setScrubbing(false)
+                seek(target)
             }
     }
 }

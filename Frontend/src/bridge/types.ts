@@ -273,6 +273,7 @@ export const Commands = {
 
   // Detail
   titleDetail: "title.detail",
+  copyChapter: "title.copyChapter",
   titleActions: "title.actions",
   titleTracks: "title.tracks",
   titlePlay: "title.play",
@@ -1093,7 +1094,7 @@ export interface CatalogCardPayload {
    * Absent on other lists, and for a title the server gave no value. */
   sortProgressRatio?: number;
   sortPlayCount?: number;
-  listeningSeconds?: number;
+  listeningLabel?: string;
 }
 
 export interface CollectionCardPayload {
@@ -1515,16 +1516,18 @@ export interface AudiobookDetail {
   publisher?: string;
   series?: string;
   narrations: { id: string; names: string[] }[];
-  duration?: number;
-  position?: number;
+  durationLabel?: string;
+  hasResume: boolean;
+  chapterElapsed?: number;
+  chapterProgress?: number;
   currentChapter?: number;
-  remaining?: number;
+  remainingLabel?: string;
   playable: boolean;
   chapters: { title: string; start: number; duration?: number }[];
 }
 
 export interface AudiobookGroups {
-  items: { name: string; count: number; duration: number; cover?: string }[];
+  items: { name: string; count: number; durationLabel?: string; cover?: string }[];
   nextCursor?: string;
 }
 

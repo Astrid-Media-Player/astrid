@@ -74,14 +74,15 @@ extension WebSessionController {
 
     func handleStartItem(_ payload: [String: WebJSON]?) async throws {
         let fields = try Self.requireObject(
-            payload, allowed: ["itemID", "fromBeginning", "source", "chapterIndex"])
+            payload, allowed: ["itemID", "fromBeginning", "source", "chapterIndex", "resumeChapter"])
         let itemID = try Self.stringField(fields, "itemID")
         let preference = try playbackSourcePreference(fields["source"]?.stringValue)
-        if fields["chapterIndex"] != nil {
+        if fields["chapterIndex"] != nil || fields["resumeChapter"] != nil {
             guard let index = fields["chapterIndex"]?.intValue, index >= 0 else {
                 throw WebBridgeError.invalidPayload("invalid chapter index")
             }
-            await startResolvedPlayback(itemID: itemID, preference: .server, chapterIndex: index)
+            let resume = fields["resumeChapter"] == nil ? false : try Self.boolField(fields, "resumeChapter")
+            await startResolvedPlayback(itemID: itemID, preference: .server, chapterIndex: index, resumeChapter: resume)
             return
         }
         play(
@@ -230,7 +231,7 @@ extension WebSessionController {
         playbackClaim.claim()
         resumePrompt = nil
         let loading = playback.prepare(
-            watch: prompt.watch, itemID: prompt.itemID, scope: prompt.scope)
+            watch: prompt.watch, itemID: prompt.itemID, scope: prompt.scope, bookPosition: startPosition)
         let spoilerRevision = playback.episodeSpoilersRevision
         let skipIntervals = playback.skipIntervals
         do {

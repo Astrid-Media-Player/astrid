@@ -16,6 +16,7 @@ struct PlayerSkipButton: View {
 
     let model: PlayerModel
     let direction: Direction
+    var appearance: MiniPlayerIconStyle.Appearance?
 
     var body: some View {
         Button(action: skip) {
@@ -31,7 +32,7 @@ struct PlayerSkipButton: View {
             .frame(width: 48, height: 48)
             .contentShape(.rect)
         }
-        .buttonStyle(PlayerIconButtonStyle())
+        .playerIconStyle(mini: appearance)
         .disabled(!(isBack ? model.canSkipBack : model.canSkipForward))
         .help("\(label) (\(isBack ? "←" : "→"))")
         .accessibilityLabel(label)

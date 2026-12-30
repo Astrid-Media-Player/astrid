@@ -38,7 +38,8 @@ nonisolated struct AudiobookTimeline: Equatable, Sendable {
             for chapter in file.chapters.sorted(by: { $0.start < $1.start }) {
                 guard chapter.start.isFinite, chapter.start >= 0, chapter.start < (duration ?? .infinity),
                       offset + chapter.start > (starts.last?.start ?? -1) else { continue }
-                starts.append(PlaybackChapter(id: starts.count, title: chapter.title, start: offset + chapter.start))
+                starts.append(PlaybackChapter(id: starts.count, title: chapter.title.trimmingCharacters(in: .whitespacesAndNewlines),
+                                              start: offset + chapter.start))
             }
             offset += duration ?? 0
             guard offset.isFinite else { return nil }
@@ -50,6 +51,17 @@ nonisolated struct AudiobookTimeline: Equatable, Sendable {
             let next = index + 1 < starts.count ? starts[index + 1].start : end
             return Chapter(title: chapter.title, start: chapter.start, duration: next.map { $0 - chapter.start })
         }
+    }
+
+    func chapterIndex(at position: Double) -> Int? {
+        guard position.isFinite else { return nil }
+        var lower = 0
+        var upper = chapters.count
+        while lower < upper {
+            let middle = lower + (upper - lower) / 2
+            if chapters[middle].start <= position { lower = middle + 1 } else { upper = middle }
+        }
+        return lower == 0 ? nil : lower - 1
     }
 
     func part(at position: Double) -> Part? {
@@ -135,7 +147,7 @@ nonisolated struct AudiobookDetail: Codable, Equatable, Sendable {
         position = timeline?.resumePoint(
             progress?.positionSeconds, played: progress?.played, inProgress: progress?.isInProgress)
         let point = position
-        currentChapter = point.flatMap { value in timeline?.chapters.lastIndex { $0.start <= value } }
+        currentChapter = point.flatMap { value in timeline?.chapterIndex(at: value) }
         remaining = duration.flatMap { total in point.map { max(0, total - $0) } }
     }
 }
@@ -190,12 +202,16 @@ private nonisolated struct AudiobookEntry: Decodable {
 }
 
 nonisolated extension WatchState {
-    func openingPosition(chapter: Int?, serverResume: Double?, localAuthoritative: Bool, fallback: Double?) throws -> Double? {
+    func openingPosition(
+        chapter: Int?, resumeChapter: Bool = false, serverResume: Double?, localAuthoritative: Bool, fallback: Double?
+    ) throws -> Double? {
         if let chapter {
-            guard let chapters = audiobookTimeline?.chapters, chapters.indices.contains(chapter) else {
+            guard let timeline = audiobookTimeline, timeline.chapters.indices.contains(chapter) else {
                 throw PlaybackStartError.noVersions
             }
-            return chapters[chapter].start
+            if resumeChapter, let serverResume, timeline.chapterIndex(at: serverResume) == chapter,
+               timeline.part(at: serverResume) != nil { return serverResume }
+            return timeline.chapters[chapter].start
         }
         // An explicit reset or completion supersedes an earlier list position.
         let hasProgress = localAuthoritative || userData?.positionSeconds != nil || userData?.isPlayed == true

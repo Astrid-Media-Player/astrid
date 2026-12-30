@@ -123,7 +123,7 @@ final class PlaybackStage {
         channel: ChannelPlayback? = nil, part: NextPart? = nil
     ) async -> PlayerModel? {
         let shape: PlaybackStageMode
-        if playback.watch.isAudiobook, currentRequest?.itemID == playback.itemID, mode != .hidden {
+        if playback.watch.isAudiobook, model?.itemID == playback.itemID, mode != .hidden {
             shape = mode
             tearDown()
         } else {
@@ -469,12 +469,17 @@ extension PlaybackStage {
     /// Cover browsing while capabilities, preferences and the route are resolved.
     /// The model itself identifies this request if Stop or another Play wins.
     func prepare(
-        watch: WatchState, itemID: String, scope: ProfileScope? = nil, offline: Bool = false
+        watch: WatchState, itemID: String, scope: ProfileScope? = nil, offline: Bool = false,
+        bookPosition: Double? = nil
     ) -> PlayerModel {
         stop()
         let loading = PlayerModel(title: watch.title, subtitle: watch.subtitleLine,
-                                  itemID: itemID, backdropURL: watch.playerBackdropURL,
+                                  itemID: itemID, backdropURL: watch.isAudiobook ? watch.nowPlayingArtwork?.url : watch.playerBackdropURL,
                                   artworkServer: scope.map(ArtworkServerContext.init(scope:)))
+        if let book = watch.audiobookTimeline {
+            loading.preparingBook = book
+            loading.update(positionSeconds: bookPosition ?? watch.savedResumePosition ?? 0)
+        }
         loading.isOfflinePlayback = offline
         loading.episodeSpoilers = episodeSpoilers
         loading.update(skipIntervals: skipIntervals)

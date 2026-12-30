@@ -1,5 +1,7 @@
 import { ToastHost } from "../src/components/common/Toast";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import { AudiobookDetailView, chapterMenuItems } from "../src/features/detail/AudiobookDetailView";
 import { createRoot } from "react-dom/client";
 import { act } from "react";
 import { BridgeProvider } from "../src/app/BridgeContext";
@@ -116,6 +118,89 @@ async function toggleWatchlist(container: HTMLElement) {
 
 afterEach(() => {
   document.body.innerHTML = "";
+});
+
+describe("Audiobook detail", () => {
+  function renderBook(
+    title: string,
+    fields: Partial<NonNullable<TitleDetailPayload["audiobook"]>>,
+  ) {
+    return renderToStaticMarkup(
+      <AudiobookDetailView
+        detail={detail({ kind: "audiobook", title, overview: "", genres: [], year: undefined })}
+        book={{
+          authors: [],
+          narrators: [],
+          narrations: [],
+          chapters: [],
+          hasResume: false,
+          playable: true,
+          ...fields,
+        }}
+        offline={false}
+        openTitle={vi.fn()}
+        setWatched={vi.fn()}
+        setFavorite={vi.fn()}
+      />,
+    );
+  }
+
+  it("keeps copying available and offers resume only for the saved chapter", () => {
+    expect(chapterMenuItems(true, false).map((item) => item.label)).toEqual([
+      "Resume Chapter",
+      "Play from Beginning",
+      "Copy Chapter Title",
+      "Copy Timestamp",
+    ]);
+    expect(chapterMenuItems(true, false).map((item) => item.icon)).toEqual([
+      "play",
+      "restart",
+      "copy",
+      "timestamp",
+    ]);
+    expect(chapterMenuItems(false, true)).toEqual([
+      { id: "play", icon: "play", label: "Play Chapter", disabled: true },
+      { id: "title", icon: "copy", label: "Copy Chapter Title", separatorBefore: true },
+      { id: "timestamp", icon: "timestamp", label: "Copy Timestamp" },
+    ]);
+  });
+
+  it("keeps full titles, native listening labels and precise chapter times", () => {
+    const title = "LongMixedCaseTitle".repeat(100);
+    const markup = renderBook(title, {
+      durationLabel: "25 hr 1 min",
+      remainingLabel: "8 hr 20 min",
+      hasResume: true,
+      currentChapter: 1,
+      chapterElapsed: 65,
+      chapterProgress: 0.25,
+      chapters: [
+        { title: "Introduction", start: 0, duration: 120 },
+        { title, start: 120, duration: 260 },
+        { title: "", start: 380 },
+      ],
+    });
+    expect(markup).toContain(title);
+    expect(markup).toContain('title="' + title + '"');
+    expect(markup).toContain("25 hr 1 min");
+    expect(markup).toContain("8 hr 20 min left");
+    expect(markup).toContain("1:05 elapsed");
+    expect(markup).toContain("4:20");
+    expect(markup).toContain("width:25%");
+    expect(markup).toContain("Chapter 3");
+    expect(markup.match(/aria-haspopup="menu"/g)).toHaveLength(3);
+    expect(markup).toContain('aria-current="true"');
+    expect(markup).toContain('aria-label="Finished"');
+  });
+
+  it("omits unknown times and explains a missing chapter list", () => {
+    const markup = renderBook("i, Robot", { playable: false });
+    expect(markup).toContain("i, Robot");
+    expect(markup).toContain("No chapters available.");
+    expect(markup).toContain("This audiobook is unavailable.");
+    expect(markup).not.toContain("0:00");
+    expect(markup).not.toContain("Narrated by");
+  });
 });
 
 describe("Title detail runtime", () => {

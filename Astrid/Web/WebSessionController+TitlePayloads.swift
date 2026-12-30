@@ -72,7 +72,7 @@ extension WebSessionController {
             contentRatingGuidance: ContentRatingInterpreter.guidance(for: detail.contentRating)
                 .map(WebContentRatingGuidance.init),
             extras: detail.extras.map(WebTitleClip.init), trailers: detail.trailers.map(WebTitleClip.init),
-            audiobook: detail.audiobook)
+            audiobook: detail.audiobook.map(WebAudiobookDetail.init))
     }
 
     private static func themeSongsPayload(_ themeSongs: ThemeSongSet?) -> WebThemeSongSet? {
