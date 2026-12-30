@@ -171,6 +171,9 @@ describe("connection banner", () => {
     expect(h.container.querySelector(".astrid-connection-banner")?.textContent).toContain(
       t("Connection lost"),
     );
+    expect(
+      h.container.querySelector(".astrid-connection-banner [role=status]")?.textContent,
+    ).toContain("Check Downloads for offline playback.");
     expect(content.hasAttribute("inert")).toBe(true);
     expect(content.querySelector(".astrid-poster-card__offline")).not.toBeNull();
     expect(library().disabled).toBe(true);

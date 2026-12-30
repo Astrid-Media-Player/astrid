@@ -11,6 +11,32 @@ import Testing
 @MainActor
 struct PlayerControlsVisibilityTests {
     @Test
+    func timingAndFocusOverrideTheQuietPeriod() {
+        let timer = ManualControlsTimer()
+        let controls = PlayerControlsVisibility(scheduleTimer: timer.schedule)
+        controls.setPlaying(true)
+        controls.setTiming(.extended)
+        timer.advance(by: .seconds(7))
+        #expect(controls.isShown)
+        timer.advance(by: .seconds(1))
+        #expect(!controls.isShown)
+        controls.setControlFocus(true)
+        controls.revealForKeyboard()
+        timer.advance(by: .seconds(15))
+        #expect(controls.isShown)
+        #expect(!controls.isHideScheduled)
+        controls.setControlFocus(false)
+        #expect(controls.isHideScheduled)
+        controls.setTiming(.always)
+        timer.advance(by: .seconds(60))
+        #expect(controls.isShown)
+        #expect(!controls.isHideScheduled)
+        controls.setTiming(.normal)
+        timer.advance(by: .seconds(1))
+        #expect(!controls.isShown)
+    }
+
+    @Test
     func stationaryPointerOverControlsEventuallyHidesThem() {
         let timer = ManualControlsTimer()
         let controls = PlayerControlsVisibility(

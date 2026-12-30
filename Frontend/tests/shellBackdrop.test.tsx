@@ -1,3 +1,4 @@
+import tokens from "../src/styles/tokens.css?inline";
 import layout from "../src/styles/layout.css?inline";
 import posterGlow from "../src/styles/posterGlow.css?inline";
 import { afterEach, describe, expect, it } from "vitest";
@@ -39,7 +40,8 @@ describe("ShellBackdrop", () => {
   it("keeps the sidebar on its own opaque layer during title crossfades", () => {
     const sidebar = layout.match(/\.astrid-sidebar\s*\{([^}]*)\}/)?.[1];
     expect(sidebar).toContain("transform: translateZ(0)");
-    expect(sidebar).toMatch(/background:\s*color-mix\([^;]+var\(--bg\)\)/);
+    expect(sidebar).toContain("background: var(--sidebar-bg)");
+    expect(tokens).toMatch(/--sidebar-bg: #[0-9a-f]{6};/);
     expect(posterGlow).toContain(".astrid-toolbar");
     expect(posterGlow).not.toContain(".astrid-sidebar");
   });

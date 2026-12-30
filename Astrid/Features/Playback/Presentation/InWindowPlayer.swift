@@ -50,6 +50,7 @@ private struct FullPlayerView: View {
     /// Last pointer position on screen. Hiding the window's title bar shifts
     /// the player, which re-reports the pointer at a new local point;
     /// comparing screen positions keeps that from counting as a move.
+    @FocusedValue(\.playerControl) private var playerControl
     @State private var lastPointerLocation: CGPoint?
     /// Whether the window is in, or entering, full screen.
     @State private var isFullScreen = false
@@ -158,6 +159,7 @@ private struct FullPlayerView: View {
             VStack(spacing: 0) {
                 PlayerHeader(model: model, stage: stage, isFullScreen: isFullScreen,
                              onToggleFullScreen: toggleFullScreen)
+                    .focusedValue(\.playerControl, true)
                 // The empty space between the header and the bar is
                 // click-through: a click on the picture still plays/pauses (the
                 // surface underneath owns that gesture), and a pointer over the
@@ -178,6 +180,8 @@ private struct FullPlayerView: View {
                                },
                                onMenuClose: { controls.setMenuOpen(false); controls.reveal() })
             }
+            .onChange(of: playerControl, initial: true) { controls.setControlFocus(playerControl == true) }
+            .onDisappear { controls.setControlFocus(false) }
             .opacity(controls.isShown && !model.isWaitingForPlayback ? 1 : 0)
             .allowsHitTesting(controls.isShown && !model.isWaitingForPlayback)
             .accessibilityHidden(!controls.isShown || model.isWaitingForPlayback || model.openMenu != nil)
@@ -486,4 +490,8 @@ nonisolated enum PlayerContextLine {
         if subtitle.hasPrefix(seriesTitle) { return subtitle }
         return "\(seriesTitle) · \(subtitle)"
     }
+}
+
+extension FocusedValues {
+    @Entry var playerControl: Bool?
 }

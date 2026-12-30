@@ -499,3 +499,9 @@ it.each(["Use channel logos", "Show logos instead of channel names", "keep their
     });
   },
 );
+
+it("finds both Mac timing choices from accessibility search", () => {
+  const results = searchSettings(null, "accessibility");
+  expect(results.some((result) => result.local?.controls)).toBe(true);
+  expect(results.some((result) => result.local?.countdown)).toBe(true);
+});

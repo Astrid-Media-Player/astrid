@@ -11,6 +11,7 @@ import { SheetHeader } from "../../components/common/SheetHeader";
 import { commandFailure, stateFailure } from "../../components/forms/inputFailure";
 import { Slider } from "../../components/forms/Slider";
 import { useStoredChoice } from "../../hooks/useStoredChoice";
+import { BadgePreview, ShortcutReference } from "./AccessibilitySettings";
 import { SettingsSidebar } from "./SettingsSidebar";
 import { legacySections, preferenceScope, settingsSections } from "./settingsSections";
 import { localSettings, searchSettings, type SettingsResult } from "./settingsIndex";
@@ -24,6 +25,7 @@ import { useServerUnavailable } from "../../hooks/useServerUnavailable";
 import { useBridgeEvent } from "../../hooks/useBridgeEvent";
 import { Commands, Events, type PlaybackStateSnapshot } from "../../bridge/types";
 import type {
+  PlayerTiming,
   EnabledPreferencePayload,
   PhoneRemoteSettings,
   PreferenceGroupPayload,
@@ -382,10 +384,11 @@ export function SettingsPanel({
         (el) => el.dataset.key === target || el.dataset.setting === target,
       );
       if (!row) return false;
-      const control =
-        row.querySelector<HTMLElement>(
-          ".astrid-pref-row__control :is(input,button,select):enabled",
-        ) ?? row.querySelector<HTMLElement>("input:enabled,button:enabled,select:enabled");
+      const control = row.matches("button:enabled")
+        ? row
+        : (row.querySelector<HTMLElement>(
+            ".astrid-pref-row__control :is(input,button,select):enabled",
+          ) ?? row.querySelector<HTMLElement>("input:enabled,button:enabled,select:enabled"));
       if (!control) row.tabIndex = -1;
       (control ?? row).focus({ preventScroll: true });
       row.scrollIntoView?.({ block: "center" });
@@ -404,6 +407,15 @@ export function SettingsPanel({
       root.querySelector(".astrid-settings__located")?.classList.remove("astrid-settings__located");
     };
   }, [target, jump]);
+  const goToSetting = (id: SettingsSection, target?: string) => {
+    setSection(id);
+    setJump(target ? { id, target } : undefined);
+    if (query.trim() || target) {
+      setQuery("");
+      setSearchSelection(undefined);
+      content.current?.focus();
+    }
+  };
   const clearSearch = () => {
     setSearchSelection(undefined);
     setQuery("");
@@ -449,15 +461,7 @@ export function SettingsPanel({
         sections={results}
         activeID={active?.resultID ?? section}
         onPreview={setSearchSelection}
-        onSelect={(result) => {
-          setSection(result.id);
-          setJump(query.trim() ? { id: result.id, target: result.target } : undefined);
-          if (query.trim()) {
-            setQuery("");
-            setSearchSelection(undefined);
-            content.current?.focus();
-          }
-        }}
+        onSelect={(result) => goToSetting(result.id, query.trim() ? result.target : undefined)}
         query={query}
         inputRef={searchInput}
         onQueryChange={(value) => {
@@ -520,6 +524,52 @@ export function SettingsPanel({
                     { id: active.id + "-mac", title: t("On this Mac"), items: localItems },
                     active.id === "tv" && (!local || local.channelLogos) && <ChannelLogosRow />,
                   )}
+                {active.id === "playback" &&
+                  (!local || local.controls || local.countdown || local.shortcuts) && (
+                    <SettingsCard title={t("Accessibility")}>
+                      {(!local || local.controls || local.countdown) && (
+                        <TimingRows matches={local} />
+                      )}
+                      {(!local || local.shortcuts) && (
+                        <div className="astrid-settings-links">
+                          {!local && (
+                            <>
+                              <button
+                                type="button"
+                                className="astrid-settings-link"
+                                onClick={() => goToSetting("appearance", "ui.text_scale")}
+                              >
+                                {t("Text size, weight and contrast")}
+                                <span>
+                                  {t("Appearance")} <Icon name="chevronRight" size={14} />
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                className="astrid-settings-link"
+                                disabled={offline}
+                                onClick={() => goToSetting("subtitles", "appearance")}
+                              >
+                                {t("Subtitle appearance")}
+                                <span>
+                                  {t("Subtitles")} <Icon name="chevronRight" size={14} />
+                                </span>
+                              </button>
+                            </>
+                          )}
+                          <ShortcutReference
+                            key={active.resultID}
+                            expanded={!!local?.shortcuts || target === "shortcuts"}
+                          />
+                        </div>
+                      )}
+                    </SettingsCard>
+                  )}
+                {active.id === "playback" && (!local || local.badges) && (
+                  <SettingsCard title={localSettings.badges().label}>
+                    <BadgePreview />
+                  </SettingsCard>
+                )}
                 {active.id === "playback" && (!local || local.dockProgress) && <DockProgressCard />}
                 {active.id === "playback" && (!local || local.remote) && <PhoneRemoteCard />}
               </>
@@ -1648,6 +1698,86 @@ function UpdatesCard() {
         </span>
       )}
     </div>
+  );
+}
+
+function TimingRows({ matches }: { matches?: SettingsResult["local"] }) {
+  const bridge = useBridge();
+  const timing = useCommandState<PlayerTiming>(Commands.playbackGetTiming, {});
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const options = {
+    controls: { normal: t("Normal"), extended: t("Extended"), always: t("Always Visible") },
+    countdown: {
+      standard: t("10 seconds"),
+      extended: t("30 seconds"),
+      manual: t("Wait for Play Now"),
+    },
+  } satisfies { [K in keyof PlayerTiming]: Record<PlayerTiming[K], string> };
+  const help = {
+    normal: t("Controls hide after 0.5 seconds over video or 1.5 seconds over controls."),
+    extended: t("Controls hide after 8 seconds of inactivity."),
+    always: t("Controls stay on screen during playback."),
+  };
+  async function update(key: keyof PlayerTiming, value: string) {
+    if (!timing.data || saving || !Object.keys(options[key]).includes(value)) return;
+    setSaving(true);
+    setFailed(false);
+    try {
+      timing.replace(
+        await bridge.send<PlayerTiming>(Commands.playbackSetTiming, {
+          ...timing.data,
+          [key]: value,
+        }),
+      );
+    } catch {
+      setFailed(true);
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <>
+      <div className="astrid-pref-list">
+        {(["controls", "countdown"] as const).map((key) => {
+          if (matches && !matches[key]) return null;
+          const { label, detail } = localSettings[key]();
+          return (
+            <SettingsRow
+              key={key}
+              data-setting={key}
+              label={label}
+              details={
+                <span className="astrid-pref-row__detail">
+                  {key === "controls" && timing.data && <>{help[timing.data.controls]} </>}
+                  {detail}
+                </span>
+              }
+            >
+              <Select
+                className="astrid-pref-select--control"
+                aria-label={label}
+                disabled={saving || !timing.data}
+                value={timing.data?.[key] ?? ""}
+                onChange={(event) => void update(key, event.target.value)}
+              >
+                {!timing.data && <option value="">—</option>}
+                {Object.entries(options[key]).map(([value, text]) => (
+                  <option key={value} value={value}>
+                    {text}
+                  </option>
+                ))}
+              </Select>
+            </SettingsRow>
+          );
+        })}
+      </div>
+      {(failed || timing.error) && (
+        <span role="alert" className="astrid-pref-row__error">
+          {t("Couldn’t change this setting. Try again.")}
+        </span>
+      )}
+    </>
   );
 }
 

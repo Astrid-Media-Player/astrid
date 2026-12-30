@@ -271,6 +271,11 @@ function SidebarGroupList({
           <Tooltip
             key={destination.id}
             label={compact ? (destination.activityLabel ?? destination.title) : undefined}
+            clippedText={
+              compact
+                ? undefined
+                : (row) => row.querySelector<HTMLElement>(".astrid-sidebar__label")
+            }
           >
             <SidebarRow
               ref={registerRow(destination.id)}

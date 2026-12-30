@@ -81,6 +81,7 @@ final class PlaybackStage {
     /// Picture in Picture for the AetherEngine surface.
     @ObservationIgnored private var aetherPictureInPicture: AetherPictureInPictureController?
 
+    @ObservationIgnored var timingStore = PlayerTimingStore()
     @ObservationIgnored var volumeStore = PlayerVolumeStore()
     /// Source resolution for playback starts, transitions and navigation.
     @ObservationIgnored var sourceResolver: PlaybackSourceResolver?
@@ -183,6 +184,7 @@ final class PlaybackStage {
             itemID: playback.itemID, seriesID: playback.seriesID,
             backdropURL: playback.backdropURL,
             artworkServer: ArtworkServerContext(scope: playback.scope))
+        model.applyTiming(timingStore.value)
         model.update(wantsToPlay: part?.wantsToPlay ?? true)
         model.timeFormat = playback.timeFormat
         model.episodeSpoilers = playback.episodeSpoilers

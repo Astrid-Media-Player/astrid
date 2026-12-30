@@ -14,10 +14,6 @@ struct AstridApp: App {
     private let startup: AstridPersistenceStartup
 
     init() {
-        // Nunito is bundled and registered before any view draws, so the whole
-        // app — the player chrome included — uses Astrid's own face rather
-        // than SF Pro.
-        NunitoFont.register()
         // The interface language the last profile's `ui.app_language` applied
         // is written to `AppleLanguages` before any string is looked up, so
         // the launch — SwiftUI literals, `String(localized:)` and the web

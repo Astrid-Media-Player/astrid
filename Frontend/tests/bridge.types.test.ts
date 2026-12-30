@@ -28,6 +28,8 @@ describe("command and event names", () => {
     expect(Commands.toggleFullScreen).toBe("window.toggleFullScreen");
     expect(Events.fullScreenChanged).toBe("window.fullScreenChanged");
     expect(Commands.ready).toBe("app.ready");
+    expect(Commands.playbackGetTiming).toBe("playback.getTiming");
+    expect(Commands.playbackSetTiming).toBe("playback.setTiming");
     expect(Commands.playbackGetVolume).toBe("playback.getVolume");
     expect(Commands.playbackSetVolume).toBe("playback.setVolume");
     expect(Commands.playbackToggle).toBe("playback.togglePlayback");

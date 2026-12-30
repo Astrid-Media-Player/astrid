@@ -25,6 +25,14 @@ extension PlayerModel {
         }
     }
 
+    func applyTiming(_ timing: PlayerTiming) {
+        controls.setTiming(timing.controls)
+        if countdown != timing.countdown, timing.countdown == .manual {
+            update(playingNextCountdown: 0)
+        }
+        countdown = timing.countdown
+    }
+
     /// Give the viewer a full countdown even with the "At end" setting.
     func finishEpisode(wait: () async throws -> Void = { try await Task.sleep(for: .seconds(1)) }) async {
         guard !isStartingNext else { return }
@@ -33,12 +41,21 @@ extension PlayerModel {
             return
         }
         showPlayingNext()
-        guard !asksStillWatching else { return }
-        for seconds in stride(from: Self.countdownLength, through: 1, by: -1) {
+        guard !asksStillWatching, let duration = countdown.seconds else { return }
+        countdownLength = duration
+        var seconds = duration
+        while seconds > 0 {
             update(playingNextCountdown: seconds)
             do { try await wait() } catch { return }
             guard !Task.isCancelled, showsPlayingNext, stage == .ended,
-                  !isPlayingNextDismissed, playingNextCountdownSeconds == seconds else { return }
+                  !isPlayingNextDismissed, playingNextCountdownSeconds == seconds,
+                  let currentDuration = countdown.seconds else { return }
+            if currentDuration != countdownLength {
+                countdownLength = currentDuration
+                seconds = currentDuration
+            } else {
+                seconds -= 1
+            }
         }
         update(playingNextCountdown: 0)
         hidePlayingNext()

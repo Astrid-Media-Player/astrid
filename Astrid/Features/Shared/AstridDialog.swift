@@ -124,7 +124,7 @@ struct AstridDialogCloseButton: View {
     }
 }
 
-/// The dialog title: Nunito 19.5 semibold, primary text (`.astrid-dialog__title`).
+/// The dialog title: 19.5 semibold, primary text (`.astrid-dialog__title`).
 struct AstridDialogTitle: View {
     let text: String
     init(_ text: String) { self.text = text }
@@ -205,9 +205,11 @@ struct AstridDialogButton: View {
 }
 
 private struct PressibleButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
             .animation(.easeInOut(duration: 0.08), value: configuration.isPressed)
     }
 }

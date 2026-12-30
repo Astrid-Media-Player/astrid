@@ -23,21 +23,25 @@
   --spinner-delay: 200ms;
 
   /* --- Surfaces --- */
-  --bg: #17120f;
-  --bg-toolbar: #0b0908;
-  --surface: #211a16;
-  --surface-hover: #2a211c;
-  --surface-active: #33271f;
-  --surface-inset: #1b1512;
-  --surface-raised: #2a211c;
-  --surface-overlay: #241c18;
-  --sheet-bg: #1b1512;
-  --sheet-sidebar: #120e0c;
+  --bg: #1b1917;
+  --sidebar-bg: #151412;
+  --selection: #24344e;
+  --accent-glyph: #729aff;
+  --detail-muted: #ebe6e1;
+  --bg-toolbar: #11100f;
+  --surface: #25221f;
+  --surface-hover: #302c29;
+  --surface-active: #3a3531;
+  --surface-inset: #181614;
+  --surface-raised: #2d2a27;
+  --surface-overlay: #2a2724;
+  --sheet-bg: #211e1c;
+  --sheet-sidebar: #161412;
 
   /* --- Text --- */
-  --text-primary: #f3ece4;
-  --text-secondary: rgba(243, 236, 228, 0.66);
-  --text-tertiary: rgba(243, 236, 228, 0.56);
+  --text-primary: #f3efeb;
+  --text-secondary: #c9c4bf;
+  --text-tertiary: #b0a9a2;
 
   /* --- Lines ---
    * Borders are a last resort: surfaces separate by tone first. Where a line
@@ -49,25 +53,25 @@
   /* A switch reads by its white thumb, so only High Contrast gives it an edge.
    * An empty checkbox has nothing else to show where it is. */
   --control-border: transparent;
-  --checkbox-border: rgba(243, 236, 228, 0.42);
+  --checkbox-border: #8a827b;
   /* A segmented control or tab strip, and its selected option. */
   --segment-track: rgba(243, 236, 228, 0.055);
   --segment-selected: rgba(243, 236, 228, 0.14);
   /* Group separators: a hairline that reads as a seam, not an outline. */
-  --separator: rgba(243, 236, 228, 0.055);
+  --separator: #3d3834;
 
   /* --- Accent --- */
   /* Vite supplies --accent from AccentColor.colorset on the root element. */
   accent-color: var(--accent);
-  --accent-hover: color-mix(in srgb, var(--accent) 90%, white);
-  --accent-pressed: color-mix(in srgb, var(--accent) 88%, black);
-  --accent-text: color-mix(in srgb, var(--accent) 52%, white);
+  --accent-hover: #3266e1;
+  --accent-pressed: #214fbe;
+  --accent-text: #a1bbf5;
   --accent-pale: color-mix(in srgb, var(--accent) 18%, white);
   --accent-contrast: #ffffff;
   --accent-soft: color-mix(in srgb, var(--accent) 20%, transparent);
   --accent-soft-strong: color-mix(in srgb, var(--accent) 30%, transparent);
   /* Light enough to stand out from every surface and from the accent itself. */
-  --focus-ring: color-mix(in srgb, var(--accent) 60%, white);
+  --focus-ring: #b8d1ff;
   --preview-light: color-mix(in srgb, var(--accent) 20%, #a09a94);
   --preview-shadow: color-mix(in srgb, var(--accent) 16%, var(--bg));
   --preview-mid: color-mix(in srgb, var(--accent) 32%, #39332e);
@@ -79,11 +83,11 @@
    * success, a muted warm red for errors, a restrained amber for warnings,
    * and a warm neutral for informational states. Colour never carries a
    * meaning on its own — a glyph or a word always accompanies it. */
-  --success: #7fb894;
+  --success: #9bd5ac;
   --success-soft: rgba(127, 184, 148, 0.14);
-  --warning: #d1a25e;
+  --warning: #e8c084;
   --warning-soft: rgba(209, 162, 94, 0.14);
-  --danger: #e2897f;
+  --danger: #ffb0a8;
   --danger-soft: rgba(216, 119, 109, 0.14);
   --info: rgba(243, 236, 228, 0.72);
   --info-soft: rgba(243, 236, 228, 0.07);
@@ -119,17 +123,13 @@
 }
 
 /* --- Typography (`AstridFont` roles) ---
- * Nunito is the primary typeface (bundled locally, see fonts.css), with the
- * macOS system face as the fallback for any glyph outside its subsets.
  * Regular (400) carries body copy and descriptions; Medium (500) carries
  * navigation labels, buttons and secondary headings; SemiBold (600) is the
  * ceiling for page, section and modal headings. Heavier weights are not used.
  * Sizes lean slightly larger and line heights a little looser than a compact
  * utility for comfortable reading. */
 :root {
-  --font-sans:
-    "Nunito", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "Helvetica Neue", Arial,
-    sans-serif;
+  --font-sans: system-ui, sans-serif;
   --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
 
   /* Heading sizes are deliberately generous; weight carries the hierarchy
@@ -147,11 +147,11 @@
   --text-subheadline: calc(14px * var(--type-scale, 1));
   --text-caption: calc(14px * var(--type-scale, 1));
   --text-caption2: calc(13.5px * var(--type-scale, 1));
-  --text-badge: calc(11px * var(--type-scale, 1));
-  --text-metadata: calc(13.5px * var(--type-scale, 1));
-  --text-sidebar: calc(14.5px * var(--type-scale, 1));
-  --text-dropdown-item: calc(14px * var(--type-scale, 1));
-  --text-context-menu-item: calc(14px * var(--type-scale, 1));
+  --text-badge: calc(12px * var(--type-scale, 1));
+  --text-metadata: calc(14px * var(--type-scale, 1));
+  --text-sidebar: calc(15.5px * var(--type-scale, 1));
+  --text-dropdown-item: calc(15px * var(--type-scale, 1));
+  --text-context-menu-item: calc(15px * var(--type-scale, 1));
 
   --leading-tight: 1.25;
   --leading-normal: 1.5;
@@ -202,13 +202,13 @@
   --motion-fast: 0.12s var(--ease-settle);
   --motion: 0.2s var(--ease-settle);
   --motion-slow: 0.32s var(--ease-settle);
-  --motion-glide: 0.42s var(--ease-settle);
+  --motion-glide: 0.24s var(--ease-settle);
 }
 
 :root {
   /* The active-place thread. */
   --thread-width: 3px;
-  --thread-color: var(--accent);
+  --thread-color: var(--accent-glyph);
 }
 
 /* --- Layout --- */
@@ -237,6 +237,10 @@
 }
 :root[data-contrast="high"] {
   --bg: #000;
+  --sidebar-bg: #090909;
+  --selection: #204888;
+  --detail-muted: #fff;
+  --accent-glyph: #b8d1ff;
   --bg-toolbar: #080808;
   --text-primary: #fff;
   --text-secondary: #eee;

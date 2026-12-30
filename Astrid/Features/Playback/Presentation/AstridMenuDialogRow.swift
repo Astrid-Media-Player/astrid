@@ -13,6 +13,7 @@ struct AstridMenuRowModel: Identifiable {
     let isSelected: Bool
     let isEnabled: Bool
     var icon: PhosphorIcon.Name?
+    var isAction = false
     let action: () -> Void
 }
 
@@ -46,7 +47,7 @@ struct AstridMenuDialogRow<Leading: View>: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(row.title)
                     .font(AstridFont.text(.callout))
-                    .foregroundStyle(row.isEnabled ? AstridTokens.textPrimary : AstridTokens.textTertiary)
+                    .foregroundStyle(titleColor)
                     .lineLimit(1)
                     .truncationMode(.tail)
                 if let detail = row.detail {
@@ -72,6 +73,11 @@ struct AstridMenuDialogRow<Leading: View>: View {
                 .fill(background)
         }
         .contentShape(RoundedRectangle(cornerRadius: AstridTokens.radiusSm, style: .continuous))
+    }
+
+    private var titleColor: Color {
+        guard row.isEnabled else { return AstridTokens.textTertiary }
+        return row.isAction ? AstridTokens.accentText : AstridTokens.textPrimary
     }
 
     private var background: Color {

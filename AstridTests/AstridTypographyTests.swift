@@ -6,14 +6,21 @@ import Testing
 
 @MainActor
 struct AstridTypographyTests {
-    @Test func primaryWeightsResolveToBundledNunitoFaces() {
-        let weights: [Font.Weight] = [.regular, .medium, .semibold]
-        for weight in weights {
-            let name = AstridFont.primaryFaceName(for: weight)
-            let font = NSFont(name: name, size: 15)
-            #expect(font?.familyName == "Nunito")
-            #expect(font?.fontName == name)
+    @Test func profileTypeScalesAndResets() {
+        let profile = ProfileTypography()
+        profile.apply(["ui.text_scale": .string("x-large"), "ui.text_weight": .string("strong"), "ui.high_contrast": .bool(true)])
+        #expect(profile.font(.caption, weight: .regular) == Font.system(size: 17.5, weight: .medium))
+        #expect(profile.highContrast)
+        profile.apply([:])
+        #expect(profile.font(.caption, weight: .medium) == Font.system(size: 14, weight: .medium))
+        #expect(!profile.highContrast)
+    }
+
+    @Test func nativeRolesUseSystemFonts() {
+        for weight: Font.Weight in [.regular, .medium, .semibold, .bold] {
+            #expect(AstridFont.text(.callout, weight: weight) == Font.system(size: 15, weight: weight))
+            #expect(AstridFont.fitted(size: 10, weight: weight) == Font.system(size: 10, weight: weight))
         }
-        #expect(AstridFont.primaryFaceName(for: .bold) == "Nunito-SemiBold")
+        #expect(AstridFont.Role.badge.rawValue == 12)
     }
 }

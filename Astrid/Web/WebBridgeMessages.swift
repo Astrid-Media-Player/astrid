@@ -396,6 +396,8 @@ nonisolated enum WebBridgeCommands {
     static let playbackGetPhoneRemote = "playback.getPhoneRemote"
     static let playbackSetPhoneRemote = "playback.setPhoneRemote"
     static let playbackDisconnectPhoneRemote = "playback.disconnectPhoneRemote"
+    static let playbackGetTiming = "playback.getTiming"
+    static let playbackSetTiming = "playback.setTiming"
     static let playbackGetDownmix = "playback.getDownmix"
     static let playbackSetDownmix = "playback.setDownmix"
     static let playbackGetAudioSourceFilter = "playback.getAudioSourceFilter"
@@ -459,7 +461,7 @@ nonisolated enum WebBridgeCommands {
         playbackGetSubtitleAppearance, playbackSetSubtitleAppearance, playbackResetSubtitleAppearance,
         playbackGetDockProgress, playbackSetDockProgress,
         playbackGetPhoneRemote, playbackSetPhoneRemote, playbackDisconnectPhoneRemote, playbackGetDownmix,
-        playbackSetDownmix, playbackGetAudioSourceFilter, playbackSetAudioSourceFilter,
+        playbackGetTiming, playbackSetTiming, playbackSetDownmix, playbackGetAudioSourceFilter, playbackSetAudioSourceFilter,
         playbackStartItem, playbackStartSeries, playbackAnswerResume, playbackDismissResume
     ]
 }

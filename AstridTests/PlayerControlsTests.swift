@@ -216,15 +216,17 @@ struct PlayerControlsTests {
         let now = Date(timeIntervalSince1970: 1_000_000)
         #expect(model.finishTime(now: now) == now)
     }
+}
 
-    // MARK: - Subtitles
+// MARK: - Track and quality menus
 
+extension PlayerControlsTests {
     @Test
     func theSubtitleMenuOffersEveryTrackPlusOff() {
         let model = PlayerModel(title: "T", subtitle: nil)
         model.update(plan: Self.plan(duration: 100, subtitles: [
             Self.track(id: "file:1:subtitle:0", index: 0, label: "English", delivery: .sidecar),
-            Self.track(id: "file:1:subtitle:1", index: 1, label: "French", delivery: .burnInOnly)
+            Self.track(id: "file:1:subtitle:1", index: 1, label: "French", delivery: .burnInOnly, language: "fr")
         ]))
 
         let choices = model.subtitleChoices
@@ -235,6 +237,50 @@ struct PlayerControlsTests {
         #expect(choices[0].detail == nil)
         // Nothing is marked until the player reports a selection.
         #expect(choices.allSatisfy { !$0.isSelected })
+    }
+
+    @Test
+    func identicalSubtitleLabelsKeepLanguageAndIdentity() {
+        let model = PlayerModel(title: "T", subtitle: nil)
+        let tracks = [
+            Self.track(id: "en", index: 0, label: "SDH", delivery: .sidecar, sdh: true),
+            Self.track(id: "fr", index: 1, label: "SDH", delivery: .sidecar, language: "fr", sdh: true)
+        ]
+        model.update(plan: Self.plan(duration: 100, subtitles: tracks))
+        #expect(model.subtitleChoices.map(\.title) == ["English · SDH", "French · SDH"])
+        #expect(model.subtitleChoices.map(\.track) == tracks)
+    }
+
+    @Test
+    func subtitleDetailsKeepAccessibilityAndDeliveryTogether() {
+        let model = PlayerModel(title: "T", subtitle: nil)
+        let tracks = [
+            Self.track(id: "a", index: 0, label: "English", delivery: .sidecar, sdh: true),
+            Self.track(id: "b", index: 1, label: "English", delivery: .burnInOnly, sdh: true, forced: true, native: true),
+            Self.track(id: "c", index: 2, label: "English", delivery: .burnInOnly, sdh: true),
+            Self.track(id: "d", index: 3, label: "English", delivery: .burnInOnly, sdh: true, unavailable: true),
+            Self.track(id: "e", index: 4, label: "English (sdh)", delivery: .sidecar, sdh: true)
+        ]
+        model.update(plan: Self.plan(duration: 100, subtitles: tracks))
+        let choices = model.subtitleChoices
+        #expect(choices.map(\.track) == tracks)
+        #expect(choices.map(\.detail) == [
+            "SDH", "Forced · SDH", "SDH · Your server converts the video to show these", "SDH · Unavailable", nil
+        ])
+    }
+
+    @Test
+    func commentaryFilteringProtectsSelectedAndDescriptiveAudio() {
+        func hidden(_ name: String, selected: Bool = false, descriptive: Bool = false) -> Bool {
+            AudioTrackOption(index: 0, id: "test", name: name, language: "en",
+                             isSelected: selected, isAudioDescription: descriptive).canHideAsCommentary
+        }
+        #expect(!hidden("English"))
+        #expect(hidden("Director commentary"))
+        #expect(!hidden("Director commentary", selected: true))
+        #expect(!hidden("Commentary", descriptive: true))
+        #expect(!hidden("English Audio Description"))
+        #expect(!hidden("Audio Description and Commentary"))
     }
 
     @Test
@@ -283,15 +329,20 @@ struct PlayerControlsTests {
         id: String,
         index: Int,
         label: String,
-        delivery: SubtitleDelivery
+        delivery: SubtitleDelivery,
+        language: String = "eng",
+        sdh: Bool = false,
+        forced: Bool = false,
+        native: Bool = false,
+        unavailable: Bool = false
     ) -> SubtitleTrack {
         SubtitleTrack(
             trackID: id, combinedIndex: index, source: .embedded, codec: "subrip",
-            language: "eng", label: label, isForced: false, isDefault: false,
-            isHearingImpaired: false, delivery: delivery,
+            language: language, label: label, isForced: forced, isDefault: false,
+            isHearingImpaired: sdh, delivery: delivery,
             url: delivery == .sidecar ? "/stream/s/subtitles/0.vtt?file_id=1" : nil,
             fontBundleURL: nil, streamIndex: index, containerTrackID: nil,
-            isNativelySelectable: false, hlsRendition: nil, isUnplayable: false)
+            isNativelySelectable: native, hlsRendition: nil, isUnplayable: unavailable)
     }
 
     static func plan(duration: Double?, subtitles: [SubtitleTrack] = []) -> PlaybackPlan {

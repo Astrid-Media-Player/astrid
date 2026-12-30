@@ -209,7 +209,7 @@
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
-  color: var(--accent);
+  color: var(--accent-glyph);
 }
 
 .astrid-profile-tile__meta {
@@ -616,8 +616,10 @@
   object-fit: cover;
 }
 
-.astrid-edit-profile__photo:hover:not(:disabled) {
-  transform: scale(1.04);
+@media (prefers-reduced-motion: no-preference) {
+  .astrid-edit-profile__photo:hover:not(:disabled) {
+    transform: scale(1.04);
+  }
 }
 
 .astrid-edit-profile__photo[data-selected] {
@@ -1192,12 +1194,11 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   position: relative;
   width: 100%;
   flex: 0 0 auto;
-  transition: transform var(--motion-slow);
+  transition: transform 180ms var(--ease-settle);
 }
 
-.astrid-poster-card__artwork:hover,
-.astrid-poster-card__artwork:has(> .astrid-poster-card__open:focus-visible) {
-  transform: translateY(-4px) scale(1.02);
+.astrid-poster-card__artwork:hover:not(:has(:focus-visible)) {
+  transform: translateY(-2px);
 }
 
 .astrid-poster-card__open {
@@ -1243,7 +1244,7 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
 /* `CrossfadeArtwork`: one picture gives way to the next, slowly and evenly. */
 .astrid-poster-card__media img.astrid-crossfade {
   opacity: 0;
-  transition: opacity 900ms ease-in-out;
+  transition: opacity 600ms ease-in-out;
 }
 
 .astrid-poster-card__media img.astrid-crossfade[data-shown] {
@@ -1268,7 +1269,7 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
 .astrid-poster-card__progress span {
   display: block;
   height: 100%;
-  background: var(--accent);
+  background: var(--accent-glyph);
 }
 
 /* Per-item metadata loading (Plex-style): a newly discovered item whose Silo
@@ -1334,7 +1335,7 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   border: none;
   background: none;
   color: var(--text-primary);
-  font-size: var(--text-subheadline);
+  font-size: var(--text-callout);
   font-weight: var(--weight-medium);
   letter-spacing: -0.005em;
   line-height: 1.3;
@@ -1364,7 +1365,7 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   font-size: var(--text-caption);
   font-weight: var(--weight-regular);
   line-height: 1.35;
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
   text-align: left;
   overflow: hidden;
   /* sits tight against the title it describes */
@@ -1386,7 +1387,7 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   font-size: var(--text-caption);
   font-weight: var(--weight-regular);
   line-height: 1.35;
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
   text-align: left;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1579,8 +1580,10 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   outline-offset: 2px;
 }
 
-.astrid-row__arrow:active {
-  transform: translateY(-50%) scale(0.96);
+@media (prefers-reduced-motion: no-preference) {
+  .astrid-row__arrow:active {
+    transform: translateY(-50%) scale(0.96);
+  }
 }
 
 .astrid-hero {
@@ -1602,21 +1605,6 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   object-fit: cover;
   object-position: center 30%;
   display: block;
-  transition: transform 900ms var(--ease-settle);
-}
-
-.astrid-hero:hover .astrid-hero__art {
-  transform: scale(1.025);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .astrid-hero__art {
-    transition: none;
-  }
-
-  .astrid-hero:hover .astrid-hero__art {
-    transform: none;
-  }
 }
 
 /* A two-part scrim: a soft bottom-up shade for the copy, and a gentle left
@@ -1654,7 +1642,7 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   font-size: var(--text-caption);
   font-weight: var(--weight-medium);
   letter-spacing: 0.01em;
-  color: rgba(243, 236, 228, 0.72);
+  color: var(--detail-muted);
 }
 
 .astrid-hero__title {
@@ -1679,7 +1667,7 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
 
 .astrid-hero__meta {
   font-size: var(--text-caption);
-  color: rgba(243, 236, 228, 0.68);
+  color: var(--detail-muted);
 }
 
 .astrid-hero__overview {
@@ -1691,7 +1679,7 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   max-width: 56ch;
   font-size: var(--text-callout);
   line-height: 1.5;
-  color: rgba(243, 236, 228, 0.78);
+  color: var(--detail-muted);
 }
 
 .astrid-hero__actions {
@@ -1896,7 +1884,7 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
 .astrid-detail__poster-progress > span {
   display: block;
   height: 100%;
-  background: var(--accent);
+  background: var(--accent-glyph);
 }
 
 .astrid-detail__meta {
@@ -2195,7 +2183,7 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
 
 .astrid-episode-nav__check {
   flex: none;
-  color: var(--accent);
+  color: var(--accent-glyph);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2886,8 +2874,10 @@ button.astrid-detail__upcoming:focus-visible {
   transition: transform var(--motion-fast);
 }
 
-.astrid-episode__still--play:active {
-  transform: scale(0.98);
+@media (prefers-reduced-motion: no-preference) {
+  .astrid-episode__still--play:active {
+    transform: scale(0.98);
+  }
 }
 
 .astrid-episode__still-progress {
@@ -2902,7 +2892,7 @@ button.astrid-detail__upcoming:focus-visible {
 .astrid-episode__still-progress > span {
   display: block;
   height: 100%;
-  background: var(--accent);
+  background: var(--accent-glyph);
 }
 
 .astrid-episode__check {
@@ -2925,8 +2915,10 @@ button.astrid-detail__upcoming:focus-visible {
   color: var(--text-primary);
 }
 
-.astrid-episode__check:active {
-  transform: scale(0.9);
+@media (prefers-reduced-motion: no-preference) {
+  .astrid-episode__check:active {
+    transform: scale(0.9);
+  }
 }
 
 .astrid-episode__check[data-pending] {
@@ -3206,10 +3198,10 @@ button.astrid-detail__upcoming:focus-visible {
   color: var(--text-primary);
   overflow: hidden;
   opacity: 0;
-  transform: scale(0.96) translateY(10px);
+  transform: scale(0.98) translateY(4px);
   transition:
     opacity 220ms var(--ease-settle),
-    transform 260ms var(--ease-settle);
+    transform 220ms var(--ease-settle);
 }
 
 .astrid-settings-overlay[data-open] .astrid-settings {
@@ -3219,7 +3211,7 @@ button.astrid-detail__upcoming:focus-visible {
 
 .astrid-settings-overlay[data-closing] .astrid-settings {
   opacity: 0;
-  transform: scale(0.97) translateY(6px);
+  transform: scale(0.99) translateY(3px);
   transition-duration: 180ms;
 }
 
@@ -3982,10 +3974,10 @@ button.astrid-detail__upcoming:focus-visible {
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-lg);
   opacity: 0;
-  transform: scale(0.96) translateY(10px);
+  transform: scale(0.98) translateY(4px);
   transition:
     opacity 220ms var(--ease-settle),
-    transform 260ms var(--ease-settle);
+    transform 220ms var(--ease-settle);
 }
 
 .astrid-dialog-backdrop[data-open] .astrid-dialog {
@@ -3995,7 +3987,7 @@ button.astrid-detail__upcoming:focus-visible {
 
 .astrid-dialog-backdrop[data-closing] .astrid-dialog {
   opacity: 0;
-  transform: scale(0.97) translateY(6px);
+  transform: scale(0.99) translateY(3px);
   transition-duration: 180ms;
 }
 
@@ -4085,10 +4077,6 @@ button.astrid-detail__upcoming:focus-visible {
   opacity: 1;
 }
 
-.astrid-play-disc:hover {
-  transform: translate(-50%, -50%) scale(1.08);
-}
-
 /* --- Dropdown anchor --- */
 .astrid-dropdown {
   position: relative;
@@ -4136,8 +4124,10 @@ button.astrid-detail__upcoming:focus-visible {
   background: var(--pressed-wash);
 }
 
-.astrid-back-button:active:not(:disabled) {
-  transform: scale(0.95);
+@media (prefers-reduced-motion: no-preference) {
+  .astrid-back-button:active:not(:disabled) {
+    transform: scale(0.95);
+  }
 }
 
 .astrid-back-button:disabled {
@@ -4186,13 +4176,17 @@ button.astrid-detail__upcoming:focus-visible {
   background: color-mix(in srgb, var(--surface-inset) 76%, var(--surface-hover));
 }
 
-/* Focused: the surface steps up one warm tone and the hairline picks up only a
- * whisper of the brand blue. The ring is a hairline inner edge, not a glow. */
 .astrid-search-field:focus-within {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
   border-color: color-mix(in srgb, var(--accent) 26%, var(--border-strong));
   background: color-mix(in srgb, var(--surface) 88%, var(--surface-hover));
   color: var(--text-secondary);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+:root[data-contrast="high"] .astrid-search-field:focus-within {
+  outline-width: 3px;
 }
 
 /* Pressed/active (e.g. mouse down inside the field): a hair darker than the
@@ -4368,8 +4362,10 @@ button.astrid-detail__upcoming:focus-visible {
   transition: transform var(--motion-fast);
 }
 
-.astrid-search__person:hover .astrid-search__person-photo {
-  transform: scale(1.05);
+@media (prefers-reduced-motion: no-preference) {
+  .astrid-search__person:hover .astrid-search__person-photo {
+    transform: scale(1.05);
+  }
 }
 
 .astrid-search__person-photo img {
@@ -4477,7 +4473,7 @@ button.astrid-detail__upcoming:focus-visible {
 
 .astrid-metadata-form__changed {
   display: inline-flex;
-  color: var(--accent);
+  color: var(--accent-text);
   pointer-events: none;
 }
 
@@ -4935,7 +4931,11 @@ button.astrid-detail__upcoming:focus-visible {
 .astrid-settings-photo-picker__preset:hover:not(:disabled) {
   border-color: var(--border-strong);
   background: var(--surface-active);
-  transform: scale(1.06);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .astrid-settings-photo-picker__preset:hover:not(:disabled) {
+    transform: scale(1.06);
+  }
 }
 
 /* The selected preset is marked the same way as a selected metadata image
@@ -5501,12 +5501,12 @@ button.astrid-detail__upcoming:focus-visible {
   background: var(--surface-inset);
   box-shadow: var(--shadow-poster);
   transition:
-    transform var(--motion-slow),
+    transform 180ms var(--ease-settle),
     box-shadow var(--motion-slow);
 }
 
 .astrid-collection-card:hover .astrid-collection-card__poster {
-  transform: translateY(-4px) scale(1.02);
+  transform: translateY(-2px);
   box-shadow:
     0 18px 36px rgba(0, 0, 0, 0.52),
     0 4px 10px rgba(0, 0, 0, 0.36);
@@ -7452,17 +7452,15 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 }
 
 .astrid-poster-card[data-arrived] {
-  animation: astrid-poster-arrive 520ms var(--ease-settle) both;
+  animation: astrid-poster-arrive 240ms var(--ease-settle) both;
 }
 
 @keyframes astrid-poster-arrive {
   from {
     opacity: 0;
-    transform: translateY(10px) scale(0.96);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
   }
 }
 
@@ -7692,8 +7690,12 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   border-radius: 2px;
 }
 .astrid-badges[data-preset="minimal"] > span {
-  background: transparent;
   text-shadow: 0 1px 2px black;
+}
+:root[data-contrast="high"] .astrid-badges > span {
+  color: #fff !important;
+  background: #000 !important;
+  outline: 1px solid #fff;
 }
 .astrid-quick-actions {
   top: 6px;
@@ -8211,7 +8213,7 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: var(--accent);
+  background: var(--accent-glyph);
   transition: width var(--motion);
 }
 
@@ -9081,12 +9083,12 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-poster);
   transition:
-    transform var(--motion-slow),
+    transform 180ms var(--ease-settle),
     box-shadow var(--motion-slow);
 }
 
 .astrid-download-cards[data-layout="grid"] .astrid-download-card__poster:hover:not(:disabled) {
-  transform: translateY(-4px) scale(1.02);
+  transform: translateY(-2px);
   box-shadow:
     0 18px 36px rgba(0, 0, 0, 0.52),
     0 4px 10px rgba(0, 0, 0, 0.36);
@@ -10011,4 +10013,48 @@ button.astrid-settings__nav-heading {
     width: 100%;
     padding-left: calc(4ch + var(--space-3));
   }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .astrid-poster-card__artwork:hover:not(:has(:focus-visible)),
+  .astrid-collection-card:hover .astrid-collection-card__poster,
+  .astrid-download-cards[data-layout="grid"] .astrid-download-card__poster:hover:not(:disabled) {
+    transform: none;
+    transition: none;
+  }
+}
+
+.astrid-settings-link:disabled {
+  color: var(--text-tertiary);
+  cursor: default;
+}
+.astrid-settings-link > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.astrid-shortcut-keys {
+  padding: 5px 8px;
+  background: var(--surface-inset);
+  color: var(--text-primary);
+  font: inherit;
+  border: 1px solid var(--checkbox-border);
+  border-radius: var(--radius-sm);
+}
+.astrid-badge-preview {
+  padding: 3px 6px;
+  font-size: var(--text-badge);
+  font-weight: var(--weight-medium);
+  border-radius: var(--radius-sm);
+}
+.astrid-badge-preview[data-high] {
+  color: #fff;
+  background: #000;
+  outline: 1px solid #fff;
+}
+.astrid-badge-warning {
+  color: var(--warning);
+  font-size: var(--text-caption);
+  line-height: var(--leading-normal);
+  padding: var(--space-2);
 }

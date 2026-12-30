@@ -11,13 +11,13 @@
  * any `position: fixed` descendant and anchored fixed elements (toasts) to
  * the content instead of the window. */
 .astrid-page__transition {
-  animation: astrid-page-enter 220ms var(--ease-settle) backwards;
+  animation: astrid-page-enter 180ms var(--ease-settle) backwards;
 }
 
 @keyframes astrid-page-enter {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(2px);
   }
   to {
     opacity: 1;
@@ -172,7 +172,7 @@
   min-height: 0;
   overflow: hidden;
   border-radius: var(--radius-xl);
-  background: color-mix(in srgb, var(--bg-toolbar) 65%, var(--bg));
+  background: var(--sidebar-bg);
   transition: width var(--motion);
   --sidebar-row-gap: 2px;
 }
@@ -220,8 +220,10 @@
   color: var(--text-primary);
 }
 
-.astrid-toolbar__toggle:active {
-  transform: scale(0.94);
+@media (prefers-reduced-motion: no-preference) {
+  .astrid-toolbar__toggle:active {
+    transform: scale(0.94);
+  }
 }
 
 .astrid-sidebar__scroll {
@@ -244,7 +246,7 @@
   left: 0;
   z-index: 0;
   border-radius: var(--radius-md);
-  background-color: var(--accent-soft);
+  background-color: var(--selection);
   pointer-events: none;
   opacity: 0;
   will-change: transform, width, height;
@@ -350,11 +352,14 @@
 
 .astrid-sidebar__row {
   font-size: var(--text-sidebar);
+  font-weight: var(--weight-medium);
 }
 
 /* The indicator behind the row draws the selected background, so the row
  * itself stays transparent while the pill travels between destinations. */
 .astrid-sidebar__row[data-selected] {
+  font-weight: var(--weight-semibold);
+  color: var(--text-primary);
   background-color: transparent;
 }
 
@@ -368,8 +373,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  opacity: 0.86;
-  transition: opacity 150ms ease;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -378,11 +381,6 @@
   .astrid-sidebar__label {
     transition: none;
   }
-}
-
-.astrid-sidebar__row[data-selected] .astrid-sidebar__label,
-.astrid-sidebar__row:hover .astrid-sidebar__label {
-  opacity: 1;
 }
 
 /* --- Menu item detail --- */

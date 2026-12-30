@@ -236,9 +236,7 @@ nonisolated struct AudioTrackOption: Identifiable, Equatable, Sendable {
     let name: String
     let language: String?
     let isSelected: Bool
-    /// Whether the track is commentary or audio description, so the
-    /// audio-source filter can hide it from the menu.
-    let isAuxiliary: Bool
+    let isAudioDescription: Bool
 
     init(
         index: Int,
@@ -246,26 +244,28 @@ nonisolated struct AudioTrackOption: Identifiable, Equatable, Sendable {
         name: String,
         language: String?,
         isSelected: Bool,
-        isAuxiliary: Bool = false
+        isAudioDescription: Bool = false
     ) {
         self.index = index
         self.id = id
         self.name = name
         self.language = language
         self.isSelected = isSelected
-        self.isAuxiliary = isAuxiliary
+        self.isAudioDescription = isAudioDescription
     }
 
-    /// A name-based heuristic for commentary / audio-description tracks, used
-    /// where the engine does not expose AVFoundation's media characteristics
-    /// (AetherEngine tracks, and the server's `WatchAudioTrack` list).
-    static func nameLooksAuxiliary(_ name: String) -> Bool {
+    /// Auxiliary content alone does not identify commentary. Only hide
+    /// recognisable commentary names, keeping ambiguous tracks available.
+    var canHideAsCommentary: Bool {
+        guard !isSelected, !isAudioDescription else { return false }
         let lower = name.lowercased()
-        let markers = [
-            "commentary", "commentaire", "kommentar",
-            "audio description", "described", "audiodeskription"
-        ]
-        return markers.contains { lower.contains($0) }
+        return ["commentary", "commentaire", "kommentar"].contains { lower.contains($0) }
+            && !namesAudioDescription
+    }
+
+    var namesAudioDescription: Bool {
+        let lower = name.lowercased()
+        return ["audio description", "described", "audiodeskription"].contains { lower.contains($0) }
     }
 }
 

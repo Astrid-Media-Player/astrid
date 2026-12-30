@@ -385,6 +385,7 @@ extension WebSessionController {
         if try await handlePlaybackStartCommand(command, payload) {
             return nil
         }
+        if let settings = try handleTiming(command, payload) { return settings }
         if let settings = try handleDockProgress(command, payload) { return settings }
         if let settings = try handlePhoneRemote(command, payload) { return settings }
         return try await handlePlaybackPreferenceCommand(command, payload)

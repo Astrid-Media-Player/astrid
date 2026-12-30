@@ -17,35 +17,38 @@ enum AstridTokens {
     // MARK: - Surfaces
 
     /// `--bg`: the window canvas, also painted before the frontend loads.
-    private nonisolated static let backgroundRGB: UInt32 = 0x17120F
+    private nonisolated static let backgroundRGB: UInt32 = 0x1B1917
     static let background = rgb(backgroundRGB)
     nonisolated static var backgroundCSS: String {
         String(format: "#%06x", backgroundRGB)
     }
     /// `--surface-overlay`: the floating-menu / popover ground.
-    static let surfaceOverlay = rgb(0x241C18)
+    static let surfaceOverlay = rgb(0x2A2724)
     /// `--surface-inset`: a recessed ground.
-    static let surfaceInset = rgb(0x1B1512)
+    static let surfaceInset = rgb(0x181614)
     /// `--surface-raised`: a raised card / control ground.
-    static let surfaceRaised = rgb(0x2A211C)
+    static let surfaceRaised = rgb(0x2D2A27)
     /// `--surface-active`: a control's pressed / hovered ground.
-    static let surfaceActive = rgb(0x33271F)
+    static let surfaceActive = rgb(0x3A3531)
 
     // MARK: - Text
 
     /// `--text-primary`.
-    static let textPrimary = rgb(0xF3ECE4, increased: 0xFFFFFF)
+    @MainActor static var textPrimary: Color { textPrimaryPair.current }
+    private static let textPrimaryPair = ContrastPair(0xF3EFEB, increased: 0xFFFFFF)
     /// `--text-secondary`.
-    static let textSecondary = rgba(0xF3ECE4, 0.66, increased: 0xEEEEEE)
+    @MainActor static var textSecondary: Color { textSecondaryPair.current }
+    private static let textSecondaryPair = ContrastPair(0xC9C4BF, increased: 0xEEEEEE)
     /// `--text-tertiary`.
-    static let textTertiary = rgba(0xF3ECE4, 0.56, increased: 0xDDDDDD)
+    @MainActor static var textTertiary: Color { textTertiaryPair.current }
+    private static let textTertiaryPair = ContrastPair(0xB0A9A2, increased: 0xDDDDDD)
 
     // MARK: - Lines
 
     /// `--separator`: a hairline that reads as a seam, not an outline.
-    static let separator = rgba(0xF3ECE4, 0.055, increased: 0x777777)
+    static let separator = rgba(0xF3EFEB, 0.055, increased: 0x777777)
     /// `--border`: the thin warm-grey edge on floating menus and inputs.
-    static let border = rgba(0xF3ECE4, 0.07, increased: 0x888888)
+    static let border = rgba(0xF3EFEB, 0.07, increased: 0x888888)
 
     // MARK: - Accent (the Astrid logo blue)
 
@@ -63,13 +66,17 @@ enum AstridTokens {
     }
 
     /// `--accent-hover`.
-    static let accentHover = accent.mix(with: .white, by: 0.10)
+    static let accentHover = rgb(0x3266E1)
     /// `--accent-pressed`.
-    static let accentPressed = accent.mix(with: .black, by: 0.12)
+    static let accentPressed = rgb(0x214FBE)
     /// `--accent-text`: the accent light enough for words and small glyphs.
-    static let accentText = accent.mix(with: .white, by: 0.48)
+    @MainActor static var accentText: Color { accentTextPair.current }
+    private static let accentTextPair = ContrastPair(0xA1BBF5, increased: 0xD2E2FF)
+    @MainActor static var accentGlyph: Color { accentGlyphPair.current }
+    private static let accentGlyphPair = ContrastPair(0x729AFF, increased: 0xB8D1FF)
     /// `--focus-ring`.
-    static let focusRing = accent.mix(with: .white, by: 0.40)
+    @MainActor static var focusRing: Color { focusRingPair.current }
+    private static let focusRingPair = ContrastPair(0xB8D1FF, increased: 0xFFFFFF)
     /// `--accent-contrast`: text/glyph on an accent fill.
     static let accentContrast = rgb(0xFFFFFF)
     /// `--accent-soft`: the selected-tint wash.
@@ -78,19 +85,19 @@ enum AstridTokens {
     // MARK: - Semantic
 
     /// `--danger`.
-    static let danger = rgb(0xE2897F)
+    static let danger = rgb(0xFFB0A8)
     /// `--danger-soft`.
     static let dangerSoft = rgba(0xD8776D, 0.14)
     /// `--warning`.
-    static let warning = rgb(0xD1A25E)
+    static let warning = rgb(0xE8C084)
     /// `--warning-soft`.
-    static let warningSoft = rgba(0xD1A25E, 0.14)
+    static let warningSoft = rgba(0xE8C084, 0.14)
     /// `--success`.
-    static let success = rgb(0x7FB894)
+    static let success = rgb(0x9BD5AC)
     /// `--success-soft`.
-    static let successSoft = rgba(0x7FB894, 0.14)
+    static let successSoft = rgba(0x9BD5AC, 0.14)
     /// `--info-soft`: a neutral informational wash.
-    static let infoSoft = rgba(0xF3ECE4, 0.07)
+    static let infoSoft = rgba(0xF3EFEB, 0.07)
     /// A plain white wash for informational notices (`rgba(255,255,255,.05)`).
     static let whiteSoft = rgba(0xFFFFFF, 0.05)
 
@@ -128,16 +135,16 @@ enum AstridTokens {
     // MARK: - Hover / press wash
 
     /// `--hover-wash`: the soft wash under the pointer.
-    static let hoverWash = rgba(0xF3ECE4, 0.07)
+    static let hoverWash = rgba(0xF3EFEB, 0.07)
     /// `--pressed-wash`: the deeper wash while a control is held.
-    static let pressedWash = rgba(0xF3ECE4, 0.12)
+    static let pressedWash = rgba(0xF3EFEB, 0.12)
 
     // MARK: - Scrubber
 
     /// The empty portion of a scrubber / volume track.
-    static let scrubberTrack = rgba(0xF3ECE4, 0.16, increased: 0x777777)
+    static let scrubberTrack = rgba(0xFFFFFF, 0.30, increased: 0x888888)
     /// The buffered range behind the playhead.
-    static let scrubberBuffered = rgba(0xF3ECE4, 0.35, increased: 0xCCCCCC)
+    static let scrubberBuffered = rgba(0xFFFFFF, 0.66, increased: 0xDDDDDD)
 
     // MARK: - Radii
 
@@ -151,6 +158,20 @@ enum AstridTokens {
     static let radiusXl: CGFloat = 20
 
     // MARK: - Helpers
+
+    /// Cache the dynamic AppKit colour across player updates. An explicit
+    /// profile override can only raise the system contrast.
+    private struct ContrastPair {
+        let system: Color
+        let high: Color
+
+        init(_ hex: UInt32, increased: UInt32) {
+            system = rgb(hex, increased: increased)
+            high = rgb(increased)
+        }
+
+        @MainActor var current: Color { AstridFont.profile.highContrast ? high : system }
+    }
 
     private static func rgb(_ hex: UInt32) -> Color {
         Color(

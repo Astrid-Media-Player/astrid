@@ -23,7 +23,11 @@ extension WebSessionController {
         let url = SiloRequestURL.make(path: "/api/v2/settings/overlay-config", baseURL: scope.baseURL)
         async let config: WebJSON? = try? await client.get(url, scope: scope, decoding: WebJSON.self, operationName: "getOverlayConfig")
         let effective = try await client.effectiveSettings(scope)
-        return Self.appearancePayload(effective, config: await config)
+        let payload = Self.appearancePayload(effective, config: await config)
+        if await homeModel?.scope() == scope, !Task.isCancelled {
+            AstridFont.profile.apply(payload.objectValue ?? [:])
+        }
+        return payload
     }
 
     nonisolated static func appearancePayload(_ effective: EffectiveSettings, config: WebJSON?) -> WebJSON {

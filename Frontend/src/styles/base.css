@@ -142,8 +142,10 @@ img {
   background: var(--surface-active);
 }
 
-.astrid-button:active {
-  transform: scale(0.98);
+@media (prefers-reduced-motion: no-preference) {
+  .astrid-button:active {
+    transform: scale(0.98);
+  }
 }
 
 .astrid-button[data-variant="primary"] {
@@ -176,7 +178,7 @@ img {
 }
 
 .astrid-button[data-variant="destructive"]:hover {
-  background: color-mix(in srgb, var(--danger) 22%, transparent);
+  background: color-mix(in srgb, var(--danger) 18%, transparent);
 }
 
 .astrid-button[data-size="lg"] {
@@ -856,7 +858,7 @@ img[data-artwork-loading][data-in-view] {
 }
 
 .astrid-context-menu__icon[data-filled] {
-  color: var(--accent);
+  color: var(--accent-glyph);
 }
 
 .astrid-context-menu__item[data-tone="destructive"] .astrid-context-menu__icon {
@@ -1014,6 +1016,15 @@ html {
 /* Rich tooltip content (for example a content-rating explanation) wraps to a
  * readable measure and uses normal body weight while keeping the same dark
  * pill, arrow and palette as every other tooltip. */
+.astrid-tooltip-pill[data-clipped] {
+  max-width: min(340px, calc(100vw - 16px));
+  white-space: normal;
+  overflow-y: auto;
+  pointer-events: auto;
+  background: var(--surface-raised);
+  color: var(--text-primary);
+}
+
 .astrid-tooltip-pill[data-rich] {
   width: auto;
   max-width: min(340px, calc(100vw - 16px));
@@ -1129,7 +1140,7 @@ html {
 
 .astrid-select-menu .astrid-menu-item svg {
   flex: none;
-  color: var(--accent);
+  color: var(--accent-glyph);
 }
 
 .astrid-select-menu [aria-disabled="true"] {
@@ -1230,7 +1241,7 @@ html {
   border-radius: 2px;
   background: linear-gradient(
     to right,
-    var(--accent) var(--slider-fill),
+    var(--accent-glyph) var(--slider-fill),
     var(--text-tertiary) var(--slider-fill)
   );
 }
@@ -1303,7 +1314,7 @@ html {
 }
 
 .astrid-checkbox:hover .astrid-checkbox__input:not(:disabled) + .astrid-checkbox__box {
-  border-color: color-mix(in srgb, var(--accent) 60%, var(--border-strong));
+  border-color: var(--accent-glyph);
 }
 
 .astrid-checkbox:hover
@@ -1416,7 +1427,7 @@ html {
 }
 
 .astrid-circular-progress__value {
-  stroke: var(--accent);
+  stroke: var(--accent-glyph);
   transition: stroke-dashoffset 0.28s linear;
 }
 

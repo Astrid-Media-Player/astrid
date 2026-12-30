@@ -19,6 +19,9 @@ export function ConnectionBanner() {
         <span className="astrid-connection-notice__title">
           {status === "failed" ? t("Could not reconnect to the server.") : t("Connection lost")}
         </span>
+        <span className="astrid-visually-hidden">
+          {t("Server actions are unavailable. Check Downloads for offline playback.")}
+        </span>
       </span>
       <Button
         busyLabel={checking ? t("Checking…") : undefined}

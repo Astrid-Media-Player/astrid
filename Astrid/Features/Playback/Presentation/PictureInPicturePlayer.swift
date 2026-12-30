@@ -29,12 +29,19 @@ struct PictureInPicturePlayer: View {
     static let minimumWidth: CGFloat = 320
     static let margin: CGFloat = 20
 
+    @FocusedValue(\.playerControl) private var playerControl
     @State private var isHovered = false
     @Environment(\.accessibilityVoiceOverEnabled) private var usesVoiceOver
     @Environment(\.accessibilitySwitchControlEnabled) private var usesSwitchControl
 
-    /// VoiceOver and Switch Control have no pointer to bring the controls up.
-    private var showsChrome: Bool { isHovered || usesVoiceOver || usesSwitchControl }
+    private var next: PlayingNextItem? {
+        model.stage == .ended && model.showsPlayingNext ? model.playingNext : nil
+    }
+
+    private var showsChrome: Bool {
+        isHovered || usesVoiceOver || usesSwitchControl || playerControl == true ||
+            NSApp.isFullKeyboardAccessEnabled || model.controls.isShown || next != nil
+    }
 
     var body: some View {
         GeometryReader { geometry in
@@ -60,6 +67,7 @@ struct PictureInPicturePlayer: View {
 
                 chrome(width: width, height: height)
                     .frame(width: width, height: height)
+                    .focusedValue(\.playerControl, true)
                     .opacity(showsChrome ? 1 : 0)
                     .allowsHitTesting(showsChrome)
                     .accessibilityHidden(!showsChrome)
@@ -69,7 +77,14 @@ struct PictureInPicturePlayer: View {
             // Hover is tracked on the card itself, not the whole window: the
             // GeometryReader fills the window, and the chrome must appear only
             // when the pointer is over the floating picture.
-            .onHover { over in isHovered = over }
+            .onHover { over in
+                isHovered = over
+                model.controls.reveal()
+            }
+            .onChange(of: playerControl, initial: true) { model.controls.setControlFocus(playerControl == true) }
+            .onChange(of: usesVoiceOver || usesSwitchControl, initial: true) { _, enabled in
+                model.controls.setAssistiveNavigation(enabled)
+            }
             // Bottom-right corner of the window, clear of the edges.
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             .padding(Self.margin)
@@ -149,8 +164,15 @@ struct PictureInPicturePlayer: View {
                 .frame(maxWidth: .infinity)
                 .pointingHand()
                 .allowsHitTesting(false)
-            chromeTransport
+            if let next {
+                PlayingNextActions(model: model, isMini: true)
+                    .padding(14)
+                    .announces(model.playingNextAnnouncement(next))
+            } else {
+                chromeTransport
+            }
         }
+        .background(next == nil ? Color.clear : AstridTokens.playerOverlay.opacity(0.88))
         .foregroundStyle(.white)
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
@@ -158,11 +180,20 @@ struct PictureInPicturePlayer: View {
     private var chromeHeader: some View {
         HStack(alignment: .top, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(model.title)
+                Text(next == nil ? model.title : model.playingNextHeading)
                     .font(AstridFont.text(.caption, weight: .semibold))
                     .foregroundStyle(.white)
                     .lineLimit(1)
-                if let subtitle = model.subtitle, !subtitle.isEmpty {
+                if let next {
+                    HStack {
+                        Text(next.title).lineLimit(1)
+                        if model.playingNextCountdownSeconds > 0 {
+                            Text("\(model.playingNextCountdownSeconds)s")
+                                .accessibilityLabel(model.countdownLabel(model.playingNextCountdownSeconds))
+                        }
+                    }
+                    .font(AstridFont.text(.caption2, weight: .medium))
+                } else if let subtitle = model.subtitle, !subtitle.isEmpty {
                     Text(subtitle)
                         .font(AstridFont.text(.caption2, weight: .medium))
                         .foregroundStyle(Color.white.opacity(0.82))

@@ -442,6 +442,8 @@ export const Commands = {
   playbackGetPhoneRemote: "playback.getPhoneRemote",
   playbackSetPhoneRemote: "playback.setPhoneRemote",
   playbackDisconnectPhoneRemote: "playback.disconnectPhoneRemote",
+  playbackGetTiming: "playback.getTiming",
+  playbackSetTiming: "playback.setTiming",
   playbackGetDownmix: "playback.getDownmix",
   playbackSetDownmix: "playback.setDownmix",
   playbackGetAudioSourceFilter: "playback.getAudioSourceFilter",
@@ -752,6 +754,11 @@ export interface SubtitleAppearancePayload {
  * carried by `playback.getDownmix` / `playback.setDownmix` and
  * `playback.getAudioSourceFilter` / `playback.setAudioSourceFilter` and
  * mirrored as `WebEnabledPreference` in Swift. */
+export interface PlayerTiming {
+  controls: "normal" | "extended" | "always";
+  countdown: "standard" | "extended" | "manual";
+}
+
 export interface EnabledPreferencePayload {
   enabled: boolean;
 }

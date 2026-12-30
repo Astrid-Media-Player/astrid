@@ -451,8 +451,7 @@ final class WebSessionController {
     }
 
     func clearPageCaches() {
-        // A departing profile takes the availability watch with it: the next
-        // profile starts its own against the same server.
+        // Each profile owns its availability watch.
         stopWatchingAvailability()
         stopRealtimeEvents()
         catalogSync.reset()
@@ -474,6 +473,7 @@ final class WebSessionController {
         searchModel = nil
         searchPreviewModel = nil
         preferencesModel = nil
+        AstridFont.profile.apply([:])
         playback.resetProfilePreferences()
         subtitleSync = nil
         SubtitleAppearance.shared.apply(nil)

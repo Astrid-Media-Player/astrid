@@ -12,10 +12,7 @@ import SwiftUI
 /// intent goes through `PlayerModel`, which forwards to the session
 /// (PLAYBACK.md §4.1).
 ///
-/// The chrome is Plex's placement — header back+title top-left, a full-width
-/// timeline, the primary transport centred and volume/subtitles/settings at
-/// the right — skinned as Astrid: Phosphor icons, Nunito, and the same tokens
-/// the hosted frontend draws with.
+/// The full-width timeline sits above the transport and track controls.
 struct PlayerControls: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Bindable var model: PlayerModel
@@ -55,6 +52,7 @@ struct PlayerControls: View {
                 .padding(.bottom, 12)
             }
             controlBar
+                .focusedValue(\.playerControl, true)
         }
         .animation(reduceMotion ? nil : .easeOut(duration: model.notice == nil ? 0.12 : 0.16), value: model.notice)
         .padding(.horizontal, 16)
@@ -65,8 +63,8 @@ struct PlayerControls: View {
             LinearGradient(
                 stops: [
                     .init(color: .clear, location: 0),
-                    .init(color: AstridTokens.playerOverlay.opacity(0.8), location: 0.45),
-                    .init(color: AstridTokens.playerOverlay, location: 1)
+                    .init(color: AstridTokens.playerOverlay, location: 0.45),
+                    .init(color: Color.black.opacity(0.88), location: 1)
                 ],
                 startPoint: .top, endPoint: .bottom)
                 .padding(.top, -32)
@@ -425,6 +423,9 @@ extension PlayerControls {
         .accessibilityAddTraits(model.openMenu == .episodes ? .isSelected : [])
     }
 
+}
+
+extension PlayerControls {
     /// A media clock: hours only when there are hours to show.
     static func clock(_ seconds: Double) -> String {
         guard seconds.isFinite, seconds >= 0 else { return "0:00" }
@@ -449,9 +450,10 @@ extension PlayerControls {
 /// The play/pause control: an accent-filled circle with a white glyph. No wash
 /// — the circle is the control. Dips a touch while pressed.
 private struct PlayerPlayButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.94 : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.94 : 1)
             .pointingHand()
             .animation(.easeInOut(duration: 0.12), value: configuration.isPressed)
     }
@@ -468,6 +470,7 @@ struct PlayerIconButtonStyle: ButtonStyle {
 }
 
 private struct PlayerIconBody: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let configuration: PlayerIconButtonStyle.Configuration
     let isEnabled: Bool
     @State private var isHovered = false
@@ -479,7 +482,7 @@ private struct PlayerIconBody: View {
                     .fill(background)
                     .padding(4)
             }
-            .scaleEffect(configuration.isPressed && isEnabled ? 0.92 : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion && isEnabled ? 0.92 : 1)
             .opacity(isEnabled ? (isHovered ? 1 : 0.92) : 0.45)
             .onHover { isHovered = $0 }
             .pointingHand()

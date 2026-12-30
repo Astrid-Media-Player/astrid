@@ -73,13 +73,15 @@ struct MainWindowChromeTests {
 
     /// AppKit builds no high contrast appearance to resolve these with, so only
     /// the standard one is checked here.
-    @Test func faintTextKeepsItsOpacityAtStandardContrast() throws {
+    @Test func tertiaryTextMatchesTheOpaqueBrowsingColourAtStandardContrast() throws {
         var color: NSColor?
         try #require(NSAppearance(named: .darkAqua)).performAsCurrentDrawingAppearance {
             color = NSColor(AstridTokens.textTertiary).usingColorSpace(.sRGB)
         }
         let resolved = try #require(color)
-        #expect(abs(resolved.alphaComponent - 0.56) < 0.01)
-        #expect(abs(resolved.redComponent - 243.0 / 255) < 0.01)
+        #expect(resolved.alphaComponent == 1)
+        #expect(abs(resolved.redComponent - 176.0 / 255) < 0.01)
+        #expect(abs(resolved.greenComponent - 169.0 / 255) < 0.01)
+        #expect(abs(resolved.blueComponent - 162.0 / 255) < 0.01)
     }
 }

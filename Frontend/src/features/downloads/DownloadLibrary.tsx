@@ -399,6 +399,7 @@ function DownloadMediaCard({
   return (
     <PosterCard
       card={card}
+      localPlaybackAvailable={!!firstPlayable}
       onOpen={() => open()}
       onPlay={firstPlayable ? () => onPlay(firstPlayable.downloadID) : undefined}
       quickActions={false}

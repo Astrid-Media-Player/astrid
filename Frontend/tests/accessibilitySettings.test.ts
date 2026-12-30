@@ -1,0 +1,60 @@
+import { describe, expect, it } from "vitest";
+import {
+  badgeNeedsContrast,
+  matchingShortcuts,
+} from "../src/features/settings/AccessibilitySettings";
+import { searchSettings } from "../src/features/settings/settingsIndex";
+import { posterBadgeColours } from "../src/components/media/PosterAppearance";
+import { posterTooltipLabel } from "../src/components/media/PosterCard";
+import { isClipped } from "../src/components/common/Tooltip";
+
+describe("Accessibility settings", () => {
+  it("finds the shortcut and badge sections in Settings", () => {
+    expect(searchSettings(null, "keyboard shortcuts")[0]?.target).toBe("shortcuts");
+    expect(searchSettings(null, "poster badge preview")[0]?.target).toBe("badges");
+  });
+
+  it("filters shortcuts by action, key name and symbol", () => {
+    expect(matchingShortcuts("context menu")[0]?.[1]).toContain("⌃ Return");
+    expect(matchingShortcuts("command left")[0]?.[0]).toBe("Previous or next episode");
+    expect(matchingShortcuts("⇧").map((row) => row[0])).toContain("Subtitles");
+    expect(matchingShortcuts("⌘ F").map((row) => row[0])).toEqual(["Search"]);
+    expect(matchingShortcuts("unassigned")).toEqual([]);
+  });
+
+  it("checks saved colours over dark and bright art, including transparency", () => {
+    expect(badgeNeedsContrast("#928c85", "#58534e")).toBe(true);
+    expect(badgeNeedsContrast("#ffffff", "#00000044")).toBe(true);
+    expect(badgeNeedsContrast("#757575", "#00000000")).toBe(true);
+    expect(badgeNeedsContrast("#ffffff55", "#000000")).toBe(true);
+    expect(badgeNeedsContrast("#ffffff", "#000000")).toBe(false);
+    const fallback = posterBadgeColours({ style: { textColor: "bad", background: "bad" } });
+    expect(badgeNeedsContrast(fallback.color, fallback.backgroundColor)).toBe(false);
+  });
+
+  it("reveals the author together with a clipped book title", () => {
+    const card = document.createElement("div");
+    card.innerHTML =
+      '<button class="astrid-poster-card__title">Middlemarch</button><span class="astrid-poster-card__subtitle">George Eliot</span>';
+    const author = card.querySelector("span")!;
+    expect(posterTooltipLabel(author)).toBe("George Eliot");
+    Object.defineProperty(card.querySelector("button")!, "scrollWidth", { value: 120 });
+    expect(posterTooltipLabel(author)).toBe("Middlemarch · George Eliot");
+  });
+
+  it("detects horizontal ellipsis and clamped lines but leaves fitting labels alone", () => {
+    const element = document.createElement("span");
+    Object.defineProperties(element, {
+      clientHeight: { value: 32 },
+      clientWidth: { value: 120 },
+      scrollWidth: { value: 120, writable: true },
+      scrollHeight: { value: 32, writable: true },
+    });
+    expect(isClipped(element)).toBe(false);
+    Object.defineProperty(element, "scrollWidth", { value: 150 });
+    expect(isClipped(element)).toBe(true);
+    Object.defineProperty(element, "scrollWidth", { value: 120 });
+    Object.defineProperty(element, "scrollHeight", { value: 48 });
+    expect(isClipped(element)).toBe(true);
+  });
+});

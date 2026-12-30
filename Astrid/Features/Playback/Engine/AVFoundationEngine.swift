@@ -350,15 +350,13 @@ final class AVFoundationEngine: PlaybackEngine {
         return group.options.enumerated().map { index, option in
             let language = option.locale.map { Locale(identifier: $0.identifier).language.languageCode?.identifier ?? $0.identifier }
             let name = option.displayName
-            let isAuxiliary = option.hasMediaCharacteristic(.isAuxiliaryContent)
-                || option.hasMediaCharacteristic(.describesVideoForAccessibility)
             return AudioTrackOption(
                 index: index,
                 id: option.displayName,
                 name: name,
                 language: language,
                 isSelected: option == selected,
-                isAuxiliary: isAuxiliary)
+                isAudioDescription: option.hasMediaCharacteristic(.describesVideoForAccessibility))
         }
     }
 

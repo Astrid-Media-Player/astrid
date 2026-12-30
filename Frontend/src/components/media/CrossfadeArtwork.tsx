@@ -3,7 +3,7 @@ import { artworkSource } from "../../utils/artworkSource";
 import { prefersReducedMotion } from "../../utils/reducedMotion";
 
 /** Slow and even, since nobody asked for the change. Matched in `.astrid-crossfade`. */
-const CROSSFADE_MS = 900;
+const CROSSFADE_MS = 600;
 
 interface Layer {
   /** The picture, whatever its signature: a renewed address is the same one. */
@@ -57,7 +57,7 @@ export function CrossfadeArtwork({
     if (isSettled) return;
     const timer = window.setTimeout(
       () => setLayers((current) => (isLeaving ? [] : current.slice(-1))),
-      CROSSFADE_MS,
+      prefersReducedMotion() ? 0 : CROSSFADE_MS,
     );
     return () => window.clearTimeout(timer);
   }, [isSettled, isLeaving, top?.id]);

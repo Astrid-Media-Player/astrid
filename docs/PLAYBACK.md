@@ -543,8 +543,11 @@ with a fresh `playback_attempt_id` — never a replan.
 The profile’s Next Up lead time controls when the video shrinks beside the
 episode details. Seeking back before the window restores the picture. As in
 [Silo Web](https://github.com/Silo-Server/silo-server/blob/44462fbe4cdb1f5ce60cf3b9299204d5d4343f6b/web/src/player/components/PlayingNextScreen.tsx),
-the ten-second autoplay countdown starts only after playback ends, including
-when the lead time is zero. The queue takes priority. For a direct start
+the autoplay countdown starts only after playback ends, including when the
+lead time is zero. Settings → Playback → Accessibility lets the viewer keep
+the ten-second default, allow 30 seconds or wait for Play Now. This Mac-local
+choice leaves the profile’s Next Up and Still Watching rules in effect.
+The queue takes priority. For a direct start
 without a queued successor, the next playable episode in the current
 or following season can continue automatically. An unrelated in-progress item never can.
 
@@ -1390,7 +1393,9 @@ surfaced two runtime defects, both fixed:
 - Pointer movement over the player reveals the header and controls (with
   dedupe so a title-bar shift does not count as a move); during playback the
   controls fade out over 120 ms after 500 ms of inactivity over the picture
-  or 1.5 seconds over a control. A dark gradient behind the bottom bar and
+  or 1.5 seconds over a control by default. Extended allows eight seconds
+  in either location. Always Visible disables automatic hiding.
+  A dark gradient behind the bottom bar and
   the 12% picture tint fade with them. The video keeps playing.
 - The controls stay while paused, ended or failed, while a player dialog or its menus are open,
   and during a scrub or volume drag. Clicking a control or the video calls
@@ -1400,9 +1405,11 @@ surfaced two runtime defects, both fixed:
   neither moves the pointer to bring them back. The seek and volume tracks
   answer VoiceOver's increment and decrement with the skip intervals and 10%
   volume steps.
-- Tab brings the controls up for five seconds, long enough to reach one with
-  Keyboard Navigation on. The mini player's controls stay up for VoiceOver and
-  Switch Control.
+- Tab reveals the controls for at least five seconds. They stay visible
+  while a header or transport control has keyboard focus. The mini player
+  uses the same timing preference and keeps controls visible for Keyboard
+  Navigation, VoiceOver and Switch Control. At the end of an episode it
+  offers Play Now and Dismiss without taking Return away from browsing.
 - Player dialogs take keyboard focus when they open. The arrow keys move
   through their rows, Return or Space chooses and Escape closes. The Playback
   menu opens them with ⇧⌘S and ⇧⌘P.

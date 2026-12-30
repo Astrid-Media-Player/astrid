@@ -19,7 +19,7 @@ extension PlayerSession {
         }
         guard plan.delivery == .originalHTTP else {
             rememberSelection()
-            model.update(audioOptions: applyingAudioSourceFilter(nonDirectAudioOptions(for: plan)))
+            model.update(audioOptions: nonDirectAudioOptions(for: plan))
             return
         }
         let options = await coordinator.audioTrackOptions()
@@ -84,17 +84,9 @@ extension PlayerSession {
             AudioTrackOption(index: option.index, id: "file:\(plan.effectiveMediaFileID):audio:\(option.index)",
                              name: option.name, language: option.language,
                              isSelected: option.isSelected || option.index == planned,
-                             isAuxiliary: option.isAuxiliary)
+                             isAudioDescription: option.isAudioDescription)
         }
-        model.update(audioOptions: applyingAudioSourceFilter(choices))
-    }
-
-    /// Applies the Mac-local audio-source filter: when enabled, commentary and
-    /// audio-description tracks are hidden from the audio menu (never removed
-    /// from what actually plays). The filter is a presentation choice.
-    private func applyingAudioSourceFilter(_ options: [AudioTrackOption]) -> [AudioTrackOption] {
-        guard PlayerAudioSourceFilterStore().enabled else { return options }
-        return options.filter { !$0.isAuxiliary }
+        model.update(audioOptions: choices)
     }
 
     /// The audio menu for a remux or transcode plan, built from `getWatchState`'s
@@ -125,8 +117,7 @@ extension PlayerSession {
                 id: "file:\(plan.effectiveMediaFileID):audio:\(index)",
                 name: name,
                 language: track.language,
-                isSelected: index == selectedIndex,
-                isAuxiliary: AudioTrackOption.nameLooksAuxiliary(name))
+                isSelected: index == selectedIndex)
         }
     }
 

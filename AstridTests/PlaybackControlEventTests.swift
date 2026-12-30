@@ -97,7 +97,7 @@ struct PlaybackControlEventTests {
         for _ in 0 ..< 2 { #expect(try await harness.session.handleControl(subtitle(ordinal: next))) }
 
         #expect(harness.model.subtitleChoices.filter { $0.track.storedSubtitleID == "7" }.count == 1)
-        #expect(harness.model.subtitleChoices.last?.title == "Added")
+        #expect(harness.model.subtitleChoices.last?.title == "French · Added")
         #expect(harness.coordinator.currentPlan == harness.model.plan)
         #expect(harness.model.selectedSubtitle == selected)
         #expect(transport.replanRequests.isEmpty)

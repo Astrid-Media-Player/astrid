@@ -17,7 +17,6 @@ import { SessionTransition } from "./SessionTransition";
 import { useLocale } from "../hooks/useLocale";
 import { applyResolvedLanguage, t } from "../i18n";
 import astridLogo from "../assets/astrid-mark.svg";
-import "../styles/fonts.css";
 import "../styles/tokens.css";
 import "../styles/base.css";
 import "../styles/layout.css";

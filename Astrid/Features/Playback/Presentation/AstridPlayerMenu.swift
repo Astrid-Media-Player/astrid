@@ -15,6 +15,8 @@ struct AstridPlayerMenu: View {
     @Bindable var model: PlayerModel
     private enum Setting { case quality, audio, chapters, speed, sound, delay, picture }
     @State private var expanded: Setting?
+    @State private var showAllAudio = false
+    @AppStorage(PlayerAudioSourceFilterStore.key) private var hideCommentary = PlayerAudioSourceFilterStore.defaultEnabled
 
     var body: some View {
         AstridDialogTitle(title)
@@ -134,14 +136,12 @@ struct AstridPlayerMenu: View {
 
     private var subtitleRows: [AstridMenuRowModel] {
         model.subtitleChoices.map { choice in
-            let disabled = (choice.track.delivery == .burnInOnly && !choice.track.isNativelySelectable && choice.detail == nil)
-                || choice.track.isUnplayable
             return AstridMenuRowModel(
                 id: choice.id,
                 title: choice.title,
-                detail: choice.detail ?? (disabled ? L10n.string("Unavailable") : nil),
+                detail: choice.detail,
                 isSelected: choice.isSelected,
-                isEnabled: !disabled,
+                isEnabled: !choice.track.isUnplayable,
                 action: { pick { model.select(subtitle: choice.track) } }
             )
         }
@@ -302,16 +302,24 @@ struct AstridPlayerMenu: View {
     }
 
     private var audioRows: [AstridMenuRowModel] {
-        model.audioChoices.map { option in
+        let choices = model.audioChoices
+        let visible = hideCommentary && !showAllAudio ? choices.filter { !$0.canHideAsCommentary } : choices
+        var rows = visible.map { option in
             AstridMenuRowModel(
                 id: "\(option.index)-\(option.id)",
                 title: option.name,
-                detail: nil,
+                detail: option.isAudioDescription && !option.namesAudioDescription ? L10n.string("Audio Description") : nil,
                 isSelected: option.isSelected,
                 isEnabled: true,
                 action: { pick { model.select(audio: TrackIdentity(id: option.id, index: option.index)) } }
             )
         }
+        if visible.count < choices.count {
+            rows.append(AstridMenuRowModel(
+                id: "show-all-audio", title: L10n.string("Show All Audio Tracks"),
+                detail: nil, isSelected: false, isEnabled: true, isAction: true, action: { showAllAudio = true }))
+        }
+        return rows
     }
 
     // MARK: - Shared pieces
