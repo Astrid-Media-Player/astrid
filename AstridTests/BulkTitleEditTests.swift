@@ -76,13 +76,15 @@ struct BulkTitleEditorTests {
         #expect(await client.requests.count <= BulkTitleEditor.splitLimit + 2)
     }
 
-    /// Silo does not promise that a refused history removal changed nothing.
+    /// Older servers can refuse a mixed batch outright.
     @Test
     func aRefusedHistoryRemovalIsNeverRepeated() async {
         let client = BulkEditorStub(refused: ["movie:1"])
         let outcome = await BulkTitleEditor.apply(.removeFromHistory, itemIDs: ids(4), with: client, bulkScope)
         #expect(await client.requests.count == 1)
-        #expect(outcome.failedIDs == ids(4))
+        #expect(outcome.historyRemoval == .notFound)
+        #expect(outcome.failedIDs.isEmpty)
+        #expect(outcome.changedIDs.isEmpty)
     }
 
     @Test
@@ -132,13 +134,60 @@ struct BulkTitleRequestTests {
         defer { host.tearDown() }
         let scope = ProfileScope(baseURL: host.baseURL, accessToken: "token", profileID: "p-owner", profileToken: nil)
         try await HomeClient(session: SiloStubProtocol.session())
-            .applyBulkEdit(.removeFromHistory, itemIDs: ["movie:1", "episode:2"], scope)
+            .applyBulkEdit(.removeFromHistory, itemIDs: ["movie:1", "episode:2", "season:3", "series:4"], scope)
         let request = try #require(host.captured.first)
         #expect(request.method == "POST")
         #expect(request.url.path == "/api/v2/history/remove")
         #expect(request.bodyJSON?["targets"] as? [[String: String]] == [
-            ["content_id": "movie:1", "scope": "item"], ["content_id": "episode:2", "scope": "item"]
+            ["content_id": "movie:1", "scope": "item"], ["content_id": "episode:2", "scope": "item"],
+            ["content_id": "season:3", "scope": "item"], ["content_id": "series:4", "scope": "item"]
         ])
+    }
+
+    /// The retained series has a watch but no media files. The missing
+    /// second target is skipped. Only the next profile-scoped read tells
+    /// us which entries remain.
+    @Test
+    func mixedHistoryRemovalOnlyChangesTheActingProfilesHistory() async throws {
+        let retained = SiloStubResponse(status: 200, headers: ["Content-Type": "application/json"], body: BrowsingFixture.history)
+        let empty = SiloStubResponse.json(200, #"{"items":[],"page":{"has_more":false}}"#)
+        let host = SiloStubHost([retained, retained, .noContent, empty, retained])
+        defer { host.tearDown() }
+        let client = HomeClient(session: SiloStubProtocol.session())
+        let owner = ProfileScope(baseURL: host.baseURL, accessToken: "token", profileID: "owner", profileToken: nil)
+        let guest = ProfileScope(baseURL: host.baseURL, accessToken: "token", profileID: "guest", profileToken: nil)
+        func history(_ scope: ProfileScope) async throws -> [String] {
+            try await client.history(scope, cursor: nil, limit: 20, posterWidth: nil).entries.map(\.card.id)
+        }
+        #expect(try await history(owner) == ["series:heat"])
+        #expect(try await history(guest) == ["series:heat"])
+        let ids = ["series:heat", "movie:gone"]
+        let result = await BulkTitleEditor.apply(.removeFromHistory, itemIDs: ids, with: client, owner)
+        #expect(result.historyRemoval == .updated)
+        #expect(result.changedIDs.isEmpty)
+        #expect(try await history(owner).isEmpty)
+        #expect(try await history(guest) == ["series:heat"])
+        #expect(host.captured.map { $0.header("X-Profile-Id") } == ["owner", "guest", "owner", "owner", "guest"])
+        let writes = host.captured.filter { $0.method == "POST" }
+        #expect(writes.count == 1)
+        #expect(writes.first?.bodyJSON?["targets"] as? [[String: String]] == ids.map {
+            ["content_id": $0, "scope": "item"]
+        })
+    }
+
+    /// The same not_found fixture covers an older server refusing a mixed request.
+    @Test(arguments: [["movie:gone"], ["movie:gone", "series:heat"]])
+    func historyNotFoundIsNeverSplitOrRetried(ids: [String]) async {
+        let host = SiloStubHost([.problem(404, """
+        {"type":"https://siloserver.org/docs/api/v2/problems/not_found","title":"Not found",
+         "status":404,"detail":"History target not found","instance":"urn:silo:request:0000000000000000000000f3"}
+        """)])
+        defer { host.tearDown() }
+        let scope = ProfileScope(baseURL: host.baseURL, accessToken: "token", profileID: "owner", profileToken: nil)
+        let result = await BulkTitleEditor.apply(
+            .removeFromHistory, itemIDs: ids, with: HomeClient(session: SiloStubProtocol.session()), scope)
+        #expect(result.historyRemoval == .notFound)
+        #expect(host.captured.count == 1)
     }
 
     /// The three capability documents share these answers, whichever is read first.
@@ -206,6 +255,27 @@ struct WebSessionControllerBulkEditTests {
             "action": .string("watched"), "value": .bool(true),
             "itemIDs": .array((0..<30).map { .string("movie:\($0)") })
         ])
+        #expect(announced == 1)
+    }
+
+    @Test(arguments: [HistoryRemovalResult.updated, .notFound, .unconfirmed])
+    func historyAlwaysRefreshesWithoutPerTitleClaims(expected: HistoryRemovalResult) async throws {
+        let editor = BulkEditorStub(
+            refused: expected == .updated ? [] : ["movie:gone"],
+            error: expected == .notFound ? bulkProblem(404) : .network(URLError(.timedOut)))
+        let controller = try makeController(editor: editor)
+        controller.browseModels["history"] = grid(.history)
+        var announced = 0
+        controller.emit = { event, _ in if event == WebBridgeEvents.titleChanged { announced += 1 } }
+        let ids = ["movie:gone", "movie:retained"] + (0..<100).map { "movie:\($0)" }
+        let result = try await controller.handleBulkApply([
+            "action": .string("removeFromHistory"), "itemIDs": .array(ids.map(WebJSON.string))
+        ])
+        #expect(await editor.requests == [ids])
+        #expect(result.historyRemoval == expected)
+        #expect(result.changedIDs.isEmpty)
+        #expect(result.failedIDs.isEmpty)
+        #expect(controller.browseModels["history"] == nil)
         #expect(announced == 1)
     }
 

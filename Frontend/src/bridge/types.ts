@@ -1189,9 +1189,10 @@ export interface BulkApplyRequest {
   collectionID?: string;
 }
 
-/** Every title asked for is in exactly one of the two lists. */
+/** History returns a batch result and leaves both ID lists empty. */
 export interface BulkResult {
   schema: "bulk.result.v1";
+  historyRemoval?: "updated" | "notFound" | "unconfirmed";
   changedIDs: string[];
   failedIDs: string[];
   /** Why the first title that did not change was refused. */

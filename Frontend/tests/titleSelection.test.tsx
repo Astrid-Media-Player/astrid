@@ -316,6 +316,45 @@ describe("changing the selection", () => {
     expect(bar()!.textContent).toBe("5 selectedSelect allDone");
   });
 
+  it.each([
+    ["updated", true, "History updated."],
+    ["notFound", true, "Silo couldn't find or access one or more titles."],
+    ["unconfirmed", true, "Couldn't confirm the changes. Check History before trying again."],
+    ["updated", false, "Couldn't confirm the changes. Check History before trying again."],
+  ] as const)(
+    "reconciles History before reporting %s (reload %s)",
+    async (historyRemoval, loaded, message) => {
+      const page = mount({
+        answer: () => ({ schema: "bulk.result.v1", historyRemoval, changedIDs: [], failedIDs: [] }),
+      });
+      const refreshHistory = vi.fn(async () => {
+        expect(currentToasts()).toHaveLength(0);
+        return loaded;
+      });
+      await page({ items: five, refreshHistory });
+      await click(poster("a"), { metaKey: true });
+      await click(poster("b"), { metaKey: true });
+      await page({ items: five.slice(1), refreshHistory });
+      await click(button("More actions")!);
+      await click(document.querySelector('[data-item-id="removeFromHistory"]')!);
+      expect(document.querySelector('[role="alertdialog"]')!.textContent).toContain(
+        "Remove 2 titles from History?",
+      );
+      await page({ items: five.slice(2), refreshHistory });
+      vi.useFakeTimers();
+      try {
+        await click(button("Remove")!);
+        await act(async () => vi.advanceTimersByTimeAsync(1000));
+      } finally {
+        vi.useRealTimers();
+      }
+      expect(sent).toEqual([{ action: "removeFromHistory", itemIDs: ["a", "b"] }]);
+      expect(refreshHistory).toHaveBeenCalledOnce();
+      expect(bar()).toBeNull();
+      expect(currentToasts().map((toast) => toast.message)).toEqual([message]);
+    },
+  );
+
   it("removes titles from the collection the page shows, after asking", async () => {
     await mount()({ items: five, collection: { id: "col-1", name: "Rainy days" } });
     await click(poster("a"), { metaKey: true });

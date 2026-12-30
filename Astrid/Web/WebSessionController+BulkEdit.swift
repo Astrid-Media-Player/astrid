@@ -32,11 +32,12 @@ nonisolated struct WebBulkSupport: Codable, Equatable, Sendable {
     var refreshLimit = Self.refreshLimit
 }
 
-/// `bulk.apply`: every title asked for is in exactly one of the two lists.
+/// `bulk.apply`: History returns a batch result instead of per-title lists.
 nonisolated struct WebBulkResult: Codable, Equatable, Sendable {
     static let schemaVersion = "bulk.result.v1"
 
     var schema = schemaVersion
+    var historyRemoval: HistoryRemovalResult?
     let changedIDs: [String]
     let failedIDs: [String]
     /// Why the first title that did not change was refused.
@@ -79,9 +80,11 @@ extension WebSessionController {
             await BulkTitleEditor.apply(edit, itemIDs: itemIDs, with: bulkTitleEditor ?? HomeClient(), scope)
         }
         // Another profile may have been chosen while the server worked.
-        if homeModel === model { await bulkEditDidChange(edit, itemIDs: outcome.changedIDs) }
+        if homeModel === model {
+            await bulkEditDidChange(edit, itemIDs: edit == .removeFromHistory ? itemIDs : outcome.changedIDs)
+        }
         return WebBulkResult(
-            changedIDs: outcome.changedIDs, failedIDs: outcome.failedIDs, message: outcome.message)
+            historyRemoval: outcome.historyRemoval, changedIDs: outcome.changedIDs, failedIDs: outcome.failedIDs, message: outcome.message)
     }
 
     private static func bulkItemIDs(_ fields: [String: WebJSON]) throws -> [String] {
@@ -108,7 +111,7 @@ extension WebSessionController {
         }
     }
 
-    /// Brings Astrid's own copies in line with what the server confirmed.
+    /// Brings Astrid's own copies in line with the server, including after an uncertain removal.
     private func bulkEditDidChange(_ edit: BulkTitleEdit, itemIDs: [String]) async {
         guard let first = itemIDs.first else { return }
         switch edit {

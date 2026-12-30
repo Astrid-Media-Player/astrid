@@ -69,7 +69,10 @@ export function BrowseScreen({
   useCatalogChangeRefresh(() => browse.sync({ kind, refresh: true }));
   // A metadata save, match or refresh from a card's menu changed a title:
   // re-read this list quietly so its cards show the fresh facts.
-  useTitleChangeRefresh(() => browse.refresh());
+  useTitleChangeRefresh(() => {
+    // The removal awaits its own History read before showing the result.
+    if (!titles.isRemovingHistory()) void browse.refresh();
+  });
   usePlaybackChangeRefresh(() => browse.refresh());
   const personal = usePersonalCardActions(kind);
   const state = browse.data;
@@ -101,7 +104,8 @@ export function BrowseScreen({
     scope: kind,
     hasMore: state?.hasMore,
     canRefreshMetadata: onRefreshMetadata !== undefined,
-    inHistory: kind === "history",
+    refreshHistory:
+      kind === "history" ? async () => (await browse.refresh())?.loading === "loaded" : undefined,
     // These two lists are what the action changes, so read them again.
     onChanged: (action) => {
       if (
