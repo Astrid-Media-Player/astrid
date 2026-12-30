@@ -6,6 +6,7 @@
 //  Astrid sends for them.
 //
 
+import AetherEngine
 import CoreGraphics
 import Foundation
 import Testing
@@ -110,6 +111,130 @@ struct LiveTVContractTests {
                          capabilitiesProbe: PlaybackStartingTests.probe,
                          broadcast: Broadcast(scheduledFileID: 42, livePosition: { 0 }))
         }
+    }
+
+    @Test func readinessWaitDoesNotOptIntoPartialSegments() async throws {
+        let capability = try JSONDecoder().decode(
+            TVCapability.self, from: Data(#"{"state":"available","allowed":true,"live_quick_start":true}"#.utf8))
+        #expect(capability.liveQuickStart)
+        let older = try LiveTVFixture.decode(TVCapability.self, "tv_capabilities_available")
+        #expect(!older.liveQuickStart)
+        let disabled = try JSONDecoder().decode(
+            TVCapability.self, from: Data(#"{"state":"available","allowed":true,"live_quick_start":false}"#.utf8))
+        #expect(!disabled.liveQuickStart)
+        let fixture = try FixtureFile.data("tv_live_session_direct", folder: "TV")
+        let host = SiloStubHost([.init(status: 200, headers: ["Content-Type": "application/json"], body: fixture)])
+        defer { host.tearDown() }
+        let scope = ProfileScope(baseURL: host.baseURL, accessToken: "tok", profileID: "p-owner", profileToken: nil)
+        let client = HomeClient(session: SiloStubProtocol.session(), diagnostics: SiloDiagnostics())
+        let start = TVLiveStart(
+            installationID: "installation", playerInstanceID: "player", attemptID: "attempt",
+            clientCapabilities: .init(direct: .init(videoCodecs: ["h264"], audioCodecs: ["aac"], dynamicRanges: nil)))
+        _ = try await client.startTVLiveSession(channelID: "ch-104", start, scope)
+        let session = try await client.tvLiveSession("session-7", wait: true, scope)
+        _ = try await client.tvLiveSession("session-7", wait: false, scope)
+        #expect(session.quickStart == false)
+        #expect(session.isDirect)
+        let requests = host.captured
+        try #require(requests.count == 3)
+        let sent = try #require(requests[0].bodyJSON?["client_capabilities"] as? [String: Any])
+        #expect(sent["direct"] != nil)
+        #expect(sent["quick_start"] == nil)
+        #expect(requests[1].method == "GET")
+        #expect(requests[1].url.path == "/api/v2/tv/sessions/session-7")
+        #expect(requests[1].url.query == "wait_seconds=10")
+        #expect(requests[2].url.query == nil)
+    }
+
+    @Test func directGrantStaysOnTheServerAndOutOfLogs() throws {
+        var session = try LiveTVFixture.decode(TVLiveSession.self, "tv_live_session_direct")
+        #expect(session.isDirect)
+        #expect(session.playlistURL.isEmpty)
+        #expect(session.mediaURL(baseURL: Self.base)?.path == "/silo/api/v2/tv/live/s/grant-session-7/stream.ts")
+        session.streamURL = "/api/v2/tv/live/s/a%2Fb/stream.ts?sig=a%2Bb"
+        #expect(session.mediaURL(baseURL: Self.base)?.absoluteString.hasSuffix("a%2Fb/stream.ts?sig=a%2Bb") == true)
+        for path in ["https://elsewhere.test/stream.ts", "/api/v2/tv/live/%2e%2e/account", ""] {
+            session.streamURL = path
+            #expect(session.mediaURL(baseURL: Self.base) == nil)
+        }
+        let body = SiloRedactor.body(
+            try FixtureFile.data("tv_live_session_direct", folder: "TV"), contentType: "application/json", inRequest: false)
+        let text = try #require(body.text)
+        #expect(!text.contains("grant-session-7"))
+    }
+
+    @Test @MainActor func directNegotiationIsIndependentOfPlaylistHEVC() throws {
+        let data = Data(#"{"state":"available","allowed":true,"live_direct":true}"#.utf8)
+        let capability = try JSONDecoder().decode(TVCapability.self, from: data)
+        #expect(capability.liveDirect)
+        let probe = PlaybackCapabilityProbe(
+            decoder: .init(videoCodecs: ["h264", "hevc"], audioCodecs: ["aac", "flac"], containers: ["mpegts"]),
+            output: PlaybackOutput(hdrDetails: nil, display: nil), appVersion: "1", appBuild: "1", hlsEnabled: true)
+        let capabilities = TVClientCapabilities.measured(probe, hevc: false, direct: true)
+        #expect(capabilities.videoCodecs == nil)
+        #expect(capabilities.direct?.videoCodecs == ["h264", "hevc"])
+        #expect(capabilities.direct?.audioCodecs == ["aac"])
+        #expect(capabilities.direct?.dynamicRanges == nil)
+        #expect(TVClientCapabilities.measured(probe).direct == nil)
+        let direct = AetherPlaybackEngine.liveOptions(direct: true, window: nil)
+        #expect(direct.isLive && direct.liveSourcePlacesStart && direct.startsWithFirstAudioTrack)
+        #expect(direct.softwarePathHardwareDecode && !direct.nativeRemoteHLS)
+        #expect(direct.dvrWindowSeconds == nil)
+        let hls = AetherPlaybackEngine.liveOptions(direct: false, window: 600)
+        #expect(hls.nativeRemoteHLS && !hls.liveSourcePlacesStart)
+        #expect(hls.dvrWindowSeconds == 600)
+    }
+
+    @Test func directRefusalsDistinguishWaitingFromReplacementAndRevocation() {
+        func outcome(_ status: Int) -> DirectLiveReader.End {
+            DirectLiveReader.refusal(HTTPURLResponse(
+                url: Self.base, statusCode: status, httpVersion: nil, headerFields: ["Retry-After": "17"]))
+        }
+        #expect(outcome(503) == .retry(17))
+        #expect(outcome(404) == .unsupported)
+        #expect(outcome(410) == .expired)
+        #expect(outcome(403) == .denied)
+    }
+
+    @Test func directReaderConsumesTheFirstBurstWithoutASecondRequest() async throws {
+        let data = Data([0x47, 0x40, 0x11, 0x10, 0x00])
+        let host = SiloStubHost([.init(status: 200, body: data)])
+        defer { host.tearDown() }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [SiloStubProtocol.self]
+        let reader = DirectLiveReader { _ in }
+        defer { reader.close() }
+        reader.open(host.baseURL.appendingPathComponent("stream.ts"), configuration: configuration)
+        let read = await Task.detached {
+            var result = Data()
+            var buffer = [UInt8](repeating: 0, count: 3)
+            while true {
+                let count = reader.read(&buffer, size: 3)
+                if count <= 0 { break }
+                result.append(contentsOf: buffer.prefix(Int(count)))
+            }
+            return result
+        }.value
+        #expect(read == data)
+        #expect(reader.termination == .eof)
+        #expect(reader.seek(offset: 0, whence: 0) < 0)
+        try #require(host.captured.count == 1)
+        #expect(host.captured.first?.header("Range") == nil)
+        #expect(host.captured.first?.header("Authorization") == nil)
+    }
+
+    @Test func releaseRefusedByAnOlderNodeRetriesOrdinaryDeletion() async throws {
+        let problem = """
+        {"type":"https://siloserver.org/docs/api/v2/problems/validation_failed","title":"Problem","status":422,
+        "detail":"Unknown query parameter","instance":"urn:silo:request:1","errors":[]}
+        """
+        let host = SiloStubHost([.problem(422, problem), .noContent])
+        defer { host.tearDown() }
+        let scope = ProfileScope(baseURL: host.baseURL, accessToken: "tok", profileID: "p-owner", profileToken: nil)
+        let client = HomeClient(session: SiloStubProtocol.session(), diagnostics: SiloDiagnostics())
+        try await client.stopTVLiveSession("session-7", release: true, scope)
+        #expect(host.captured.map(\.method) == ["DELETE", "DELETE"])
+        #expect(host.captured.map(\.url.query) == ["release=true", nil])
     }
 
     @Test func diagnosticsNeverKeepASessionGrant() throws {

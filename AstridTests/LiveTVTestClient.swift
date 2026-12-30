@@ -93,12 +93,12 @@ final class LiveTVTestClient: LiveTVClient {
         try startSession(channelID)
     }
 
-    @MainActor func tvLiveSession(_: String, _: ProfileScope) async throws -> TVLiveSession { throw Unscripted() }
+    @MainActor func tvLiveSession(_: String, wait _: Bool, _: ProfileScope) async throws -> TVLiveSession { throw Unscripted() }
     @MainActor func heartbeatTVLiveSession(_: String, _: TVLiveHeartbeat, _: ProfileScope) async throws -> TVLiveSession {
         throw Unscripted()
     }
 
-    @MainActor func stopTVLiveSession(_ id: String, _: ProfileScope) async throws { stopped.append(id) }
+    @MainActor func stopTVLiveSession(_ id: String, release _: Bool, _: ProfileScope) async throws { stopped.append(id) }
 
     @MainActor func watchState(itemID _: String, scope _: ProfileScope) async throws -> WatchState { try watch() }
     @MainActor func capabilities(scope _: ProfileScope) async throws -> PlaybackCapabilities { PlaybackStartingTests.capabilities }

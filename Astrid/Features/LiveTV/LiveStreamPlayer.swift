@@ -27,6 +27,8 @@ final class LiveStreamPlayer {
 
     /// `isDecoding` when the player could not show the stream at all.
     var onFailure: ((_ isDecoding: Bool) -> Void)?
+    var onDirectEnd: ((DirectLiveReader.End) -> Void)?
+    private var reader: DirectLiveReader?
     var onPaused: ((Bool) -> Void)?
     var onStall: ((_ milliseconds: Int) -> Void)?
     var onSettled: (() -> Void)?
@@ -51,7 +53,7 @@ final class LiveStreamPlayer {
         channel.allowsTimeshift = windowSeconds > 0
     }
 
-    func begin(url: URL, artwork: ArtworkImageRequest?) async {
+    func begin(url: URL, direct: Bool, hardwareDecode: Bool, artwork: ArtworkImageRequest?) async {
         engine.observe { [weak self] event in
             MainActor.assumeIsolated { self?.apply(event) }
         }
@@ -69,7 +71,11 @@ final class LiveStreamPlayer {
             }
         }
         // A failure is reported through the engine's events.
-        try? await engine.loadLive(url, window: hasWindow ? windowSeconds : nil)
+        if direct {
+            reader = DirectLiveReader(hardwareDecode: hardwareDecode) { [weak self] in self?.directEnded($0) }
+            reader?.open(url)
+        }
+        try? await engine.loadLive(url, reader: reader, window: hasWindow ? windowSeconds : nil)
         guard !isFinished, !Task.isCancelled else { return }
         if model.wantsToPlay { engine.play() }
     }
@@ -102,6 +108,7 @@ final class LiveStreamPlayer {
 
     func finish() {
         isFinished = true
+        reader?.close()
         ticker?.cancel()
         displaySleep.release()
         nowPlaying.stop()
@@ -142,6 +149,7 @@ final class LiveStreamPlayer {
     }
 
     func goLive() {
+        if reader != nil { return directEnded(.jump) }
         isSeeking = true
         Task { [engine] in await engine.aetherEngine.engine?.seekToLiveEdge() }
         if !model.wantsToPlay {
@@ -232,7 +240,14 @@ final class LiveStreamPlayer {
         onStall?(Int(Date().timeIntervalSince(stalledAt) * 1000))
     }
 
+    private func directEnded(_ reason: DirectLiveReader.End) {
+        guard !isFinished else { return }
+        finish()
+        onDirectEnd?(reason)
+    }
+
     private func fail(isDecoding: Bool) {
+        if let reader { return directEnded(reader.termination ?? .decoder) }
         guard !isFinished else { return }
         finish()
         onFailure?(isDecoding)
@@ -266,7 +281,8 @@ final class LiveStreamPlayer {
         guard let engine = engine.aetherEngine.engine else { return }
         // macOS adds a transcription of its own behind the stream's captions, and
         // names an empty caption track on a stream that has none.
-        let captions = engine.subtitleTracks.prefix(channel.captionCount).enumerated().map { index, track in
+        let count = reader == nil ? channel.captionCount : engine.subtitleTracks.count
+        let captions = engine.subtitleTracks.prefix(count).enumerated().map { index, track in
             PlayerChannel.Caption(
                 id: track.id,
                 name: track.name.isEmpty

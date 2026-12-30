@@ -533,7 +533,7 @@
 			repositoryURL = "https://github.com/Silo-Server/AetherEngine";
 			requirement = {
 				kind = revision;
-				revision = 1900f33bc7d5786b11a8a05dd8008944eae5a1cc;
+				revision = f2fa0c5f21e86a3834ff59460e339274e70177c4;
 			};
 		};
 		AE7000020000000000000001 /* XCRemoteSwiftPackageReference "SwiftLibass" */ = {
