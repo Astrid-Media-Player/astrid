@@ -5,32 +5,32 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>Astrid</title>
         <sparkle:bundleIdentifier>lewislarsen.Astrid</sparkle:bundleIdentifier>
         <item>
-            <title>0.12.0</title>
-            <pubDate>Tue, 29 Dec 2026 11:24:50 +0000</pubDate>
-            <link>https://github.com/Astrid-Media-Player/astrid/releases/tag/v0.12.0</link>
-            <sparkle:version>16</sparkle:version>
-            <sparkle:shortVersionString>0.12.0</sparkle:shortVersionString>
+            <title>0.13.1</title>
+            <pubDate>Wed, 30 Dec 2026 05:47:44 +0000</pubDate>
+            <link>https://github.com/Astrid-Media-Player/astrid/releases/tag/v0.13.1</link>
+            <sparkle:version>18</sparkle:version>
+            <sparkle:shortVersionString>0.13.1</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>15.8</sparkle:minimumSystemVersion>
             <description sparkle:format="markdown"><![CDATA[## What's Changed
 
-- Astrid now supports audiobook browsing and playback. Browse by author, narrator or series, choose a chapter and keep listening while browsing.
-- Audiobooks remember their playback speed separately from videos.
-- Resuming an audiobook now takes you back ten seconds for context.
-- Fixed an issue where audiobooks split across multiple files could resume in the wrong file.
-- The 'Resume' button on TV shows now identifies the episode that will play, with its title, progress and remaining time shown underneath.
-- Saved servers now display their names alongside their addresses, and the active server is easier to identify.
-- You can now right-click the Wrapped present in the toolbar and choose 'Dismiss'. Your recap remains available in History.
-- Loading indicators are now consistent across browsing and playback.
-- Fixed an issue where buttons could change width while loading.
-- Fixed an issue where subtitle searches could display two loading indicators at once.
-- Fixed an issue where opening 'Edit Sidebar' caused icons to shrink and labels to move sideways.
+- Astrid now offers to restore a compatible backup or start fresh if your saved data cannot be opened after a downgrade or failed migration. Your original files are kept separately.
+- The redesigned audiobook player now shows chapter progress, remaining time and which chapters you have finished.
+- Right-clicking an audiobook chapter now lets you resume playback or copy its title.
+- 'Resume Chapter' now resumes from your exact saved position within the selected chapter.
+- 'Edit Home' has moved from the account menu to the Home heading and is available even when the page has no rows.
+- The playback loading card now stays the same size during startup and displays a single spinner.
+- A spinner now appears during prolonged buffering and slow seeks.
+- Fixed an issue where MP3 audiobooks could fail to start streaming.
+- Fixed a bug where Astrid could report that all selected titles had been removed from History even when Silo had skipped some.
+- Fixed an issue where History could remain out of date after removing multiple titles.
+- Fixed an issue where copied diagnostic reports omitted the server version for certain Silo builds.
 
-**Full Changelog**: https://github.com/Astrid-Media-Player/astrid/compare/v0.11.0...v0.12.0
+**Full Changelog**: https://github.com/Astrid-Media-Player/astrid/compare/v0.12.0...v0.13.1
 ]]></description>
-            <enclosure url="https://github.com/Astrid-Media-Player/astrid/releases/download/v0.12.0/Astrid-0.12.0.dmg" length="59303231" type="application/octet-stream" sparkle:edSignature="eH1lR2sFMbzT1hMAAOY5v6PoxW9+J+K4uKcNpWgwlYRR/YzySXStuIS8GYQl6RAB2OQxfgj7Hp0fOZWYhaM4Dg=="></enclosure>
+            <enclosure url="https://github.com/Astrid-Media-Player/astrid/releases/download/v0.13.1/Astrid-0.13.1.dmg" length="58544267" type="application/octet-stream" sparkle:edSignature="UxbjANyLItnFtUftqqxY1tPq9mcewjWm/v4Ji1hhjrKfXoxrroGZ4ZoXIqodQ+EOffhFx1OIHYEpsKvOKNm9AA=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: rnUwHfM1ZAibThU3cCSX0z5togNSCga/wv1hnZQ3PGUK9hWLIskUWv8/hhO+ygF2ulMdEu6qXsZlVu1cOe0GCg==
-length: 2483
+edSignature: lKVLBy1bGM+I547UPT06fMZBRjyztFApGenWpbYCZoN3obTqun4julqoNaTQi8FjuF7Pcu6RHedHC78W+VMECQ==
+length: 2554
 -->
