@@ -62,7 +62,7 @@ nonisolated struct AstridPersistenceFailure: Equatable, Sendable {
             ? nil : String(describing: nsError.userInfo)
         self.storeURL = storeURL
         self.schemaVersion = schemaVersion
-        self.kind = Self.classify(error, nsError: nsError)
+        self.kind = Self.classify(error)
     }
 
     /// A complete, user-copyable description of the failure for bug reports.
@@ -83,13 +83,13 @@ nonisolated struct AstridPersistenceFailure: Equatable, Sendable {
         return lines.joined(separator: "\n")
     }
 
-    private static func classify(_ error: Error, nsError: NSError) -> Kind {
+    static func classify(_ error: Error) -> Kind {
         if let preflightError = error as? AstridPersistencePreflightError {
             switch preflightError {
             case .storeLocked: return .storeLocked
             case .backupFailed: return .backupFailed
             case .unsupportedStoreVersion: return .newerOrUnknownSchema
-            case .storeUnreadable, .storeProbeFailed: return .storeUnavailable
+            case .storeUnreadable, .storeProbeFailed, .invalidStore: return .storeUnavailable
             }
         }
         if let swiftDataError = error as? SwiftDataError {
@@ -103,6 +103,7 @@ nonisolated struct AstridPersistenceFailure: Equatable, Sendable {
                 return .storeUnavailable
             }
         }
+        let nsError = error as NSError
         if nsError.domain == NSCocoaErrorDomain, (1024...1400).contains(nsError.code) {
             return .storeUnavailable
         }
@@ -118,6 +119,7 @@ nonisolated enum AstridPersistencePreflightError: LocalizedError, Equatable {
     case storeLocked
     case storeUnreadable(errno: Int32)
     case storeProbeFailed(message: String)
+    case invalidStore(message: String)
     case unsupportedStoreVersion(found: String, supported: String)
     case backupFailed(message: String)
 
@@ -127,7 +129,7 @@ nonisolated enum AstridPersistencePreflightError: LocalizedError, Equatable {
             "The local database is locked by another process. Quit the other Astrid instance and try again."
         case .storeUnreadable(let code):
             "The local database could not be opened: \(String(cString: strerror(code)))."
-        case .storeProbeFailed(let message):
+        case .storeProbeFailed(let message), .invalidStore(let message):
             "The local database could not be read: \(message)"
         case .unsupportedStoreVersion(let found, let supported):
             "This local database uses schema \(found), but this Astrid build supports schema \(supported). "
@@ -298,9 +300,12 @@ enum AstridPersistence {
         let prepareResult = sqlite3_prepare_v2(
             database, "SELECT Z_PLIST FROM Z_METADATA LIMIT 1;", -1, &statement, nil)
         guard prepareResult == SQLITE_OK, let statement else {
-            throw mapProbeError(
-                sqlite3_extended_errcode(database),
-                message: String(cString: sqlite3_errmsg(database)))
+            let error = mapProbeError(prepareResult, message: String(cString: sqlite3_errmsg(database)))
+            // SQLITE_ERROR alone is inconclusive. Confirm the metadata column is absent.
+            if prepareResult == SQLITE_ERROR, missingMetadataColumn(database) {
+                throw AstridPersistencePreflightError.invalidStore(message: "Missing store metadata.")
+            }
+            throw error
         }
         defer { sqlite3_finalize(statement) }
         let stepResult = sqlite3_step(statement)
@@ -313,10 +318,18 @@ enum AstridPersistence {
               sqlite3_column_type(statement, 0) == SQLITE_BLOB,
               let bytes = sqlite3_column_blob(statement, 0),
               sqlite3_column_bytes(statement, 0) > 0 else {
-            throw AstridPersistencePreflightError.storeProbeFailed(message: "Missing store metadata.")
+            throw AstridPersistencePreflightError.invalidStore(message: "Missing store metadata.")
         }
         let metadata = Data(bytes: bytes, count: Int(sqlite3_column_bytes(statement, 0)))
         return try schemaVersion(from: metadata)
+    }
+
+    nonisolated private static func missingMetadataColumn(_ database: OpaquePointer) -> Bool {
+        var statement: OpaquePointer?
+        let sql = "SELECT 1 FROM pragma_table_info('Z_METADATA') WHERE name = 'Z_PLIST' COLLATE NOCASE;"
+        guard sqlite3_prepare_v2(database, sql, -1, &statement, nil) == SQLITE_OK, let statement else { return false }
+        defer { sqlite3_finalize(statement) }
+        return sqlite3_step(statement) == SQLITE_DONE
     }
 
     nonisolated private static func isEmptyDatabase(_ database: OpaquePointer) throws -> Bool {
@@ -341,6 +354,8 @@ enum AstridPersistence {
         _ code: Int32, message: String
     ) -> AstridPersistencePreflightError {
         switch code & 0xFF {
+        case SQLITE_CORRUPT, SQLITE_NOTADB:
+            return .invalidStore(message: message)
         case SQLITE_BUSY, SQLITE_LOCKED:
             return .storeLocked
         default:
@@ -358,14 +373,16 @@ enum AstridPersistence {
             identifiers.count == 1, let raw = identifiers.first,
             let hashes = plist[NSStoreModelVersionHashesKey] as? [String: Data],
             !hashes.isEmpty else {
-            throw AstridPersistencePreflightError.storeProbeFailed(message: "Invalid store metadata.")
+            throw AstridPersistencePreflightError.invalidStore(message: "Invalid store metadata.")
         }
-        guard let snapshot = AstridMigration.schemas.first(where: { describe($0.versionIdentifier) == raw }),
-              let model = NSManagedObjectModel.makeManagedObjectModel(for: snapshot.models),
-              model.isConfiguration(withName: nil, compatibleWithStoreMetadata: plist) else {
-            throw AstridPersistencePreflightError.unsupportedStoreVersion(
-                found: raw, supported: schemaVersion)
+        let unsupported = AstridPersistencePreflightError.unsupportedStoreVersion(found: raw, supported: schemaVersion)
+        guard let snapshot = AstridMigration.schemas.first(where: { describe($0.versionIdentifier) == raw }) else {
+            throw unsupported
         }
+        guard let model = NSManagedObjectModel.makeManagedObjectModel(for: snapshot.models) else {
+            throw AstridPersistencePreflightError.storeProbeFailed(message: "Could not load the local database model.")
+        }
+        guard model.isConfiguration(withName: nil, compatibleWithStoreMetadata: plist) else { throw unsupported }
         return snapshot.versionIdentifier
     }
 

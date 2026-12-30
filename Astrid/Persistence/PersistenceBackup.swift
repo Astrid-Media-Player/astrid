@@ -13,6 +13,12 @@ import SwiftData
 
 nonisolated struct AstridPersistenceBackupError: LocalizedError, Equatable {
     let message: String
+    let invalidBackup: Bool
+
+    init(message: String, invalidBackup: Bool = false) {
+        self.message = message
+        self.invalidBackup = invalidBackup
+    }
 
     var errorDescription: String? { message }
 }
@@ -108,9 +114,11 @@ nonisolated enum AstridPersistenceBackup {
     /// database carrying SwiftData/CoreData store metadata.
     @discardableResult
     static func validateBackup(at backupURL: URL) throws -> Schema.Version {
-        guard let values = try? backupURL.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
-              values.isRegularFile == true, values.isSymbolicLink != true else {
-            throw AstridPersistenceBackupError(message: "The backup file does not exist.")
+        let values = try backupURL.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+        guard values.isRegularFile == true, values.isSymbolicLink == false else {
+            throw AstridPersistenceBackupError(
+                message: "Expected a regular backup file.",
+                invalidBackup: values.isRegularFile == false || values.isSymbolicLink == true)
         }
         let database = try openSQLite(
             backupURL, flags: SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX,
@@ -122,8 +130,13 @@ nonisolated enum AstridPersistenceBackup {
             failure: "The backup failed SQLite integrity validation.")
         do {
             return try AstridPersistence.readVersion(database)
-        } catch {
-            throw AstridPersistenceBackupError(message: error.localizedDescription)
+        } catch let error as AstridPersistencePreflightError {
+            switch error {
+            case .invalidStore, .unsupportedStoreVersion:
+                throw AstridPersistenceBackupError(message: error.localizedDescription, invalidBackup: true)
+            default:
+                throw AstridPersistenceBackupError(message: error.localizedDescription)
+            }
         }
     }
 
@@ -205,16 +218,16 @@ nonisolated enum AstridPersistenceBackup {
         _ database: OpaquePointer, sql: String, expected: String, failure: String
     ) throws {
         var statement: OpaquePointer?
-        guard sqlite3_prepare_v2(database, sql, -1, &statement, nil) == SQLITE_OK,
-              let statement else {
-            throw AstridPersistenceBackupError(
-                message: "\(failure) \(String(cString: sqlite3_errmsg(database)))")
-        }
+        let prepared = sqlite3_prepare_v2(database, sql, -1, &statement, nil)
         defer { sqlite3_finalize(statement) }
-        guard sqlite3_step(statement) == SQLITE_ROW,
-              let value = sqlite3_column_text(statement, 0),
-              String(cString: value) == expected else {
-            throw AstridPersistenceBackupError(message: failure)
+        let result = prepared == SQLITE_OK ? sqlite3_step(statement) : prepared
+        guard result == SQLITE_ROW, let value = sqlite3_column_text(statement, 0) else {
+            throw AstridPersistenceBackupError(
+                message: "\(failure) \(String(cString: sqlite3_errmsg(database)))",
+                invalidBackup: result == SQLITE_CORRUPT || result == SQLITE_NOTADB)
+        }
+        guard String(cString: value) == expected else {
+            throw AstridPersistenceBackupError(message: failure, invalidBackup: true)
         }
     }
 

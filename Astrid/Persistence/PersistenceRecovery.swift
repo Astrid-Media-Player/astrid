@@ -29,31 +29,40 @@ nonisolated enum AstridPersistenceRecovery {
         case startFresh
     }
 
-    static func recommendation(for failure: AstridPersistenceFailure) throws -> Recommendation {
+    static func recommendation(
+        for failure: AstridPersistenceFailure,
+        verifyCopy: (URL) throws -> Void = AstridPersistence.verifyRecoveryCopy
+    ) throws -> Recommendation {
         guard let store = failure.storeURL, failure.kind != .storeLocked, failure.kind != .backupFailed,
               try !exists(pendingDirectory(for: store)), try hasStoreFiles(at: store) else { return .retry }
         try checkAccess(to: store)
         let directory = AstridPersistenceBackup.defaultDirectory(for: store)
-        if try exists(directory) {
-            let candidates = try AstridPersistenceBackup.candidates(in: directory)
-            for backup in candidates {
-                guard (try? AstridPersistenceBackup.validateBackup(at: backup)) != nil else { continue }
+        guard try exists(directory) else { return .startFresh }
+        var firstFailure: Error?
+        for backup in try AstridPersistenceBackup.candidates(in: directory) {
+            do {
                 let date = try backup.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
-                guard let date else { continue }
-                // Integrity and a recognised schema alone cannot prove a
-                // particular migration succeeds. Never test on the archive.
+                guard let date else { throw CocoaError(.fileReadUnknown) }
+                // Restore validates the source before copying. Only migrate the disposable copy.
                 let scratch = FileManager.default.temporaryDirectory.appending(
                     path: UUID().uuidString, directoryHint: .isDirectory)
                 defer { try? FileManager.default.removeItem(at: scratch) }
                 let copy = scratch.appending(path: "verification.store")
                 try AstridPersistenceBackup.restore(backup, to: copy)
-                do {
-                    try AstridPersistence.verifyRecoveryCopy(at: copy)
-                    return .restore(backup, date)
-                } catch {
-                    AstridPersistenceDiagnostics.recordBackupEvent("Backup migration failed", error: error)
-                }
+                try verifyCopy(copy)
+                return .restore(backup, date)
+            } catch let error as AstridPersistenceBackupError where error.invalidBackup {
+                continue
+            } catch {
+                if AstridPersistenceFailure.classify(error) == .newerOrUnknownSchema { continue }
+                AstridPersistenceDiagnostics.recordBackupEvent("Backup verification incomplete", error: error)
+                if firstFailure == nil { firstFailure = error }
             }
+        }
+        if let firstFailure {
+            throw AstridPersistenceRecoveryError(
+                message: "Could not verify a backup. Check folder permissions and free disk space, "
+                    + "close other apps using the backup and try again. \(firstFailure.localizedDescription)")
         }
         return .startFresh
     }
@@ -185,7 +194,8 @@ nonisolated enum AstridPersistenceRecovery {
         do {
             _ = try AstridPersistence.preflight(storeURL: store)
         } catch AstridPersistencePreflightError.unsupportedStoreVersion,
-                AstridPersistencePreflightError.storeProbeFailed {
+                AstridPersistencePreflightError.storeProbeFailed,
+                AstridPersistencePreflightError.invalidStore {
             // These are precisely the files recovery can set aside.
         }
     }
