@@ -131,6 +131,12 @@ extension DownloadManager {
         _ existing: OfflineDownloadRecord, entry: DownloadEntry,
         facts: DownloadItemFacts?
     ) -> OfflineDownloadRecord {
+        // Revocation policy decides whether the file goes away, even when
+        // the server also advanced its revision.
+        if entry.status == "revoked" {
+            existing.serverStatus = entry.status
+            return existing
+        }
         if let replacement = replacementRecord(for: existing) {
             if var snapshot = replacement.snapshot {
                 snapshot.update(from: entry)
@@ -292,7 +298,7 @@ extension DownloadManager {
 
     private func startReplacementTransfer(_ record: OfflineDownloadRecord) {
         let downloadID = record.downloadID
-        guard !isRetired, canChangeFiles, !isHeldForNetwork,
+        guard !isRetired, !awaitingRegistryRefresh, canChangeFiles, !isHeldForNetwork,
               replacementRecords[downloadID]?.phase == .downloading,
               waits[downloadID] == nil, replacementTasks[downloadID] == nil else { return }
         if let row = replacementRecords[downloadID], row.stagingID == nil {

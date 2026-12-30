@@ -90,6 +90,7 @@ struct DownloadsContractDecodingTests {
 
         let manifest = try JSONDecoder().decode(DownloadManifest.self, from: manifestFixture)
         #expect(manifest.downloadID == "entry")
+        #expect(manifest.stableIdentity?.providerIDs == ["tmdb": "42"])
         #expect(manifest.mediaFileID == "42")
         #expect(manifest.title == "Synthetic film")
         #expect(manifest.artworkURLs.poster == "/api/v2/downloads/entry/artwork/poster")

@@ -22,7 +22,7 @@ extension DownloadManager {
     }
 
     /// After wake, bring pending automatic retries forward, repair local rows,
-    /// start queued transfers and reconcile both the registry and offline
+    /// reconcile the registry before starting queued transfers and flush offline
     /// progress. Network failures during sleep become immediate attempts
     /// instead of waiting out the remaining backoff.
     func handleWake() {
@@ -41,9 +41,7 @@ extension DownloadManager {
             notify()
             return
         }
-        reloadLocal()
-        startPendingTransfers()
-        sync()
+        refreshRegistry()
         flushOfflineProgress()
         notify()
     }
