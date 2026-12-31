@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 mkdir -p "$scratch"/{Astrid,Frontend/src,Scripts/lib}
-cp Scripts/{check,check-frontend,check-staged,swiftformat,swiftlint}.sh "$scratch/Scripts/"
+cp Scripts/{check,check-frontend,check-persistence,check-staged,swiftformat,swiftlint}.sh "$scratch/Scripts/"
 cp Scripts/lib/swift-tool.sh "$scratch/Scripts/lib/"
 cp .swiftformat "$scratch/"
 cp Frontend/biome.json "$scratch/Frontend/"
@@ -52,7 +52,7 @@ export PATH="$scratch/bin:$PATH"
 export AUDIT_LOG="$scratch/audits"
 printf '%s\n' '#!/bin/bash' 'echo audit >> "$AUDIT_LOG"' > bin/node
 printf '%s\n' '#!/bin/bash' 'if [[ $1 == test ]]; then exit 7; fi' > bin/npm
-for tool in bin/xcodebuild Scripts/swiftformat.sh Scripts/{test,check-dev-scripts,check-ci,check-swiftformat,test-checks,check-staged,check-persistence}.sh; do
+for tool in bin/xcodebuild Scripts/swiftformat.sh Scripts/{test,check-dev-scripts,check-ci,check-swiftformat,test-checks,check-staged}.sh; do
     printf '%s\n' '#!/bin/bash' 'exit 0' > "$tool"
 done
 chmod +x bin/* Scripts/*.sh
@@ -71,6 +71,89 @@ for mode in --swift --frontend --all; do
         grep -q 'FAIL Frontend' log
     fi
 done
+
+# Updating the bundle runs the same frontend checks and publishes one build.
+export NPM_LOG="$scratch/npm-calls"
+cat > bin/npm <<'EOF'
+#!/bin/bash
+set -eu
+printf '%s\n' "$*" >> "$NPM_LOG"
+case "$*" in
+    test) exit "${TEST_STATUS:-0}" ;;
+    'run build -- --outDir '*)
+        mkdir -p "$5"
+        echo generated > "$5/index.html"
+        exit "${BUILD_STATUS:-0}"
+        ;;
+esac
+EOF
+mkdir Frontend/dist
+echo old > Frontend/dist/index.html
+echo obsolete > Frontend/dist/obsolete.js
+expect_failure 'Frontend/dist is stale' Scripts/check-frontend.sh --build
+[[ $(cat Frontend/dist/index.html) == old ]]
+for failure in TEST_STATUS=7 BUILD_STATUS=8; do
+    status=0
+    BASE=HEAD env "$failure" Scripts/check-frontend.sh --update-dist > log 2>&1 || status=$?
+    [[ $status == "${failure#*=}" && $(cat Frontend/dist/index.html) == old ]]
+done
+echo heroicons > Frontend/src/forbidden.ts
+expect_failure 'Use Phosphor icons' env BASE=HEAD Scripts/check-frontend.sh --update-dist
+[[ $(cat Frontend/dist/index.html) == old ]]
+rm Frontend/src/forbidden.ts
+
+cat > bin/mv <<'EOF'
+#!/bin/bash
+if [[ $2 == . && $1 != */previous/dist ]]; then exit 9; fi
+exec /bin/mv "$@"
+EOF
+chmod +x bin/mv
+status=0
+BASE=HEAD Scripts/check-frontend.sh --update-dist > log 2>&1 || status=$?
+[[ $status == 9 && $(cat Frontend/dist/index.html) == old && -f Frontend/dist/obsolete.js ]]
+rm bin/mv
+
+: > "$NPM_LOG"
+BASE=HEAD Scripts/check-frontend.sh --update-dist
+[[ $(grep -c '^run build ' "$NPM_LOG") == 1 ]]
+grep -Fxq 'run lint' "$NPM_LOG"
+grep -Fxq 'test' "$NPM_LOG"
+[[ $(cat Frontend/dist/index.html) == generated && ! -e Frontend/dist/obsolete.js ]]
+Scripts/check-frontend.sh --build
+
+# Verify the persistence batch keeps every selector and reports runner failure.
+export PERSISTENCE_CALLS="$scratch/persistence-calls"
+cat > Scripts/test.sh <<'EOF'
+#!/bin/bash
+{ echo run; printf '%s\n' "$@"; } >> "$PERSISTENCE_CALLS"
+exit "${PERSISTENCE_STATUS:-0}"
+EOF
+cat > expected-persistence-calls <<'EOF'
+run
+PersistenceStartupTests
+PersistenceMigrationTests
+SchemaMigrationGuardTests
+PersistenceBackupTests
+PersistencePreflightTests
+PersistenceRuntimeFailureTests
+PersistenceRecoveryTests
+PersistenceStorageExhaustionTests
+PersistenceProcessTerminationTests
+PersistenceIsolationTests
+DownloadLibraryConsistencyTests
+EOF
+Scripts/check-persistence.sh --tests
+diff -u expected-persistence-calls "$PERSISTENCE_CALLS"
+: > "$PERSISTENCE_CALLS"
+status=0
+PERSISTENCE_STATUS=65 Scripts/check-persistence.sh --tests --app missing.app > log 2>&1 || status=$?
+[[ $status == 1 ]]
+grep -Fq 'production ModelContainer/ModelConfiguration/ModelContext creation is centralised' log
+grep -Fq 'FAIL  persistence regression test suites' log
+grep -Fq 'FAIL  packaged app not found' log
+grep -Fq 'Persistence checks failed: 2' log
+diff -u expected-persistence-calls "$PERSISTENCE_CALLS"
+
 printf '%s\n' '#!/bin/bash' 'echo 0.0.0' > bin/swiftlint
 printf '%s\n' '#!/bin/bash' 'exit 7' > bin/curl
 chmod +x bin/*

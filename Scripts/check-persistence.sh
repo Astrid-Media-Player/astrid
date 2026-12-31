@@ -207,19 +207,20 @@ fi
 
 run_tests() {
   echo "==> Persistence regression tests"
-  local status=0
-  Scripts/test.sh PersistenceStartupTests || status=$?
-  Scripts/test.sh PersistenceMigrationTests || status=$?
-  Scripts/test.sh SchemaMigrationGuardTests || status=$?
-  Scripts/test.sh PersistenceBackupTests || status=$?
-  Scripts/test.sh PersistencePreflightTests || status=$?
-  Scripts/test.sh PersistenceRuntimeFailureTests || status=$?
-  Scripts/test.sh PersistenceRecoveryTests || status=$?
-  Scripts/test.sh PersistenceStorageExhaustionTests || status=$?
-  Scripts/test.sh PersistenceProcessTerminationTests || status=$?
-  Scripts/test.sh PersistenceIsolationTests || status=$?
-  Scripts/test.sh DownloadLibraryConsistencyTests || status=$?
-  if [ "$status" -eq 0 ]; then
+  # The exhaustion tests fill their own disk images and termination tests
+  # signal only their own child processes. Both also share CI's test host.
+  if "$SCRIPT_DIR/test.sh" \
+    PersistenceStartupTests \
+    PersistenceMigrationTests \
+    SchemaMigrationGuardTests \
+    PersistenceBackupTests \
+    PersistencePreflightTests \
+    PersistenceRuntimeFailureTests \
+    PersistenceRecoveryTests \
+    PersistenceStorageExhaustionTests \
+    PersistenceProcessTerminationTests \
+    PersistenceIsolationTests \
+    DownloadLibraryConsistencyTests; then
     pass "all persistence regression suites"
   else
     fail "persistence regression test suites"

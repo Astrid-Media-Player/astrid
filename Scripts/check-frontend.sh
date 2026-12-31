@@ -3,8 +3,8 @@ set -euo pipefail
 cd "$(dirname "$0")/../Frontend"
 if (( $# > 1 )); then echo 'Choose one frontend check mode.' >&2; exit 2; fi
 case "${1:---all}" in
-    --lint|--build|--all|--after-audit) mode=${1:---all} ;;
-    *) echo 'usage: Scripts/check-frontend.sh [--lint|--build|--all]' >&2; exit 2 ;;
+    --lint|--build|--all|--after-audit|--update-dist) mode=${1:---all} ;;
+    *) echo 'usage: Scripts/check-frontend.sh [--lint|--build|--all|--update-dist]' >&2; exit 2 ;;
 esac
 if [[ ! -x node_modules/.bin/biome || ! -x node_modules/.bin/vite ]]; then
     echo 'Install dependencies first with (cd Frontend && npm ci)' >&2
@@ -32,18 +32,50 @@ if [[ $mode != --build ]]; then
 fi
 if [[ $mode != --lint ]]; then
     npm test
-    scratch=$(mktemp -d)
-    trap 'rm -rf "$scratch"' EXIT
-    npm run build -- --outDir "$scratch/dist"
-    if ! diff -qr dist "$scratch/dist"; then
-        echo 'Frontend/dist is stale. Run (cd Frontend && npm run build) and review the assets.' >&2
-        exit 1
+    if [[ $mode == --update-dist ]]; then
+        # Keep both moves on the checkout's filesystem.
+        mkdir -p build
+        scratch=$(mktemp -d "$PWD/build/dist.XXXXXX")
+    else
+        scratch=$(mktemp -d)
     fi
+    cleanup_build() {
+        # Restore the previous bundle if publishing failed between the moves.
+        local previous="$scratch/previous/dist"
+        if [[ -e $previous || -L $previous ]] && [[ ! -e dist && ! -L dist ]]; then
+            if ! mv "$previous" .; then
+                echo "Previous bundle saved at $previous" >&2
+                return
+            fi
+        fi
+        rm -rf "$scratch"
+    }
+    trap cleanup_build EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    npm run build -- --outDir "$scratch/dist"
     if grep -rInE 'lucide|heroicons' src; then
         echo 'Use Phosphor icons in Frontend/src.' >&2
         exit 1
     else
         status=$?
         [[ $status == 1 ]] || exit "$status"
+    fi
+    if [[ $mode == --update-dist ]]; then
+        [[ -f $scratch/dist/index.html ]] || { echo 'Build did not generate index.html.' >&2; exit 1; }
+        if [[ -e dist || -L dist ]]; then
+            mkdir "$scratch/previous"
+            mv dist "$scratch/previous/"
+        fi
+        mv "$scratch/dist" .
+        echo 'Updated Frontend/dist. Review and stage the generated assets with the source.'
+    elif diff -qr dist "$scratch/dist"; then
+        :
+    else
+        status=$?
+        if [[ $status == 1 || ! -d dist ]]; then
+            echo 'Frontend/dist is stale or missing. Run Scripts/check-frontend.sh --update-dist and review the assets.' >&2
+        fi
+        exit "$status"
     fi
 fi

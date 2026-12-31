@@ -304,7 +304,7 @@ rest. If a change spans several rows, run each one that applies.
 | Swift | `Scripts/swiftformat.sh --lint`, `Scripts/swiftlint.sh lint --strict` and `Scripts/test.sh SuiteName` for each affected suite |
 | Persistence or migrations | The Swift checks, `Scripts/check-persistence.sh --source` and `Scripts/check-persistence.sh --tests` |
 | Xcode project, packages or Swift code used across the app | `Scripts/check.sh --swift` |
-| Frontend | `Scripts/check.sh --frontend` |
+| Frontend | `Scripts/check.sh --frontend`, or `Scripts/check-frontend.sh --update-dist` when regenerating assets |
 | Bridge messages | The Swift and frontend checks, with `Scripts/test.sh WebBridgeContractTests` |
 | Workflows or shell scripts | `Scripts/check-ci.sh` |
 | Check scripts | `Scripts/check-ci.sh` and `Scripts/test-checks.sh` |
