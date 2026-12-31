@@ -3298,6 +3298,8 @@ button.astrid-detail__upcoming:focus-visible {
 }
 
 .astrid-settings__nav-item {
+  position: relative;
+  z-index: 1;
   --nav-text: var(--text-secondary);
   --nav-icon: var(--text-tertiary);
   --nav-hover: var(--hover-wash);

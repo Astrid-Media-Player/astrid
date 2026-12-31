@@ -2,7 +2,7 @@ import { useStoredChoice } from "../../hooks/useStoredChoice";
 import { SearchInput } from "../../components/forms/SearchInput";
 import { useCallback, useRef, useLayoutEffect } from "react";
 import { Icon } from "../../components/common/Icon";
-import { SidebarRow } from "../../components/layout/SidebarRow";
+import { SidebarIndicator, SidebarRow } from "../../components/layout/SidebarRow";
 import { ProfileImage } from "../../components/media/ProfileImage";
 import type { PreferencesState } from "../../bridge/types";
 import { formatCount, t } from "../../i18n";
@@ -151,6 +151,7 @@ export function SettingsSidebar({
           aria-label={searching ? t("Settings search results") : undefined}
           onKeyDown={onListKeyDown}
         >
+          <SidebarIndicator />
           {groups.map((entry) => {
             const [visibilityState, setVisibility] =
               visibility[entry.group === "mac" ? "settings" : entry.group];

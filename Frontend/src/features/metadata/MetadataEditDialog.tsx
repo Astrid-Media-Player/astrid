@@ -15,7 +15,7 @@ import { kindName, useLibraryTerms } from "../../libraryTerms";
 import { Notice } from "../../components/common/Notice";
 import { Button } from "../../components/common/Button";
 import { SheetHeader } from "../../components/common/SheetHeader";
-import { SidebarRow } from "../../components/layout/SidebarRow";
+import { SidebarIndicator, SidebarRow } from "../../components/layout/SidebarRow";
 import { Tooltip } from "../../components/common/Tooltip";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -389,6 +389,7 @@ export function MetadataEditDialog({
           </div>
           <nav className="astrid-settings__nav" aria-label={t("Metadata sections")}>
             <div className="astrid-settings__nav-list" role="tablist" aria-orientation="vertical">
+              <SidebarIndicator />
               {tabs.map((spec, index) => {
                 const selected = spec.id === activeTab?.id;
                 return (

@@ -248,22 +248,21 @@
   border-radius: var(--radius-md);
   background-color: var(--selection);
   pointer-events: none;
-  opacity: 0;
+  display: none;
   will-change: transform, width, height;
   transition:
     transform var(--motion-glide),
     width var(--motion-glide),
-    height var(--motion-glide),
-    opacity 140ms ease;
+    height var(--motion-glide);
 }
 
 .astrid-sidebar__pill[data-ready] {
-  opacity: 1;
+  display: block;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .astrid-sidebar__pill {
-    transition: opacity 120ms ease;
+    transition: none;
   }
 }
 
@@ -335,7 +334,6 @@
 }
 
 .astrid-nav-row[data-selected] {
-  background-color: var(--accent-soft);
   color: var(--selection-text);
   font-weight: var(--weight-medium);
 }
@@ -352,12 +350,6 @@
 
 .astrid-sidebar__row {
   font-size: var(--text-sidebar);
-}
-
-/* The indicator behind the row draws the selected background, so the row
- * itself stays transparent while the pill travels between destinations. */
-.astrid-sidebar__row[data-selected] {
-  background-color: transparent;
 }
 
 .astrid-sidebar[data-compact] .astrid-sidebar__row {
