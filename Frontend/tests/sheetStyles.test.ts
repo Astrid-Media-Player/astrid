@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import search from "../src/features/search/SearchField.css?inline";
 import base from "../src/styles/base.css?inline";
 import layout from "../src/styles/layout.css?inline";
 import screens from "../src/styles/screens.css?inline";
@@ -97,4 +98,16 @@ it("uses a single field edge for forms and search, with distinct errors and High
   expect(base).toMatch(
     /data-contrast="high"\]\s+:is\([^)]*\.astrid-input:focus[^}]*outline: 2px solid var\(--focus-ring\)/,
   );
+});
+
+it("distinguishes toolbar search at rest and leaves the focus edge to the shared field", () => {
+  const field = /\.astrid-toolbar \.astrid-global-search \{([^}]*)\}/.exec(search)![1]!;
+  expect(field).toContain("background: var(--surface-raised)");
+  expect(field).toContain("border-color: var(--border-strong)");
+  expect(search).toMatch(
+    /\.astrid-search-field__icon,\s*\.astrid-toolbar \.astrid-global-search > \.astrid-search-field__input::placeholder \{\s*color: var\(--text-secondary\)/,
+  );
+  const focused = /\.astrid-global-search:focus-within \{([^}]*)\}/.exec(search)![1]!;
+  expect(focused).toContain("background: var(--surface-active)");
+  expect(focused).not.toMatch(/border|outline|box-shadow/);
 });

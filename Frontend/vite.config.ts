@@ -110,7 +110,7 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
-    css: { include: [/(tokens|base|layout|screens|seasonal|posterGlow)\.css/] },
+    css: { include: [/(tokens|base|layout|screens|seasonal|posterGlow|SearchField)\.css/] },
     globals: true,
     include: ["tests/**/*.test.{ts,tsx}"],
     setupFiles: ["./tests/setup.ts"],
