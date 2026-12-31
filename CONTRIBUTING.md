@@ -280,8 +280,14 @@ for filters, failure handling and the fallback command. The
 native tests and frontend checks, including the committed bundle comparison.
 CI runs on pull requests and on pushes to `main`.
 The macOS job is skipped on a pull request when every changed file is on the
-workflow's list of files that job does not use. GitHub counts the skipped job
-as a passed check.
+workflow's allowlist of files that job does not use. Frontend-only
+`Frontend/tests/**/*.test.ts` and `*.test.tsx` changes also skip macOS:
+the Linux job still runs the full frontend tests, typecheck, build and bundle
+comparison. Helpers, fixtures, configuration, generated assets and unknown
+paths require macOS, as do mixed changes that include native inputs. GitHub
+counts the skipped job as a passed check. The conservative classifier and its
+regression tests live in `Scripts/lib/ci_changes.py` and
+`Scripts/test_ci_changes.py`; update them if native build inputs change.
 
 ## Pull requests
 
