@@ -154,6 +154,10 @@ enum AstridTokens {
 
     /// `--playback-track`: keep the contrast with the progress fill independent of the video.
     static let playbackTrack = rgb(0x101012)
+    /// Keep the full volume range visible when the video behind the track is dark.
+    @MainActor static func volumeTrackEdge(_ contrast: ColorSchemeContrast) -> Color {
+        contrast == .increased || AstridFont.profile.highContrast ? rgb(0xDDDDDD) : rgb(0x77777C)
+    }
     /// The empty portion of an unavailable timeline control.
     static let scrubberTrack = rgba(0xFFFFFF, 0.30, increased: 0x888888)
     /// The buffered range behind the playhead.

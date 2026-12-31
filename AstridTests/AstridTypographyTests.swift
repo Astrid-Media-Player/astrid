@@ -22,7 +22,7 @@ struct AstridTypographyTests {
     }
 
     @Test(arguments: [ColorSchemeContrast.standard, .increased])
-    func playbackProgressStandsOutAgainstTheTrack(contrast: ColorSchemeContrast) throws {
+    func playbackProgressAndVolumeEdgeStandOutAgainstTheTrack(contrast: ColorSchemeContrast) throws {
         func luminance(_ color: Color) throws -> CGFloat {
             let rgb = try #require(NSColor(color).usingColorSpace(.sRGB))
             #expect(rgb.alphaComponent == 1)
@@ -33,7 +33,9 @@ struct AstridTypographyTests {
         }
         let fill = try luminance(AstridTokens.playbackProgress(contrast))
         let track = try luminance(AstridTokens.playbackTrack)
+        let edge = try luminance(AstridTokens.volumeTrackEdge(contrast))
         #expect((fill + 0.05) / (track + 0.05) >= 3)
+        #expect((edge + 0.05) / (track + 0.05) >= (contrast == .increased ? 7 : 3))
     }
 
     @Test func fieldFocusStrengthensWithContrast() {

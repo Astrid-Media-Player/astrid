@@ -47,6 +47,11 @@ struct PlayerVolumeControl: View {
                 Capsule()
                     .fill(AstridTokens.playbackTrack)
                     .frame(height: 3)
+                    .background {
+                        Capsule().inset(by: -1)
+                            .fill(AstridTokens.volumeTrackEdge(contrast))
+                            .allowsHitTesting(false)
+                    }
                 Capsule()
                     .fill(AstridTokens.playbackProgress(contrast))
                     .frame(width: max(0, width * level), height: 3)
