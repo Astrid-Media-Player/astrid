@@ -309,6 +309,13 @@ squash merge uses it as the commit message.
   bytes. Preserve the command's exit status and inspect failures as needed.
 - Run focused checks during iteration. Before committing or pushing, follow
   CONTRIBUTING's changed-area checks; do not repeat unchanged passing checks.
+  `Scripts/check.sh --frontend` already tests, typechecks, builds and compares
+  `dist`; do not separately typecheck or build the same unchanged inputs first.
+- Batch related Swift suite names in one `Scripts/test.sh SuiteA SuiteB` run
+  when their isolation permits. Its timeout applies to the whole batch.
+  `--wait` waits for an active run **then starts the requested tests**; with no
+  selectors it starts the full suite. Use `--status` to inspect, and read the
+  recorded result rather than treating its exit code as a passing test.
 - Delegate only substantial independent work. Avoid duplicate builds or tests
   unless relevant inputs changed.
 - Avoid unnecessarily re-reading diffs or pull requests. Use `git status -sb`
@@ -318,8 +325,9 @@ squash merge uses it as the commit message.
   checks and review of delegated changes.
 - When monitoring a PR, inspect checks for the latest pushed commit and review
   comments created after the last push. Check CI once after pushing and again
-  after a fix. Use `gh pr checks`, then
-  `gh run view <run-id> --log-failed | tail -n 80`. Avoid dumping full logs.
+  after a fix. Pending is not passing. If asked to wait, use one foreground
+  `gh pr checks --watch --interval 60 --fail-fast` rather than repeated agent
+  polling. Inspect bounded failed-job excerpts, not full logs.
 - Address review feedback with new commits on the same branch; the squash
   merge collapses them.
 - Do not reply to pull request review comments or post PR comments for routine

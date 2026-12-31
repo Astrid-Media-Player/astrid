@@ -47,26 +47,10 @@ jobs:
         id: files
         run: |
           set -euo pipefail
-          unused=(
-            '[^/]+\.md'
-            '(docs|images|\.agents|\.claude)/.+'
-            '\.github/(ISSUE_TEMPLATE/.+|pull_request_template\.md|actionlint\.yaml|workflows/release\.yml)'
-            '\.swiftformat|t3\.json|Frontend/README\.md'
-            'Scripts/(release|test_release)\.py'
-            'Scripts/(build-app|check|check-ci|check-dev-scripts|check-frontend|check-staged|check-swiftformat)\.sh'
-            'Scripts/(doctor|run|silo-server|start-dev|swiftformat|test-checks|watch-swift)\.sh'
-            'Scripts/(check-aether\.mjs|lib/(audit-raw-strings\.mjs|dev-lib\.sh|dev-setsid\.c))'
-          )
-          pattern="$(IFS='|'; echo "${unused[*]}")"
-          # List both sides of a rename, so moving a file out of the app counts.
-          changed="$(git diff --name-only --no-renames HEAD^1 HEAD)"
-          native=true
-          if [[ -n "$changed" ]]; then
-            status=0
-            used="$(grep -vxE "$pattern" <<< "$changed")" || status=$?
-            if [[ $status == 1 ]]; then native=false; fi
-            printf 'Files that need the macOS job:\n%s\n' "${used:-none}"
-          fi
+          # List both sides of renames. NUL delimiters preserve unusual paths;
+          # the classifier requires macOS for anything it cannot safely identify.
+          native="$(git diff --name-only --no-renames -z HEAD^1 HEAD | python3 Scripts/lib/ci_changes.py)"
+          echo "macOS required: $native"
           echo "native=$native" >> "$GITHUB_OUTPUT"
 
   macos:
@@ -313,6 +297,9 @@ jobs:
 
       - name: Check workflows and scripts
         run: PATH="$HOME/.cache/astrid-ci/actionlint:$PATH" Scripts/check-ci.sh
+      - name: Test macOS CI change classification
+        run: python3 -B Scripts/test_ci_changes.py
+
       - name: Test draft release publication
         run: python3 -B Scripts/test_release.py
       - name: Check Swift formatting
