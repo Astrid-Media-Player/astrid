@@ -454,13 +454,16 @@ export function HomeShell({
   // The scrolling page element and the per-page scroll memory: returning to a
   // page (Back, a title's neighbour, after playback) restores where it was.
   const pageRef = useRef<HTMLElement>(null);
-  const visibleRouteKey = routeKey(route);
-  useScrollRestoration(
-    pageRef,
-    visibleRouteKey,
-    route.kind === "section" && !!route.calendarTarget,
-  );
-  useFocusRestoration(pageRef, visibleRouteKey);
+  const scrollKey = routeKey(route);
+  // Search refinements keep the same view, with scroll memory for each query and scope.
+  const pageKey =
+    route.kind === "search"
+      ? route.query.trim()
+        ? "search:results"
+        : "search:explore"
+      : scrollKey;
+  useScrollRestoration(pageRef, scrollKey, route.kind === "section" && !!route.calendarTarget);
+  useFocusRestoration(pageRef, pageKey);
   // Navigates to a page. Moving between top-level sidebar sections resets the
   // history (they are peers, not a trail); drilling into a title, person,
   // section browser or search pushes the page being left so Back can return.
@@ -1714,7 +1717,7 @@ export function HomeShell({
             <main ref={pageRef} className="astrid-page" tabIndex={-1} aria-label={pageName}>
               {/* Replay the enter transition when the visible page changes. */}
               <div
-                key={visibleRouteKey}
+                key={pageKey}
                 className="astrid-page__transition"
                 {...(serverPageDisabled ? { inert: "" } : {})}
               >
@@ -1957,8 +1960,7 @@ export function clearedSearchRoute(route: Route): Route {
   return { kind: "search", query: "", scope: undefined, genre: route.genre, from: route.from };
 }
 
-/** The identity of the visible page. Refining results and opening the
- * collection editor keep the page underneath mounted. */
+/** Identifies a route for navigation and scroll restoration. */
 export function routeKey(route: Route): string {
   switch (route.kind) {
     case "section":
@@ -1968,7 +1970,7 @@ export function routeKey(route: Route): string {
     case "person":
       return `person:${route.personID}`;
     case "search":
-      return route.query.trim() ? "search:results" : "search:explore";
+      return `search:${route.query}\u0000${route.scope ?? ""}`;
     case "browse":
       return `browse:${route.scope}:${route.libraryID ?? "-"}:${route.sectionID}`;
     case "collection":

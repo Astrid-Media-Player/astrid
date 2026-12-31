@@ -77,7 +77,7 @@ function searchState(query: string, scope = "video"): SearchState {
   };
 }
 
-function harness() {
+function harness(searchSuggestions = suggestions) {
   const posts: BridgeRequest[] = [];
   const { receive, bridge } = createShim((request) => posts.push(request));
   const client = new BridgeClient(bridge);
@@ -114,7 +114,7 @@ function harness() {
           });
         });
       } else if (post.command === "search.suggestions") {
-        await act(async () => receive({ id: post.id, ok: true, result: suggestions }));
+        await act(async () => receive({ id: post.id, ok: true, result: searchSuggestions }));
       } else if (post.command === "search.facets") {
         await act(async () => receive({ id: post.id, ok: true, result: facets }));
       }
@@ -243,19 +243,44 @@ describe("clearing the search query", () => {
       h.cleanup();
     }
   });
-  it("keeps the submitted cards mounted while another query loads", async () => {
-    const h = harness();
+  it("restores scroll per query and scope while keeping the results mounted", async () => {
+    const h = harness({
+      ...suggestions,
+      scopesAvailable: true,
+      scopes: [
+        { id: "video_with_episodes", title: "All Video" },
+        { id: "movie", title: "Movies" },
+      ],
+    });
     try {
       await h.mount();
       await toResults(h);
       const card = document.querySelector(".astrid-search [data-card-id]");
       expect(card).not.toBeNull();
+      const page = document.querySelector<HTMLElement>("main.astrid-page")!;
+      Object.defineProperties(page, {
+        clientHeight: { value: 400 },
+        scrollHeight: { value: 1600 },
+      });
+      page.scrollTop = 750;
       const input = h.focusSearch();
-      await act(async () => input.focus());
-      await h.fill(input, "other");
-      await act(async () =>
-        input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })),
-      );
+      const submit = async (query: string) => {
+        await act(async () => input.focus());
+        await h.fill(input, query);
+        await act(async () =>
+          input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })),
+        );
+      };
+      const switchScope = async (label: string) => {
+        const button = Array.from(
+          document.querySelectorAll<HTMLButtonElement>('[aria-label="Search scope"] button'),
+        ).find((option) => option.textContent === label);
+        expect(button).toBeDefined();
+        await act(async () => button?.click());
+      };
+
+      await submit("other");
+      expect(page.scrollTop).toBe(0);
       expect(document.querySelector(".astrid-search [data-card-id]")).toBe(card);
       expect(document.querySelector('.astrid-search [aria-label="Loading…"]')).toBeNull();
       await h.answer();
@@ -265,6 +290,20 @@ describe("clearing the search query", () => {
           return post.command === "search.query" && payload.query === "other" && !payload.preview;
         }),
       ).toBe(true);
+
+      page.scrollTop = 420;
+      await switchScope("Movies");
+      expect(page.scrollTop).toBe(0);
+      expect(document.querySelector(".astrid-search [data-card-id]")).toBe(card);
+      await h.answer();
+
+      page.scrollTop = 300;
+      await switchScope("All Video");
+      expect(page.scrollTop).toBe(420);
+      await h.answer();
+
+      await submit("severance");
+      expect(page.scrollTop).toBe(750);
     } finally {
       h.cleanup();
     }
