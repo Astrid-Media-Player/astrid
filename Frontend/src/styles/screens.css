@@ -6680,6 +6680,7 @@ button.astrid-detail__upcoming:focus-visible {
 /* Segmented control: mutually exclusive pill buttons for small fixed option
  * sets (Show only Watched / Media, synced chart media and time window). */
 .astrid-segmented {
+  position: relative;
   display: inline-flex;
   flex-wrap: wrap;
   gap: 2px;
@@ -6690,7 +6691,30 @@ button.astrid-detail__upcoming:focus-visible {
   max-width: 100%;
 }
 
+.astrid-segmented__indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: none;
+  pointer-events: none;
+  border-radius: calc(var(--radius-md) - 3px);
+  background: var(--segment-selected);
+}
+
+.astrid-segmented__indicator[data-ready] {
+  display: block;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .astrid-segmented__indicator {
+    transition:
+      transform 180ms var(--ease-settle),
+      width 180ms var(--ease-settle);
+  }
+}
+
 .astrid-segmented__option {
+  position: relative;
   height: 28px;
   padding: 0 var(--space-3);
   border: none;
@@ -6713,7 +6737,6 @@ button.astrid-detail__upcoming:focus-visible {
 }
 
 .astrid-segmented__option:is([aria-pressed="true"], [aria-selected="true"]) {
-  background: var(--segment-selected);
   color: var(--text-primary);
 }
 
@@ -6723,6 +6746,8 @@ button.astrid-detail__upcoming:focus-visible {
   font-size: var(--text-caption2);
 }
 
+.astrid-segmented:has([aria-pressed="true"]:is(:disabled, [data-held]))
+  .astrid-segmented__indicator,
 .astrid-segmented__option:is(:disabled, [data-held]) {
   opacity: 0.5;
   cursor: default;

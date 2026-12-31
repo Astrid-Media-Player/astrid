@@ -3,6 +3,9 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { CollectionSheetNav } from "../src/features/collections/CollectionSheet";
 import layout from "../src/styles/layout.css?inline";
+import { SegmentedControl } from "../src/components/common/SegmentedControl";
+import { Tabs } from "../src/components/common/Tabs";
+import screens from "../src/styles/screens.css?inline";
 import { Sidebar } from "../src/components/layout/Sidebar";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -225,5 +228,48 @@ describe("sidebar selection indicator", () => {
     );
 
     await unmount();
+  });
+});
+
+describe("segmented selection indicator", () => {
+  it.each(["buttons", "tabs"])("tracks different widths and wrapped rows for %s", async (kind) => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const items = ["Auto", "HTTPS", "HTTP"].map((label) => ({ id: label, value: label, label }));
+    const render = (value: string) => {
+      const props = { value, onChange: render, ariaLabel: "Protocol" };
+      root.render(
+        kind === "tabs" ? (
+          <Tabs {...props} items={items} />
+        ) : (
+          <SegmentedControl {...props} options={items} />
+        ),
+      );
+    };
+    act(() => render("Auto"));
+    const group = container.querySelector<HTMLElement>(".astrid-segmented")!;
+    const indicator = group.querySelector<HTMLElement>(".astrid-segmented__indicator")!;
+    const buttons = group.querySelectorAll("button");
+    group.getBoundingClientRect = () => rect(20, 40, 150, 64);
+    buttons[1]!.getBoundingClientRect = () => rect(23, 99, 70, 28);
+    buttons[2]!.getBoundingClientRect = () => rect(53, 43, 56, 28);
+    act(() => buttons[1]!.click());
+    expect(indicator.style.transform).toBe("translate(59px, 3px)");
+    expect(indicator.style.width).toBe("70px");
+    act(() => buttons[2]!.click());
+    expect(indicator.style.transform).toBe("translate(3px, 33px)");
+    expect(indicator.style.width).toBe("56px");
+    expect(indicator.getAttribute("aria-hidden")).toBe("true");
+    act(() => render("missing"));
+    expect(indicator.hasAttribute("data-ready")).toBe(false);
+    await act(async () => root.unmount());
+    container.remove();
+  });
+
+  it("only animates the highlight when motion is allowed", () => {
+    expect(screens).toMatch(
+      /prefers-reduced-motion: no-preference\) \{\s*\.astrid-segmented__indicator \{[^}]*transform 180ms var\(--ease-settle\)/,
+    );
   });
 });

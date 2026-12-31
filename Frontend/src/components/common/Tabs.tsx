@@ -1,3 +1,4 @@
+import { SegmentIndicator } from "./SegmentedControl";
 import type { KeyboardEvent, ReactNode } from "react";
 
 export interface TabItem<ID extends string> {
@@ -49,6 +50,7 @@ export function Tabs<ID extends string>({
       aria-label={ariaLabel}
       onKeyDown={moveTabFocus}
     >
+      <SegmentIndicator />
       {items.map((item) => (
         <button
           key={item.id}
