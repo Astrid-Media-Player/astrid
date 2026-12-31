@@ -19,15 +19,19 @@ it("does not restyle shared controls for one kind of sheet", () => {
   );
 });
 
-it("keeps a closing dialog still under Reduce Motion", () => {
-  // These beat the plain `.astrid-dialog` rule, so they need their own reset.
-  for (const [overlay, dialog] of [
-    [".astrid-settings-overlay", ".astrid-settings"],
-    [".astrid-dialog-backdrop", ".astrid-dialog"],
-  ]) {
-    const rule = new RegExp(`\\${overlay}\\[data-closing\\] \\${dialog} \\{\\s*transform: none;`);
-    expect(sheets).toMatch(rule);
-  }
+it("only moves dialogs and sheets when motion is enabled", () => {
+  const motion = screens.slice(
+    screens.indexOf("--dialog-exit: 150ms"),
+    screens.indexOf(".astrid-dialog__title {"),
+  );
+  const [base, preferences] = motion.split("@media (prefers-reduced-motion: no-preference)");
+  const [lift, reduced] = preferences!.split("@media (prefers-reduced-motion: reduce)");
+  expect(base).toContain("--dialog-exit: 150ms");
+  expect(lift).toContain("translateY(10px) scale(0.99)");
+  expect(lift).toContain("translateY(8px) scale(0.965)");
+  expect(lift).toContain("translateY(4px) scale(0.985)");
+  expect(reduced).toContain("--dialog-exit: 120ms");
+  expect(base + reduced!).not.toContain("transform");
 });
 
 it("reads only custom properties that something defines", () => {

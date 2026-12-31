@@ -1,8 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { prefersReducedMotion } from "../utils/reducedMotion";
 
 /** How long a dialog or sheet takes to leave. Matches the `[data-closing]`
  * transitions of `.astrid-dialog` and `.astrid-settings` in screens.css. */
-export const DIALOG_CLOSE_MS = 180;
+export const DIALOG_CLOSE_MS = 150;
+export const dialogCloseDuration = () => (prefersReducedMotion() ? 120 : DIALOG_CLOSE_MS);
 
 /** False while `DialogPresence` keeps a dismissed dialog mounted to fade out. */
 export const DialogPresentContext = createContext(true);
@@ -33,7 +35,7 @@ export function useDialogTransition() {
   const requestClose = useCallback((action: () => void) => {
     if (timer.current !== undefined) return;
     setLeaving(true);
-    timer.current = window.setTimeout(action, DIALOG_CLOSE_MS);
+    timer.current = window.setTimeout(action, dialogCloseDuration());
   }, []);
 
   const closing = leaving || !present;

@@ -7,6 +7,26 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
+struct SubtitleBrowseOverlay: View {
+    let title: String
+    let browser: SubtitleBrowseModel?
+    let onDismiss: () -> Void
+
+    private func dismissIfIdle() {
+        // A stray click must not interrupt subtitle activation.
+        if browser?.isBusy == false { onDismiss() }
+    }
+
+    var body: some View {
+        AstridDialogLayer(isPresented: browser != nil, size: .sheet, onDismiss: dismissIfIdle) {
+            if let browser {
+                SubtitleBrowseDialog(title: title, browser: browser, onDismiss: onDismiss)
+                    .id(ObjectIdentifier(browser))
+            }
+        }
+    }
+}
+
 /// The **Browse Subtitles…** dialog: a dedicated, generous Astrid dialog
 /// drawn over the player picture. Its sections sit straight on the dialog, each
 /// under a small label, like a Settings page.
@@ -45,44 +65,35 @@ struct SubtitleBrowseDialog: View {
             let dialogWidth = min(Self.width, max(Self.minimumWidth, geometry.size.width - 64))
             // The list gives up height first when the window is short.
             let listHeight = max(Self.minimumListHeight, min(Self.listHeight, geometry.size.height - 360))
-            ZStack {
-                DialogBackdrop()
-                    .onTapGesture {
-                        // An operation that is activating a subtitle is not
-                        // abandoned by a stray click on the scrim; the close
-                        // control stays available for it.
-                        if !browser.isBusy { onDismiss() }
+            VStack(alignment: .leading, spacing: 16) {
+                header
+                searchSection
+                ZStack {
+                    VStack(alignment: .leading, spacing: 16) {
+                        resultsSection(listHeight: listHeight)
+                        uploadSection
                     }
-
-                VStack(alignment: .leading, spacing: 16) {
-                    header
-                    searchSection
-                    ZStack {
-                        VStack(alignment: .leading, spacing: 16) {
-                            resultsSection(listHeight: listHeight)
-                            uploadSection
-                        }
-                        if browser.isDropTargeted {
-                            dropOverlay
-                                .transition(.opacity)
-                        }
+                    if browser.isDropTargeted {
+                        dropOverlay
+                            .transition(.opacity)
                     }
                 }
-                .padding(24)
-                .frame(width: dialogWidth, alignment: .leading)
-                .background(AstridTokens.surfaceDialog)
-                .clipShape(RoundedRectangle(cornerRadius: AstridTokens.radiusXl, style: .continuous))
-                .overlay(alignment: .topTrailing) {
-                    AstridDialogCloseButton(onClose: requestDismiss)
-                        .disabled(browser.isBusy)
-                        .padding(12)
-                }
-                .shadow(color: .black.opacity(0.5), radius: 28, y: 8)
-                .shadow(color: .black.opacity(0.3), radius: 7, y: 2)
-                .accessibilityElement(children: .contain)
-                .accessibilityAddTraits(.isModal)
-                .announces(spokenStatus)
             }
+            .padding(24)
+            .frame(width: dialogWidth, alignment: .leading)
+            .background(AstridTokens.surfaceDialog)
+            .clipShape(RoundedRectangle(cornerRadius: AstridTokens.radiusXl, style: .continuous))
+            .overlay(alignment: .topTrailing) {
+                AstridDialogCloseButton(onClose: requestDismiss)
+                    .disabled(browser.isBusy)
+                    .padding(12)
+            }
+            .shadow(color: .black.opacity(0.5), radius: 28, y: 8)
+            .shadow(color: .black.opacity(0.3), radius: 7, y: 2)
+            .accessibilityElement(children: .contain)
+            .accessibilityAddTraits(.isModal)
+            .announces(spokenStatus)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .onAppear {
             DispatchQueue.main.async { isSearchFocused = true }

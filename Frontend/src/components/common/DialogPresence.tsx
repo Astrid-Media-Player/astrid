@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
-import { DIALOG_CLOSE_MS, DialogPresentContext } from "../../hooks/useDialogTransition";
+import { dialogCloseDuration, DialogPresentContext } from "../../hooks/useDialogTransition";
 
 /**
  * Keeps a dialog mounted while it fades out. Wrap the conditional dialog, whose
@@ -28,7 +28,7 @@ export function DialogPresence({ children }: { children: ReactNode }) {
     const timer = window.setTimeout(() => {
       last.current = null;
       setGone((count) => count + 1);
-    }, DIALOG_CLOSE_MS);
+    }, dialogCloseDuration());
     return () => window.clearTimeout(timer);
   }, [present]);
 

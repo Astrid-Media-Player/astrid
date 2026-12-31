@@ -3162,23 +3162,6 @@ button.astrid-detail__upcoming:focus-visible {
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
   pointer-events: none;
-  opacity: 0;
-  transition: opacity 220ms var(--ease-settle);
-}
-
-.astrid-settings-overlay[data-open]::before {
-  opacity: 1;
-}
-
-/* Closing: the sheet shrinks and fades a touch faster than it opened, then
- * the overlay unmounts after the transition (`useDialogTransition`). */
-.astrid-settings-overlay[data-closing]::before {
-  opacity: 0;
-  transition-duration: 180ms;
-}
-
-.astrid-settings-overlay[data-closing] {
-  pointer-events: none;
 }
 
 .astrid-settings {
@@ -3197,35 +3180,6 @@ button.astrid-detail__upcoming:focus-visible {
   box-shadow: var(--shadow-lg);
   color: var(--text-primary);
   overflow: hidden;
-  opacity: 0;
-  transform: scale(0.98) translateY(4px);
-  transition:
-    opacity 220ms var(--ease-settle),
-    transform 220ms var(--ease-settle);
-}
-
-.astrid-settings-overlay[data-open] .astrid-settings {
-  opacity: 1;
-  transform: scale(1) translateY(0);
-}
-
-.astrid-settings-overlay[data-closing] .astrid-settings {
-  opacity: 0;
-  transform: scale(0.99) translateY(3px);
-  transition-duration: 180ms;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .astrid-settings-overlay::before,
-  .astrid-settings {
-    transition: opacity 120ms ease;
-  }
-
-  .astrid-settings,
-  .astrid-settings-overlay[data-open] .astrid-settings,
-  .astrid-settings-overlay[data-closing] .astrid-settings {
-    transform: none;
-  }
 }
 
 /* The close button sits in the modal's top-right corner, over the content
@@ -3944,23 +3898,6 @@ button.astrid-detail__upcoming:focus-visible {
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
   pointer-events: none;
-  opacity: 0;
-  transition: opacity 220ms var(--ease-settle);
-}
-
-.astrid-dialog-backdrop[data-open]::before {
-  opacity: 1;
-}
-
-/* Closing: the backdrop fades and the dialog shrinks a touch faster than it
- * opened, then unmounts after the transition (`useDialogTransition`). */
-.astrid-dialog-backdrop[data-closing]::before {
-  opacity: 0;
-  transition-duration: 180ms;
-}
-
-.astrid-dialog-backdrop[data-closing] {
-  pointer-events: none;
 }
 
 .astrid-dialog {
@@ -3975,34 +3912,81 @@ button.astrid-detail__upcoming:focus-visible {
   background: var(--surface-dialog);
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-lg);
-  opacity: 0;
-  transform: scale(0.98) translateY(4px);
-  transition:
-    opacity 220ms var(--ease-settle),
-    transform 220ms var(--ease-settle);
 }
 
+/* Fade the scrim in place. Only the card lifts, with less scaling on a
+ * large sheet. Keep exits in sync with dialogCloseDuration. */
+.astrid-settings-overlay,
+.astrid-dialog-backdrop {
+  --dialog-exit: 150ms;
+  --dialog-fade: 155ms;
+  --scrim-fade: 180ms;
+}
+
+.astrid-settings-overlay::before,
+.astrid-dialog-backdrop::before {
+  opacity: 0;
+  transition: opacity var(--scrim-fade) ease;
+}
+
+.astrid-settings,
+.astrid-dialog {
+  opacity: 0;
+  transition: opacity var(--dialog-fade) ease;
+}
+
+.astrid-settings-overlay[data-open]::before,
+.astrid-dialog-backdrop[data-open]::before,
+.astrid-settings-overlay[data-open] .astrid-settings,
 .astrid-dialog-backdrop[data-open] .astrid-dialog {
   opacity: 1;
-  transform: scale(1) translateY(0);
 }
 
-.astrid-dialog-backdrop[data-closing] .astrid-dialog {
-  opacity: 0;
-  transform: scale(0.99) translateY(3px);
-  transition-duration: 180ms;
+.astrid-settings-overlay[data-closing],
+.astrid-dialog-backdrop[data-closing] {
+  pointer-events: none;
+  --dialog-fade: var(--dialog-exit);
+  --scrim-fade: var(--dialog-exit);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .astrid-settings {
+    transform: translateY(10px) scale(0.99);
+    --dialog-lift: 260ms;
+  }
+
+  .astrid-dialog {
+    transform: translateY(8px) scale(0.965);
+    --dialog-lift: 240ms;
+  }
+
+  .astrid-settings,
+  .astrid-dialog {
+    transition:
+      opacity var(--dialog-fade) ease,
+      transform var(--dialog-lift) var(--ease-settle);
+  }
+
+  .astrid-settings-overlay[data-open] .astrid-settings,
+  .astrid-dialog-backdrop[data-open] .astrid-dialog {
+    transform: translateY(0) scale(1);
+  }
+
+  .astrid-settings-overlay[data-closing] .astrid-settings,
+  .astrid-dialog-backdrop[data-closing] .astrid-dialog {
+    transform: translateY(4px) scale(0.985);
+    transition:
+      opacity var(--dialog-exit) ease,
+      transform var(--dialog-exit) cubic-bezier(0.4, 0, 1, 1);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .astrid-dialog-backdrop::before,
-  .astrid-dialog {
-    transition: opacity 120ms ease;
-  }
-
-  .astrid-dialog,
-  .astrid-dialog-backdrop[data-open] .astrid-dialog,
-  .astrid-dialog-backdrop[data-closing] .astrid-dialog {
-    transform: none;
+  .astrid-settings-overlay,
+  .astrid-dialog-backdrop {
+    --dialog-exit: 120ms;
+    --dialog-fade: var(--dialog-exit);
+    --scrim-fade: var(--dialog-exit);
   }
 }
 

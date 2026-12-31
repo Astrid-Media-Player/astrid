@@ -1,7 +1,7 @@
 import { Tooltip } from "../../components/common/Tooltip";
 import { Tabs } from "../../components/common/Tabs";
 import { FilterToolbar, type FilterField } from "../../components/filters/FilterToolbar";
-import { DIALOG_CLOSE_MS } from "../../hooks/useDialogTransition";
+import { dialogCloseDuration } from "../../hooks/useDialogTransition";
 import { DialogPresence } from "../../components/common/DialogPresence";
 import { Button } from "../../components/common/Button";
 import { ArtworkImage } from "../../components/media/ArtworkImage";
@@ -429,7 +429,7 @@ export function CollectionsScreen({ openCollection }: CollectionsScreenProps) {
             onCreated={(target) => {
               setPickerOpen(false);
               // Opening the collection replaces this page, so let the sheet leave.
-              window.setTimeout(() => openCollection(target), DIALOG_CLOSE_MS);
+              window.setTimeout(() => openCollection(target), dialogCloseDuration());
             }}
             onRefresh={() => void collections.reload()}
           />

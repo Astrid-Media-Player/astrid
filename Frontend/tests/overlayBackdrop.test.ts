@@ -1,15 +1,17 @@
 import screens from "../src/styles/screens.css?inline";
 import { expect, it } from "vitest";
 
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
+// Include shared rules as well as the overlay's own declarations.
+const rules = Array.from(
+  screens.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g),
+);
 
 function declarations(selector: string): string {
-  const pattern = new RegExp(`(?:^|[}\\s])${escapeRegExp(selector)}\\s*\\{([^}]*)\\}`, "m");
-  const match = screens.match(pattern);
-  expect(match, `Expected a CSS rule for ${selector}`).not.toBeNull();
-  return match![1]!;
+  const matches = rules.filter((rule) =>
+    rule[1]!.split(",").some((item) => item.trim() === selector),
+  );
+  expect(matches.length, `Expected a CSS rule for ${selector}`).toBeGreaterThan(0);
+  return matches.map((rule) => rule[2]).join("\n");
 }
 
 // The overlays' blur used to sit on the same element as the dialog content.
