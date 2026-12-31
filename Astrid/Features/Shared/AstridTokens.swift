@@ -17,23 +17,23 @@ enum AstridTokens {
     // MARK: - Surfaces
 
     /// `--bg`: the window canvas, also painted before the frontend loads.
-    private nonisolated static let backgroundRGB: UInt32 = 0x09090B
+    private nonisolated static let backgroundRGB: UInt32 = 0x0D111C
     static let background = rgb(backgroundRGB)
     nonisolated static var backgroundCSS: String {
         String(format: "#%06x", backgroundRGB)
     }
     /// `--surface-overlay`: the floating-menu / popover ground.
-    static let surfaceOverlay = rgb(0x151517)
+    static let surfaceOverlay = rgb(0x121725)
     /// `--surface-dialog`: dialogs and context menus.
-    private nonisolated static let surfaceDialogRGB: UInt32 = 0x18181B
+    private nonisolated static let surfaceDialogRGB: UInt32 = 0x131827
     static let surfaceDialog = rgb(surfaceDialogRGB)
     nonisolated static var surfaceDialogCSS: String { String(format: "#%06x", surfaceDialogRGB) }
     /// `--surface-inset`: a recessed ground.
-    static let surfaceInset = rgb(0x060608)
+    static let surfaceInset = rgb(0x0A0E18)
     /// `--surface-raised`: a raised card / control ground.
-    static let surfaceRaised = rgb(0x202023)
+    static let surfaceRaised = rgb(0x20273A)
     /// `--surface-active`: a control's pressed / hovered ground.
-    static let surfaceActive = rgb(0x2A2A2E)
+    static let surfaceActive = rgb(0x2A3246)
 
     // MARK: - Text
 

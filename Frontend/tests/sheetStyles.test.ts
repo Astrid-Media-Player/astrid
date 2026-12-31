@@ -68,8 +68,8 @@ it("shares the dialog shade with context menus while keeping toast surfaces sepa
   expect(base).toMatch(/\.astrid-context-menu \{[^}]*background: var\(--surface-dialog\)/);
   expect(base).toMatch(/\.astrid-toast \{[^}]*background: var\(--surface-toast\)/);
   expect(tokens).toContain("--surface-toast: var(--surface-overlay);");
-  expect(tokens).toContain("--surface-overlay: #151517;");
-  expect(tokens).toContain("--surface-dialog: #18181b;");
+  expect(tokens).toContain("--surface-overlay: #121725;");
+  expect(tokens).toContain("--surface-dialog: #131827;");
 });
 
 it("keeps shortcut examples borderless and enabled switches on the brand colour", () => {

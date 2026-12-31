@@ -1,7 +1,7 @@
 /*
  * Astrid design tokens.
  *
- * Neutral charcoal surfaces keep the focus on artwork. Astrid blue marks
+ * Midnight Slate surfaces keep the focus on artwork. Astrid blue marks
  * primary actions, selection and interactive accents.
  *
  *   - Colour: surfaces climb in tone from the toolbar, to the window, to
@@ -20,8 +20,8 @@
   --spinner-delay: 200ms;
 
   /* --- Surfaces --- */
-  --bg: #09090b;
-  --sidebar-bg: #030304;
+  --bg: #0d111c;
+  --sidebar-bg: #070b13;
   --selection: var(--accent-soft);
   --selection-text: color-mix(in srgb, var(--accent) 52%, white);
   --playback-progress: var(--accent);
@@ -29,16 +29,16 @@
   --slider-track: var(--text-tertiary);
   --accent-glyph: var(--accent);
   --detail-muted: #e7e7ea;
-  --bg-toolbar: #050506;
-  --surface: #121214;
-  --surface-hover: #222225;
-  --surface-active: #2a2a2e;
-  --surface-inset: #060608;
-  --surface-raised: #202023;
-  --surface-overlay: #151517;
-  --surface-dialog: #18181b;
+  --bg-toolbar: #090d16;
+  --surface: #111622;
+  --surface-hover: #232a3c;
+  --surface-active: #2a3246;
+  --surface-inset: #0a0e18;
+  --surface-raised: #20273a;
+  --surface-overlay: #121725;
+  --surface-dialog: #131827;
   --surface-toast: var(--surface-overlay);
-  --sheet-bg: #0f0f11;
+  --sheet-bg: #101624;
   --sheet-sidebar: var(--bg);
 
   /* --- Text --- */
@@ -61,7 +61,7 @@
   --segment-track: rgba(242, 242, 244, 0.055);
   --segment-selected: rgba(242, 242, 244, 0.14);
   /* Group separators: a hairline that reads as a seam, not an outline. */
-  --separator: #29292c;
+  --separator: #293042;
   --menu-separator: rgba(242, 242, 244, 0.055);
 
   /* --- Accent --- */
