@@ -5,26 +5,30 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>Astrid</title>
         <sparkle:bundleIdentifier>lewislarsen.Astrid</sparkle:bundleIdentifier>
         <item>
-            <title>0.14.0</title>
-            <pubDate>Wed, 30 Dec 2026 11:32:49 +0000</pubDate>
-            <link>https://github.com/Astrid-Media-Player/astrid/releases/tag/v0.14.0</link>
-            <sparkle:version>19</sparkle:version>
-            <sparkle:shortVersionString>0.14.0</sparkle:shortVersionString>
+            <title>0.15.0</title>
+            <pubDate>Thu, 31 Dec 2026 19:06:52 +0000</pubDate>
+            <link>https://github.com/Astrid-Media-Player/astrid/releases/tag/v0.15.0</link>
+            <sparkle:version>20</sparkle:version>
+            <sparkle:shortVersionString>0.15.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>15.8</sparkle:minimumSystemVersion>
             <description sparkle:format="markdown"><![CDATA[## What's Changed
 
-- Astrid now plays compatible MPEG-TS Live TV streams directly.
-- Live TV channels can now start faster on supported Silo servers.
-- Fixed an issue where downloaded movies could become associated with the wrong library entry after duplicate movies were merged.
-- Fixed a bug where editing or stopping automatic downloads could fail after Silo selected the first playable season.
-- Astrid now offers an older verified backup when available, or ‘Try Again’ if backup verification is inconclusive.
+- You can adjust text size and weight, turn on 'High Contrast', and preview how poster badges will look.
+- Settings now includes a searchable 'Keyboard shortcuts' reference.
+- The 'Player controls' setting lets you keep playback controls visible longer or leave them on screen. Controls also stay visible while they have keyboard focus.
+- When Next Up is enabled for your profile, you can choose a 10-second countdown, a 30-second countdown, or 'Wait for Play Now'.
+- You can choose 'Play Now' or 'Dismiss' directly from the mini player when the next episode is offered.
+- Keyboard focus is easier to follow in the Live TV guide and calendar, and you can reveal clipped media titles using the keyboard.
+- Astrid uses the macOS system font and improves the visibility of text, focus outlines and the playback timeline.
+- Audio and subtitle tracks have clearer labels, and audio description tracks remain available when commentary is hidden.
+- Fixed an issue where typing in Quick Search flashed the loading indicator and cleared the previous results. Existing results stay visible while the new search runs.
 
-**Full Changelog**: https://github.com/Astrid-Media-Player/astrid/compare/v0.13.1...v0.14.0
+[**Full Changelog**](https://github.com/Astrid-Media-Player/astrid/compare/v0.14.0...v0.15.0)
 ]]></description>
-            <enclosure url="https://github.com/Astrid-Media-Player/astrid/releases/download/v0.14.0/Astrid-0.14.0.dmg" length="58853791" type="application/octet-stream" sparkle:edSignature="1HIAfXVh885uSapRI/XA85GAmr6ksuuHDoTCLBrwP8+ebYG0//LxOZGieOVGxMwV/GU97OBqEhunAy5amAIwDQ=="></enclosure>
+            <enclosure url="https://github.com/Astrid-Media-Player/astrid/releases/download/v0.15.0/Astrid-0.15.0.dmg" length="60188265" type="application/octet-stream" sparkle:edSignature="DMaTmTRR9eINZTTwmn5WsyDXW3qW77wgSnLFsWh2FBYY5ky1gdlyyS6NtHzKC4VS+9O/sh8aYJ2Ktv7kEEVHDQ=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: VEHio0SNN7WAxeHBFjfH+Z/SI2BuX6SEy0nJj/sRj53bBo5HJGLj/nepx+g3WxasfFC+z8+G2xy7S8HHYgQODw==
-length: 1913
+edSignature: qaLose5ERIFVLoChsJh5Ifa84qta0x2Lgny2rXl31VgiFEMfw3AuNu5nLMHAo06dmPOPeE2jG0UHGcMTddI5DQ==
+length: 2523
 -->
