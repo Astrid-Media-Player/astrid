@@ -11,6 +11,34 @@ import Testing
 
 @testable import Astrid
 
+@MainActor
+struct SubtitleLanguageOptionsTests {
+    @Test func languageFilteringKeepsSelectionWhenVisibleAndHandlesNoMatches() {
+        let selected = SubtitleBrowseModel.LanguageFilter(tag: "pt-BR")
+        let options = SubtitleLanguageOptions(selection: selected, query: " PORT ")
+        #expect(options.matches.contains(selected))
+        #expect(options.highlighted == selected)
+        #expect(SubtitleLanguageOptions(selection: selected, query: "pt-pt").highlighted?.tag == "pt-PT")
+        var empty = SubtitleLanguageOptions(selection: selected, query: "no-such-language")
+        empty.move(by: 1)
+        #expect(empty.highlighted == nil)
+        #expect(SubtitleLanguageOptions(selection: selected).highlighted == selected)
+    }
+
+    @Test func keyboardNavigationStopsAtBothEnds() throws {
+        var options = SubtitleLanguageOptions(selection: .init(tag: "en"))
+        let first = try #require(options.matches.first)
+        options.highlighted = first
+        options.move(by: -1)
+        #expect(options.highlighted == first)
+        options.move(by: 1)
+        #expect(options.highlighted == options.matches.dropFirst().first)
+        options.highlighted = options.matches.last
+        options.move(by: 1)
+        #expect(options.highlighted == options.matches.last)
+    }
+}
+
 // MARK: - Dialog model
 
 @MainActor

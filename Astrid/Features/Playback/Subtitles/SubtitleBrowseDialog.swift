@@ -27,7 +27,6 @@ struct SubtitleBrowseDialog: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @FocusState private var isSearchFocused: Bool
     @State private var isSearchHovered = false
-    @State private var isLanguageHovered = false
     @State var isBrowseFilesHovered = false
     /// Whether the system file picker is open (so a second click doesn't
     /// stack pickers).
@@ -193,46 +192,7 @@ struct SubtitleBrowseDialog: View {
     }
 
     var languagePicker: some View {
-        Menu {
-            ForEach(Array(SubtitleBrowseModel.LanguageFilter.choices.enumerated()), id: \.offset) { _, choice in
-                Button {
-                    browser.setLanguage(choice)
-                } label: {
-                    if choice == browser.language {
-                        Label(choice.displayName, systemImage: "checkmark")
-                    } else {
-                        Text(choice.displayName)
-                    }
-                }
-            }
-        } label: {
-            HStack(spacing: 6) {
-                Text(browser.language.displayName)
-                    .font(AstridFont.text(.caption, weight: .medium))
-                    .foregroundStyle(AstridTokens.textPrimary)
-                    .lineLimit(1)
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(isLanguageHovered ? AstridTokens.textSecondary : AstridTokens.textTertiary)
-            }
-            .padding(.horizontal, 12)
-            .frame(height: 36)
-            .background(
-                RoundedRectangle(cornerRadius: AstridTokens.radiusMd, style: .continuous)
-                    .fill(isLanguageHovered ? AstridTokens.surfaceActive : AstridTokens.surfaceRaised)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: AstridTokens.radiusMd, style: .continuous))
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .onHover { isLanguageHovered = $0 }
-        .pointingHand()
-        .animation(.easeInOut(duration: 0.12), value: isLanguageHovered)
-        .help(L10n.string("Subtitle language"))
-        .accessibilityLabel(L10n.string("Subtitle language"))
-        .accessibilityValue(browser.language.displayName)
-        .accessibilityIdentifier("subtitle-browse-language")
+        SubtitleLanguageSelect(selection: browser.language, choose: browser.setLanguage)
     }
 
     var searchButton: some View {
