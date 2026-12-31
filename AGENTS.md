@@ -203,9 +203,10 @@ compiler warnings. Justify any force unwrap or unchecked concurrency annotation.
    xcodebuild or Astrid by hand alongside it.
    When a change needs a real Silo, use `Scripts/silo-server.sh` as described in
    [Local Silo server](docs/TESTING.md#local-silo-server).
-3. For frontend changes run `npm ci` in `Frontend/` before running
-   `npm run typecheck`, `npm test` and `npm run build`. Commit regenerated
-   `Frontend/dist/` with the source.
+3. For frontend changes, install dependencies with `(cd Frontend && npm ci)`
+   when missing or when the lockfile changes. Run focused tests during
+   iteration. Before committing or pushing, use `Scripts/check.sh --frontend`.
+   Commit regenerated `Frontend/dist/` with the source.
 4. For Swift changes run the affected suites in the foreground with
    `Scripts/test.sh SuiteName[/test]`. Follow the testing guide for
    failure handling and the fallback pipeline.
@@ -262,9 +263,9 @@ Use the tool versions in [Contributing](CONTRIBUTING.md#local-development).
 - For Swift or Swift tooling changes, run `Scripts/swiftformat.sh --lint`
   and `Scripts/swiftlint.sh lint --strict` from the repository root. Never expand the
   SwiftLint baseline to hide failures.
-- For frontend changes, run `npm run lint` in `Frontend/`. After staging the
-  intended files, run `Scripts/check-staged.sh` from the repository root. Fix formatting with
-  `npm run format -- <affected files>` and rebuild the frontend after fixes.
+- For frontend changes, the frontend check above covers lint. After staging the
+  intended files, run `Scripts/check-staged.sh` from the repository root. Fix
+  formatting with `npm run format -- <affected files>` and rebuild after fixes.
 - For interface text or localisation changes, run the raw string audit and
   the relevant language tests.
 
@@ -303,6 +304,13 @@ squash merge uses it as the commit message.
 
 ### Keeping token use low
 
+- Search with `rg` and read only relevant ranges of large files.
+- Save verbose output to a temporary log and display a bounded excerpt by
+  bytes. Preserve the command's exit status and inspect failures as needed.
+- Run focused checks during iteration. Before committing or pushing, follow
+  CONTRIBUTING's changed-area checks; do not repeat unchanged passing checks.
+- Delegate only substantial independent work. Avoid duplicate builds or tests
+  unless relevant inputs changed.
 - Avoid unnecessarily re-reading diffs or pull requests. Use `git status -sb`
   or `git diff --stat` for routine status checks.
 - Do not initiate a separate exhaustive self-review unless asked. Inspect
