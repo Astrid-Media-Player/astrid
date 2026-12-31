@@ -558,6 +558,8 @@ export const Events = {
   liveTVStateChanged: "tv.stateChanged",
   /** The schedule, the lineup or a TV setting changed: open pages read again. */
   liveTVChanged: "tv.changed",
+  /** The debounced toolbar query string, ready for the parallel Live TV search. */
+  searchPreviewStarted: "search.previewStarted",
 } as const;
 
 export type EventName = (typeof Events)[keyof typeof Events];

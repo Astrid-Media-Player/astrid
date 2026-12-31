@@ -470,8 +470,7 @@ final class WebSessionController {
         titleModels = [:]
         personModels = [:]
         forYouModel = nil
-        searchModel = nil
-        searchPreviewModel = nil
+        clearSearchModels()
         preferencesModel = nil
         AstridFont.profile.apply([:])
         playback.resetProfilePreferences()

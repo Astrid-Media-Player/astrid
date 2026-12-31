@@ -55,15 +55,18 @@ final class SearchModel {
     static let facetLimit = 12
     /// The people contract caps `q` at 200 characters; titles are trimmed to the same.
     static let maxQueryLength = 200
+    static let previewDebounce: Duration = .milliseconds(250)
     /// A `name_prefix` no title starts with, for `loadLetterFilterSupport`.
     static let unmatchedNamePrefix = "zzqx-astrid-prefix-probe"
 
     @ObservationIgnored private let client: any SearchReading
     @ObservationIgnored private let scopeProvider: @MainActor () async -> ProfileScope?
     @ObservationIgnored private let posterWidth: @MainActor () -> Int?
+    @ObservationIgnored private let sleep: @MainActor (Duration) async throws -> Void
     @ObservationIgnored private var nextCursor: String?
     @ObservationIgnored private var seen: Set<String> = []
     @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var searchTask: Task<Void, Never>?
     @ObservationIgnored private var capabilityRead: Task<SearchCapabilities?, Never>?
     /// Whether the server applies `name_prefix` to a text search, once known.
     @ObservationIgnored private var letterFilterSupported: Bool?
@@ -71,14 +74,16 @@ final class SearchModel {
     init(
         client: any SearchReading,
         scope: @escaping @MainActor () async -> ProfileScope?,
-        posterWidth: @escaping @MainActor () -> Int?
+        posterWidth: @escaping @MainActor () -> Int?,
+        sleep: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
         self.client = client
         self.scopeProvider = scope
         self.posterWidth = posterWidth
+        self.sleep = sleep
     }
 
-    var canLoadMore: Bool { nextCursor != nil && loading == .loaded }
+    var canLoadMore: Bool { searchTask == nil && nextCursor != nil && loading == .loaded }
     var hasQuery: Bool { !query.isEmpty }
     var isEmpty: Bool { loading == .loaded && items.isEmpty && people.isEmpty }
     var scopes: [SearchMediaScope] {
@@ -115,40 +120,63 @@ final class SearchModel {
 
     // MARK: - Querying
 
-    /// Starts a new search, replacing whatever was shown. An empty query
-    /// clears the results without a request.
+    /// Supersedes the last search immediately. Only toolbar edits wait for more input.
     func search(
         query raw: String,
         scope newScope: SearchMediaScope? = nil,
         genre newGenre: String? = nil,
-        letter newLetter: SearchLetter? = nil
+        letter newLetter: SearchLetter? = nil,
+        preview: Bool = false,
+        onStart: (@MainActor () -> Void)? = nil
     ) async {
-        if capabilities == nil {
-            generation += 1
-            let pending = generation
-            await loadCapabilitiesIfNeeded()
-            guard pending == generation else { return }
-        }
-        let previousScope = scope
-        let previousGenre = genreFilter
-        let previousLetter = letterFilter
-        if let newScope {
-            scope = newScope == .videoWithEpisodes && !videoWithEpisodesSupported ? .video : newScope
-        }
-        if let newGenre { genreFilter = newGenre.isEmpty ? nil : newGenre }
-        letterFilter = newLetter
         let trimmed = String(raw.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maxQueryLength))
         guard !trimmed.isEmpty else {
             clear()
             return
         }
-        if trimmed == query, scope == previousScope, genreFilter == previousGenre,
-           letterFilter == previousLetter, loading == .loaded {
+        generation += 1
+        let current = generation
+        searchTask?.cancel()
+        // Old cursors stop belonging to the current request as soon as it is superseded.
+        isLoadingMore = false
+        let task = Task {
+            if preview {
+                do {
+                    try await sleep(Self.previewDebounce)
+                } catch {
+                    return
+                }
+            }
+            guard current == generation, !Task.isCancelled else { return }
+            onStart?()
+            await loadCapabilitiesIfNeeded()
+            guard current == generation, !Task.isCancelled else { return }
+            await startSearch(query: trimmed, scope: newScope, genre: newGenre, letter: newLetter, generation: current)
+        }
+        searchTask = task
+        await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
+        if current == generation { searchTask = nil }
+    }
+
+    private func startSearch(
+        query trimmed: String, scope newScope: SearchMediaScope?, genre newGenre: String?,
+        letter newLetter: SearchLetter?, generation current: Int
+    ) async {
+        let requestedScope = newScope ?? scope
+        let resolvedScope = requestedScope == .videoWithEpisodes && !videoWithEpisodesSupported ? .video : requestedScope
+        let resolvedGenre: String? = if let newGenre { newGenre.isEmpty ? nil : newGenre } else { genreFilter }
+        if trimmed == query, scope == resolvedScope, genreFilter == resolvedGenre,
+           letterFilter == newLetter, loading == .loaded {
             // The same query in the same scope keeps the results already shown.
             return
         }
-        generation += 1
-        let current = generation
+        scope = resolvedScope
+        genreFilter = resolvedGenre
+        letterFilter = newLetter
         query = trimmed
         nextCursor = nil
         seen = []
@@ -156,37 +184,39 @@ final class SearchModel {
         people = []
         total = nil
         totalExact = false
-        isLoadingMore = false
         diagnostics = nil
         loading = .loading
         await loadResults(query: trimmed, generation: current)
     }
 
     private func loadResults(query trimmed: String, generation current: Int) async {
-        let resolvedScope = await scopeProvider()
-        guard current == generation else { return }
-        guard let profileScope = resolvedScope else {
-            loading = .failed(LoadFailure(kind: .signedOut))
-            return
-        }
-        let mediaScope = mediaScopeParameter()
-        // The letter files titles; the people search has no such filter.
-        let peopleAvailable = offersPeople && letterFilter == nil
         do {
+            try Task.checkCancellation()
+            let resolvedScope = await scopeProvider()
+            guard current == generation else { return }
+            try Task.checkCancellation()
+            guard let profileScope = resolvedScope else {
+                loading = .failed(LoadFailure(kind: .signedOut))
+                return
+            }
+            let mediaScope = mediaScopeParameter()
+            // The letter files titles; the people search has no such filter.
+            let peopleAvailable = offersPeople && letterFilter == nil
             async let titlesTask = client.searchTitles(profileScope, titlesRequest())
             async let peopleTask: [PersonSummary] = peopleAvailable
                 ? client.searchPeople(profileScope, query: trimmed, mediaScope: mediaScope, limit: Self.peopleLimit)
                 : []
             let (page, peopleResults) = try await (titlesTask, peopleTask)
             guard current == generation else { return }
+            try Task.checkCancellation()
             append(page)
             diagnostics = page.diagnostics
             people = peopleResults
             loading = .loaded
         } catch {
             guard current == generation else { return }
-            if case .network(let urlError) = error as? SiloAPIError, urlError.code == .cancelled {
-                if loading == .loading { loading = .idle }
+            if Task.isCancelled || error is CancellationError || (error as? SiloAPIError)?.isCancellation == true {
+                loading = .idle
                 return
             }
             loading = .failed(LoadFailure.describe(error))
@@ -244,7 +274,11 @@ final class SearchModel {
 
     func clear() {
         generation += 1
+        searchTask?.cancel()
+        searchTask = nil
         query = ""
+        genreFilter = nil
+        letterFilter = nil
         nextCursor = nil
         seen = []
         items = []
@@ -266,9 +300,11 @@ final class SearchModel {
     func loadMoreIfNeeded() async {
         guard canLoadMore, !isLoadingMore, let cursor = nextCursor, !query.isEmpty else { return }
         isLoadingMore = true
-        defer { isLoadingMore = false }
         let current = generation
-        guard let profileScope = await scopeProvider() else { return }
+        defer {
+            if current == generation { isLoadingMore = false }
+        }
+        guard let profileScope = await scopeProvider(), current == generation else { return }
         do {
             do {
                 let page = try await client.searchTitles(profileScope, titlesRequest(cursor: cursor))
@@ -280,6 +316,7 @@ final class SearchModel {
             }
         } catch {
             // A later page failing leaves what was already read in place.
+            guard current == generation else { return }
             HomeLog.sectionFailed("Search", reason: LoadFailure.describe(error).title)
         }
     }

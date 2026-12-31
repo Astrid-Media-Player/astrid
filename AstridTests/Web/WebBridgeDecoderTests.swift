@@ -178,6 +178,7 @@ struct WebBridgeDecoderTests {
         #expect(WebBridgeCommands.implemented.contains(WebBridgeCommands.searchQuery))
         #expect(WebBridgeCommands.implemented.contains(WebBridgeCommands.searchMore))
         #expect(WebBridgeCommands.implemented.contains(WebBridgeCommands.searchSuggestions))
+        #expect(WebBridgeEvents.searchPreviewStarted == "search.previewStarted")
     }
 
     @Test

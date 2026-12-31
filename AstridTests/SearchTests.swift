@@ -162,6 +162,69 @@ struct SearchModelTests {
         #expect(search.loading == .loaded)
     }
 
+    @Test(arguments: [false, true])
+    func previewWaitsForTypingAndClearCancelsTheWait(clearsQuery: Bool) async {
+        let client = SearchStub()
+        client.titles = SearchPage(items: [card("heat")], nextCursor: nil, total: 1, totalExact: true)
+        let firstWait = SuspendedRead()
+        let secondWait = SuspendedRead()
+        var waitCount = 0
+        var started: [String] = []
+        let search = SearchModel(client: client, scope: { self.scope() }, posterWidth: { nil }, sleep: { delay in
+            #expect(delay == .milliseconds(250))
+            waitCount += 1
+            let wait = waitCount == 1 ? firstWait : secondWait
+            await wait.pause()
+        })
+        let first = Task { await search.search(query: "he", preview: true) { started.append("he") } }
+        await firstWait.waitForRead()
+        let second = Task { await search.search(query: "heat", preview: true) { started.append("heat") } }
+        await secondWait.waitForRead()
+
+        #expect(started.isEmpty)
+        #expect(client.requests.isEmpty)
+        if clearsQuery { await search.search(query: "", preview: true) }
+        await secondWait.release()
+        await second.value
+        await firstWait.release()
+        await first.value
+
+        #expect(started == (clearsQuery ? [] : ["heat"]))
+        #expect(client.requests.map(\.query) == started)
+        #expect(search.loading == (clearsQuery ? .idle : .loaded))
+    }
+
+    @Test(arguments: [false, true])
+    func supersededTitleRequestsAreCancelledAndLateResultsAreIgnored(clearsQuery: Bool) async {
+        let client = SearchStub()
+        client.capabilities = SearchCapabilities(
+            allowed: true, state: "available", videoWithEpisodesScope: false, peopleMediaScope: false)
+        let gate = SuspendedRead()
+        client.titleGate = gate
+        client.answer = { request in
+            if request.query == "old" {
+                #expect(Task.isCancelled)
+            }
+            return SearchPage(items: [self.card(request.query)], nextCursor: nil, total: 1, totalExact: true)
+        }
+        let search = model(client)
+        let old = Task { await search.search(query: "old", genre: "Drama", letter: SearchLetter("O")) }
+        await gate.waitForRead()
+        if clearsQuery {
+            await search.search(query: "   ")
+        } else {
+            await search.search(query: "new", genre: "")
+        }
+        await gate.release()
+        await old.value
+
+        #expect(search.query == (clearsQuery ? "" : "new"))
+        #expect(search.items.map(\.id) == (clearsQuery ? [] : ["new"]))
+        #expect(search.loading == (clearsQuery ? .idle : .loaded))
+        #expect(search.genreFilter == nil)
+        #expect(search.letterFilter == nil)
+    }
+
     @Test
     func overlappingFacetReadsReturnOnlyTheirOwnValues() async {
         let client = SearchStub()
@@ -417,52 +480,5 @@ struct SearchScopeTitlesTests {
         #expect(SearchScopeTitles(movies: "Films").title(for: .video) == "Films")
         #expect(SearchScopeTitles(shows: "TV Shows").title(for: .series) == "TV Shows")
         #expect(SearchScopeTitles(shows: "TV Shows").title(for: .movie) == "Movies")
-    }
-}
-
-private final class SearchStub: SearchReading, @unchecked Sendable {
-    var capabilities = SearchCapabilities(
-        allowed: true, state: "available", videoWithEpisodesScope: true, peopleMediaScope: true)
-    var titles: SearchPage?
-    var more = SearchPage(items: [], nextCursor: nil, total: 0, totalExact: true)
-    var people: [PersonSummary] = []
-    private(set) var askedForPeople = false
-    private(set) var requests: [SearchRequest] = []
-    private(set) var peopleScopes: [String?] = []
-    private var firstPageRead = false
-    /// Answers a title search in place of `titles` and `more`.
-    var answer: ((SearchRequest) throws -> SearchPage)?
-
-    var facetGate: SuspendedRead?
-
-    func facetValues(
-        _ scope: ProfileScope, facet: String, mediaScope: String?, query: String, limit: Int
-    ) async throws -> SearchFacets {
-        if query == "old" { await facetGate?.pause() }
-        return SearchFacets(values: [SearchFacetValue(value: query, count: 1)])
-    }
-
-    func capabilities(_ scope: ProfileScope) async throws -> SearchCapabilities {
-        capabilities
-    }
-
-    func searchTitles(_ scope: ProfileScope, _ request: SearchRequest) async throws -> SearchPage {
-        requests.append(request)
-        if let answer { return try answer(request) }
-        if request.cursor != nil { return more }
-        guard let titles else { throw SiloAPIError.network(URLError(.cannotConnectToHost)) }
-        if !firstPageRead {
-            firstPageRead = true
-            return titles
-        }
-        return more
-    }
-
-    func searchPeople(
-        _ scope: ProfileScope, query: String, mediaScope: String?, limit: Int
-    ) async throws -> [PersonSummary] {
-        peopleScopes.append(mediaScope)
-        askedForPeople = true
-        return people
     }
 }

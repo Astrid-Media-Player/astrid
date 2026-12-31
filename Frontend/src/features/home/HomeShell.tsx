@@ -454,13 +454,16 @@ export function HomeShell({
   // The scrolling page element and the per-page scroll memory: returning to a
   // page (Back, a title's neighbour, after playback) restores where it was.
   const pageRef = useRef<HTMLElement>(null);
-  const visibleRouteKey = routeKey(route);
-  useScrollRestoration(
-    pageRef,
-    visibleRouteKey,
-    route.kind === "section" && !!route.calendarTarget,
-  );
-  useFocusRestoration(pageRef, visibleRouteKey);
+  const scrollKey = routeKey(route);
+  // Search refinements keep the same view, with scroll memory for each query and scope.
+  const pageKey =
+    route.kind === "search"
+      ? route.query.trim()
+        ? "search:results"
+        : "search:explore"
+      : scrollKey;
+  useScrollRestoration(pageRef, scrollKey, route.kind === "section" && !!route.calendarTarget);
+  useFocusRestoration(pageRef, pageKey);
   // Navigates to a page. Moving between top-level sidebar sections resets the
   // history (they are peers, not a trail); drilling into a title, person,
   // section browser or search pushes the page being left so Back can return.
@@ -1712,10 +1715,9 @@ export function HomeShell({
             ) : null}
 
             <main ref={pageRef} className="astrid-page" tabIndex={-1} aria-label={pageName}>
-              {/* Keying the page by its route replays the short enter transition
-              whenever the page changes, without remounting on search typing. */}
+              {/* Replay the enter transition when the visible page changes. */}
               <div
-                key={routeKey(route)}
+                key={pageKey}
                 className="astrid-page__transition"
                 {...(serverPageDisabled ? { inert: "" } : {})}
               >
@@ -1958,9 +1960,7 @@ export function clearedSearchRoute(route: Route): Route {
   return { kind: "search", query: "", scope: undefined, genre: route.genre, from: route.from };
 }
 
-/** A stable identity for the visible page, so a page change replays the enter
- * transition but typing in search (same query/scope) does not, and opening
- * the collection editor over a collection's page keeps the page underneath. */
+/** Identifies a route for navigation and scroll restoration. */
 export function routeKey(route: Route): string {
   switch (route.kind) {
     case "section":

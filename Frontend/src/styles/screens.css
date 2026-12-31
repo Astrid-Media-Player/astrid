@@ -4281,6 +4281,20 @@ button.astrid-detail__upcoming:focus-visible {
   align-items: center;
 }
 
+.astrid-search__progress {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-secondary);
+  font-size: var(--text-subheadline);
+}
+
+.astrid-search__results {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+}
+
 /* Marks a result list the server ranked with semantic/hybrid search. */
 .astrid-search__semantic {
   display: inline-flex;

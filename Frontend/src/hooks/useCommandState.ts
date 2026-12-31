@@ -76,7 +76,12 @@ const INITIAL = { pending: false, settled: false, liveRevision: 0 };
  * manual `reload`. Used by screens whose data arrives from one bridge command
  * (home, library, browse, section, title, person, profiles, search).
  */
-export function useCommandState<T>(command: CommandName, payload?: unknown, key?: unknown) {
+export function useCommandState<T>(
+  command: CommandName,
+  payload?: unknown,
+  key?: unknown,
+  { loadingHint = true }: { loadingHint?: boolean } = {},
+) {
   const bridge = useBridge();
   const [state, setState] = useState<CommandResult<T>>(INITIAL);
   const [showLoading, setShowLoading] = useState(false);
@@ -126,7 +131,7 @@ export function useCommandState<T>(command: CommandName, payload?: unknown, key?
       } else {
         setState((previous) => ({ ...previous, pending: true, settled: false, error: undefined }));
         setShowLoading(false);
-        armHint();
+        if (loadingHint) armHint();
       }
       try {
         // A React event is never a bridge payload: passing a handler directly
@@ -136,7 +141,7 @@ export function useCommandState<T>(command: CommandName, payload?: unknown, key?
         const candidate = isPlainPayload(override) ? override : undefined;
         const forwarded = candidate ?? payload ?? {};
         const data = await bridge.send<T>(command, forwarded);
-        if (seq.current === current) {
+        if (mounted.current && seq.current === current) {
           clearHint();
           setShowLoading(false);
           setState((previous) => ({
@@ -148,7 +153,7 @@ export function useCommandState<T>(command: CommandName, payload?: unknown, key?
         }
         return data;
       } catch (error) {
-        if (seq.current === current) {
+        if (mounted.current && seq.current === current) {
           clearHint();
           setShowLoading(false);
           if (quiet) {
@@ -170,7 +175,7 @@ export function useCommandState<T>(command: CommandName, payload?: unknown, key?
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [bridge, command, JSON.stringify(payload), armHint, clearHint],
+    [bridge, command, JSON.stringify(payload), armHint, clearHint, loadingHint],
   );
 
   /** Re-reads from the settled screen after a server-side change elsewhere. */
@@ -236,7 +241,9 @@ export function useCommandState<T>(command: CommandName, payload?: unknown, key?
     [bridge, command, JSON.stringify(payload)],
   );
 
+  const activeRun = useRef(run);
   useEffect(() => {
+    activeRun.current = run;
     subject.current += 1;
     syncing.current = undefined;
     syncAgain.current = false;
@@ -304,10 +311,11 @@ export function useCommandState<T>(command: CommandName, payload?: unknown, key?
     }
   };
 
+  const isCurrent = activeRun.current === run;
   return {
     data: state.data,
-    settled: state.settled,
-    error: state.error,
+    settled: isCurrent && state.settled,
+    error: isCurrent ? state.error : undefined,
     loading: state.pending && showLoading,
     liveRevision: state.liveRevision,
     reload,

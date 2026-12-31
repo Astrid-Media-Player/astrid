@@ -10,7 +10,7 @@ import { ArtworkImage } from "../../components/media/ArtworkImage";
 // suggestions; a query shows grouped results, with automatic paging.
 // Native owns the requests, the query and the scope; React renders the
 // state the bridge returns.
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useBridge } from "../../app/BridgeContext";
 import { Commands } from "../../bridge/types";
 import type {
@@ -34,7 +34,13 @@ import { StateView } from "../../components/common/StateView";
 import { Tooltip } from "../../components/common/Tooltip";
 import { t } from "../../i18n";
 import { ALPHABET_LETTERS } from "../library/alphabet";
-import { LiveTVSearch, LiveTVSearchGroup, searchesLiveTV } from "../liveTV";
+import { type LiveTVMatches, LiveTVSearchGroup, searchesLiveTV } from "../liveTV";
+import {
+  SEARCH_HINT_DELAY_MS,
+  SearchProgress,
+  useSearchChannels,
+  useSearchPresentation,
+} from "./SearchPresentation";
 
 export function SearchScreen({
   query,
@@ -100,7 +106,20 @@ export function SearchScreen({
   const search = useCommandState<SearchState>(
     Commands.searchQuery,
     { query: trimmed, scope, genre: genre ?? "", letter: letter ?? "" },
-    `${trimmed}\u0000${scope ?? ""}\u0000${genre ?? ""}\u0000${letter ?? ""}`,
+    undefined,
+    { loadingHint: false },
+  );
+  const { channelReader, matches } = useSearchChannels(
+    trimmed,
+    hasQuery && hasLiveTV && !letter && searchesLiveTV(scope, genre),
+    CHANNEL_RESULTS,
+  );
+  const shown = useSearchPresentation(
+    search,
+    matches,
+    JSON.stringify([trimmed, scope, genre, letter]),
+    SEARCH_HINT_DELAY_MS,
+    hasQuery,
   );
   const suggestions = useCommandState<SearchSuggestions>(
     Commands.searchSuggestions,
@@ -118,24 +137,24 @@ export function SearchScreen({
   // A curation write (metadata saved, match applied) re-reads the search
   // results quietly so the cards show the fresh facts.
   useTitleChangeRefresh(() => {
-    if (trimmed) void search.refresh();
+    if (trimmed) void (search.settled ? search.refresh() : search.reload());
     else void suggestions.refresh();
   });
   // A playback stop's writes landed: re-read the results quietly (cards
   // follow the fresh watch state without losing the query or scroll).
   usePlaybackChangeRefresh(() => {
-    if (trimmed) void search.refresh();
+    if (trimmed) void (search.settled ? search.refresh() : search.reload());
     else void suggestions.refresh();
   });
 
-  const loaded = search.data;
+  const loaded = shown.answer?.data;
 
   // The server is known to narrow a search by initial only once it has done
   // so, which native can ask when there are results to narrow.
   const bridge = useBridge();
   const [offersLetters, setOffersLetters] = useState(false);
   const askAboutLetters = Boolean(
-    onLetterChange && !offersLetters && hasQuery && loaded?.items.length,
+    onLetterChange && !offersLetters && shown.isCurrent && loaded?.items.length,
   );
   useEffect(() => {
     if (!askAboutLetters) return;
@@ -165,12 +184,14 @@ export function SearchScreen({
 
   // An empty search says so itself.
   const found =
-    hasQuery && loaded?.loading === "loaded" && loaded.query === trimmed
+    shown.isCurrent && loaded?.loading === "loaded"
       ? (loaded.total ?? loaded.items.length + loaded.people.length)
       : 0;
   const loadMore = () => search.continuePage(Commands.searchMore, {}, appendState);
 
-  const activeScope = (loaded?.scope as SearchScope | undefined) ?? scope;
+  const activeScope = shown.isCurrent
+    ? ((loaded?.scope as SearchScope | undefined) ?? scope)
+    : scope;
   const scopePayloads = suggestions.data?.scopes ?? [];
   const facetPayloads = facets.data?.values ?? [];
   const scopes =
@@ -214,6 +235,7 @@ export function SearchScreen({
 
   return (
     <div className="astrid-page--scroll astrid-search">
+      {channelReader}
       <div className="astrid-search__header">
         <h1 className="astrid-page__title">{hasQuery ? t("Search") : t("Explore")}</h1>
         {hasQuery && loaded?.total && loaded.totalExact ? (
@@ -228,6 +250,9 @@ export function SearchScreen({
               {t("Matched by meaning")}
             </span>
           </Tooltip>
+        ) : null}
+        {shown.loading && shown.answer ? (
+          <SearchProgress className="astrid-search__progress" />
         ) : null}
       </div>
 
@@ -245,22 +270,16 @@ export function SearchScreen({
 
       {hasQuery ? (
         <QueryView
-          query={trimmed}
-          searchesChannels={hasLiveTV && !letter && searchesLiveTV(scope, genre)}
+          channels={shown.answer?.matches}
           onClearFilters={genre ? clearFilters : undefined}
           onClearLetter={letter && onLetterChange ? () => onLetterChange(undefined) : undefined}
           onClearSearch={onClearSearch}
-          state={
-            loaded &&
-            loaded.query === trimmed &&
-            (!scope || !loaded.scope || loaded.scope === scope)
-              ? loaded
-              : undefined
-          }
-          error={search.error}
-          loading={search.loading && !loaded}
+          state={loaded}
+          error={shown.answer?.error}
+          loading={shown.loading && !shown.answer}
+          pending={shown.pending || shown.loading}
           retry={() => void search.reload()}
-          loadMore={loadMore}
+          loadMore={shown.isCurrent ? loadMore : undefined}
           openTitle={openTitle}
           openPerson={openPerson}
           playCard={playCard}
@@ -288,14 +307,14 @@ export function SearchScreen({
 const CHANNEL_RESULTS = 3;
 
 function QueryView({
-  query,
-  searchesChannels,
+  channels,
   onClearSearch,
   onClearLetter,
   onClearFilters,
   state,
   error,
   loading,
+  pending,
   retry,
   loadMore,
   openTitle,
@@ -305,8 +324,7 @@ function QueryView({
   onMatch,
   onRefreshMetadata,
 }: {
-  query: string;
-  searchesChannels: boolean;
+  channels?: LiveTVMatches;
   onClearSearch?: () => void;
   /** Present while a letter narrows the titles. */
   onClearLetter?: () => void;
@@ -315,8 +333,9 @@ function QueryView({
   state?: SearchState;
   error?: { code: string; message: string };
   loading: boolean;
+  pending: boolean;
   retry: () => void;
-  loadMore: () => Promise<SearchState | undefined>;
+  loadMore?: () => Promise<SearchState | undefined>;
   openTitle: (itemID: string) => void;
   openPerson: (personID: string, name: string) => void;
   playCard: (card: CatalogCardPayload) => void;
@@ -327,7 +346,7 @@ function QueryView({
   useSeriesCounts(state?.items ?? []);
   const titles = useTitleSelection({
     items: state?.items ?? [],
-    scope: [query, state?.scope, state?.genreFilter, state?.letterFilter].join("\u0000"),
+    scope: [state?.query, state?.scope, state?.genreFilter, state?.letterFilter].join("\u0000"),
     hasMore: state?.hasMore,
     canRefreshMetadata: onRefreshMetadata !== undefined,
   });
@@ -341,9 +360,8 @@ function QueryView({
       />
     );
   }
-  if (!state || loading || state.loading === "idle" || state.loading === "loading") {
-    return <SearchSkeleton />;
-  }
+  if (!state || state.loading === "idle" || state.loading === "loading")
+    return loading ? <SearchSkeleton /> : null;
   if (state.loading === "failed" && state.failure) {
     return (
       <StateView
@@ -377,15 +395,21 @@ function QueryView({
       action={onClearSearch ? { label: t("Clear search"), onClick: onClearSearch } : undefined}
     />
   );
-  const results = (channels: ReactNode) => (
-    <>
+  if (isEmpty && !channels?.items.length) return nothing;
+  return (
+    <div className="astrid-search__results" aria-busy={pending || undefined}>
       {state.people.length > 0 ? (
         <section className="astrid-search__group" aria-label={t("People")}>
           <h2 className="astrid-search__group-title">{t("People")}</h2>
           <PeopleRow people={state.people} onOpen={openPerson} />
         </section>
       ) : null}
-      {channels}
+      {channels ? (
+        <LiveTVSearchGroup
+          matches={pending ? { ...channels, isLoadingMore: true } : channels}
+          openTitle={openTitle}
+        />
+      ) : null}
       {state.items.length > 0 ? (
         <section className="astrid-search__group" aria-label={t("Titles")}>
           {titles.toolbar(
@@ -411,21 +435,10 @@ function QueryView({
           </div>
         </section>
       ) : null}
-      {state.hasMore && !state.isLoadingMore && (
+      {state.hasMore && !state.isLoadingMore && loadMore && (
         <PageContinuation key={state.items.length} shown={state.items.length} loadMore={loadMore} />
       )}
-    </>
-  );
-  return (
-    <LiveTVSearch query={query} limit={CHANNEL_RESULTS} enabled={searchesChannels}>
-      {(matches) => {
-        if (matches.isDue) return <SearchSkeleton />;
-        if (isEmpty && matches.items.length === 0) {
-          return matches.settled ? nothing : <SearchSkeleton />;
-        }
-        return results(<LiveTVSearchGroup matches={matches} openTitle={openTitle} />);
-      }}
-    </LiveTVSearch>
+    </div>
   );
 }
 
@@ -569,7 +582,14 @@ function SearchSkeleton({ suggestions = false }: { suggestions?: boolean }) {
 /** Appends a later `search.more` page: cards seen once, in arrival order. */
 export function appendState(previous: SearchState | undefined, next: SearchState): SearchState {
   if (!previous) return next;
-  if (previous.scope !== next.scope || previous.query !== next.query) return previous;
+  if (
+    previous.scope !== next.scope ||
+    previous.query !== next.query ||
+    previous.genreFilter !== next.genreFilter ||
+    previous.letterFilter !== next.letterFilter ||
+    next.loading !== "loaded"
+  )
+    return previous;
   const seen = new Set(previous.items.map((card) => card.id));
   const knownPeople = new Set(previous.people.map((person) => person.id));
   return {

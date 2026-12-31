@@ -100,6 +100,9 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  padding-left: var(--space-1);
+  color: var(--text-secondary);
+  font-size: var(--text-subheadline);
 }
 .astrid-quick-search__status svg {
   flex: none;
@@ -181,12 +184,14 @@
 .astrid-quick-search footer {
   display: flex;
   flex: none;
-  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-2);
   border-top: 1px solid var(--menu-separator);
   padding: var(--space-3) var(--space-2) var(--space-2);
   margin-top: var(--space-1);
 }
 .astrid-quick-search footer .astrid-button {
+  margin-inline-start: auto;
   background: var(--hover-wash);
 }
 .astrid-quick-search footer .astrid-button:hover {
