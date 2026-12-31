@@ -45,13 +45,24 @@ describe("built frontend (dist/index.html)", () => {
     }
 
     const accent = relativeLuminance(channels[0]!, channels[1]!, channels[2]!);
-    for (const background of ["bg", "playback-track"]) {
+    for (const background of [
+      "bg",
+      "sidebar-bg",
+      "sheet-bg",
+      "surface",
+      "surface-overlay",
+      "surface-dialog",
+      "playback-track",
+    ]) {
       expect((accent + 0.05) / (tokenLuminance(background) + 0.05)).toBeGreaterThanOrEqual(3);
     }
     for (const fill of [accent, tokenLuminance("accent-hover"), tokenLuminance("accent-pressed")]) {
       expect(1.05 / (fill + 0.05)).toBeGreaterThanOrEqual(4.5);
     }
     for (const surface of ["surface", "surface-dialog", "surface-raised", "surface-active"]) {
+      expect(
+        (tokenLuminance("text-tertiary") + 0.05) / (tokenLuminance(surface) + 0.05),
+      ).toBeGreaterThanOrEqual(4.5);
       expect(
         (tokenLuminance("field-focus") + 0.05) / (tokenLuminance(surface) + 0.05),
       ).toBeGreaterThanOrEqual(3);

@@ -20,8 +20,8 @@
   --spinner-delay: 200ms;
 
   /* --- Surfaces --- */
-  --bg: #19191b;
-  --sidebar-bg: #101012;
+  --bg: #09090b;
+  --sidebar-bg: #030304;
   --selection: var(--accent-soft);
   --selection-text: color-mix(in srgb, var(--accent) 52%, white);
   --playback-progress: var(--accent);
@@ -29,17 +29,17 @@
   --slider-track: var(--text-tertiary);
   --accent-glyph: var(--accent);
   --detail-muted: #e7e7ea;
-  --bg-toolbar: #111113;
-  --surface: #232325;
-  --surface-hover: #323235;
-  --surface-active: #3a3a3e;
-  --surface-inset: #161618;
-  --surface-raised: #303033;
-  --surface-overlay: #28282a;
-  --surface-dialog: #2b2b2e;
+  --bg-toolbar: #050506;
+  --surface: #121214;
+  --surface-hover: #222225;
+  --surface-active: #2a2a2e;
+  --surface-inset: #060608;
+  --surface-raised: #202023;
+  --surface-overlay: #151517;
+  --surface-dialog: #18181b;
   --surface-toast: var(--surface-overlay);
-  --sheet-bg: #1c1c1e;
-  --sheet-sidebar: var(--surface-inset);
+  --sheet-bg: #0f0f11;
+  --sheet-sidebar: var(--bg);
 
   /* --- Text --- */
   --text-primary: #f2f2f4;
@@ -61,7 +61,7 @@
   --segment-track: rgba(242, 242, 244, 0.055);
   --segment-selected: rgba(242, 242, 244, 0.14);
   /* Group separators: a hairline that reads as a seam, not an outline. */
-  --separator: #39393c;
+  --separator: #29292c;
   --menu-separator: rgba(242, 242, 244, 0.055);
 
   /* --- Accent --- */
