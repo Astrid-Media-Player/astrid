@@ -13,6 +13,10 @@ dependencies. CI runs its `--lint` and `--build` phases as separate steps. The
 lint phase checks local edits and untracked source files by default.
 Set `BASE=origin/main` to check committed formatting changes against that
 ref as CI does. The build phase compares a temporary build with `dist/`.
+When you need to regenerate assets, run `Scripts/check-frontend.sh --update-dist`
+from the root. It runs the full frontend gate and publishes the single checked
+build to `dist/` after the checks pass. Review the generated changes before
+staging. CI independently rebuilds and compares against the committed assets.
 Run `Scripts/check-staged.sh` from the root to check exactly what is staged.
 
 Run the individual npm commands below from `Frontend/`. For interface copy or components that use strings,
@@ -23,10 +27,13 @@ before building.
 npm ci
 npm run lint
 npm run format:check -- --changed --since=origin/main
-npm run typecheck
 npm test
 npm run build
 ```
+
+Use a test file selector during iteration, for example `npm test -- tests/path.test.ts`.
+`npm run build` already runs TypeScript, so use `npm run typecheck` on its own
+only when you need a typecheck without building.
 
 Biome checks correctness and suspicious patterns across the frontend.
 Run `npx biome lint` to include advisory warnings. CI checks formatting on

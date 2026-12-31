@@ -204,8 +204,8 @@ compiler warnings. Justify any force unwrap or unchecked concurrency annotation.
    When a change needs a real Silo, use `Scripts/silo-server.sh` as described in
    [Local Silo server](docs/TESTING.md#local-silo-server).
 3. For frontend changes, install dependencies with `(cd Frontend && npm ci)`
-   when missing or when the lockfile changes. Run focused tests during
-   iteration. Before committing or pushing, use `Scripts/check.sh --frontend`.
+   when missing or when the lockfile changes. Follow the
+   [frontend gate](CONTRIBUTING.md#checks-before-pushing) before committing or pushing.
    Commit regenerated `Frontend/dist/` with the source.
 4. For Swift changes run the affected suites in the foreground with
    `Scripts/test.sh SuiteName[/test]`. Follow the testing guide for
@@ -305,29 +305,30 @@ squash merge uses it as the commit message.
 ### Keeping token use low
 
 - Search with `rg` and read only relevant ranges of large files.
-- Save verbose output to a temporary log and display a bounded excerpt by
-  bytes. Preserve the command's exit status and inspect failures as needed.
+- Keep complete logs under `build/` or in a temporary file. Display a bounded
+  excerpt by bytes when diagnosing a failure. Redirect output or enable
+  `pipefail` when using `tee` to preserve the command's exit status.
 - Run focused checks during iteration. Before committing or pushing, follow
   CONTRIBUTING's changed-area checks; do not repeat unchanged passing checks.
-  `Scripts/check.sh --frontend` already tests, typechecks, builds and compares
-  `dist`; do not separately typecheck or build the same unchanged inputs first.
+  The [frontend gate](Frontend/README.md#commands) includes the typecheck and
+  build. Run it once for the final inputs.
 - Batch related Swift suite names in one `Scripts/test.sh SuiteA SuiteB` run
   when their isolation permits. Its timeout applies to the whole batch.
   `--wait` waits for an active run **then starts the requested tests**; with no
   selectors it starts the full suite. Use `--status` to inspect, and read the
   recorded result rather than treating its exit code as a passing test.
-- Delegate only substantial independent work. Avoid duplicate builds or tests
-  unless relevant inputs changed.
+- Delegate only substantial independent work.
 - Avoid unnecessarily re-reading diffs or pull requests. Use `git status -sb`
   or `git diff --stat` for routine status checks.
 - Do not initiate a separate exhaustive self-review unless asked. Inspect
   relevant diffs for targeted implementation verification, required pre-commit
   checks and review of delegated changes.
-- When monitoring a PR, inspect checks for the latest pushed commit and review
-  comments created after the last push. Check CI once after pushing and again
-  after a fix. Pending is not passing. If asked to wait, use one foreground
+- When monitoring a PR, match its head SHA to the commit you pushed before
+  reporting check results. Review comments created after that push. Check CI
+  once after pushing and again after a fix. Report pending checks as pending.
+  If asked to wait, use one foreground
   `gh pr checks --watch --interval 60 --fail-fast` rather than repeated agent
-  polling. Inspect bounded failed-job excerpts, not full logs.
+  polling. Save failed-job logs in full and inspect bounded excerpts.
 - Address review feedback with new commits on the same branch; the squash
   merge collapses them.
 - Do not reply to pull request review comments or post PR comments for routine

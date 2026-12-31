@@ -81,7 +81,8 @@ tree still needs its own lint pass.
   sync races, failed saves, detached drives and interrupted quality changes.
   Update the previous-schema fixtures whenever a new schema version is added.
   `Scripts/check-persistence.sh` is the mandatory gate: source audit, test
-  suites and isolated packaged-app launch checks. CI runs the persistence
+  suites and isolated packaged-app launch checks. `--tests` batches the selected
+  suites in one test host with a shared timeout. CI runs the persistence
   suites with all other tests in one unsigned Debug build. This lets child
   processes run outside the App Sandbox. The launch checks use an isolated
   copy of that same Debug app. The release workflow repeats the launch checks
@@ -194,6 +195,7 @@ progress stream as the run proceeds:
 ```sh
 Scripts/test.sh                        # the full AstridTests suite
 Scripts/test.sh SuiteName              # one suite (XCTest class or Swift Testing suite)
+Scripts/test.sh SuiteA SuiteB           # multiple suites in one run
 Scripts/test.sh SuiteName/test         # one test, with or without "()"
 Scripts/test.sh --list                 # list every test without running anything
 Scripts/test.sh --status               # inspect the active run and its log
