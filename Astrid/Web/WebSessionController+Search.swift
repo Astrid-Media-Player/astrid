@@ -47,13 +47,20 @@ extension WebSessionController {
     }
 
     func handleSearchQuery(_ payload: [String: WebJSON]?) async throws -> WebSearchState {
-        let fields = try Self.requireObject(payload, allowed: ["query", "scope", "genre", "letter", "preview"])
+        let fields = try Self.requireObject(
+            payload, allowed: ["query", "scope", "genre", "letter", "preview", "includeChannels"])
         let query = fields["query"]?.stringValue ?? ""
         let requestedScope = try Self.searchScope(fields["scope"]?.stringValue)
         let letter = try Self.searchLetter(fields["letter"]?.stringValue)
-        let model = try requireSearchModel(preview: fields["preview"]?.boolValue() ?? false)
+        let preview = fields["preview"]?.boolValue() ?? false
+        let includeChannels = preview && (fields["includeChannels"]?.boolValue() ?? false)
+        let model = try requireSearchModel(preview: preview)
         await model.search(
-            query: query, scope: requestedScope ?? .video, genre: fields["genre"]?.stringValue ?? "", letter: letter)
+            query: query, scope: requestedScope ?? .video, genre: fields["genre"]?.stringValue ?? "",
+            letter: letter, preview: preview
+        ) { [weak self] in
+            if includeChannels { self?.emitEvent(WebBridgeEvents.searchPreviewStarted, query) }
+        }
         return searchState(model)
     }
 
@@ -100,6 +107,13 @@ extension WebSessionController {
             searchModel = model
         }
         return model
+    }
+
+    func clearSearchModels() {
+        searchModel?.clear()
+        searchPreviewModel?.clear()
+        searchModel = nil
+        searchPreviewModel = nil
     }
 
     private static func searchScope(_ raw: String?) throws -> SearchMediaScope? {

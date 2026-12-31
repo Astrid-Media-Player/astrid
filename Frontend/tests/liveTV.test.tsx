@@ -781,7 +781,10 @@ describe("Live TV in Astrid's search", () => {
     );
   const openQuick = async () => {
     await act(async () => document.querySelector("input")?.focus());
-    await settle(300);
+    await emit("search.previewStarted", "older query");
+    expect(requests("tv.onNow")).toHaveLength(0);
+    // The native preview model releases the channel read after its debounce.
+    await emit("search.previewStarted", "planet");
   };
 
   it("leaves channels out of a search kept to films, series, episodes or a genre", () => {

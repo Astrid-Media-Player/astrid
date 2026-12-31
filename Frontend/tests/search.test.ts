@@ -1,7 +1,7 @@
 import { libraryTerms } from "../src/libraryTerms";
 import { recentSearches, resultDetails } from "../src/features/search/SearchField";
 import { describe, expect, it } from "vitest";
-import { Commands } from "../src/bridge/types";
+import { Commands, Events } from "../src/bridge/types";
 import type { CatalogCardPayload, SearchState } from "../src/bridge/types";
 import { appendState } from "../src/features/search/SearchScreen";
 
@@ -52,6 +52,7 @@ describe("search bridge commands", () => {
     expect(Commands.searchQuery).toBe("search.query");
     expect(Commands.searchMore).toBe("search.more");
     expect(Commands.searchSuggestions).toBe("search.suggestions");
+    expect(Events.searchPreviewStarted).toBe("search.previewStarted");
   });
 });
 
@@ -59,6 +60,12 @@ describe("appendState", () => {
   it("ignores a late page from a previous search scope", () => {
     const current = state(["series"], { scope: "video" });
     expect(appendState(current, state(["movie"], { scope: "all" }))).toBe(current);
+  });
+
+  it("ignores a late page for the same query with different filters", () => {
+    const current = state(["series"], { genreFilter: "Drama", letterFilter: "S" });
+    expect(appendState(current, state(["film"], { genreFilter: "Drama" }))).toBe(current);
+    expect(appendState(current, state(["film"], { letterFilter: "S" }))).toBe(current);
   });
 
   it("returns the next page when nothing was shown", () => {

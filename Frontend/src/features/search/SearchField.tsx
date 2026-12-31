@@ -1,12 +1,13 @@
-import { Spinner } from "../../components/common/Spinner";
 import { kindName, type LibraryTerms, useLibraryTerms } from "../../libraryTerms";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import {
   Commands,
+  Events,
   type CatalogCardPayload,
   type SearchScope,
   type SearchState,
 } from "../../bridge/types";
+import { useBridge } from "../../app/BridgeContext";
 import { Button } from "../../components/common/Button";
 import { PageContinuation } from "../../components/common/PageContinuation";
 import { appendState } from "./SearchScreen";
@@ -21,9 +22,16 @@ import {
   hidesEpisodeImage,
 } from "../../episodeSpoilers";
 import { useCommandState } from "../../hooks/useCommandState";
+import { useBridgeEvent } from "../../hooks/useBridgeEvent";
 import { useTitleChangeRefresh } from "../../hooks/useTitleChangeRefresh";
 import { t } from "../../i18n";
-import { type LiveTVMatches, LiveTVQuickRows, LiveTVSearch, searchesLiveTV } from "../liveTV";
+import { type LiveTVMatches, LiveTVQuickRows, searchesLiveTV } from "../liveTV";
+import {
+  PREVIEW_HINT_DELAY_MS,
+  SearchProgress,
+  useSearchChannels,
+  useSearchPresentation,
+} from "./SearchPresentation";
 import "./SearchField.css";
 
 interface Actions {
@@ -68,20 +76,7 @@ export function SearchField({
     if (disabled) setOpen(false);
   }, [disabled]);
   const [recent, setRecent] = useState<string[]>([]);
-  const [settled, setSettled] = useState("");
   const query = value.trim();
-  useEffect(() => {
-    if (!open) {
-      const timer = window.setTimeout(() => setSettled(""), 150);
-      return () => window.clearTimeout(timer);
-    }
-    if (!query) {
-      setSettled("");
-      return;
-    }
-    const timer = window.setTimeout(() => setSettled(query), 250);
-    return () => window.clearTimeout(timer);
-  }, [query, open]);
   useEffect(() => {
     if (!open) return;
     const outside = (event: Event) => {
@@ -194,34 +189,9 @@ export function SearchField({
         data-open={open || undefined}
       >
         {query ? (
-          <>
-            <div className="astrid-quick-search__list" key={query}>
-              {settled === query ? (
-                <LiveTVSearch
-                  query={query}
-                  limit={QUICK_CHANNELS}
-                  enabled={Boolean(actions.hasLiveTV) && searchesLiveTV(actions.scope)}
-                >
-                  {(channels) => (
-                    <Preview
-                      key={query + actions.scope}
-                      query={query}
-                      commit={commit}
-                      channels={channels}
-                      {...actions}
-                    />
-                  )}
-                </LiveTVSearch>
-              ) : (
-                <SearchingStatus />
-              )}
-            </div>
-            <footer>
-              <Button type="button" size="sm" onClick={submit}>
-                {t("View More Results")}
-              </Button>
-            </footer>
-          </>
+          open && !disabled ? (
+            <QuickResults query={query} commit={commit} submit={submit} {...actions} />
+          ) : null
         ) : (
           <>
             <h3>{t("Recent searches")}</h3>
@@ -284,50 +254,103 @@ export function resultDetails(card: CatalogCardPayload, terms: LibraryTerms) {
   return [card.year, kind].filter(Boolean).join(" · ");
 }
 
-function SearchingStatus() {
+function QuickResults({
+  query,
+  submit,
+  ...actions
+}: Actions & { query: string; commit: () => void; submit: () => void }) {
+  const bridge = useBridge();
+  const includeChannels = Boolean(actions.hasLiveTV) && searchesLiveTV(actions.scope);
+  const [startedQuery, setStartedQuery] = useState<string>();
+  useEffect(() => setStartedQuery(undefined), [query]);
+  useBridgeEvent<string>(Events.searchPreviewStarted, (started) => {
+    if (started === query) setStartedQuery(started);
+  });
+  const { channelReader, matches } = useSearchChannels(
+    startedQuery === query ? query : undefined,
+    includeChannels,
+    QUICK_CHANNELS,
+  );
+  const search = useCommandState<SearchState>(
+    Commands.searchQuery,
+    { query, scope: actions.scope, preview: true, includeChannels },
+    undefined,
+    { loadingHint: false },
+  );
+  useEffect(
+    () => () => {
+      void bridge.send(Commands.searchQuery, { query: "", preview: true }).catch(() => {});
+    },
+    [bridge],
+  );
+  useTitleChangeRefresh(() => (search.settled ? search.refresh() : search.reload()));
+  const shown = useSearchPresentation(
+    search,
+    matches,
+    JSON.stringify([query, actions.scope, includeChannels]),
+    PREVIEW_HINT_DELAY_MS,
+  );
   return (
-    <p className="astrid-quick-search__status" role="status">
-      <Spinner />
-      {t("Searching…")}
-    </p>
+    <>
+      {channelReader}
+      <div className="astrid-quick-search__list" aria-busy={shown.pending || undefined}>
+        {shown.answer ? (
+          <Preview
+            {...actions}
+            data={shown.answer.data}
+            failed={Boolean(shown.answer.error || shown.answer.data?.failure)}
+            channels={shown.answer.matches}
+            loadMore={
+              shown.isCurrent
+                ? () => search.continuePage(Commands.searchMore, { preview: true }, appendState)
+                : undefined
+            }
+          />
+        ) : null}
+      </div>
+      <footer>
+        {shown.loading ? <SearchProgress className="astrid-quick-search__status" /> : null}
+        <Button type="button" size="sm" onClick={submit}>
+          {t("View More Results")}
+        </Button>
+      </footer>
+    </>
   );
 }
 
 function Preview({
-  query,
-  scope,
   commit,
   openTitle,
   openPerson,
   playCard,
   channels,
-}: Actions & { query: string; commit: () => void; channels: LiveTVMatches }) {
+  data,
+  failed,
+  loadMore,
+}: Actions & {
+  commit: () => void;
+  channels: LiveTVMatches;
+  data?: SearchState;
+  failed: boolean;
+  loadMore?: () => Promise<SearchState | undefined>;
+}) {
   const terms = useLibraryTerms();
   const appearance = useAppearance();
-  const { data, error, continuePage, refresh } = useCommandState<SearchState>(
-    Commands.searchQuery,
-    {
-      query,
-      scope,
-      preview: true,
-    },
-  );
-  useTitleChangeRefresh(refresh);
   const hasChannels = channels.items.length > 0;
   const found = data ? data.items.length + data.people.length + channels.items.length : 0;
   const liveTV = <LiveTVQuickRows matches={channels} onPick={commit} />;
-  if (error || data?.failure)
+  if (failed)
     return (
       <>
         <p role="status">{t("Search failed")}</p>
         {liveTV}
       </>
     );
-  if (!data || channels.isDue) return <SearchingStatus />;
-  if (!data.items.length && !data.people.length) {
+  if (!data?.items.length && !data?.people.length && !data?.hasMore) {
     if (hasChannels) return liveTV;
-    return channels.settled ? <p role="status">{t("No results found")}</p> : <SearchingStatus />;
+    return <p role="status">{t("No results found")}</p>;
   }
+  if (!data) return liveTV;
   const titleRow = (card: CatalogCardPayload) => {
     const hideStill =
       card.kind === "episode" &&
@@ -411,11 +434,8 @@ function Preview({
       ))}
       {data.items.length > split ? <h3>{t("More titles")}</h3> : null}
       {data.items.slice(split).map(titleRow)}
-      {data.hasMore ? (
-        <PageContinuation
-          shown={data.items.length}
-          loadMore={() => continuePage(Commands.searchMore, { preview: true }, appendState)}
-        />
+      {data.hasMore && loadMore ? (
+        <PageContinuation shown={data.items.length} loadMore={loadMore} />
       ) : null}
     </>
   );

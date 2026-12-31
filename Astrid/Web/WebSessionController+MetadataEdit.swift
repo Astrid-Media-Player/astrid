@@ -437,8 +437,7 @@ extension WebSessionController {
         libraryFilterOptions = [:]
         libraryLetterIndexes = [:]
         personModels = [:]
-        searchModel = nil
-        searchPreviewModel = nil
+        clearSearchModels()
     }
 
     /// The draft comes as a full field set; every member must be a string.

@@ -229,7 +229,9 @@ describe("clearing the search query", () => {
         .map((post) => post.payload);
       expect(queries).toEqual([
         expect.objectContaining({ query: "severance", preview: true }),
+        { query: "", preview: true },
         expect.objectContaining({ query: "severance", scope: "video_with_episodes" }),
+        expect.objectContaining({ query: "severance", preview: true }),
         expect.objectContaining({ query: "other", preview: true }),
       ]);
       await act(async () => {
@@ -237,6 +239,32 @@ describe("clearing the search query", () => {
       });
       expect(input.value).toBe("severance");
       expect(input.getAttribute("aria-expanded")).toBe("false");
+    } finally {
+      h.cleanup();
+    }
+  });
+  it("keeps the submitted cards mounted while another query loads", async () => {
+    const h = harness();
+    try {
+      await h.mount();
+      await toResults(h);
+      const card = document.querySelector(".astrid-search [data-card-id]");
+      expect(card).not.toBeNull();
+      const input = h.focusSearch();
+      await act(async () => input.focus());
+      await h.fill(input, "other");
+      await act(async () =>
+        input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })),
+      );
+      expect(document.querySelector(".astrid-search [data-card-id]")).toBe(card);
+      expect(document.querySelector('.astrid-search [aria-label="Loading…"]')).toBeNull();
+      await h.answer();
+      expect(
+        h.posts.some((post) => {
+          const payload = post.payload as { query?: string; preview?: boolean };
+          return post.command === "search.query" && payload.query === "other" && !payload.preview;
+        }),
+      ).toBe(true);
     } finally {
       h.cleanup();
     }
@@ -307,6 +335,8 @@ describe("searching feedback", () => {
       await act(async () => input.focus());
       await h.answer();
       await h.fill(input, "severance");
+      expect(document.querySelector(".astrid-quick-search__status")).toBeNull();
+      await h.settle(450);
       const status = document.querySelector(".astrid-quick-search__status");
       expect(status?.getAttribute("role")).toBe("status");
       expect(status?.textContent).toBe("Searching…");

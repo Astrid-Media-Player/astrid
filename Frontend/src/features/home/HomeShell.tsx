@@ -1712,10 +1712,9 @@ export function HomeShell({
             ) : null}
 
             <main ref={pageRef} className="astrid-page" tabIndex={-1} aria-label={pageName}>
-              {/* Keying the page by its route replays the short enter transition
-              whenever the page changes, without remounting on search typing. */}
+              {/* Replay the enter transition when the visible page changes. */}
               <div
-                key={routeKey(route)}
+                key={visibleRouteKey}
                 className="astrid-page__transition"
                 {...(serverPageDisabled ? { inert: "" } : {})}
               >
@@ -1958,9 +1957,8 @@ export function clearedSearchRoute(route: Route): Route {
   return { kind: "search", query: "", scope: undefined, genre: route.genre, from: route.from };
 }
 
-/** A stable identity for the visible page, so a page change replays the enter
- * transition but typing in search (same query/scope) does not, and opening
- * the collection editor over a collection's page keeps the page underneath. */
+/** The identity of the visible page. Refining results and opening the
+ * collection editor keep the page underneath mounted. */
 export function routeKey(route: Route): string {
   switch (route.kind) {
     case "section":
@@ -1970,7 +1968,7 @@ export function routeKey(route: Route): string {
     case "person":
       return `person:${route.personID}`;
     case "search":
-      return `search:${route.query}\u0000${route.scope ?? ""}`;
+      return route.query.trim() ? "search:results" : "search:explore";
     case "browse":
       return `browse:${route.scope}:${route.libraryID ?? "-"}:${route.sectionID}`;
     case "collection":
