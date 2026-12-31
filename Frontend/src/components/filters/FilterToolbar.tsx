@@ -143,16 +143,40 @@ function FilterMenu({ field }: { field: FilterField }) {
   );
 }
 
+/** A view switch can share the grouped filters' popup and expose the current
+ * scope in the toolbar, even when no optional filter fields are available. */
+interface ViewOptions {
+  label: string;
+  title: string;
+  icon: IconName;
+  beforeFields: ReactNode;
+  afterFields: (close: () => void) => ReactNode;
+}
+
 /** The less used filters, together behind one button. */
-function FilterPopover({ fields, onReset }: { fields: FilterField[]; onReset: () => void }) {
+function FilterPopover({
+  fields,
+  onReset,
+  view,
+}: {
+  fields: FilterField[];
+  onReset?: () => void;
+  view?: ViewOptions;
+}) {
   const count = fields.filter((field) => field.value).length;
   return (
     <FilterButton
-      label={t("Filters")}
-      description={count ? t("Filters, {count} active", { count }) : t("Filters")}
-      icon="filter"
+      label={view?.label ?? t("Filters")}
+      description={
+        view
+          ? t("{filter}: {value}", { filter: view.title, value: view.label })
+          : count
+            ? t("Filters, {count} active", { count })
+            : t("Filters")
+      }
+      icon={view?.icon ?? "filter"}
       active={count > 0}
-      count={count}
+      count={view ? undefined : count}
       popup="dialog"
     >
       {(anchor, id, close) => (
@@ -160,6 +184,7 @@ function FilterPopover({ fields, onReset }: { fields: FilterField[]; onReset: ()
           id={id}
           anchor={anchor}
           fields={fields}
+          view={view}
           onReset={count ? onReset : undefined}
           onClose={close}
         />
@@ -172,25 +197,34 @@ function FilterPanel({
   id,
   anchor,
   fields,
+  view,
   onReset,
   onClose,
 }: {
   id: string;
   anchor: HTMLElement;
   fields: FilterField[];
+  view?: ViewOptions;
   onReset?: () => void;
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const first = useRef<HTMLButtonElement>(null);
   useFocusTrap(ref);
-  useLayoutEffect(() => first.current?.focus({ preventScroll: true }), []);
+  const closeAndFocus = () => {
+    onClose();
+    anchor.focus({ preventScroll: true });
+  };
+  useLayoutEffect(() => {
+    const selected = ref.current?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]');
+    (selected ?? first.current)?.focus({ preventScroll: true });
+  }, []);
   return (
     <Popup
       ref={ref}
       id={id}
       role="dialog"
-      aria-label={t("Filters")}
+      aria-label={view?.title ?? t("Filters")}
       tabIndex={-1}
       className="astrid-filter-panel"
       anchor={anchor}
@@ -200,10 +234,10 @@ function FilterPanel({
         if (event.key !== "Escape") return;
         event.preventDefault();
         event.stopPropagation();
-        onClose();
-        anchor.focus();
+        closeAndFocus();
       }}
     >
+      {view?.beforeFields}
       {fields.map((field, index) => {
         const options = choices(field);
         return (
@@ -225,17 +259,21 @@ function FilterPanel({
           </div>
         );
       })}
-      <button
-        type="button"
-        className="astrid-filter-clear"
-        disabled={!onReset}
-        onClick={() => {
-          onReset?.();
-          first.current?.focus({ preventScroll: true });
-        }}
-      >
-        {t("Reset")}
-      </button>
+      {view ? (
+        view.afterFields(closeAndFocus)
+      ) : (
+        <button
+          type="button"
+          className="astrid-filter-clear"
+          disabled={!onReset}
+          onClick={() => {
+            onReset?.();
+            first.current?.focus({ preventScroll: true });
+          }}
+        >
+          {t("Reset")}
+        </button>
+      )}
     </Popup>
   );
 }
@@ -252,6 +290,7 @@ export function FilterToolbar({
   leading,
   filters = [],
   moreFilters = [],
+  viewOptions,
   onClear,
   onResetMore,
   children,
@@ -263,6 +302,8 @@ export function FilterToolbar({
   filters?: FilterField[];
   /** The rest, together behind "Filters". */
   moreFilters?: FilterField[];
+  /** Put the grouped fields with the view controls at the end of the toolbar. */
+  viewOptions?: ViewOptions;
   /** Turns every filter off in one change. */
   onClear?: () => void;
   /** Turns only `moreFilters` off in one change. */
@@ -270,6 +311,7 @@ export function FilterToolbar({
   children?: ReactNode;
 }) {
   const root = useRef<HTMLDivElement>(null);
+  const showGroupedFilters = moreFilters.length > 0 && !viewOptions;
   const active = [...filters, ...moreFilters].filter((field) => field.value);
   // The pressed chip is about to go, so hand its focus to a control that stays.
   const keepFocus = () =>
@@ -280,18 +322,21 @@ export function FilterToolbar({
     <div className="astrid-filters" role="group" aria-label={label} ref={root}>
       <div className="astrid-filters__bar">
         {leading}
-        {filters.length || moreFilters.length ? (
+        {filters.length || showGroupedFilters ? (
           <div className="astrid-filters__group">
             {filters.map((field) => (
               <FilterMenu key={field.id} field={field} />
             ))}
-            {moreFilters.length ? (
+            {showGroupedFilters ? (
               <FilterPopover fields={moreFilters} onReset={() => onResetMore?.()} />
             ) : null}
           </div>
         ) : null}
-        {children ? (
-          <div className="astrid-filters__group astrid-filters__group--end">{children}</div>
+        {children || viewOptions ? (
+          <div className="astrid-filters__group astrid-filters__group--end">
+            {children}
+            {viewOptions && <FilterPopover fields={moreFilters} view={viewOptions} />}
+          </div>
         ) : null}
       </div>
       {active.length ? (

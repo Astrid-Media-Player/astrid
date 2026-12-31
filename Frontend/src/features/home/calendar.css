@@ -2,35 +2,63 @@
   gap: var(--space-3);
 }
 
-.release-calendar__header,
 .release-calendar__month,
-.release-calendar__steps {
+.release-calendar__steps,
+.release-calendar__display {
   display: flex;
   align-items: center;
 }
 
-.release-calendar__header,
-.release-calendar__month {
+.release-calendar__month,
+.release-calendar__display {
   flex-wrap: wrap;
-  gap: var(--space-3);
+  gap: var(--space-2);
 }
 
-.release-calendar__header {
-  margin-bottom: var(--space-2);
-  gap: var(--space-3) var(--space-6);
+/* Let search give up space before the whole group moves below the month.
+ * At large text sizes the controls can still wrap independently. */
+.release-calendar .astrid-filters__group--end {
+  flex: 1 1 270px;
+  justify-content: flex-end;
 }
 
-.release-calendar__header .astrid-page__title {
-  font-size: var(--text-title);
+.release-calendar .astrid-filters__bar .astrid-search-field {
+  flex: 1 1 126px;
+  max-width: min(100%, 220px);
 }
 
-.release-calendar__header .astrid-filters {
-  flex: 1 1 640px;
+.release-calendar__scope,
+.release-calendar__display {
+  color: var(--text-secondary);
+  font-size: var(--text-caption);
+}
+
+.release-calendar__scope {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.release-calendar__scope .astrid-segmented {
+  width: 100%;
+}
+
+.release-calendar__scope .astrid-segmented__option {
+  flex: 1;
+  padding-inline: var(--space-2);
+}
+
+.release-calendar__display {
+  justify-content: space-between;
+}
+
+.release-calendar__refresh {
+  border-top: 1px solid var(--menu-separator);
+  padding-top: var(--space-1);
 }
 
 .release-calendar__month h2 {
   margin: 0;
-  font-size: var(--text-title3);
+  font-size: var(--text-title2);
   font-weight: var(--weight-semibold);
   letter-spacing: -0.01em;
 }

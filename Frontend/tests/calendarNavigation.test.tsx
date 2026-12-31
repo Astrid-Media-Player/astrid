@@ -73,6 +73,23 @@ async function mountCalendar(
   return { container, root, posts, onChange, onTargetHandled };
 }
 
+function optionsTrigger(container: HTMLElement) {
+  return container.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')!;
+}
+
+async function openOptions(container: HTMLElement) {
+  const trigger = optionsTrigger(container);
+  trigger.focus();
+  await act(async () => trigger.click());
+  return document.querySelector<HTMLElement>('[role="dialog"][aria-label="Calendar options"]')!;
+}
+
+function namedButton(container: HTMLElement, name: string) {
+  return Array.from(container.querySelectorAll("button")).find(
+    (button) => button.textContent === name,
+  )!;
+}
+
 describe("calendar navigation target", () => {
   const originalScroll = HTMLElement.prototype.scrollIntoView;
   beforeEach(() => {
@@ -85,6 +102,54 @@ describe("calendar navigation target", () => {
     HTMLElement.prototype.scrollIntoView = originalScroll;
     vi.useRealTimers();
     document.body.innerHTML = "";
+  });
+
+  it("keeps the current scope visible, with keyboard access to options even without libraries", async () => {
+    const { container, root, posts } = await mountCalendar(undefined, []);
+    expect(container.querySelectorAll(".astrid-filters__bar")).toHaveLength(1);
+    expect(container.querySelector('[aria-label="Search releases"]')).not.toBeNull();
+    const trigger = optionsTrigger(container);
+    expect(trigger.textContent).toBe("Following");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    trigger.focus();
+    await act(async () => {
+      trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    });
+    const panel = document.querySelector<HTMLElement>(
+      '[role="dialog"][aria-label="Calendar options"]',
+    )!;
+    expect(document.activeElement).toBe(namedButton(panel, "Following"));
+    expect(panel.querySelector(".astrid-filter-panel__row")).toBeNull();
+    await act(async () => {
+      namedButton(panel, "Trending").click();
+      await flush();
+    });
+    expect(trigger.textContent).toBe("Trending");
+    expect(posts[posts.length - 1]?.payload).toMatchObject({ filter: "trending" });
+    await act(async () => {
+      panel.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(trigger);
+    await act(async () => root.unmount());
+  });
+
+  it("removes an active library directly from the toolbar", async () => {
+    const { container, root, onChange } = await mountCalendar(
+      undefined,
+      [],
+      [
+        { id: "1", name: "Films", kind: "movies" },
+        { id: "2", name: "Kids", kind: "movies" },
+      ],
+    );
+    const remove = container.querySelector<HTMLButtonElement>(
+      '[aria-label="Remove Library: Films"]',
+    )!;
+    await act(async () => remove.click());
+    expect(onChange).toHaveBeenCalledWith(undefined, undefined);
+    expect(document.activeElement).toBe(optionsTrigger(container));
+    await act(async () => root.unmount());
   });
 
   it("keeps the release label and watched state when switching from artwork to episode details", async () => {
@@ -103,10 +168,8 @@ describe("calendar navigation target", () => {
     const label = poster?.getAttribute("aria-label");
     expect(label).toContain("Severance · S2E1");
     expect(label).toContain("Watched");
-    const text = Array.from(container.querySelectorAll("button")).find(
-      (button) => button.textContent === "Text",
-    );
-    await act(async () => text!.click());
+    const panel = await openOptions(container);
+    await act(async () => namedButton(panel, "Text").click());
     const entry = container.querySelector(".text .watched");
     expect(entry?.getAttribute("aria-label")).toBe(label);
     expect(entry?.querySelector("small")?.textContent).toBe("S2E1");
@@ -189,7 +252,10 @@ describe("calendar navigation target", () => {
         { id: "2", name: "Kids", kind: "movies" },
       ],
     );
-    expect(container.querySelector('button[aria-label="Library: Films"]')).not.toBeNull();
+    expect(container.querySelector('button[aria-label="Library: Films"]')).toBeNull();
+    const panel = await openOptions(container);
+    expect(panel.querySelector('button[aria-label="Library: Films"]')).not.toBeNull();
+    await act(async () => optionsTrigger(container).click());
     expect(container.querySelector(".astrid-filter-chip")?.textContent).toBe("Library: Films");
     const all = Array.from(container.querySelectorAll("button")).find(
       (button) => button.textContent === "Show all libraries",
@@ -203,10 +269,13 @@ describe("calendar navigation target", () => {
     let refuses = false;
     const { container, root } = await mountCalendar(undefined, [], [], () => refuses);
     const refresh = async () => {
+      const panel = await openOptions(container);
       await act(async () => {
-        container.querySelector<HTMLButtonElement>(`[aria-label="Refresh"]`)!.click();
+        namedButton(panel, "Refresh").click();
         await flush();
       });
+      expect(panel.isConnected).toBe(false);
+      expect(document.activeElement).toBe(optionsTrigger(container));
     };
     await refresh();
     expect(currentToasts()).toMatchObject([

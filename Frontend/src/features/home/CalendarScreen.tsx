@@ -269,45 +269,9 @@ export function CalendarScreen({
 
   return (
     <div className="astrid-page--scroll release-calendar">
-      <header className="release-calendar__header">
-        <h1 className="astrid-page__title">{t("Calendar")}</h1>
-        <FilterToolbar
-          label={t("Calendar filters")}
-          leading={
-            <SegmentedControl
-              ariaLabel={t("Calendar filter")}
-              options={options(filters)}
-              value={filter}
-              onChange={setFilter}
-            />
-          }
-          filters={
-            libraries.length > 1
-              ? [
-                  {
-                    id: "library",
-                    label: t("Library"),
-                    value: libraryID,
-                    options: libraries.map((item) => ({ value: item.id, label: item.name })),
-                    anyLabel: t("All Libraries"),
-                    onChange: (id) => onChange(selected, id),
-                  },
-                ]
-              : []
-          }
-          onClear={clearLibrary}
-        >
-          <SearchInput
-            label={t("Search releases")}
-            placeholder={t("Search releases…")}
-            value={search}
-            onChange={setSearch}
-            clearsOnEscape
-          />
-        </FilterToolbar>
-      </header>
+      <h1 className="astrid-visually-hidden">{t("Calendar")}</h1>
       <FilterToolbar
-        label={t("Month")}
+        label={t("Calendar filters")}
         leading={
           <div className="release-calendar__month">
             <h2 aria-live="polite">
@@ -317,6 +281,7 @@ export function CalendarScreen({
             </h2>
             <div className="release-calendar__steps">
               <Button
+                variant="subtle"
                 icon="chevronLeft"
                 aria-label={t("Previous month")}
                 onClick={() => {
@@ -324,8 +289,11 @@ export function CalendarScreen({
                   else move(-1);
                 }}
               />
-              <Button onClick={() => onChange(undefined, libraryID)}>{t("Today")}</Button>
+              <Button variant="subtle" onClick={() => onChange(undefined, libraryID)}>
+                {t("Today")}
+              </Button>
               <Button
+                variant="subtle"
                 icon="chevronRight"
                 aria-label={t("Next month")}
                 onClick={() => {
@@ -336,13 +304,69 @@ export function CalendarScreen({
             </div>
           </div>
         }
+        moreFilters={
+          libraries.length > 1
+            ? [
+                {
+                  id: "library",
+                  label: t("Library"),
+                  value: libraryID,
+                  options: libraries.map((item) => ({ value: item.id, label: item.name })),
+                  anyLabel: t("All Libraries"),
+                  onChange: (id) => onChange(selected, id),
+                },
+              ]
+            : []
+        }
+        viewOptions={{
+          title: t("Calendar options"),
+          label: t(calendarLabels[filter] ?? filter),
+          icon: "player",
+          beforeFields: (
+            <div className="release-calendar__scope">
+              <span>{t("Show")}</span>
+              <SegmentedControl
+                ariaLabel={t("Calendar filter")}
+                options={options(filters)}
+                value={filter}
+                onChange={setFilter}
+              />
+            </div>
+          ),
+          afterFields: (close) => (
+            <>
+              <div className="release-calendar__display">
+                <span>{t("Display")}</span>
+                <SegmentedControl
+                  ariaLabel={t("Calendar display")}
+                  options={options(modes)}
+                  value={mode}
+                  onChange={setMode}
+                />
+              </div>
+              <div className="release-calendar__refresh">
+                <Button
+                  variant="subtle"
+                  size="sm"
+                  icon="refresh"
+                  onClick={() => {
+                    close();
+                    void handleRefresh();
+                  }}
+                >
+                  {t("Refresh")}
+                </Button>
+              </div>
+            </>
+          ),
+        }}
       >
-        <Button icon="refresh" aria-label={t("Refresh")} onClick={() => void handleRefresh()} />
-        <SegmentedControl
-          ariaLabel={t("Calendar display")}
-          options={options(modes)}
-          value={mode}
-          onChange={setMode}
+        <SearchInput
+          label={t("Search releases")}
+          placeholder={t("Search releases…")}
+          value={search}
+          onChange={setSearch}
+          clearsOnEscape
         />
       </FilterToolbar>
       {result.error ? (
