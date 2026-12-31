@@ -39,11 +39,12 @@ if [[ $mode != --lint ]]; then
     else
         scratch=$(mktemp -d)
     fi
+    published=0
     cleanup_build() {
         # Restore the previous bundle if publishing failed between the moves.
         local previous="$scratch/previous/dist"
-        if [[ -e $previous || -L $previous ]] && [[ ! -e dist && ! -L dist ]]; then
-            if ! mv "$previous" .; then
+        if [[ $published == 0 ]] && [[ -e $previous || -L $previous ]]; then
+            if [[ -e dist || -L dist ]] || ! mv "$previous" .; then
                 echo "Previous bundle saved at $previous" >&2
                 return
             fi
@@ -68,6 +69,7 @@ if [[ $mode != --lint ]]; then
             mv dist "$scratch/previous/"
         fi
         mv "$scratch/dist" .
+        published=1
         echo 'Updated Frontend/dist. Review and stage the generated assets with the source.'
     elif diff -qr dist "$scratch/dist"; then
         :

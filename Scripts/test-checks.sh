@@ -104,13 +104,28 @@ rm Frontend/src/forbidden.ts
 
 cat > bin/mv <<'EOF'
 #!/bin/bash
-if [[ $2 == . && $1 != */previous/dist ]]; then exit 9; fi
+if [[ $2 == . && $1 != */previous/dist ]]; then
+    if [[ ${COMPETING_UPDATE:-0} == 1 ]]; then
+        mkdir dist
+        echo competing > dist/index.html
+    fi
+    exit 9
+fi
 exec /bin/mv "$@"
 EOF
 chmod +x bin/mv
 status=0
 BASE=HEAD Scripts/check-frontend.sh --update-dist > log 2>&1 || status=$?
 [[ $status == 9 && $(cat Frontend/dist/index.html) == old && -f Frontend/dist/obsolete.js ]]
+
+# Simulate another update installing its bundle before the first move fails.
+status=0
+BASE=HEAD COMPETING_UPDATE=1 Scripts/check-frontend.sh --update-dist > log 2>&1 || status=$?
+[[ $status == 9 && $(cat Frontend/dist/index.html) == competing ]]
+backup=$(sed -n 's/^Previous bundle saved at //p' log)
+[[ -n $backup && $(cat "$backup/index.html") == old && -f $backup/obsolete.js ]]
+mv Frontend/dist "$scratch/competing-dist"
+mv "$backup" Frontend/dist
 rm bin/mv
 
 : > "$NPM_LOG"
