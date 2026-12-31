@@ -113,7 +113,7 @@
 
 /* --- Profile switcher ---
  * "Who's watching today?" as a lineup, not a form: large round faces in a
- * centred row with names underneath, sitting directly on the warm espresso
+ * centred row with names underneath, sitting directly on the charcoal
  * ground (no card). The chosen or unlocking profile is marked by a
  * restrained blue ring on its face and a small check beside its name; a
  * quiet ⋯ control on the tile (or a right-click) opens the management menu.
@@ -209,7 +209,7 @@
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
-  color: var(--accent);
+  color: var(--accent-glyph);
 }
 
 .astrid-profile-tile__meta {
@@ -616,8 +616,10 @@
   object-fit: cover;
 }
 
-.astrid-edit-profile__photo:hover:not(:disabled) {
-  transform: scale(1.04);
+@media (prefers-reduced-motion: no-preference) {
+  .astrid-edit-profile__photo:hover:not(:disabled) {
+    transform: scale(1.04);
+  }
 }
 
 .astrid-edit-profile__photo[data-selected] {
@@ -1192,12 +1194,11 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   position: relative;
   width: 100%;
   flex: 0 0 auto;
-  transition: transform var(--motion-slow);
+  transition: transform 180ms var(--ease-settle);
 }
 
-.astrid-poster-card__artwork:hover,
-.astrid-poster-card__artwork:has(> .astrid-poster-card__open:focus-visible) {
-  transform: translateY(-4px) scale(1.02);
+.astrid-poster-card__artwork:hover:not(:has(:focus-visible)) {
+  transform: translateY(-2px);
 }
 
 .astrid-poster-card__open {
@@ -1243,7 +1244,7 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
 /* `CrossfadeArtwork`: one picture gives way to the next, slowly and evenly. */
 .astrid-poster-card__media img.astrid-crossfade {
   opacity: 0;
-  transition: opacity 900ms ease-in-out;
+  transition: opacity 600ms ease-in-out;
 }
 
 .astrid-poster-card__media img.astrid-crossfade[data-shown] {
@@ -1262,13 +1263,13 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   right: 0;
   bottom: 0;
   height: 4px;
-  background: rgba(10, 8, 6, 0.6);
+  background: var(--playback-track);
 }
 
 .astrid-poster-card__progress span {
   display: block;
   height: 100%;
-  background: var(--accent);
+  background: var(--playback-progress);
 }
 
 /* Per-item metadata loading (Plex-style): a newly discovered item whose Silo
@@ -1364,7 +1365,7 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   font-size: var(--text-caption);
   font-weight: var(--weight-regular);
   line-height: 1.35;
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
   text-align: left;
   overflow: hidden;
   /* sits tight against the title it describes */
@@ -1386,7 +1387,7 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   font-size: var(--text-caption);
   font-weight: var(--weight-regular);
   line-height: 1.35;
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
   text-align: left;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1507,8 +1508,8 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   inset: 0;
   background: linear-gradient(
     to top,
-    rgba(10, 7, 5, 0.62) 0%,
-    rgba(10, 7, 5, 0.12) 38%,
+    rgba(8, 8, 10, 0.62) 0%,
+    rgba(8, 8, 10, 0.12) 38%,
     transparent 62%
   );
   pointer-events: none;
@@ -1531,7 +1532,7 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
 
 .astrid-poster-card[data-layout="landscape"] .astrid-poster-card__progress,
 .astrid-live-program__progress {
-  background: rgba(243, 236, 228, 0.24);
+  background: var(--playback-track);
 }
 
 .astrid-row__arrow {
@@ -1579,8 +1580,10 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   outline-offset: 2px;
 }
 
-.astrid-row__arrow:active {
-  transform: translateY(-50%) scale(0.96);
+@media (prefers-reduced-motion: no-preference) {
+  .astrid-row__arrow:active {
+    transform: translateY(-50%) scale(0.96);
+  }
 }
 
 .astrid-hero {
@@ -1602,21 +1605,6 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   object-fit: cover;
   object-position: center 30%;
   display: block;
-  transition: transform 900ms var(--ease-settle);
-}
-
-.astrid-hero:hover .astrid-hero__art {
-  transform: scale(1.025);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .astrid-hero__art {
-    transition: none;
-  }
-
-  .astrid-hero:hover .astrid-hero__art {
-    transform: none;
-  }
 }
 
 /* A two-part scrim: a soft bottom-up shade for the copy, and a gentle left
@@ -1627,12 +1615,12 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   background:
     linear-gradient(
       to top,
-      rgba(10, 7, 5, 0.92) 0%,
-      rgba(10, 7, 5, 0.55) 34%,
-      rgba(10, 7, 5, 0.08) 70%,
+      rgba(8, 8, 10, 0.92) 0%,
+      rgba(8, 8, 10, 0.55) 34%,
+      rgba(8, 8, 10, 0.08) 70%,
       transparent 100%
     ),
-    linear-gradient(to right, rgba(10, 7, 5, 0.72) 0%, rgba(10, 7, 5, 0.3) 42%, transparent 72%);
+    linear-gradient(to right, rgba(8, 8, 10, 0.72) 0%, rgba(8, 8, 10, 0.3) 42%, transparent 72%);
   pointer-events: none;
 }
 
@@ -1654,7 +1642,7 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   font-size: var(--text-caption);
   font-weight: var(--weight-medium);
   letter-spacing: 0.01em;
-  color: rgba(243, 236, 228, 0.72);
+  color: var(--detail-muted);
 }
 
 .astrid-hero__title {
@@ -1679,7 +1667,7 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
 
 .astrid-hero__meta {
   font-size: var(--text-caption);
-  color: rgba(243, 236, 228, 0.68);
+  color: var(--detail-muted);
 }
 
 .astrid-hero__overview {
@@ -1691,7 +1679,7 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   max-width: 56ch;
   font-size: var(--text-callout);
   line-height: 1.5;
-  color: rgba(243, 236, 228, 0.78);
+  color: var(--detail-muted);
 }
 
 .astrid-hero__actions {
@@ -1889,14 +1877,14 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   right: 0;
   bottom: 0;
   height: 4px;
-  background: rgba(0, 0, 0, 0.45);
+  background: var(--playback-track);
 }
 
 .astrid-detail__resume-progress > span,
 .astrid-detail__poster-progress > span {
   display: block;
   height: 100%;
-  background: var(--accent);
+  background: var(--playback-progress);
 }
 
 .astrid-detail__meta {
@@ -1944,7 +1932,7 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   height: 5px;
   border-radius: var(--radius-sm);
   overflow: hidden;
-  background: var(--segment-selected);
+  background: var(--playback-track);
 }
 
 .astrid-detail__meta > .astrid-skeleton {
@@ -2195,7 +2183,7 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
 
 .astrid-episode-nav__check {
   flex: none;
-  color: var(--accent);
+  color: inherit;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2886,8 +2874,10 @@ button.astrid-detail__upcoming:focus-visible {
   transition: transform var(--motion-fast);
 }
 
-.astrid-episode__still--play:active {
-  transform: scale(0.98);
+@media (prefers-reduced-motion: no-preference) {
+  .astrid-episode__still--play:active {
+    transform: scale(0.98);
+  }
 }
 
 .astrid-episode__still-progress {
@@ -2896,13 +2886,13 @@ button.astrid-detail__upcoming:focus-visible {
   right: 0;
   bottom: 0;
   height: 3px;
-  background: rgba(0, 0, 0, 0.4);
+  background: var(--playback-track);
 }
 
 .astrid-episode__still-progress > span {
   display: block;
   height: 100%;
-  background: var(--accent);
+  background: var(--playback-progress);
 }
 
 .astrid-episode__check {
@@ -2925,8 +2915,10 @@ button.astrid-detail__upcoming:focus-visible {
   color: var(--text-primary);
 }
 
-.astrid-episode__check:active {
-  transform: scale(0.9);
+@media (prefers-reduced-motion: no-preference) {
+  .astrid-episode__check:active {
+    transform: scale(0.9);
+  }
 }
 
 .astrid-episode__check[data-pending] {
@@ -3166,26 +3158,9 @@ button.astrid-detail__upcoming:focus-visible {
   position: absolute;
   inset: 0;
   z-index: 0;
-  background: rgba(8, 5, 4, 0.62);
+  background: rgba(6, 6, 8, 0.62);
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 220ms var(--ease-settle);
-}
-
-.astrid-settings-overlay[data-open]::before {
-  opacity: 1;
-}
-
-/* Closing: the sheet shrinks and fades a touch faster than it opened, then
- * the overlay unmounts after the transition (`useDialogTransition`). */
-.astrid-settings-overlay[data-closing]::before {
-  opacity: 0;
-  transition-duration: 180ms;
-}
-
-.astrid-settings-overlay[data-closing] {
   pointer-events: none;
 }
 
@@ -3205,35 +3180,6 @@ button.astrid-detail__upcoming:focus-visible {
   box-shadow: var(--shadow-lg);
   color: var(--text-primary);
   overflow: hidden;
-  opacity: 0;
-  transform: scale(0.96) translateY(10px);
-  transition:
-    opacity 220ms var(--ease-settle),
-    transform 260ms var(--ease-settle);
-}
-
-.astrid-settings-overlay[data-open] .astrid-settings {
-  opacity: 1;
-  transform: scale(1) translateY(0);
-}
-
-.astrid-settings-overlay[data-closing] .astrid-settings {
-  opacity: 0;
-  transform: scale(0.97) translateY(6px);
-  transition-duration: 180ms;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .astrid-settings-overlay::before,
-  .astrid-settings {
-    transition: opacity 120ms ease;
-  }
-
-  .astrid-settings,
-  .astrid-settings-overlay[data-open] .astrid-settings,
-  .astrid-settings-overlay[data-closing] .astrid-settings {
-    transform: none;
-  }
 }
 
 /* The close button sits in the modal's top-right corner, over the content
@@ -3306,6 +3252,8 @@ button.astrid-detail__upcoming:focus-visible {
 }
 
 .astrid-settings__nav-item {
+  position: relative;
+  z-index: 1;
   --nav-text: var(--text-secondary);
   --nav-icon: var(--text-tertiary);
   --nav-hover: var(--hover-wash);
@@ -3369,7 +3317,7 @@ button.astrid-detail__upcoming:focus-visible {
 
 .astrid-settings__section-title {
   margin: 0;
-  font-size: var(--text-large-title);
+  font-size: var(--text-title);
   font-weight: var(--weight-display);
   letter-spacing: -0.012em;
   line-height: 1.15;
@@ -3378,7 +3326,7 @@ button.astrid-detail__upcoming:focus-visible {
 .astrid-settings__section-desc {
   margin: 0;
   color: var(--text-secondary);
-  font-size: var(--text-callout);
+  font-size: var(--text-caption);
   font-weight: var(--weight-regular);
   line-height: 1.5;
 }
@@ -3745,7 +3693,7 @@ button.astrid-detail__upcoming:focus-visible {
 
 .astrid-pref-row__detail {
   color: var(--text-secondary);
-  font-size: var(--text-caption);
+  font-size: var(--text-metadata);
   max-width: 70ch;
   line-height: 1.45;
 }
@@ -3950,23 +3898,6 @@ button.astrid-detail__upcoming:focus-visible {
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
   pointer-events: none;
-  opacity: 0;
-  transition: opacity 220ms var(--ease-settle);
-}
-
-.astrid-dialog-backdrop[data-open]::before {
-  opacity: 1;
-}
-
-/* Closing: the backdrop fades and the dialog shrinks a touch faster than it
- * opened, then unmounts after the transition (`useDialogTransition`). */
-.astrid-dialog-backdrop[data-closing]::before {
-  opacity: 0;
-  transition-duration: 180ms;
-}
-
-.astrid-dialog-backdrop[data-closing] {
-  pointer-events: none;
 }
 
 .astrid-dialog {
@@ -3978,37 +3909,84 @@ button.astrid-detail__upcoming:focus-visible {
   flex-direction: column;
   gap: var(--space-4);
   padding: var(--space-6);
-  background: var(--surface-overlay);
+  background: var(--surface-dialog);
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-lg);
-  opacity: 0;
-  transform: scale(0.96) translateY(10px);
-  transition:
-    opacity 220ms var(--ease-settle),
-    transform 260ms var(--ease-settle);
 }
 
+/* Fade the scrim in place. Only the card lifts, with less scaling on a
+ * large sheet. Keep exits in sync with dialogCloseDuration. */
+.astrid-settings-overlay,
+.astrid-dialog-backdrop {
+  --dialog-exit: 150ms;
+  --dialog-fade: 155ms;
+  --scrim-fade: 180ms;
+}
+
+.astrid-settings-overlay::before,
+.astrid-dialog-backdrop::before {
+  opacity: 0;
+  transition: opacity var(--scrim-fade) ease;
+}
+
+.astrid-settings,
+.astrid-dialog {
+  opacity: 0;
+  transition: opacity var(--dialog-fade) ease;
+}
+
+.astrid-settings-overlay[data-open]::before,
+.astrid-dialog-backdrop[data-open]::before,
+.astrid-settings-overlay[data-open] .astrid-settings,
 .astrid-dialog-backdrop[data-open] .astrid-dialog {
   opacity: 1;
-  transform: scale(1) translateY(0);
 }
 
-.astrid-dialog-backdrop[data-closing] .astrid-dialog {
-  opacity: 0;
-  transform: scale(0.97) translateY(6px);
-  transition-duration: 180ms;
+.astrid-settings-overlay[data-closing],
+.astrid-dialog-backdrop[data-closing] {
+  pointer-events: none;
+  --dialog-fade: var(--dialog-exit);
+  --scrim-fade: var(--dialog-exit);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .astrid-settings {
+    transform: translateY(10px) scale(0.99);
+    --dialog-lift: 260ms;
+  }
+
+  .astrid-dialog {
+    transform: translateY(8px) scale(0.965);
+    --dialog-lift: 240ms;
+  }
+
+  .astrid-settings,
+  .astrid-dialog {
+    transition:
+      opacity var(--dialog-fade) ease,
+      transform var(--dialog-lift) var(--ease-settle);
+  }
+
+  .astrid-settings-overlay[data-open] .astrid-settings,
+  .astrid-dialog-backdrop[data-open] .astrid-dialog {
+    transform: translateY(0) scale(1);
+  }
+
+  .astrid-settings-overlay[data-closing] .astrid-settings,
+  .astrid-dialog-backdrop[data-closing] .astrid-dialog {
+    transform: translateY(4px) scale(0.985);
+    transition:
+      opacity var(--dialog-exit) ease,
+      transform var(--dialog-exit) cubic-bezier(0.4, 0, 1, 1);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .astrid-dialog-backdrop::before,
-  .astrid-dialog {
-    transition: opacity 120ms ease;
-  }
-
-  .astrid-dialog,
-  .astrid-dialog-backdrop[data-open] .astrid-dialog,
-  .astrid-dialog-backdrop[data-closing] .astrid-dialog {
-    transform: none;
+  .astrid-settings-overlay,
+  .astrid-dialog-backdrop {
+    --dialog-exit: 120ms;
+    --dialog-fade: var(--dialog-exit);
+    --scrim-fade: var(--dialog-exit);
   }
 }
 
@@ -4085,10 +4063,6 @@ button.astrid-detail__upcoming:focus-visible {
   opacity: 1;
 }
 
-.astrid-play-disc:hover {
-  transform: translate(-50%, -50%) scale(1.08);
-}
-
 /* --- Dropdown anchor --- */
 .astrid-dropdown {
   position: relative;
@@ -4136,8 +4110,10 @@ button.astrid-detail__upcoming:focus-visible {
   background: var(--pressed-wash);
 }
 
-.astrid-back-button:active:not(:disabled) {
-  transform: scale(0.95);
+@media (prefers-reduced-motion: no-preference) {
+  .astrid-back-button:active:not(:disabled) {
+    transform: scale(0.95);
+  }
 }
 
 .astrid-back-button:disabled {
@@ -4145,10 +4121,7 @@ button.astrid-detail__upcoming:focus-visible {
   cursor: default;
 }
 
-/* --- Search ---
- * The toolbar search field is deliberately quieter than a form input: tonal
- * surfaces rather than a boxed outline. The states below are scoped to this
- * field only so the shared form-input focus treatment stays untouched. */
+/* --- Search --- */
 .astrid-search-field {
   display: flex;
   align-items: center;
@@ -4178,7 +4151,7 @@ button.astrid-detail__upcoming:focus-visible {
   font-size: var(--text-caption);
 }
 
-/* Hover: a slightly lifted warm surface and a single faint hairline — no
+/* Hover: a slightly lifted surface and a single faint hairline — no
  * saturated border and no glow. Applied while unfocused so it never competes
  * with the focused state. */
 .astrid-search-field:hover:not(:focus-within) {
@@ -4186,13 +4159,14 @@ button.astrid-detail__upcoming:focus-visible {
   background: color-mix(in srgb, var(--surface-inset) 76%, var(--surface-hover));
 }
 
-/* Focused: the surface steps up one warm tone and the hairline picks up only a
- * whisper of the brand blue. The ring is a hairline inner edge, not a glow. */
 .astrid-search-field:focus-within {
-  border-color: color-mix(in srgb, var(--accent) 26%, var(--border-strong));
   background: color-mix(in srgb, var(--surface) 88%, var(--surface-hover));
   color: var(--text-secondary);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+/* The clear button has its own keyboard focus ring. */
+.astrid-search-field:has(.astrid-search-field__input:focus) {
+  border-color: var(--field-focus);
 }
 
 /* Pressed/active (e.g. mouse down inside the field): a hair darker than the
@@ -4236,7 +4210,7 @@ button.astrid-detail__upcoming:focus-visible {
 }
 
 .astrid-search-field__input::placeholder {
-  /* Warm, muted placeholder that stays readable on the lifted focus surface. */
+  /* Muted placeholder that stays readable on the lifted focus surface. */
   color: color-mix(in srgb, var(--text-tertiary) 88%, var(--text-secondary));
   opacity: 1;
 }
@@ -4368,8 +4342,10 @@ button.astrid-detail__upcoming:focus-visible {
   transition: transform var(--motion-fast);
 }
 
-.astrid-search__person:hover .astrid-search__person-photo {
-  transform: scale(1.05);
+@media (prefers-reduced-motion: no-preference) {
+  .astrid-search__person:hover .astrid-search__person-photo {
+    transform: scale(1.05);
+  }
 }
 
 .astrid-search__person-photo img {
@@ -4477,7 +4453,7 @@ button.astrid-detail__upcoming:focus-visible {
 
 .astrid-metadata-form__changed {
   display: inline-flex;
-  color: var(--accent);
+  color: var(--accent-text);
   pointer-events: none;
 }
 
@@ -4935,7 +4911,11 @@ button.astrid-detail__upcoming:focus-visible {
 .astrid-settings-photo-picker__preset:hover:not(:disabled) {
   border-color: var(--border-strong);
   background: var(--surface-active);
-  transform: scale(1.06);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .astrid-settings-photo-picker__preset:hover:not(:disabled) {
+    transform: scale(1.06);
+  }
 }
 
 /* The selected preset is marked the same way as a selected metadata image
@@ -5076,7 +5056,7 @@ button.astrid-detail__upcoming:focus-visible {
   flex: 0 0 auto;
   overflow: hidden;
   border-radius: var(--radius-lg);
-  background: #0d0b0a;
+  background: var(--sidebar-bg);
   cursor: grab;
   touch-action: none;
   user-select: none;
@@ -5133,7 +5113,7 @@ button.astrid-detail__upcoming:focus-visible {
   height: 64px;
   border-radius: 50%;
   overflow: hidden;
-  background: #0d0b0a;
+  background: var(--sidebar-bg);
   box-shadow: 0 0 0 1px var(--border, rgba(255, 255, 255, 0.12));
 }
 
@@ -5501,12 +5481,12 @@ button.astrid-detail__upcoming:focus-visible {
   background: var(--surface-inset);
   box-shadow: var(--shadow-poster);
   transition:
-    transform var(--motion-slow),
+    transform 180ms var(--ease-settle),
     box-shadow var(--motion-slow);
 }
 
 .astrid-collection-card:hover .astrid-collection-card__poster {
-  transform: translateY(-4px) scale(1.02);
+  transform: translateY(-2px);
   box-shadow:
     0 18px 36px rgba(0, 0, 0, 0.52),
     0 4px 10px rgba(0, 0, 0, 0.36);
@@ -6018,7 +5998,7 @@ button.astrid-detail__upcoming:focus-visible {
 }
 
 .astrid-match__candidate[data-selected] {
-  border-color: var(--accent);
+  border-color: var(--text-tertiary);
   background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
@@ -6163,7 +6143,7 @@ button.astrid-detail__upcoming:focus-visible {
   padding: 0;
   border: none;
   border-radius: var(--radius-sm);
-  background: rgba(17, 13, 11, 0.72);
+  background: rgba(16, 16, 18, 0.72);
   color: var(--text-primary);
   cursor: pointer;
   transition:
@@ -6172,7 +6152,7 @@ button.astrid-detail__upcoming:focus-visible {
 }
 
 .astrid-collections__move:hover:not(:disabled) {
-  background: rgba(17, 13, 11, 0.92);
+  background: rgba(16, 16, 18, 0.92);
 }
 
 .astrid-collections__move:disabled {
@@ -6684,6 +6664,7 @@ button.astrid-detail__upcoming:focus-visible {
 /* Segmented control: mutually exclusive pill buttons for small fixed option
  * sets (Show only Watched / Media, synced chart media and time window). */
 .astrid-segmented {
+  position: relative;
   display: inline-flex;
   flex-wrap: wrap;
   gap: 2px;
@@ -6694,7 +6675,30 @@ button.astrid-detail__upcoming:focus-visible {
   max-width: 100%;
 }
 
+.astrid-segmented__indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: none;
+  pointer-events: none;
+  border-radius: calc(var(--radius-md) - 3px);
+  background: var(--segment-selected);
+}
+
+.astrid-segmented__indicator[data-ready] {
+  display: block;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .astrid-segmented__indicator {
+    transition:
+      transform 180ms var(--ease-settle),
+      width 180ms var(--ease-settle);
+  }
+}
+
 .astrid-segmented__option {
+  position: relative;
   height: 28px;
   padding: 0 var(--space-3);
   border: none;
@@ -6717,7 +6721,6 @@ button.astrid-detail__upcoming:focus-visible {
 }
 
 .astrid-segmented__option:is([aria-pressed="true"], [aria-selected="true"]) {
-  background: var(--segment-selected);
   color: var(--text-primary);
 }
 
@@ -6727,6 +6730,8 @@ button.astrid-detail__upcoming:focus-visible {
   font-size: var(--text-caption2);
 }
 
+.astrid-segmented:has([aria-pressed="true"]:is(:disabled, [data-held]))
+  .astrid-segmented__indicator,
 .astrid-segmented__option:is(:disabled, [data-held]) {
   opacity: 0.5;
   cursor: default;
@@ -6995,7 +7000,7 @@ button.astrid-detail__upcoming:focus-visible {
  * A collection without artwork shows a tinted gradient tile with its initial
  * and a small glyph, instead of a flat grey icon tile. The tint comes from the
  * name (data-tint 0–3) so neighbouring placeholders differ while staying in
- * the app's muted warm palette. */
+ * the app's muted palette. */
 .astrid-collection-placeholder {
   position: absolute;
   inset: 0;
@@ -7004,7 +7009,7 @@ button.astrid-detail__upcoming:focus-visible {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  color: rgba(243, 236, 228, 0.86);
+  color: rgba(242, 242, 244, 0.86);
   background:
     radial-gradient(120% 90% at 20% 0%, rgba(255, 255, 255, 0.08), transparent 60%),
     linear-gradient(150deg, var(--placeholder-a), var(--placeholder-b));
@@ -7012,8 +7017,8 @@ button.astrid-detail__upcoming:focus-visible {
 }
 
 .astrid-collection-placeholder[data-tint="0"] {
-  --placeholder-a: #3d2c22;
-  --placeholder-b: #221813;
+  --placeholder-a: var(--surface-active);
+  --placeholder-b: var(--bg);
 }
 
 .astrid-collection-placeholder[data-tint="1"] {
@@ -7045,7 +7050,7 @@ button.astrid-detail__upcoming:focus-visible {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: rgba(243, 236, 228, 0.4);
+  color: rgba(242, 242, 244, 0.4);
 }
 
 /* A small tile (a collection chip's 30×45 poster) shows just the initial. */
@@ -7226,7 +7231,7 @@ button.astrid-detail__upcoming:focus-visible {
   padding: 0;
   border: none;
   border-radius: var(--radius-sm);
-  background: rgba(17, 13, 11, 0.72);
+  background: rgba(16, 16, 18, 0.72);
   color: var(--text-primary);
   cursor: grab;
   transition:
@@ -7235,7 +7240,7 @@ button.astrid-detail__upcoming:focus-visible {
 }
 
 .astrid-collections__drag:hover:not(:disabled) {
-  background: rgba(17, 13, 11, 0.92);
+  background: rgba(16, 16, 18, 0.92);
 }
 
 .astrid-collections__drag:active {
@@ -7270,7 +7275,7 @@ button.astrid-detail__upcoming:focus-visible {
 .astrid-collections__ghost .astrid-collection-card__poster {
   box-shadow:
     0 20px 40px rgba(0, 0, 0, 0.5),
-    0 0 0 1px rgba(243, 236, 228, 0.12);
+    0 0 0 1px rgba(242, 242, 244, 0.12);
 }
 
 .astrid-collections__ghost .astrid-collection-card__title {
@@ -7356,7 +7361,7 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   width: 100%;
 }
 
-/* The shared-state badge on a poster: a small warm pill in the same glass
+/* The shared-state badge on a poster: a small pill in the same glass
  * tone as the card's drag handle, the label in primary text and the glyph
  * stepped back to secondary, with a hairline rim instead of a blue tint. */
 .astrid-collection-card__shared {
@@ -7368,7 +7373,7 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   gap: 5px;
   padding: 4px 9px 4px 7px;
   border-radius: var(--radius-full);
-  background: rgba(17, 13, 11, 0.72);
+  background: rgba(16, 16, 18, 0.72);
   color: var(--text-primary);
   font-size: var(--text-caption2);
   font-weight: var(--weight-medium);
@@ -7418,7 +7423,7 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 }
 
 /* A small "Shared with other profiles" note in the collection page's meta
- * row for the owner: the same quiet warm pill as the poster's shared badge,
+ * row for the owner: the same quiet pill as the poster's shared badge,
  * inline with the count sentence. */
 .astrid-collection-view__shared {
   display: inline-flex;
@@ -7452,17 +7457,15 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 }
 
 .astrid-poster-card[data-arrived] {
-  animation: astrid-poster-arrive 520ms var(--ease-settle) both;
+  animation: astrid-poster-arrive 240ms var(--ease-settle) both;
 }
 
 @keyframes astrid-poster-arrive {
   from {
     opacity: 0;
-    transform: translateY(10px) scale(0.96);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
   }
 }
 
@@ -7515,13 +7518,13 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   z-index: 4100;
   border: none;
   border-radius: var(--radius-md);
-  background: rgba(54, 46, 40, 0.98);
-  color: #f3ece4;
+  background: color-mix(in srgb, var(--surface-raised) 98%, transparent);
+  color: var(--text-primary);
   pointer-events: none;
   will-change: transform;
   box-shadow:
     0 14px 30px rgba(0, 0, 0, 0.5),
-    0 0 0 1px rgba(243, 236, 228, 0.12);
+    0 0 0 1px rgba(242, 242, 244, 0.12);
   cursor: grabbing;
   animation: astrid-sidebar-ghost-in 120ms ease-out both;
 }
@@ -7692,8 +7695,12 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   border-radius: 2px;
 }
 .astrid-badges[data-preset="minimal"] > span {
-  background: transparent;
   text-shadow: 0 1px 2px black;
+}
+:root[data-contrast="high"] .astrid-badges > span {
+  color: #fff !important;
+  background: #000 !important;
+  outline: 1px solid #fff;
 }
 .astrid-quick-actions {
   top: 6px;
@@ -8200,7 +8207,7 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   width: min(320px, 100%);
   height: 6px;
   border-radius: var(--radius-full);
-  background: var(--surface-inset);
+  background: var(--playback-track);
 }
 
 .astrid-download-card__progress--small {
@@ -8211,7 +8218,7 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: var(--accent);
+  background: var(--playback-progress);
   transition: width var(--motion);
 }
 
@@ -8535,7 +8542,7 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 }
 
 .astrid-download-option[data-selected] {
-  border-color: var(--accent);
+  border-color: var(--text-tertiary);
   background: var(--accent-soft);
 }
 
@@ -9081,12 +9088,12 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-poster);
   transition:
-    transform var(--motion-slow),
+    transform 180ms var(--ease-settle),
     box-shadow var(--motion-slow);
 }
 
 .astrid-download-cards[data-layout="grid"] .astrid-download-card__poster:hover:not(:disabled) {
-  transform: translateY(-4px) scale(1.02);
+  transform: translateY(-2px);
   box-shadow:
     0 18px 36px rgba(0, 0, 0, 0.52),
     0 4px 10px rgba(0, 0, 0, 0.36);
@@ -9531,7 +9538,9 @@ button.astrid-settings__nav-heading {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  font-size: var(--text-callout);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-normal);
   color: var(--text-secondary);
   margin: var(--space-3) 0 0;
 }
@@ -10011,4 +10020,91 @@ button.astrid-settings__nav-heading {
     width: 100%;
     padding-left: calc(4ch + var(--space-3));
   }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .astrid-poster-card__artwork:hover:not(:has(:focus-visible)),
+  .astrid-collection-card:hover .astrid-collection-card__poster,
+  .astrid-download-cards[data-layout="grid"] .astrid-download-card__poster:hover:not(:disabled) {
+    transform: none;
+    transition: none;
+  }
+}
+
+.astrid-settings-link:disabled {
+  color: var(--text-tertiary);
+  cursor: default;
+}
+.astrid-settings-link > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.astrid-accessibility-links {
+  gap: 0;
+  background: var(--surface);
+  border-radius: var(--radius-md);
+}
+
+.astrid-accessibility-links :where(.astrid-settings-link) {
+  min-height: 42px;
+  color: var(--text-primary);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+}
+
+.astrid-accessibility-links .astrid-settings-link > svg {
+  flex: none;
+  color: var(--text-secondary);
+}
+
+.astrid-settings-link > .astrid-display-summary {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+.astrid-display-summary small {
+  color: var(--text-secondary);
+  font-size: var(--text-metadata);
+  font-weight: var(--weight-regular);
+}
+
+.astrid-shortcuts .astrid-pref-row {
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  padding-block: var(--space-2);
+}
+
+.astrid-shortcuts .astrid-pref-row__control {
+  max-width: 100%;
+  margin-inline-start: auto;
+}
+
+.astrid-shortcut-keys {
+  padding: 4px 8px;
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--text-caption2);
+  border-radius: var(--radius-sm);
+  overflow-wrap: anywhere;
+}
+.astrid-badge-preview {
+  padding: 3px 6px;
+  font-size: var(--text-badge);
+  font-weight: var(--weight-medium);
+  border-radius: var(--radius-sm);
+}
+.astrid-badge-preview[data-high] {
+  color: #fff;
+  background: #000;
+  outline: 1px solid #fff;
+}
+.astrid-badge-warning {
+  color: var(--warning);
+  font-size: var(--text-caption);
+  line-height: var(--leading-normal);
+  padding: var(--space-2);
 }

@@ -45,7 +45,14 @@ export function canShowTooltip(trigger: HTMLElement | null): boolean {
   return !modals.length || modals[modals.length - 1]!.contains(trigger);
 }
 
+export function isClipped(element: HTMLElement): boolean {
+  return element.scrollWidth > element.clientWidth || element.scrollHeight > element.clientHeight;
+}
+
 export interface TooltipProps {
+  /** Resolve the visible text only after hover/focus settles, never while rendering a grid. */
+  clippedText?: (trigger: HTMLElement, target: Element) => HTMLElement | null;
+  clippedLabel?: (element: HTMLElement) => string | null;
   /** The tooltip label. Nothing is shown when empty. */
   label?: string;
   /** Rich tooltip content. Takes precedence over `label` when present. */
@@ -77,6 +84,8 @@ interface TooltipPosition {
  */
 export function Tooltip({
   label,
+  clippedText,
+  clippedLabel,
   content,
   placement = "top",
   disabled = false,
@@ -87,10 +96,13 @@ export function Tooltip({
   const showTimer = useRef<number | undefined>(undefined);
   const disabledRef = useRef(disabled);
   disabledRef.current = disabled;
+  const [clipped, setClipped] = useState<HTMLElement | null>(null);
   const [visible, setVisible] = useState(false);
   const [position, setPosition] = useState<TooltipPosition | null>(null);
   const hasContent = content !== undefined && content !== null && content !== false;
 
+  const clippedContent = clipped && (clippedLabel?.(clipped) ?? clipped.textContent);
+  const interactive = hasContent || !!clippedText;
   const clearTimer = useCallback(() => {
     if (showTimer.current !== undefined) {
       window.clearTimeout(showTimer.current);
@@ -98,14 +110,25 @@ export function Tooltip({
     }
   }, []);
 
-  const show = useCallback(() => {
-    if (!label && !hasContent) return;
-    clearTimer();
-    showTimer.current = window.setTimeout(() => {
-      // Focus can return to a menu trigger just before a dialog mounts.
-      if (!disabledRef.current && canShowTooltip(trigger.current)) setVisible(true);
-    }, SHOW_DELAY_MS);
-  }, [clearTimer, hasContent, label]);
+  const show = useCallback(
+    (target: EventTarget) => {
+      if (!label && !hasContent && !clippedText) return;
+      clearTimer();
+      showTimer.current = window.setTimeout(() => {
+        // Focus can return to a menu trigger just before a dialog mounts.
+        const element = trigger.current;
+        if (!element || disabledRef.current || !canShowTooltip(element)) return;
+        if (clippedText) {
+          if (!(target instanceof Element) || !element.contains(target)) return;
+          const text = clippedText(element, target);
+          if (!text || !isClipped(text)) return;
+          setClipped(text);
+        }
+        setVisible(true);
+      }, SHOW_DELAY_MS);
+    },
+    [clearTimer, hasContent, label, clippedText],
+  );
 
   const hide = useCallback(() => {
     clearTimer();
@@ -120,14 +143,19 @@ export function Tooltip({
 
   // Hide if the label goes away or the control becomes disabled while shown.
   useEffect(() => {
-    if (visible && ((!label && !hasContent) || !canShowTooltip(trigger.current))) setVisible(false);
-  }, [visible, hasContent, label]);
+    if (visible && ((!label && !interactive) || !canShowTooltip(trigger.current)))
+      setVisible(false);
+  }, [visible, interactive, label]);
 
   const measure = useCallback(() => {
     const element = trigger.current;
     const pill = pillRef.current;
     if (!element || !pill) return;
-    const rect = element.getBoundingClientRect();
+    if (clipped && (!element.contains(clipped) || !isClipped(clipped))) {
+      setVisible(false);
+      return;
+    }
+    const rect = (clipped ?? element).getBoundingClientRect();
     const pillWidth = pill.offsetWidth;
     const contentHeight = pill.scrollHeight;
     const centreX = rect.left + rect.width / 2;
@@ -145,7 +173,7 @@ export function Tooltip({
     const side =
       contentHeight <= preferredSpace || preferredSpace >= otherSpace ? preferred : other;
     const available = side === "top" ? spaceAbove : spaceBelow;
-    const maxHeight = hasContent ? available : undefined;
+    const maxHeight = interactive ? available : undefined;
     const renderedHeight =
       maxHeight === undefined ? contentHeight : Math.min(contentHeight, maxHeight);
     const rawTop = side === "top" ? rect.top - GAP_PX - renderedHeight : rect.bottom + GAP_PX;
@@ -154,11 +182,12 @@ export function Tooltip({
       Math.max(MARGIN_PX, window.innerHeight - renderedHeight - MARGIN_PX),
     );
     setPosition({ left, top, arrowX, side, maxHeight });
-  }, [hasContent, placement]);
+  }, [interactive, placement, clipped]);
 
   useEffect(() => {
     if (!visible) {
       setPosition(null);
+      setClipped(null);
       return;
     }
     // The pill is measured after it has mounted (its width is only known then),
@@ -170,7 +199,12 @@ export function Tooltip({
   useEffect(() => {
     if (!visible) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setVisible(false);
+      if (event.key !== "Escape") return;
+      if (clippedText) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      hide();
     };
     const onMove = () => measure();
     window.addEventListener("keydown", onKey, true);
@@ -181,10 +215,11 @@ export function Tooltip({
       window.removeEventListener("scroll", onMove, true);
       window.removeEventListener("resize", onMove);
     };
-  }, [visible, measure]);
+  }, [visible, measure, clippedText, hide]);
 
   const child = children as ReactElement<{
     ref?: (element: HTMLElement | null) => void;
+    onMouseOver?: (event: React.MouseEvent) => void;
     onMouseEnter?: (event: React.MouseEvent) => void;
     onMouseLeave?: (event: React.MouseEvent) => void;
     onFocus?: (event: React.FocusEvent) => void;
@@ -203,18 +238,27 @@ export function Tooltip({
     },
     onMouseEnter: (event: React.MouseEvent) => {
       child.props.onMouseEnter?.(event);
-      show();
+      if (!clippedText) show(event.target);
+    },
+    onMouseOver: (event: React.MouseEvent) => {
+      child.props.onMouseOver?.(event);
+      if (!clippedText || !(event.target instanceof Element)) return;
+      // A card can have separate title and episode actions.
+      if (clipped && clippedText(event.currentTarget as HTMLElement, event.target) !== clipped)
+        hide();
+      show(event.target);
     },
     onMouseLeave: (event: React.MouseEvent) => {
       child.props.onMouseLeave?.(event);
-      if (hasContent && visible) {
+      if (clippedText && trigger.current?.matches(":focus-within")) return;
+      if (interactive && visible) {
         clearTimer();
         showTimer.current = window.setTimeout(hide, LEAVE_DELAY_MS);
       } else hide();
     },
     onFocus: (event: React.FocusEvent) => {
       child.props.onFocus?.(event);
-      show();
+      show(event.target);
     },
     onBlur: (event: React.FocusEvent) => {
       child.props.onBlur?.(event);
@@ -225,18 +269,24 @@ export function Tooltip({
   return (
     <>
       {triggerElement}
-      {visible && (content ?? label) && typeof document !== "undefined" && document.body
+      {visible &&
+      (clippedContent ?? content ?? label) &&
+      typeof document !== "undefined" &&
+      document.body
         ? createPortal(
             <div
               ref={pillRef}
               className="astrid-tooltip-pill"
               data-rich={hasContent || undefined}
+              data-clipped={clipped ? true : undefined}
               data-dark-container={nearSettingsSheet(trigger.current) || undefined}
               data-toolbar-section={inToolbarSection(trigger.current) || undefined}
               role="tooltip"
               data-side={position?.side ?? placement}
               onMouseEnter={clearTimer}
-              onMouseLeave={hide}
+              onMouseLeave={() => {
+                if (!clippedText || !trigger.current?.matches(":focus-within")) hide();
+              }}
               style={
                 position
                   ? {
@@ -248,7 +298,7 @@ export function Tooltip({
                   : { left: -9999, top: -9999 }
               }
             >
-              {content ?? label}
+              {clippedContent ?? content ?? label}
             </div>,
             document.body,
           )

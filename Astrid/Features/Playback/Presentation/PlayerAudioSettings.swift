@@ -40,7 +40,7 @@ nonisolated struct PlayerDownmixStore: Equatable, Sendable {
 
 // MARK: - Audio source filter
 
-/// Whether commentary and audio-description tracks are hidden from the player's
+/// Whether unselected commentary tracks are hidden from the player's
 /// audio menu. A presentation preference: it filters which tracks are listed,
 /// never which track actually plays.
 nonisolated struct PlayerAudioSourceFilterStore: Equatable, Sendable {

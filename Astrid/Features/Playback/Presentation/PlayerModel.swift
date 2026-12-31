@@ -187,7 +187,9 @@ final class PlayerModel {
     var showsPlayingNext = false
     var automaticEpisodeID: String? { hasAutomaticContinuation ? playingNext?.id : nil }
     /// The post-playback countdown is independent of the prompt lead time.
-    static let countdownLength = 10
+    var countdown: PlayerTiming.Countdown = .standard
+    var countdownLength = 0
+
     var playingNextCountdownSeconds = 0
     /// Whether the viewer dismissed the card (or chose Play Now) for the item
     /// it announced. A dismissal holds for that item: the prompt window never

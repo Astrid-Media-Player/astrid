@@ -1,11 +1,8 @@
 /*
  * Astrid design tokens.
  *
- * The visual language: warm, atmospheric dark surfaces (deep espresso,
- * dark walnut, warm charcoal) paired with blue as the single
- * primary accent. Blue stays the brand colour — primary actions, selection
- * and interactive accents — while browns carry backgrounds, panels and
- * supporting surfaces.
+ * Midnight Slate surfaces keep the focus on artwork. Astrid blue marks
+ * primary actions, selection and interactive accents.
  *
  *   - Colour: surfaces climb in tone from the toolbar, to the window, to
  *     raised cards and then controls, so hierarchy comes from tonal
@@ -23,78 +20,90 @@
   --spinner-delay: 200ms;
 
   /* --- Surfaces --- */
-  --bg: #17120f;
-  --bg-toolbar: #0b0908;
-  --surface: #211a16;
-  --surface-hover: #2a211c;
-  --surface-active: #33271f;
-  --surface-inset: #1b1512;
-  --surface-raised: #2a211c;
-  --surface-overlay: #241c18;
-  --sheet-bg: #1b1512;
-  --sheet-sidebar: #120e0c;
+  --bg: #0d111c;
+  --sidebar-bg: #070b13;
+  --selection: var(--accent-soft);
+  --selection-text: color-mix(in srgb, var(--accent) 52%, white);
+  --playback-progress: var(--accent);
+  --playback-track: #101012;
+  --slider-track: var(--text-tertiary);
+  --accent-glyph: var(--accent);
+  --detail-muted: #e7e7ea;
+  --bg-toolbar: #090d16;
+  --surface: #111622;
+  --surface-hover: #232a3c;
+  --surface-active: #2a3246;
+  --surface-inset: #0a0e18;
+  --surface-raised: #20273a;
+  --surface-overlay: #121725;
+  --surface-dialog: #131827;
+  --surface-toast: var(--surface-overlay);
+  --sheet-bg: #101624;
+  --sheet-sidebar: var(--bg);
 
   /* --- Text --- */
-  --text-primary: #f3ece4;
-  --text-secondary: rgba(243, 236, 228, 0.66);
-  --text-tertiary: rgba(243, 236, 228, 0.56);
+  --text-primary: #f2f2f4;
+  --text-secondary: #c0c0c5;
+  --text-tertiary: #aaaab0;
 
   /* --- Lines ---
    * Borders are a last resort: surfaces separate by tone first. Where a line
    * genuinely improves clarity (inputs, dividers between grouped rows, a
-   * subtle edge on floating menus) it is a thin warm-grey hairline that
+   * subtle edge on floating menus) it is a thin neutral hairline that
    * recedes into the surface rather than boxing the component in. */
-  --border: rgba(243, 236, 228, 0.07);
-  --border-strong: rgba(243, 236, 228, 0.13);
+  --border: rgba(242, 242, 244, 0.07);
+  --border-strong: rgba(242, 242, 244, 0.13);
   /* A switch reads by its white thumb, so only High Contrast gives it an edge.
    * An empty checkbox has nothing else to show where it is. */
   --control-border: transparent;
-  --checkbox-border: rgba(243, 236, 228, 0.42);
+  --checkbox-border: #85858a;
   /* A segmented control or tab strip, and its selected option. */
-  --segment-track: rgba(243, 236, 228, 0.055);
-  --segment-selected: rgba(243, 236, 228, 0.14);
+  --segment-track: rgba(242, 242, 244, 0.055);
+  --segment-selected: rgba(242, 242, 244, 0.14);
   /* Group separators: a hairline that reads as a seam, not an outline. */
-  --separator: rgba(243, 236, 228, 0.055);
+  --separator: #293042;
+  --menu-separator: rgba(242, 242, 244, 0.055);
 
   /* --- Accent --- */
   /* Vite supplies --accent from AccentColor.colorset on the root element. */
   accent-color: var(--accent);
-  --accent-hover: color-mix(in srgb, var(--accent) 90%, white);
-  --accent-pressed: color-mix(in srgb, var(--accent) 88%, black);
-  --accent-text: color-mix(in srgb, var(--accent) 52%, white);
-  --accent-pale: color-mix(in srgb, var(--accent) 18%, white);
+  --accent-hover: #3266e1;
+  --accent-pressed: #214fbe;
+  --accent-text: #dcdce0;
+  --accent-pale: var(--text-primary);
   --accent-contrast: #ffffff;
   --accent-soft: color-mix(in srgb, var(--accent) 20%, transparent);
   --accent-soft-strong: color-mix(in srgb, var(--accent) 30%, transparent);
   /* Light enough to stand out from every surface and from the accent itself. */
-  --focus-ring: color-mix(in srgb, var(--accent) 60%, white);
-  --preview-light: color-mix(in srgb, var(--accent) 20%, #a09a94);
+  --focus-ring: var(--text-primary);
+  --field-focus: #97979e;
+  --preview-light: color-mix(in srgb, var(--accent) 20%, #9a9a9f);
   --preview-shadow: color-mix(in srgb, var(--accent) 16%, var(--bg));
-  --preview-mid: color-mix(in srgb, var(--accent) 32%, #39332e);
+  --preview-mid: color-mix(in srgb, var(--accent) 32%, #343437);
   --placeholder-blue: color-mix(in srgb, var(--accent) 24%, var(--surface));
   --placeholder-blue-dark: color-mix(in srgb, var(--accent) 10%, var(--bg));
 
   /* --- Semantic ---
    * Status colour is used sparingly and in muted tones: a soft green for
    * success, a muted warm red for errors, a restrained amber for warnings,
-   * and a warm neutral for informational states. Colour never carries a
+   * and a neutral for informational states. Colour never carries a
    * meaning on its own — a glyph or a word always accompanies it. */
-  --success: #7fb894;
+  --success: #9bd5ac;
   --success-soft: rgba(127, 184, 148, 0.14);
-  --warning: #d1a25e;
+  --warning: #e8c084;
   --warning-soft: rgba(209, 162, 94, 0.14);
-  --danger: #e2897f;
+  --danger: #ffb0a8;
   --danger-soft: rgba(216, 119, 109, 0.14);
-  --info: rgba(243, 236, 228, 0.72);
-  --info-soft: rgba(243, 236, 228, 0.07);
+  --info: rgba(242, 242, 244, 0.72);
+  --info-soft: rgba(242, 242, 244, 0.07);
 
   /* --- Player (always dark) --- */
   --player-black: #000000;
-  --player-overlay: rgba(8, 6, 5, 0.66);
+  --player-overlay: rgba(6, 6, 8, 0.66);
 
   /* --- TV channels ---
    * A server names a channel's colour from this list, so each client can draw
-   * it from its own theme. Mixed into a warm surface, never used at full. */
+   * it from its own theme. Mixed into a neutral surface, never used at full. */
   --channel-red: #dc2626;
   --channel-orange: #c2410c;
   --channel-amber: #b45309;
@@ -108,8 +117,8 @@
   --channel-slate: #475569;
 
   /* --- Hover wash over primary (`Color.primary.opacity`) --- */
-  --hover-wash: rgba(243, 236, 228, 0.07);
-  --pressed-wash: rgba(243, 236, 228, 0.12);
+  --hover-wash: rgba(242, 242, 244, 0.07);
+  --pressed-wash: rgba(242, 242, 244, 0.12);
 
   /* --- Depth --- */
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
@@ -119,17 +128,13 @@
 }
 
 /* --- Typography (`AstridFont` roles) ---
- * Nunito is the primary typeface (bundled locally, see fonts.css), with the
- * macOS system face as the fallback for any glyph outside its subsets.
  * Regular (400) carries body copy and descriptions; Medium (500) carries
  * navigation labels, buttons and secondary headings; SemiBold (600) is the
  * ceiling for page, section and modal headings. Heavier weights are not used.
  * Sizes lean slightly larger and line heights a little looser than a compact
  * utility for comfortable reading. */
 :root {
-  --font-sans:
-    "Nunito", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "Helvetica Neue", Arial,
-    sans-serif;
+  --font-sans: system-ui, sans-serif;
   --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
 
   /* Heading sizes are deliberately generous; weight carries the hierarchy
@@ -147,11 +152,11 @@
   --text-subheadline: calc(14px * var(--type-scale, 1));
   --text-caption: calc(14px * var(--type-scale, 1));
   --text-caption2: calc(13.5px * var(--type-scale, 1));
-  --text-badge: calc(11px * var(--type-scale, 1));
-  --text-metadata: calc(13.5px * var(--type-scale, 1));
+  --text-badge: calc(12px * var(--type-scale, 1));
+  --text-metadata: var(--text-caption2);
   --text-sidebar: calc(14.5px * var(--type-scale, 1));
-  --text-dropdown-item: calc(14px * var(--type-scale, 1));
-  --text-context-menu-item: calc(14px * var(--type-scale, 1));
+  --text-dropdown-item: var(--text-caption);
+  --text-context-menu-item: var(--text-dropdown-item);
 
   --leading-tight: 1.25;
   --leading-normal: 1.5;
@@ -208,7 +213,7 @@
 :root {
   /* The active-place thread. */
   --thread-width: 3px;
-  --thread-color: var(--accent);
+  --thread-color: var(--accent-glyph);
 }
 
 /* --- Layout --- */
@@ -237,6 +242,14 @@
 }
 :root[data-contrast="high"] {
   --bg: #000;
+  --sidebar-bg: #090909;
+  --selection: #204888;
+  --selection-text: var(--accent-text);
+  --playback-progress: var(--accent-glyph);
+  --slider-track: #484848;
+  --detail-muted: #fff;
+  --accent-glyph: #bcbcbc;
+  --accent-text: #fff;
   --bg-toolbar: #080808;
   --text-primary: #fff;
   --text-secondary: #eee;
@@ -247,7 +260,9 @@
   --checkbox-border: #ccc;
   --segment-selected: rgba(255, 255, 255, 0.34);
   --focus-ring: #fff;
+  --field-focus: var(--focus-ring);
   --separator: #777;
+  --menu-separator: var(--separator);
 }
 :root[data-poster-size="compact"] {
   --poster-width: 128px;

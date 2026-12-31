@@ -5,6 +5,7 @@
 import { Fragment, forwardRef, useImperativeHandle, useRef } from "react";
 import type { ComponentPropsWithoutRef, ReactNode } from "react";
 import { useHeldDisabled } from "../../hooks/useHeldDisabled";
+import { SelectionIndicator } from "./SelectionIndicator";
 import { Tooltip } from "./Tooltip";
 
 export interface SegmentedOption {
@@ -34,6 +35,7 @@ export function SegmentedControl({
   const classes = ["astrid-segmented", className].filter(Boolean).join(" ");
   return (
     <div className={classes} role="group" aria-label={ariaLabel}>
+      <SegmentIndicator />
       {options.map((option) => {
         const selected = option.value === value;
         const button = (
@@ -77,3 +79,14 @@ const SegmentButton = forwardRef<HTMLButtonElement, ComponentPropsWithoutRef<"bu
     );
   },
 );
+
+/** Tabs and value controls share the same visual selection, with distinct ARIA states. */
+export function SegmentIndicator() {
+  return (
+    <SelectionIndicator
+      className="astrid-segmented__indicator"
+      itemSelector=".astrid-segmented__option"
+      selectedSelector=':is([aria-pressed="true"], [aria-selected="true"])'
+    />
+  );
+}

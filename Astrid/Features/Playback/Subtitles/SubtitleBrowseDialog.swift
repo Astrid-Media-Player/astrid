@@ -7,6 +7,26 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
+struct SubtitleBrowseOverlay: View {
+    let title: String
+    let browser: SubtitleBrowseModel?
+    let onDismiss: () -> Void
+
+    private func dismissIfIdle() {
+        // A stray click must not interrupt subtitle activation.
+        if browser?.isBusy == false { onDismiss() }
+    }
+
+    var body: some View {
+        AstridDialogLayer(isPresented: browser != nil, size: .sheet, onDismiss: dismissIfIdle) {
+            if let browser {
+                SubtitleBrowseDialog(title: title, browser: browser, onDismiss: onDismiss)
+                    .id(ObjectIdentifier(browser))
+            }
+        }
+    }
+}
+
 /// The **Browse Subtitles…** dialog: a dedicated, generous Astrid dialog
 /// drawn over the player picture. Its sections sit straight on the dialog, each
 /// under a small label, like a Settings page.
@@ -24,9 +44,9 @@ struct SubtitleBrowseDialog: View {
     @Bindable var browser: SubtitleBrowseModel
     let onDismiss: () -> Void
 
+    @Environment(\.colorSchemeContrast) private var contrast
     @FocusState private var isSearchFocused: Bool
     @State private var isSearchHovered = false
-    @State private var isLanguageHovered = false
     @State var isBrowseFilesHovered = false
     /// Whether the system file picker is open (so a second click doesn't
     /// stack pickers).
@@ -45,44 +65,35 @@ struct SubtitleBrowseDialog: View {
             let dialogWidth = min(Self.width, max(Self.minimumWidth, geometry.size.width - 64))
             // The list gives up height first when the window is short.
             let listHeight = max(Self.minimumListHeight, min(Self.listHeight, geometry.size.height - 360))
-            ZStack {
-                DialogBackdrop()
-                    .onTapGesture {
-                        // An operation that is activating a subtitle is not
-                        // abandoned by a stray click on the scrim; the close
-                        // control stays available for it.
-                        if !browser.isBusy { onDismiss() }
+            VStack(alignment: .leading, spacing: 16) {
+                header
+                searchSection
+                ZStack {
+                    VStack(alignment: .leading, spacing: 16) {
+                        resultsSection(listHeight: listHeight)
+                        uploadSection
                     }
-
-                VStack(alignment: .leading, spacing: 16) {
-                    header
-                    searchSection
-                    ZStack {
-                        VStack(alignment: .leading, spacing: 16) {
-                            resultsSection(listHeight: listHeight)
-                            uploadSection
-                        }
-                        if browser.isDropTargeted {
-                            dropOverlay
-                                .transition(.opacity)
-                        }
+                    if browser.isDropTargeted {
+                        dropOverlay
+                            .transition(.opacity)
                     }
                 }
-                .padding(24)
-                .frame(width: dialogWidth, alignment: .leading)
-                .background(AstridTokens.surfaceOverlay)
-                .clipShape(RoundedRectangle(cornerRadius: AstridTokens.radiusXl, style: .continuous))
-                .overlay(alignment: .topTrailing) {
-                    AstridDialogCloseButton(onClose: requestDismiss)
-                        .disabled(browser.isBusy)
-                        .padding(12)
-                }
-                .shadow(color: .black.opacity(0.5), radius: 28, y: 8)
-                .shadow(color: .black.opacity(0.3), radius: 7, y: 2)
-                .accessibilityElement(children: .contain)
-                .accessibilityAddTraits(.isModal)
-                .announces(spokenStatus)
             }
+            .padding(24)
+            .frame(width: dialogWidth, alignment: .leading)
+            .background(AstridTokens.surfaceDialog)
+            .clipShape(RoundedRectangle(cornerRadius: AstridTokens.radiusXl, style: .continuous))
+            .overlay(alignment: .topTrailing) {
+                AstridDialogCloseButton(onClose: requestDismiss)
+                    .disabled(browser.isBusy)
+                    .padding(12)
+            }
+            .shadow(color: .black.opacity(0.5), radius: 28, y: 8)
+            .shadow(color: .black.opacity(0.3), radius: 7, y: 2)
+            .accessibilityElement(children: .contain)
+            .accessibilityAddTraits(.isModal)
+            .announces(spokenStatus)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .onAppear {
             DispatchQueue.main.async { isSearchFocused = true }
@@ -158,7 +169,8 @@ struct SubtitleBrowseDialog: View {
     }
 
     var searchField: some View {
-        HStack(spacing: 8) {
+        let focus = AstridTokens.fieldFocus(contrast)
+        return HStack(spacing: 8) {
             TextField(L10n.string("Filename"), text: $browser.queryText)
                 .textFieldStyle(.plain)
                 .font(AstridFont.text(.callout))
@@ -185,52 +197,13 @@ struct SubtitleBrowseDialog: View {
         .overlay(
             RoundedRectangle(cornerRadius: AstridTokens.radiusMd, style: .continuous)
                 .strokeBorder(
-                    isSearchFocused ? AstridTokens.focusRing : AstridTokens.border,
-                    lineWidth: isSearchFocused ? 1.5 : 1)
+                    isSearchFocused ? focus.color : AstridTokens.border,
+                    lineWidth: isSearchFocused ? focus.width : 1)
         )
     }
 
     var languagePicker: some View {
-        Menu {
-            ForEach(Array(SubtitleBrowseModel.LanguageFilter.choices.enumerated()), id: \.offset) { _, choice in
-                Button {
-                    browser.setLanguage(choice)
-                } label: {
-                    if choice == browser.language {
-                        Label(choice.displayName, systemImage: "checkmark")
-                    } else {
-                        Text(choice.displayName)
-                    }
-                }
-            }
-        } label: {
-            HStack(spacing: 6) {
-                Text(browser.language.displayName)
-                    .font(AstridFont.text(.caption, weight: .medium))
-                    .foregroundStyle(AstridTokens.textPrimary)
-                    .lineLimit(1)
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(isLanguageHovered ? AstridTokens.textSecondary : AstridTokens.textTertiary)
-            }
-            .padding(.horizontal, 12)
-            .frame(height: 36)
-            .background(
-                RoundedRectangle(cornerRadius: AstridTokens.radiusMd, style: .continuous)
-                    .fill(isLanguageHovered ? AstridTokens.surfaceActive : AstridTokens.surfaceRaised)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: AstridTokens.radiusMd, style: .continuous))
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .onHover { isLanguageHovered = $0 }
-        .pointingHand()
-        .animation(.easeInOut(duration: 0.12), value: isLanguageHovered)
-        .help(L10n.string("Subtitle language"))
-        .accessibilityLabel(L10n.string("Subtitle language"))
-        .accessibilityValue(browser.language.displayName)
-        .accessibilityIdentifier("subtitle-browse-language")
+        SubtitleLanguageSelect(selection: browser.language, choose: browser.setLanguage)
     }
 
     var searchButton: some View {

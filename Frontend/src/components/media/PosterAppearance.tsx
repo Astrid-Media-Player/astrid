@@ -2,7 +2,7 @@ import { showToast } from "../common/toasts";
 import { cardActionName, reasonFrom, sentence } from "../common/toastMessages";
 import { Tooltip } from "../common/Tooltip";
 import { useState } from "react";
-import { useAppearance, type Appearance } from "../../appearance";
+import { useAppearance, type Appearance, type BadgeConfig } from "../../appearance";
 import { useBridge } from "../../app/BridgeContext";
 import { Commands, type CatalogCardPayload, type CardToggleResult } from "../../bridge/types";
 import { t } from "../../i18n";
@@ -12,6 +12,16 @@ import { ContentRatingBadge, contentRatingAccessibleLabel } from "./ContentRatin
 const positions = ["top-left", "left-edge", "right-edge", "bottom-left", "bottom-right"];
 const color = (value?: string) =>
   value && /^#[\da-f]{6}([\da-f]{2})?$/i.test(value) ? value : undefined;
+
+export function posterBadgeColours(config?: BadgeConfig, accent?: string) {
+  return {
+    color: color(config?.style?.textColor) ?? "#ffffff",
+    backgroundColor:
+      color(accent) ??
+      color(config?.style?.background) ??
+      (config?.preset === "minimal" ? "#000000c2" : "#000000d1"),
+  };
+}
 
 export function posterBadges(
   card: Pick<CatalogCardPayload, "overlaySummary" | "year">,
@@ -77,17 +87,23 @@ export function posterBadges(
   });
 }
 
-/** The accessible description for a visible `content_rating` overlay badge.
- * Poster cards use it on their open button because the badge sits inside that
- * button and cannot take its own focus stop. */
-export function posterContentRatingDescription(
-  card: Pick<CatalogCardPayload, "overlaySummary" | "year" | "contentRatingGuidance">,
-  prefs: Appearance,
+/** Describe exactly the badges being rendered. The card already includes the year. */
+export function posterBadgeDescription(
+  groups: ReturnType<typeof posterBadges>,
+  guidance?: CatalogCardPayload["contentRatingGuidance"],
+  landscape = false,
 ): string | undefined {
-  const badge = posterBadges(card, prefs)
-    .flatMap(({ badges }) => badges)
-    .find((candidate) => candidate.id === "content_rating");
-  return badge ? contentRatingAccessibleLabel(badge.label, card.contentRatingGuidance) : undefined;
+  return (
+    groups
+      .flatMap((group) => group.badges)
+      .filter((badge) => (landscape ? badge.id === "content_rating" : badge.id !== "year"))
+      .map((badge) =>
+        badge.id === "content_rating"
+          ? contentRatingAccessibleLabel(badge.label, guidance)
+          : badge.label,
+      )
+      .join(", ") || undefined
+  );
 }
 
 /** How many episodes of a show or season are left, when its card says so. */
@@ -103,7 +119,13 @@ export function posterUnplayedCount(
     : undefined;
 }
 
-export function PosterIndicators({ card }: { card: CatalogCardPayload }) {
+export function PosterIndicators({
+  card,
+  groups,
+}: {
+  card: CatalogCardPayload;
+  groups: ReturnType<typeof posterBadges>;
+}) {
   const prefs = useAppearance();
   const config = prefs["ui.card_overlays"] ?? prefs.defaults;
   const style = config?.style;
@@ -111,14 +133,14 @@ export function PosterIndicators({ card }: { card: CatalogCardPayload }) {
   return (
     <>
       {count ? <span className="astrid-watch-status">{count}</span> : null}
-      {posterBadges(card, prefs).map(({ position, badges }) => (
+      {groups.map(({ position, badges }) => (
         <span
           key={position}
           className="astrid-badges"
           data-position={position}
           data-preset={config?.preset}
           style={{
-            fontSize: 11 * Math.min(2, Math.max(0.75, style?.size ?? 1)),
+            fontSize: `calc(var(--text-badge) * ${Math.min(2, Math.max(1, style?.size ?? 1))})`,
             textTransform: style?.uppercase ? "uppercase" : undefined,
           }}
         >
@@ -130,8 +152,7 @@ export function PosterIndicators({ card }: { card: CatalogCardPayload }) {
                 guidance={card.contentRatingGuidance}
                 focusable={false}
                 style={{
-                  color: color(style?.textColor),
-                  backgroundColor: badge.accent ?? color(style?.background),
+                  ...posterBadgeColours(config, badge.accent),
                   borderRadius:
                     style?.shape === "pill" ? 99 : style?.shape === "square" ? 2 : undefined,
                 }}
@@ -140,8 +161,7 @@ export function PosterIndicators({ card }: { card: CatalogCardPayload }) {
               <span
                 key={badge.id}
                 style={{
-                  color: color(style?.textColor),
-                  backgroundColor: badge.accent ?? color(style?.background),
+                  ...posterBadgeColours(config, badge.accent),
                   borderRadius:
                     style?.shape === "pill" ? 99 : style?.shape === "square" ? 2 : undefined,
                 }}

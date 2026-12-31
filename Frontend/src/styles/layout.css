@@ -11,13 +11,13 @@
  * any `position: fixed` descendant and anchored fixed elements (toasts) to
  * the content instead of the window. */
 .astrid-page__transition {
-  animation: astrid-page-enter 220ms var(--ease-settle) backwards;
+  animation: astrid-page-enter 180ms var(--ease-settle) backwards;
 }
 
 @keyframes astrid-page-enter {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(2px);
   }
   to {
     opacity: 1;
@@ -172,7 +172,7 @@
   min-height: 0;
   overflow: hidden;
   border-radius: var(--radius-xl);
-  background: color-mix(in srgb, var(--bg-toolbar) 65%, var(--bg));
+  background: var(--sidebar-bg);
   transition: width var(--motion);
   --sidebar-row-gap: 2px;
 }
@@ -220,8 +220,10 @@
   color: var(--text-primary);
 }
 
-.astrid-toolbar__toggle:active {
-  transform: scale(0.94);
+@media (prefers-reduced-motion: no-preference) {
+  .astrid-toolbar__toggle:active {
+    transform: scale(0.94);
+  }
 }
 
 .astrid-sidebar__scroll {
@@ -244,24 +246,23 @@
   left: 0;
   z-index: 0;
   border-radius: var(--radius-md);
-  background-color: var(--accent-soft);
+  background-color: var(--selection);
   pointer-events: none;
-  opacity: 0;
+  display: none;
   will-change: transform, width, height;
   transition:
     transform var(--motion-glide),
     width var(--motion-glide),
-    height var(--motion-glide),
-    opacity 140ms ease;
+    height var(--motion-glide);
 }
 
 .astrid-sidebar__pill[data-ready] {
-  opacity: 1;
+  display: block;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .astrid-sidebar__pill {
-    transition: opacity 120ms ease;
+    transition: none;
   }
 }
 
@@ -333,8 +334,7 @@
 }
 
 .astrid-nav-row[data-selected] {
-  background-color: var(--accent-soft);
-  color: var(--accent-text);
+  color: var(--selection-text);
   font-weight: var(--weight-medium);
 }
 
@@ -352,12 +352,6 @@
   font-size: var(--text-sidebar);
 }
 
-/* The indicator behind the row draws the selected background, so the row
- * itself stays transparent while the pill travels between destinations. */
-.astrid-sidebar__row[data-selected] {
-  background-color: transparent;
-}
-
 .astrid-sidebar[data-compact] .astrid-sidebar__row {
   justify-content: center;
   padding: 0;
@@ -368,8 +362,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  opacity: 0.86;
-  transition: opacity 150ms ease;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -378,11 +370,6 @@
   .astrid-sidebar__label {
     transition: none;
   }
-}
-
-.astrid-sidebar__row[data-selected] .astrid-sidebar__label,
-.astrid-sidebar__row:hover .astrid-sidebar__label {
-  opacity: 1;
 }
 
 /* --- Menu item detail --- */
@@ -402,14 +389,10 @@
   bottom: var(--space-5);
   left: 50%;
   transform: translateX(-50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-2);
   width: 440px;
-  max-height: 40vh;
-  overflow-y: auto;
-  padding: 2px;
+  /* Cast the shadow after scrolling clips the stack, using the rounded
+   * cards' alpha instead of clipping individual box shadows to a rectangle. */
+  filter: drop-shadow(0 8px 12px rgba(0, 0, 0, 0.34)) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.24));
   max-width: calc(100vw - 2 * var(--space-5));
   /* Only the toasts take clicks, not the gaps between them. */
   pointer-events: none;
@@ -417,6 +400,16 @@
    * raised from inside a sheet (saved, validation error, synced) must be
    * visible over it. */
   z-index: 3700;
+}
+
+.astrid-toast-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 100%;
+  max-height: 40vh;
+  overflow-y: auto;
+  padding: 2px;
 }
 
 .astrid-sidebar__footer {

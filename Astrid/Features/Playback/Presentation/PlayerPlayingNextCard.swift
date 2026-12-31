@@ -5,6 +5,23 @@
 
 import SwiftUI
 
+extension PlayerModel {
+    var playingNextHeading: String {
+        asksStillWatching ? L10n.string("Still watching?") : L10n.string("Playing Next")
+    }
+
+    func countdownLabel(_ seconds: Int) -> String {
+        L10n.string("Next episode starts in {seconds} seconds", arguments: ["seconds": L10nFormat.count(seconds)])
+    }
+
+    /// Announce the duration once. The current value remains available on the badge.
+    func playingNextAnnouncement(_ item: PlayingNextItem) -> String {
+        let title = "\(playingNextHeading) \(item.title)"
+        guard !asksStillWatching, playingNextCountdownSeconds > 0 else { return title }
+        return "\(title). \(countdownLabel(countdownLength))"
+    }
+}
+
 /// Episode details beside the finishing video.
 struct PlayerPlayingNextCard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -33,18 +50,18 @@ struct PlayerPlayingNextCard: View {
                     .foregroundStyle(AstridTokens.textSecondary)
                     .lineLimit(3)
             }
-            actions
+            PlayingNextActions(model: model, isMini: false)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("player-playing-next")
-        .announces("\(model.asksStillWatching ? L10n.string("Still watching?") : L10n.string("Playing Next")) \(item.title)")
+        .announces(model.playingNextAnnouncement(item))
     }
 
     // MARK: - Header (kicker + countdown)
 
     private var header: some View {
         HStack(alignment: .center, spacing: 8) {
-            Text(model.asksStillWatching ? L10n.string("Still watching?") : L10n.string("Playing Next"))
+            Text(model.playingNextHeading)
                 .font(AstridFont.text(.badge, weight: .semibold))
                 .foregroundStyle(AstridTokens.textSecondary)
             Spacer(minLength: 0)
@@ -63,15 +80,13 @@ struct PlayerPlayingNextCard: View {
             .foregroundStyle(AstridTokens.textSecondary)
             .frame(width: 36, height: 36)
             .overlay {
-                Circle().trim(from: 0, to: Double(model.playingNextCountdownSeconds) / Double(PlayerModel.countdownLength))
+                Circle().trim(from: 0, to: Double(model.playingNextCountdownSeconds) / Double(max(1, model.countdownLength)))
                     .stroke(AstridTokens.accent, lineWidth: 2)
                     .rotationEffect(.degrees(-90))
                     .animation(reduceMotion ? nil : .linear(duration: 1), value: model.playingNextCountdownSeconds)
             }
             .background(Circle().fill(AstridTokens.whiteSoft))
-            .accessibilityLabel(L10n.string(
-                "Next episode starts in {seconds} seconds",
-                arguments: ["seconds": L10nFormat.count(model.playingNextCountdownSeconds)]))
+            .accessibilityLabel(model.countdownLabel(model.playingNextCountdownSeconds))
             .accessibilityIdentifier("player-playing-next-countdown")
     }
 
@@ -138,10 +153,13 @@ struct PlayerPlayingNextCard: View {
         let minutes = Int(saturating: (seconds / 60).rounded())
         return L10n.string("{count} min", arguments: ["count": L10nFormat.count(minutes)])
     }
+}
 
-    // MARK: - Actions
+struct PlayingNextActions: View {
+    let model: PlayerModel
+    let isMini: Bool
 
-    private var actions: some View {
+    var body: some View {
         HStack(spacing: 8) {
             playNowButton
             dismissButton
@@ -169,7 +187,7 @@ struct PlayerPlayingNextCard: View {
                                             baseFill: AstridTokens.accent))
         .help(L10n.string("Play now"))
         // An open menu needs Return for its own rows.
-        .keyboardShortcut(model.openMenu == nil ? .defaultAction : nil)
+        .keyboardShortcut(!isMini && model.openMenu == nil ? .defaultAction : nil)
         .accessibilityIdentifier("player-playing-next-play")
     }
 
@@ -198,6 +216,7 @@ struct PlayerPlayingNextCard: View {
 /// The card's button press/hover behaviour: matches `AstridDialogButton` —
 /// the fill brightens on hover and the label dips slightly while pressed.
 struct PlayerPromptButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let hoverFill: Color
     let baseFill: Color
     var padded = false
@@ -210,7 +229,7 @@ struct PlayerPromptButtonStyle: ButtonStyle {
             .background(
                 RoundedRectangle(cornerRadius: AstridTokens.radiusMd, style: .continuous)
                     .fill(isHovered ? hoverFill : baseFill))
-            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
             .onHover { isHovered = $0 }
             .pointingHand()
             .animation(.easeInOut(duration: 0.1), value: isHovered)

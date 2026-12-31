@@ -9,7 +9,7 @@ import SwiftUI
 /// Astrid's dialog design, rendered natively: the twin of the hosted
 /// frontend's `.astrid-dialog` card on an `.astrid-dialog-backdrop` scrim.
 ///
-/// The card is `surfaceOverlay`, radius 20 (`--radius-xl`), padding 24, with a
+/// The card is `surfaceDialog`, radius 20 (`--radius-xl`), padding 24, with a
 /// title, some content, and a button row — no macOS popover arrow, material,
 /// `alert` or `sheet`. It is shown as a full-screen scrim *inside the player
 /// view* (above the chrome), so there is no native window and it looks like the
@@ -26,55 +26,87 @@ extension View {
         onDismiss: @escaping () -> Void,
         @ViewBuilder content: @escaping () -> DialogContent
     ) -> some View {
-        modifier(AstridDialogModifier(isPresented: isPresented, onDismiss: onDismiss, content: content))
+        overlay {
+            AstridDialogScrim(isPresented: isPresented.wrappedValue, onDismiss: {
+                isPresented.wrappedValue = false
+                onDismiss()
+            }, content: content)
+        }
     }
 }
 
-private struct AstridDialogModifier<DialogContent: View>: ViewModifier {
-    @Binding var isPresented: Bool
-    let onDismiss: () -> Void
-    let content: () -> DialogContent
+/// Match the hosted dialogs in screens.css. Large sheets travel a little
+/// farther but scale less so their edges don't move too far.
+struct DialogTransition: Transition {
+    enum Size { case compact, sheet }
 
-    func body(content base: Content) -> some View {
-        base.overlay {
+    let size: Size
+    let reduceMotion: Bool
+
+    var exitDuration: Double { reduceMotion ? 0.12 : 0.15 }
+    var scrimDuration: Double { reduceMotion ? 0.12 : 0.18 }
+    var fadeDuration: Double { reduceMotion ? 0.12 : 0.155 }
+
+    func transform(for phase: TransitionPhase) -> (scale: CGFloat, offset: CGFloat) {
+        guard !reduceMotion, !phase.isIdentity else { return (1, 0) }
+        if phase == .didDisappear { return (0.985, 4) }
+        return size == .sheet ? (0.99, 10) : (0.965, 8)
+    }
+
+    func body(content: Content, phase: TransitionPhase) -> some View {
+        let exiting = phase == .didDisappear
+        let transform = transform(for: phase)
+        let movement = exiting
+            ? Animation.timingCurve(0.4, 0, 1, 1, duration: exitDuration)
+            : Animation.timingCurve(0.22, 1, 0.36, 1, duration: size == .sheet ? 0.26 : 0.24)
+        content
+            .animation(.easeInOut(duration: exiting ? exitDuration : fadeDuration)) {
+                $0.opacity(phase.isIdentity ? 1 : 0)
+            }
+            .animation(reduceMotion ? nil : movement) {
+                $0.scaleEffect(transform.scale).offset(y: transform.offset)
+            }
+    }
+}
+
+/// Keep the layer mounted so the scrim and the card can leave independently.
+struct AstridDialogLayer<Content: View>: View {
+    let isPresented: Bool
+    let size: DialogTransition.Size
+    let onDismiss: () -> Void
+    @ViewBuilder let content: () -> Content
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let motion = DialogTransition(size: size, reduceMotion: reduceMotion)
+        ZStack {
             if isPresented {
-                AstridDialogScrim(
-                    onDismiss: {
-                        withAnimation(.easeOut(duration: 0.18)) { isPresented = false }
-                        onDismiss()
-                    },
-                    content: { content() }
-                )
-                .transition(.opacity)
-                .zIndex(10)
+                DialogBackdrop()
+                    .onTapGesture(perform: onDismiss)
+                    .transition(.opacity)
+                content()
+                    .transition(motion)
+                    .zIndex(1)
             }
         }
-        .animation(.easeOut(duration: 0.18), value: isPresented)
+        .animation(.easeInOut(duration: isPresented ? motion.scrimDuration : motion.exitDuration), value: isPresented)
     }
 }
 
 /// The full-area scrim + centred Astrid card.
 struct AstridDialogScrim<Content: View>: View {
+    let isPresented: Bool
     let onDismiss: () -> Void
-    let content: () -> Content
-
-    init(onDismiss: @escaping () -> Void, @ViewBuilder content: @escaping () -> Content) {
-        self.onDismiss = onDismiss
-        self.content = content
-    }
+    @ViewBuilder let content: () -> Content
 
     var body: some View {
-        ZStack {
-            // `.astrid-dialog-backdrop`: playerOverlay + blur.
-            DialogBackdrop()
-                .onTapGesture { onDismiss() }
-
+        AstridDialogLayer(isPresented: isPresented, size: .compact, onDismiss: onDismiss) {
             VStack(alignment: .leading, spacing: 16) {
                 content()
             }
             .padding(24)
             .frame(minWidth: 360, maxWidth: 440, alignment: .leading)
-            .background(AstridTokens.surfaceOverlay)
+            .background(AstridTokens.surfaceDialog)
             .clipShape(RoundedRectangle(cornerRadius: AstridTokens.radiusXl, style: .continuous))
             .overlay(alignment: .topTrailing) {
                 // The same close control the frontend sheets use
@@ -124,7 +156,7 @@ struct AstridDialogCloseButton: View {
     }
 }
 
-/// The dialog title: Nunito 19.5 semibold, primary text (`.astrid-dialog__title`).
+/// The dialog title: 19.5 semibold, primary text (`.astrid-dialog__title`).
 struct AstridDialogTitle: View {
     let text: String
     init(_ text: String) { self.text = text }
@@ -205,9 +237,11 @@ struct AstridDialogButton: View {
 }
 
 private struct PressibleButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
             .animation(.easeInOut(duration: 0.08), value: configuration.isPressed)
     }
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Appearance } from "../src/appearance";
 import type { ContentRatingDetailPayload, ContentRatingGuidancePayload } from "../src/bridge/types";
 import { contentRatingAccessibleLabel } from "../src/components/media/ContentRatingBadge";
-import { posterContentRatingDescription } from "../src/components/media/PosterAppearance";
+import { posterBadgeDescription, posterBadges } from "../src/components/media/PosterAppearance";
 
 const mpaPG13: ContentRatingDetailPayload = {
   system: "mpa",
@@ -111,19 +111,24 @@ describe("content rating accessible guidance", () => {
         items: { content_rating: { enabled: true, position: "top-left" } },
       },
     };
-    const description = posterContentRatingDescription(card, shown);
+    const describeBadges = (prefs: Appearance) =>
+      posterBadgeDescription(posterBadges(card, prefs), card.contentRatingGuidance);
+    const description = describeBadges(shown);
     expect(description).toContain("PG-13 · United States");
     expect(description).toContain("Parents strongly cautioned");
+    expect(
+      posterBadgeDescription(posterBadges(card, shown), card.contentRatingGuidance, true),
+    ).toBe(description);
     expect(description).toContain("Advisory only");
 
     expect(
-      posterContentRatingDescription(card, {
+      describeBadges({
         ...shown,
         "ui.card_overlays_enabled": false,
       }),
     ).toBeUndefined();
     expect(
-      posterContentRatingDescription(card, {
+      describeBadges({
         "ui.card_overlays_enabled": true,
         defaults: {
           order: ["resolution"],
@@ -132,4 +137,22 @@ describe("content rating accessible guidance", () => {
       }),
     ).toBeUndefined();
   });
+});
+
+it("announces visible formats without repeating the card year", () => {
+  const groups = posterBadges(
+    { year: 1995, overlaySummary: { resolution: "4K", hdr: "HDR10" } },
+    {
+      enabled: true,
+      defaults: {
+        order: ["resolution", "hdr", "year"],
+        items: {
+          resolution: { enabled: true, position: "top-left" },
+          hdr: { enabled: true, position: "top-left" },
+          year: { enabled: true, position: "top-left" },
+        },
+      },
+    },
+  );
+  expect(posterBadgeDescription(groups)).toBe("4K, HDR10");
 });

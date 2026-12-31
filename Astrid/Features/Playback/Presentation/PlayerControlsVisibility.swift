@@ -18,8 +18,8 @@ import Observation
 @Observable
 final class PlayerControlsVisibility {
     /// Quiet time before the controls fade while playing.
-    static let autoHideDelay: Duration = .milliseconds(500)
-    /// Quiet time after Tab, which has to be pressed again for each control.
+    nonisolated static let autoHideDelay: Duration = .milliseconds(500)
+    /// Quiet time after Tab if no control takes focus.
     static let keyboardDelay: Duration = .seconds(5)
 
     typealias CancelTimer = @MainActor () -> Void
@@ -27,6 +27,21 @@ final class PlayerControlsVisibility {
 
     /// Whether the chrome is shown.
     private(set) var isShown = true
+    private var timing: PlayerTiming.Controls = .normal
+    private var hasControlFocus = false
+
+    func setTiming(_ value: PlayerTiming.Controls) {
+        guard timing != value else { return }
+        timing = value
+        reveal()
+    }
+
+    func setControlFocus(_ focused: Bool) {
+        guard hasControlFocus != focused else { return }
+        hasControlFocus = focused
+        reveal()
+    }
+
     /// Allow extra time to click when the pointer stops over a control.
     private(set) var isPointerOverControls = false
     /// A menu (NSMenu / SwiftUI Menu) is open, which keeps them up.
@@ -62,7 +77,7 @@ final class PlayerControlsVisibility {
     /// Whether the controls may hide right now: playing, and the viewer is
     /// not holding a menu or scrub open.
     var canHide: Bool {
-        Self.shouldHide(isShown: isShown, isPlaying: isPlaying,
+        timing != .always && !hasControlFocus && Self.shouldHide(isShown: isShown, isPlaying: isPlaying,
                         isMenuOpen: isMenuOpen, isScrubbing: isScrubbing,
                         usesAssistiveNavigation: usesAssistiveNavigation)
     }
@@ -136,7 +151,7 @@ final class PlayerControlsVisibility {
     private func scheduleHide(after quietPeriod: Duration) {
         cancelHide()
         guard canHide else { return }
-        cancelTimer = scheduleTimer(quietPeriod) { [weak self] in
+        cancelTimer = scheduleTimer(timing == .extended ? .seconds(8) : quietPeriod) { [weak self] in
             self?.hideIfAllowed()
         }
     }

@@ -19,20 +19,35 @@ extension PlayerModel {
         return inventory.map { track in
             SubtitleChoice(
                 track: track,
-                title: track.label ?? track.language?.uppercased() ?? L10n.string(
-                    "Track {number}", arguments: ["number": String(track.combinedIndex)]),
+                title: Self.subtitleTitle(for: track),
                 detail: Self.detail(for: track),
                 isSelected: track.trackID == selectedSubtitle?.trackID)
         }
     }
 
-    static func detail(for track: SubtitleTrack) -> String? {
-        if track.isNativelySelectable { return track.isForced ? L10n.string("Forced") : nil }
-        return switch track.delivery {
-        case .burnInOnly: L10n.string("Your server converts the video to show these")
-        case .sidecar: track.isForced ? L10n.string("Forced") : nil
-        case .other: nil
+    private static func subtitleTitle(for track: SubtitleTrack) -> String {
+        let language = track.language.map(SubtitleLanguageName.displayName) ?? ""
+        let label = track.label?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if label.isEmpty {
+            return language.isEmpty ? L10n.string(
+                "Track {number}", arguments: ["number": String(track.combinedIndex)]) : language
         }
+        guard !language.isEmpty, !label.localizedCaseInsensitiveContains(language) else { return label }
+        return "\(language) · \(label)"
+    }
+
+    static func detail(for track: SubtitleTrack) -> String? {
+        var parts: [String] = []
+        let label = track.label ?? ""
+        let words = label.lowercased().split { !$0.isLetter && !$0.isNumber }
+        if track.isForced, !words.contains("forced") { parts.append(L10n.string("Forced")) }
+        if track.isHearingImpaired, !words.contains("sdh") { parts.append(L10n.string("SDH")) }
+        if track.isUnplayable {
+            parts.append(L10n.string("Unavailable"))
+        } else if !track.isNativelySelectable, track.delivery == .burnInOnly {
+            parts.append(L10n.string("Your server converts the video to show these"))
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     /// The quality menu, rendered verbatim from the plan (§10).

@@ -1,7 +1,7 @@
 import { Spinner } from "../common/Spinner";
 import { kindName, useLibraryTerms } from "../../libraryTerms";
 import { Button } from "../common/Button";
-import { Tooltip } from "../common/Tooltip";
+import { isClipped, Tooltip } from "../common/Tooltip";
 import { CardSkeleton } from "./CardSkeleton";
 import { memo, useCallback, useContext, useId, useMemo, useRef } from "react";
 import type { MutableRefObject, ReactNode } from "react";
@@ -15,7 +15,8 @@ import {
   PosterIndicators,
   QuickActions,
   posterUnplayedCount,
-  posterContentRatingDescription,
+  posterBadgeDescription,
+  posterBadges,
   useWatchedAction,
 } from "./PosterAppearance";
 import { useCardFlags } from "./CardFlags";
@@ -34,9 +35,29 @@ import { YearLink } from "./YearLink";
 
 export { rowScrollEdges } from "./HorizontalScroller";
 
+function posterTitle(card: HTMLElement, target: Element) {
+  const subtitle = target.closest<HTMLElement>(".astrid-poster-card__subtitle");
+  if (subtitle) return subtitle;
+  if (!target.closest(".astrid-poster-card__open, .astrid-poster-card__title")) return null;
+  if (target.matches(".astrid-poster-card__open:focus-visible")) {
+    const secondary = card.querySelector<HTMLElement>("span.astrid-poster-card__subtitle");
+    if (secondary && isClipped(secondary)) return secondary;
+  }
+  return card.querySelector<HTMLElement>(".astrid-poster-card__title");
+}
+
+export function posterTooltipLabel(element: HTMLElement) {
+  if (element.matches("span.astrid-poster-card__subtitle")) {
+    const title = element.parentElement?.querySelector<HTMLElement>(".astrid-poster-card__title");
+    if (title && isClipped(title)) return [title.textContent, element.textContent].join(" · ");
+  }
+  return element.textContent;
+}
+
 /** A poster card: artwork, progress bar, title and subtitle. */
 export function PosterCard({
   card,
+  localPlaybackAvailable,
   onOpen,
   onPlay,
   onPlayFromBeginning,
@@ -60,6 +81,7 @@ export function PosterCard({
   inList = false,
 }: {
   card: CatalogCardPayload;
+  localPlaybackAvailable?: boolean;
   /** Landscape presentation for stills-led rows (Continue Watching): the 16:9
    * backdrop (falling back to the poster) fills a wide frame with a soft
    * bottom scrim behind the progress bar. */
@@ -121,8 +143,9 @@ export function PosterCard({
   const flags = useCardFlags(card.id);
   const appearance = useAppearance();
   const landscape = requestedLandscape && card.kind !== "audiobook";
-  const contentRatingDescription = posterContentRatingDescription(card, appearance);
-  const contentRatingDescriptionID = useId();
+  const groups = posterBadges(card, appearance);
+  const badgeDescription = posterBadgeDescription(groups, card.contentRatingGuidance, landscape);
+  const badgeDescriptionID = useId();
   const statusID = useId();
   // Per-item refresh in flight (from the shared refresh store): the menu item
   // says "Refreshing metadata…" and is disabled so it cannot be sent twice.
@@ -183,6 +206,21 @@ export function PosterCard({
             count: unplayed,
           })
         : undefined;
+  const description = [
+    kindName(seriesID ? "series" : card.kind, terms),
+    card.year,
+    (isEpisode || card.kind === "audiobook" || card.kind === "season") &&
+      card.subtitle !== card.headline &&
+      card.subtitle,
+    status,
+    localPlaybackAvailable === undefined
+      ? undefined
+      : localPlaybackAvailable
+        ? t("Available to play offline")
+        : t("No playable download"),
+  ]
+    .filter(Boolean)
+    .join(", ");
   const selecting = selection?.active === true;
   // Taking the click on its way down keeps selecting from ever opening or
   // playing a title, whichever part of the card is under the pointer.
@@ -213,7 +251,7 @@ export function PosterCard({
           role={selecting ? "checkbox" : undefined}
           aria-checked={selecting ? selection?.selected : undefined}
           aria-describedby={
-            [status && statusID, contentRatingDescription && contentRatingDescriptionID]
+            [description && statusID, badgeDescription && badgeDescriptionID]
               .filter(Boolean)
               .join(" ") || undefined
           }
@@ -265,7 +303,7 @@ export function PosterCard({
                 />
               </span>
             ) : null}
-            {!landscape ? <PosterIndicators card={card} /> : null}
+            {!landscape ? <PosterIndicators card={card} groups={groups} /> : null}
           </div>
         </button>
         {selection ? (
@@ -285,14 +323,14 @@ export function PosterCard({
           <PlayBadge title={card.headline} onClick={handlePlay} />
         ) : null}
       </div>
-      {status ? (
+      {description ? (
         <span id={statusID} className="astrid-visually-hidden">
-          {status}
+          {description}
         </span>
       ) : null}
-      {contentRatingDescription ? (
-        <span id={contentRatingDescriptionID} className="astrid-visually-hidden">
-          {contentRatingDescription}
+      {badgeDescription ? (
+        <span id={badgeDescriptionID} className="astrid-visually-hidden">
+          {badgeDescription}
         </span>
       ) : null}
       {quickActions && !selecting ? (
@@ -310,7 +348,6 @@ export function PosterCard({
       <button
         type="button"
         className="astrid-poster-card__title"
-        title={card.kind === "audiobook" ? card.headline : undefined}
         tabIndex={-1}
         aria-hidden="true"
         onClick={handleOpen}
@@ -356,6 +393,11 @@ export function PosterCard({
         </span>
       )}
     </div>
+  );
+  const cardWithTitle = (
+    <Tooltip clippedText={posterTitle} clippedLabel={posterTooltipLabel}>
+      {body}
+    </Tooltip>
   );
 
   const items: ContextMenuProps["items"] = [];
@@ -477,7 +519,7 @@ export function PosterCard({
     });
   }
   if (extraMenuItems?.length) items.push(...extraMenuItems);
-  if (items.length === 0) return body;
+  if (items.length === 0) return cardWithTitle;
   // The poster, its play control and the title open the card’s menu.
   return (
     <ContextMenu
@@ -502,7 +544,7 @@ export function PosterCard({
         if (extraMenuItems?.some((item) => item.id === id)) onExtraMenuSelect?.(id);
       }}
     >
-      {body}
+      {cardWithTitle}
     </ContextMenu>
   );
 }

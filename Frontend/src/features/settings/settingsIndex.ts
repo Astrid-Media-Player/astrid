@@ -41,6 +41,10 @@ function remoteDetail() {
   );
 }
 type LocalControl =
+  | "shortcuts"
+  | "badges"
+  | "controls"
+  | "countdown"
   | "dockProgress"
   | "remote"
   | "channelLogos"
@@ -52,6 +56,10 @@ type LocalControl =
   | "brightness";
 
 const controlMatches = (selected?: LocalControl) => ({
+  shortcuts: selected === "shortcuts",
+  badges: selected === "badges",
+  controls: selected === "controls",
+  countdown: selected === "countdown",
   dockProgress: selected === "dockProgress",
   remote: selected === "remote",
   channelLogos: selected === "channelLogos",
@@ -70,6 +78,30 @@ type LocalDefinition = {
   keywords?: string;
 };
 export const localSettings = {
+  shortcuts: () => ({
+    section: "playback",
+    label: t("Keyboard shortcuts"),
+    detail: t("Search shortcuts"),
+    keywords: "accessibility keyboard context menu keys",
+  }),
+  badges: () => ({
+    section: "playback",
+    label: t("Poster badge preview"),
+    detail: t("Saved colours"),
+    keywords: "accessibility contrast",
+  }),
+  controls: () => ({
+    section: "playback",
+    label: t("Player controls"),
+    detail: t("Controls stay visible while they have keyboard focus."),
+    keywords: "accessibility timing extended always visible",
+  }),
+  countdown: () => ({
+    section: "playback",
+    label: t("Next Up countdown"),
+    detail: t("Applies when Next Up is enabled for your profile."),
+    keywords: "accessibility timing wait for play now",
+  }),
   dockProgress: () => ({
     section: "playback",
     label: t("Show progress in the Dock"),
@@ -107,7 +139,9 @@ export const localSettings = {
   sources: () => ({
     section: "audio",
     label: t("Hide commentary tracks"),
-    detail: t("Leave commentary and audio description out of the player's audio list."),
+    detail: t(
+      "Keep audio description and the selected track in the list. Choose Show All Audio Tracks in the player to see hidden tracks.",
+    ),
     keywords: "sound audio source filter",
   }),
 } satisfies Record<Exclude<LocalControl, "appearance" | "brightness">, () => LocalDefinition>;

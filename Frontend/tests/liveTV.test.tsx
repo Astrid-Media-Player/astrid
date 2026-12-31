@@ -16,7 +16,7 @@ import type {
   LiveTVState,
 } from "../src/bridge/types";
 import { channelInitials } from "../src/features/liveTV/ChannelLogo";
-import { guideHours } from "../src/features/liveTV/GuideView";
+import { guideHours, guideTarget } from "../src/features/liveTV/GuideView";
 import {
   HomeLiveTVRows,
   LiveTVScreen,
@@ -861,5 +861,45 @@ describe("Live TV in Astrid's search", () => {
     );
     await show(quick(false), answers);
     expect(document.querySelector("input")?.placeholder).toBe("Search titles and people…");
+  });
+});
+
+describe("guide arrow destinations", () => {
+  it("skips gaps and unavailable rows, keeping Tab and edges alone", () => {
+    const guide = document.createElement("div");
+    function row() {
+      const element = document.createElement("div");
+      element.dataset.guideRow = "";
+      guide.append(element);
+      return (start: number, end: number, disabled = false) => {
+        const button = document.createElement("button");
+        Object.assign(button.dataset, { guideCell: "", start, end });
+        button.disabled = disabled;
+        button.checkVisibility = () => !button.hidden;
+        element.append(button);
+        return button;
+      };
+    }
+    const top = row();
+    const first = top(0, 10);
+    top(10, 20, true);
+    top(20, 25).hidden = true;
+    const current = top(25, 30);
+    row()(0, 60, true);
+    const bottom = row();
+    const earlier = bottom(0, 10);
+    bottom(10, 28, true);
+    const later = bottom(28, 60);
+    expect(guideTarget(first, "ArrowRight")).toBe(current);
+    expect(guideTarget(current, "ArrowLeft")).toBe(first);
+    expect(guideTarget(current, "ArrowDown")).toBe(later);
+    expect(guideTarget(later, "ArrowUp")).toBe(current);
+    expect(guideTarget(first, "ArrowDown")).toBe(earlier);
+    expect(guideTarget(current, "ArrowRight")).toBeUndefined();
+    expect(guideTarget(current, "Tab")).toBeUndefined();
+    later.disabled = true;
+    expect(guideTarget(current, "ArrowDown")).toBe(earlier);
+    earlier.disabled = true;
+    expect(guideTarget(current, "ArrowDown")).toBeUndefined();
   });
 });

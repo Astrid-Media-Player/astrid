@@ -98,10 +98,9 @@ private struct WebRootView: View {
                 .ignoresSafeArea()
             if controller.isPlayerPresentationVisible {
                 playerOverlay
-                if let browser = controller.titleSubtitleBrowser {
-                    SubtitleBrowseDialog(title: browser.identity.title, browser: browser,
-                                         onDismiss: controller.dismissTitleBrowser)
-                }
+                SubtitleBrowseOverlay(title: controller.titleSubtitleBrowser?.identity.title ?? "",
+                                      browser: controller.titleSubtitleBrowser,
+                                      onDismiss: controller.dismissTitleBrowser)
             }
         }
         .overlay(alignment: .top) {

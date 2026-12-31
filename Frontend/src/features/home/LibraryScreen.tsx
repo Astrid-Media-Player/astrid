@@ -1,6 +1,6 @@
 import { AudiobookGroupsView, type BookAxis } from "../library/AudiobookGroupsView";
 import { Tabs } from "../../components/common/Tabs";
-import { DIALOG_CLOSE_MS } from "../../hooks/useDialogTransition";
+import { dialogCloseDuration } from "../../hooks/useDialogTransition";
 import { isFocusLost } from "../../hooks/useFocusTrap";
 import { DialogPresence } from "../../components/common/DialogPresence";
 import { Button } from "../../components/common/Button";
@@ -635,7 +635,7 @@ function CollectionsTab({
                     itemCount: 0,
                     source: "user",
                   }),
-                DIALOG_CLOSE_MS,
+                dialogCloseDuration(),
               );
               void collections.reload();
             }}

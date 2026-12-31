@@ -142,8 +142,10 @@ img {
   background: var(--surface-active);
 }
 
-.astrid-button:active {
-  transform: scale(0.98);
+@media (prefers-reduced-motion: no-preference) {
+  .astrid-button:active {
+    transform: scale(0.98);
+  }
 }
 
 .astrid-button[data-variant="primary"] {
@@ -176,7 +178,7 @@ img {
 }
 
 .astrid-button[data-variant="destructive"]:hover {
-  background: color-mix(in srgb, var(--danger) 22%, transparent);
+  background: color-mix(in srgb, var(--danger) 18%, transparent);
 }
 
 .astrid-button[data-size="lg"] {
@@ -316,8 +318,7 @@ img[data-artwork-loading][data-in-view] {
 .astrid-input:focus {
   outline: none;
   background: var(--surface);
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 24%, transparent);
+  border-color: var(--field-focus);
 }
 
 .astrid-input:is(:disabled, [data-held]) {
@@ -331,7 +332,15 @@ img[data-artwork-loading][data-in-view] {
 }
 
 .astrid-input[aria-invalid="true"]:focus {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 32%, transparent);
+  box-shadow: inset 0 0 0 1px var(--danger);
+}
+
+/* Keep a single outer ring in High Contrast. Invalid fields retain their red edge. */
+:root[data-contrast="high"]
+  :is(.astrid-input:focus, .astrid-search-field:has(.astrid-search-field__input:focus)) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+  border-color: transparent;
 }
 
 .astrid-input--with-icon,
@@ -540,11 +549,10 @@ img[data-artwork-loading][data-in-view] {
   max-width: 440px;
   padding: 10px var(--space-3) 10px var(--space-4);
   pointer-events: auto;
-  background: var(--surface-overlay);
+  background: var(--surface-toast);
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-lg);
   color: var(--text-primary);
-  font-size: var(--text-callout);
+  font-size: var(--text-caption);
   animation: astrid-toast-in 160ms var(--ease-settle) both;
 }
 
@@ -690,7 +698,7 @@ img[data-artwork-loading][data-in-view] {
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-primary);
-  font-size: calc(var(--text-callout) + 1px);
+  font-size: var(--text-dropdown-item);
   text-align: left;
   cursor: pointer;
   transition: background var(--motion-fast);
@@ -748,7 +756,7 @@ img[data-artwork-loading][data-in-view] {
 .astrid-account-menu__divider {
   height: 1px;
   margin: 0 calc(var(--space-1) * -1) var(--space-1);
-  background: var(--separator);
+  background: var(--menu-separator);
 }
 
 .astrid-account-menu__item {
@@ -756,7 +764,7 @@ img[data-artwork-loading][data-in-view] {
   align-items: center;
   gap: var(--space-2);
   width: 100%;
-  padding: 7px var(--space-2);
+  padding: 6px var(--space-2);
   border: none;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -804,6 +812,7 @@ img[data-artwork-loading][data-in-view] {
 
 /* --- Context menu (custom right-click menu) --- */
 .astrid-context-menu {
+  background: var(--surface-dialog);
   min-width: 210px;
   padding: 6px;
   border-radius: var(--radius-lg);
@@ -856,7 +865,7 @@ img[data-artwork-loading][data-in-view] {
 }
 
 .astrid-context-menu__icon[data-filled] {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .astrid-context-menu__item[data-tone="destructive"] .astrid-context-menu__icon {
@@ -873,7 +882,7 @@ img[data-artwork-loading][data-in-view] {
 .astrid-context-menu__separator {
   height: 1px;
   margin: 4px 6px;
-  background: var(--separator);
+  background: var(--menu-separator);
 }
 
 .astrid-context-menu__item[data-tone="destructive"] {
@@ -969,7 +978,7 @@ html {
   z-index: 4200;
   padding: 4px 8px;
   border-radius: var(--radius-sm);
-  background: var(--tooltip-pill-bg, #2e241e);
+  background: var(--tooltip-pill-bg, var(--surface-overlay));
   color: var(--tooltip-pill-fg, #fff);
   font-size: var(--text-caption2);
   font-weight: var(--weight-medium);
@@ -984,7 +993,7 @@ html {
 
 .astrid-tooltip-pill[data-dark-container] {
   --tooltip-pill-bg: rgba(255, 255, 255, 0.16);
-  --tooltip-pill-fg: #f3ece4;
+  --tooltip-pill-fg: var(--text-primary);
 }
 
 .astrid-tooltip-pill[data-toolbar-section] {
@@ -1003,17 +1012,26 @@ html {
 
 .astrid-tooltip-pill[data-side="top"]::before {
   top: 100%;
-  border-top-color: var(--tooltip-pill-bg, #2e241e);
+  border-top-color: var(--tooltip-pill-bg, var(--surface-overlay));
 }
 
 .astrid-tooltip-pill[data-side="bottom"]::before {
   bottom: 100%;
-  border-bottom-color: var(--tooltip-pill-bg, #2e241e);
+  border-bottom-color: var(--tooltip-pill-bg, var(--surface-overlay));
 }
 
 /* Rich tooltip content (for example a content-rating explanation) wraps to a
  * readable measure and uses normal body weight while keeping the same dark
  * pill, arrow and palette as every other tooltip. */
+.astrid-tooltip-pill[data-clipped] {
+  max-width: min(340px, calc(100vw - 16px));
+  white-space: normal;
+  overflow-y: auto;
+  pointer-events: auto;
+  background: var(--surface-raised);
+  color: var(--text-primary);
+}
+
 .astrid-tooltip-pill[data-rich] {
   width: auto;
   max-width: min(340px, calc(100vw - 16px));
@@ -1129,7 +1147,7 @@ html {
 
 .astrid-select-menu .astrid-menu-item svg {
   flex: none;
-  color: var(--accent);
+  color: inherit;
 }
 
 .astrid-select-menu [aria-disabled="true"] {
@@ -1230,8 +1248,8 @@ html {
   border-radius: 2px;
   background: linear-gradient(
     to right,
-    var(--accent) var(--slider-fill),
-    var(--text-tertiary) var(--slider-fill)
+    var(--playback-progress) var(--slider-fill),
+    var(--slider-track) var(--slider-fill)
   );
 }
 
@@ -1303,7 +1321,7 @@ html {
 }
 
 .astrid-checkbox:hover .astrid-checkbox__input:not(:disabled) + .astrid-checkbox__box {
-  border-color: color-mix(in srgb, var(--accent) 60%, var(--border-strong));
+  border-color: var(--text-secondary);
 }
 
 .astrid-checkbox:hover
@@ -1411,12 +1429,11 @@ html {
 }
 
 .astrid-circular-progress__track {
-  stroke: var(--border-strong);
-  opacity: 0.65;
+  stroke: var(--playback-track);
 }
 
 .astrid-circular-progress__value {
-  stroke: var(--accent);
+  stroke: var(--playback-progress);
   transition: stroke-dashoffset 0.28s linear;
 }
 

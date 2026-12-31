@@ -3,7 +3,7 @@
 // A dark modal sheet with a left sidebar nav, a
 // scrolling content pane with grouped fields, and a footer action bar.
 // Small confirmation-style dialogs keep using ConfirmDialog instead.
-import { SidebarRow } from "../../components/layout/SidebarRow";
+import { SidebarIndicator, SidebarRow } from "../../components/layout/SidebarRow";
 import { Tooltip } from "../../components/common/Tooltip";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
@@ -186,6 +186,7 @@ export function CollectionSheetNav({
   return (
     <nav className="astrid-settings__nav" aria-label={label}>
       <div className="astrid-settings__nav-list" role="tablist" aria-orientation="vertical">
+        <SidebarIndicator />
         {items.map((item, index) => {
           const selected = item.id === selectedID;
           const disabled =

@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
+import { CollectionSheetNav } from "../src/features/collections/CollectionSheet";
+import layout from "../src/styles/layout.css?inline";
+import { SegmentedControl } from "../src/components/common/SegmentedControl";
+import { Tabs } from "../src/components/common/Tabs";
+import screens from "../src/styles/screens.css?inline";
 import { Sidebar } from "../src/components/layout/Sidebar";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -113,6 +118,50 @@ describe("sidebar selection indicator", () => {
     document.body.innerHTML = "";
   });
 
+  it("shares the glide with sheet tabs and measures through the opening scale", async () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const items = [
+      { id: "manual", label: "Manual", icon: "collection" as const },
+      { id: "smart", label: "Smart", icon: "sparkle" as const },
+    ];
+    const render = (selectedID: string) => {
+      root.render(<CollectionSheetNav items={items} selectedID={selectedID} onSelect={render} />);
+    };
+    act(() => render("manual"));
+    const list = container.querySelector<HTMLElement>('[role="tablist"]')!;
+    const rows = list.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+    Object.defineProperty(list, "offsetWidth", { value: 200 });
+    list.getBoundingClientRect = () => rect(100, 10, 196, 98);
+    rows[0]!.getBoundingClientRect = () => rect(100, 10, 196, 35.28);
+    rows[1]!.getBoundingClientRect = () => rect(135.28, 10, 196, 49);
+    act(() => {
+      for (const callback of resizeCallbacks) callback();
+    });
+    const indicator = pill(container);
+    expect(indicator.style.width).toBe("200px");
+    expect(indicator.style.transform).toBe("translate(0px, 0px)");
+    act(() => {
+      rows[0]!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    });
+    expect(pill(container)).toBe(indicator);
+    expect(indicator.style.transform).toBe("translate(0px, 36px)");
+    expect(indicator.style.height).toBe("50px");
+    expect(document.activeElement).toBe(rows[1]);
+    expect(indicator.getAttribute("aria-hidden")).toBe("true");
+    await act(async () => root.unmount());
+  });
+
+  it("hides the unplaced indicator and removes the glide under Reduce Motion", () => {
+    expect(layout).toMatch(
+      /\.astrid-sidebar__pill \{[^}]*display: none;[^}]*transform var\(--motion-glide\)/,
+    );
+    expect(layout).toMatch(
+      /prefers-reduced-motion: reduce\) \{\s*\.astrid-sidebar__pill \{\s*transition: none;/,
+    );
+  });
+
   it("positions the indicator on the selected row and moves it with selection", async () => {
     const { container, rerender, unmount } = renderSidebar("home");
     const indicator = pill(container);
@@ -179,5 +228,48 @@ describe("sidebar selection indicator", () => {
     );
 
     await unmount();
+  });
+});
+
+describe("segmented selection indicator", () => {
+  it.each(["buttons", "tabs"])("tracks different widths and wrapped rows for %s", async (kind) => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const items = ["Auto", "HTTPS", "HTTP"].map((label) => ({ id: label, value: label, label }));
+    const render = (value: string) => {
+      const props = { value, onChange: render, ariaLabel: "Protocol" };
+      root.render(
+        kind === "tabs" ? (
+          <Tabs {...props} items={items} />
+        ) : (
+          <SegmentedControl {...props} options={items} />
+        ),
+      );
+    };
+    act(() => render("Auto"));
+    const group = container.querySelector<HTMLElement>(".astrid-segmented")!;
+    const indicator = group.querySelector<HTMLElement>(".astrid-segmented__indicator")!;
+    const buttons = group.querySelectorAll("button");
+    group.getBoundingClientRect = () => rect(20, 40, 150, 64);
+    buttons[1]!.getBoundingClientRect = () => rect(23, 99, 70, 28);
+    buttons[2]!.getBoundingClientRect = () => rect(53, 43, 56, 28);
+    act(() => buttons[1]!.click());
+    expect(indicator.style.transform).toBe("translate(59px, 3px)");
+    expect(indicator.style.width).toBe("70px");
+    act(() => buttons[2]!.click());
+    expect(indicator.style.transform).toBe("translate(3px, 33px)");
+    expect(indicator.style.width).toBe("56px");
+    expect(indicator.getAttribute("aria-hidden")).toBe("true");
+    act(() => render("missing"));
+    expect(indicator.hasAttribute("data-ready")).toBe(false);
+    await act(async () => root.unmount());
+    container.remove();
+  });
+
+  it("only animates the highlight when motion is allowed", () => {
+    expect(screens).toMatch(
+      /prefers-reduced-motion: no-preference\) \{\s*\.astrid-segmented__indicator \{[^}]*transform 180ms var\(--ease-settle\)/,
+    );
   });
 });

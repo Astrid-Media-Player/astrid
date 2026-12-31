@@ -9,10 +9,11 @@ import SwiftUI
 ///
 /// The scrubber is a custom drag surface rather than a stock `Slider`: a 4 pt
 /// capsule track (empty and buffered), an accent progress line, and a round
-/// thumb that is invisible at rest and grows in under the pointer. A drag
+/// visible thumb that grows under the pointer when motion is enabled. A drag
 /// shows the position; a release seeks once (a seek per pixel would reanchor
 /// with the server on every frame of the drag, §5).
 struct PlayerTimelineView: View {
+    @Environment(\.colorSchemeContrast) private var contrast
     @Bindable var model: PlayerModel
     let controls: PlayerControlsVisibility
     @Binding var scrubbing: Double?
@@ -60,8 +61,8 @@ struct PlayerTimelineView: View {
                     }
                 }
             }
-            .font(AstridFont.text(.headline, weight: .medium).monospacedDigit())
-            .foregroundStyle(AstridTokens.textSecondary)
+            .font(AstridFont.text(.callout, weight: .medium).monospacedDigit())
+            .foregroundStyle(.white)
             // The scrubber reads the same times out in words.
             .accessibilityHidden(model.scrubbableRange != nil && model.channel?.isLive != true)
         }
@@ -73,9 +74,9 @@ struct PlayerTimelineView: View {
             let length = max(1, slot.end.timeIntervalSince(slot.start))
             let progress = min(max(context.date.timeIntervalSince(slot.start) / length, 0), 1)
             GeometryReader { geometry in
-                Capsule().fill(AstridTokens.scrubberTrack)
+                Capsule().fill(AstridTokens.playbackTrack)
                     .overlay(alignment: .leading) {
-                        Capsule().fill(AstridTokens.accent).frame(width: geometry.size.width * progress)
+                        Capsule().fill(AstridTokens.playbackProgress(contrast)).frame(width: geometry.size.width * progress)
                     }
             }
             .frame(height: 4)
@@ -83,7 +84,7 @@ struct PlayerTimelineView: View {
             .accessibilityLabel(L10n.string("Programme progress"))
             .accessibilityValue(progress.formatted(.percent.precision(.fractionLength(0))))
         }
-        .frame(height: 16)
+        .frame(height: 24)
     }
 
     private var liveLabel: String {
@@ -103,6 +104,8 @@ struct PlayerScrubber: View {
     let spokenPosition: String
     var controls: PlayerControlsVisibility?
     let seek: (Double) -> Void
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHovered = false
 
     var body: some View {
@@ -112,12 +115,12 @@ struct PlayerScrubber: View {
             let length = range.upperBound - range.lowerBound
             let fraction = { (value: Double) in min(max((value - range.lowerBound) / length, 0), 1) }
             let progress = fraction(preview)
-            let thumbDiameter: CGFloat = isHovered || scrubbing != nil ? 14 : 10
+            let thumbDiameter: CGFloat = !reduceMotion && (isHovered || scrubbing != nil) ? 14 : 10
 
             ZStack(alignment: .leading) {
                 // The empty track.
                 Capsule()
-                    .fill(AstridTokens.scrubberTrack)
+                    .fill(AstridTokens.playbackTrack)
                     .frame(height: 4)
                 // The buffered range ahead of the playhead, when the engine
                 // reports a depth.
@@ -131,23 +134,22 @@ struct PlayerScrubber: View {
                 }
                 // The progress line.
                 Capsule()
-                    .fill(AstridTokens.accent)
+                    .fill(AstridTokens.playbackProgress(contrast))
                     .frame(width: max(0, width * progress), height: 4)
                 // The thumb, centred on the playhead.
                 Circle()
                     .fill(.white)
                     .frame(width: thumbDiameter, height: thumbDiameter)
                     .offset(x: thumbOffset(progress: progress, width: width, diameter: thumbDiameter))
-                    .opacity(controls == nil || isHovered || scrubbing != nil ? 1 : 0)
             }
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
             .gesture(scrubGesture(range: range, width: width))
             .onHover { over in
-                withAnimation(.easeInOut(duration: 0.12)) { isHovered = over }
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.12)) { isHovered = over }
             }
         }
-        .frame(height: 16)
+        .frame(height: 24)
         .pointingHand()
         .accessibilityElement()
         .accessibilityIdentifier("player-scrubber")

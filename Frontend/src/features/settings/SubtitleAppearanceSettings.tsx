@@ -217,7 +217,7 @@ export function subtitleSearchLabels() {
   return {
     appearance: [
       t("Subtitle appearance"),
-      t("Picture-based subtitles keep their own look."),
+      t("Image-based and burned-in subtitles can’t be restyled."),
       t("Font"),
       t("Text size"),
       t("Text colour"),
@@ -359,7 +359,7 @@ export function SubtitleAppearanceSettings({
           <header className="astrid-settings-card__head">
             <h3>{t("Subtitle appearance")}</h3>
             <p className="astrid-settings-card__hint">
-              {t("Picture-based subtitles keep their own look.")}
+              {t("Image-based and burned-in subtitles can’t be restyled.")}
             </p>
           </header>
           <Preview style={appearance} brightness={brightness[range]} />

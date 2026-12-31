@@ -592,6 +592,9 @@ describe("DownloadsScreen", () => {
     );
     expect(loaded).not.toBeNull();
     expect(loaded?.querySelector(".astrid-poster-card__title")?.textContent).toBe("Heat");
+    expect(loaded?.querySelector(".astrid-visually-hidden")?.textContent).toContain(
+      "Available to play offline",
+    );
     expect(
       pending.container
         .querySelector<HTMLButtonElement>('button[aria-label="Grid view"]')

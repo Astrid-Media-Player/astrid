@@ -9,6 +9,64 @@ import Testing
 
 @MainActor
 struct EpisodeCountdownTests {
+    @Test
+    func extendedAndManualContinuationRespectTheLocalChoice() async {
+        for choice in [PlayerTiming.Countdown.extended, .manual] {
+            let model = PlayerModel(title: "T", subtitle: nil)
+            model.applyTiming(PlayerTiming(countdown: choice))
+            model.update(playingNext: Self.next)
+            model.hasAutomaticContinuation = true
+            model.update(stage: .ended)
+            var ticks = 0
+            var ends = 0
+            var plays = 0
+            model.onEnded = { ends += 1 }
+            model.onPlayNext = { plays += 1 }
+            await model.finishEpisode { ticks += 1 }
+            if choice == .manual {
+                #expect(model.showsPlayingNext)
+                #expect(ticks == 0)
+                #expect(ends == 0)
+                model.playNext()
+                #expect(plays == 1)
+            } else {
+                #expect(ticks == 30)
+                #expect(ends == 1)
+            }
+        }
+    }
+
+    @Test
+    func changingTimingDuringCountdownRespectsTheNewChoice() async {
+        let model = PlayerModel(title: "T", subtitle: nil)
+        model.update(playingNext: Self.next)
+        model.hasAutomaticContinuation = true
+        model.update(stage: .ended)
+        model.onEnded = { Issue.record("Manual continuation must not autoplay") }
+        var ticks: [Int] = []
+        await model.finishEpisode {
+            ticks.append(model.playingNextCountdownSeconds)
+            model.applyTiming(PlayerTiming(countdown: ticks.count == 1 ? .extended : .manual))
+        }
+        #expect(ticks == [10, 30])
+        #expect(model.playingNextCountdownSeconds == 0)
+        #expect(model.showsPlayingNext)
+    }
+
+    @Test
+    func countdownAnnouncementStaysStableBetweenTicks() {
+        let item = Self.next
+        let model = PlayerModel(title: "T", subtitle: nil)
+        model.countdownLength = 30
+        model.update(playingNextCountdown: 30)
+        let start = model.playingNextAnnouncement(item)
+        #expect(start.contains(model.countdownLabel(30)))
+        model.update(playingNextCountdown: 29)
+        #expect(model.playingNextAnnouncement(item) == start)
+        model.update(playingNextCountdown: 0)
+        #expect(!model.playingNextAnnouncement(item).contains(model.countdownLabel(30)))
+    }
+
     private static let next = PlayingNextPlanner.resolveItem(
         episodeID: "ep:2", episodes: [], isEpisode: true)
 

@@ -276,11 +276,22 @@ describe("cards", () => {
 
   it("say in words what is drawn on the artwork", () => {
     showCard({ progress: 0.45 });
-    expect(describedBy($(".astrid-poster-card__open"))).toBe("45% watched");
+    expect(describedBy($(".astrid-poster-card__open"))).toBe("Movie, 45% watched");
     showCard({ isWatched: true });
-    expect(describedBy($(".astrid-poster-card__open"))).toBe("Watched");
+    expect(describedBy($(".astrid-poster-card__open"))).toBe("Movie, Watched");
     showCard({ kind: "series", isSeries: true, unplayedCount: 3, watchedCount: 1 });
-    expect(describedBy($(".astrid-poster-card__open"))).toBe("3 unwatched episodes");
+    expect(describedBy($(".astrid-poster-card__open"))).toBe("Series, 3 unwatched episodes");
+  });
+
+  it("distinguishes remakes and identifies the episode behind a series link", () => {
+    for (const year of [1986, 1995]) {
+      showCard({ year });
+      expect(describedBy($(".astrid-poster-card__open"))).toBe(`Movie, ${year}`);
+    }
+    showCard({ kind: "episode", seriesID: "series", subtitle: "S2 E3 · Heatwave" });
+    expect(describedBy($(".astrid-poster-card__open"))).toBe("Series, S2 E3 · Heatwave");
+    showCard({ kind: "audiobook", subtitle: "Bill Buford" });
+    expect(describedBy($(".astrid-poster-card__open"))).toBe("Audiobook, Bill Buford");
   });
 
   it("offer each action once, by name", () => {

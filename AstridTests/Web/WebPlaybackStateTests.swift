@@ -18,6 +18,27 @@ import Testing
 @MainActor
 struct WebPlaybackStateTests {
     @Test
+    func timingPreferencesRoundTripAndRejectUnknownValues() async throws {
+        let name = "astrid.tests.timing.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let container = try ModelContainer(
+            for: SavedServer.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+        )
+        let controller = WebSessionController(modelContext: ModelContext(container), openExternal: { _ in })
+        controller.playback.timingStore = PlayerTimingStore(defaults: defaults)
+        let initial = try await controller.handlePlaybackCommand("playback.getTiming", [:])
+        #expect(initial == .object(["controls": .string("normal"), "countdown": .string("standard")]))
+        let fields: [String: WebJSON] = ["controls": .string("extended"), "countdown": .string("manual")]
+        let saved = try await controller.handlePlaybackCommand("playback.setTiming", fields)
+        #expect(saved == .object(fields))
+        await #expect(throws: WebBridgeError.self) {
+            try await controller.handlePlaybackCommand("playback.setTiming", ["controls": .string("bad"), "countdown": .string("standard")])
+        }
+        #expect(PlayerTimingStore(defaults: defaults).value == PlayerTiming(controls: .extended, countdown: .manual))
+    }
+
+    @Test
     func settingsVolumeWorksWithoutPlayback() async throws {
         let name = "astrid.tests.volume.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: name))

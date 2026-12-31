@@ -50,6 +50,7 @@ private struct FullPlayerView: View {
     /// Last pointer position on screen. Hiding the window's title bar shifts
     /// the player, which re-reports the pointer at a new local point;
     /// comparing screen positions keeps that from counting as a move.
+    @FocusedValue(\.playerControl) private var playerControl
     @State private var lastPointerLocation: CGPoint?
     /// Whether the window is in, or entering, full screen.
     @State private var isFullScreen = false
@@ -123,24 +124,19 @@ private struct FullPlayerView: View {
             }
 
             // An open player menu (subtitles / settings) is drawn as an Astrid
-            // dialog over the picture: scrim + surfaceOverlay card, not a native
+            // dialog over the picture: scrim + surfaceDialog card, not a native
             // popover. It sits above the chrome so its scrim covers the bars.
-            if let menu = model.openMenu, menu.isCompactMenu {
-                AstridDialogScrim(onDismiss: dismissMenu) {
+            AstridDialogScrim(isPresented: model.openMenu?.isCompactMenu == true, onDismiss: dismissMenu) {
+                if let menu = model.openMenu, menu.isCompactMenu {
                     AstridPlayerMenu(menu: menu, model: model)
                 }
-                .transition(.opacity)
-                .zIndex(4)
-            } else if model.openMenu == .browseSubtitles, let browser = model.subtitleBrowser {
-                // The subtitle browser: a large standalone Astrid dialog over
-                // the picture (sections like a Settings page).
-                // The menu value is treated as open by the chrome and the
-                // keyboard handling, so playback shortcuts stay suppressed.
-                SubtitleBrowseDialog(title: model.title, browser: browser, onDismiss: dismissMenu)
-                    .id(ObjectIdentifier(browser))
-                    .transition(.opacity)
-                    .zIndex(4)
             }
+            .zIndex(4)
+
+            SubtitleBrowseOverlay(title: model.title,
+                                  browser: model.openMenu == .browseSubtitles ? model.subtitleBrowser : nil,
+                                  onDismiss: dismissMenu)
+                .zIndex(4)
 
             // A click on the picture closes the episode panel instead of
             // pausing. The controls above this stay live.
@@ -158,6 +154,7 @@ private struct FullPlayerView: View {
             VStack(spacing: 0) {
                 PlayerHeader(model: model, stage: stage, isFullScreen: isFullScreen,
                              onToggleFullScreen: toggleFullScreen)
+                    .focusedValue(\.playerControl, true)
                 // The empty space between the header and the bar is
                 // click-through: a click on the picture still plays/pauses (the
                 // surface underneath owns that gesture), and a pointer over the
@@ -178,6 +175,8 @@ private struct FullPlayerView: View {
                                },
                                onMenuClose: { controls.setMenuOpen(false); controls.reveal() })
             }
+            .onChange(of: playerControl, initial: true) { controls.setControlFocus(playerControl == true) }
+            .onDisappear { controls.setControlFocus(false) }
             .opacity(controls.isShown && !model.isWaitingForPlayback ? 1 : 0)
             .allowsHitTesting(controls.isShown && !model.isWaitingForPlayback)
             .accessibilityHidden(!controls.isShown || model.isWaitingForPlayback || model.openMenu != nil)
@@ -486,4 +485,8 @@ nonisolated enum PlayerContextLine {
         if subtitle.hasPrefix(seriesTitle) { return subtitle }
         return "\(seriesTitle) · \(subtitle)"
     }
+}
+
+extension FocusedValues {
+    @Entry var playerControl: Bool?
 }

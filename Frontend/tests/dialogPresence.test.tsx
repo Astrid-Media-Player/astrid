@@ -20,6 +20,7 @@ afterEach(() => {
   act(() => root.unmount());
   container.remove();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 function Dialog({ name, onClosed }: { name: string; onClosed?: () => void }) {
@@ -46,14 +47,17 @@ it("opens on the frame after it mounts", () => {
   expect(dialog()!.hasAttribute("data-open")).toBe(true);
 });
 
-it("fades out a dialog its parent removed, then unmounts it", () => {
+it.each([false, true])("unmounts after the fade with Reduce Motion %s", (reduced) => {
+  vi.stubGlobal("matchMedia", () => ({ matches: reduced }));
   show("One");
   pass(20);
   show();
   expect(dialog()!.hasAttribute("data-closing")).toBe(true);
   expect(dialog()!.hasAttribute("data-open")).toBe(false);
   expect(dialog()!.hasAttribute("inert")).toBe(true);
-  pass(DIALOG_CLOSE_MS);
+  pass(reduced ? 119 : 149);
+  expect(dialog()).not.toBeNull();
+  pass(1);
   expect(dialog()).toBeNull();
 });
 
@@ -69,13 +73,15 @@ it("starts afresh when it opens again before the last one has gone", () => {
   expect(dialog()!.textContent).toBe("Two");
 });
 
-it("runs a requested close once, after the way out", () => {
+it.each([false, true])("closes once after the fade with Reduce Motion %s", (reduced) => {
+  vi.stubGlobal("matchMedia", () => ({ matches: reduced }));
   const onClosed = vi.fn();
   act(() => root.render(<Dialog name="One" onClosed={onClosed} />));
   const button = container.querySelector("button")!;
   act(() => button.click());
   act(() => button.click());
+  pass(reduced ? 119 : 149);
   expect(onClosed).not.toHaveBeenCalled();
-  pass(DIALOG_CLOSE_MS);
+  pass(1);
   expect(onClosed).toHaveBeenCalledTimes(1);
 });

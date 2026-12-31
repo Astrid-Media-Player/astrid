@@ -12,6 +12,35 @@ import Testing
 @testable import Astrid
 
 @MainActor
+struct DialogTransitionTests {
+    @Test
+    func largeSheetsScaleLessAndBothSizesSettleAtFullSize() {
+        let sheet = DialogTransition(size: .sheet, reduceMotion: false)
+        let card = DialogTransition(size: .compact, reduceMotion: false)
+        #expect(sheet.transform(for: .willAppear).scale > card.transform(for: .willAppear).scale)
+        for motion in [sheet, card] {
+            #expect(motion.transform(for: .willAppear).offset > 0)
+            #expect(motion.transform(for: .identity) == (1, 0))
+            #expect(motion.transform(for: .didDisappear) == (0.985, 4))
+            #expect(motion.exitDuration == 0.15)
+        }
+    }
+
+    @Test
+    func reduceMotionFadesTheCardAndBackdropTogetherWithoutMoving() {
+        for size in [DialogTransition.Size.sheet, .compact] {
+            let motion = DialogTransition(size: size, reduceMotion: true)
+            #expect(motion.fadeDuration == 0.12)
+            #expect(motion.scrimDuration == motion.fadeDuration)
+            #expect(motion.exitDuration == motion.fadeDuration)
+            for phase in [TransitionPhase.willAppear, .identity, .didDisappear] {
+                #expect(motion.transform(for: phase) == (1, 0))
+            }
+        }
+    }
+}
+
+@MainActor
 struct DialogFocusTests {
     private func controls(_ count: Int, preferred: Int? = nil) -> [DialogFocus.Control] {
         (0..<count).map { DialogFocus.Control(id: UUID(), isPreferred: $0 == preferred) }
@@ -84,7 +113,7 @@ struct DialogKeyboardTests {
             AstridMenuDialogRow(row: AstridMenuRowModel(
                 id: id, title: id, detail: nil, isSelected: isSelected, isEnabled: true, action: { picked.append(id) }))
         }
-        let dialog = AstridDialogScrim(onDismiss: { dismissed += 1 }, content: {
+        let dialog = AstridDialogScrim(isPresented: true, onDismiss: { dismissed += 1 }, content: {
             VStack {
                 row("Off")
                 row("English", isSelected: true)

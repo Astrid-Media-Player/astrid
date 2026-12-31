@@ -207,7 +207,7 @@ private struct MiniPlayerIconBody: View {
             if appearance == .standard {
                 configuration.label
                     .background { Circle().fill(background) }
-                    .scaleEffect(configuration.isPressed ? 0.94 : 1)
+                    .scaleEffect(configuration.isPressed && !reduceMotion ? 0.94 : 1)
             } else {
                 let feedback = MiniPlayerFeedback(
                     playback: appearance == .audiobookPlayback, enabled: isEnabled,

@@ -5,15 +5,18 @@
 
 import SwiftUI
 
-/// Astrid's native type: Nunito at the roles the frontend uses.
+/// Astrid's native type: system text at the roles the frontend uses.
 ///
 /// The sizes follow `--text-*` in `Frontend/src/styles/tokens.css`, with
 /// `caption2` and the titles a little smaller to suit the player's tight rows.
 /// Views name a role and never pass a size.
+@MainActor
 enum AstridFont {
+    static let profile = ProfileTypography()
+
     enum Role: CGFloat {
         /// Tags and counts.
-        case badge = 11
+        case badge = 12
         /// Hints, metadata and small controls.
         case caption2 = 13
         /// Supporting lines.
@@ -28,25 +31,41 @@ enum AstridFont {
     }
 
     static func text(_ role: Role, weight: Font.Weight = .regular) -> Font {
-        .custom(primaryFaceName(for: weight), size: role.rawValue)
+        profile.font(role, weight: weight)
     }
 
-    /// Nunito fitted to a glyph rather than to the type scale, such as the
+    /// Text fitted to a glyph rather than to the type scale, such as the
     /// seconds inside the skip arrows.
     static func fitted(size: CGFloat, weight: Font.Weight = .regular) -> Font {
-        .custom(primaryFaceName(for: weight), size: size)
+        .system(size: size, weight: weight)
+    }
+}
+
+/// The single window and its native player use the same active profile.
+@MainActor
+@Observable
+final class ProfileTypography {
+    var scale: CGFloat = 1
+    var strong = false
+    var highContrast = false
+
+    func apply(_ values: [String: WebJSON]) {
+        switch values["ui.text_scale"]?.stringValue {
+        case "large": scale = 1.125
+        case "x-large": scale = 1.25
+        default: scale = 1
+        }
+        strong = values["ui.text_weight"] == .string("strong")
+        highContrast = values["ui.high_contrast"] == .bool(true)
     }
 
-    /// The PostScript name of the Nunito instance for a weight, clamped to the
-    /// weights Astrid ships (400/500/600).
-    static func primaryFaceName(for weight: Font.Weight) -> String {
-        switch weight {
-        case .medium:
-            "Nunito-Medium"
-        case .semibold, .bold, .heavy, .black:
-            "Nunito-SemiBold"
-        default:
-            "Nunito-Regular"
+    func font(_ role: AstridFont.Role, weight: Font.Weight) -> Font {
+        let resolved: Font.Weight = switch weight {
+        case .regular where strong: .medium
+        case .medium where strong: .semibold
+        case .semibold where strong: .bold
+        default: weight
         }
+        return .system(size: role.rawValue * scale, weight: resolved)
     }
 }

@@ -561,7 +561,7 @@ final class AetherPlaybackEngine: PlaybackEngine {
                 name: info.name,
                 language: info.language,
                 isSelected: info.id == active,
-                isAuxiliary: info.isVisualImpaired || AudioTrackOption.nameLooksAuxiliary(info.name))
+                isAudioDescription: info.isVisualImpaired)
         }
     }
 

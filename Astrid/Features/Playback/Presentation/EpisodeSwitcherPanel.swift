@@ -335,14 +335,15 @@ private struct EpisodePlayheadBar: View {
 }
 
 private struct EpisodeProgressBar: View {
+    @Environment(\.colorSchemeContrast) private var contrast
     let fraction: Double
 
     var body: some View {
         Capsule()
-            .fill(AstridTokens.scrubberTrack)
+            .fill(AstridTokens.playbackTrack)
             .overlay(alignment: .leading) {
                 Capsule()
-                    .fill(AstridTokens.accent)
+                    .fill(AstridTokens.playbackProgress(contrast))
                     .scaleEffect(x: fraction, anchor: .leading)
             }
             .clipShape(Capsule())

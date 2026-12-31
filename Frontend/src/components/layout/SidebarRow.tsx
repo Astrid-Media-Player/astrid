@@ -1,4 +1,5 @@
 import { forwardRef, type ComponentPropsWithoutRef } from "react";
+import { SelectionIndicator } from "../common/SelectionIndicator";
 import { Icon, type IconName } from "../common/Icon";
 
 export const SIDEBAR_ICON_SIZE = 18;
@@ -26,3 +27,13 @@ export const SidebarRow = forwardRef<HTMLButtonElement, SidebarRowProps>(functio
     </button>
   );
 });
+
+export function SidebarIndicator() {
+  return (
+    <SelectionIndicator
+      className="astrid-sidebar__pill"
+      itemSelector=".astrid-nav-row"
+      selectedSelector="[data-selected]"
+    />
+  );
+}

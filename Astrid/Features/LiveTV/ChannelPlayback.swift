@@ -263,6 +263,7 @@ final class ChannelPlayback {
             title: info.now?.title ?? info.name, subtitle: info.now?.detail, itemID: info.id,
             backdropURL: backdrop, artworkServer: artworkServer)
         model.channel = info
+        if let stage { model.applyTiming(stage.timingStore.value) }
         if let stage { model.update(skipIntervals: stage.skipIntervals) }
         model.isServerUnavailable = isServerUnavailable
         return model

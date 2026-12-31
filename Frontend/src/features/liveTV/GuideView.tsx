@@ -97,22 +97,46 @@ function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
   const keys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
   if (!keys.includes(event.key)) return;
   const cell = (event.target as HTMLElement).closest<HTMLElement>("[data-guide-cell]");
-  const row = cell?.closest<HTMLElement>("[data-guide-row]");
-  if (!cell || !row) return;
+  if (!cell) return;
   event.preventDefault();
+  guideTarget(cell, event.key)?.focus();
+}
+
+export function guideTarget(cell: HTMLElement, key: string): HTMLElement | undefined {
+  let row = cell.closest("[data-guide-row]");
+  if (!row) return;
   const cellsIn = (element: Element) =>
-    Array.from(element.querySelectorAll<HTMLElement>("[data-guide-cell]"));
-  if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+    Array.from(element.querySelectorAll<HTMLElement>("[data-guide-cell]:enabled")).filter(
+      (candidate) =>
+        !candidate.closest("[hidden], [inert], [aria-hidden=true]") &&
+        candidate.checkVisibility?.({ visibilityProperty: true }) !== false,
+    );
+  if (key === "ArrowLeft" || key === "ArrowRight") {
     const cells = cellsIn(row);
-    cells[cells.indexOf(cell) + (event.key === "ArrowRight" ? 1 : -1)]?.focus();
-    return;
+    const index = cells.indexOf(cell);
+    return index < 0 ? undefined : cells[index + (key === "ArrowRight" ? 1 : -1)];
   }
-  const beside = event.key === "ArrowDown" ? row.nextElementSibling : row.previousElementSibling;
-  if (!beside?.matches("[data-guide-row]")) return;
+  if (key !== "ArrowUp" && key !== "ArrowDown") return;
   const at = Number(cell.dataset.start);
-  const cells = cellsIn(beside);
-  const earlier = cells.filter((other) => Number(other.dataset.start) <= at);
-  (earlier[earlier.length - 1] ?? cells[0])?.focus();
+  // Prefer the programme airing at this instant. Across a gap, compare
+  // interval edges, with ties going to the upcoming programme.
+  while (row) {
+    row = key === "ArrowDown" ? row.nextElementSibling : row.previousElementSibling;
+    if (!row?.matches("[data-guide-row]")) return;
+    let closest: HTMLElement | undefined;
+    let distance = Infinity;
+    for (const other of cellsIn(row)) {
+      const start = Number(other.dataset.start);
+      const end = Number(other.dataset.end);
+      if (start <= at && at < end) return other;
+      const gap = Math.max(start - at, at - end);
+      if (gap <= distance) {
+        closest = other;
+        distance = gap;
+      }
+    }
+    if (closest) return closest;
+  }
 }
 
 export function GuideView({
@@ -246,6 +270,7 @@ function GuideRow({
               className="astrid-guide__cell"
               data-guide-cell
               data-start={cell.startMs}
+              data-end={cell.endMs}
               data-on={(isOn && isListed) || undefined}
               data-unlisted={!isListed || undefined}
               data-kind={cell.kind}
