@@ -109,6 +109,10 @@ export function CalendarScreen({
   const hasAny = events.some((day) => day.items.length);
   const currentMonthMatches = search ? (days.get(month)?.length ?? 0) > 0 : false;
   const locale = getLocale();
+  const monthLabel = new Intl.DateTimeFormat(locale, {
+    month: "long",
+    year: "numeric",
+  }).formatToParts(monthStart(month));
   const weekday = new Intl.DateTimeFormat(locale, { weekday: "short" });
 
   useEffect(() => {
@@ -265,68 +269,74 @@ export function CalendarScreen({
 
   return (
     <div className="astrid-page--scroll release-calendar">
-      <header>
+      <header className="release-calendar__header">
         <h1 className="astrid-page__title">{t("Calendar")}</h1>
-      </header>
-      <FilterToolbar
-        label={t("Calendar filters")}
-        leading={
-          <SegmentedControl
-            ariaLabel={t("Calendar filter")}
-            options={options(filters)}
-            value={filter}
-            onChange={setFilter}
+        <FilterToolbar
+          label={t("Calendar filters")}
+          leading={
+            <SegmentedControl
+              ariaLabel={t("Calendar filter")}
+              options={options(filters)}
+              value={filter}
+              onChange={setFilter}
+            />
+          }
+          filters={
+            libraries.length > 1
+              ? [
+                  {
+                    id: "library",
+                    label: t("Library"),
+                    value: libraryID,
+                    options: libraries.map((item) => ({ value: item.id, label: item.name })),
+                    anyLabel: t("All Libraries"),
+                    onChange: (id) => onChange(selected, id),
+                  },
+                ]
+              : []
+          }
+          onClear={clearLibrary}
+        >
+          <SearchInput
+            label={t("Search releases")}
+            placeholder={t("Search releases…")}
+            value={search}
+            onChange={setSearch}
+            clearsOnEscape
           />
-        }
-        filters={
-          libraries.length > 1
-            ? [
-                {
-                  id: "library",
-                  label: t("Library"),
-                  value: libraryID,
-                  options: libraries.map((item) => ({ value: item.id, label: item.name })),
-                  anyLabel: t("All Libraries"),
-                  onChange: (id) => onChange(selected, id),
-                },
-              ]
-            : []
-        }
-        onClear={clearLibrary}
-      >
-        <SearchInput
-          label={t("Search releases")}
-          placeholder={t("Search releases…")}
-          value={search}
-          onChange={setSearch}
-          clearsOnEscape
-        />
-      </FilterToolbar>
+        </FilterToolbar>
+      </header>
       <FilterToolbar
         label={t("Month")}
         leading={
-          <h3 aria-live="polite">
-            {monthStart(month).toLocaleDateString(locale, { month: "long", year: "numeric" })}
-          </h3>
+          <div className="release-calendar__month">
+            <h2 aria-live="polite">
+              {monthLabel.map((part, index) =>
+                part.type === "year" ? <span key={index}>{part.value}</span> : part.value,
+              )}
+            </h2>
+            <div className="release-calendar__steps">
+              <Button
+                icon="chevronLeft"
+                aria-label={t("Previous month")}
+                onClick={() => {
+                  if (search) void goToMatchingMonth(-1);
+                  else move(-1);
+                }}
+              />
+              <Button onClick={() => onChange(undefined, libraryID)}>{t("Today")}</Button>
+              <Button
+                icon="chevronRight"
+                aria-label={t("Next month")}
+                onClick={() => {
+                  if (search) void goToMatchingMonth(1);
+                  else move(1);
+                }}
+              />
+            </div>
+          </div>
         }
       >
-        <Button
-          icon="chevronLeft"
-          aria-label={t("Previous month")}
-          onClick={() => {
-            if (search) void goToMatchingMonth(-1);
-            else move(-1);
-          }}
-        />
-        <Button onClick={() => onChange(undefined, libraryID)}>{t("Today")}</Button>
-        <Button
-          icon="chevronRight"
-          aria-label={t("Next month")}
-          onClick={() => {
-            if (search) void goToMatchingMonth(1);
-            else move(1);
-          }}
-        />
         <Button icon="refresh" aria-label={t("Refresh")} onClick={() => void handleRefresh()} />
         <SegmentedControl
           ariaLabel={t("Calendar display")}
@@ -455,7 +465,10 @@ function Entry({
             onError={() => setFailed(event.poster_url)}
           />
         ) : (
-          <span>{posters ? event.title : [event.title, episode].filter(Boolean).join(" · ")}</span>
+          <span>
+            {event.title}
+            {!posters && episode && <small>{episode}</small>}
+          </span>
         )}
         {event.watched && <Icon name="check" size={13} />}
       </button>

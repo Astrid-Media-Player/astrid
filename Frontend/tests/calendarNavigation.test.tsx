@@ -87,6 +87,33 @@ describe("calendar navigation target", () => {
     document.body.innerHTML = "";
   });
 
+  it("keeps the release label and watched state when switching from artwork to episode details", async () => {
+    const { container, root, posts } = await mountCalendar(undefined, [
+      {
+        date: "2026-01-10",
+        items: [{ ...premiere, watched: true, poster_url: "astrid-artwork://poster" }],
+      },
+    ]);
+    const heading = container.querySelector("h2");
+    expect(heading?.textContent).toContain("2026");
+    expect(heading?.querySelector("span")?.textContent).toBe("2026");
+    expect(container.querySelector('[aria-current="date"] time')?.textContent).toBe("9");
+    const poster = container.querySelector(".posters .watched");
+    expect(poster?.querySelector("img")).not.toBeNull();
+    const label = poster?.getAttribute("aria-label");
+    expect(label).toContain("Severance · S2E1");
+    expect(label).toContain("Watched");
+    const text = Array.from(container.querySelectorAll("button")).find(
+      (button) => button.textContent === "Text",
+    );
+    await act(async () => text!.click());
+    const entry = container.querySelector(".text .watched");
+    expect(entry?.getAttribute("aria-label")).toBe(label);
+    expect(entry?.querySelector("small")?.textContent).toBe("S2E1");
+    expect(posts).toHaveLength(1);
+    await act(async () => root.unmount());
+  });
+
   it("selects the day, scrolls to the entry and highlights it temporarily", async () => {
     const { container, root, posts, onTargetHandled } = await mountCalendar(
       { date: "2026-01-10", contentIDs: [premiere.content_id] },
