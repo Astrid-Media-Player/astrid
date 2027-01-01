@@ -10,7 +10,7 @@
  * keeps a transform on the wrapper, which makes it the containing block for
  * any `position: fixed` descendant and anchored fixed elements (toasts) to
  * the content instead of the window. */
-.astrid-page__transition {
+.astrid-page__transition:not(:empty) {
   animation: astrid-page-enter 180ms var(--ease-settle) backwards;
 }
 
@@ -26,7 +26,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .astrid-page__transition {
+  .astrid-page__transition:not(:empty) {
     animation: none;
   }
 }
