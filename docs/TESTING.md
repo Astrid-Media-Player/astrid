@@ -17,7 +17,7 @@ ones a change needs.
 | --- | --- | --- |
 | Full local suite | `Scripts/check.sh` or `Scripts/check.sh --all` | Full [development setup](../CONTRIBUTING.md#local-development) |
 | Swift tools, interface text and native tests | `Scripts/check.sh --swift` | macOS with Xcode and Node.js |
-| Frontend checks and asset comparison | `Scripts/check.sh --frontend` | Node.js 22 with frontend dependencies |
+| Frontend checks and asset comparison | `Scripts/check.sh --frontend` | Node.js from [`.nvmrc`](../.nvmrc) with frontend dependencies |
 | Workflow and shell checks | `Scripts/check-ci.sh` | actionlint and ShellCheck |
 | Staged whitespace and formatting | `Scripts/check-staged.sh` | Git, SwiftFormat or Biome as applicable |
 | Staged checks and error handling regression tests | `Scripts/test-checks.sh` | Git, SwiftFormat and installed frontend dependencies |
@@ -26,7 +26,7 @@ ones a change needs.
 | SwiftLint baseline | `Scripts/swiftlint.sh lint --strict` | macOS with SwiftLint 0.65.1 |
 | Launcher, lock and watcher | `Scripts/check-dev-scripts.sh` | macOS with Xcode, Node.js and installed frontend dependencies |
 | Native tests | `Scripts/test.sh` | macOS with Xcode, foreground only |
-| Interface text audit | `node Scripts/lib/audit-raw-strings.mjs` | Node.js 22 as used in CI |
+| Interface text audit | `node Scripts/lib/audit-raw-strings.mjs` | Node.js from [`.nvmrc`](../.nvmrc) |
 | Persistence source audit | `Scripts/check-persistence.sh --source` | Python 3 |
 | Persistence regression suites | `Scripts/check-persistence.sh --tests` | macOS with Xcode, foreground only |
 | Packaged persistence checks | `Scripts/check-persistence.sh --app PATH` | macOS with a packaged `Astrid.app` |
