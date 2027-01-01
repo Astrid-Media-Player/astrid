@@ -120,20 +120,20 @@ export function SearchScreen({
     JSON.stringify([trimmed, scope, genre, letter]),
     SEARCH_HINT_DELAY_MS,
     hasQuery,
+    trimmed,
   );
+  // All search scopes come from the same capability response. Only Explore
+  // needs a new suggestion batch when its scope changes.
+  const suggestionScope = hasQuery ? undefined : scope;
   const suggestions = useCommandState<SearchSuggestions>(
     Commands.searchSuggestions,
-    { scope },
+    { scope: suggestionScope },
+    suggestionScope,
+  );
+  const facets = useCommandState<SearchFacets>(Commands.searchFacets, {
     scope,
-  );
-  const facets = useCommandState<SearchFacets>(
-    Commands.searchFacets,
-    {
-      scope,
-      query: "",
-    },
-    `${scope ?? ""}`,
-  );
+    query: "",
+  });
   // A curation write (metadata saved, match applied) re-reads the search
   // results quietly so the cards show the fresh facts.
   useTitleChangeRefresh(() => {
@@ -209,7 +209,9 @@ export function SearchScreen({
       id: "genre",
       label: t("Genre"),
       value: genre,
-      options: facetPayloads.map(({ value, count }) => ({ value, label: value, count })),
+      options: facets.settled
+        ? facetPayloads.map(({ value, count }) => ({ value, label: value, count }))
+        : [],
       anyLabel: t("All Genres"),
       searchPlaceholder: t("Search genres…"),
       searchLabel: t("Search genres"),
@@ -265,28 +267,37 @@ export function SearchScreen({
           leading={scopes}
           filters={filters}
           onClear={clearFilters}
+          reserveChipRow={hasQuery && filters.length > 0}
         />
       ) : null}
 
       {hasQuery ? (
-        <QueryView
-          channels={shown.answer?.matches}
-          onClearFilters={genre ? clearFilters : undefined}
-          onClearLetter={letter && onLetterChange ? () => onLetterChange(undefined) : undefined}
-          onClearSearch={onClearSearch}
-          state={loaded}
-          error={shown.answer?.error}
-          loading={shown.loading && !shown.answer}
-          pending={shown.pending || shown.loading}
-          retry={() => void search.reload()}
-          loadMore={shown.isCurrent ? loadMore : undefined}
-          openTitle={openTitle}
-          openPerson={openPerson}
-          playCard={playCard}
-          onEditMetadata={onEditMetadata}
-          onMatch={onMatch}
-          onRefreshMetadata={onRefreshMetadata}
-        />
+        <div aria-busy={shown.pending || shown.loading || undefined}>
+          <QueryView
+            channels={shown.answer?.matches}
+            onClearFilters={
+              (shown.isCurrent ? genre : loaded?.genreFilter) ? clearFilters : undefined
+            }
+            onClearLetter={
+              (shown.isCurrent ? letter : loaded?.letterFilter) && onLetterChange
+                ? () => onLetterChange(undefined)
+                : undefined
+            }
+            onClearSearch={onClearSearch}
+            state={loaded}
+            error={shown.answer?.error}
+            loading={shown.loading && !shown.answer}
+            pending={shown.pending || shown.loading}
+            retry={() => void search.reload()}
+            loadMore={shown.isCurrent ? loadMore : undefined}
+            openTitle={openTitle}
+            openPerson={openPerson}
+            playCard={playCard}
+            onEditMetadata={onEditMetadata}
+            onMatch={onMatch}
+            onRefreshMetadata={onRefreshMetadata}
+          />
+        </div>
       ) : (
         <SuggestionsView
           data={suggestions.data}
@@ -397,7 +408,7 @@ function QueryView({
   );
   if (isEmpty && !channels?.items.length) return nothing;
   return (
-    <div className="astrid-search__results" aria-busy={pending || undefined}>
+    <div className="astrid-search__results">
       {state.people.length > 0 ? (
         <section className="astrid-search__group" aria-label={t("People")}>
           <h2 className="astrid-search__group-title">{t("People")}</h2>

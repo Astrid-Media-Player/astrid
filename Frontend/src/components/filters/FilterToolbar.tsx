@@ -293,6 +293,7 @@ export function FilterToolbar({
   viewOptions,
   onClear,
   onResetMore,
+  reserveChipRow = false,
   children,
 }: {
   /** Names the toolbar for assistive technology. */
@@ -308,6 +309,8 @@ export function FilterToolbar({
   onClear?: () => void;
   /** Turns only `moreFilters` off in one change. */
   onResetMore?: () => void;
+  /** Keeps one chip row of space when no filters are active. */
+  reserveChipRow?: boolean;
   children?: ReactNode;
 }) {
   const root = useRef<HTMLDivElement>(null);
@@ -339,8 +342,13 @@ export function FilterToolbar({
           </div>
         ) : null}
       </div>
-      {active.length ? (
-        <div className="astrid-filters__active" role="group" aria-label={t("Active filters")}>
+      {active.length || reserveChipRow ? (
+        <div
+          className="astrid-filters__active"
+          data-reserved={reserveChipRow || undefined}
+          role={active.length ? "group" : undefined}
+          aria-label={active.length ? t("Active filters") : undefined}
+        >
           {active.map((field) => {
             const text = chipLabel(field);
             const remove = t("Remove {filter}", { filter: text });
@@ -363,7 +371,7 @@ export function FilterToolbar({
               </span>
             );
           })}
-          {onClear ? (
+          {onClear && active.length > 0 ? (
             <button
               type="button"
               className="astrid-filter-clear"
