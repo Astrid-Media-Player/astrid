@@ -212,16 +212,17 @@ export function useCommandState<T>(
               syncAgain.current = true;
               continue;
             }
-            setState((previous) =>
-              sameValue(previous.data, data)
-                ? previous
-                : {
-                    data,
-                    pending: false,
-                    settled: true,
-                    liveRevision: previous.liveRevision + 1,
-                  },
-            );
+            setState((previous) => {
+              if (sameValue(previous.data, data)) {
+                return previous.error ? { ...previous, error: undefined } : previous;
+              }
+              return {
+                data,
+                pending: false,
+                settled: true,
+                liveRevision: previous.liveRevision + 1,
+              };
+            });
           } catch {
             // Keep the page on show; the next change tries again.
             if (!isCurrent()) return;
