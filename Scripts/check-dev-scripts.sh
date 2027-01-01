@@ -36,6 +36,7 @@ source "$SCRIPT_DIR/lib/dev-lib.sh"
 ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/astrid-check-dev-scripts.XXXXXX")"
 FAILURES=0
+PASSED=0
 
 cleanup() {
   dev_stop_all_jobs "$SCRATCH/other checkout" 2>/dev/null || true
@@ -44,7 +45,10 @@ cleanup() {
 }
 trap 'cleanup' EXIT
 
-pass() { printf '  ok    %s\n' "$*"; }
+pass() {
+  PASSED=$((PASSED + 1))
+  if [[ ${ASTRID_VERBOSE:-0} == 1 ]]; then printf '  ok    %s\n' "$*"; fi
+}
 fail() { printf '  FAIL  %s\n' "$*"; FAILURES=$((FAILURES + 1)); }
 
 check() {
@@ -304,7 +308,15 @@ cat > "$SCRATCH/test-bin/xcodebuild" <<'EOF'
 #!/bin/bash
 for setting in "$@"; do
   case "$setting" in
-    ASTRID_TEST_BUNDLE_SUFFIX=.tests.?*) echo "$setting" >> build/identities; exit 0 ;;
+    ASTRID_TEST_BUNDLE_SUFFIX=.tests.?*)
+      echo "$setting" >> build/identities
+      echo '✔ Test example() passed'
+      if [[ ${FAKE_FAILURE:-0} == 1 ]]; then
+        echo '✘ Test example() failed'
+        exit 65
+      fi
+      echo '✔ Test run with 1 test passed'
+      exit 0 ;;
   esac
 done
 exit 1
@@ -324,6 +336,21 @@ if check_test_identity "$REPO" > "$SCRATCH/first.log" 2>&1 &&
   pass "test enumeration and execution share a distinct identity per worktree"
 else
   fail "test enumeration and execution share a distinct identity per worktree"
+fi
+
+if grep -Fq "Test run with 1 test passed" "$SCRATCH/first.log" &&
+   ! grep -Fq "example() passed" "$SCRATCH/first.log" &&
+   grep -Fq "example() passed" "$REPO/build/astrid-tests.log"; then
+  pass "test summaries retain full logs"
+else
+  fail "test summaries retain full logs"
+fi
+status=0
+PATH="$SCRATCH/test-bin:$PATH" FAKE_FAILURE=1 "$REPO/Scripts/test.sh" --timeout 0 > "$SCRATCH/failure.log" 2>&1 || status=$?
+if [[ $status == 65 ]] && grep -Fq 'example() failed' "$SCRATCH/failure.log"; then
+  pass "test failures retain diagnostics and exit status"
+else
+  fail "test failures retain diagnostics and exit status"
 fi
 
 # --- 6. recorded jobs and separately launched processes are stopped ----------
@@ -393,9 +420,8 @@ check "silo-server stop leaves an unrelated process with a reused pid alone" kil
 kill "$bystander" 2>/dev/null || true
 wait "$bystander" 2>/dev/null || true
 
-printf '\n'
 if [ "$FAILURES" -eq 0 ]; then
-  echo "check-dev-scripts: all checks passed."
+  echo "check-dev-scripts: $PASSED checks passed."
   exit 0
 fi
 echo "check-dev-scripts: $FAILURES check(s) failed."

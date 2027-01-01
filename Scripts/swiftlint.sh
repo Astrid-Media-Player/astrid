@@ -20,5 +20,6 @@ resolve_tool
 if [[ $1 == --version ]]; then
     echo "$version"
 else
-    "$binary" lint --strict
+    "$binary" lint --strict --quiet
+    echo "SwiftLint passed."
 fi
