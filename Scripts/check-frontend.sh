@@ -12,7 +12,7 @@ if [[ ! -x node_modules/.bin/biome || ! -x node_modules/.bin/vite ]]; then
 fi
 if [[ $mode != --build ]]; then
     npm run lint
-    if [[ $mode != --after-audit ]]; then node ../Scripts/lib/audit-raw-strings.mjs ..; fi
+    if [[ $mode != --after-audit ]]; then node ../Scripts/lib/audit-raw-strings.mjs --frontend ..; fi
     if [[ -n ${BASE:-} ]]; then
         npm run format:check -- --changed --since="$BASE"
     else

@@ -1,6 +1,6 @@
 // Reports user-visible strings that bypass the localization layer.
 //
-//   node Scripts/lib/audit-raw-strings.mjs [repo root]
+//   node Scripts/lib/audit-raw-strings.mjs [--native|--frontend] [repo root]
 //
 // Two checks, both heuristic and read-only:
 //
@@ -16,11 +16,17 @@
 //  developer diagnostics, internal error/precondition messages, SF Symbol and
 // CSS names, and the English templates `LibraryTerminology` uses for English.
 //
-// Exit status: 0 when nothing is reported, 1 when findings are listed.
+// Exit status: 0 when nothing is reported, 1 for findings, 2 for missing tooling.
 import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 
-const root = process.argv[2] ?? ".";
+const args = process.argv.slice(2);
+const scope = args[0]?.startsWith("--") ? args.shift() : "--all";
+if (!["--all", "--native", "--frontend"].includes(scope) || args.length > 1 || args[0]?.startsWith("-")) {
+  console.error("Usage: node Scripts/lib/audit-raw-strings.mjs [--native|--frontend] [repo root]");
+  process.exit(2);
+}
+const root = args[0] ?? ".";
 const findings = [];
 const scanned = { frontend: 0, native: 0 };
 
@@ -34,17 +40,16 @@ function walk(dir, match, out = []) {
 }
 
 // --- Hosted frontend: TypeScript compiler API ---------------------------------
-let ts = null;
-try {
-  // Resolve the frontend's own TypeScript install (Scripts/ has no node_modules).
-  const { createRequire } = await import("node:module");
-  const require = createRequire(resolve(root, "Frontend/package.json"));
-  ts = require("typescript");
-} catch {
-  console.warn("typescript is not installed (run npm ci in Frontend/); skipping the frontend scan");
-}
-
-if (ts) {
+if (scope !== "--native") {
+  let ts;
+  try {
+    const { createRequire } = await import("node:module");
+    const require = createRequire(resolve(root, "Frontend/package.json"));
+    ts = require("typescript");
+  } catch (error) {
+    console.error("Cannot load TypeScript. Run (cd Frontend && npm ci).", error.message);
+    process.exit(2);
+  }
   const srcDir = join(root, "Frontend/src");
   if (existsSync(srcDir)) {
     const ATTRS = new Set([
@@ -87,7 +92,7 @@ if (ts) {
 
 // --- Native SwiftUI literals ---------------------------------------------------
 const swiftDir = join(root, "Astrid");
-if (existsSync(swiftDir)) {
+if (scope !== "--frontend" && existsSync(swiftDir)) {
   const uiPattern =
     /\b(?:Text|Button|Label|Section|Toggle|Picker|TextField|ProgressView|Link|NavigationLink|SecureField|Stepper|ContentUnavailableView|Menu|Alert)\s*\(\s*"((?:[^"\\]|\\.)*)"/g;
   const modPattern =

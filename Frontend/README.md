@@ -19,7 +19,8 @@ build to `dist/` after the checks pass. Review the generated changes before
 staging. CI independently rebuilds and compares against the committed assets.
 Run `Scripts/check-staged.sh` from the root to check exactly what is staged.
 
-Run the individual npm commands below from `Frontend/`. For interface copy or components that use strings,
+Use these individual commands from `Frontend/` for setup or focused work.
+Skip steps already covered by the gate. For interface copy or components that use strings,
 follow the [interface text workflow](../CONTRIBUTING.md#interface-translations)
 before building.
 

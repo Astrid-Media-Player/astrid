@@ -4,13 +4,11 @@
   "scripts": [
     {
       "name": "Install frontend dependencies",
-      "command": "cd Frontend && npm ci",
-      "runOnWorktreeCreate": true,
-      "async": false
+      "command": "cd Frontend && npm ci"
     },
     {
       "name": "Dev",
-      "command": "Scripts/start-dev.sh",
+      "command": "Scripts/ensure-frontend.sh && exec Scripts/start-dev.sh",
       "icon": "play",
       "stopOnSettle": true
     },
@@ -26,7 +24,7 @@
     },
     {
       "name": "Check",
-      "command": "Scripts/check.sh",
+      "command": "Scripts/ensure-frontend.sh && exec Scripts/check.sh",
       "icon": "lint"
     },
     {
