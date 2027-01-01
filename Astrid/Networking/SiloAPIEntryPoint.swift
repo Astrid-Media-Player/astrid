@@ -119,6 +119,7 @@ nonisolated enum SiloAPIEntryPoint: Equatable {
     case settingsContract
     /// `getEffectiveSettings`: the effective values of settings for the acting profile.
     case settingsEffective
+    case settingsBatch
     /// `getHomeLayout`: the acting profile's Home page, its rows in display
     /// order and the first few rows' cards.
     case homeLayout
@@ -299,6 +300,7 @@ nonisolated enum SiloAPIEntryPoint: Equatable {
         case .appKeyDevice: "/api/v2/auth/keys/devices/{id}"
         case .settingsContract: "/api/v2/settings/contract"
         case .settingsEffective: "/api/v2/settings/values/effective"
+        case .settingsBatch: "/api/v2/settings/values/batch"
         case .homeLayout: "/api/v2/home/layout"
         case .listLibraries: "/api/v2/libraries"
         case .adminPlaybackSessions: "/api/v2/admin/sessions"

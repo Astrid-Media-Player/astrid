@@ -128,7 +128,7 @@ struct SettingsOrderTests {
             "ui.theme_music_enabled", "ui.theme_music_loop"
         ])
         #expect(result.bySection["subtitles"] == [
-            "playback.subtitle_language", "playback.subtitle_mode",
+            "playback.subtitle_mode", "playback.subtitle_language",
             "playback.show_forced_subtitles", "player.subtitle_sync_ms"
         ])
         #expect(result.bySection["player"] == [

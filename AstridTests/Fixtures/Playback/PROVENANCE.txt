@@ -21,4 +21,4 @@ note and PLAYBACK.md's inspected-revision table together.
 
 The separate subtitle-selection-conformance.json fixture is copied unmodified
 from the cross-client selection contract:
-https://github.com/Silo-Server/silo-server/blob/ae19f77aaf3f2e0372795d6a484b1c61165f220b/contracts/playback/subtitle-selection-conformance.json
+https://github.com/Silo-Server/silo-server/blob/2628a88e5be2b198996cc19484f41729e0104240/contracts/playback/subtitle-selection-conformance.json

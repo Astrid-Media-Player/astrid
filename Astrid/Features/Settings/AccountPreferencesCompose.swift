@@ -19,13 +19,15 @@ extension AccountPreferencesModel {
         context: SettingsContext? = nil,
         branding: ServerBranding? = nil,
         requestsStatus: RequestsStatus? = nil,
-        libraries: [UserLibrary] = []
+        libraries: [UserLibrary] = [],
+        supportsSubtitleFallback: Bool = false
     ) -> AccountPreferences {
         let effectiveByKey = Dictionary(
             effective.items.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first }
         )
         let bySection = groupedItems(
-            manifest: manifest, effectiveByKey: effectiveByKey, requestsStatus: requestsStatus
+            manifest: manifest, effectiveByKey: effectiveByKey, requestsStatus: requestsStatus,
+            supportsSubtitleFallback: supportsSubtitleFallback
         )
         let groups = shownCategories.compactMap { section -> PreferenceGroup? in
             guard let items = bySection[section], !items.isEmpty else { return nil }
@@ -93,10 +95,12 @@ extension AccountPreferencesModel {
     nonisolated static func groupedItems(
         manifest: SettingsManifest,
         effectiveByKey: [String: EffectiveSettingValue],
-        requestsStatus: RequestsStatus? = nil
+        requestsStatus: RequestsStatus? = nil,
+        supportsSubtitleFallback: Bool = false
     ) -> [String: [PreferenceItem]] {
         var bySection: [String: [PreferenceItem]] = [:]
         for definition in manifest.definitions {
+            if definition.key == SubtitleFallbackSetting.key, !supportsSubtitleFallback { continue }
             guard !definition.deprecated, !hiddenKeys.contains(definition.key) else { continue }
             guard definition.allowedScopes.contains("profile") else { continue }
             guard definition.isOfferedOnMacOS else { continue }
@@ -209,6 +213,7 @@ extension AccountPreferencesModel {
         }
         let deviceChoice = ["ui.card_presentation", "ui.text_scale", "ui.text_weight", "ui.high_contrast"].contains(definition.key)
             || (definition.key == "ui.app_language" && source == "profile_device")
+            || (definition.key == SubtitleFallbackSetting.key && source == "profile_device")
             || (definition.key == "ui.title_art" && source != "profile")
         let writeScope = deviceChoice && definition.allowedScopes.contains("profile_device")
             ? "profile_device" : "profile"

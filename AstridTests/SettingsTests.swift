@@ -128,6 +128,49 @@ struct SettingsClientTests {
         #expect(request.url.path == "/api/v2/settings/values/ui.theme")
     }
 
+    @Test(arguments: [39, 40])
+    func subtitleFallbackRequiresManifestRevision40(_ revision: Int) throws {
+        let data = Data("""
+        {"manifest_revision":\(revision),"state":"available","allowed":true}
+        """.utf8)
+        let capabilities = try JSONDecoder().decode(SettingsContractCapabilities.self, from: data)
+        #expect(capabilities.supportsSubtitleFallback == (revision == 40))
+    }
+
+    @Test
+    func librarySubtitleResetClearsOnlySubtitleKeysInOneRequest() async throws {
+        let request = try await WireRecorder.capture { client, scope in
+            try? await client.resetLibrarySubtitles("films", scope)
+        }
+        #expect(request.method == "PUT")
+        #expect(request.url.path == "/api/v2/settings/values/batch")
+        let entries = try #require(request.bodyJSON?["entries"] as? [[String: Any]])
+        #expect(Set(entries.compactMap { $0["key"] as? String }) == [
+            "playback.subtitle_mode", "playback.subtitle_language",
+            "playback.show_forced_subtitles", "playback.subtitle_fallback_language"
+        ])
+        #expect(entries.allSatisfy {
+            $0["scope"] as? String == "profile_library" && $0["library_id"] as? String == "films"
+                && $0["delete"] as? Bool == true
+        })
+    }
+
+    @Test
+    func libraryFallbackDistinguishesExplicitNoneFromInheritance() throws {
+        let data = Data("""
+        {"items":[
+          {"context_id":"films","settings":[
+            {"key":"playback.subtitle_fallback_language","value":null,"source":"profile_library"}
+          ]},
+          {"context_id":"series","settings":[
+            {"key":"playback.subtitle_fallback_language","value":"en","source":"profile"}
+          ]}
+        ]}
+        """.utf8)
+        let contexts = try JSONDecoder().decode(LibrarySubtitleContexts.self, from: data)
+        #expect(contexts.items.map { LibrarySubtitleSettings($0).fallbackOverride } == ["", nil])
+    }
+
     @Test
     func systemInfoDecodesTheServerIdentity() throws {
         let data = Data(#"""

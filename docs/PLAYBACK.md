@@ -154,10 +154,15 @@ Later replans do not reapply preferences over a manual Off.
   for foreign audio. For matching audio or no language match, only matching
   forced captions are considered.
 - **Always on** prefers the saved track or full dialogue in the requested
-  language, falling back to available tracks. Unplayable entries are skipped.
+  language. Servers without the fallback contract retain Astrid's earlier
+  selection when the requested language has no match.
+- The effective fallback from watch state is tried after the preferred language
+  and its regional variants. Full fallback subtitles can replace a forced-only
+  preferred match. Auto suppresses full fallback subtitles when the selected
+  audio already uses that language. Unplayable entries are skipped.
 
 Selection is checked against Silo's `contracts/playback/subtitle-selection-conformance.json`
-(revision `ae19f77aaf3f2e0372795d6a484b1c61165f220b`).
+(revision `2628a88e5be2b198996cc19484f41729e0104240`).
 
 `mode` is `off`, `render`, `convert` (server converts to WebVTT), or `burn_in`
 (forces a transcode). A `render` decision carries exactly one of `artifact`,

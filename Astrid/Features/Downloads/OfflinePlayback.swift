@@ -303,6 +303,7 @@ nonisolated enum OfflinePlaybackBuilder {
             userData: nil,
             effectiveSubtitleLanguage: nil,
             hasSubtitleLanguagePreference: false,
+            effectiveSubtitleFallbackLanguage: nil,
             effectiveSubtitleMode: nil,
             effectiveShowForcedSubtitles: nil,
             effectiveSubtitleSignature: nil)

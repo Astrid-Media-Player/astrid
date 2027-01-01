@@ -44,6 +44,8 @@ nonisolated struct InitialSubtitlePreference: Sendable {
     let mode: Mode
     let showForced: Bool
     let language: String?
+    let fallbackLanguage: String?
+    let usesFallbackContract: Bool
     let signature: WatchSubtitleSignature?
 
     init?(watch: WatchState, settings: EffectiveSettings) {
@@ -55,6 +57,9 @@ nonisolated struct InitialSubtitlePreference: Sendable {
             ?? settings.items.first { $0.key == "playback.show_forced_subtitles" }?.value?.boolValue() ?? true
         signature = watch.effectiveSubtitleSignature
         language = watch.subtitleLanguage(fallback: settings)
+        fallbackLanguage = watch.effectiveSubtitleFallbackLanguage
+        usesFallbackContract = fallbackLanguage != nil
+            || settings.items.contains { $0.key == SubtitleFallbackSetting.key }
     }
 
     private func code(_ tag: String?) -> Locale.LanguageCode? {
@@ -72,7 +77,7 @@ nonisolated struct InitialSubtitlePreference: Sendable {
         if mode == .off { return forced() }
         if let signature, let saved = playable.first(where: {
             $0.isForced == signature.forced && $0.isHearingImpaired == signature.hearingImpaired
-                && (signature.language == nil || code($0.language) == code(signature.language))
+                && matchesSignatureLanguage($0.language, signature.language)
                 && (signature.source == nil || $0.source.rawValue == signature.source)
                 && (signature.codec == nil || $0.codec == signature.codec)
                 && (signature.label == nil || $0.label == signature.label)
@@ -81,10 +86,31 @@ nonisolated struct InitialSubtitlePreference: Sendable {
         }
         let preferred = code(language)
         if mode == .auto, preferred == nil || preferred == audio { return forced() }
+        if usesFallbackContract, preferred == nil { return forced() }
         let matching = playable.filter { preferred != nil && code($0.language) == preferred }
-        if mode == .auto, matching.isEmpty { return forced() }
+        if let fallback = code(fallbackLanguage), fallback != preferred {
+            if !matching.contains(where: { !$0.isForced }), mode == .always || fallback != audio {
+                let fallbackTracks = playable.filter {
+                    code($0.language) == fallback && (!$0.isForced || matching.isEmpty)
+                }
+                if let track = best(fallbackTracks, tag: fallbackLanguage) { return track }
+            }
+        }
+        // A track in a requested language can carry the forced flag and still
+        // be the best match. The forced setting governs audio-language captions.
+        if usesFallbackContract { return best(matching, tag: language) ?? forced() }
+        if matching.isEmpty, mode == .auto { return forced() }
         let pool = matching.isEmpty ? playable : matching
         return best(pool.filter { !$0.isForced || showForced }, tag: language) ?? forced()
+    }
+
+    private func matchesSignatureLanguage(_ track: String?, _ saved: String?) -> Bool {
+        guard let saved else { return true }
+        if usesFallbackContract {
+            return track.map(SubtitleBrowseLanguageTagFormatter.canonical)
+                == SubtitleBrowseLanguageTagFormatter.canonical(saved)
+        }
+        return code(track) == code(saved)
     }
 
     private func best(_ tracks: [SubtitleTrack], tag: String?) -> SubtitleTrack? {

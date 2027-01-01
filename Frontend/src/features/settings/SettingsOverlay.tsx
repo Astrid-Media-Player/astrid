@@ -1047,6 +1047,7 @@ function CategorySettings({
   ) => void;
   onReset: (item: PreferenceItemPayload) => void;
 }) {
+  const [needsSubtitleLanguage, setNeedsSubtitleLanguage] = useState(false);
   if (!group || (!group.items.length && !extra)) {
     return (
       <StateView
@@ -1058,13 +1059,36 @@ function CategorySettings({
   }
   const basic = group.items.filter((item) => !isAdvancedPreference(item));
   const advanced = group.items.filter(isAdvancedPreference);
+  const subtitleMode = group.items.find((item) => item.key === "playback.subtitle_mode")?.value;
+  const preferred = group.items.find((item) => item.key === "playback.subtitle_language")?.value;
+  const hasFallback = group.items.some(
+    (item) => item.key === "playback.subtitle_fallback_language",
+  );
   const row = (item: PreferenceItemPayload) => (
     <PreferenceRow
       key={item.key}
       item={item}
       pending={pendingKeys.has(item.key)}
+      disabled={
+        hasFallback &&
+        ((item.key === "playback.subtitle_language" && subtitleMode === "off") ||
+          (item.key === "playback.subtitle_fallback_language" &&
+            (subtitleMode === "off" || !preferred)))
+      }
       writeError={writeErrors[item.key] ?? item.writeError}
-      onSet={(value, allDevices) => onSet(item, value, allDevices)}
+      onSet={(value, allDevices) => {
+        if (
+          hasFallback &&
+          item.key === "playback.subtitle_mode" &&
+          value === "always" &&
+          !preferred
+        ) {
+          setNeedsSubtitleLanguage(true);
+          return;
+        }
+        if (item.key === "playback.subtitle_mode") setNeedsSubtitleLanguage(false);
+        onSet(item, value, allDevices);
+      }}
       onReset={() => onReset(item)}
     />
   );
@@ -1073,6 +1097,11 @@ function CategorySettings({
       <section className="astrid-settings-card" aria-label={group.title}>
         <div className="astrid-pref-list">
           {basic.map(row)}
+          {hasFallback && needsSubtitleLanguage && !preferred && (
+            <Notice tone="neutral">
+              {t("Choose a preferred subtitle language to use Always on.")}
+            </Notice>
+          )}
           {extra}
           {advanced.length > 0 && (
             <SettingsDisclosure
@@ -1093,12 +1122,14 @@ function CategorySettings({
 function PreferenceRow({
   item,
   pending,
+  disabled = false,
   writeError,
   onSet,
   onReset,
 }: {
   item: PreferenceItemPayload;
   pending: boolean;
+  disabled?: boolean;
   writeError?: string;
   onSet: (value: boolean | string | number, allDevices?: boolean) => void;
   onReset: () => void;
@@ -1306,7 +1337,7 @@ function PreferenceRow({
         <SearchableSelect
           className="astrid-pref-select--control"
           aria-label={title}
-          disabled={busy}
+          disabled={busy || disabled}
           value={typeof item.value === "string" ? item.value : ""}
           options={languageOptions}
           searchLabel={t("Search languages")}
@@ -1331,7 +1362,7 @@ function PreferenceRow({
           <button
             className="astrid-settings__reset"
             type="button"
-            disabled={busy}
+            disabled={busy || disabled}
             onClick={onReset}
             aria-label={
               item.writeScope === "profile"
