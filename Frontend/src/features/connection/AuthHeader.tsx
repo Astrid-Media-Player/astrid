@@ -9,7 +9,7 @@ export function AuthHeader({ children }: { children?: ReactNode }) {
       <h1 className="astrid-auth__brand">
         <AstridLogo />
       </h1>
-      <p className="astrid-screen__subtitle">{t("Watch your Silo server on your Mac")}</p>
+      <p className="astrid-screen__subtitle">{t("Your Silo library on Mac.")}</p>
       {children}
     </header>
   );

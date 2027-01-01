@@ -35,7 +35,7 @@ const buttons = (container: HTMLElement) =>
 it("leads the connect screen with the brand and puts advanced options after Connect", async () => {
   const container = await render(<ConnectionScreen />);
   expect(container.querySelector("h1 img")?.getAttribute("alt")).toBe("Astrid");
-  expect(container.querySelector("header")?.textContent).toBe("Watch your Silo server on your Mac");
+  expect(container.querySelector("header")?.textContent).toBe("Your Silo library on Mac.");
   expect(buttons(container)).toEqual(["Connect", "Advanced options"]);
 });
 
@@ -60,6 +60,7 @@ it("names the server in the sign-in heading and still links to it", async () => 
     },
   );
   expect(container.querySelector("input[type=password]")).not.toBeNull();
+  expect(container.querySelector("header p")?.textContent).toBe("Your Silo library on Mac.");
   expect(container.querySelector("h2")?.textContent).toContain("Sign in to silo.example.com");
   expect(container.querySelector("h2 a")?.getAttribute("href")).toBe("https://silo.example.com");
 });

@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Astrid-Media-Player/art/main/marketing/banners/banner-dark.svg">
-    <img src="https://raw.githubusercontent.com/Astrid-Media-Player/art/main/marketing/banners/banner-light.svg" alt="Astrid Media Player" width="100%">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Astrid-Media-Player/art/2f38ca333f44668c5313efe2696d3cb5cbb5b8f8/marketing/banners/banner-dark.webp">
+    <img src="https://raw.githubusercontent.com/Astrid-Media-Player/art/2f38ca333f44668c5313efe2696d3cb5cbb5b8f8/marketing/banners/banner-light.webp" alt="Astrid — Your Silo library on Mac." width="100%">
   </picture>
 </p>
 
@@ -18,59 +18,48 @@
 
 Astrid is an independent media player for [Silo Server](https://github.com/Silo-Server/silo-server/), built exclusively for macOS.
 
-Inspired by Plex's media player but with a modern aesthetic, Astrid brings your Silo movie and television libraries to the Mac while keeping the familiar experience you're used to.
+Browse films and TV shows, listen to audiobooks and pick up where you left off.
 
 ## Screenshots
 
-Click a preview to open the full screenshot.
+Select a screenshot to open the full capture from the Silo demo.
+
+<a href="https://raw.githubusercontent.com/Astrid-Media-Player/art/2f38ca333f44668c5313efe2696d3cb5cbb5b8f8/marketing/sources/captures/playback.webp"><img src="https://raw.githubusercontent.com/Astrid-Media-Player/art/2f38ca333f44668c5313efe2696d3cb5cbb5b8f8/marketing/gallery/playback.webp" alt="Big Buck Bunny paused in Astrid with the playback controls visible" width="100%"></a>
 
 <table align="center">
   <tr>
-    <td width="50%" align="center">
-      <a href="images/home.png">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Astrid-Media-Player/art/main/marketing/screenshots/library-dark.webp">
-          <img src="https://raw.githubusercontent.com/Astrid-Media-Player/art/main/marketing/screenshots/library-light.webp" alt="Astrid library with Big Buck Bunny selected" width="100%">
-        </picture>
-      </a>
-    </td>
-    <td width="50%" align="center">
-      <a href="images/player.png">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Astrid-Media-Player/art/main/marketing/screenshots/playback-dark.webp">
-          <img src="https://raw.githubusercontent.com/Astrid-Media-Player/art/main/marketing/screenshots/playback-light.webp" alt="Big Buck Bunny playing in Astrid" width="100%">
-        </picture>
-      </a>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" align="center">
-      <a href="images/show-detail.png"><img src="images/show-detail.png" alt="TV show details" width="100%"></a>
+    <td width="50%" align="center" valign="top">
+      <a href="https://raw.githubusercontent.com/Astrid-Media-Player/art/2f38ca333f44668c5313efe2696d3cb5cbb5b8f8/marketing/sources/captures/show-detail.webp"><img src="https://raw.githubusercontent.com/Astrid-Media-Player/art/2f38ca333f44668c5313efe2696d3cb5cbb5b8f8/marketing/gallery/show-detail.webp" alt="Sherlock Holmes series details, resume point and subtitles" width="100%"></a>
       <br><sub>TV show</sub>
     </td>
-    <td width="50%" align="center">
-      <a href="images/episode-detail.png"><img src="images/episode-detail.png" alt="Episode details" width="100%"></a>
+    <td width="50%" align="center" valign="top">
+      <a href="https://raw.githubusercontent.com/Astrid-Media-Player/art/2f38ca333f44668c5313efe2696d3cb5cbb5b8f8/marketing/sources/captures/episode-detail.webp"><img src="https://raw.githubusercontent.com/Astrid-Media-Player/art/2f38ca333f44668c5313efe2696d3cb5cbb5b8f8/marketing/gallery/episode-detail.webp" alt="The Case of Lady Beryl with episode playback and audio options" width="100%"></a>
       <br><sub>Episode</sub>
     </td>
   </tr>
-</table>
-
-<table align="center">
   <tr>
-    <td align="center" width="50%">
-      <a href="images/connect.png"><img src="images/connect.png" alt="Astrid server connection screen" width="100%"></a>
+    <td width="50%" align="center" valign="top">
+      <a href="https://raw.githubusercontent.com/Astrid-Media-Player/art/2f38ca333f44668c5313efe2696d3cb5cbb5b8f8/marketing/sources/captures/audiobooks.webp"><img src="https://raw.githubusercontent.com/Astrid-Media-Player/art/2f38ca333f44668c5313efe2696d3cb5cbb5b8f8/marketing/gallery/audiobooks.webp" alt="Pride and Prejudice chapters and listening progress" width="100%"></a>
+      <br><sub>Audiobooks</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <a href="https://raw.githubusercontent.com/Astrid-Media-Player/art/2f38ca333f44668c5313efe2696d3cb5cbb5b8f8/marketing/sources/captures/subtitles.webp"><img src="https://raw.githubusercontent.com/Astrid-Media-Player/art/2f38ca333f44668c5313efe2696d3cb5cbb5b8f8/marketing/gallery/subtitles.webp" alt="Subtitle preferences and style preview" width="100%"></a>
+      <br><sub>Subtitles</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <a href="https://raw.githubusercontent.com/Astrid-Media-Player/art/2f38ca333f44668c5313efe2696d3cb5cbb5b8f8/marketing/sources/captures/connect.webp"><img src="https://raw.githubusercontent.com/Astrid-Media-Player/art/2f38ca333f44668c5313efe2696d3cb5cbb5b8f8/marketing/gallery/connect.webp" alt="Astrid’s server address field and connection options" width="100%"></a>
       <br><sub>Connect to Silo</sub>
     </td>
-    <td align="center" width="50%">
-      <a href="images/sign-in.png"><img src="images/sign-in.png" alt="Astrid sign-in screen" width="100%"></a>
+    <td width="50%" align="center" valign="top">
+      <a href="https://raw.githubusercontent.com/Astrid-Media-Player/art/2f38ca333f44668c5313efe2696d3cb5cbb5b8f8/marketing/sources/captures/sign-in.webp"><img src="https://raw.githubusercontent.com/Astrid-Media-Player/art/2f38ca333f44668c5313efe2696d3cb5cbb5b8f8/marketing/gallery/sign-in.webp" alt="Password and device code sign-in options on the public demo" width="100%"></a>
       <br><sub>Sign in to Silo</sub>
     </td>
   </tr>
 </table>
 
-<p align="center">
-  <sub><a href="https://peach.blender.org/about/">Big Buck Bunny</a> © 2008 Blender Foundation, licensed under <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.</sub>
-</p>
+[Big Buck Bunny](https://peach.blender.org/about/) © 2008 Blender Foundation / [www.bigbuckbunny.org](https://www.bigbuckbunny.org/), [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Screenshots are cropped and scaled. The television views feature [Sherlock Holmes (1954)](https://www.fesfilms.com/public-domain/television/sh.html).
 
 ## Features
 
