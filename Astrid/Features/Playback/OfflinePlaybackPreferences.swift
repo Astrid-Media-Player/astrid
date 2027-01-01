@@ -14,6 +14,8 @@ import Foundation
 nonisolated struct OfflinePlaybackPreferences: Codable, Equatable, Sendable {
     /// Effective `playback.subtitle_language`, or nil when unset/None.
     var subtitleLanguage: String?
+    /// Nil for older servers or caches. Empty when the server supports fallback and none is set.
+    var subtitleFallbackLanguage: String?
     /// Effective `playback.subtitle_mode` (`always`, `auto`, `off`).
     var subtitleMode: String?
     /// Effective `playback.show_forced_subtitles`.
@@ -36,6 +38,7 @@ nonisolated struct OfflinePlaybackPreferences: Codable, Equatable, Sendable {
 
     init(
         subtitleLanguage: String? = nil,
+        subtitleFallbackLanguage: String? = nil,
         subtitleMode: String? = nil,
         showForcedSubtitles: Bool? = nil,
         subtitleSyncSeconds: Double = 0,
@@ -48,6 +51,7 @@ nonisolated struct OfflinePlaybackPreferences: Codable, Equatable, Sendable {
         timeFormat: String? = nil
     ) {
         self.subtitleLanguage = Self.cleaned(subtitleLanguage)
+        self.subtitleFallbackLanguage = subtitleFallbackLanguage.map { Self.cleaned($0) ?? "" }
         self.subtitleMode = subtitleMode?.isEmpty == false ? subtitleMode : nil
         self.showForcedSubtitles = showForcedSubtitles
         self.subtitleSyncSeconds = subtitleSyncSeconds.isFinite ? subtitleSyncSeconds : 0
@@ -63,7 +67,7 @@ nonisolated struct OfflinePlaybackPreferences: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case subtitleLanguage, subtitleMode, showForcedSubtitles, subtitleSyncSeconds
+        case subtitleLanguage, subtitleFallbackLanguage, subtitleMode, showForcedSubtitles, subtitleSyncSeconds
         case subtitleAppearance, autoPlayNext, nextUpEnabled, nextUpPromptSeconds
         case skipBackSeconds, skipForwardSeconds, timeFormat
     }
@@ -72,6 +76,7 @@ nonisolated struct OfflinePlaybackPreferences: Codable, Equatable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.init(
             subtitleLanguage: try container.decodeIfPresent(String.self, forKey: .subtitleLanguage),
+            subtitleFallbackLanguage: try container.decodeIfPresent(String.self, forKey: .subtitleFallbackLanguage),
             subtitleMode: try container.decodeIfPresent(String.self, forKey: .subtitleMode),
             showForcedSubtitles: try container.decodeIfPresent(Bool.self, forKey: .showForcedSubtitles),
             subtitleSyncSeconds: try container.decodeIfPresent(Double.self, forKey: .subtitleSyncSeconds) ?? 0,
@@ -92,6 +97,7 @@ nonisolated struct OfflinePlaybackPreferences: Codable, Equatable, Sendable {
     /// The subtitle-relevant part of a full effective-settings read.
     static func from(_ effective: EffectiveSettings) -> Self {
         let language = effective.preferredSubtitleLanguage
+        let fallback = effective.items.first { $0.key == SubtitleFallbackSetting.key }
         let mode = effective.items.first { $0.key == "playback.subtitle_mode" }?
             .value?.stringValue
         let forced = effective.items.first { $0.key == "playback.show_forced_subtitles" }?
@@ -100,6 +106,7 @@ nonisolated struct OfflinePlaybackPreferences: Codable, Equatable, Sendable {
         let skips = effective.videoSkipIntervals
         return Self(
             subtitleLanguage: language,
+            subtitleFallbackLanguage: fallback.map { $0.value?.stringValue ?? "" },
             subtitleMode: mode,
             showForcedSubtitles: forced,
             subtitleSyncSeconds: effective.subtitleSyncSeconds,

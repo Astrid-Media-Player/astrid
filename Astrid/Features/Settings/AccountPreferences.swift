@@ -283,6 +283,7 @@ nonisolated protocol PreferencesReading: Sendable {
     func systemInfo(_ scope: ProfileScope) async throws -> SystemInfo
     /// `getSettingsContract`: the public settings manifest the server serves.
     func settingsContract(_ scope: ProfileScope) async throws -> SettingsManifest
+    func settingsContractCapabilities(_ scope: ProfileScope) async throws -> SettingsContractCapabilities
     /// `getSettingsEffective`: every effective setting value for the profile.
     func effectiveSettings(_ scope: ProfileScope) async throws -> EffectiveSettings
     /// `updateSettingValue`: write one setting at one scope.
@@ -298,6 +299,10 @@ nonisolated protocol PreferencesReading: Sendable {
 }
 
 extension PreferencesReading {
+    func settingsContractCapabilities(_ scope: ProfileScope) async throws -> SettingsContractCapabilities {
+        throw SiloAPIError.malformedProblem(statusCode: 0)
+    }
+
     /// Clears one stored value. Nothing stored there is already the result
     /// this asks for.
     func clearSetting(key: String, scopeName: String, _ scope: ProfileScope) async throws {
@@ -413,7 +418,10 @@ extension HomeClient: PreferencesReading {
     func setSetting(
         key: String, value: PreferenceValue, scopeName: String, _ scope: ProfileScope
     ) async throws -> SettingValue {
-        guard var wireValue = value.webJSON else { throw SiloAPIError.malformedProblem(statusCode: 0) }
+        try await requireSubtitleFallbackSupport(for: key, scope)
+        guard var wireValue = value.webJSON ?? (key == SubtitleFallbackSetting.key ? WebJSON.null : nil) else {
+            throw SiloAPIError.malformedProblem(statusCode: 0)
+        }
         if key == "ui.card_presentation" {
             guard case .string(let size) = value, ["compact", "standard", "large"].contains(size) else {
                 throw SiloAPIError.malformedProblem(statusCode: 0)
@@ -424,13 +432,14 @@ extension HomeClient: PreferencesReading {
     }
 
     func putSetting(
-        key: String, wireValue: WebJSON, scopeName: String, _ scope: ProfileScope
+        key: String, wireValue: WebJSON, scopeName: String, _ scope: ProfileScope, libraryID: String? = nil
     ) async throws -> SettingValue {
         var components = URLComponents(
             url: SiloRequestURL.make(path: "/api/v2/settings/values/\(Self.settingKey(key))", baseURL: scope.baseURL),
             resolvingAgainstBaseURL: false
         )
         components?.queryItems = [URLQueryItem(name: "scope", value: scopeName)]
+        if let libraryID { components?.queryItems?.append(URLQueryItem(name: "library_id", value: libraryID)) }
         guard let url = components?.url else { throw SiloAPIError.malformedProblem(statusCode: 0) }
         var request = URLRequest(url: url)
         request.httpMethod = "PUT"
@@ -458,11 +467,17 @@ extension HomeClient: PreferencesReading {
 
     /// `DELETE /api/v2/settings/values/{key}?scope=<scopeName>`: 204.
     func deleteSetting(key: String, scopeName: String, _ scope: ProfileScope) async throws {
+        try await requireSubtitleFallbackSupport(for: key, scope)
+        try await deleteSetting(key: key, scopeName: scopeName, scope, libraryID: nil)
+    }
+
+    func deleteSetting(key: String, scopeName: String, _ scope: ProfileScope, libraryID: String?) async throws {
         var components = URLComponents(
             url: SiloRequestURL.make(path: "/api/v2/settings/values/\(Self.settingKey(key))", baseURL: scope.baseURL),
             resolvingAgainstBaseURL: false
         )
         components?.queryItems = [URLQueryItem(name: "scope", value: scopeName)]
+        if let libraryID { components?.queryItems?.append(URLQueryItem(name: "library_id", value: libraryID)) }
         guard let url = components?.url else { throw SiloAPIError.malformedProblem(statusCode: 0) }
         var request = URLRequest(url: url)
         request.httpMethod = "DELETE"

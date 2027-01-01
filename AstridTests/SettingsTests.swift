@@ -128,6 +128,70 @@ struct SettingsClientTests {
         #expect(request.url.path == "/api/v2/settings/values/ui.theme")
     }
 
+    @Test(arguments: [39, 40])
+    func subtitleFallbackRequiresManifestRevision40(_ revision: Int) throws {
+        let data = Data("""
+        {"manifest_revision":\(revision),"state":"available","allowed":true}
+        """.utf8)
+        let capabilities = try JSONDecoder().decode(SettingsContractCapabilities.self, from: data)
+        #expect(capabilities.supportsSubtitleFallback == (revision == 40))
+    }
+
+    @Test
+    func writingDeviceFallbackNoneSendsNullAtDeviceScope() async throws {
+        let host = SiloStubHost([
+            .json(200, #"{"manifest_revision":40,"state":"available","allowed":true}"#),
+            .json(200, #"{"key":"playback.subtitle_fallback_language","scope":"profile_device","value":null}"#)
+        ])
+        let session = SiloStubProtocol.session()
+        defer {
+            session.invalidateAndCancel()
+            host.tearDown()
+        }
+        let scope = ProfileScope(baseURL: host.baseURL, accessToken: "token", profileID: "p-owner", profileToken: nil)
+        _ = try await HomeClient(session: session, diagnostics: SiloDiagnostics()).setSetting(
+            key: SubtitleFallbackSetting.key, value: .none, scopeName: "profile_device", scope)
+        #expect(host.captured.map(\.method) == ["GET", "PUT"])
+        let write = try #require(host.captured.last)
+        #expect(write.url.path == "/api/v2/settings/values/playback.subtitle_fallback_language")
+        #expect(write.url.query == "scope=profile_device")
+        #expect(write.bodyJSON?["value"] is NSNull)
+    }
+
+    @Test
+    func librarySubtitleResetClearsOnlySubtitleKeysInOneRequest() async throws {
+        let request = try await WireRecorder.capture { client, scope in
+            try? await client.resetLibrarySubtitles("films", scope)
+        }
+        #expect(request.method == "PUT")
+        #expect(request.url.path == "/api/v2/settings/values/batch")
+        let entries = try #require(request.bodyJSON?["entries"] as? [[String: Any]])
+        #expect(Set(entries.compactMap { $0["key"] as? String }) == [
+            "playback.subtitle_mode", "playback.subtitle_language",
+            "playback.show_forced_subtitles", "playback.subtitle_fallback_language"
+        ])
+        #expect(entries.allSatisfy {
+            $0["scope"] as? String == "profile_library" && $0["library_id"] as? String == "films"
+                && $0["delete"] as? Bool == true
+        })
+    }
+
+    @Test
+    func libraryFallbackDistinguishesExplicitNoneFromInheritance() throws {
+        let data = Data("""
+        {"items":[
+          {"context_id":"films","settings":[
+            {"key":"playback.subtitle_fallback_language","value":null,"source":"profile_library"}
+          ]},
+          {"context_id":"series","settings":[
+            {"key":"playback.subtitle_fallback_language","value":"en","source":"profile"}
+          ]}
+        ]}
+        """.utf8)
+        let contexts = try JSONDecoder().decode(LibrarySubtitleContexts.self, from: data)
+        #expect(contexts.items.map { LibrarySubtitleSettings($0).fallbackOverride } == ["", nil])
+    }
+
     @Test
     func systemInfoDecodesTheServerIdentity() throws {
         let data = Data(#"""

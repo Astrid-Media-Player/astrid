@@ -53,16 +53,20 @@ struct SubtitlePreferenceTests {
         let data = try FixtureFile.data("subtitle-selection-conformance", folder: "Playback")
         let document = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
         let cases = try #require(document["cases"] as? [[String: Any]])
-        #expect(cases.count == 15)
+        #expect(cases.count == 53)
+        let settings = EffectiveSettings(items: [
+            EffectiveSettingValue(key: SubtitleFallbackSetting.key, value: nil, source: "default", scope: nil)
+        ])
         for example in cases {
             let name = try #require(example["name"] as? String)
             var item: [String: Any] = [:]
+            item["effective_subtitle_fallback_language"] = example["fallback_language"]
             item["effective_subtitle_mode"] = example["mode"]
             item["effective_subtitle_language"] = example["preferred_language"]
             item["effective_show_forced_subtitles"] = example["show_forced"]
             item["effective_subtitle_track_signature"] = example["track_signature"]
             let watch = try WatchState(data: JSONSerialization.data(withJSONObject: item))
-            let choice = try #require(InitialSubtitlePreference(watch: watch, settings: EffectiveSettings(items: [])))
+            let choice = try #require(InitialSubtitlePreference(watch: watch, settings: settings))
             let rows = try #require(example["tracks"] as? [[String: Any]])
             let tracks = try rows.map { row in
                 var fields = row
@@ -99,5 +103,21 @@ struct SubtitlePreferenceTests {
         let fallback = try #require(InitialSubtitlePreference(watch: older, settings: settings))
         #expect(fallback.language == "de")
         #expect(!fallback.showForced)
+    }
+
+    @Test
+    func alwaysWithoutPreferredLanguagePreservesLegacySelectionOnlyOnOlderServers() throws {
+        let watch = try WatchState(data: Data(#"{"effective_subtitle_mode":"always"}"#.utf8))
+        let track = try #require(PlaybackContractDecoder.decodeSubtitleTrack([
+            "track_id": "file:42:subtitle:0", "combined_index": 0, "source": "embedded",
+            "language": "en", "delivery": "sidecar"
+        ]))
+        let legacy = try #require(InitialSubtitlePreference(watch: watch, settings: EffectiveSettings(items: [])))
+        #expect(legacy.track(in: [track], audioLanguage: "ja")?.trackID == track.trackID)
+        let current = EffectiveSettings(items: [
+            EffectiveSettingValue(key: SubtitleFallbackSetting.key, value: nil, source: "default", scope: nil)
+        ])
+        let preference = try #require(InitialSubtitlePreference(watch: watch, settings: current))
+        #expect(preference.track(in: [track], audioLanguage: "ja") == nil)
     }
 }

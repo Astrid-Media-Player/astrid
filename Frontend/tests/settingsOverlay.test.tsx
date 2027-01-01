@@ -656,6 +656,110 @@ describe("SettingsOverlay", () => {
     document.body.innerHTML = "";
   });
 
+  it("keeps the preferred language in Always on and saves device fallback None explicitly", async () => {
+    const preferences = state();
+    const preferred = {
+      key: "playback.subtitle_language",
+      title: "Preferred subtitle language",
+      detail: "",
+      category: "subtitles",
+      kind: "language",
+      options: [{ value: "en", label: "English" }],
+      value: "en",
+      defaultValue: null,
+      unsetLabel: "None",
+      isSet: true,
+      source: "profile",
+      writeScope: "profile",
+      isWriting: false,
+    };
+    const fallback = {
+      ...preferred,
+      key: "playback.subtitle_fallback_language",
+      title: "Fallback subtitle language",
+      source: "profile_device",
+      writeScope: "profile_device",
+    };
+    preferences.groups.push({
+      id: "subtitles",
+      title: "Subtitles",
+      items: [
+        {
+          ...preferred,
+          key: "playback.subtitle_mode",
+          title: "Subtitle mode",
+          kind: "enum",
+          options: [{ value: "always", label: "Always on" }],
+          value: "always",
+        },
+        preferred,
+        fallback,
+      ],
+    });
+    const posts: { command: string; payload?: unknown }[] = [];
+    const bridge = new BridgeClient({
+      send: (command, payload) => {
+        if (command === Commands.preferencesSet || command === Commands.preferencesReset) {
+          posts.push({ command, payload });
+        }
+        if (command === Commands.settingsAccount) return Promise.resolve(accountSecurity());
+        return Promise.resolve(preferences);
+      },
+      on: () => () => {},
+    });
+    const container = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(container);
+    try {
+      await act(async () =>
+        root.render(
+          <BridgeProvider bridge={bridge}>
+            <SettingsPanel onClose={() => {}} />
+          </BridgeProvider>,
+        ),
+      );
+      const nav = Array.from(
+        document.querySelectorAll<HTMLButtonElement>(".astrid-settings__nav-item"),
+      );
+      await act(async () => nav.find((item) => item.textContent === "Subtitles")?.click());
+      const chooseNone = async (key: string) => {
+        const picker = document.querySelector<HTMLButtonElement>(
+          `[data-key="${key}"] button[aria-haspopup="dialog"]`,
+        );
+        await act(async () => picker?.click());
+        const options = Array.from(document.querySelectorAll<HTMLElement>('[role="option"]'));
+        const none = options.find((option) => option.textContent === "None");
+        expect(none).toBeDefined();
+        await act(async () => none?.click());
+      };
+      await chooseNone(preferred.key);
+      const preferredReset = document.querySelector<HTMLButtonElement>(
+        `[data-key="${preferred.key}"] .astrid-settings__reset`,
+      );
+      expect(preferredReset).toBeDefined();
+      await act(async () => preferredReset?.click());
+      expect(posts).toEqual([]);
+      expect(document.body.textContent).toContain(
+        "Choose a preferred subtitle language to use Always on.",
+      );
+      await chooseNone(fallback.key);
+      expect(posts).toEqual([
+        { command: Commands.preferencesSet, payload: { key: fallback.key, value: null } },
+      ]);
+      const fallbackReset = document.querySelector<HTMLButtonElement>(
+        `[data-key="${fallback.key}"] .astrid-settings__reset`,
+      );
+      expect(fallbackReset).toBeDefined();
+      await act(async () => fallbackReset?.click());
+      expect(posts).toEqual([
+        { command: Commands.preferencesSet, payload: { key: fallback.key, value: null } },
+        { command: Commands.preferencesReset, payload: { key: fallback.key } },
+      ]);
+    } finally {
+      act(() => root.unmount());
+      container.remove();
+    }
+  });
+
   it("reads and writes subtitle appearance in the Subtitles tab", async () => {
     const posts: { command: string; payload?: unknown }[] = [];
     let saved = {

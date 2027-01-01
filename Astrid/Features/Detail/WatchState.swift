@@ -45,6 +45,7 @@ nonisolated struct WatchState: Equatable, Sendable {
     /// The subtitle browser opens its language filter on this.
     let effectiveSubtitleLanguage: String?
     let hasSubtitleLanguagePreference: Bool
+    let effectiveSubtitleFallbackLanguage: String?
     let effectiveSubtitleMode: String?
     let effectiveShowForcedSubtitles: Bool?
     let effectiveSubtitleSignature: WatchSubtitleSignature?
@@ -266,6 +267,7 @@ nonisolated extension WatchState {
         hasSubtitleLanguagePreference = root["effective_subtitle_language"] is String
         effectiveSubtitleLanguage = (root["effective_subtitle_language"] as? String)
             .flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
+        effectiveSubtitleFallbackLanguage = root["effective_subtitle_fallback_language"] as? String
         effectiveShowForcedSubtitles = root["effective_show_forced_subtitles"] as? Bool
         effectiveSubtitleMode = (root["effective_subtitle_mode"] as? String)
             .flatMap { $0.isEmpty ? nil : $0 }

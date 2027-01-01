@@ -70,18 +70,37 @@ extension WebSessionController {
 
     /// `personal.libraryPlayback`: the per-library audio and subtitle choices,
     /// after saving `changes` to one library when the payload carries them.
-    private func handleLibraryPlayback(_ payload: [String: WebJSON]?) async throws -> [LibraryPlaybackPreference] {
-        let fields = try Self.requireObject(payload, allowed: ["libraryID", "changes"])
+    private func handleLibraryPlayback(_ payload: [String: WebJSON]?) async throws -> LibraryPlaybackSettingsState {
+        let fields = try Self.requireObject(payload, allowed: ["libraryID", "changes", "resetSubtitles", "libraryIDs"])
         guard let scope = await homeModel?.scope() else { throw WebBridgeError(.internalError, "not on the home screen") }
+        let client = HomeClient()
+        let ids = fields["libraryIDs"]?.arrayValue?.compactMap(\.stringValue) ?? []
+        let capabilities = ids.isEmpty ? nil : try? await client.settingsContractCapabilities(scope)
+        let canRead = capabilities?.supportsSubtitleFallback == true && capabilities?.supportsBatchedEffective == true
+        let canReset = canRead && capabilities?.supportsBatchedWrites == true
         do {
-            if let changes = fields["changes"]?.objectValue {
-                guard Set(changes.keys).isSubset(of: LibraryPlaybackPreference.fields) else {
+            if fields["resetSubtitles"]?.boolValue() == true {
+                guard canReset, fields["changes"] == nil else {
+                    throw WebBridgeError.invalidPayload("subtitle reset unavailable")
+                }
+                try await client.resetLibrarySubtitles(Self.stringField(fields, "libraryID"), scope)
+            } else if let changes = fields["changes"]?.objectValue {
+                let id = try Self.stringField(fields, "libraryID")
+                if let fallback = changes["subtitle_fallback_language"] {
+                    guard canRead, changes.count == 1, fallback == .null || fallback.stringValue != nil else {
+                        throw WebBridgeError.invalidPayload("fallback subtitle language unavailable")
+                    }
+                    try await client.setLibrarySubtitleFallback(fallback, libraryID: id, scope)
+                } else if Set(changes.keys).isSubset(of: LibraryPlaybackPreference.fields) {
+                    try await client.updateLibraryPlaybackPreference(libraryID: id, changes: changes, scope)
+                } else {
                     throw WebBridgeError.invalidPayload("unknown library preference")
                 }
-                try await HomeClient().updateLibraryPlaybackPreference(
-                    libraryID: Self.stringField(fields, "libraryID"), changes: changes, scope)
             }
-            return try await HomeClient().libraryPlaybackPreferences(scope)
+            async let items = client.libraryPlaybackPreferences(scope)
+            let subtitles = canRead ? (try? await client.librarySubtitleSettings(ids, scope)) ?? [] : []
+            return try await LibraryPlaybackSettingsState(
+                items: items, subtitles: subtitles, canResetSubtitles: canReset)
         } catch let error as SiloAPIError {
             throw WebBridgeError(.internalError, LoadFailure.describe(error).message)
         }

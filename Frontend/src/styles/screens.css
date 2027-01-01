@@ -3506,6 +3506,12 @@ button.astrid-detail__upcoming:focus-visible {
   border-top: none;
 }
 
+.astrid-settings-facts--library-playback .astrid-settings-fact {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) min(230px, 52%);
+  overflow-wrap: anywhere;
+}
+
 .astrid-settings-fact dd {
   margin: 0;
   color: var(--text-primary);

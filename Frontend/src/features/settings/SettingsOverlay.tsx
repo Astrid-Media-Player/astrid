@@ -240,7 +240,7 @@ export function SettingsPanel({
   const [pendingKeys, setPendingKeys] = useState<Set<string>>(() => new Set());
   const writePreference = (
     item: PreferenceItemPayload,
-    value?: boolean | string | number,
+    value?: boolean | string | number | null,
     allDevices?: boolean,
   ) => {
     if (pendingKeys.has(item.key)) return;
@@ -431,6 +431,11 @@ export function SettingsPanel({
       extra={extra}
       reveal={!!local || !!target}
       group={group}
+      subtitleItems={
+        active?.id === "subtitles"
+          ? state?.groups.find((candidate) => candidate.id === "subtitles")?.items
+          : undefined
+      }
       writeErrors={writeErrors}
       pendingKeys={pendingKeys}
       onSet={writePreference}
@@ -721,7 +726,7 @@ export function SettingsPanel({
 export function applyValueToState(
   state: PreferencesState | null,
   key: string,
-  value: boolean | string | number,
+  value: boolean | string | number | null,
 ): PreferencesState | null {
   if (!state) return null;
   return {
@@ -730,7 +735,7 @@ export function applyValueToState(
       ...group,
       items: group.items.map((item) => {
         if (item.key !== key) return item;
-        const isSet = value !== item.defaultValue;
+        const isSet = value === null || value !== item.defaultValue;
         return {
           ...item,
           value,
@@ -1030,6 +1035,7 @@ function CategorySettings({
   extra,
   reveal,
   group,
+  subtitleItems = [],
   writeErrors,
   pendingKeys,
   onSet,
@@ -1038,15 +1044,17 @@ function CategorySettings({
   extra?: React.ReactNode;
   reveal: boolean;
   group?: PreferenceGroupPayload;
+  subtitleItems?: PreferenceItemPayload[];
   writeErrors: Record<string, string>;
   pendingKeys: Set<string>;
   onSet: (
     item: PreferenceItemPayload,
-    value: boolean | string | number,
+    value: boolean | string | number | null,
     allDevices?: boolean,
   ) => void;
   onReset: (item: PreferenceItemPayload) => void;
 }) {
+  const [needsSubtitleLanguage, setNeedsSubtitleLanguage] = useState(false);
   if (!group || (!group.items.length && !extra)) {
     return (
       <StateView
@@ -1058,14 +1066,46 @@ function CategorySettings({
   }
   const basic = group.items.filter((item) => !isAdvancedPreference(item));
   const advanced = group.items.filter(isAdvancedPreference);
+  const subtitleMode = subtitleItems.find((item) => item.key === "playback.subtitle_mode")?.value;
+  const preferred = subtitleItems.find((item) => item.key === "playback.subtitle_language")?.value;
+  const hasFallback = subtitleItems.some(
+    (item) => item.key === "playback.subtitle_fallback_language",
+  );
   const row = (item: PreferenceItemPayload) => (
     <PreferenceRow
       key={item.key}
       item={item}
       pending={pendingKeys.has(item.key)}
+      disabled={
+        hasFallback &&
+        ((item.key === "playback.subtitle_language" && subtitleMode === "off") ||
+          (item.key === "playback.subtitle_fallback_language" &&
+            (subtitleMode === "off" || !preferred)))
+      }
       writeError={writeErrors[item.key] ?? item.writeError}
-      onSet={(value, allDevices) => onSet(item, value, allDevices)}
-      onReset={() => onReset(item)}
+      onSet={(value, allDevices) => {
+        if (
+          hasFallback &&
+          item.key === "playback.subtitle_mode" &&
+          value === "always" &&
+          !preferred
+        ) {
+          setNeedsSubtitleLanguage(true);
+          return;
+        }
+        if (item.key === "playback.subtitle_mode" || item.key === "playback.subtitle_language") {
+          setNeedsSubtitleLanguage(false);
+        }
+        onSet(item, value, allDevices);
+      }}
+      onReset={() => {
+        if (hasFallback && item.key === "playback.subtitle_language" && subtitleMode === "always") {
+          setNeedsSubtitleLanguage(true);
+          return;
+        }
+        if (item.key === "playback.subtitle_mode") setNeedsSubtitleLanguage(false);
+        onReset(item);
+      }}
     />
   );
   return (
@@ -1073,6 +1113,11 @@ function CategorySettings({
       <section className="astrid-settings-card" aria-label={group.title}>
         <div className="astrid-pref-list">
           {basic.map(row)}
+          {hasFallback && needsSubtitleLanguage && (
+            <Notice tone="neutral">
+              {t("Choose a preferred subtitle language to use Always on.")}
+            </Notice>
+          )}
           {extra}
           {advanced.length > 0 && (
             <SettingsDisclosure
@@ -1093,14 +1138,16 @@ function CategorySettings({
 function PreferenceRow({
   item,
   pending,
+  disabled = false,
   writeError,
   onSet,
   onReset,
 }: {
   item: PreferenceItemPayload;
   pending: boolean;
+  disabled?: boolean;
   writeError?: string;
-  onSet: (value: boolean | string | number, allDevices?: boolean) => void;
+  onSet: (value: boolean | string | number | null, allDevices?: boolean) => void;
   onReset: () => void;
 }) {
   const busy = pending || item.isWriting;
@@ -1306,14 +1353,14 @@ function PreferenceRow({
         <SearchableSelect
           className="astrid-pref-select--control"
           aria-label={title}
-          disabled={busy}
+          disabled={busy || disabled}
           value={typeof item.value === "string" ? item.value : ""}
           options={languageOptions}
           searchLabel={t("Search languages")}
           onChange={(value) => {
-            // The empty choice clears the stored value so the unset
-            // behaviour (original language, none, device, …) applies again.
-            if (value === "") onReset();
+            // Fallback None is a stored choice. The reset button restores inheritance.
+            if (value === "" && item.key === "playback.subtitle_fallback_language") onSet(null);
+            else if (value === "") onReset();
             else onSet(value);
           }}
         />
@@ -1331,7 +1378,7 @@ function PreferenceRow({
           <button
             className="astrid-settings__reset"
             type="button"
-            disabled={busy}
+            disabled={busy || disabled}
             onClick={onReset}
             aria-label={
               item.writeScope === "profile"

@@ -238,7 +238,7 @@ struct OfflineSubtitleInventoryTests {
 @MainActor
 struct OfflineSubtitlePreferenceTests {
     @Test
-    func offlinePlaybackAppliesCachedLanguageModeAppearanceAndAudioLanguage() throws {
+    func offlinePlaybackAppliesCachedFallbackModeAppearanceAndAudioLanguage() throws {
         let manifest = try offlineManifest(
             subtitles: [
                 offlineSubtitleJSON(
@@ -265,7 +265,7 @@ struct OfflineSubtitlePreferenceTests {
             brightness: SubtitleBrightnessValue(sdr: 80), appearanceScope: "profile",
             brightnessScope: "profile")
         let preferences = OfflinePlaybackPreferences(
-            subtitleLanguage: "fr", subtitleMode: "always", showForcedSubtitles: true,
+            subtitleLanguage: "nl", subtitleFallbackLanguage: "fr", subtitleMode: "always", showForcedSubtitles: true,
             subtitleSyncSeconds: 0.25, subtitleAppearance: appearance)
         let data = try #require(seeded.manager.offlinePlaybackData(downloadID: "dl-1"))
         let request = OfflinePlaybackBuilder.makeRequest(
@@ -273,7 +273,7 @@ struct OfflineSubtitlePreferenceTests {
             subtitleProbe: FixedOfflineSubtitleProbe(tracks: []))
         let transport = try #require(request.transport as? OfflinePlaybackTransport)
         let plan = transport.plan
-        #expect(request.preferredSubtitleLanguage == "fr")
+        #expect(request.preferredSubtitleLanguage == "nl")
         #expect(request.subtitleSyncSeconds == 0.25)
         #expect(request.subtitleAppearance.appearanceScope == "profile")
         #expect(request.subtitleAppearance.appearance.fontSize == "xlarge")
@@ -296,6 +296,8 @@ struct OfflineSubtitlePreferenceTests {
             EffectiveSettingValue(
                 key: "playback.subtitle_language", value: .string("fr"), source: "profile", scope: nil),
             EffectiveSettingValue(
+                key: SubtitleFallbackSetting.key, value: .string("en"), source: "profile", scope: nil),
+            EffectiveSettingValue(
                 key: "playback.subtitle_mode", value: .string("always"), source: "profile", scope: nil),
             EffectiveSettingValue(
                 key: "playback.show_forced_subtitles", value: .bool(false), source: "profile", scope: nil),
@@ -309,12 +311,25 @@ struct OfflineSubtitlePreferenceTests {
         store.record(effective: effective, serverURL: server, profileID: "p1")
         let loaded = try #require(store.load(serverURL: server, profileID: "p1"))
         #expect(loaded.subtitleLanguage == "fr")
+        #expect(loaded.subtitleFallbackLanguage == "en")
         #expect(loaded.subtitleMode == "always")
         #expect(loaded.showForcedSubtitles == false)
         #expect(loaded.subtitleSyncSeconds == 0.25)
         #expect(loaded.subtitleAppearance?.appearance.fontSize == "xlarge")
         #expect(loaded.effectiveSettings.preferredSubtitleLanguage == "fr")
         #expect(store.load(serverURL: server, profileID: "p2") == nil)
+    }
+
+    @Test
+    func cachedFallbackDistinguishesUnsupportedFromSupportedWithNoLanguage() throws {
+        let legacy = try JSONDecoder().decode(OfflinePlaybackPreferences.self, from: Data("{}".utf8))
+        #expect(legacy.subtitleFallbackLanguage == nil)
+        let effective = EffectiveSettings(items: [
+            EffectiveSettingValue(key: SubtitleFallbackSetting.key, value: nil, source: "default", scope: nil)
+        ])
+        let cached = OfflinePlaybackPreferences.from(effective)
+        let decoded = try JSONDecoder().decode(OfflinePlaybackPreferences.self, from: JSONEncoder().encode(cached))
+        #expect(decoded.subtitleFallbackLanguage?.isEmpty == true)
     }
 }
 

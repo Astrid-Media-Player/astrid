@@ -906,7 +906,7 @@ Offline subtitle behaviour follows the `OfflineManifest` v3 layout:
   matching legible media option by language, forced disposition and title. If
   probing fails, only the manifest's cached sidecars are offered and playback
   continues normally.
-- The last effective subtitle preferences from Silo (language, mode, forced
+- The last effective subtitle preferences from Silo (preferred and fallback languages, mode, forced
   subtitle setting, appearance/brightness and `player.subtitle_sync_ms`) are
   cached per server URL and profile after successful effective-settings reads,
   including the read after a Settings change. Offline playback reconstructs the sparse effective-settings document,
@@ -1668,6 +1668,28 @@ Sources inspected 2026-12-16 against https://github.com/Silo-Server/silo-server
 (`docs/settings-api.md`, `docs/auth-api.md`, `docs/admin-users-api.md`,
 `docs/architecture/api-contract.md`, `contracts/settings/v1/manifest.json`
 revision 35 and `contracts/api/v2/openapi.json`).
+
+#### Fallback subtitle language
+
+[Silo's revision 40 settings contract](https://github.com/Silo-Server/silo-server/blob/2628a88e5be2b198996cc19484f41729e0104240/docs/settings-api.md#fallback-subtitle-language)
+adds `playback.subtitle_fallback_language`. Astrid checks
+`getSettingsContractCapabilities` (`GET /api/v2/settings/contract/capabilities`)
+before exposing the setting or sending a request that names the key. The
+existing unfiltered effective read works across manifest revisions.
+
+In By Library, `resolveEffectiveSettings` (`POST /api/v2/settings/values/effective`)
+returns the effective mode, preferred language and fallback, with the winning
+scope. A fallback row at `profile_library` can name a language or store null
+for None. Deleting that row restores inheritance. The setting value operations
+use the acting profile headers and `scope=profile_library&library_id=<id>`.
+The library subtitle reset uses `updateSettingValues`
+(`PUT /api/v2/settings/values/batch`) to clear the subtitle keys together.
+The audio override has its own setting.
+
+The catalog detail and watch state may include
+`effective_subtitle_fallback_language`. Playback uses the watch state's
+resolved value for the title, including library and series overrides, and
+chooses from the negotiated track inventory. See [Playback §2.5](PLAYBACK.md#25-subtitles).
 
 ### Profile group
 

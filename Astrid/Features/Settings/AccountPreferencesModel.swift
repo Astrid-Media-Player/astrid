@@ -108,7 +108,7 @@ final class AccountPreferencesModel {
     /// Settings the Subtitles section owns, whichever manifest category they
     /// are declared under, in display order.
     static let subtitleKeys = [
-        "playback.subtitle_language", "playback.subtitle_mode",
+        "playback.subtitle_mode", "playback.subtitle_language", SubtitleFallbackSetting.key,
         "playback.show_forced_subtitles", "player.subtitle_sync_ms"
     ]
     /// Display order for each settings section. Keys missing from a section's
@@ -230,6 +230,7 @@ final class AccountPreferencesModel {
         do {
             async let accountRead = client.account(scope)
             async let manifestRead = client.settingsContract(scope)
+            async let settingsCapabilities = try? client.settingsContractCapabilities(scope)
             async let effectiveRead = client.effectiveSettings(scope)
             async let infoRead: SystemInfo? = try? await client.systemInfo(scope)
             let profileReader = client as? any SettingsProfileReading
@@ -260,7 +261,8 @@ final class AccountPreferencesModel {
             preferences = Self.compose(
                 account: account, manifest: manifest, effective: effective,
                 info: info, context: context, branding: brandingValue,
-                requestsStatus: requestsStatus, libraries: libraries?.items ?? []
+                requestsStatus: requestsStatus, libraries: libraries?.items ?? [],
+                supportsSubtitleFallback: await settingsCapabilities?.supportsSubtitleFallback == true
             )
             loading = .loaded
             offlinePlaybackPreferencesStore.record(

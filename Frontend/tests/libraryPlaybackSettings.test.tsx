@@ -1,6 +1,6 @@
-import { afterEach, expect, it } from "vitest";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
+import { afterEach, expect, it } from "vitest";
 import { BridgeProvider } from "../src/app/BridgeContext";
 import { BridgeClient } from "../src/bridge/client";
 import { createShim } from "../src/bridge/shim";
@@ -17,7 +17,15 @@ it("saves one library's choice and returns it to the profile's", async () => {
   const { receive, bridge } = createShim((request) => {
     const payload = request.payload as { changes?: object };
     if (payload.changes) sent.push(payload);
-    receive({ id: request.id, ok: true, result: [{ library_id: "2", subtitle_mode: "always" }] });
+    receive({
+      id: request.id,
+      ok: true,
+      result: {
+        items: [{ library_id: "2", subtitle_mode: "always" }],
+        subtitles: [],
+        canResetSubtitles: false,
+      },
+    });
   });
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   await act(async () =>
@@ -49,7 +57,7 @@ it("saves one library's choice and returns it to the profile's", async () => {
   await choose("Films: Forced subtitles", "Off");
   await choose("Anime: Subtitles", "Same as My Settings");
   expect(sent).toEqual([
-    { libraryID: "1", changes: { show_forced_subtitles: false } },
-    { libraryID: "2", changes: { subtitle_mode: null } },
+    { libraryID: "1", libraryIDs: ["1", "2"], changes: { show_forced_subtitles: false } },
+    { libraryID: "2", libraryIDs: ["1", "2"], changes: { subtitle_mode: null } },
   ]);
 });

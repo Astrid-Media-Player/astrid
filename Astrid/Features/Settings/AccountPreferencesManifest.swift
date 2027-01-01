@@ -228,6 +228,30 @@ nonisolated struct EffectiveSettings: Decodable, Equatable, Sendable {
     let items: [EffectiveSettingValue]
 }
 
+nonisolated enum SubtitleFallbackSetting {
+    static let key = "playback.subtitle_fallback_language"
+    static let introducedIn = 40
+}
+
+nonisolated struct SettingsContractCapabilities: Decodable, Sendable {
+    let manifestRevision: Int
+    let allowed: Bool
+    let state: String
+    let supportsBatchedEffective: Bool?
+    let supportsBatchedWrites: Bool?
+
+    var supportsSubtitleFallback: Bool {
+        allowed && state == "available" && manifestRevision >= SubtitleFallbackSetting.introducedIn
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case manifestRevision = "manifest_revision"
+        case allowed, state
+        case supportsBatchedEffective = "supports_batched_effective"
+        case supportsBatchedWrites = "supports_batched_writes"
+    }
+}
+
 /// One effective setting value row.
 nonisolated struct EffectiveSettingValue: Decodable, Equatable, Sendable {
     let key: String

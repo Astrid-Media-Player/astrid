@@ -53,6 +53,7 @@ nonisolated struct TitleDetail: Identifiable, Equatable, Sendable {
     /// The profile's rollup for the item (`user_data`), when the server sent
     /// one: watched counts and whether the profile finished it.
     var rollup: WatchRollup?
+    var effectiveSubtitleFallbackLanguage: String?
     /// Every episode of a series, in season and episode order, for deciding
     /// whether the whole series counts as watched. Empty for a film.
     var episodes: [TitleEpisode] = []
@@ -279,6 +280,7 @@ extension TitleDetail: Decodable {
         case playContentID = "play_content_id"
         case playSeasonNumber = "play_season_number"
         case rollup = "user_data"
+        case effectiveSubtitleFallbackLanguage = "effective_subtitle_fallback_language"
         case themeSongs = "themes"
         case advisoryAge = "advisory_age"
         case advisorySource = "advisory_source"
@@ -313,6 +315,8 @@ extension TitleDetail: Decodable {
         seriesID = try container.decodeIfPresent(String.self, forKey: .seriesID)
         seriesTitle = try container.decodeIfPresent(String.self, forKey: .seriesTitle) ?? ""
         viewerState = try container.decodeIfPresent(ViewerFlags.self, forKey: .viewerState) ?? ViewerFlags()
+        effectiveSubtitleFallbackLanguage = try? container.decode(
+            String.self, forKey: .effectiveSubtitleFallbackLanguage)
         extras = (try container.decodeIfPresent([TitleExtra].self, forKey: .extras) ?? []).filter { !$0.id.isEmpty }
         trailers = (try container.decodeIfPresent([TitleTrailer].self, forKey: .trailers) ?? [])
             .filter { $0.url != nil }

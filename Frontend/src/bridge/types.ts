@@ -1417,6 +1417,17 @@ export interface LibraryPlaybackPreference {
   show_forced_subtitles?: boolean;
 }
 
+export interface LibraryPlaybackSettingsState {
+  items: LibraryPlaybackPreference[];
+  subtitles: {
+    libraryID: string;
+    mode?: string;
+    hasPreferredLanguage: boolean;
+    fallbackOverride?: string;
+  }[];
+  canResetSubtitles: boolean;
+}
+
 export interface PersonalSupport {
   ratings: boolean;
   notInterested: boolean;
