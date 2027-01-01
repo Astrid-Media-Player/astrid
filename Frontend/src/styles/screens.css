@@ -1467,36 +1467,26 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
 }
 
 .astrid-row__item {
-  flex: 0 0 var(--poster-width, 160px);
-  width: var(--poster-width, 160px);
-  min-width: var(--poster-width, 160px);
-  max-width: var(--poster-width, 160px);
+  --row-item-width: var(--poster-width, 160px);
+  flex: 0 0 var(--row-item-width);
+  width: var(--row-item-width);
+  min-width: var(--row-item-width);
+  max-width: var(--row-item-width);
   scroll-snap-align: start;
 }
 
-/* Every poster card in a row is the same fixed size: a wide photo must not
- * stretch its card. */
+/* Artwork follows the slot width so the image cannot stretch the card. */
 .astrid-row__item .astrid-poster-card,
 .astrid-row__item .astrid-poster-card__artwork,
 .astrid-row__item .astrid-poster-card__media {
-  width: var(--poster-width, 160px);
-  max-width: var(--poster-width, 160px);
+  width: var(--row-item-width);
+  max-width: var(--row-item-width);
 }
 
 /* A stills-led row (Continue Watching): 16:9 landscape cards, wider than a
  * poster, with a soft bottom shade and a player-style progress bar. */
-.astrid-row[data-layout="landscape"] .astrid-row__item {
-  flex: 0 0 296px;
-  width: 296px;
-  min-width: 296px;
-  max-width: 296px;
-}
-
-.astrid-row[data-layout="landscape"] .astrid-row__item .astrid-poster-card,
-.astrid-row[data-layout="landscape"] .astrid-row__item .astrid-poster-card__artwork,
-.astrid-row[data-layout="landscape"] .astrid-row__item .astrid-poster-card__media {
-  width: 296px;
-  max-width: 296px;
+.astrid-row[data-layout="landscape"] .astrid-row__item:not([data-square-book]) {
+  --row-item-width: 296px;
 }
 
 .astrid-poster-card[data-layout="landscape"] .astrid-poster-card__media {
@@ -1789,6 +1779,10 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
 
 .astrid-grid-skeleton__poster[data-landscape] {
   aspect-ratio: 16 / 9;
+}
+
+.astrid-row__item[data-square-book] .astrid-grid-skeleton__poster {
+  aspect-ratio: 1;
 }
 
 .astrid-search__people.astrid-search__people--loading {
@@ -3533,11 +3527,43 @@ button.astrid-detail__upcoming:focus-visible {
 }
 
 .astrid-server-check {
-  display: flex;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
   align-items: center;
-  flex-wrap: wrap;
   gap: var(--space-2) var(--space-3);
   padding: var(--space-2) var(--space-1);
+}
+
+.astrid-notice > .astrid-server-check {
+  display: flex;
+  flex-wrap: wrap;
+  max-inline-size: 55%;
+}
+
+/* Reserve the space the longer message or label needs at the current text size. */
+.astrid-connection-check-slot {
+  display: inline-grid;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+
+.astrid-connection-check-slot > * {
+  grid-area: 1 / 1;
+}
+
+.astrid-connection-check-slot__space {
+  visibility: hidden;
+}
+
+/* A fast check retains the idle label and opacity until the shared spinner appears. */
+.astrid-connection-check-button[aria-busy="true"] {
+  animation: astrid-connection-check-busy 0s var(--spinner-delay) backwards;
+}
+
+@keyframes astrid-connection-check-busy {
+  from {
+    opacity: 1;
+  }
 }
 
 .astrid-server-check__result {
@@ -9894,6 +9920,10 @@ button.astrid-settings__nav-heading {
 .astrid-poster-card[data-layout="square"] img {
   object-fit: cover;
   object-position: center;
+}
+
+.astrid-row__item[data-square-book] .astrid-poster-card__media img {
+  object-fit: contain;
 }
 
 .astrid-book-row {

@@ -4,7 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BridgeProvider } from "../src/app/BridgeContext";
 import { BridgeClient } from "../src/bridge/client";
 import { createShim } from "../src/bridge/shim";
-import type { BridgeRequest, CatalogCardPayload, SearchState } from "../src/bridge/types";
+import type {
+  BridgeRequest,
+  CatalogCardPayload,
+  SearchScope,
+  SearchState,
+} from "../src/bridge/types";
 import { SearchField } from "../src/features/search/SearchField";
 import { SearchScreen } from "../src/features/search/SearchScreen";
 
@@ -26,8 +31,21 @@ function mount(preview: boolean) {
   const { receive, bridge } = createShim((request) => {
     posts.push(request);
     const empty: Record<string, unknown> = {
-      "search.suggestions": { scopes: [], scopesAvailable: false, topResults: [], people: [] },
-      "search.facets": { values: [] },
+      "search.suggestions": {
+        scopes: [
+          { id: "video", title: "Video" },
+          { id: "movie", title: "Movies" },
+        ],
+        scopesAvailable: true,
+        topResults: [],
+        people: [],
+      },
+      "search.facets": {
+        values: [
+          { value: "Drama", count: 1 },
+          { value: "Comedy", count: 1 },
+        ],
+      },
     };
     if (request.command in empty) {
       queueMicrotask(() => receive({ id: request.id, ok: true, result: empty[request.command] }));
@@ -43,7 +61,7 @@ function mount(preview: boolean) {
     container.remove();
   };
 
-  const render = (query: string) =>
+  const render = (query: string, scope: SearchScope = "video", genre?: string) =>
     act(async () => {
       root.render(
         <BridgeProvider bridge={client}>
@@ -57,7 +75,13 @@ function mount(preview: boolean) {
               onSubmit={noop}
             />
           ) : (
-            <SearchScreen {...actions} query={query} onScopeChange={noop} />
+            <SearchScreen
+              {...actions}
+              query={query}
+              scope={scope}
+              genre={genre}
+              onScopeChange={noop}
+            />
           )}
         </BridgeProvider>,
       );
@@ -74,7 +98,13 @@ function mount(preview: boolean) {
     return request!;
   };
 
-  const respond = (query: string, title?: string, failure?: string) => {
+  const respond = (
+    query: string,
+    title?: string,
+    failure?: string,
+    request = lastRequest(query),
+  ) => {
+    const { scope, genre } = request.payload as { scope?: SearchScope; genre?: string };
     const items: CatalogCardPayload[] = title
       ? [
           {
@@ -83,6 +113,7 @@ function mount(preview: boolean) {
             title,
             headline: title,
             overview: "",
+            posterURL: "/poster.jpg",
             genres: [],
             isDirectlyPlayable: true,
             isSeries: false,
@@ -95,7 +126,7 @@ function mount(preview: boolean) {
     const result: SearchState = {
       schema: "search.state.v1",
       query,
-      scope: "video",
+      scope: scope ?? "video",
       loading: failure ? "failed" : "loaded",
       failure: failure
         ? { kind: "unreachable", title: failure, message: failure, canRetry: true }
@@ -108,17 +139,24 @@ function mount(preview: boolean) {
       isLoadingMore: false,
       semanticUsed: false,
       offersFacets: false,
+      genreFilter: genre || undefined,
     };
-    return act(async () => receive({ id: lastRequest(query).id, ok: true, result }));
+    return act(async () => receive({ id: request.id, ok: true, result }));
   };
 
   return {
     render,
     respond,
     lastRequest,
+    posts,
     input,
     focus: () => act(async () => input.current?.focus()),
     row: () => container.querySelector(".quick-row"),
+    artwork: () => container.querySelector<HTMLImageElement>(".astrid-poster-card__media img"),
+    scopes: () => container.querySelector('[aria-label="Search scope"]'),
+    genre: () => container.querySelector('button[aria-label^="Genre"]'),
+    chipRow: () => container.querySelector(".astrid-filters__active"),
+    resultState: () => container.querySelector(".astrid-state"),
     spinner: () => container.querySelector('[role="status"] .astrid-spin'),
     skeleton: () => container.querySelector('[role="status"][aria-busy="true"]'),
     text: () => container.textContent,
@@ -221,5 +259,69 @@ describe("search loading", () => {
     await tick(200);
     expect(view.text()).toContain("Collateral");
     expect(view.text()).not.toContain("Heat");
+  });
+
+  it("applies scope and genre immediately without remounting controls or shared artwork", async () => {
+    const view = mount(false);
+    await view.render("heat");
+    await view.respond("heat", "Heat");
+    const scopes = view.scopes();
+    const movies = [...scopes!.querySelectorAll("button")].find(
+      (el) => el.textContent === "Movies",
+    );
+    const genre = view.genre();
+    const chipRow = view.chipRow();
+    const artwork = view.artwork();
+    expect(artwork).not.toBeNull();
+    await act(async () => artwork?.dispatchEvent(new Event("load")));
+    expect(artwork?.hasAttribute("data-artwork-loading")).toBe(false);
+
+    await act(async () => movies?.focus());
+    await view.render("heat", "movie");
+    expect(movies?.getAttribute("aria-pressed")).toBe("true");
+    expect(document.activeElement).toBe(movies);
+    expect(view.scopes()).toBe(scopes);
+    expect(view.genre()).toBe(genre);
+    const movieRequest = view.lastRequest("heat");
+
+    await view.render("heat", "movie", "Drama");
+    expect(genre?.getAttribute("aria-label")).toBe("Genre: Drama");
+    expect(view.chipRow()).toBe(chipRow);
+    await tick(500);
+    expect(view.artwork()).toBe(artwork);
+    expect(view.spinner()).toBeNull();
+    expect(view.skeleton()).toBeNull();
+
+    await view.respond("heat", "Heat");
+    await view.respond("heat", "Obsolete", undefined, movieRequest);
+    expect(view.artwork()).toBe(artwork);
+    expect(artwork?.hasAttribute("data-artwork-loading")).toBe(false);
+    expect(view.text()).not.toContain("Obsolete");
+    expect(view.posts.filter(({ command }) => command === "search.suggestions")).toHaveLength(1);
+    expect(view.posts.filter(({ command }) => command === "search.facets")).toHaveLength(2);
+  });
+
+  it("holds an empty result through rapid filter reversals and shows only the latest failure", async () => {
+    const view = mount(false);
+    await view.render("heat", "video", "Comedy");
+    await view.respond("heat");
+    expect(view.text()).toContain("No results");
+    const empty = view.resultState();
+    expect(empty).not.toBeNull();
+
+    await view.render("heat", "video", "Drama");
+    const obsolete = view.lastRequest("heat");
+    await view.render("heat", "video", "Comedy");
+    await view.respond("heat", "Obsolete", undefined, obsolete);
+    await tick(500);
+    expect(view.resultState()).toBe(empty);
+    expect(view.text()).toContain("No results");
+    expect(view.text()).not.toContain("Obsolete");
+    expect(view.spinner()).toBeNull();
+    expect(view.skeleton()).toBeNull();
+
+    await view.respond("heat", undefined, "Search failed");
+    expect(view.text()).toContain("Search failed");
+    expect(view.text()).not.toContain("No results");
   });
 });

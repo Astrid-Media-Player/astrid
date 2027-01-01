@@ -243,7 +243,7 @@ describe("clearing the search query", () => {
       h.cleanup();
     }
   });
-  it("restores scroll per query and scope while keeping the results mounted", async () => {
+  it("restores scroll per query and keeps the page and search field stable through scope changes", async () => {
     const h = harness({
       ...suggestions,
       scopesAvailable: true,
@@ -293,13 +293,15 @@ describe("clearing the search query", () => {
 
       page.scrollTop = 420;
       await switchScope("Movies");
-      expect(page.scrollTop).toBe(0);
+      expect(page.scrollTop).toBe(420);
+      expect(h.focusSearch()).toBe(input);
+      expect(input.value).toBe("other");
       expect(document.querySelector(".astrid-search [data-card-id]")).toBe(card);
       await h.answer();
 
       page.scrollTop = 300;
       await switchScope("All Video");
-      expect(page.scrollTop).toBe(420);
+      expect(page.scrollTop).toBe(300);
       await h.answer();
 
       await submit("severance");
