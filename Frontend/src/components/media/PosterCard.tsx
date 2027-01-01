@@ -35,11 +35,12 @@ import { YearLink } from "./YearLink";
 
 export { rowScrollEdges } from "./HorizontalScroller";
 
-function posterTitle(card: HTMLElement, target: Element) {
+export function posterTooltipText(card: HTMLElement, target: Element) {
   const subtitle = target.closest<HTMLElement>(".astrid-poster-card__subtitle");
   if (subtitle) return subtitle;
-  if (!target.closest(".astrid-poster-card__open, .astrid-poster-card__title")) return null;
-  if (target.matches(".astrid-poster-card__open:focus-visible")) {
+  const cover = target.closest(".astrid-poster-card__open");
+  if (!cover && !target.closest(".astrid-poster-card__title")) return null;
+  if (cover && (target.matches(":focus-visible") || card.closest("[data-square-book]"))) {
     const secondary = card.querySelector<HTMLElement>("span.astrid-poster-card__subtitle");
     if (secondary && isClipped(secondary)) return secondary;
   }
@@ -47,8 +48,8 @@ function posterTitle(card: HTMLElement, target: Element) {
 }
 
 export function posterTooltipLabel(element: HTMLElement, target: Element) {
-  // Continue Listening reveals the hovered line on its own. Keyboard focus
-  // lands on the cover, so its tooltip can reveal both clipped lines together.
+  // Continue Listening reveals the hovered line on its own. The cover
+  // tooltip can reveal both clipped lines together.
   if (element.closest("[data-square-book]") && !target.closest(".astrid-poster-card__open")) {
     return element.textContent;
   }
@@ -400,7 +401,7 @@ export function PosterCard({
     </div>
   );
   const cardWithTitle = (
-    <Tooltip clippedText={posterTitle} clippedLabel={posterTooltipLabel}>
+    <Tooltip clippedText={posterTooltipText} clippedLabel={posterTooltipLabel}>
       {body}
     </Tooltip>
   );
