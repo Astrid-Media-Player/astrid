@@ -77,6 +77,7 @@ import {
   downloadRequestedToast,
   combinedDownloadControl,
   downloadControlForRecord,
+  isLiveTransfer,
   monitorModeDetail,
   monitorModeLabel,
   qualityLabel,
@@ -1022,6 +1023,7 @@ export function TitleDetailScreen({
       some: boolean;
       playable: number;
       expected: number;
+      hasManageableTransfer: boolean;
     }
   >();
   for (const season of seasons) {
@@ -1041,6 +1043,11 @@ export function TitleDetailScreen({
       some: playable > 0,
       playable,
       expected,
+      hasManageableTransfer: records.some(
+        (record) =>
+          isLiveTransfer(record) ||
+          (record.phase === "failed" && !record.isPlayable && !record.pendingDelete),
+      ),
     });
   }
   const advisoryAge = detail.isEpisode ? undefined : detail.advisoryAge;
@@ -1464,6 +1471,11 @@ export function TitleDetailScreen({
                       ? () => openSeasonDownloadDialog(season)
                       : undefined
                   }
+                  onOpenDownloads={
+                    seasonDownloads.get(season.seasonNumber)?.hasManageableTransfer
+                      ? onOpenDownloads
+                      : undefined
+                  }
                   onEditMetadata={
                     onEditItemMetadata ? () => onEditItemMetadata(season.id) : undefined
                   }
@@ -1823,6 +1835,7 @@ export function SeasonCard({
   onSelect,
   onToggleWatched,
   onDownload,
+  onOpenDownloads,
   offlineState = "none",
   offlineDownloaded,
   offlineTotal,
@@ -1837,6 +1850,8 @@ export function SeasonCard({
   onToggleWatched?: () => void;
   /** Right-click "Download season". */
   onDownload?: () => void;
+  /** Right-click "Open Downloads" when the season has a transfer to manage. */
+  onOpenDownloads?: () => void;
   /** Whether some or all episodes of the season are available offline. */
   offlineState?: "none" | "some" | "all";
   /** How many episodes of this season are ready offline. */
@@ -1885,6 +1900,9 @@ export function SeasonCard({
             icon: "download" as const,
           },
         ]
+      : []),
+    ...(onOpenDownloads
+      ? [{ id: "openDownloads", label: t("Open Downloads"), icon: "download" as const }]
       : []),
     ...(onRefreshMetadata
       ? [
@@ -1979,6 +1997,7 @@ export function SeasonCard({
           onSelect={(id) => {
             if (id === "watched") onToggleWatched?.();
             if (id === "download") onDownload?.();
+            if (id === "openDownloads") onOpenDownloads?.();
             if (id === "refreshMetadata") onRefreshMetadata?.();
             if (id === "editMetadata") onEditMetadata?.();
             if (id === "matchItem") onMatch?.();

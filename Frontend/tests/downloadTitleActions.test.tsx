@@ -1,7 +1,7 @@
 import { ToastHost } from "../src/components/common/Toast";
 import { libraryTerms, LibraryTermsProvider } from "../src/libraryTerms";
 import { act } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createRoot } from "react-dom/client";
 import { BridgeProvider } from "../src/app/BridgeContext";
 import { BridgeClient } from "../src/bridge/client";
@@ -162,6 +162,7 @@ async function mount(
   seasons: TitleDetailState["seasons"] = [],
   terminology = libraryTerms(),
   overrides: Record<string, unknown> = {},
+  onOpenDownloads?: () => void,
 ) {
   const requests: BridgeRequest[] = [];
   const { receive, bridge } = createShim((request) => {
@@ -181,7 +182,12 @@ async function mount(
     root.render(
       <BridgeProvider bridge={new BridgeClient(bridge)}>
         <LibraryTermsProvider value={terminology}>
-          <TitleDetailScreen itemID={detail.id} openPerson={() => {}} openTitle={() => {}} />
+          <TitleDetailScreen
+            itemID={detail.id}
+            openPerson={() => {}}
+            openTitle={() => {}}
+            onOpenDownloads={onOpenDownloads}
+          />
         </LibraryTermsProvider>
         <ToastHost />
       </BridgeProvider>,
@@ -198,6 +204,57 @@ afterEach(() => {
 });
 
 describe("Title page download actions", () => {
+  it.each([
+    ["waiting", true],
+    ["paused", true],
+    ["failed", true],
+    ["ready", false],
+  ] as const)(
+    "shows Open Downloads for a %s season transfer when manageable",
+    async (phase, manageable) => {
+      const openDownloads = vi.fn();
+      const { container, root } = await mount(
+        seriesDetail(),
+        {
+          ...emptyLibrary,
+          entries: [{ ...localEpisodeRecord(), phase, isPlayable: phase === "ready" }],
+        },
+        eligibility,
+        [
+          {
+            id: "season:spooks-s05",
+            seasonNumber: 5,
+            title: "Season 5",
+            episodeCount: 2,
+            airDate: "",
+            overview: "",
+            isSpecials: false,
+            isPlayed: false,
+            label: "Season 5",
+            playLabel: "Play Season 5",
+          },
+        ],
+        libraryTerms(),
+        {},
+        openDownloads,
+      );
+      act(() => {
+        container
+          .querySelector(".astrid-season-card__open")
+          ?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+      });
+      const items = Array.from(
+        document.querySelectorAll<HTMLButtonElement>(".astrid-context-menu [role=menuitem]"),
+      );
+      expect(items.length).toBeGreaterThan(0);
+      const action = items.find((item) => item.textContent?.trim() === t("Open Downloads"));
+      expect(Boolean(action)).toBe(manageable);
+      act(() => action?.click());
+      expect(openDownloads).toHaveBeenCalledTimes(manageable ? 1 : 0);
+      act(() => root.unmount());
+    },
+  );
+
   it("places an icon-only download button after Mark watched and opens the options dialog", async () => {
     const detail = episodeDetail();
     const { container, root, requests } = await mount(detail, emptyLibrary);
