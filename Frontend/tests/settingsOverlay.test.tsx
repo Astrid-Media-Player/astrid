@@ -2,9 +2,10 @@ import { restrictions } from "./restrictionsFixture";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createRoot } from "react-dom/client";
 import { act } from "react";
-import type { AccountSecurityState, PreferencesState } from "../src/bridge/types";
-import { Commands } from "../src/bridge/types";
+import type { AccountSecurityState, BridgeRequest, PreferencesState } from "../src/bridge/types";
+import { Commands, Events } from "../src/bridge/types";
 import { BridgeClient } from "../src/bridge/client";
+import { createShim } from "../src/bridge/shim";
 import { BridgeProvider } from "../src/app/BridgeContext";
 import { SettingsOverlay, SettingsPanel } from "../src/features/settings";
 
@@ -507,6 +508,80 @@ describe("SettingsOverlay", () => {
     ).toBeNull();
     expect(container.querySelector('[data-key="ui.theme"]')?.closest("[inert]")).not.toBeNull();
     act(() => root.unmount());
+  });
+
+  it("retains the last connection result through a pending check and follows newer native events", async () => {
+    const checks: BridgeRequest[] = [];
+    const { receive, bridge } = createShim((request) => {
+      if (request.command === Commands.connectionCheck) {
+        checks.push(request);
+        if (checks.length === 1) {
+          receive({ id: request.id, ok: true, result: { connected: true } });
+        }
+        return;
+      }
+      receive({
+        id: request.id,
+        ok: true,
+        result: request.command === Commands.settingsAccount ? accountSecurity() : state(),
+      });
+    });
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    try {
+      await act(async () =>
+        root.render(
+          <BridgeProvider bridge={new BridgeClient(bridge)}>
+            <SettingsPanel onClose={() => {}} initialSection="server" />
+          </BridgeProvider>,
+        ),
+      );
+      const button = container.querySelector<HTMLButtonElement>(".astrid-server-check button")!;
+      const result = (status: string) =>
+        container.querySelector(`.astrid-server-check [data-status="${status}"]`);
+
+      await act(async () => button.click());
+      const success = result("success");
+      expect(success?.textContent).toBe("Connected to Silo.");
+      expect(button.hasAttribute("aria-busy")).toBe(false);
+
+      button.focus();
+      await act(async () => {
+        button.click();
+        button.click();
+      });
+      expect(checks).toHaveLength(2);
+      expect(result("success")).toBe(success);
+      expect(document.activeElement).toBe(button);
+      expect(button.getAttribute("aria-disabled")).toBe("true");
+      await act(async () =>
+        receive({
+          id: checks[1]!.id,
+          ok: false,
+          error: { code: "internal_error", message: "Bridge error" },
+        }),
+      );
+      const failure = result("failed");
+      expect(failure?.textContent).toBe("Couldn’t connect to Silo. Try again.");
+
+      await act(async () => button.click());
+      expect(result("failed")).toBe(failure);
+      await act(async () =>
+        receive({
+          event: Events.connectionRestored,
+          payload: { playbackReacquired: false },
+        }),
+      );
+      expect(result("success")).not.toBeNull();
+      await act(async () => receive({ id: checks[2]!.id, ok: true, result: { connected: false } }));
+      expect(result("success")).not.toBeNull();
+      expect(button.hasAttribute("aria-busy")).toBe(false);
+      expect(container.querySelector(".astrid-server-check button")).toBe(button);
+    } finally {
+      act(() => root.unmount());
+      container.remove();
+    }
   });
 
   it("keeps loaded server settings readable but locked while offline", async () => {

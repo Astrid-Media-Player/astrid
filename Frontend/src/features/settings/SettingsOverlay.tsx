@@ -881,18 +881,24 @@ function ProfileSection({
  * behind the sheet, so the check is offered here too. */
 function OfflineSettings() {
   const { status, checking, checkConnection } = useConnectionCheck(Commands.connectionCheck);
+  const defaultDetail = t("They'll load when Astrid reconnects to your server.");
   return (
     <StateView
       icon="wifiSlash"
       title={t("These settings aren't available offline")}
       detail={
-        status === "failed"
-          ? t("Still unable to connect.")
-          : t("They'll load when Astrid reconnects to your server.")
+        <span className="astrid-connection-check-slot">
+          <span>{status === "failed" ? t("Still unable to connect.") : defaultDetail}</span>
+          <span className="astrid-connection-check-slot__space" aria-hidden="true">
+            {defaultDetail}
+          </span>
+        </span>
       }
       action={{
         label: t("Check connection"),
+        className: "astrid-connection-check-button",
         busyLabel: checking ? t("Checking…") : undefined,
+        disabled: checking,
         onClick: () => void checkConnection(),
       }}
       compact
@@ -902,27 +908,34 @@ function OfflineSettings() {
 
 function ServerConnectionCheck() {
   const { status, checking, checkConnection } = useConnectionCheck(Commands.connectionCheck);
+  const failure = t("Couldn’t connect to Silo. Try again.");
 
   return (
     <div className="astrid-server-check">
       <Button
         type="button"
         size="sm"
+        className="astrid-connection-check-button"
         disabled={checking}
         busyLabel={checking ? t("Checking…") : undefined}
         onClick={checkConnection}
       >
         {t("Check connection")}
       </Button>
-      <span className="astrid-server-check__result" role="status" data-status={status}>
-        {(status === "success" || status === "failed") && (
-          <>
+      <span className="astrid-connection-check-slot" role="status">
+        {status !== "idle" && (
+          <span className="astrid-server-check__result" data-status={status}>
             <Icon name={status === "success" ? "checkCircle" : "xCircle"} size={16} />
-            {t(
-              status === "success" ? "Connected to Silo." : "Couldn’t connect to Silo. Try again.",
-            )}
-          </>
+            <span>{status === "success" ? t("Connected to Silo.") : failure}</span>
+          </span>
         )}
+        <span
+          className="astrid-server-check__result astrid-connection-check-slot__space"
+          aria-hidden="true"
+        >
+          <Icon name="xCircle" size={16} />
+          <span>{failure}</span>
+        </span>
       </span>
     </div>
   );
