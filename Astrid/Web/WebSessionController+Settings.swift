@@ -182,7 +182,7 @@ extension WebSessionController {
             throw WebBridgeError.invalidPayload("missing \"value\"")
         }
         let value = PreferenceValue.decode(raw)
-        guard value != .none else {
+        guard value != .none || (item.key == SubtitleFallbackSetting.key && raw == .null) else {
             throw WebBridgeError.invalidPayload("\"value\" must be a boolean, string or number")
         }
         let allDevices = fields["allDevices"]?.boolValue()

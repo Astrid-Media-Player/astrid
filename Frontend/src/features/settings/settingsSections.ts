@@ -183,6 +183,8 @@ export function settingsSections(state?: PreferencesState | null): SectionSpec[]
 }
 
 export function preferenceScope(item: PreferenceItemPayload): Scope {
+  // Keep the fallback beside the preferred language when this Mac has an override.
+  if (item.key === "playback.subtitle_fallback_language") return "profile";
   // Keep the scope selector in one place when Title art changes scope.
   return item.key === "ui.title_art" || item.writeScope !== "profile" ? "mac" : "profile";
 }

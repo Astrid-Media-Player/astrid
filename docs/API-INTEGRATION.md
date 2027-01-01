@@ -906,7 +906,7 @@ Offline subtitle behaviour follows the `OfflineManifest` v3 layout:
   matching legible media option by language, forced disposition and title. If
   probing fails, only the manifest's cached sidecars are offered and playback
   continues normally.
-- The last effective subtitle preferences from Silo (language, mode, forced
+- The last effective subtitle preferences from Silo (preferred and fallback languages, mode, forced
   subtitle setting, appearance/brightness and `player.subtitle_sync_ms`) are
   cached per server URL and profile after successful effective-settings reads,
   including the read after a Settings change. Offline playback reconstructs the sparse effective-settings document,

@@ -175,7 +175,7 @@ nonisolated enum OfflinePlaybackBuilder {
         subtitleProbe: any OfflineSubtitleProbing = AetherOfflineSubtitleProbe()
     ) -> PlaybackRequest {
         let manifest = data.manifest
-        let watch = offlineWatch(data: data)
+        let watch = offlineWatch(data: data, subtitleFallbackLanguage: preferences?.subtitleFallbackLanguage)
         let embedded = subtitleProbe.embeddedSubtitles(in: data.mediaURL)
         let initialPosition = startPosition ?? data.resumePosition
         let plan = makePlan(data, embeddedSubtitles: embedded, startPosition: initialPosition)
@@ -262,7 +262,7 @@ nonisolated enum OfflinePlaybackBuilder {
 
     /// The synthetic watch state the local manifest describes. Shared with the
     /// session controller so downloaded playback raises the same resume prompt.
-    static func offlineWatch(data: OfflinePlaybackData) -> WatchState {
+    static func offlineWatch(data: OfflinePlaybackData, subtitleFallbackLanguage: String? = nil) -> WatchState {
         let manifest = data.manifest
         let fileID = Int(manifest.mediaFileID)
         let audioTracks = manifest.audioTracks.map { track in
@@ -303,7 +303,7 @@ nonisolated enum OfflinePlaybackBuilder {
             userData: nil,
             effectiveSubtitleLanguage: nil,
             hasSubtitleLanguagePreference: false,
-            effectiveSubtitleFallbackLanguage: nil,
+            effectiveSubtitleFallbackLanguage: subtitleFallbackLanguage,
             effectiveSubtitleMode: nil,
             effectiveShowForcedSubtitles: nil,
             effectiveSubtitleSignature: nil)

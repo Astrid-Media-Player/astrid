@@ -419,7 +419,9 @@ extension HomeClient: PreferencesReading {
         key: String, value: PreferenceValue, scopeName: String, _ scope: ProfileScope
     ) async throws -> SettingValue {
         try await requireSubtitleFallbackSupport(for: key, scope)
-        guard var wireValue = value.webJSON else { throw SiloAPIError.malformedProblem(statusCode: 0) }
+        guard var wireValue = value.webJSON ?? (key == SubtitleFallbackSetting.key ? WebJSON.null : nil) else {
+            throw SiloAPIError.malformedProblem(statusCode: 0)
+        }
         if key == "ui.card_presentation" {
             guard case .string(let size) = value, ["compact", "standard", "large"].contains(size) else {
                 throw SiloAPIError.malformedProblem(statusCode: 0)

@@ -138,6 +138,27 @@ struct SettingsClientTests {
     }
 
     @Test
+    func writingDeviceFallbackNoneSendsNullAtDeviceScope() async throws {
+        let host = SiloStubHost([
+            .json(200, #"{"manifest_revision":40,"state":"available","allowed":true}"#),
+            .json(200, #"{"key":"playback.subtitle_fallback_language","scope":"profile_device","value":null}"#)
+        ])
+        let session = SiloStubProtocol.session()
+        defer {
+            session.invalidateAndCancel()
+            host.tearDown()
+        }
+        let scope = ProfileScope(baseURL: host.baseURL, accessToken: "token", profileID: "p-owner", profileToken: nil)
+        _ = try await HomeClient(session: session, diagnostics: SiloDiagnostics()).setSetting(
+            key: SubtitleFallbackSetting.key, value: .none, scopeName: "profile_device", scope)
+        #expect(host.captured.map(\.method) == ["GET", "PUT"])
+        let write = try #require(host.captured.last)
+        #expect(write.url.path == "/api/v2/settings/values/playback.subtitle_fallback_language")
+        #expect(write.url.query == "scope=profile_device")
+        #expect(write.bodyJSON?["value"] is NSNull)
+    }
+
+    @Test
     func librarySubtitleResetClearsOnlySubtitleKeysInOneRequest() async throws {
         let request = try await WireRecorder.capture { client, scope in
             try? await client.resetLibrarySubtitles("films", scope)
