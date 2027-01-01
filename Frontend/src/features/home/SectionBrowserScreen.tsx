@@ -109,7 +109,6 @@ export function SectionBrowserScreen({
               {t(total === 1 ? "1 title" : "{count} titles", { count: formatCount(total) })}
             </span>
           ) : null}
-          <span className="astrid-selection-start">{titles.button}</span>
         </div>,
       )}
       <PosterGrid

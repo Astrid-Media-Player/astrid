@@ -15,15 +15,6 @@ export interface SelectionAction {
   onSelect: () => void;
 }
 
-/** The button that turns selection mode on, for a page's own toolbar. */
-export function SelectButton({ selection }: { selection: Selection<unknown> }) {
-  return (
-    <Button type="button" size="sm" icon="checkCircle" onClick={selection.start}>
-      {t("Select")}
-    </Button>
-  );
-}
-
 /** Holds a page's toolbar and puts the selection bar over it. The toolbar keeps
  * its place underneath, so nothing below moves when selection starts or ends. */
 export function SelectionSlot({

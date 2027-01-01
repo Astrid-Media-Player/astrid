@@ -222,6 +222,7 @@ export function PosterCard({
     .filter(Boolean)
     .join(", ");
   const selecting = selection?.active === true;
+  const posterButton = useRef<HTMLButtonElement>(null);
   // Taking the click on its way down keeps selecting from ever opening or
   // playing a title, whichever part of the card is under the pointer.
   const selectOnClick = (event: React.MouseEvent) => {
@@ -244,6 +245,7 @@ export function PosterCard({
     >
       <div className="astrid-poster-card__artwork">
         <button
+          ref={posterButton}
           type="button"
           className="astrid-poster-card__open"
           onClick={handleOpen}
@@ -314,7 +316,13 @@ export function PosterCard({
             // In selection mode the poster itself is the checkbox.
             aria-hidden={selecting || undefined}
             tabIndex={selecting ? -1 : undefined}
-            onClick={() => selection.onSelect(false)}
+            onClick={(event) => {
+              selection.onSelect(false);
+              // The poster takes over as the checkbox when selection starts.
+              if (document.activeElement === event.currentTarget) {
+                posterButton.current?.focus({ preventScroll: true });
+              }
+            }}
           >
             {selecting && selection.selected ? <Icon name="check" size={14} /> : null}
           </button>

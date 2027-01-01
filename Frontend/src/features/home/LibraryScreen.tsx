@@ -453,7 +453,6 @@ function LibraryTitlesTab({
             sort={sort}
             onSortChange={onSortChange}
             onChange={onFiltersChange}
-            selectButton={titles.button}
           />,
         )}
         <div

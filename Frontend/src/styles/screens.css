@@ -9766,6 +9766,27 @@ button.astrid-settings__nav-heading {
   visibility: hidden;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .astrid-selection-slot__page {
+    transition: opacity var(--motion-fast);
+  }
+
+  .astrid-selection-slot[data-active] > .astrid-selection-slot__page {
+    opacity: 0;
+    transition: none;
+  }
+
+  .astrid-selection-slot[data-active] > .astrid-selection-bar {
+    animation: astrid-selection-toolbar-in var(--motion-fast);
+  }
+
+  @keyframes astrid-selection-toolbar-in {
+    from {
+      opacity: 0;
+    }
+  }
+}
+
 .astrid-selection-bar {
   display: flex;
   flex-wrap: wrap;
@@ -9786,15 +9807,11 @@ button.astrid-settings__nav-heading {
   background: var(--border-strong);
 }
 
-.astrid-selection-bar__end,
-.astrid-selection-start {
-  margin-left: auto;
-}
-
 .astrid-selection-bar__end {
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  margin-left: auto;
 }
 
 .astrid-page__heading-actions {

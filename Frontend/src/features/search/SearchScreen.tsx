@@ -426,7 +426,6 @@ function QueryView({
           {titles.toolbar(
             <div className="astrid-page__heading">
               <h2 className="astrid-search__group-title">{t("Titles")}</h2>
-              {titles.button}
             </div>,
           )}
           <div className="astrid-grid" role="list">
@@ -501,7 +500,6 @@ function SuggestionsView({
           {titles.toolbar(
             <div className="astrid-page__heading">
               <h2 className="astrid-search__group-title">{t("Top results")}</h2>
-              {titles.button}
             </div>,
           )}
           <div className="astrid-grid" role="list">

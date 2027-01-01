@@ -61,7 +61,7 @@ function Page(props: PageProps) {
   const titles = useTitleSelection({ scope: "all", ...props });
   return (
     <>
-      {titles.toolbar(<div className="page-toolbar">{titles.button}</div>)}
+      {titles.toolbar(<div className="page-toolbar">Titles</div>)}
       <input aria-label="Search" />
       <PosterGrid items={props.items} onOpen={onOpen} onPlay={onPlay} selection={titles.cards} />
     </>
@@ -154,21 +154,34 @@ describe("selecting posters", () => {
     expect(bar()).toBeNull();
   });
 
-  it("starts from the toolbar, and then no part of a card opens or plays", async () => {
+  it("shows bulk controls from the first checked poster until the last is cleared", async () => {
     await mount()({ items: five });
-    await click(button("Select")!);
-    expect(count()).toBe("0 selected");
+    const toolbar = container.querySelector(".astrid-selection-slot__page")!;
+    expect(button("Select")).toBeUndefined();
+    expect(bar()).toBeNull();
+    expect(toolbar.hasAttribute("inert")).toBe(false);
+    const checkbox = button("Select a")!;
+    checkbox.focus();
+    await click(checkbox);
+    expect(count()).toBe("1 selected");
+    expect(toolbar.hasAttribute("inert")).toBe(true);
+    expect(document.activeElement).toBe(poster("a"));
     const first = container.querySelector('[data-card-id="a"]')!;
     expect(first.querySelector(".astrid-poster-card__play")).toBeNull();
     expect(first.querySelector(".astrid-quick-actions")).toBeNull();
-    await click(first.querySelector(".astrid-poster-card__title")!);
-    expect(selected()).toEqual(["a"]);
     expect(poster("a").getAttribute("role")).toBe("checkbox");
     expect(poster("a").getAttribute("aria-checked")).toBe("true");
+    await click(container.querySelector('[data-card-id="b"] .astrid-poster-card__title')!);
+    expect(selected()).toEqual(["a", "b"]);
+    await click(poster("b"));
     await click(poster("a"));
     expect(selected()).toEqual([]);
+    expect(bar()).toBeNull();
+    expect(toolbar.hasAttribute("inert")).toBe(false);
     expect(onOpen).not.toHaveBeenCalled();
     expect(onPlay).not.toHaveBeenCalled();
+    await click(poster("a"));
+    expect(onOpen).toHaveBeenCalledWith("a");
   });
 
   it("starts from a card's own square and from Command-click", async () => {
