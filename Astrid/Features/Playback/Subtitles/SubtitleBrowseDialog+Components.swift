@@ -58,7 +58,6 @@ struct DialogIconButton: View {
         .onHover { isHovered = $0 }
         .pointingHand()
         .animation(.easeInOut(duration: 0.12), value: isHovered)
-        .help(label)
         .accessibilityLabel(label)
     }
 }

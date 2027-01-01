@@ -10,7 +10,6 @@ import { Button } from "../../components/common/Button";
 import { ExpandableText } from "../../components/common/ExpandableText";
 import { Icon } from "../../components/common/Icon";
 import { SkeletonText } from "../../components/common/Skeleton";
-import { Tooltip } from "../../components/common/Tooltip";
 import { ArtworkImage } from "../../components/media/ArtworkImage";
 import { ContentRatingBadge } from "../../components/media/ContentRatingBadge";
 import { GenreList } from "../../components/media/GenreList";
@@ -142,16 +141,14 @@ export function ProgramDialog({
         ) : (
           <ChannelChip channel={channel} showsLogo />
         )}
-        <Tooltip label={t("Close")}>
-          <button
-            type="button"
-            className="astrid-settings__close astrid-dialog__close"
-            aria-label={t("Close")}
-            onClick={() => leave()}
-          >
-            <Icon name="close" size={15} />
-          </button>
-        </Tooltip>
+        <button
+          type="button"
+          className="astrid-settings__close astrid-dialog__close"
+          aria-label={t("Close")}
+          onClick={() => leave()}
+        >
+          <Icon name="close" size={15} />
+        </button>
         <div className="astrid-live-program__about">
           <div className="astrid-live-program__heading">
             <h2 className="astrid-dialog__title">{shown.title}</h2>

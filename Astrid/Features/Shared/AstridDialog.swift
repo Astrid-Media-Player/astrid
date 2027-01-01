@@ -149,7 +149,6 @@ struct AstridDialogCloseButton: View {
             if case .active = phase, isEnabled { NSCursor.pointingHand.set() }
         }
         .animation(.easeInOut(duration: 0.12), value: isHovered)
-        .help(L10n.string("Close"))
         .accessibilityLabel(L10n.string("Close"))
         .dialogControl(action: onClose)
         .accessibilityIdentifier("astrid-dialog-close")

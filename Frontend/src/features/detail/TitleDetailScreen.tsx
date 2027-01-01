@@ -2176,16 +2176,14 @@ export function EpisodesPanel({
               clearsOnEscape
             />
             {showClose ? (
-              <Tooltip label={t("Close")}>
-                <button
-                  type="button"
-                  className="astrid-episodes-panel__close"
-                  aria-label={t("Close")}
-                  onClick={onClose}
-                >
-                  <Icon name="close" size={14} />
-                </button>
-              </Tooltip>
+              <button
+                type="button"
+                className="astrid-episodes-panel__close"
+                aria-label={t("Close")}
+                onClick={onClose}
+              >
+                <Icon name="close" size={14} />
+              </button>
             ) : null}
           </div>
         </div>

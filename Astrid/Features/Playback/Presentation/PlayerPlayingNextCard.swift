@@ -208,7 +208,7 @@ struct PlayingNextActions: View {
             })
         .buttonStyle(PlayerPromptButtonStyle(hoverFill: AstridTokens.surfaceActive,
                                             baseFill: AstridTokens.surfaceRaised))
-        .help(L10n.string("Keep watching this item"))
+        .accessibilityHint(L10n.string("Keep watching this item"))
         .accessibilityIdentifier("player-playing-next-dismiss")
     }
 }

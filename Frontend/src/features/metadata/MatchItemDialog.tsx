@@ -16,7 +16,6 @@ import { kindName, useLibraryTerms } from "../../libraryTerms";
 import { Notice } from "../../components/common/Notice";
 import { showToast } from "../../components/common/toasts";
 import { Button } from "../../components/common/Button";
-import { Tooltip } from "../../components/common/Tooltip";
 import { ArtworkImage } from "../../components/media/ArtworkImage";
 import { Skeleton } from "../../components/common/Skeleton";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -214,17 +213,15 @@ export function MatchItemDialog({
         aria-modal="true"
         aria-labelledby="astrid-match-dialog-title"
       >
-        <Tooltip label={t("Close")}>
-          <button
-            type="button"
-            className="astrid-settings__close"
-            aria-label={t("Close")}
-            onClick={onClose}
-            disabled={matchBusy}
-          >
-            <Icon name="close" size={15} />
-          </button>
-        </Tooltip>
+        <button
+          type="button"
+          className="astrid-settings__close"
+          aria-label={t("Close")}
+          onClick={onClose}
+          disabled={matchBusy}
+        >
+          <Icon name="close" size={15} />
+        </button>
         <div className="astrid-match">
           <div className="astrid-match__header">
             <h2 id="astrid-match-dialog-title" className="astrid-match__title">

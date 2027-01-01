@@ -227,7 +227,6 @@ struct PictureInPicturePlayer: View {
                     .contentShape(.rect)
             }
             .buttonStyle(MiniPlayerIconStyle())
-            .help(L10n.string("Stop watching"))
             .accessibilityLabel(L10n.string("Stop watching"))
             .accessibilityIdentifier("mini-player-stop")
         }

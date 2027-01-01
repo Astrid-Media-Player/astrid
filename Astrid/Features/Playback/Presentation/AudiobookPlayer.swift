@@ -129,7 +129,7 @@ struct AudiobookPlayer: View {
             transport.fixedSize()
             Text(PlayerControls.clock(position)).monospacedDigit().fixedSize()
             control(.arrowsOut, L10n.string("Return to the player"), stage.expand)
-            control(.xmark, L10n.string("Stop"), stage.stop)
+            control(.xmark, L10n.string("Stop"), showsHelp: false, stage.stop)
         }
         .padding(12)
         .background(AstridTokens.surfaceOverlay, in: RoundedRectangle(cornerRadius: AstridTokens.radiusLg))
@@ -360,11 +360,24 @@ struct AudiobookPlayer: View {
         guard book.chapters.indices.contains(index) else { return }
         stage.seekInBook(to: book.chapters[index].start)
     }
+}
 
-    private func control(_ icon: PhosphorIcon.Name, _ label: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+private extension AudiobookPlayer {
+    @ViewBuilder
+    func control(
+        _ icon: PhosphorIcon.Name,
+        _ label: String,
+        showsHelp: Bool = true,
+        _ action: @escaping () -> Void
+    ) -> some View {
+        let button = Button(action: action) {
             PhosphorIcon(name: icon).frame(width: 24, height: 24).frame(width: 44, height: 44).contentShape(.rect)
-        }.playerIconStyle(mini: iconAppearance).accessibilityLabel(label).help(label)
+        }.playerIconStyle(mini: iconAppearance).accessibilityLabel(label)
+        if showsHelp {
+            button.help(label)
+        } else {
+            button
+        }
     }
 }
 

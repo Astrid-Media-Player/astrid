@@ -146,6 +146,7 @@ export function ServerManager({
             variant="subtle"
             className="astrid-dialog__close"
             aria-label={t("Close")}
+            showTooltip={false}
             disabled={busy}
             onClick={onClose}
           />

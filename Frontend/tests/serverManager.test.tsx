@@ -28,6 +28,28 @@ async function renderManager(send: ReturnType<typeof vi.fn>, unavailable = false
   return onClose;
 }
 
+it("closes from its named, focusable button without a tooltip", async () => {
+  const onClose = await renderManager(vi.fn(async () => []));
+  const close = document.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!;
+  expect(close.hasAttribute("title")).toBe(false);
+  vi.useFakeTimers();
+  try {
+    act(() => close.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })));
+    act(() => vi.advanceTimersByTime(400));
+    expect(document.querySelector('[role="tooltip"]')).toBeNull();
+    act(() => close.dispatchEvent(new MouseEvent("mouseout", { bubbles: true })));
+
+    act(() => close.focus());
+    expect(document.activeElement).toBe(close);
+    act(() => vi.advanceTimersByTime(400));
+    expect(document.querySelector('[role="tooltip"]')).toBeNull();
+    act(() => close.click());
+    expect(onClose).toHaveBeenCalledOnce();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("keeps addresses and HTTP warnings accessible independently of branding and availability", async () => {
   const http = "http://10.0.0.5:8090";
   const https = "https://archive.test/silo";
