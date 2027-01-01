@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Astrid-Media-Player/art/db94344524c0b246f7989b5d753ff7e84bbfc479/marketing/banners/banner-dark.webp">
-    <img src="https://raw.githubusercontent.com/Astrid-Media-Player/art/db94344524c0b246f7989b5d753ff7e84bbfc479/marketing/banners/banner-light.webp" alt="Astrid — Your Silo library on Mac." width="100%">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Astrid-Media-Player/art/df1ccacf0d4454d81d47f39e1dea22b3b3f3d194/marketing/banners/banner-dark.webp">
+    <img src="https://raw.githubusercontent.com/Astrid-Media-Player/art/df1ccacf0d4454d81d47f39e1dea22b3b3f3d194/marketing/banners/banner-light.webp" alt="Astrid — Your Silo library on Mac." width="100%">
   </picture>
 </p>
 
@@ -27,74 +27,55 @@ Select a preview to see the original screenshot from the Silo demo.
 <table align="center">
   <tr>
     <td width="50%">
-      <a href="https://raw.githubusercontent.com/Astrid-Media-Player/art/db94344524c0b246f7989b5d753ff7e84bbfc479/marketing/sources/captures/film-detail.webp">
+      <a href="https://raw.githubusercontent.com/Astrid-Media-Player/art/df1ccacf0d4454d81d47f39e1dea22b3b3f3d194/marketing/sources/captures/film-detail.webp">
         <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Astrid-Media-Player/art/db94344524c0b246f7989b5d753ff7e84bbfc479/marketing/gallery/film-detail-dark.webp">
-          <img src="https://raw.githubusercontent.com/Astrid-Media-Player/art/db94344524c0b246f7989b5d753ff7e84bbfc479/marketing/gallery/film-detail-light.webp" alt="Big Buck Bunny film details, play button and audio options" width="100%">
+          <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Astrid-Media-Player/art/df1ccacf0d4454d81d47f39e1dea22b3b3f3d194/marketing/gallery/film-detail-dark.webp">
+          <img src="https://raw.githubusercontent.com/Astrid-Media-Player/art/df1ccacf0d4454d81d47f39e1dea22b3b3f3d194/marketing/gallery/film-detail-light.webp" alt="Big Buck Bunny film details, play button and audio options" width="100%">
         </picture>
       </a>
     </td>
     <td width="50%">
-      <a href="https://raw.githubusercontent.com/Astrid-Media-Player/art/db94344524c0b246f7989b5d753ff7e84bbfc479/marketing/sources/captures/playback.webp">
+      <a href="https://raw.githubusercontent.com/Astrid-Media-Player/art/df1ccacf0d4454d81d47f39e1dea22b3b3f3d194/marketing/sources/captures/playback.webp">
         <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Astrid-Media-Player/art/db94344524c0b246f7989b5d753ff7e84bbfc479/marketing/gallery/playback-dark.webp">
-          <img src="https://raw.githubusercontent.com/Astrid-Media-Player/art/db94344524c0b246f7989b5d753ff7e84bbfc479/marketing/gallery/playback-light.webp" alt="Big Buck Bunny paused with the playback controls visible" width="100%">
+          <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Astrid-Media-Player/art/df1ccacf0d4454d81d47f39e1dea22b3b3f3d194/marketing/gallery/playback-dark.webp">
+          <img src="https://raw.githubusercontent.com/Astrid-Media-Player/art/df1ccacf0d4454d81d47f39e1dea22b3b3f3d194/marketing/gallery/playback-light.webp" alt="Big Buck Bunny paused with the playback controls visible" width="100%">
         </picture>
       </a>
     </td>
   </tr>
   <tr>
     <td width="50%">
-      <a href="https://raw.githubusercontent.com/Astrid-Media-Player/art/db94344524c0b246f7989b5d753ff7e84bbfc479/marketing/sources/captures/show-detail.webp">
+      <a href="https://raw.githubusercontent.com/Astrid-Media-Player/art/df1ccacf0d4454d81d47f39e1dea22b3b3f3d194/marketing/sources/captures/show-detail.webp">
         <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Astrid-Media-Player/art/db94344524c0b246f7989b5d753ff7e84bbfc479/marketing/gallery/show-detail-dark.webp">
-          <img src="https://raw.githubusercontent.com/Astrid-Media-Player/art/db94344524c0b246f7989b5d753ff7e84bbfc479/marketing/gallery/show-detail-light.webp" alt="Sherlock Holmes series overview and resume point" width="100%">
+          <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Astrid-Media-Player/art/df1ccacf0d4454d81d47f39e1dea22b3b3f3d194/marketing/gallery/show-detail-dark.webp">
+          <img src="https://raw.githubusercontent.com/Astrid-Media-Player/art/df1ccacf0d4454d81d47f39e1dea22b3b3f3d194/marketing/gallery/show-detail-light.webp" alt="Sherlock Holmes series overview and resume point" width="100%">
         </picture>
       </a>
     </td>
     <td width="50%">
-      <a href="https://raw.githubusercontent.com/Astrid-Media-Player/art/db94344524c0b246f7989b5d753ff7e84bbfc479/marketing/sources/captures/episode-detail.webp">
+      <a href="https://raw.githubusercontent.com/Astrid-Media-Player/art/df1ccacf0d4454d81d47f39e1dea22b3b3f3d194/marketing/sources/captures/episode-detail.webp">
         <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Astrid-Media-Player/art/db94344524c0b246f7989b5d753ff7e84bbfc479/marketing/gallery/episode-detail-dark.webp">
-          <img src="https://raw.githubusercontent.com/Astrid-Media-Player/art/db94344524c0b246f7989b5d753ff7e84bbfc479/marketing/gallery/episode-detail-light.webp" alt="The Case of Lady Beryl with episode details and playback options" width="100%">
+          <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Astrid-Media-Player/art/df1ccacf0d4454d81d47f39e1dea22b3b3f3d194/marketing/gallery/episode-detail-dark.webp">
+          <img src="https://raw.githubusercontent.com/Astrid-Media-Player/art/df1ccacf0d4454d81d47f39e1dea22b3b3f3d194/marketing/gallery/episode-detail-light.webp" alt="The Case of Lady Beryl with episode details and playback options" width="100%">
         </picture>
       </a>
     </td>
   </tr>
 </table>
 
-<a href="https://raw.githubusercontent.com/Astrid-Media-Player/art/db94344524c0b246f7989b5d753ff7e84bbfc479/marketing/sources/captures/listening.webp">
+<a href="https://raw.githubusercontent.com/Astrid-Media-Player/art/df1ccacf0d4454d81d47f39e1dea22b3b3f3d194/marketing/sources/captures/listening.webp">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Astrid-Media-Player/art/db94344524c0b246f7989b5d753ff7e84bbfc479/marketing/gallery/listening-dark.webp">
-    <img src="https://raw.githubusercontent.com/Astrid-Media-Player/art/db94344524c0b246f7989b5d753ff7e84bbfc479/marketing/gallery/listening-light.webp" alt="Pride and Prejudice in the audiobook player with chapters, speed and sleep timer" width="100%">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Astrid-Media-Player/art/df1ccacf0d4454d81d47f39e1dea22b3b3f3d194/marketing/gallery/listening-dark.webp">
+    <img src="https://raw.githubusercontent.com/Astrid-Media-Player/art/df1ccacf0d4454d81d47f39e1dea22b3b3f3d194/marketing/gallery/listening-light.webp" alt="Pride and Prejudice in the audiobook player with chapters, speed and sleep timer" width="100%">
   </picture>
 </a>
 
-<details>
-<summary>Connecting and signing in to Silo</summary>
-
-<table align="center">
-  <tr>
-    <td width="50%">
-      <a href="https://raw.githubusercontent.com/Astrid-Media-Player/art/db94344524c0b246f7989b5d753ff7e84bbfc479/marketing/sources/captures/connect.webp">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Astrid-Media-Player/art/db94344524c0b246f7989b5d753ff7e84bbfc479/marketing/gallery/connect-dark.webp">
-          <img src="https://raw.githubusercontent.com/Astrid-Media-Player/art/db94344524c0b246f7989b5d753ff7e84bbfc479/marketing/gallery/connect-light.webp" alt="Connect to Silo with a server address" width="100%">
-        </picture>
-      </a>
-    </td>
-    <td width="50%">
-      <a href="https://raw.githubusercontent.com/Astrid-Media-Player/art/db94344524c0b246f7989b5d753ff7e84bbfc479/marketing/sources/captures/sign-in.webp">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Astrid-Media-Player/art/db94344524c0b246f7989b5d753ff7e84bbfc479/marketing/gallery/sign-in-dark.webp">
-          <img src="https://raw.githubusercontent.com/Astrid-Media-Player/art/db94344524c0b246f7989b5d753ff7e84bbfc479/marketing/gallery/sign-in-light.webp" alt="Sign in to the Silo demo with a password or device code" width="100%">
-        </picture>
-      </a>
-    </td>
-  </tr>
-</table>
-
-</details>
+<a href="https://raw.githubusercontent.com/Astrid-Media-Player/art/df1ccacf0d4454d81d47f39e1dea22b3b3f3d194/marketing/sources/captures/connect.webp">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Astrid-Media-Player/art/df1ccacf0d4454d81d47f39e1dea22b3b3f3d194/marketing/gallery/connect-dark.webp">
+    <img src="https://raw.githubusercontent.com/Astrid-Media-Player/art/df1ccacf0d4454d81d47f39e1dea22b3b3f3d194/marketing/gallery/connect-light.webp" alt="Connect to Silo with a server address" width="100%">
+  </picture>
+</a>
 
 [Big Buck Bunny](https://peach.blender.org/about/) © 2008 Blender Foundation / [www.bigbuckbunny.org](https://www.bigbuckbunny.org/), [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Screenshots are cropped and scaled. The television views feature [Sherlock Holmes (1954)](https://www.fesfilms.com/public-domain/television/sh.html).
 
