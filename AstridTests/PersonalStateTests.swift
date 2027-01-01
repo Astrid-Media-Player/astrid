@@ -144,6 +144,20 @@ struct PersonalStateTests {
         #expect(saved.toast == WebToast(kind: "ratingSaved", message: "You rated “Heat” 4.5 out of 5."))
         #expect(controller.titleState(model).toast == nil)
 
+        try #require(model.beginTitleAction())
+        let busySave = try await controller.handleTitleActions(rate)
+        let busyRemoval = try await controller.handleTitleActions(remove)
+        #expect(busySave.toast == WebToast(
+            kind: "failed", message: "Could not save your rating for “Heat”.",
+            detail: "Wait for the other change to finish, then try again."))
+        #expect(busyRemoval.toast == WebToast(
+            kind: "failed", message: "Could not remove your rating for “Heat”.",
+            detail: "Wait for the other change to finish, then try again."))
+        #expect(busyRemoval.detail?.viewerState.rating == 9)
+        #expect(SiloStubRegistry.shared.captured(host: host).count == 1)
+        #expect(model.isApplyingAction)
+        model.endTitleAction()
+
         let refusedRemoval = try await controller.handleTitleActions(remove)
         #expect(refusedRemoval.detail?.viewerState.rating == 9)
         #expect(refusedRemoval.toast?.kind == "failed")

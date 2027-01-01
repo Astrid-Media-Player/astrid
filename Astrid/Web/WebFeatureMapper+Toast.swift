@@ -52,18 +52,31 @@ extension WebFeatureMapper {
             return WebToast(
                 kind: "watchlistRemoved",
                 message: L10n.string("Removed “{title}” from your watchlist.", arguments: title))
-        case .ratingSaved(let rating):
+        case .rating(let rating):
+            return ratingToast(rating, for: attempt)
+        case .failed(let failure):
+            return failedToast(failure, for: attempt)
+        }
+    }
+
+    private static func ratingToast(
+        _ outcome: TitleDetailModel.RatingToast, for attempt: TitleActionAttempt
+    ) -> WebToast {
+        switch outcome {
+        case .saved(let rating):
             let stars = (Double(rating) / 2).formatted(.number.locale(L10nFormat.locale))
             return WebToast(
                 kind: "ratingSaved",
                 message: L10n.string(
                     "You rated “{title}” {stars} out of 5.", arguments: ["title": attempt.subject, "stars": stars]))
-        case .ratingRemoved:
+        case .removed:
             return WebToast(
                 kind: "ratingRemoved",
-                message: L10n.string("Removed your rating for “{title}”.", arguments: title))
-        case .failed(let failure):
-            return failedToast(failure, for: attempt)
+                message: L10n.string("Removed your rating for “{title}”.", arguments: ["title": attempt.subject]))
+        case .busy:
+            return WebToast(
+                kind: "failed", message: refusal(attempt),
+                detail: L10n.string("Wait for the other change to finish, then try again."))
         }
     }
 

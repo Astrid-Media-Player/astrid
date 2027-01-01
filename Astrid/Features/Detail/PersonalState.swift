@@ -107,11 +107,14 @@ extension HomeClient: PersonalStateWriting {
 extension TitleDetailModel {
     /// Rates the title from 1 to 10, or removes the rating with nil.
     func setRating(_ rating: Int?) async -> ActionResult {
+        guard !isApplyingAction else {
+            return ActionResult(changed: false, toast: .rating(.busy))
+        }
         var result = await writePersonalState { client, scope in
             try await client.setRating(rating, itemID: itemID, scope)
         } apply: { $0.userRating = rating }
         if result.changed {
-            result.toast = rating.map(Toast.ratingSaved) ?? .ratingRemoved
+            result.toast = .rating(rating.map(RatingToast.saved) ?? .removed)
         }
         return result
     }
