@@ -102,32 +102,66 @@ interface SearchAnswer {
   matches: LiveTVMatches;
 }
 
+interface DisplayedAnswer {
+  answer: SearchAnswer;
+  hasRows: boolean;
+  request: string;
+  refinementQuery?: string;
+  refining: boolean;
+}
+
 export function useSearchPresentation(
   search: Pick<CommandState<SearchState>, "data" | "error" | "settled">,
   matches: LiveTVMatches,
   request: string,
   hintDelay: number,
   active = true,
+  refinementQuery?: string,
 ) {
   const { data, error, settled } = search;
   const hasCatalogueRows = Boolean(data?.items.length || data?.people.length || data?.hasMore);
   const failed = Boolean(error || data?.failure);
   const awaitingChannels = !failed && (matches.isDue || (!hasCatalogueRows && !matches.settled));
   const pending = !settled || awaitingChannels;
-  const loading = useSearchFeedback(pending, request, hintDelay, active);
+  const previous = useRef<DisplayedAnswer>();
+  const last = previous.current;
+  const refining =
+    refinementQuery !== undefined &&
+    last?.refinementQuery === refinementQuery &&
+    (last.request !== request || last.refining);
+  const loading = useSearchFeedback(pending, request, hintDelay, active && !refining);
   const current: SearchAnswer | undefined =
     active && !pending && !loading ? { data, error, matches } : undefined;
-  const previous = useRef<SearchAnswer>();
   useLayoutEffect(() => {
     if (!active) previous.current = undefined;
     else if (current) {
-      previous.current =
-        !failed && (hasCatalogueRows || matches.items.length) ? current : undefined;
+      previous.current = {
+        answer: current,
+        hasRows: !failed && (hasCatalogueRows || matches.items.length > 0),
+        request,
+        refinementQuery,
+        refining: false,
+      };
+    } else if (refining && last) {
+      // Returning to the displayed filter can still supersede an in-flight read.
+      previous.current = { ...last, refining: true };
     }
-  }, [active, current, failed, hasCatalogueRows, matches.items.length]);
+  }, [
+    active,
+    current,
+    failed,
+    hasCatalogueRows,
+    last,
+    matches.items.length,
+    refinementQuery,
+    refining,
+    request,
+  ]);
 
   return {
-    answer: active ? (current ?? previous.current) : undefined,
+    answer: active
+      ? (current ?? (refining || last?.hasRows ? last?.answer : undefined))
+      : undefined,
     isCurrent: current !== undefined,
     loading,
     pending: active && pending,

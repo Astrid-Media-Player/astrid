@@ -454,8 +454,11 @@ export function HomeShell({
   // The scrolling page element and the per-page scroll memory: returning to a
   // page (Back, a title's neighbour, after playback) restores where it was.
   const pageRef = useRef<HTMLElement>(null);
-  const scrollKey = routeKey(route);
-  // Search refinements keep the same view, with scroll memory for each query and scope.
+  // A filter refines the current query without navigating the scrolling page.
+  const scrollKey = routeKey(
+    route.kind === "search" && route.query.trim() ? { ...route, scope: undefined } : route,
+  );
+  // Search refinements keep the same view, with scroll memory for each query.
   const pageKey =
     route.kind === "search"
       ? route.query.trim()
@@ -848,12 +851,14 @@ export function HomeShell({
   }, [menuOpen]);
 
   const searchLocation = route.kind === "search" ? route : null;
+  const submittedQuery = searchLocation?.query;
+  const submittedScope = searchLocation?.scope;
   useEffect(() => {
-    if (searchLocation) {
-      setSearchText(searchLocation.query);
-      setSearchScope(searchLocation.scope);
-    }
-  }, [searchLocation]);
+    if (submittedQuery !== undefined) setSearchText(submittedQuery);
+  }, [submittedQuery]);
+  useEffect(() => {
+    if (submittedQuery !== undefined) setSearchScope(submittedScope);
+  }, [submittedQuery, submittedScope]);
 
   const submitSearch = (query: string, scope: SearchScope) => {
     const from = searchLocation ? searchLocation.from : route;
