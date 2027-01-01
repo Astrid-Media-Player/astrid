@@ -452,7 +452,6 @@ function LibraryTitlesTab({
             sort={sort}
             onSortChange={onSortChange}
             onChange={onFiltersChange}
-            selectButton={titles.button}
           />,
         )}
         <div className="astrid-library__panel">

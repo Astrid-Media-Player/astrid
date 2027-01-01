@@ -294,7 +294,6 @@ export function PersonScreen({
           {titles.toolbar(
             <div className="astrid-page__heading">
               <h2 className="astrid-detail__section-title">{t("Titles")}</h2>
-              {titles.button}
             </div>,
           )}
           <PosterGrid
