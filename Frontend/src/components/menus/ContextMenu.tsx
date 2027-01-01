@@ -31,6 +31,7 @@ export interface ContextMenuProps {
   disabled?: boolean;
   items: ContextMenuItem[];
   onSelect: (id: string) => void;
+  onOpen?: () => void;
   /** The menu opens on this event; defaults to right-click. `"trigger"` opens
    * on a click of a descendant `[aria-haspopup]` element and anchors the menu
    * to that element's bottom-right corner. */
@@ -98,6 +99,7 @@ export function ContextMenu({
   disabled: disabledProp,
   items,
   onSelect,
+  onOpen,
   trigger = "contextmenu",
   itemDetail,
   openOnSelector,
@@ -237,6 +239,7 @@ export function ContextMenu({
         return;
       }
       setAnchor({ x: rect.right, y: rect.bottom + 4 });
+      onOpen?.();
       return;
     }
     event.preventDefault();
@@ -249,6 +252,7 @@ export function ContextMenu({
       null;
     setAnchor({ x: event.clientX, y: event.clientY });
     setSubmenu(null);
+    onOpen?.();
   };
 
   const openFromKeyboard = (event: React.KeyboardEvent) => {
@@ -261,6 +265,7 @@ export function ContextMenu({
     triggerRef.current = target;
     const rect = target.getBoundingClientRect();
     setAnchor({ x: rect.left + 12, y: Math.min(rect.bottom, rect.top + 48) });
+    onOpen?.();
   };
 
   const openSubmenu = (item: ContextMenuItem, button: HTMLButtonElement, focusFirst: boolean) => {

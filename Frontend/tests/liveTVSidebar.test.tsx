@@ -24,8 +24,9 @@ afterEach(() => {
   localStorage.clear();
 });
 
-it("shows Live TV only while the profile has channels, and keeps its place", async () => {
-  writeSidebarLayout(scope, { pinned: ["liveTV"], order: null, hidden: [] });
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+async function mountShell(availability: string) {
   const results: Record<string, unknown> = {
     [Commands.homeLayout]: {
       schema: "home.state.v1",
@@ -36,18 +37,27 @@ it("shows Live TV only while the profile has channels, and keeps its place", asy
       librariesLoaded: true,
       rows: [],
     },
-    [Commands.liveTVState]: { availability: "notAllowed", playsLiveSources: false },
+    [Commands.liveTVState]: { availability, playsLiveSources: false },
     [Commands.liveTVHomeRows]: { rows: [], clockOffsetMs: 0 },
     [Commands.getFullScreen]: false,
     "preferences.appearance": {},
   };
+  let resolveLineup: (() => void) | undefined;
   const { receive, bridge } = createShim((request) => {
+    if (request.command === Commands.liveTVLineup) {
+      resolveLineup = () =>
+        receive({
+          id: request.id,
+          ok: true,
+          result: { collections: [], groups: [], clockOffsetMs: 0, timeZone: "UTC" },
+        });
+      return;
+    }
     const result = results[request.command];
     if (result !== undefined) {
       queueMicrotask(() => receive({ id: request.id, ok: true, result }));
     }
   });
-  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -59,10 +69,6 @@ it("shows Live TV only while the profile has channels, and keeps its place", asy
     );
     await settle();
   });
-  const rows = () =>
-    Array.from(container.querySelectorAll(".astrid-sidebar__row")).map((row) =>
-      row.textContent?.trim(),
-    );
   const become = (availability: string) =>
     act(async () => {
       receive({
@@ -71,6 +77,16 @@ it("shows Live TV only while the profile has channels, and keeps its place", asy
       });
       await settle();
     });
+  return { container, root, become, resolveLineup: () => resolveLineup };
+}
+
+it("shows Live TV only while the profile has channels, and keeps its place", async () => {
+  writeSidebarLayout(scope, { pinned: ["liveTV"], order: null, hidden: [] });
+  const { container, root, become } = await mountShell("notAllowed");
+  const rows = () =>
+    Array.from(container.querySelectorAll(".astrid-sidebar__row")).map((row) =>
+      row.textContent?.trim(),
+    );
 
   expect(rows()).toContain("Films");
   expect(rows()).not.toContain("Live TV");
@@ -84,4 +100,40 @@ it("shows Live TV only while the profile has channels, and keeps its place", asy
   await become("available");
   expect(rows().indexOf("Live TV")).toBeLessThan(rows().indexOf("Films"));
   await act(async () => root.unmount());
+});
+
+it("opens Live TV customisation from the sidebar menu without navigating", async () => {
+  const { container, root, resolveLineup } = await mountShell("available");
+  try {
+    const liveTVRow = Array.from(
+      container.querySelectorAll<HTMLButtonElement>(".astrid-sidebar__row"),
+    ).find((row) => row.textContent?.trim() === "Live TV")!;
+    const menuItem = () =>
+      document.querySelector<HTMLButtonElement>(
+        '[role="menuitem"][data-item-id="customiseLiveTV"]',
+      );
+    expect(resolveLineup()).toBeUndefined();
+
+    await act(async () => {
+      liveTVRow.focus();
+      liveTVRow.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true }),
+      );
+    });
+    expect(menuItem()?.textContent).toBe("Customise Live TV");
+    expect(menuItem()?.disabled).toBe(true);
+
+    await act(async () => {
+      resolveLineup()?.();
+      await settle();
+    });
+    expect(menuItem()?.disabled).toBe(false);
+    await act(async () => menuItem()?.click());
+    expect(document.querySelector(".astrid-collection-sheet h2")?.textContent).toBe(
+      "Customise Live TV",
+    );
+    expect(container.querySelector('[aria-current="page"]')?.textContent?.trim()).toBe("Home");
+  } finally {
+    await act(async () => root.unmount());
+  }
 });

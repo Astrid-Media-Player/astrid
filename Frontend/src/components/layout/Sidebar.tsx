@@ -56,6 +56,7 @@ export interface SidebarProps {
           separatorBefore?: boolean;
         }[];
         onSelect: (action: string) => void;
+        onOpen?: () => void;
       }
     | undefined;
   /** The currently selected destination id. */
@@ -229,6 +230,7 @@ function SidebarGroupList({
             key={destination.id}
             items={menu.items}
             onSelect={menu.onSelect}
+            onOpen={menu.onOpen}
             surface="chrome"
           >
             {row}
