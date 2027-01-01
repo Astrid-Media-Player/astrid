@@ -1586,7 +1586,9 @@ export interface TitleDetailPayload {
   playLabel?: string;
   /** Saved playback for the primary series target (playItemID). */
   seriesResume?: {
-    code?: string;
+    seasonNumber?: number;
+    episodeNumber?: number;
+    episodeNumberEnd?: number;
     title?: string;
     fraction?: number;
     remainingMinutes?: number;

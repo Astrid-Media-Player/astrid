@@ -107,6 +107,19 @@ const seriesDetail: TitleDetailPayload = {
   playUnavailableReason: undefined,
 };
 
+const resumingSeries: TitleDetailPayload = {
+  ...seriesDetail,
+  playItemID: episode.id,
+  playLabel: "Resume",
+  seriesResume: {
+    title: episode.title,
+    seasonNumber: 1,
+    episodeNumber: 1,
+    fraction: 0.4,
+    remainingMinutes: 27,
+  },
+};
+
 const eligibility: DownloadEligibility = {
   schema: "downloads.eligibility.v1",
   itemID: "series:severance",
@@ -131,13 +144,20 @@ const emptyLibrary: DownloadsLibraryState = {
   isSyncing: false,
 };
 
-async function mount(library: DownloadsLibraryState, serverUnavailable = false) {
+async function mount(
+  library: DownloadsLibraryState,
+  serverUnavailable = false,
+  {
+    detail = seriesDetail,
+    openTitle = () => {},
+  }: { detail?: TitleDetailPayload; openTitle?: (id: string) => void } = {},
+) {
   const requests: BridgeRequest[] = [];
   const state: TitleDetailState = {
     schema: "title.state.v1",
     loading: "loaded",
     itemID: seriesDetail.id,
-    detail: seriesDetail,
+    detail,
     seasons: [season],
     episodesBySeason: { "1": [episode] },
     isLoadingSeasons: false,
@@ -163,7 +183,7 @@ async function mount(library: DownloadsLibraryState, serverUnavailable = false) 
         <TitleDetailScreen
           itemID={seriesDetail.id}
           openPerson={() => {}}
-          openTitle={() => {}}
+          openTitle={openTitle}
           serverUnavailable={serverUnavailable}
         />
       </BridgeProvider>,
@@ -201,6 +221,108 @@ function menuItem(label: string): HTMLButtonElement | undefined {
 
 afterEach(() => {
   document.body.innerHTML = "";
+});
+
+describe("Current episode in series detail", () => {
+  it("opens the resolved episode separately from resuming series playback", async () => {
+    const episodeID = "episode:double";
+    const opened: string[] = [];
+    const h = await mount(emptyLibrary, false, {
+      detail: {
+        ...resumingSeries,
+        playItemID: episodeID,
+        seriesResume: {
+          title: "Crossing the Line",
+          seasonNumber: 2,
+          episodeNumber: 4,
+          episodeNumberEnd: 5,
+          fraction: 0.4,
+          remainingMinutes: 72,
+        },
+      },
+      openTitle: (id) => opened.push(id),
+    });
+    const card = h.container.querySelector(".astrid-detail__resume");
+    const title = card?.querySelector<HTMLButtonElement>("h2 button");
+    const resume = card?.querySelector<HTMLButtonElement>('button[data-variant="primary"]');
+    const progress = card?.querySelector('[role="progressbar"]');
+
+    expect(card?.textContent).toContain("Season 2 Episodes 4–5");
+    expect(title?.textContent).toBe("Crossing the Line");
+    expect(resume?.textContent).toBe("Resume");
+    expect(resume?.getAttribute("aria-label")).toBe("Resume Crossing the Line");
+    expect(progress?.getAttribute("aria-valuenow")).toBe("40");
+    expect(progress?.getAttribute("aria-valuetext")).toBe("40% watched");
+    expect(card?.textContent).toContain("1h 12m left");
+
+    await act(async () => title?.click());
+    expect(opened).toEqual([episodeID]);
+    expect(h.requests.some(({ command }) => command === Commands.titlePlay)).toBe(false);
+    expect(h.requests.some(({ command }) => command === Commands.downloadsPlay)).toBe(false);
+
+    await act(async () => resume?.click());
+    expect(opened).toEqual([episodeID]);
+    expect(
+      h.requests
+        .filter(({ command }) => command === Commands.titlePlay)
+        .map(({ payload }) => payload),
+    ).toEqual([{ itemID: seriesDetail.id, target: "primary" }]);
+    await h.cleanup();
+  });
+
+  it("keeps episode navigation and resume when the metadata and progress are missing", async () => {
+    const opened: string[] = [];
+    const h = await mount(emptyLibrary, false, {
+      detail: { ...resumingSeries, seriesResume: {} },
+      openTitle: (id) => opened.push(id),
+    });
+    const card = h.container.querySelector(".astrid-detail__resume");
+    const title = card?.querySelector<HTMLButtonElement>("h2 button");
+    expect(title?.textContent).toBe("Episode details");
+    expect(card?.querySelector(".astrid-detail__resume-numbering")).toBeNull();
+    expect(card?.querySelector(".astrid-detail__resume-time")).toBeNull();
+    expect(card?.querySelector('button[data-variant="primary"]')?.textContent).toBe("Resume");
+    await act(async () => title?.click());
+    expect(opened).toEqual([episode.id]);
+    await h.cleanup();
+  });
+
+  it("keeps navigation and local playback without showing server progress for a download", async () => {
+    const opened: string[] = [];
+    const h = await mount({ ...emptyLibrary, entries: [localEpisodeRecord()] }, false, {
+      detail: resumingSeries,
+      openTitle: (id) => opened.push(id),
+    });
+    const card = h.container.querySelector(".astrid-detail__resume");
+    const title = card?.querySelector<HTMLButtonElement>("h2 button");
+    const play = card?.querySelector<HTMLButtonElement>('button[data-variant="primary"]');
+    expect(card?.textContent).toContain("Season 1 Episode 1");
+    expect(play?.textContent).toBe("Play Download");
+    expect(card?.querySelector('[role="progressbar"]')).toBeNull();
+    expect(card?.textContent).not.toContain("27 min left");
+    await act(async () => title?.click());
+    expect(opened).toEqual([episode.id]);
+    expect(h.requests.some(({ command }) => command === Commands.downloadsPlay)).toBe(false);
+    await act(async () => play?.click());
+    expect(
+      h.requests
+        .filter(({ command }) => command === Commands.downloadsPlay)
+        .map(({ payload }) => payload),
+    ).toEqual([{ downloadID: "dl-ep" }]);
+    expect(h.requests.some(({ command }) => command === Commands.titlePlay)).toBe(false);
+
+    const playOptions = card?.querySelector<HTMLButtonElement>('[aria-label="Play options"]');
+    await act(async () => playOptions?.click());
+    const fromServer = menuItem(t("Play from Server"));
+    expect(fromServer).toBeDefined();
+    await act(async () => fromServer?.click());
+    expect(
+      h.requests
+        .filter(({ command }) => command === Commands.titlePlay)
+        .map(({ payload }) => payload),
+    ).toEqual([{ itemID: seriesDetail.id, target: "primary", source: "server" }]);
+    await h.cleanup();
+  });
 });
 
 describe("Episode listing playback source", () => {

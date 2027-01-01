@@ -239,7 +239,9 @@ struct TitleDetailPlaybackTests {
         let payload = WebSessionController.titleDetail(detail, model: page)
         #expect(page.playResolution?.plan?.targetEpisodeID == "e2")
         #expect(payload.playItemID == "e2")
-        #expect(payload.seriesResume?.code == "S1 E2")
+        #expect(payload.seriesResume?.seasonNumber == 1)
+        #expect(payload.seriesResume?.episodeNumber == 2)
+        #expect(payload.seriesResume?.episodeNumberEnd == nil)
         #expect(payload.seriesResume?.title == "Episode 2")
         #expect(payload.seriesResume?.fraction == 600.0 / 2700)
         #expect(payload.seriesResume?.remainingMinutes == 35)
@@ -280,7 +282,9 @@ struct TitleDetailPlaybackTests {
         await page.load()
         let detail = try #require(page.detail)
         let initial = try #require(WebSessionController.titleDetail(detail, model: page).seriesResume)
-        #expect(initial.code == nil)
+        #expect(initial.seasonNumber == nil)
+        #expect(initial.episodeNumber == nil)
+        #expect(initial.episodeNumberEnd == nil)
         #expect(initial.title == nil)
         #expect(initial.fraction == nil)
         #expect(initial.remainingMinutes == nil)
@@ -307,7 +311,8 @@ struct TitleDetailPlaybackTests {
             await page.load()
             let detail = try #require(page.detail)
             let resume = try #require(WebSessionController.titleDetail(detail, model: page).seriesResume)
-            #expect(resume.code == (season == 0 ? "S0 E2" : nil))
+            #expect(resume.seasonNumber == (season == 0 ? 0 : nil))
+            #expect(resume.episodeNumber == (season == 0 ? 2 : nil))
         }
     }
 
@@ -322,7 +327,9 @@ struct TitleDetailPlaybackTests {
         let payload = WebSessionController.titleDetail(detail, model: page)
         #expect(payload.playItemID == "pair")
         #expect(payload.seriesResume?.title == "Episode 1")
-        #expect(payload.seriesResume?.code == "S1 E1–E2")
+        #expect(payload.seriesResume?.seasonNumber == 1)
+        #expect(payload.seriesResume?.episodeNumber == 1)
+        #expect(payload.seriesResume?.episodeNumberEnd == 2)
         #expect(payload.seriesResume?.fraction == 0.25)
         #expect(payload.seriesResume?.remainingMinutes == 15)
     }

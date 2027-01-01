@@ -116,7 +116,9 @@ extension WebSessionController {
 
 /// Derived from the same selection as the series primary action.
 nonisolated struct WebSeriesResume: Codable, Equatable, Sendable {
-    let code: String?
+    let seasonNumber: Int?
+    let episodeNumber: Int?
+    let episodeNumberEnd: Int?
     let title: String?
     let fraction: Double?
     let remainingMinutes: Int?
@@ -131,7 +133,15 @@ nonisolated struct WebSeriesResume: Codable, Equatable, Sendable {
         // A missing season number also decodes as zero. Confirm it against the season listing.
         let knownSeason = episode.seasonNumber > 0 || (episode.seasonNumber == 0
             && model.episodesBySeason[0]?.contains(where: { $0.id == episode.id }) == true)
-        code = knownSeason && episode.episodeNumber > 0 ? episode.numbering : nil
+        if knownSeason, episode.episodeNumber > 0 {
+            seasonNumber = episode.seasonNumber
+            episodeNumber = episode.episodeNumber
+            episodeNumberEnd = episode.episodeNumberEnd.flatMap { $0 > episode.episodeNumber ? $0 : nil }
+        } else {
+            seasonNumber = nil
+            episodeNumber = nil
+            episodeNumberEnd = nil
+        }
         let name = episode.title.trimmingCharacters(in: .whitespacesAndNewlines)
         title = name.isEmpty ? nil : name
         if let duration = selection.resumeDurationSeconds, duration.isFinite, duration > position {

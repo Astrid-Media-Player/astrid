@@ -15,6 +15,7 @@ import type { TitleTrackChoice } from "../../bridge/types";
 import { Tooltip } from "../../components/common/Tooltip";
 import { Button } from "../../components/common/Button";
 import { useAppearance } from "../../appearance";
+import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Commands, Events } from "../../bridge/types";
 import type {
@@ -451,7 +452,17 @@ export function TitleDetailScreen({
       : detail.isSeries
         ? playableSeriesPlayEpisode?.downloadID
         : undefined;
-  const resume = primaryOfflineDownloadID ? undefined : detail.seriesResume;
+  const seriesResume = detail.seriesResume;
+  // Downloads resume from a locally saved position that the library payload does not expose.
+  const resume =
+    seriesResume && detail.playItemID && (detail.playLabel || primaryOfflineDownloadID)
+      ? {
+          ...seriesResume,
+          episodeID: detail.playItemID,
+          fraction: primaryOfflineDownloadID ? undefined : seriesResume.fraction,
+          remainingMinutes: primaryOfflineDownloadID ? undefined : seriesResume.remainingMinutes,
+        }
+      : undefined;
   const seasonsForDialog = seasons.map((season) => ({
     seasonNumber: season.seasonNumber,
     label: season.label || t("Season {number}", { number: String(season.seasonNumber) }),
@@ -1073,6 +1084,37 @@ export function TitleDetailScreen({
       />
     );
   }
+  const primaryPlayButton =
+    detail.playLabel || detail.isSeries || primaryOfflineDownloadID ? (
+      <Button
+        variant="primary"
+        size="lg"
+        icon="play"
+        disabled={!detail.playLabel && !primaryOfflineDownloadID}
+        aria-label={
+          resume?.title && !primaryOfflineDownloadID
+            ? t("Resume {title}", { title: resume.title })
+            : undefined
+        }
+        onClick={() => {
+          if (primaryOfflineDownloadID) playOffline(primaryOfflineDownloadID);
+          else play("primary");
+        }}
+        menu={
+          primaryOfflineDownloadID && detail.playLabel
+            ? {
+                label: t("Play options"),
+                items: [playFromServerMenuItem({ disabled: isServerUnavailable })],
+                onSelect: (id) => {
+                  if (id === "online") play("primary", undefined, undefined, "server");
+                },
+              }
+            : undefined
+        }
+      >
+        {primaryOfflineDownloadID ? t("Play Download") : detail.playLabel || t("Play")}
+      </Button>
+    ) : null;
   return (
     <div className="astrid-detail">
       {detail.isEpisode ? (
@@ -1198,36 +1240,15 @@ export function TitleDetailScreen({
               )}
             </div>
 
+            {resume ? (
+              <SeriesResume
+                resume={resume}
+                onOpen={() => openTitle(resume.episodeID)}
+                playbackAction={primaryPlayButton}
+              />
+            ) : null}
             <div className="astrid-detail__actions">
-              {detail.playLabel || detail.isSeries || primaryOfflineDownloadID ? (
-                <Button
-                  variant="primary"
-                  size="lg"
-                  icon="play"
-                  disabled={!detail.playLabel && !primaryOfflineDownloadID}
-                  onClick={() => {
-                    if (primaryOfflineDownloadID) playOffline(primaryOfflineDownloadID);
-                    else play("primary");
-                  }}
-                  menu={
-                    primaryOfflineDownloadID && detail.playLabel
-                      ? {
-                          label: t("Play options"),
-                          items: [playFromServerMenuItem({ disabled: isServerUnavailable })],
-                          onSelect: (id) => {
-                            if (id === "online") play("primary", undefined, undefined, "server");
-                          },
-                        }
-                      : undefined
-                  }
-                >
-                  {primaryOfflineDownloadID
-                    ? t("Play Download")
-                    : resume?.code
-                      ? t("Resume {code}", { code: resume.code })
-                      : detail.playLabel || t("Play")}
-                </Button>
-              ) : null}
+              {resume ? null : primaryPlayButton}
               {detail.playUnavailableReason && !primaryOfflineDownloadID ? (
                 <span className="astrid-note">{detail.playUnavailableReason}</span>
               ) : null}
@@ -1401,7 +1422,6 @@ export function TitleDetailScreen({
               </ContextMenu>
             </div>
 
-            {resume && <SeriesResume resume={resume} />}
             {detail.isSeries && title.data?.itemID === itemID && (
               <UpcomingEpisodes
                 key={`upcoming-${detail.id}`}
@@ -2789,47 +2809,78 @@ function castKey(member: CastMemberPayload) {
 
 /** "Season 1 Episode 2" for an episode page, or empty when the server sent no
  * numbering. */
-function episodeLabel(detail: { seasonNumber?: number; episodeNumber?: number }): string {
-  const season = detail.seasonNumber;
-  const episode = detail.episodeNumber;
-  if (season === undefined || episode === undefined) return "";
+function episodeLabel({
+  seasonNumber,
+  episodeNumber,
+  episodeNumberEnd,
+}: {
+  seasonNumber?: number;
+  episodeNumber?: number;
+  episodeNumberEnd?: number;
+}): string {
+  if (seasonNumber === undefined || episodeNumber === undefined) return "";
+  const season = formatCount(seasonNumber);
+  const episode = formatCount(episodeNumber);
+  if (episodeNumberEnd !== undefined) {
+    return t("Season {season} Episodes {episode}–{end}", {
+      season,
+      episode,
+      end: formatCount(episodeNumberEnd),
+    });
+  }
   return t("Season {season} Episode {episode}", { season, episode });
 }
 
-function SeriesResume({ resume }: { resume: NonNullable<TitleDetailPayload["seriesResume"]> }) {
+function SeriesResume({
+  resume,
+  onOpen,
+  playbackAction,
+}: {
+  resume: NonNullable<TitleDetailPayload["seriesResume"]>;
+  onOpen: () => void;
+  playbackAction: ReactNode;
+}) {
   const { title, fraction, remainingMinutes } = resume;
-  if (!title && fraction === undefined && remainingMinutes === undefined) return null;
+  const numbering = episodeLabel(resume);
   return (
     <div className="astrid-detail__resume">
-      {title}
-      {fraction !== undefined || remainingMinutes !== undefined ? (
-        <div className="astrid-detail__resume-time">
-          {fraction !== undefined && (
-            <div
-              className="astrid-detail__resume-progress"
-              role="progressbar"
-              aria-label={t("Episode progress")}
-              aria-valuenow={fraction * 100}
-              aria-valuetext={t("{percent} watched", { percent: formatPercent(fraction) })}
-            >
-              <span style={{ width: `${fraction * 100}%` }} />
-            </div>
-          )}
-          {remainingMinutes !== undefined &&
-            t("{runtime} left", { runtime: runtimeLabel(remainingMinutes) })}
-        </div>
-      ) : null}
+      <div className="astrid-detail__resume-episode">
+        {numbering ? <span className="astrid-detail__resume-numbering">{numbering}</span> : null}
+        <h2 className="astrid-detail__resume-title">
+          <button type="button" onClick={onOpen}>
+            {title || t("Episode details")}
+          </button>
+        </h2>
+        {fraction !== undefined || remainingMinutes !== undefined ? (
+          <div className="astrid-detail__resume-time">
+            {fraction !== undefined && (
+              <div
+                className="astrid-detail__resume-progress"
+                role="progressbar"
+                aria-label={t("Episode progress")}
+                aria-valuenow={fraction * 100}
+                aria-valuetext={t("{percent} watched", { percent: formatPercent(fraction) })}
+              >
+                <span style={{ width: `${fraction * 100}%` }} />
+              </div>
+            )}
+            {remainingMinutes !== undefined &&
+              t("{runtime} left", { runtime: runtimeLabel(remainingMinutes) })}
+          </div>
+        ) : null}
+      </div>
+      {playbackAction}
     </div>
   );
 }
 
 function runtimeLabel(minutes: number) {
-  if (minutes < 60) return t("{minutes} min", { minutes });
-  const hours = Math.floor(minutes / 60);
+  if (minutes < 60) return t("{minutes} min", { minutes: formatCount(minutes) });
+  const hours = formatCount(Math.floor(minutes / 60));
   const remaining = minutes % 60;
   return remaining === 0
     ? t("{hours}h", { hours })
-    : t("{hours}h {minutes}m", { hours, minutes: remaining });
+    : t("{hours}h {minutes}m", { hours, minutes: formatCount(remaining) });
 }
 
 /** Formats the server's `YYYY-MM-DD` air date in the active locale, or empty
