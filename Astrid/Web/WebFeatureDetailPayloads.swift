@@ -272,6 +272,13 @@ nonisolated struct WebTitleDetailState: Codable, Equatable, Sendable {
 nonisolated struct WebToast: Codable, Equatable, Sendable {
     let kind: String
     let message: String
+    let detail: String?
+
+    init(kind: String, message: String, detail: String? = nil) {
+        self.kind = kind
+        self.message = message
+        self.detail = detail
+    }
 }
 
 // MARK: - Person

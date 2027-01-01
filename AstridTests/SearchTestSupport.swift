@@ -15,7 +15,9 @@ final class SearchStub: SearchReading, @unchecked Sendable {
     var people: [PersonSummary] = []
     private(set) var askedForPeople = false
     private(set) var requests: [SearchRequest] = []
+    private(set) var peopleQueries: [String] = []
     private(set) var peopleScopes: [String?] = []
+    private(set) var peopleLimits: [Int] = []
     private var firstPageRead = false
     /// Answers a title search in place of `titles` and `more`.
     var answer: ((SearchRequest) throws -> SearchPage)?
@@ -50,7 +52,9 @@ final class SearchStub: SearchReading, @unchecked Sendable {
     func searchPeople(
         _ scope: ProfileScope, query: String, mediaScope: String?, limit: Int
     ) async throws -> [PersonSummary] {
+        peopleQueries.append(query)
         peopleScopes.append(mediaScope)
+        peopleLimits.append(limit)
         askedForPeople = true
         return people
     }

@@ -1677,7 +1677,9 @@ selection is never overridden by an older continuation.
   (`Play from episode 1`, `Resume`, `Continue S1 E4`, …) from the page model's
   series-wide episode and rollup state. For a resume target, the current
   episode card puts the primary action beside the episode details link and
-  shows progress from the same native selection.
+  shows progress from the same native selection for streamed playback.
+  When Play Download is the primary action, the card hides progress because
+  the downloads library payload does not carry the locally saved position.
 - **Season cards** — each card has its own Play control resolved for that season
   only (`playResolution(forSeason:)`), so it never resumes an episode from
   another season. The season's server `play_content_id` is decoded but the

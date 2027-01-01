@@ -119,7 +119,9 @@ struct WebSessionControllerPlaybackStopTests {
         }
     }
 
-    private func makeController() throws -> WebSessionController {
+    private func makeController(
+        homeClient: any HomeReading = PlaybackStopHomeReadingStub()
+    ) throws -> WebSessionController {
         let container = try ModelContainer(
             for: SavedServer.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true)
@@ -132,7 +134,7 @@ struct WebSessionControllerPlaybackStopTests {
             id: "p-parent", name: "Parent", avatarURL: nil, hasPIN: false, isChild: false, isPrimary: true
         )
         controller.homeModel = HomeModel(
-            client: PlaybackStopHomeReadingStub(),
+            client: homeClient,
             baseURL: baseURL,
             profile: profile,
             accountName: "laura",
@@ -196,17 +198,41 @@ struct WebSessionControllerPlaybackStopTests {
     }
 
     @Test
-    func aPlaybackStopUserStateEventIsForwardedAndInvalidatesHome() async throws {
-        let controller = try makeController()
+    func aRemoteRewatchStopRefreshesTheServerSelectedEpisodeOnHome() async throws {
+        let sectionID = "default-continue-watching"
+        let seriesID = "series:severance"
+        let mainEpisodeID = "episode:severance-s06e02"
+        let rewatchID = "episode:severance-s01e02"
+        let layout = HomeLayout(sections: [
+            HomeSectionEntry(
+                id: sectionID, sectionType: "continue_watching", title: "Continue Watching",
+                titleKey: nil, titleArgs: nil, isFeatured: false, isCustom: false, itemLimit: nil)
+        ], includedSections: [])
+        let client = HomeStub(layout: layout)
+        // Card fields follow Silo's get_home_section_items_ok fixture.
+        func row(for episodeID: String, position: Int, played: Bool, updatedAt: String) -> Data {
+            Data("""
+            {"id":"\(sectionID)","section_type":"continue_watching","title":"Continue Watching",
+             "items":[{"content_id":"\(episodeID)","type":"episode","title":"Episode 2","series_id":"\(seriesID)",
+             "position_seconds":\(position),"duration_seconds":2700,"item_source":"in_progress",
+             "progress_updated_at":"\(updatedAt)","user_state":{"played":\(played)}}]}
+            """.utf8)
+        }
+        client.setSection(sectionID, to: row(
+            for: mainEpisodeID, position: 1200, played: false, updatedAt: "2026-01-02T03:04:05.000Z"))
+        let controller = try makeController(homeClient: client)
         let home = try #require(controller.homeModel)
         await home.load()
+        #expect(home.rows.first?.items.map(\.id) == [mainEpisodeID])
+        client.setSection(sectionID, to: row(
+            for: rewatchID, position: 300, played: true, updatedAt: "2026-01-03T03:04:05.000Z"))
         var emitted: [(event: String, payload: WebJSON?)] = []
         controller.emit = { event, payload in emitted.append((event, payload)) }
 
         controller.handleUserStateChanged(UserStateChangedEvent(
             profileID: "p-parent",
-            contentID: "episode:severance-s01e02",
-            seriesID: "series:severance",
+            contentID: rewatchID,
+            seriesID: seriesID,
             change: "progress",
             playbackStopped: true
         ))
@@ -214,10 +240,15 @@ struct WebSessionControllerPlaybackStopTests {
         let event = try #require(emitted.last(where: { $0.event == WebBridgeEvents.playbackProgressChanged }))
         let object = try #require(event.payload?.objectValue)
         #expect(object["schema"]?.stringValue == "playback.progressChanged.v1")
-        #expect(object["itemID"]?.stringValue == "episode:severance-s01e02")
-        #expect(object["seriesID"]?.stringValue == "series:severance")
+        #expect(object["itemID"]?.stringValue == rewatchID)
+        #expect(object["seriesID"]?.stringValue == seriesID)
         #expect(object["playbackStopped"]?.boolValue() == true)
         #expect(home.loading == .idle)
+        await home.load()
+
+        #expect(home.rows.first?.items.map(\.id) == [rewatchID])
+        #expect(home.rows.first?.items.first?.positionSeconds == 300)
+        #expect(home.rows.first?.items.first?.userState?.played == true)
     }
 
     @Test

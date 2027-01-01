@@ -297,7 +297,8 @@ watch-state write. The operations are not interchangeable:
   mark an item unwatched. The dismissal holds until the item is played again.
   Dismissing an episode or series drops the whole show from Continue Watching
   and Next Up until any episode of it is played again.
-- `undismissHomeItem` (`DELETE` on the same path) restores the card.
+- `undismissHomeItem` (`DELETE` on the same path) removes the dismissal. For a
+  series, Silo then chooses the card from current watch state.
 - `unmarkWatched` (`DELETE /api/v2/watched/{id}`), `removeHistoryEntries`,
   `syncProgress` and `addFavorite`/`removeFavorite` have different meanings
   and are not substitutes for hiding a card.
@@ -345,6 +346,47 @@ Source: `docs/architecture/api-contract.md`, `docs/catalog-api.md`,
 `docs/architecture/dropped-shows.md` and the `dismissHomeItem` /
 `undismissHomeItem` operations in `contracts/api/v2/openapi.json` in
 https://github.com/Silo-Server/silo-server (inspected 2026-12-15).
+
+### Selecting a different episode
+
+Silo builds Continue Watching from positive resume positions, including
+rewatches whose watched flag is already set. The Home row keeps one card per
+series. Among eligible resume points for the same series, Silo prefers recent
+progress and uses episode order to break a tie. A rewatch across seasons can
+therefore change the card while the other episode's position is still saved.
+Silo can also hide an older partial when a later episode has newer completed
+progress. A combined row prefers an eligible resume point over Next Up for
+the same series. Astrid displays the Home card Silo returns. Its separate
+series-detail resolver ranks episode data and reads recent progress, so the
+series Play button can disagree with Home: the recency lookup skips entries
+with `completed: true` even when an episode has a rewatch position. Opening
+an individual episode still uses its own saved position.
+
+As of Silo revision `9d10e1ac0891cd29f9b48de99a504e7945edfad9`, the published
+v2 contract has no write that selects the Continue Watching episode while
+preserving every resume point. Neither `getHomeCapabilities` nor
+`getProgressCapabilities` advertises episode selection.
+
+- `listProgress` is a read. `syncProgress` uploads playback samples and
+  applies timestamps and completion rules.
+- `clearResumePosition` preserves watched state and history but zeros the
+  selected item's saved position. `getProgressCapabilities` advertises that
+  clear, rewatch recording via Mark Watched, and batch watched edits.
+- `dismissHomeItem` and `undismissHomeItem` drop or restore the series as a
+  whole. Silo still selects the card when the series returns.
+
+A server-backed recovery needs a profile-scoped selection operation and a
+capability that advertises it. Silo would need to apply the selection to Home
+and the series play target, publish a profile change event, and validate that
+the selected episode still has accessible saved progress. This lets clients
+re-read both surfaces while retaining positions, watched flags and history.
+
+Sources: [catalog API](https://github.com/Silo-Server/silo-server/blob/9d10e1ac0891cd29f9b48de99a504e7945edfad9/docs/catalog-api.md#continue-watching-row),
+[OpenAPI](https://github.com/Silo-Server/silo-server/blob/9d10e1ac0891cd29f9b48de99a504e7945edfad9/contracts/api/v2/openapi.json),
+[Home capability fixture](https://github.com/Silo-Server/silo-server/blob/9d10e1ac0891cd29f9b48de99a504e7945edfad9/contracts/api/v2/fixtures/get_home_capabilities_ok.json),
+[progress capability fixture](https://github.com/Silo-Server/silo-server/blob/9d10e1ac0891cd29f9b48de99a504e7945edfad9/contracts/api/v2/fixtures/get_progress_capabilities_ok.json),
+[Home selection](https://github.com/Silo-Server/silo-server/blob/9d10e1ac0891cd29f9b48de99a504e7945edfad9/internal/sections/fetcher.go#L1139)
+and [superseded progress](https://github.com/Silo-Server/silo-server/blob/9d10e1ac0891cd29f9b48de99a504e7945edfad9/internal/catalog/continue_watching_progress.go#L364).
 
 ## 11c. API diagnostics
 

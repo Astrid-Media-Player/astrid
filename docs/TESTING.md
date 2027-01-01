@@ -7,35 +7,29 @@ temporary files and avoid shared mutable state or real user data.
 
 ## Development checks
 
-Run these from the repository root. The developer script checks and the
-formatter regression tests exercise different scripts. Run both when
-changing SwiftFormat tooling on macOS. See
-[Checks before pushing](../CONTRIBUTING.md#checks-before-pushing) for which
-ones a change needs.
+Use the [changed-area matrix](../CONTRIBUTING.md#checks-before-pushing)
+to choose gates. The table below lists prerequisites for individual commands.
 
 | Check | Command | Environment |
 | --- | --- | --- |
 | Full local suite | `Scripts/check.sh` or `Scripts/check.sh --all` | Full [development setup](../CONTRIBUTING.md#local-development) |
-| Swift tools, interface text and native tests | `Scripts/check.sh --swift` | macOS with Xcode and Node.js |
+| Swift tools, interface text and native tests | `Scripts/check.sh --swift` | macOS with Xcode, Node.js and Python 3 |
 | Frontend checks and asset comparison | `Scripts/check.sh --frontend` | Node.js from [`.nvmrc`](../.nvmrc) with frontend dependencies |
 | Workflow and shell checks | `Scripts/check-ci.sh` | actionlint and ShellCheck |
 | Staged whitespace and formatting | `Scripts/check-staged.sh` | Git, SwiftFormat or Biome as applicable |
-| Staged checks and error handling regression tests | `Scripts/test-checks.sh` | Git, SwiftFormat and installed frontend dependencies |
+| Staged checks and error handling regression tests | `Scripts/test-checks.sh` | Git, SwiftFormat, Node.js and installed frontend dependencies |
 | Swift source formatting | `Scripts/swiftformat.sh --lint` | macOS or Linux |
 | Formatter regression tests | `Scripts/check-swiftformat.sh` | macOS or Linux |
 | SwiftLint baseline | `Scripts/swiftlint.sh lint --strict` | macOS with SwiftLint 0.65.1 |
 | Launcher, lock and watcher | `Scripts/check-dev-scripts.sh` | macOS with Xcode, Node.js and installed frontend dependencies |
 | Native tests | `Scripts/test.sh` | macOS with Xcode, foreground only |
-| Interface text audit | `node Scripts/lib/audit-raw-strings.mjs` | Node.js from [`.nvmrc`](../.nvmrc) |
+| Interface text audit | `node Scripts/lib/audit-raw-strings.mjs` | Node.js from [`.nvmrc`](../.nvmrc), plus frontend dependencies unless using `--native` |
 | Persistence source audit | `Scripts/check-persistence.sh --source` | Python 3 |
 | Persistence regression suites | `Scripts/check-persistence.sh --tests` | macOS with Xcode, foreground only |
 | Packaged persistence checks | `Scripts/check-persistence.sh --app PATH` | macOS with a packaged `Astrid.app` |
 
-The full suite combines both targeted modes with workflow, shell, launcher,
-regression and staged checks. It does not install npm dependencies or
-regenerate the committed bundle. The staged check reads changed files from
-the index into a temporary directory and uses the staged formatting
-configurations. Review `git diff --cached` separately before committing.
+Set `ASTRID_VERBOSE=1` for individual successes in `Scripts/check-dev-scripts.sh`.
+Failures always name the affected check.
 
 For frontend changes, follow the [frontend commands](../Frontend/README.md#commands)
 from `Frontend/`. If a platform prerequisite is missing, run the independent
@@ -190,7 +184,7 @@ Verify real playback manually against [Playback](PLAYBACK.md) §§9.4 and 19.
 Run the Swift tests with `Scripts/test.sh`. It runs `xcodebuild test` in the
 foreground, waits for the process to exit and reports the real exit status; it
 writes the complete output to `build/astrid-tests.log` and prints a line-buffered
-progress stream as the run proceeds:
+summary with build errors. Individual successes stay in the log.
 
 ```sh
 Scripts/test.sh                        # the full AstridTests suite
@@ -199,7 +193,7 @@ Scripts/test.sh SuiteA SuiteB           # multiple suites in one run
 Scripts/test.sh SuiteName/test         # one test, with or without "()"
 Scripts/test.sh --list                 # list every test without running anything
 Scripts/test.sh --status               # inspect the active run and its log
-Scripts/test.sh --wait                 # wait for an active run to finish
+Scripts/test.sh --wait SuiteA          # wait, then start SuiteA
 ```
 
 Run the script directly without backgrounding or buffering its output.
@@ -208,7 +202,9 @@ derives a stable bundle ID suffix from the physical checkout path for both the
 Debug test host and test bundle, so runs do not share preferences with each
 other or with the development app. Each worktree has its own log, state and
 lock. A second run in the same worktree exits 3. Check `--status` and the log
-during quiet periods.
+during quiet periods. Read the recorded outcome. The status command itself
+can exit zero for a failed run. Use `--wait` only to queue a new run. Without
+selectors it requests the full suite. A failed active run blocks the queued run.
 The test host runs without a window, Dock icon or menu bar.
 Never restart a quiet run. Only exit 0 counts as a pass. A timeout or
 interruption leaves the run incomplete.

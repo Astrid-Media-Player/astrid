@@ -25,7 +25,11 @@ run_check() {
 if [[ $mode != --frontend ]]; then
     run_check SwiftFormat Scripts/swiftformat.sh --lint
     run_check SwiftLint Scripts/swiftlint.sh lint --strict
-    run_check 'Interface text' node Scripts/lib/audit-raw-strings.mjs
+    if [[ $mode == --swift ]]; then
+        run_check 'Native interface text' node Scripts/lib/audit-raw-strings.mjs --native
+    else
+        run_check 'Interface text' node Scripts/lib/audit-raw-strings.mjs
+    fi
     run_check 'Persistence source audit' Scripts/check-persistence.sh --source
     if [[ $(uname -s) == Darwin ]] && xcodebuild -version >/dev/null 2>&1; then
         run_check 'Native tests' Scripts/test.sh

@@ -287,7 +287,7 @@ describe("Current episode in series detail", () => {
     await h.cleanup();
   });
 
-  it("keeps episode navigation and local playback when the resume target is downloaded", async () => {
+  it("keeps navigation and local playback without showing server progress for a download", async () => {
     const opened: string[] = [];
     const h = await mount({ ...emptyLibrary, entries: [localEpisodeRecord()] }, false, {
       detail: resumingSeries,
@@ -298,6 +298,8 @@ describe("Current episode in series detail", () => {
     const play = card?.querySelector<HTMLButtonElement>('button[data-variant="primary"]');
     expect(card?.textContent).toContain("Season 1 Episode 1");
     expect(play?.textContent).toBe("Play Download");
+    expect(card?.querySelector('[role="progressbar"]')).toBeNull();
+    expect(card?.textContent).not.toContain("27 min left");
     await act(async () => title?.click());
     expect(opened).toEqual([episode.id]);
     expect(h.requests.some(({ command }) => command === Commands.downloadsPlay)).toBe(false);

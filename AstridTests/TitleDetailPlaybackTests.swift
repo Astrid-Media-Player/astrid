@@ -248,6 +248,32 @@ struct TitleDetailPlaybackTests {
     }
 
     @Test
+    func anEarlierRewatchLeavesBothEpisodesExplicitlyResumableAfterRefresh() async {
+        let mainEpisode = SeriesPlaybackStub.EpisodeSeed(
+            id: "s6e2", season: 6, number: 2, position: 1200, duration: 2700)
+        let client = SeriesPlaybackStub(seasons: [
+            SeriesPlaybackStub.season(1, episodes: [
+                .init(id: "s1e1", season: 1, number: 1, played: true)
+            ]),
+            SeriesPlaybackStub.season(6, episodes: [mainEpisode])
+        ])
+        let page = model(client)
+        await page.load()
+        #expect(page.playResolution?.plan?.targetEpisodeID == mainEpisode.id)
+
+        client.episodesBySeason[1] = [
+            .init(id: "s1e1", season: 1, number: 1, played: true, position: 300, duration: 2700)
+        ]
+        await page.refreshPlaybackState()
+
+        #expect(page.episodeList(forSeason: 1).first?.isPlayed == true)
+        #expect(page.episodeList(forSeason: 6).first?.isPlayed == false)
+        #expect(page.playResolution(forEpisode: "s1e1").plan?.start == .resume(atPosition: 300))
+        #expect(page.playResolution(forEpisode: mainEpisode.id).plan?.start == .resume(atPosition: 1200))
+        #expect(page.playResolution(forSeason: 6).plan?.targetEpisodeID == mainEpisode.id)
+    }
+
+    @Test
     func resumeContextTracksPlaybackAndOmitsUnknownMetadata() async throws {
         let client = SeriesPlaybackStub(seasons: [SeriesPlaybackStub.season(1, episodes: [
             .init(id: "e1", season: 1, number: 0, position: 120, title: "  ")

@@ -7,6 +7,7 @@
 
 @testable import Astrid
 import Foundation
+import SwiftData
 import Testing
 
 struct PersonalStateTests {
@@ -112,6 +113,66 @@ struct PersonalStateTests {
         _ = try await requests([.json(200, #"{"state":"available","allowed":true}"#)]) { client, scope in
             #expect(await client.personalStateSupport(scope) == PersonalStateSupport(ratings: true, notInterested: true))
         }
+    }
+
+    @MainActor
+    @Test
+    func ratingActionsReportOnlyTheirOwnOutcome() async throws {
+        let container = try ModelContainer(
+            for: SavedServer.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let controller = WebSessionController(modelContext: ModelContext(container), openExternal: { _ in })
+        let host = "rating-\(UUID().uuidString.lowercased()).test"
+        let refusal = SiloStubResponse(status: 403)
+        SiloStubRegistry.shared.register(host, [.noContent, refusal, .noContent, refusal])
+        defer { SiloStubRegistry.shared.remove(host: host) }
+        let scope = ProfileScope(
+            baseURL: try #require(URL(string: "http://\(host):8090")), accessToken: "token",
+            profileID: "p-owner", profileToken: nil)
+        let client = HomeClient(session: SiloStubProtocol.session(), diagnostics: SiloDiagnostics())
+        let model = TitleDetailModel(
+            client: client, itemID: "movie:heat", scope: { scope },
+            artworkWidths: { .init(poster: nil, backdrop: nil) })
+        model.detail = try JSONDecoder().decode(
+            TitleDetail.self, from: Data(#"{"content_id":"movie:heat","type":"movie","title":"Heat"}"#.utf8))
+        controller.titleModels[model.itemID] = model
+
+        let rate: [String: WebJSON] = ["itemID": .string(model.itemID), "type": .string("rating"), "value": .number(9)]
+        let remove = rate.merging(["value": .null]) { _, new in new }
+
+        let saved = try await controller.handleTitleActions(rate)
+        #expect(saved.detail?.viewerState.rating == 9)
+        #expect(saved.toast == WebToast(kind: "ratingSaved", message: "You rated “Heat” 4.5 out of 5."))
+        #expect(controller.titleState(model).toast == nil)
+
+        try #require(model.beginTitleAction())
+        let busySave = try await controller.handleTitleActions(rate)
+        let busyRemoval = try await controller.handleTitleActions(remove)
+        #expect(busySave.toast == WebToast(
+            kind: "failed", message: "Could not save your rating for “Heat”.",
+            detail: "Wait for the other change to finish, then try again."))
+        #expect(busyRemoval.toast == WebToast(
+            kind: "failed", message: "Could not remove your rating for “Heat”.",
+            detail: "Wait for the other change to finish, then try again."))
+        #expect(busyRemoval.detail?.viewerState.rating == 9)
+        #expect(SiloStubRegistry.shared.captured(host: host).count == 1)
+        #expect(model.isApplyingAction)
+        model.endTitleAction()
+
+        let refusedRemoval = try await controller.handleTitleActions(remove)
+        #expect(refusedRemoval.detail?.viewerState.rating == 9)
+        #expect(refusedRemoval.toast?.kind == "failed")
+        #expect(refusedRemoval.toast?.message == "Could not remove your rating for “Heat”.")
+        #expect(refusedRemoval.toast?.detail?.isEmpty == false)
+
+        let removed = try await controller.handleTitleActions(remove)
+        #expect(removed.detail?.viewerState.rating == nil)
+        #expect(removed.toast == WebToast(kind: "ratingRemoved", message: "Removed your rating for “Heat”."))
+
+        let refusedSave = try await controller.handleTitleActions(rate)
+        #expect(refusedSave.detail?.viewerState.rating == nil)
+        #expect(refusedSave.toast?.kind == "failed")
+        #expect(refusedSave.toast?.message == "Could not save your rating for “Heat”.")
+        #expect(refusedSave.toast?.detail?.isEmpty == false)
     }
 
     @Test

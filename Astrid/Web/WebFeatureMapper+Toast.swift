@@ -14,7 +14,7 @@ nonisolated struct TitleActionAttempt: Equatable, Sendable {
         case watched(Bool)
         case favorite(Bool)
         case watchlist(Bool)
-        case rating
+        case rating(removing: Bool)
         case notInterested(Bool)
     }
 
@@ -52,9 +52,41 @@ extension WebFeatureMapper {
             return WebToast(
                 kind: "watchlistRemoved",
                 message: L10n.string("Removed “{title}” from your watchlist.", arguments: title))
+        case .rating(let rating):
+            return ratingToast(rating, for: attempt)
         case .failed(let failure):
-            return WebToast(kind: "failed", message: refusal(attempt) + " " + failure.message.asSentence)
+            return failedToast(failure, for: attempt)
         }
+    }
+
+    private static func ratingToast(
+        _ outcome: TitleDetailModel.RatingToast, for attempt: TitleActionAttempt
+    ) -> WebToast {
+        switch outcome {
+        case .saved(let rating):
+            let stars = (Double(rating) / 2).formatted(.number.locale(L10nFormat.locale))
+            return WebToast(
+                kind: "ratingSaved",
+                message: L10n.string(
+                    "You rated “{title}” {stars} out of 5.", arguments: ["title": attempt.subject, "stars": stars]))
+        case .removed:
+            return WebToast(
+                kind: "ratingRemoved",
+                message: L10n.string("Removed your rating for “{title}”.", arguments: ["title": attempt.subject]))
+        case .busy:
+            return WebToast(
+                kind: "failed", message: refusal(attempt),
+                detail: L10n.string("Wait for the other change to finish, then try again."))
+        }
+    }
+
+    private static func failedToast(_ failure: LoadFailure, for attempt: TitleActionAttempt) -> WebToast {
+        let message = refusal(attempt)
+        let detail = failure.message.asSentence
+        if case .rating = attempt.action {
+            return WebToast(kind: "failed", message: message, detail: detail)
+        }
+        return WebToast(kind: "failed", message: message + " " + detail)
     }
 
     private static func refusal(_ attempt: TitleActionAttempt) -> String {
@@ -66,7 +98,8 @@ extension WebFeatureMapper {
         case .favorite(false): L10n.string("Could not remove “{title}” from your favourites.", arguments: title)
         case .watchlist(true): L10n.string("Could not add “{title}” to your watchlist.", arguments: title)
         case .watchlist(false): L10n.string("Could not remove “{title}” from your watchlist.", arguments: title)
-        case .rating: L10n.string("Could not save your rating of “{title}”.", arguments: title)
+        case .rating(false): L10n.string("Could not save your rating for “{title}”.", arguments: title)
+        case .rating(true): L10n.string("Could not remove your rating for “{title}”.", arguments: title)
         case .notInterested(true): L10n.string("Could not mark “{title}” as not interested.", arguments: title)
         case .notInterested(false): L10n.string("Could not undo Not Interested for “{title}”.", arguments: title)
         }

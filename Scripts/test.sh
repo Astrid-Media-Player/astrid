@@ -13,7 +13,7 @@
 #   Scripts/test.sh Suite/test         one test, with or without "()"
 #   Scripts/test.sh --list              list every test (no run)
 #   Scripts/test.sh --status            inspect the active run and its log
-#   Scripts/test.sh --wait              wait for an active run to finish
+#   Scripts/test.sh --wait              wait, then run selected tests (default all)
 #
 # Options:
 #   --timeout SECONDS   execution timeout (default 1200; 0 disables)
@@ -398,7 +398,10 @@ echo
         -parallel-testing-enabled NO \
         CODE_SIGNING_ALLOWED=NO \
         2>&1 | tee "$LOG" | awk '
-            /^[√✗✔✘◇]|Test Suite|TEST (SUCCEEDED|FAILED)|Executed [0-9]+ tests|Test Case|Test case |failed on|Failing tests|Testing started|Testing failed|Restarting after|selected tests|Test run|Suite .* (started|passed|failed)|\.swift:[0-9]+:[0-9]+: error:|: error: |error: (Build|Could not|No such|The following|Unable to find)|^BUILD (SUCCEEDED|FAILED)/ { print; fflush() }
+            /TEST (SUCCEEDED|FAILED)|Testing started|Testing failed|Restarting after|Test run .* (passed|failed)|: error: |^error: |^BUILD (SUCCEEDED|FAILED)/ {
+                print substr($0, 1, 500)
+                fflush()
+            }
         '
 ) &
 PIPELINE_PID=$!
@@ -486,5 +489,5 @@ write_state "failed"
 echo
 echo "Result: FAILED (xcodebuild exit $RC)." >&2
 echo "Failing tests:" >&2
-grep -nE 'failed on|✘ Test |TEST FAILED|Failing tests|\.swift:[0-9]+:[0-9]+: error:|^error: ' "$LOG" | tail -n 40 >&2 || true
+grep -nE 'failed on|✘ |TEST FAILED|Failing tests|: error: |^error: |Test Case .* failed' "$LOG" | tail -n 40 | cut -c1-500 >&2 || true
 release_and_exit "$RC"

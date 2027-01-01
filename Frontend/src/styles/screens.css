@@ -8761,25 +8761,7 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   stroke: var(--text-secondary);
 }
 
-/* --- Inline episode and season download controls --- */
-.astrid-season-card {
-  position: relative;
-}
-
-.astrid-season-card__download {
-  position: absolute;
-  top: 10px;
-  left: 10px;
-  z-index: 2;
-  background: rgba(0, 0, 0, 0.62);
-  color: #fff;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
-}
-
-.astrid-season-card__download:hover:not(:disabled) {
-  background: rgba(0, 0, 0, 0.78);
-}
-
+/* --- Inline episode download control --- */
 .astrid-episode__download {
   flex: none;
 }
