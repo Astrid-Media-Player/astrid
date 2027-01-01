@@ -173,11 +173,17 @@ describe("library sidebar context menu management actions", () => {
     }
   });
 
-  it("never puts the management actions on the Home row or the other pages", async () => {
+  it("offers only Home actions on the Home row even for an administrator", async () => {
     const harness = await mountShell(snapshot(true, true));
-    await harness.openLibraryMenu("Home");
-    expect(harness.menuItems().length).toBe(0);
-    await harness.unmount();
+    try {
+      await harness.openLibraryMenu("Home");
+      expect(harness.menuItems().map((item) => item.textContent)).toEqual([
+        t("Refresh"),
+        t("Edit Home"),
+      ]);
+    } finally {
+      await harness.unmount();
+    }
   });
 
   it("sends Scan Library Files for only the selected library", async () => {

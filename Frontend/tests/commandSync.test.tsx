@@ -82,6 +82,24 @@ describe("useCommandState sync", () => {
     expect(page.state().liveRevision).toBe(0);
   });
 
+  it("clears a reported refresh error when a sync returns the same data", async () => {
+    const page = await harness();
+    await page.answer(0, ["a"]);
+    const before = page.state().data;
+    await act(async () => {
+      void page.state().refresh(undefined, { reportError: true });
+    });
+    await page.refuse(1);
+    expect(page.state().error?.message).toBe("no");
+    expect(page.state().data).toBe(before);
+
+    await sync(page);
+    await page.answer(2, ["a"]);
+    expect(page.state().error).toBeUndefined();
+    expect(page.state().data).toBe(before);
+    expect(page.state().liveRevision).toBe(0);
+  });
+
   it("keeps the page when the read fails", async () => {
     const page = await harness();
     await page.answer(0, ["a"]);

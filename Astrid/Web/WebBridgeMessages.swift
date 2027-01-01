@@ -250,6 +250,7 @@ nonisolated enum WebBridgeCommands {
     /// once the screen has shown it.
     static let profileClearNotice = "profile.clearNotice"
 
+    /// Reads Home; optional `refresh: true` invalidates the cached layout first.
     static let homeLayout = "home.layout"
     static let homeDismiss = "home.dismiss"
     static let homeToggleCard = "home.toggleCard"
