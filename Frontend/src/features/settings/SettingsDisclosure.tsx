@@ -1,5 +1,9 @@
 import { useId, useState, type ReactNode } from "react";
-import { Icon } from "../../components/common/Icon";
+import {
+  AccordionIndicator,
+  AccordionPanel,
+  restoreAccordionFocus,
+} from "../../components/common/Accordion";
 import { t } from "../../i18n";
 import { SettingsLabel } from "./SettingsRow";
 
@@ -27,7 +31,8 @@ function Disclosure({ name, label = t("Advanced options"), children }: Props) {
     }
   });
 
-  function toggle() {
+  function toggle(event: React.MouseEvent<HTMLButtonElement>) {
+    if (expanded) restoreAccordionFocus(event.currentTarget);
     setExpanded(!expanded);
     try {
       window.localStorage.setItem(storageKey, expanded ? "0" : "1");
@@ -40,11 +45,11 @@ function Disclosure({ name, label = t("Advanced options"), children }: Props) {
     <div className="astrid-settings-disclosure">
       <button type="button" aria-expanded={expanded} aria-controls={id} onClick={toggle}>
         <SettingsLabel>{label}</SettingsLabel>
-        <Icon name={expanded ? "chevronDown" : "chevronRight"} size={14} />
+        <AccordionIndicator size={14} />
       </button>
-      <div id={id} hidden={!expanded}>
+      <AccordionPanel id={id} expanded={expanded}>
         {children}
-      </div>
+      </AccordionPanel>
     </div>
   );
 }

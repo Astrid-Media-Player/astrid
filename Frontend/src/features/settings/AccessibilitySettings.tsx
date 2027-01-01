@@ -1,4 +1,9 @@
 import { useId, useState } from "react";
+import {
+  AccordionIndicator,
+  AccordionPanel,
+  restoreAccordionFocus,
+} from "../../components/common/Accordion";
 import type { PreferenceItemPayload } from "../../bridge/types";
 import { preferenceOptionLabel } from "./settingsText";
 import { useAppearance } from "../../appearance";
@@ -65,34 +70,33 @@ export function ShortcutReference({ expanded }: { expanded: boolean }) {
         data-setting="shortcuts"
         aria-expanded={open}
         aria-controls={id}
-        onClick={() => setOpen(!open)}
+        onClick={(event) => {
+          if (open) restoreAccordionFocus(event.currentTarget);
+          setOpen(!open);
+        }}
       >
         {t("Keyboard shortcuts")}
-        <Icon name={open ? "chevronDown" : "chevronRight"} size={14} />
+        <AccordionIndicator size={14} />
       </button>
-      <div id={id} hidden={!open}>
-        {open && (
-          <>
-            <SearchInput
-              size="sm"
-              value={query}
-              onChange={setQuery}
-              label={t("Search shortcuts")}
-              placeholder={t("Search shortcuts…")}
-              clearsOnEscape
-              data-owns-escape={query ? true : undefined}
-            />
-            <div className="astrid-pref-list astrid-shortcuts">
-              {rows.map(([title, keys]) => (
-                <SettingsRow key={keys} label={title}>
-                  <kbd className="astrid-shortcut-keys">{keys}</kbd>
-                </SettingsRow>
-              ))}
-              {!rows.length && <p role="status">{t("No matching shortcuts")}</p>}
-            </div>
-          </>
-        )}
-      </div>
+      <AccordionPanel id={id} expanded={open} unmountOnCollapse>
+        <SearchInput
+          size="sm"
+          value={query}
+          onChange={setQuery}
+          label={t("Search shortcuts")}
+          placeholder={t("Search shortcuts…")}
+          clearsOnEscape
+          data-owns-escape={query ? true : undefined}
+        />
+        <div className="astrid-pref-list astrid-shortcuts">
+          {rows.map(([title, keys]) => (
+            <SettingsRow key={keys} label={title}>
+              <kbd className="astrid-shortcut-keys">{keys}</kbd>
+            </SettingsRow>
+          ))}
+          {!rows.length && <p role="status">{t("No matching shortcuts")}</p>}
+        </div>
+      </AccordionPanel>
     </>
   );
 }

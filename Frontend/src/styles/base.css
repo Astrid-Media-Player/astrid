@@ -415,6 +415,60 @@ img[data-artwork-loading][data-in-view] {
   color: var(--text-tertiary);
 }
 
+/* A zero-to-intrinsic grid track lets surrounding rows follow the visible
+ * height. Clip only during travel so focus rings can spill when open. */
+.astrid-accordion-panel,
+.astrid-accordion-details::details-content {
+  display: grid;
+  grid-template-rows: 0fr;
+}
+
+.astrid-accordion-panel[data-expanded],
+.astrid-accordion-details[open]::details-content {
+  grid-template-rows: 1fr;
+}
+
+.astrid-accordion-body {
+  display: flow-root;
+  min-block-size: 0;
+  overflow: clip;
+}
+
+.astrid-accordion-panel[data-expanded] > .astrid-accordion-body,
+.astrid-accordion-details[open] > .astrid-accordion-body {
+  overflow: visible;
+}
+
+[aria-expanded="true"] > .astrid-accordion-indicator,
+.astrid-accordion-details[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .astrid-accordion-panel {
+    transition: grid-template-rows var(--motion);
+  }
+
+  /* The browser keeps the closed details body skipped via content-visibility.
+   * Hold that change until the layout transition has finished. */
+  .astrid-accordion-details::details-content {
+    transition:
+      grid-template-rows var(--motion),
+      content-visibility var(--motion) allow-discrete;
+  }
+
+  .astrid-accordion-panel[data-expanded] > .astrid-accordion-body,
+  .astrid-accordion-details[open] > .astrid-accordion-body {
+    transition: overflow var(--motion) allow-discrete;
+    transition-timing-function: step-end;
+  }
+
+  .astrid-accordion-indicator,
+  .astrid-accordion-details > summary::before {
+    transition: transform var(--motion);
+  }
+}
+
 /* The message under a field that needs correcting. The row folds open and shut
  * so the fields below glide instead of jumping. */
 .astrid-field-error {

@@ -5,7 +5,12 @@ import { capitalizeTerm, type LibraryTerms, useLibraryTerms } from "../../librar
 import { FilterToolbar } from "../../components/filters/FilterToolbar";
 import { DialogPresence } from "../../components/common/DialogPresence";
 import { Button } from "../../components/common/Button";
-import { useEffect, useMemo, useState } from "react";
+import {
+  AccordionIndicator,
+  AccordionPanel,
+  restoreAccordionFocus,
+} from "../../components/common/Accordion";
+import { useEffect, useId, useMemo, useState } from "react";
 import { Skeleton } from "../../components/common/Skeleton";
 import { ConfirmDialog } from "../../components/common/ConfirmDialog";
 import { Commands, Events } from "../../bridge/types";
@@ -1184,6 +1189,7 @@ function DownloadGroupCard({
   onCancelQualityChange: (downloadIDs: string[]) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const episodesID = useId();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const entries = group.entries;
   const playable = entries.filter((entry) => entry.isPlayable);
@@ -1608,9 +1614,13 @@ function DownloadGroupCard({
               className="astrid-download-card__disclosure"
               size="sm"
               aria-expanded={expanded}
-              onClick={() => setExpanded((value) => !value)}
+              aria-controls={episodesID}
+              onClick={(event) => {
+                if (expanded) restoreAccordionFocus(event.currentTarget);
+                setExpanded(!expanded);
+              }}
             >
-              <Icon name="chevronRight" size={14} />
+              <AccordionIndicator size={14} />
               {expanded ? t("Hide episodes") : t("Show episodes")}
             </Button>
           ) : null}
@@ -1626,114 +1636,116 @@ function DownloadGroupCard({
         </div>
       </div>
 
-      {entries.length > 1 && expanded ? (
-        <div className="astrid-download-episodes">
-          <div className="astrid-download-episodes__toolbar">
-            <Checkbox
-              className="astrid-download-episodes__select-all"
-              checked={allSelected}
-              indeterminate={selectedEntries.length > 0 && !allSelected}
-              label={t("Select all")}
-              onChange={toggleAll}
-            />
-            <Button
-              type="button"
-              size="sm"
-              variant={
-                selectedEntries.some((entry) => !entry.isPlayable) ? "destructive" : "default"
-              }
-              disabled={selectedEntries.length === 0}
-              onClick={() => requestRemoveEntries(selectedEntries)}
-            >
-              <Icon name="trash" size={14} />
-              {selectedEntries.some((entry) => !entry.isPlayable)
-                ? selectedEntries.every((entry) => entry.phase === "failed" || entry.retrying)
-                  ? t("Remove selected")
-                  : t("Cancel selected")
-                : t("Remove selected")}
-            </Button>
+      {entries.length > 1 ? (
+        <AccordionPanel id={episodesID} expanded={expanded} unmountOnCollapse>
+          <div className="astrid-download-episodes">
+            <div className="astrid-download-episodes__toolbar">
+              <Checkbox
+                className="astrid-download-episodes__select-all"
+                checked={allSelected}
+                indeterminate={selectedEntries.length > 0 && !allSelected}
+                label={t("Select all")}
+                onChange={toggleAll}
+              />
+              <Button
+                type="button"
+                size="sm"
+                variant={
+                  selectedEntries.some((entry) => !entry.isPlayable) ? "destructive" : "default"
+                }
+                disabled={selectedEntries.length === 0}
+                onClick={() => requestRemoveEntries(selectedEntries)}
+              >
+                <Icon name="trash" size={14} />
+                {selectedEntries.some((entry) => !entry.isPlayable)
+                  ? selectedEntries.every((entry) => entry.phase === "failed" || entry.retrying)
+                    ? t("Remove selected")
+                    : t("Cancel selected")
+                  : t("Remove selected")}
+              </Button>
+            </div>
+            {group.isShow ? (
+              seasonSections.map((seasonSection) => (
+                <div key={seasonSection.season} className="astrid-download-episodes__season">
+                  <h3 className="astrid-download-episodes__season-title">{seasonSection.label}</h3>
+                  <ul className="astrid-download-episodes__list">
+                    {seasonSection.entries.map((entry) => (
+                      <DownloadEpisodeRow
+                        key={entry.downloadID}
+                        record={entry}
+                        checked={selected.has(entry.downloadID)}
+                        offline={offline}
+                        onToggle={() => toggleSelected(entry.downloadID)}
+                        onPlay={() => onPlay(entry.downloadID)}
+                        onPause={() => onPause(entry.downloadID)}
+                        onResume={() => onResume(entry.downloadID)}
+                        onRetry={() => onRetry(entry.downloadID)}
+                        onPrioritize={() => onPrioritize(entry.downloadID)}
+                        onReveal={() => onReveal(entry.downloadID)}
+                        onRemove={() => requestRemoveEntries([entry])}
+                        openTitle={openTitle}
+                        canChangeQuality={
+                          entry.isPlayable && !offline && hasQualityAlternatives(entry)
+                        }
+                        onChangeQuality={(posterURL) =>
+                          onChangeQuality(
+                            [entry],
+                            {
+                              itemID: entry.episodeID ?? entry.contentID,
+                              kind: "episode",
+                              episodeID: entry.episodeID,
+                              title: entry.title,
+                              subtitle: entry.subtitle,
+                              runtimeSeconds: entry.durationSeconds,
+                            },
+                            posterURL,
+                          )
+                        }
+                        onCancelQualityChange={() => onCancelQualityChange([entry.downloadID])}
+                      />
+                    ))}
+                  </ul>
+                </div>
+              ))
+            ) : (
+              <ul className="astrid-download-episodes__list">
+                {entries.map((entry) => (
+                  <DownloadEpisodeRow
+                    key={entry.downloadID}
+                    record={entry}
+                    checked={selected.has(entry.downloadID)}
+                    offline={offline}
+                    onToggle={() => toggleSelected(entry.downloadID)}
+                    onPlay={() => onPlay(entry.downloadID)}
+                    onPause={() => onPause(entry.downloadID)}
+                    onResume={() => onResume(entry.downloadID)}
+                    onRetry={() => onRetry(entry.downloadID)}
+                    onPrioritize={() => onPrioritize(entry.downloadID)}
+                    onReveal={() => onReveal(entry.downloadID)}
+                    onRemove={() => requestRemoveEntries([entry])}
+                    openTitle={openTitle}
+                    canChangeQuality={entry.isPlayable && !offline && hasQualityAlternatives(entry)}
+                    onChangeQuality={(posterURL) =>
+                      onChangeQuality(
+                        [entry],
+                        {
+                          itemID: entry.episodeID ?? entry.contentID,
+                          kind: "episode",
+                          episodeID: entry.episodeID,
+                          title: entry.title,
+                          subtitle: entry.subtitle,
+                          runtimeSeconds: entry.durationSeconds,
+                        },
+                        posterURL,
+                      )
+                    }
+                    onCancelQualityChange={() => onCancelQualityChange([entry.downloadID])}
+                  />
+                ))}
+              </ul>
+            )}
           </div>
-          {group.isShow ? (
-            seasonSections.map((seasonSection) => (
-              <div key={seasonSection.season} className="astrid-download-episodes__season">
-                <h3 className="astrid-download-episodes__season-title">{seasonSection.label}</h3>
-                <ul className="astrid-download-episodes__list">
-                  {seasonSection.entries.map((entry) => (
-                    <DownloadEpisodeRow
-                      key={entry.downloadID}
-                      record={entry}
-                      checked={selected.has(entry.downloadID)}
-                      offline={offline}
-                      onToggle={() => toggleSelected(entry.downloadID)}
-                      onPlay={() => onPlay(entry.downloadID)}
-                      onPause={() => onPause(entry.downloadID)}
-                      onResume={() => onResume(entry.downloadID)}
-                      onRetry={() => onRetry(entry.downloadID)}
-                      onPrioritize={() => onPrioritize(entry.downloadID)}
-                      onReveal={() => onReveal(entry.downloadID)}
-                      onRemove={() => requestRemoveEntries([entry])}
-                      openTitle={openTitle}
-                      canChangeQuality={
-                        entry.isPlayable && !offline && hasQualityAlternatives(entry)
-                      }
-                      onChangeQuality={(posterURL) =>
-                        onChangeQuality(
-                          [entry],
-                          {
-                            itemID: entry.episodeID ?? entry.contentID,
-                            kind: "episode",
-                            episodeID: entry.episodeID,
-                            title: entry.title,
-                            subtitle: entry.subtitle,
-                            runtimeSeconds: entry.durationSeconds,
-                          },
-                          posterURL,
-                        )
-                      }
-                      onCancelQualityChange={() => onCancelQualityChange([entry.downloadID])}
-                    />
-                  ))}
-                </ul>
-              </div>
-            ))
-          ) : (
-            <ul className="astrid-download-episodes__list">
-              {entries.map((entry) => (
-                <DownloadEpisodeRow
-                  key={entry.downloadID}
-                  record={entry}
-                  checked={selected.has(entry.downloadID)}
-                  offline={offline}
-                  onToggle={() => toggleSelected(entry.downloadID)}
-                  onPlay={() => onPlay(entry.downloadID)}
-                  onPause={() => onPause(entry.downloadID)}
-                  onResume={() => onResume(entry.downloadID)}
-                  onRetry={() => onRetry(entry.downloadID)}
-                  onPrioritize={() => onPrioritize(entry.downloadID)}
-                  onReveal={() => onReveal(entry.downloadID)}
-                  onRemove={() => requestRemoveEntries([entry])}
-                  openTitle={openTitle}
-                  canChangeQuality={entry.isPlayable && !offline && hasQualityAlternatives(entry)}
-                  onChangeQuality={(posterURL) =>
-                    onChangeQuality(
-                      [entry],
-                      {
-                        itemID: entry.episodeID ?? entry.contentID,
-                        kind: "episode",
-                        episodeID: entry.episodeID,
-                        title: entry.title,
-                        subtitle: entry.subtitle,
-                        runtimeSeconds: entry.durationSeconds,
-                      },
-                      posterURL,
-                    )
-                  }
-                  onCancelQualityChange={() => onCancelQualityChange([entry.downloadID])}
-                />
-              ))}
-            </ul>
-          )}
-        </div>
+        </AccordionPanel>
       ) : null}
     </li>
   );
