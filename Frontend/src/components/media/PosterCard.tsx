@@ -35,18 +35,24 @@ import { YearLink } from "./YearLink";
 
 export { rowScrollEdges } from "./HorizontalScroller";
 
-function posterTitle(card: HTMLElement, target: Element) {
+export function posterTooltipText(card: HTMLElement, target: Element) {
   const subtitle = target.closest<HTMLElement>(".astrid-poster-card__subtitle");
   if (subtitle) return subtitle;
-  if (!target.closest(".astrid-poster-card__open, .astrid-poster-card__title")) return null;
-  if (target.matches(".astrid-poster-card__open:focus-visible")) {
+  const cover = target.closest(".astrid-poster-card__open");
+  if (!cover && !target.closest(".astrid-poster-card__title")) return null;
+  if (cover && (target.matches(":focus-visible") || card.closest("[data-square-book]"))) {
     const secondary = card.querySelector<HTMLElement>("span.astrid-poster-card__subtitle");
     if (secondary && isClipped(secondary)) return secondary;
   }
   return card.querySelector<HTMLElement>(".astrid-poster-card__title");
 }
 
-export function posterTooltipLabel(element: HTMLElement) {
+export function posterTooltipLabel(element: HTMLElement, target: Element) {
+  // Continue Listening reveals the hovered line on its own. The cover
+  // tooltip can reveal both clipped lines together.
+  if (element.closest("[data-square-book]") && !target.closest(".astrid-poster-card__open")) {
+    return element.textContent;
+  }
   if (element.matches("span.astrid-poster-card__subtitle")) {
     const title = element.parentElement?.querySelector<HTMLElement>(".astrid-poster-card__title");
     if (title && isClipped(title)) return [title.textContent, element.textContent].join(" · ");
@@ -222,13 +228,21 @@ export function PosterCard({
     .filter(Boolean)
     .join(", ");
   const selecting = selection?.active === true;
+  const posterButton = useRef<HTMLButtonElement>(null);
   // Taking the click on its way down keeps selecting from ever opening or
   // playing a title, whichever part of the card is under the pointer.
   const selectOnClick = (event: React.MouseEvent) => {
-    if (!selection || !(selecting || event.metaKey || event.shiftKey)) return;
+    if (!selection) return;
+    const checkbox =
+      event.target instanceof Element ? event.target.closest(".astrid-poster-card__select") : null;
+    if (!(selecting || checkbox || event.metaKey || event.shiftKey)) return;
     event.preventDefault();
     event.stopPropagation();
     selection.onSelect(event.shiftKey);
+    // The poster takes over as the checkbox when selection starts.
+    if (!selecting && checkbox && checkbox === document.activeElement) {
+      posterButton.current?.focus({ preventScroll: true });
+    }
   };
   const body = (
     <div
@@ -244,6 +258,7 @@ export function PosterCard({
     >
       <div className="astrid-poster-card__artwork">
         <button
+          ref={posterButton}
           type="button"
           className="astrid-poster-card__open"
           onClick={handleOpen}
@@ -314,7 +329,6 @@ export function PosterCard({
             // In selection mode the poster itself is the checkbox.
             aria-hidden={selecting || undefined}
             tabIndex={selecting ? -1 : undefined}
-            onClick={() => selection.onSelect(false)}
           >
             {selecting && selection.selected ? <Icon name="check" size={14} /> : null}
           </button>
@@ -395,7 +409,7 @@ export function PosterCard({
     </div>
   );
   const cardWithTitle = (
-    <Tooltip clippedText={posterTitle} clippedLabel={posterTooltipLabel}>
+    <Tooltip clippedText={posterTooltipText} clippedLabel={posterTooltipLabel}>
       {body}
     </Tooltip>
   );

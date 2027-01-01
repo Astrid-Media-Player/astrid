@@ -167,6 +167,7 @@ export const Commands = {
   profileClearNotice: "profile.clearNotice",
 
   // Home / library / browse
+  /** Reads Home; optional `refresh: true` invalidates the cached layout first. */
   homeLayout: "home.layout",
   /** Hide a card from a home surface (Continue Watching / Next Up). */
   homeDismiss: "home.dismiss",

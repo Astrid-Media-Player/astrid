@@ -90,16 +90,11 @@ function homeWith(data: HomeState | undefined): HomeScreenState {
   };
 }
 
-function renderHome(
-  home: HomeScreenState,
-  onEditHome?: () => void,
-  removingIDs?: ReadonlySet<string>,
-) {
+function renderHome(home: HomeScreenState, removingIDs?: ReadonlySet<string>) {
   const page = document.createElement("div");
   page.innerHTML = renderToStaticMarkup(
     <HomeScreen
       home={home}
-      onEditHome={onEditHome}
       removingIDs={removingIDs}
       openTitle={noop}
       openSection={noop}
@@ -132,7 +127,7 @@ it("uses a square book slot only for a listening card and its dismissal placehol
   expect(bookSlot?.textContent).toContain("15 min left");
   expect(loaded.querySelector('.astrid-poster-card[data-layout="landscape"]')).not.toBeNull();
 
-  const pending = renderHome(home, undefined, new Set([book.id]));
+  const pending = renderHome(home, new Set([book.id]));
   expect(
     pending.querySelector(
       ".astrid-row__item[data-square-book][aria-busy] .astrid-grid-skeleton__poster:not([data-landscape])",
@@ -140,28 +135,21 @@ it("uses a square book slot only for a listening card and its dismissal placehol
   ).not.toBeNull();
 });
 
-it("offers Edit Home alongside retry after a failed initial load only when connected", () => {
+it("offers retry after a failed initial load", () => {
   const home = homeWith(undefined);
   home.error = { code: "internal_error", message: "Unable to load rows" };
-  const actions = (onEditHome?: () => void) =>
-    Array.from(
-      renderHome(home, onEditHome).querySelectorAll("button"),
-      (button) => button.textContent,
-    );
-
-  expect(actions(noop)).toEqual(["Try again", "Edit Home"]);
-  expect(actions()).toEqual(["Try again"]);
+  const actions = Array.from(
+    renderHome(home).querySelectorAll("button"),
+    (button) => button.textContent,
+  );
+  expect(actions).toEqual(["Try again"]);
 });
 
-it("keeps Edit Home in the heading even when there are no rows", () => {
+it("keeps the Home heading when there are no rows", () => {
   const home = homeWith({ ...state([]), rows: [] });
-  const heading = (onEditHome?: () => void) =>
-    renderHome(home, onEditHome).querySelector("header button");
-
-  const edit = heading(noop);
-  expect(edit?.textContent).toBe("Edit Home");
-  expect(edit?.hasAttribute("disabled")).toBe(false);
-  expect(heading()?.hasAttribute("disabled")).toBe(true);
+  const heading = renderHome(home).querySelector("header");
+  expect(heading?.textContent).toBe("Home");
+  expect(heading?.querySelector("button")).toBeNull();
 });
 
 // Removing a card from Continue Watching answers a refreshed Home page. The

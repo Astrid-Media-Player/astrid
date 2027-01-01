@@ -28,7 +28,7 @@ import type {
 } from "../../bridge/types";
 import { useBridgeEvent } from "../../hooks/useBridgeEvent";
 import { useSelection } from "../../hooks/useSelection";
-import { SelectButton, SelectionBar, SelectionSlot } from "../selection/SelectionToolbar";
+import { SelectionBar, SelectionSlot } from "../selection/SelectionToolbar";
 import { useCommandState } from "../../hooks/useCommandState";
 import { useBridge } from "../../app/BridgeContext";
 import { ContextMenu } from "../../components/menus/ContextMenu";
@@ -66,6 +66,8 @@ import {
   summarizeDownloadActivity,
 } from "./downloadActivity";
 import type { DownloadActivitySummary } from "./downloadActivity";
+
+const downloadGroupKey = (group: DownloadGroup) => group.key;
 
 /**
  * The Downloads page.
@@ -140,7 +142,7 @@ export function DownloadsScreen({
   );
   const selection = useSelection({
     items: completedGroups,
-    idOf: (group) => group.key,
+    idOf: downloadGroupKey,
     scope: completedFilter,
     // The list on this Mac is complete: a title that leaves it was removed.
     keepsMissing: false,
@@ -759,7 +761,6 @@ export function DownloadsScreen({
                   }
                 >
                   {layoutControl}
-                  {completedGroups.length > 0 ? <SelectButton selection={selection} /> : null}
                 </FilterToolbar>
               </SelectionSlot>
               {completedGroups.length === 0 ? (

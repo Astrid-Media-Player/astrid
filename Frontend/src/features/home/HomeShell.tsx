@@ -587,6 +587,7 @@ export function HomeShell({
   const searchScope = scopeOverride ?? defaultScope;
   useEffect(() => setSearchScope(undefined), [defaultScope]);
   const home = useCommandState<HomeState>(Commands.homeLayout, {}, profileID);
+  const [refreshingHome, setRefreshingHome] = useState(false);
   // A year on any card or title page. The value stays the same between routes,
   // so that navigating does not redraw every card.
   const profileLibraries = home.data?.libraries;
@@ -1270,8 +1271,47 @@ export function HomeShell({
     { kind: "visible" as const, destinations: visibleDestinations },
   ];
   const isPinned = (id: string) => sidebarLayout.pinned.includes(id);
+  const homeReadPending = !home.settled || refreshingHome;
+  const refreshHome = async () => {
+    if (serverUnavailable || homeReadPending) return;
+    setRefreshingHome(true);
+    try {
+      const readHome = home.data
+        ? home.refresh({ refresh: true }, { reportError: true })
+        : home.reload({ refresh: true });
+      await Promise.all([readHome, hasLiveTV && liveTVRows.sync()]);
+    } finally {
+      setRefreshingHome(false);
+    }
+  };
+  const homeFailure =
+    home.data && home.error
+      ? { title: t("Unable to load Home"), message: home.error.message, canRetry: true }
+      : home.data?.failure;
   const sidebarDestinationMenu = (destination: SidebarDestination) => {
-    if (destination.id === homeDestination.id) return undefined;
+    if (destination.id === homeDestination.id) {
+      return {
+        items: [
+          {
+            id: "refresh",
+            label: homeReadPending ? t("Refreshing…") : t("Refresh"),
+            icon: "refresh" as const,
+            disabled: serverUnavailable || homeReadPending,
+          },
+          {
+            id: "editHome",
+            label: t("Edit Home"),
+            icon: "pencil" as const,
+            disabled: serverUnavailable,
+          },
+        ],
+        onSelect: (action: string) => {
+          if (serverUnavailable) return;
+          if (action === "editHome") setPersonalDialog("homeLayout");
+          if (action === "refresh") void refreshHome();
+        },
+      };
+    }
     const pinned = isPinned(destination.id);
     const isLiveTV = destination.id === "liveTV";
     // A library's own menu carries its management actions (Plex's placement):
@@ -1755,15 +1795,13 @@ export function HomeShell({
             the cast. The poster glow fills the window instead. */}
           <ShellBackdrop source={shownBackdrop} />
           <div className="astrid-main__content">
-            {home.data?.failure && !serverUnavailable ? (
+            {homeFailure && !serverUnavailable ? (
               <div className="astrid-connection-notice" role="alert">
                 <Icon name="warning" size={16} />
-                <span className="astrid-connection-notice__title">{home.data.failure.title}</span>
-                <span className="astrid-connection-notice__message">
-                  {home.data.failure.message}
-                </span>
-                {home.data.failure.canRetry ? (
-                  <Button size="sm" onClick={() => home.reload()}>
+                <span className="astrid-connection-notice__title">{homeFailure.title}</span>
+                <span className="astrid-connection-notice__message">{homeFailure.message}</span>
+                {homeFailure.canRetry ? (
+                  <Button size="sm" disabled={homeReadPending} onClick={refreshHome}>
                     {t("Try again")}
                   </Button>
                 ) : null}
@@ -1793,9 +1831,6 @@ export function HomeShell({
                           }}
                           firstLibraryDestination={firstLibraryDestination}
                           home={home}
-                          onEditHome={
-                            serverUnavailable ? undefined : () => setPersonalDialog("homeLayout")
-                          }
                           openTitle={openTitle}
                           openWrapped={openWrapped}
                           openCollection={openCollection}
@@ -2065,7 +2100,6 @@ function RouteView({
   openDownloadSettings,
   firstLibraryDestination,
   home,
-  onEditHome,
   openTitle,
   openWrapped,
   openCollection,
@@ -2098,7 +2132,6 @@ function RouteView({
   openDownloadSettings: () => void;
   firstLibraryDestination?: SidebarId;
   home: HomeScreenState;
-  onEditHome?: () => void;
   openTitle: (itemID: string) => void;
   /** Absent when the profile cannot open Silo Wrapped. */
   openWrapped?: (from: Element) => void;
@@ -2287,7 +2320,6 @@ function RouteView({
           return (
             <HomeScreen
               home={home}
-              onEditHome={onEditHome}
               openCollection={openCollection}
               openTitle={openTitle}
               openSection={openSection}

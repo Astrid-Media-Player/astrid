@@ -2,17 +2,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 /** The titles a page has selected, whatever layout draws them. */
 export interface Selection<T> {
-  /** Selection mode is on, even while nothing is selected yet. */
+  /** At least one item is selected. */
   active: boolean;
   selected: T[];
   has: (id: string) => boolean;
   /** Every item the page has loaded is selected. */
   allSelected: boolean;
-  start: () => void;
   /** Selects or deselects one item. `range` extends from the last one instead. */
   toggle: (id: string, range?: boolean) => void;
   selectAll: () => void;
-  /** Deselects these and stays in selection mode. */
+  /** Deselects these, leaving the other items selected. */
   deselect: (ids: string[]) => void;
   /** Leaves selection mode. */
   end: () => void;
@@ -20,7 +19,6 @@ export interface Selection<T> {
 
 interface SelectionState<T> {
   scope: string;
-  active: boolean;
   chosen: ReadonlyMap<string, T>;
   /** Where a Shift-click range starts. */
   anchor?: string;
@@ -56,45 +54,38 @@ export function useSelection<T>({
    * no longer exists. A paged list leaves this on. */
   keepsMissing?: boolean;
 }): Selection<T> {
-  const empty: SelectionState<T> = { scope, active: false, chosen: new Map() };
+  const empty: SelectionState<T> = { scope, chosen: new Map() };
   const [stored, setStored] = useState(empty);
   const state = stored.scope === scope ? stored : empty;
   // Returning to a previous filter must not restore a discarded selection.
   if (stored.scope !== scope) setStored(empty);
-  const latest = useRef({ items, idOf, state });
-  latest.current = { items, idOf, state };
+  const latest = useRef({ items, idOf });
+  latest.current = { items, idOf };
 
   const update = useCallback(
     (change: (state: SelectionState<T>) => Partial<SelectionState<T>>) =>
       setStored((previous) => {
-        const base =
-          previous.scope === scope
-            ? previous
-            : { scope, active: false, chosen: new Map<string, T>() };
+        const base = previous.scope === scope ? previous : { scope, chosen: new Map<string, T>() };
         return { ...base, ...change(base) };
       }),
     [scope],
   );
 
-  const start = useCallback(() => update(() => ({ active: true })), [update]);
-  const end = useCallback(
-    () => update(() => ({ active: false, chosen: new Map(), anchor: undefined })),
-    [update],
-  );
+  const end = useCallback(() => update(() => ({ chosen: new Map(), anchor: undefined })), [update]);
   const selectAll = useCallback(() => {
     const { items: loaded, idOf: id } = latest.current;
     update(({ chosen }) => {
       const next = new Map(chosen);
       for (const item of loaded) next.set(id(item), item);
-      return { active: true, chosen: next };
+      return { chosen: next };
     });
   }, [update]);
   const deselect = useCallback(
     (ids: string[]) =>
-      update(({ chosen }) => {
+      update(({ chosen, anchor }) => {
         const next = new Map(chosen);
         for (const id of ids) next.delete(id);
-        return { chosen: next };
+        return { chosen: next, anchor: next.size > 0 ? anchor : undefined };
       }),
     [update],
   );
@@ -110,23 +101,42 @@ export function useSelection<T>({
           for (const item of loaded.slice(Math.min(from, to), Math.max(from, to) + 1)) {
             next.set(id(item), item);
           }
-          return { active: true, chosen: next };
+          return { chosen: next };
         }
         if (next.has(target)) next.delete(target);
         else if (to >= 0) next.set(target, loaded[to]!);
-        return { active: true, chosen: next, anchor: target };
+        return { chosen: next, anchor: next.size > 0 ? target : undefined };
       });
     },
     [update],
   );
 
   const usable = items.length > 0;
+  const { chosen } = state;
+  const selected = useMemo(() => {
+    if (chosen.size === 0) return [];
+    const current = new Map(items.map((item) => [idOf(item), item]));
+    return [...chosen].flatMap(([id, item]) => {
+      const fresh = current.get(id) ?? (keepsMissing ? item : undefined);
+      return fresh === undefined ? [] : [fresh];
+    });
+  }, [items, idOf, chosen, keepsMissing]);
+  const active = selected.length > 0;
+  if (!keepsMissing && selected.length !== chosen.size) {
+    // A removed item in a complete list should stay deselected if it returns.
+    setStored({
+      ...state,
+      chosen: new Map(selected.map((item) => [idOf(item), item])),
+      anchor: active ? state.anchor : undefined,
+    });
+  }
+
   useEffect(() => {
-    if (!usable && !state.active) return;
+    if (!usable && !active) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || isEditable(event.target)) return;
       if (document.querySelector(FOREGROUND)) return;
-      if (event.key === "Escape" && latest.current.state.active) {
+      if (event.key === "Escape" && active) {
         event.preventDefault();
         end();
       } else if (
@@ -143,24 +153,13 @@ export function useSelection<T>({
     // Capture, so that a menu closing on the same Escape is still in place.
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [usable, state.active, end, selectAll]);
-
-  const { active, chosen } = state;
-  const selected = useMemo(() => {
-    const current = new Map(items.map((item) => [idOf(item), item]));
-    return [...chosen].flatMap(([id, item]) => {
-      const fresh = current.get(id) ?? (keepsMissing ? item : undefined);
-      return fresh === undefined ? [] : [fresh];
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items, chosen, keepsMissing]);
+  }, [usable, active, end, selectAll]);
 
   return {
     active,
     selected,
     has: (id) => chosen.has(id),
     allSelected: usable && items.every((item) => chosen.has(idOf(item))),
-    start,
     toggle,
     selectAll,
     deselect,
