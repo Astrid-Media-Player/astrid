@@ -77,6 +77,7 @@ import {
   downloadRequestedToast,
   combinedDownloadControl,
   downloadControlForRecord,
+  isLiveTransfer,
   monitorModeDetail,
   monitorModeLabel,
   qualityLabel,
@@ -1020,10 +1021,9 @@ export function TitleDetailScreen({
     {
       all: boolean;
       some: boolean;
-      active: boolean;
       playable: number;
       expected: number;
-      records: DownloadRecord[];
+      hasManageableTransfer: boolean;
     }
   >();
   for (const season of seasons) {
@@ -1041,16 +1041,15 @@ export function TitleDetailScreen({
     seasonDownloads.set(season.seasonNumber, {
       all: expected > 0 && playable >= expected,
       some: playable > 0,
-      active: records.some(isActiveDownloadRecord),
       playable,
       expected,
-      records,
+      hasManageableTransfer: records.some(
+        (record) =>
+          isLiveTransfer(record) ||
+          (record.phase === "failed" && !record.isPlayable && !record.pendingDelete),
+      ),
     });
   }
-  const seasonDownloadControl = (season: SeasonSummaryPayload): DownloadControlModel | null => {
-    const info = seasonDownloads.get(season.seasonNumber);
-    return combinedDownloadControl(info?.records ?? [], canDownloadSeasons, info?.all === true);
-  };
   const advisoryAge = detail.isEpisode ? undefined : detail.advisoryAge;
   const showAdvisoryAge = showsAdvisoryAge(appearance, advisoryAge, detail.isEpisode);
   const hideEpisodeOverview =
@@ -1467,11 +1466,14 @@ export function TitleDetailScreen({
                   }
                   offlineDownloaded={seasonDownloads.get(season.seasonNumber)?.playable}
                   offlineTotal={seasonDownloads.get(season.seasonNumber)?.expected}
-                  downloadControl={seasonDownloadControl(season)}
-                  onManageDownloads={onOpenDownloads}
                   onDownload={
                     canDownloadSeasons && !seasonDownloads.get(season.seasonNumber)?.all
                       ? () => openSeasonDownloadDialog(season)
+                      : undefined
+                  }
+                  onOpenDownloads={
+                    seasonDownloads.get(season.seasonNumber)?.hasManageableTransfer
+                      ? onOpenDownloads
                       : undefined
                   }
                   onEditMetadata={
@@ -1833,8 +1835,7 @@ export function SeasonCard({
   onSelect,
   onToggleWatched,
   onDownload,
-  onManageDownloads,
-  downloadControl,
+  onOpenDownloads,
   offlineState = "none",
   offlineDownloaded,
   offlineTotal,
@@ -1849,10 +1850,8 @@ export function SeasonCard({
   onToggleWatched?: () => void;
   /** Right-click "Download season". */
   onDownload?: () => void;
-  /** Opens Downloads for a season that is waiting, paused or failed. */
-  onManageDownloads?: () => void;
-  /** Inline download control state for this season's episodes. */
-  downloadControl?: DownloadControlModel | null;
+  /** Right-click "Open Downloads" when the season has a transfer to manage. */
+  onOpenDownloads?: () => void;
   /** Whether some or all episodes of the season are available offline. */
   offlineState?: "none" | "some" | "all";
   /** How many episodes of this season are ready offline. */
@@ -1901,6 +1900,9 @@ export function SeasonCard({
             icon: "download" as const,
           },
         ]
+      : []),
+    ...(onOpenDownloads
+      ? [{ id: "openDownloads", label: t("Open Downloads"), icon: "download" as const }]
       : []),
     ...(onRefreshMetadata
       ? [
@@ -1995,6 +1997,7 @@ export function SeasonCard({
           onSelect={(id) => {
             if (id === "watched") onToggleWatched?.();
             if (id === "download") onDownload?.();
+            if (id === "openDownloads") onOpenDownloads?.();
             if (id === "refreshMetadata") onRefreshMetadata?.();
             if (id === "editMetadata") onEditMetadata?.();
             if (id === "matchItem") onMatch?.();
@@ -2005,14 +2008,6 @@ export function SeasonCard({
       ) : (
         openButton
       )}
-      <DownloadActionButton
-        control={downloadControl}
-        canDownload={onDownload !== undefined}
-        onDownload={() => onDownload?.()}
-        onManage={onManageDownloads}
-        size="sm"
-        className="astrid-season-card__download"
-      />
     </div>
   );
 }
@@ -2739,16 +2734,6 @@ function qualityChoicesForEligibility(eligibility: DownloadEligibility): Downloa
     ...quality,
     available: available.has(quality.preset),
   }));
-}
-
-function isActiveDownloadRecord(record: DownloadRecord): boolean {
-  return (
-    record.retrying ||
-    record.phase === "waiting" ||
-    record.phase === "preparing" ||
-    record.phase === "downloading" ||
-    record.phase === "paused"
-  );
 }
 
 export function seriesWatchedMessage(

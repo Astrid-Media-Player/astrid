@@ -4,7 +4,6 @@ import { createRoot } from "react-dom/client";
 import { act } from "react";
 import type { SeasonSummaryPayload } from "../src/bridge/types";
 import { SeasonCard } from "../src/features/detail/TitleDetailScreen";
-import { availableDownloadControl } from "../src/features/downloads";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -93,7 +92,13 @@ describe("SeasonCard context menu", () => {
     act(() => root.unmount());
     document.body.innerHTML = "";
   });
-  it("shows an inline download control outside the season open button", () => {
+  it.each([
+    ["right-click", () => new MouseEvent("contextmenu", { bubbles: true })],
+    [
+      "Control–Return",
+      () => new KeyboardEvent("keydown", { bubbles: true, key: "Enter", ctrlKey: true }),
+    ],
+  ])("offers downloads from the context menu via %s", (_, openMenu) => {
     let downloads = 0;
     const { container, root } = mount(
       <SeasonCard
@@ -103,15 +108,19 @@ describe("SeasonCard context menu", () => {
         onDownload={() => {
           downloads += 1;
         }}
-        downloadControl={availableDownloadControl()}
       />,
     );
-    const button = container.querySelector<HTMLButtonElement>(".astrid-season-card__download");
-    expect(button?.getAttribute("aria-label")).toBe("Download…");
-    expect(button?.getAttribute("data-download-state")).toBe("available");
-    expect(button?.closest(".astrid-season-card__open")).toBeNull();
+    expect(container.querySelectorAll("button")).toHaveLength(1);
+    const button = container.querySelector(".astrid-season-card__open");
     act(() => {
-      button?.click();
+      button?.dispatchEvent(openMenu());
+    });
+    const download = Array.from(
+      document.querySelectorAll<HTMLButtonElement>(".astrid-context-menu [role=menuitem]"),
+    ).find((item) => item.textContent?.trim() === t("Download Season…"));
+    expect(download).toBeDefined();
+    act(() => {
+      download?.click();
     });
     expect(downloads).toBe(1);
     act(() => root.unmount());
