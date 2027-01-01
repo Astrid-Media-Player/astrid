@@ -32,6 +32,8 @@ final class TitleDetailModel {
         case favoriteRemoved
         case watchlistAdded
         case watchlistRemoved
+        case ratingSaved(Int)
+        case ratingRemoved
         case failed(LoadFailure)
 
         var id: String {
@@ -42,6 +44,8 @@ final class TitleDetailModel {
             case .favoriteRemoved: "favoriteRemoved"
             case .watchlistAdded: "watchlistAdded"
             case .watchlistRemoved: "watchlistRemoved"
+            case .ratingSaved(let rating): "ratingSaved:\(rating)"
+            case .ratingRemoved: "ratingRemoved"
             case .failed(let failure): "failed:\(failure.title)"
             }
         }

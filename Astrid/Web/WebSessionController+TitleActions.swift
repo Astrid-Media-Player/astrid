@@ -63,7 +63,8 @@ extension WebSessionController {
         case "seasonWatched":
             watchedItemID = try await applySeasonWatched(fields, to: model)
         default:
-            watchedItemID = try await applyPersonalAction(type, fields: fields, itemID: itemID, to: model)
+            watchedItemID = try await applyPersonalAction(
+                type, fields: fields, itemID: itemID, to: model, changes: &changes)
         }
         return watchedItemID
     }
@@ -78,7 +79,7 @@ extension WebSessionController {
         case "watched", "episodeWatched", "seasonWatched": action = .watched(value)
         case "favorite", "episodeFavorite": action = .favorite(value)
         case "watchlist", "episodeWatchlist": action = .watchlist(value)
-        case "rating": action = .rating
+        case "rating": action = .rating(removing: fields["value", default: .null] == .null)
         case "notInterested": action = .notInterested(value)
         default: return nil
         }
