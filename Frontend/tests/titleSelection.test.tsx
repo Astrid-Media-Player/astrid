@@ -196,6 +196,18 @@ describe("selecting posters", () => {
     expect(onOpen).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["Command", { metaKey: true }],
+    ["Shift", { shiftKey: true }],
+  ])("moves focus to the poster when its checkbox is %s-clicked", async (_, modifiers) => {
+    await mount()({ items: five });
+    const checkbox = button("Select a")!;
+    checkbox.focus();
+    await click(checkbox, modifiers);
+    expect(selected()).toEqual(["a"]);
+    expect(document.activeElement).toBe(poster("a"));
+  });
+
   it("extends from the last title with Shift, in either direction", async () => {
     await mount()({ items: five });
     await click(poster("c"), { metaKey: true });

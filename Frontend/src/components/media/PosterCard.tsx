@@ -226,10 +226,17 @@ export function PosterCard({
   // Taking the click on its way down keeps selecting from ever opening or
   // playing a title, whichever part of the card is under the pointer.
   const selectOnClick = (event: React.MouseEvent) => {
-    if (!selection || !(selecting || event.metaKey || event.shiftKey)) return;
+    if (!selection) return;
+    const checkbox =
+      event.target instanceof Element ? event.target.closest(".astrid-poster-card__select") : null;
+    if (!(selecting || checkbox || event.metaKey || event.shiftKey)) return;
     event.preventDefault();
     event.stopPropagation();
     selection.onSelect(event.shiftKey);
+    // The poster takes over as the checkbox when selection starts.
+    if (!selecting && checkbox && checkbox === document.activeElement) {
+      posterButton.current?.focus({ preventScroll: true });
+    }
   };
   const body = (
     <div
@@ -316,13 +323,6 @@ export function PosterCard({
             // In selection mode the poster itself is the checkbox.
             aria-hidden={selecting || undefined}
             tabIndex={selecting ? -1 : undefined}
-            onClick={(event) => {
-              selection.onSelect(false);
-              // The poster takes over as the checkbox when selection starts.
-              if (document.activeElement === event.currentTarget) {
-                posterButton.current?.focus({ preventScroll: true });
-              }
-            }}
           >
             {selecting && selection.selected ? <Icon name="check" size={14} /> : null}
           </button>
