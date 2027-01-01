@@ -110,6 +110,8 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
+    // Let jsdom supply storage for each test environment.
+    execArgv: ["--no-experimental-webstorage"],
     css: { include: [/(tokens|base|layout|screens|seasonal|posterGlow|SearchField)\.css/] },
     globals: true,
     include: ["tests/**/*.test.{ts,tsx}"],

@@ -13,9 +13,16 @@ for tool in git node npm actionlint shellcheck; do
     fi
 done
 if command -v node >/dev/null; then
-    node_version=$(node -v) || problem 'Cannot run Node.js'
-    echo "Node.js $node_version"
-    [[ $node_version == v22.* ]] || echo 'Warning: CI uses Node.js 22.' >&2
+    if node_version=$(node -v); then
+        echo "Node.js $node_version"
+        if IFS= read -r expected_node_version < .nvmrc; then
+            [[ $node_version == "v$expected_node_version" ]] || echo "Warning: CI uses Node.js $expected_node_version." >&2
+        else
+            problem 'Cannot read .nvmrc'
+        fi
+    else
+        problem 'Cannot run Node.js'
+    fi
 fi
 for tool in biome tsc vitest vite; do
     [[ -x Frontend/node_modules/.bin/$tool ]] || problem "$tool missing. Run (cd Frontend && npm ci)"
