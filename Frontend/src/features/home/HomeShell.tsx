@@ -1250,7 +1250,9 @@ export function HomeShell({
     { kind: "visible" as const, destinations: visibleDestinations },
   ];
   const isPinned = (id: string) => sidebarLayout.pinned.includes(id);
+  const homeReadPending = !home.settled || refreshingHome;
   const refreshHome = async () => {
+    if (serverUnavailable || homeReadPending) return;
     setRefreshingHome(true);
     try {
       const readHome = home.data ? home.refresh : home.reload;
@@ -1261,14 +1263,13 @@ export function HomeShell({
   };
   const sidebarDestinationMenu = (destination: SidebarDestination) => {
     if (destination.id === homeDestination.id) {
-      const busy = !home.settled || refreshingHome;
       return {
         items: [
           {
             id: "refresh",
-            label: busy ? t("Refreshing…") : t("Refresh"),
+            label: homeReadPending ? t("Refreshing…") : t("Refresh"),
             icon: "refresh" as const,
-            disabled: serverUnavailable || busy,
+            disabled: serverUnavailable || homeReadPending,
           },
           {
             id: "editHome",
@@ -1280,7 +1281,7 @@ export function HomeShell({
         onSelect: (action: string) => {
           if (serverUnavailable) return;
           if (action === "editHome") setPersonalDialog("homeLayout");
-          if (action === "refresh" && !busy) void refreshHome();
+          if (action === "refresh") void refreshHome();
         },
       };
     }
@@ -1745,7 +1746,7 @@ export function HomeShell({
                   {home.data.failure.message}
                 </span>
                 {home.data.failure.canRetry ? (
-                  <Button size="sm" onClick={() => home.reload()}>
+                  <Button size="sm" disabled={homeReadPending} onClick={refreshHome}>
                     {t("Try again")}
                   </Button>
                 ) : null}

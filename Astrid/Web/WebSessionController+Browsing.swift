@@ -21,7 +21,7 @@ extension WebSessionController {
         guard let model = homeModel else { throw WebBridgeError(.internalError, "not on the home screen") }
         if refresh { model.invalidate() }
         await model.load()
-        return homeState(model)
+        return homeState(model, reportRefreshFailure: refresh)
     }
 
     func handleLibraryList(_ payload: [String: WebJSON]?) async throws -> [WebLibrary] {

@@ -195,13 +195,14 @@ extension WebSessionController {
         return state
     }
 
-    func homeState(_ model: HomeModel) -> WebHomeState {
+    func homeState(_ model: HomeModel, reportRefreshFailure: Bool = false) -> WebHomeState {
         var failure: WebLoadFailure?
         if case .failed(let loadFailure) = model.loading {
             failure = WebLoadFailure(loadFailure)
             notePageFailure(loadFailure)
         } else if let refreshFailure = model.refreshFailure {
             notePageFailure(refreshFailure)
+            if reportRefreshFailure { failure = WebLoadFailure(refreshFailure) }
         }
         return WebHomeState(
             loading: Self.loadingState(model.loading),

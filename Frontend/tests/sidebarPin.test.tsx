@@ -144,7 +144,7 @@ async function pressMenu(label: string): Promise<void> {
 describe("Home sidebar actions", () => {
   beforeEach(() => window.localStorage.clear());
 
-  it("refreshes Home from another destination and prevents repeat refreshes in flight", async () => {
+  it("refreshes from another destination and offers to retry a failed refresh", async () => {
     let finishRefresh: ((result: unknown) => void) | undefined;
     const harness = await mountShell({
       onCommand: (request, respond) => {
@@ -174,8 +174,31 @@ describe("Home sidebar actions", () => {
       });
       await openRowMenu(container, "Home");
       expect(menuItem("Refreshing…")?.getAttribute("aria-disabled")).toBe("true");
-      await act(async () => finishRefresh?.(homeState()));
+      await act(async () =>
+        finishRefresh?.(
+          homeState({
+            failure: {
+              kind: "refused",
+              title: "The server couldn't load this",
+              message: "Try again in a moment.",
+              canRetry: true,
+            },
+          }),
+        ),
+      );
       expect(menuItem("Refresh")?.getAttribute("aria-disabled")).toBeNull();
+      const notice = container.querySelector(".astrid-connection-notice");
+      expect(notice?.textContent).toContain("Try again in a moment.");
+      expect(container.querySelector(".astrid-sidebar")?.textContent).toContain("Movies");
+
+      const retry = notice?.querySelector("button");
+      expect(retry?.textContent).toBe("Try again");
+      await act(async () => retry?.click());
+      const attempts = posts.filter((post) => post.command === Commands.homeLayout);
+      expect(attempts).toHaveLength(reads.length + 1);
+      expect(attempts[attempts.length - 1]?.payload).toEqual({ refresh: true });
+      await act(async () => finishRefresh?.(homeState()));
+      expect(container.querySelector(".astrid-connection-notice")).toBeNull();
       expect(watchlist.getAttribute("aria-current")).toBe("page");
     } finally {
       await harness.unmount();
