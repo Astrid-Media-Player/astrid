@@ -42,9 +42,11 @@ async function mountShell(availability: string) {
     [Commands.getFullScreen]: false,
     "preferences.appearance": {},
   };
+  let lineupRequests = 0;
   let resolveLineup: (() => void) | undefined;
   const { receive, bridge } = createShim((request) => {
     if (request.command === Commands.liveTVLineup) {
+      lineupRequests += 1;
       resolveLineup = () =>
         receive({
           id: request.id,
@@ -77,7 +79,19 @@ async function mountShell(availability: string) {
       });
       await settle();
     });
-  return { container, root, become, resolveLineup: () => resolveLineup };
+  const lineupChanged = () =>
+    act(async () => {
+      receive({ event: Events.liveTVChanged, payload: { lineupChanged: true } });
+      await settle();
+    });
+  return {
+    container,
+    root,
+    become,
+    lineupChanged,
+    lineupRequests: () => lineupRequests,
+    resolveLineup: () => resolveLineup,
+  };
 }
 
 it("shows Live TV only while the profile has channels, and keeps its place", async () => {
@@ -102,8 +116,9 @@ it("shows Live TV only while the profile has channels, and keeps its place", asy
   await act(async () => root.unmount());
 });
 
-it("opens Live TV customisation from the sidebar menu without navigating", async () => {
-  const { container, root, resolveLineup } = await mountShell("available");
+it("loads the Live TV lineup while the sidebar menu or customisation sheet is open", async () => {
+  const { container, root, lineupChanged, lineupRequests, resolveLineup } =
+    await mountShell("available");
   try {
     const liveTVRow = Array.from(
       container.querySelectorAll<HTMLButtonElement>(".astrid-sidebar__row"),
@@ -112,27 +127,55 @@ it("opens Live TV customisation from the sidebar menu without navigating", async
       document.querySelector<HTMLButtonElement>(
         '[role="menuitem"][data-item-id="customiseLiveTV"]',
       );
-    expect(resolveLineup()).toBeUndefined();
+    expect(lineupRequests()).toBe(0);
 
-    await act(async () => {
-      liveTVRow.focus();
-      liveTVRow.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true }),
-      );
-    });
+    const openMenu = () =>
+      act(async () => {
+        liveTVRow.focus();
+        liveTVRow.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true }),
+        );
+      });
+    const finishLineup = () =>
+      act(async () => {
+        resolveLineup()?.();
+        await settle();
+      });
+
+    await openMenu();
     expect(menuItem()?.textContent).toBe("Customise Live TV");
     expect(menuItem()?.disabled).toBe(true);
+    await finishLineup();
+    expect(menuItem()?.disabled).toBe(false);
 
     await act(async () => {
-      resolveLineup()?.();
-      await settle();
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     });
+    expect(menuItem()).toBeNull();
+    await lineupChanged();
+    expect(lineupRequests()).toBe(1);
+
+    await openMenu();
+    expect(lineupRequests()).toBe(2);
+    await finishLineup();
     expect(menuItem()?.disabled).toBe(false);
     await act(async () => menuItem()?.click());
     expect(document.querySelector(".astrid-collection-sheet h2")?.textContent).toBe(
       "Customise Live TV",
     );
     expect(container.querySelector('[aria-current="page"]')?.textContent?.trim()).toBe("Home");
+    expect(lineupRequests()).toBe(2);
+    await lineupChanged();
+    expect(lineupRequests()).toBe(3);
+    await finishLineup();
+
+    await act(async () => {
+      document
+        .querySelector<HTMLButtonElement>('.astrid-collection-sheet [aria-label="Close"]')
+        ?.click();
+    });
+    await lineupChanged();
+    expect(lineupRequests()).toBe(3);
   } finally {
     await act(async () => root.unmount());
   }

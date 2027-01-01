@@ -31,7 +31,8 @@ export interface ContextMenuProps {
   disabled?: boolean;
   items: ContextMenuItem[];
   onSelect: (id: string) => void;
-  onOpen?: () => void;
+  /** Runs when the menu opens. Its optional cleanup runs when the menu closes. */
+  onOpen?: () => void | (() => void);
   /** The menu opens on this event; defaults to right-click. `"trigger"` opens
    * on a click of a descendant `[aria-haspopup]` element and anchors the menu
    * to that element's bottom-right corner. */
@@ -122,6 +123,13 @@ export function ContextMenu({
   /** The control the menu belongs to, which gets focus back when it closes. */
   const triggerRef = useRef<HTMLElement | null>(null);
   const openedByKeyboard = useRef(false);
+  const onOpenRef = useRef(onOpen);
+  onOpenRef.current = onOpen;
+  const open = Boolean(anchor && !disabled);
+
+  useEffect(() => {
+    if (open) return onOpenRef.current?.();
+  }, [open]);
 
   useEffect(() => {
     if (disabled) {
@@ -239,7 +247,6 @@ export function ContextMenu({
         return;
       }
       setAnchor({ x: rect.right, y: rect.bottom + 4 });
-      onOpen?.();
       return;
     }
     event.preventDefault();
@@ -252,7 +259,6 @@ export function ContextMenu({
       null;
     setAnchor({ x: event.clientX, y: event.clientY });
     setSubmenu(null);
-    onOpen?.();
   };
 
   const openFromKeyboard = (event: React.KeyboardEvent) => {
@@ -265,7 +271,6 @@ export function ContextMenu({
     triggerRef.current = target;
     const rect = target.getBoundingClientRect();
     setAnchor({ x: rect.left + 12, y: Math.min(rect.bottom, rect.top + 48) });
-    onOpen?.();
   };
 
   const openSubmenu = (item: ContextMenuItem, button: HTMLButtonElement, focusFirst: boolean) => {
@@ -370,8 +375,8 @@ export function ContextMenu({
       onKeyDown={trigger === "contextmenu" ? openFromKeyboard : undefined}
       onClick={trigger === "click" || trigger === "trigger" ? openAt : undefined}
     >
-      {typeof children === "function" ? children(Boolean(anchor && !disabled)) : children}
-      {anchor && !disabled
+      {typeof children === "function" ? children(open) : children}
+      {open
         ? createPortal(
             <>
               <MenuSurface

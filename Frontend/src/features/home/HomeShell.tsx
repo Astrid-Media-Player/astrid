@@ -633,12 +633,14 @@ export function HomeShell({
     void liveTVRows.sync();
   });
   const hasLiveTV = liveTVState.data?.availability === "available";
-  const [liveTVMenuOpened, setLiveTVMenuOpened] = useState(false);
+  const [liveTVMenuOpen, setLiveTVMenuOpen] = useState(false);
   const [customisingLiveTV, setCustomisingLiveTV] = useState(false);
   const canLoadLiveTVLineup = hasLiveTV && !serverUnavailable;
   const loadLiveTVLineup =
     canLoadLiveTVLineup &&
-    (liveTVMenuOpened || (route.kind === "section" && route.sidebar === "liveTV"));
+    (liveTVMenuOpen ||
+      customisingLiveTV ||
+      (route.kind === "section" && route.sidebar === "liveTV"));
   const liveTVLineup = useCommandState<LiveTVLineup>(Commands.liveTVLineup, undefined, profileID, {
     enabled: loadLiveTVLineup,
   });
@@ -647,7 +649,6 @@ export function HomeShell({
   });
   useEffect(() => {
     if (!canLoadLiveTVLineup) {
-      setLiveTVMenuOpened(false);
       setCustomisingLiveTV(false);
     }
   }, [canLoadLiveTVLineup]);
@@ -1345,8 +1346,9 @@ export function HomeShell({
       ],
       onOpen: isLiveTV
         ? () => {
-            setLiveTVMenuOpened(true);
+            setLiveTVMenuOpen(true);
             if (liveTVLineup.error) void liveTVLineup.reload();
+            return () => setLiveTVMenuOpen(false);
           }
         : undefined,
       onSelect: (action: string) => {
