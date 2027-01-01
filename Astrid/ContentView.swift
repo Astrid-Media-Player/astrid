@@ -97,7 +97,7 @@ private struct WebRootView: View {
             WebAppView(controller: controller, zoom: InterfaceZoom.validated(zoom))
                 .ignoresSafeArea()
             if controller.isPlayerPresentationVisible {
-                playerOverlay
+                InWindowPlayer(stage: controller.playback, openItem: { controller.openItemFromPlayer($0) })
                 SubtitleBrowseOverlay(title: controller.titleSubtitleBrowser?.identity.title ?? "",
                                       browser: controller.titleSubtitleBrowser,
                                       onDismiss: controller.dismissTitleBrowser)
@@ -138,22 +138,6 @@ private struct WebRootView: View {
                     }
                 }
             })
-    }
-
-    @ViewBuilder
-    private var playerOverlay: some View {
-        switch controller.playback.mode {
-        case .hidden:
-            EmptyView()
-        case .full:
-            InWindowPlayer(stage: controller.playback, openItem: { controller.openItemFromPlayer($0) })
-                .transition(.opacity)
-        case .mini:
-            // Picture in Picture: a large floating card in the bottom-right
-            // corner over the browsing screen, like Plex's floating player.
-            InWindowPlayer(stage: controller.playback, openItem: { controller.openItemFromPlayer($0) })
-                .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .bottomTrailing)))
-        }
     }
 }
 

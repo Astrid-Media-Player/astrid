@@ -7,7 +7,7 @@ import { BridgeClient } from "../src/bridge/client";
 import { createShim } from "../src/bridge/shim";
 import { AppShell } from "../src/app/AppShell";
 import { Commands, Events } from "../src/bridge/types";
-import type { AppStateSnapshot, BridgeRequest, HomeState } from "../src/bridge/types";
+import type { AppStateSnapshot, BridgeError, BridgeRequest, HomeState } from "../src/bridge/types";
 import { readSidebarLayout, writeSidebarLayout } from "../src/utils/sidebarLayout";
 import { Sidebar } from "../src/components/layout/Sidebar";
 import { t } from "../src/i18n";
@@ -55,7 +55,11 @@ async function mountShell(
   options: {
     holdHome?: boolean;
     home?: Partial<HomeState> | (() => unknown);
-    onCommand?: (request: BridgeRequest, respond: (result: unknown) => void) => boolean;
+    onCommand?: (
+      request: BridgeRequest,
+      respond: (result: unknown) => void,
+      reject: (error: BridgeError) => void,
+    ) => boolean;
   } = {},
 ): Promise<
   Harness & {
@@ -69,7 +73,8 @@ async function mountShell(
   const { receive, bridge } = createShim((request) => {
     posts.push(request);
     const respond = (result: unknown) => receive({ id: request.id, ok: true, result });
-    if (options.onCommand?.(request, respond)) return;
+    const reject = (error: BridgeError) => receive({ id: request.id, ok: false, error });
+    if (options.onCommand?.(request, respond, reject)) return;
     if (request.command === "app.getState") respond(state);
     else if (request.command === "home.layout") {
       if (options.holdHome) {
@@ -140,6 +145,101 @@ async function pressMenu(label: string): Promise<void> {
     item!.click();
   });
 }
+
+describe("Home sidebar actions", () => {
+  beforeEach(() => window.localStorage.clear());
+
+  it.each(["server failure", "bridge rejection"])(
+    "offers a refresh retry after %s on another destination",
+    async (failure) => {
+      let finishRefresh: ((result: unknown) => void) | undefined;
+      let rejectRefresh: ((error: BridgeError) => void) | undefined;
+      const harness = await mountShell({
+        onCommand: (request, respond, reject) => {
+          if (request.command === Commands.browseGrid) {
+            respond({ items: [], hasMore: false });
+            return true;
+          }
+          const payload = request.payload as { refresh?: boolean } | undefined;
+          if (request.command !== Commands.homeLayout || !payload?.refresh) {
+            return false;
+          }
+          finishRefresh = respond;
+          rejectRefresh = reject;
+          return true;
+        },
+      });
+      const { container, posts } = harness;
+      const watchlist = Array.from(
+        container.querySelectorAll<HTMLButtonElement>(".astrid-sidebar__row"),
+      ).find((row) => row.textContent === "Watchlist")!;
+      try {
+        await act(async () => watchlist.click());
+        await openRowMenu(container, "Home");
+        await pressMenu("Refresh");
+        const reads = posts.filter((post) => post.command === Commands.homeLayout);
+        expect(reads[reads.length - 1]?.payload).toEqual({
+          refresh: true,
+        });
+        await openRowMenu(container, "Home");
+        expect(menuItem("Refreshing…")?.getAttribute("aria-disabled")).toBe("true");
+        await act(async () => {
+          const message = "Try again in a moment.";
+          if (failure === "bridge rejection") {
+            rejectRefresh?.({ code: "internal_error", message });
+          } else {
+            finishRefresh?.(
+              homeState({
+                failure: {
+                  kind: "refused",
+                  title: "The server couldn't load this",
+                  message,
+                  canRetry: true,
+                },
+              }),
+            );
+          }
+        });
+        expect(menuItem("Refresh")?.getAttribute("aria-disabled")).toBeNull();
+        const notice = container.querySelector(".astrid-connection-notice");
+        expect(notice?.textContent).toContain("Try again in a moment.");
+        expect(container.querySelector(".astrid-sidebar")?.textContent).toContain("Movies");
+
+        const retry = notice?.querySelector("button");
+        expect(retry?.textContent).toBe("Try again");
+        await act(async () => retry?.click());
+        const attempts = posts.filter((post) => post.command === Commands.homeLayout);
+        expect(attempts).toHaveLength(reads.length + 1);
+        expect(attempts[attempts.length - 1]?.payload).toEqual({ refresh: true });
+        await act(async () => finishRefresh?.(homeState()));
+        expect(container.querySelector(".astrid-connection-notice")).toBeNull();
+        expect(watchlist.getAttribute("aria-current")).toBe("page");
+      } finally {
+        await harness.unmount();
+      }
+    },
+  );
+
+  it("opens the layout editor from Home's menu", async () => {
+    const harness = await mountShell({
+      onCommand: (request, respond) => {
+        if (request.command !== Commands.personalHomeLayout) return false;
+        respond({ rows: [], presets: [] });
+        return true;
+      },
+    });
+    try {
+      await openRowMenu(harness.container, "Home");
+      await pressMenu("Edit Home");
+      expect(harness.posts.some((post) => post.command === Commands.personalHomeLayout)).toBe(true);
+      expect(document.querySelector('[role="dialog"].astrid-home-layout')?.textContent).toContain(
+        "Edit Home",
+      );
+    } finally {
+      await harness.unmount();
+    }
+  });
+});
 
 describe("sidebar pin flow", () => {
   beforeEach(() => window.localStorage.clear());
