@@ -29,7 +29,7 @@ SAFE_PATH = re.compile(r"[A-Za-z0-9_./-]+")
 # explicitly independent Swift sources and documentation can skip npm.
 NATIVE_ONLY = re.compile(
     r"(?:Astrid/(?:Networking|Persistence|Diagnostics)/.+\.swift"
-    r"|AstridTests/(?!Web/|Fixtures/).+\.swift"
+    r"|AstridTests/(?!Web/|Fixtures/|.*BridgeTests\.swift$).+\.swift"
     r"|[^/]+\.md|docs/.+\.md|Frontend/README\.md)"
 )
 

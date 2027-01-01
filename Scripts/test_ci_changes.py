@@ -64,6 +64,7 @@ class ChangedFilesTests(unittest.TestCase):
         for path in (
             "Frontend/src/App.tsx", "Frontend/tests/a.test.ts", "Astrid/Web/Messages.swift",
             "AstridTests/Web/BridgeTests.swift", "AstridTests/Fixtures/example.json",
+            "AstridTests/CollectionsBridgeTests.swift", "AstridTests/Nested/PlaybackBridgeTests.swift",
             "Astrid/Assets.xcassets/AccentColor.colorset/Contents.json",
             "Scripts/check.sh", "Astrid/NewArea/File.swift", ".github/workflows/ci.yml",
         ):
