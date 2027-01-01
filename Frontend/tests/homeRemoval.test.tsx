@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { act } from "react";
 import { BridgeProvider } from "../src/app/BridgeContext";
 import { BridgeClient } from "../src/bridge/client";
-import type { HomeState } from "../src/bridge/types";
+import type { CatalogCardPayload, HomeState } from "../src/bridge/types";
 import { isInContinueWatching } from "../src/features/home/continueWatching";
 import { HomeScreen, HomeSkeleton, type HomeScreenState } from "../src/features/home/HomeScreen";
 
@@ -36,7 +36,7 @@ function card(id: string, title: string) {
   };
 }
 
-function state(items: ReturnType<typeof card>[]): HomeState {
+function state(items: CatalogCardPayload[]): HomeState {
   return {
     schema: "home.state.v1",
     loading: "loaded",
@@ -90,12 +90,17 @@ function homeWith(data: HomeState | undefined): HomeScreenState {
   };
 }
 
-function renderHome(home: HomeScreenState, onEditHome?: () => void) {
+function renderHome(
+  home: HomeScreenState,
+  onEditHome?: () => void,
+  removingIDs?: ReadonlySet<string>,
+) {
   const page = document.createElement("div");
   page.innerHTML = renderToStaticMarkup(
     <HomeScreen
       home={home}
       onEditHome={onEditHome}
+      removingIDs={removingIDs}
       openTitle={noop}
       openSection={noop}
       playCard={noop}
@@ -103,6 +108,37 @@ function renderHome(home: HomeScreenState, onEditHome?: () => void) {
   );
   return page;
 }
+
+it("uses a square book slot only for a listening card and its dismissal placeholder", () => {
+  const book: CatalogCardPayload = {
+    ...card("audiobook:quiet-pines", "The Quiet Pines"),
+    kind: "audiobook",
+    progress: 0.1,
+    listeningLabel: "15 min",
+  };
+  const page = state([book, card("movie:heat-1995", "Heat")]);
+  page.rows[0]!.title = "Continue Listening";
+  page.rows.push({ ...page.rows[0]!, id: "recent", sectionType: "recently_added", items: [book] });
+
+  const home = homeWith(page);
+  const loaded = renderHome(home);
+  expect(loaded.querySelectorAll(".astrid-row__item[data-square-book]")).toHaveLength(1);
+  const bookSlot = loaded.querySelector(".astrid-row__item[data-square-book]");
+  expect(bookSlot?.querySelector('[data-layout="square"]')).not.toBeNull();
+  expect(bookSlot?.querySelector(".astrid-poster-card__progress span")?.getAttribute("style")).toBe(
+    "width:10%",
+  );
+  expect(bookSlot?.querySelector('button[aria-label="Play The Quiet Pines"]')).not.toBeNull();
+  expect(bookSlot?.textContent).toContain("15 min left");
+  expect(loaded.querySelector('.astrid-poster-card[data-layout="landscape"]')).not.toBeNull();
+
+  const pending = renderHome(home, undefined, new Set([book.id]));
+  expect(
+    pending.querySelector(
+      ".astrid-row__item[data-square-book][aria-busy] .astrid-grid-skeleton__poster:not([data-landscape])",
+    ),
+  ).not.toBeNull();
+});
 
 it("offers Edit Home alongside retry after a failed initial load only when connected", () => {
   const home = homeWith(undefined);

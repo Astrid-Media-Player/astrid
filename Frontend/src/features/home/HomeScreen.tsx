@@ -177,6 +177,7 @@ export function HomeScreen({
               }
               onPlayFromBeginningCard={playFromBeginning}
               removingIDs={row.sectionType === "continue_watching" ? removingIDs : undefined}
+              useSquareBookSlots={row.sectionType === "continue_watching"}
               onToggleFavoriteCard={toggleFavorite}
               onToggleWatchlistCard={toggleWatchlist}
               onEditMetadataCard={onEditMetadata}
