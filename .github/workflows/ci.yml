@@ -36,6 +36,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       native: ${{ steps.files.outputs.native }}
+      frontend: ${{ steps.files.outputs.frontend }}
     steps:
       - name: Check out merge commit and its parents
         uses: actions/checkout@v7
@@ -43,20 +44,18 @@ jobs:
           persist-credentials: false
           fetch-depth: 2
 
-      - name: Look for files the macOS job uses
+      - name: Identify required native and frontend checks
         id: files
         run: |
           set -euo pipefail
           # List both sides of renames. NUL delimiters preserve unusual paths;
           # the classifier requires macOS for anything it cannot safely identify.
-          native="$(git diff --name-only --no-renames -z HEAD^1 HEAD | python3 Scripts/lib/ci_changes.py)"
-          echo "macOS required: $native"
-          echo "native=$native" >> "$GITHUB_OUTPUT"
+          git diff --name-only --no-renames -z HEAD^1 HEAD | python3 Scripts/lib/ci_changes.py | tee -a "$GITHUB_OUTPUT"
 
   macos:
     name: macOS
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.native != 'false' }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.native != 'false') }}
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
@@ -267,6 +266,10 @@ jobs:
 
   linux:
     name: Linux
+    env:
+      FRONTEND_REQUIRED: ${{ needs.changes.result != 'success' || needs.changes.outputs.frontend != 'false' }}
+    needs: changes
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -297,7 +300,7 @@ jobs:
 
       - name: Check workflows and scripts
         run: PATH="$HOME/.cache/astrid-ci/actionlint:$PATH" Scripts/check-ci.sh
-      - name: Test macOS CI change classification
+      - name: Test CI change classification
         run: python3 -B Scripts/test_ci_changes.py
 
       - name: Test draft release publication
@@ -311,20 +314,27 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-          cache: npm
+          cache: ${{ env.FRONTEND_REQUIRED == 'true' && 'npm' || '' }}
           cache-dependency-path: Frontend/package-lock.json
 
+      - name: Audit native interface text
+        run: node Scripts/lib/audit-raw-strings.mjs --native
+
       - name: Install dependencies
+        if: env.FRONTEND_REQUIRED == 'true'
         working-directory: Frontend
         run: npm ci
 
       - name: Check lint, interface text and changed files
+        if: env.FRONTEND_REQUIRED == 'true'
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
         run: Scripts/check-frontend.sh --lint
 
       - name: Type-check, test and verify bundled assets and icons
+        if: env.FRONTEND_REQUIRED == 'true'
         run: Scripts/check-frontend.sh --build
 
       - name: Test staged checks and failure reporting
+        if: env.FRONTEND_REQUIRED == 'true'
         run: Scripts/test-checks.sh

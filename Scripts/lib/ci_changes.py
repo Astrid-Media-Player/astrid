@@ -1,8 +1,7 @@
-"""Conservatively decide whether a pull request needs the macOS CI job.
+"""Conservatively decide whether a pull request needs native or frontend CI.
 
 Input is the NUL-delimited output of `git diff --name-only --no-renames -z`.
-Only files known not to affect the native build may bypass the job. Unknown
-paths and malformed input always require it.
+Unknown paths and malformed input always require both gates.
 """
 
 import re
@@ -11,26 +10,31 @@ import sys
 
 # These paths are not consumed by the macOS job. Keep this list in sync with
 # the job's build inputs; additions should be narrow and covered by tests.
-UNUSED = re.compile(
+MACOS_UNUSED = re.compile(
     r"(?:[^/]+\.md"
     r"|(?:docs|images|\.agents|\.claude)/.+"
     r"|\.github/(?:ISSUE_TEMPLATE/.+|pull_request_template\.md|actionlint\.yaml|workflows/release\.yml)"
     r"|\.swiftformat|t3\.json|Frontend/README\.md"
     r"|Scripts/(?:release|test_release)\.py"
     r"|Scripts/(?:build-app|check|check-ci|check-dev-scripts|check-frontend|check-staged|check-swiftformat)\.sh"
-    r"|Scripts/(?:doctor|run|silo-server|start-dev|swiftformat|test-checks|watch-swift)\.sh"
+    r"|Scripts/(?:doctor|ensure-frontend|run|silo-server|start-dev|swiftformat|test-checks|watch-swift)\.sh"
+    r"|Frontend/tests/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_.-]+\.test\.tsx?"
     r"|Scripts/(?:check-aether\.mjs|lib/(?:audit-raw-strings\.mjs|dev-lib\.sh|dev-setsid\.c)))"
 )
 
-# Vitest sources are neither compiled by Xcode nor packaged in the app.
-# The Linux job still runs the full frontend suite, typecheck, build and
-# committed-dist comparison. Helpers, fixtures and config are deliberately
-# excluded: only explicitly named test files qualify.
-FRONTEND_TEST = re.compile(r"Frontend/tests/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_.-]+\.test\.tsx?")
 SAFE_PATH = re.compile(r"[A-Za-z0-9_./-]+")
 
 
-def requires_macos(data: bytes) -> bool:
+# Vite reads native assets and Vitest imports shared JSON fixtures. Only
+# explicitly independent Swift sources and documentation can skip npm.
+NATIVE_ONLY = re.compile(
+    r"(?:Astrid/(?:Networking|Persistence|Diagnostics)/.+\.swift"
+    r"|AstridTests/(?!Web/|Fixtures/).+\.swift"
+    r"|[^/]+\.md|docs/.+\.md|Frontend/README\.md)"
+)
+
+
+def requires_gate(data: bytes, unused: re.Pattern) -> bool:
     if not data or not data.endswith(b"\0"):
         return True
     try:
@@ -44,10 +48,20 @@ def requires_macos(data: bytes) -> bool:
             part in ("", ".", "..") for part in path.split("/")
         ):
             return True
-        if not (UNUSED.fullmatch(path) or FRONTEND_TEST.fullmatch(path)):
+        if not unused.fullmatch(path):
             return True
     return False
 
 
+def requires_macos(data: bytes) -> bool:
+    return requires_gate(data, MACOS_UNUSED)
+
+
+def requires_frontend(data: bytes) -> bool:
+    return requires_gate(data, NATIVE_ONLY)
+
+
 if __name__ == "__main__":
-    print("true" if requires_macos(sys.stdin.buffer.read()) else "false")
+    data = sys.stdin.buffer.read()
+    print(f"native={str(requires_macos(data)).lower()}")
+    print(f"frontend={str(requires_frontend(data)).lower()}")

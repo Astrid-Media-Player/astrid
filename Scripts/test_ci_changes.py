@@ -6,7 +6,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / "lib"))
-from ci_changes import requires_macos
+from ci_changes import requires_frontend, requires_macos
 
 
 def changed(*paths: str) -> bytes:
@@ -24,6 +24,7 @@ class ChangedFilesTests(unittest.TestCase):
     def test_existing_documentation_allowlist_still_works(self):
         self.assertFalse(requires_macos(changed(
             "AGENTS.md", "Frontend/README.md", "Scripts/check-frontend.sh",
+            "Scripts/ensure-frontend.sh", "t3.json",
             ".github/ISSUE_TEMPLATE/bug.yml",
         )))
 
@@ -51,6 +52,24 @@ class ChangedFilesTests(unittest.TestCase):
             "Frontend/src/old.ts", "Frontend/tests/new.test.ts",
         )))
 
+    def test_backend_changes_skip_only_frontend(self):
+        paths = changed("Astrid/Networking/Silo.swift", "Astrid/Persistence/Store.swift",
+                        "Astrid/Diagnostics/Log.swift", "AstridTests/StoreTests.swift",
+                        "docs/TESTING.md")
+        self.assertFalse(requires_frontend(paths))
+        self.assertTrue(requires_macos(paths))
+        self.assertFalse(requires_frontend(changed("README.md")))
+
+    def test_shared_mixed_and_unknown_inputs_keep_frontend(self):
+        for path in (
+            "Frontend/src/App.tsx", "Frontend/tests/a.test.ts", "Astrid/Web/Messages.swift",
+            "AstridTests/Web/BridgeTests.swift", "AstridTests/Fixtures/example.json",
+            "Astrid/Assets.xcassets/AccentColor.colorset/Contents.json",
+            "Scripts/check.sh", "Astrid/NewArea/File.swift", ".github/workflows/ci.yml",
+        ):
+            with self.subTest(path=path):
+                self.assertTrue(requires_frontend(changed("Astrid/Networking/Client.swift", path)))
+
     def test_malformed_or_unusual_paths_fail_closed(self):
         for data in (
             b"", b"Frontend/tests/a.test.ts", b"\0",
@@ -61,6 +80,7 @@ class ChangedFilesTests(unittest.TestCase):
         ):
             with self.subTest(data=data):
                 self.assertTrue(requires_macos(data))
+                self.assertTrue(requires_frontend(data))
 
 
 if __name__ == "__main__":
