@@ -1,6 +1,5 @@
 import { Spinner } from "./Spinner";
 import { Button } from "./Button";
-import { Tooltip } from "./Tooltip";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "./Icon";
@@ -62,16 +61,14 @@ function Toast({ id, message, detail, tone, action, durationMS }: ToastEntry) {
           {action.label}
         </Button>
       ) : null}
-      <Tooltip label={t("Dismiss")}>
-        <button
-          type="button"
-          className="astrid-toast__close"
-          aria-label={t("Dismiss notification. {message}", { message })}
-          onClick={() => setLeaving(true)}
-        >
-          <Icon name="close" size={15} />
-        </button>
-      </Tooltip>
+      <button
+        type="button"
+        className="astrid-toast__close"
+        aria-label={t("Dismiss notification. {message}", { message })}
+        onClick={() => setLeaving(true)}
+      >
+        <Icon name="close" size={15} />
+      </button>
     </div>
   );
 }

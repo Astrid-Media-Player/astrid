@@ -455,16 +455,14 @@ export function SettingsPanel({
 
   return (
     <div className="astrid-settings">
-      <Tooltip label={t("Close")}>
-        <button
-          type="button"
-          className="astrid-settings__close"
-          aria-label={t("Close")}
-          onClick={onClose}
-        >
-          <Icon name="close" size={15} />
-        </button>
-      </Tooltip>
+      <button
+        type="button"
+        className="astrid-settings__close"
+        aria-label={t("Close")}
+        onClick={onClose}
+      >
+        <Icon name="close" size={15} />
+      </button>
       <SettingsSidebar
         state={state}
         sections={results}

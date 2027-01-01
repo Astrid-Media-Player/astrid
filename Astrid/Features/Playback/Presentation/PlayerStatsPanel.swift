@@ -52,7 +52,6 @@ struct PlayerStatsPanel: View {
                         .contentShape(.rect)
                 }
                 .buttonStyle(MiniPlayerIconStyle())
-                .help(L10n.string("Hide playback stats"))
                 .accessibilityLabel(L10n.string("Hide playback stats"))
             }
             Divider()

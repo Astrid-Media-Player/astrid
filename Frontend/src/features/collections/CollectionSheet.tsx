@@ -95,17 +95,15 @@ export function CollectionSheet({
         aria-labelledby={title ? headingId : undefined}
         aria-label={title ? undefined : [t("New collection"), subtitle].filter(Boolean).join(", ")}
       >
-        <Tooltip label={t("Close")}>
-          <button
-            type="button"
-            className="astrid-settings__close"
-            aria-label={t("Close")}
-            onClick={requestClose}
-            disabled={busy}
-          >
-            <Icon name="close" size={15} />
-          </button>
-        </Tooltip>
+        <button
+          type="button"
+          className="astrid-settings__close"
+          aria-label={t("Close")}
+          onClick={requestClose}
+          disabled={busy}
+        >
+          <Icon name="close" size={15} />
+        </button>
         {sidebar ? (
           <div className="astrid-settings__sidebar astrid-collection-sidebar">
             {title || subtitle ? (

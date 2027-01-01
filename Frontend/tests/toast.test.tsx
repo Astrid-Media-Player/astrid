@@ -123,6 +123,28 @@ describe("ToastHost", () => {
     expect(messages()).toEqual([]);
   });
 
+  it("keeps the dismiss button focusable and tooltip-free on repeated notifications", async () => {
+    for (const message of ["First error.", "Second error."]) {
+      act(() => showToast({ message, tone: "error" }));
+      const close = document.querySelector<HTMLButtonElement>(".astrid-toast__close")!;
+      expect(close.getAttribute("aria-label")).toBe(`Dismiss notification. ${message}`);
+      expect(close.hasAttribute("title")).toBe(false);
+
+      act(() => close.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })));
+      await wait(400);
+      expect(document.querySelector('[role="tooltip"]')).toBeNull();
+      act(() => close.dispatchEvent(new MouseEvent("mouseout", { bubbles: true })));
+
+      act(() => close.focus());
+      expect(document.activeElement).toBe(close);
+      await wait(400);
+      expect(document.querySelector('[role="tooltip"]')).toBeNull();
+      act(() => close.click());
+      await wait(120);
+      expect(messages()).toEqual([]);
+    }
+  });
+
   it("waits while the pointer is over it", async () => {
     act(() => showToast({ message: "Saved.", tone: "success" }));
     act(() => {

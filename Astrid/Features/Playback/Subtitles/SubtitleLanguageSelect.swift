@@ -156,6 +156,7 @@ private struct LanguagePopup: View {
                     query = ""
                     searching = true
                 }
+                .help(L10n.string("Clear search"))
             }
         }
         .padding(.horizontal, 8)

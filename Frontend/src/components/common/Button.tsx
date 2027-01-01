@@ -17,6 +17,8 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   /** Leading icon by semantic name. */
   icon?: IconName;
   iconWeight?: IconProps["weight"];
+  /** Show help for the main action when it has a tooltip label. */
+  showTooltip?: boolean;
   children?: ReactNode;
   /** Adds a separate menu trigger. Supply a localized label for the chevron. */
   menu?: Pick<ContextMenuProps, "items" | "onSelect" | "itemDetail"> & { label: string };
@@ -34,6 +36,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     children,
     menu,
     title,
+    showTooltip = true,
     disabled,
     onClick,
     ...rest
@@ -78,7 +81,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     </button>
   );
   const tooltip = title ?? (iconOnly ? rest["aria-label"] : undefined);
-  const mainAction = tooltip ? <Tooltip label={tooltip}>{action}</Tooltip> : action;
+  const mainAction = showTooltip && tooltip ? <Tooltip label={tooltip}>{action}</Tooltip> : action;
   if (!menu?.items.length) return mainAction;
 
   const { label, ...options } = menu;

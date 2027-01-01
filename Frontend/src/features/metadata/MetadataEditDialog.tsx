@@ -362,17 +362,15 @@ export function MetadataEditDialog({
         aria-modal="true"
         aria-labelledby="astrid-metadata-dialog-title"
       >
-        <Tooltip label={t("Close")}>
-          <button
-            type="button"
-            className="astrid-settings__close"
-            aria-label={t("Close")}
-            onClick={requestClose}
-            disabled={busy}
-          >
-            <Icon name="close" size={15} />
-          </button>
-        </Tooltip>
+        <button
+          type="button"
+          className="astrid-settings__close"
+          aria-label={t("Close")}
+          onClick={requestClose}
+          disabled={busy}
+        >
+          <Icon name="close" size={15} />
+        </button>
 
         <div className="astrid-settings__sidebar astrid-metadata-sidebar">
           <div className="astrid-metadata-sidebar__heading">

@@ -11,7 +11,6 @@ import { useFocusTrap } from "../../hooks/useFocusTrap";
 import { Icon } from "../../components/common/Icon";
 import { sentence } from "../../components/common/toastMessages";
 import { showToast } from "../../components/common/toasts";
-import { Tooltip } from "../../components/common/Tooltip";
 import { t } from "../../i18n";
 import { formatTime } from "../../utils";
 
@@ -111,17 +110,15 @@ function ResumePromptDialog({
         aria-labelledby="astrid-resume-title"
         aria-describedby="astrid-resume-description"
       >
-        <Tooltip label={t("Close")}>
-          <button
-            type="button"
-            className="astrid-icon-button astrid-dialog__close"
-            aria-label={t("Close")}
-            onClick={() => requestClose(onCancel)}
-            disabled={closing}
-          >
-            <Icon name="close" size={15} />
-          </button>
-        </Tooltip>
+        <button
+          type="button"
+          className="astrid-icon-button astrid-dialog__close"
+          aria-label={t("Close")}
+          onClick={() => requestClose(onCancel)}
+          disabled={closing}
+        >
+          <Icon name="close" size={15} />
+        </button>
         <h2 id="astrid-resume-title" className="astrid-dialog__title">
           {t("Resume playback?")}
         </h2>
