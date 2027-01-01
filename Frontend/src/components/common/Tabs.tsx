@@ -70,3 +70,29 @@ export function Tabs<ID extends string>({
     </div>
   );
 }
+
+/** The selected view, keyed by the caller so its enter motion runs on selection. */
+export function TabPanel({
+  id,
+  labelledBy,
+  enter,
+  className,
+  children,
+}: {
+  id: string;
+  labelledBy: string;
+  enter?: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      className={[className, enter && "astrid-page__transition"].filter(Boolean).join(" ")}
+      role="tabpanel"
+      id={id}
+      aria-labelledby={labelledBy}
+    >
+      {children}
+    </div>
+  );
+}
