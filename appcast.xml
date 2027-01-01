@@ -5,30 +5,30 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>Astrid</title>
         <sparkle:bundleIdentifier>lewislarsen.Astrid</sparkle:bundleIdentifier>
         <item>
-            <title>0.15.0</title>
-            <pubDate>Thu, 31 Dec 2026 19:06:52 +0000</pubDate>
-            <link>https://github.com/Astrid-Media-Player/astrid/releases/tag/v0.15.0</link>
-            <sparkle:version>20</sparkle:version>
-            <sparkle:shortVersionString>0.15.0</sparkle:shortVersionString>
+            <title>0.16.0</title>
+            <pubDate>Fri, 01 Jan 2027 13:48:22 +0000</pubDate>
+            <link>https://github.com/Astrid-Media-Player/astrid/releases/tag/v0.16.0</link>
+            <sparkle:version>21</sparkle:version>
+            <sparkle:shortVersionString>0.16.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>15.8</sparkle:minimumSystemVersion>
             <description sparkle:format="markdown"><![CDATA[## What's Changed
 
-- You can adjust text size and weight, turn on 'High Contrast', and preview how poster badges will look.
-- Settings now includes a searchable 'Keyboard shortcuts' reference.
-- The 'Player controls' setting lets you keep playback controls visible longer or leave them on screen. Controls also stay visible while they have keyboard focus.
-- When Next Up is enabled for your profile, you can choose a 10-second countdown, a 30-second countdown, or 'Wait for Play Now'.
-- You can choose 'Play Now' or 'Dismiss' directly from the mini player when the next episode is offered.
-- Keyboard focus is easier to follow in the Live TV guide and calendar, and you can reveal clipped media titles using the keyboard.
-- Astrid uses the macOS system font and improves the visibility of text, focus outlines and the playback timeline.
-- Audio and subtitle tracks have clearer labels, and audio description tracks remain available when commentary is hidden.
-- Fixed an issue where typing in Quick Search flashed the loading indicator and cleared the previous results. Existing results stay visible while the new search runs.
+- You can choose a fallback subtitle language for playback when subtitles in your preferred language are unavailable.
+- The series page groups the current episode’s details and play button, and shows streaming progress when available.
+- Expandable sections in Settings, Downloads and the player animate when opened or closed, respecting macOS ‘Reduce motion’.
+- Astrid confirms when you save or remove a rating and shows an error if the change fails.
+- Season posters no longer show a download button. When a season has a download that needs attention, its context menu offers ‘Open Downloads’.
+- The sign-in and connection screens now show the tagline ‘Your Silo library on Mac.’
+- Fixed an issue where audiobook covers were sized inconsistently in ‘Continue Watching’.
+- Fixed an issue where quickly changing search filters could briefly show stale results or errors.
+- Fixed an issue where the connection status could flicker during a check or fail to reflect a newer connection update.
 
-[**Full Changelog**](https://github.com/Astrid-Media-Player/astrid/compare/v0.14.0...v0.15.0)
+[Full Changelog](https://github.com/Astrid-Media-Player/astrid/compare/v0.15.0...v0.16.0)
 ]]></description>
-            <enclosure url="https://github.com/Astrid-Media-Player/astrid/releases/download/v0.15.0/Astrid-0.15.0.dmg" length="60188265" type="application/octet-stream" sparkle:edSignature="DMaTmTRR9eINZTTwmn5WsyDXW3qW77wgSnLFsWh2FBYY5ky1gdlyyS6NtHzKC4VS+9O/sh8aYJ2Ktv7kEEVHDQ=="></enclosure>
+            <enclosure url="https://github.com/Astrid-Media-Player/astrid/releases/download/v0.16.0/Astrid-0.16.0.dmg" length="60304469" type="application/octet-stream" sparkle:edSignature="FarXMMnDKPzR6YW54UJvCtAbUantCZsS7rVFDONhi0BQgyehVFJt0zX5etnADc3l0E63BvpfKyE3LSAWHS9/BA=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: qaLose5ERIFVLoChsJh5Ifa84qta0x2Lgny2rXl31VgiFEMfw3AuNu5nLMHAo06dmPOPeE2jG0UHGcMTddI5DQ==
-length: 2523
+edSignature: buIgbgNK/+KqFO/5pzkp90s3yfr3VpPtvGQgkB6tfUeENocpOTGwh6CXrapoTZqtkp9jKalRWFTyMrudnJ0+Dg==
+length: 2420
 -->
