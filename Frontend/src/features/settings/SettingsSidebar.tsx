@@ -1,7 +1,12 @@
 import { useStoredChoice } from "../../hooks/useStoredChoice";
 import { SearchInput } from "../../components/forms/SearchInput";
-import { useCallback, useRef, useLayoutEffect } from "react";
+import { useCallback, useId, useRef, useLayoutEffect } from "react";
 import { Icon } from "../../components/common/Icon";
+import {
+  AccordionIndicator,
+  AccordionPanel,
+  restoreAccordionFocus,
+} from "../../components/common/Accordion";
 import { SidebarIndicator, SidebarRow } from "../../components/layout/SidebarRow";
 import { ProfileImage } from "../../components/media/ProfileImage";
 import type { PreferencesState } from "../../bridge/types";
@@ -50,6 +55,7 @@ export function SettingsSidebar({
   inputRef: React.RefObject<HTMLInputElement>;
   onQueryChange: (value: string) => void;
 }) {
+  const groupsID = useId();
   const rowRefs = useRef(new Map<string, HTMLButtonElement>());
 
   const registerRow = useCallback(
@@ -80,7 +86,7 @@ export function SettingsSidebar({
   };
   const index = visible.findIndex((result) => result.resultID === activeID);
   useLayoutEffect(() => {
-    rowRefs.current.get(activeID)?.scrollIntoView?.({ block: "nearest" });
+    if (index >= 0) rowRefs.current.get(activeID)?.scrollIntoView?.({ block: "nearest" });
   }, [searching, activeID, query, index]);
   const onListKeyDown = (event: React.KeyboardEvent) => {
     if (event.target instanceof HTMLButtonElement && event.target.hasAttribute("aria-expanded"))
@@ -156,6 +162,41 @@ export function SettingsSidebar({
             const [visibilityState, setVisibility] =
               visibility[entry.group === "mac" ? "settings" : entry.group];
             const expanded = visibilityState === "open";
+            const panelID = groupsID + "-" + entry.group;
+            const rows = entry.specs.map((spec) => {
+              const selected = (searching || expanded) && spec.resultID === activeID;
+              return (
+                <SidebarRow
+                  key={spec.resultID}
+                  ref={registerRow(spec.resultID)}
+                  id={searching ? "settings-result-" + spec.resultID : undefined}
+                  role={searching ? "option" : undefined}
+                  aria-selected={searching ? selected : undefined}
+                  className="astrid-settings__nav-item"
+                  aria-current={!searching && selected ? "page" : undefined}
+                  icon={spec.icon}
+                  selected={selected}
+                  tabIndex={
+                    !searching && expanded && (selected || (index < 0 && visible[0] === spec))
+                      ? 0
+                      : -1
+                  }
+                  onClick={() => choose(spec)}
+                >
+                  {searching && spec.target ? (
+                    <span className="astrid-settings__match">
+                      <span>{searching ? highlighted(spec.title, query) : spec.title}</span>
+                      <small>
+                        {t(spec.label)}
+                        {spec.option && <> · {highlighted(spec.option, query)}</>}
+                      </small>
+                    </span>
+                  ) : (
+                    <span>{searching ? highlighted(spec.title, query) : spec.title}</span>
+                  )}
+                </SidebarRow>
+              );
+            });
             return (
               <div
                 key={entry.group}
@@ -173,7 +214,11 @@ export function SettingsSidebar({
                     type="button"
                     className="astrid-settings__nav-heading"
                     aria-expanded={expanded}
-                    onClick={() => setVisibility(expanded ? "closed" : "open")}
+                    aria-controls={panelID}
+                    onClick={(event) => {
+                      if (expanded) restoreAccordionFocus(event.currentTarget);
+                      setVisibility(expanded ? "closed" : "open");
+                    }}
                   >
                     {entry.group === "profile" && state?.profile?.avatarURL ? (
                       <ProfileImage
@@ -190,42 +235,16 @@ export function SettingsSidebar({
                         ? t("{name} · Profile", { name: state.profile.name })
                         : (entry.group === "server" && state?.server?.name) || t(entry.heading)}
                     </span>
-                    <Icon name={expanded ? "chevronDown" : "chevronRight"} size={12} />
+                    <AccordionIndicator size={12} />
                   </button>
                 )}
-                {(searching || expanded) &&
-                  entry.specs.map((spec) => {
-                    const selected = spec.resultID === activeID;
-                    return (
-                      <SidebarRow
-                        key={spec.resultID}
-                        ref={registerRow(spec.resultID)}
-                        id={searching ? "settings-result-" + spec.resultID : undefined}
-                        role={searching ? "option" : undefined}
-                        aria-selected={searching ? selected : undefined}
-                        className="astrid-settings__nav-item"
-                        aria-current={!searching && selected ? "page" : undefined}
-                        icon={spec.icon}
-                        selected={selected}
-                        tabIndex={
-                          !searching && (selected || (index < 0 && visible[0] === spec)) ? 0 : -1
-                        }
-                        onClick={() => choose(spec)}
-                      >
-                        {searching && spec.target ? (
-                          <span className="astrid-settings__match">
-                            <span>{searching ? highlighted(spec.title, query) : spec.title}</span>
-                            <small>
-                              {t(spec.label)}
-                              {spec.option && <> · {highlighted(spec.option, query)}</>}
-                            </small>
-                          </span>
-                        ) : (
-                          <span>{searching ? highlighted(spec.title, query) : spec.title}</span>
-                        )}
-                      </SidebarRow>
-                    );
-                  })}
+                {searching ? (
+                  rows
+                ) : (
+                  <AccordionPanel id={panelID} expanded={expanded} unmountOnCollapse>
+                    <div className="astrid-settings__nav-rows">{rows}</div>
+                  </AccordionPanel>
+                )}
               </div>
             );
           })}

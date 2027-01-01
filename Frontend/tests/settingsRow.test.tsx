@@ -2,6 +2,7 @@ import screens from "../src/styles/screens.css?inline";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 import { SettingsFact, SettingsRow } from "../src/features/settings/SettingsRow";
+import { SettingsDisclosure } from "../src/features/settings/SettingsDisclosure";
 
 it("uses the same label styling for settings fields and preferences while keeping their semantics", () => {
   const container = document.createElement("div");
@@ -38,10 +39,7 @@ it("separates consecutive preferences across cards and inside advanced options",
         <div className="astrid-pref-list">
           {row}
           {row}
-          <div className="astrid-settings-disclosure">
-            <button>Advanced</button>
-            <div>{row}</div>
-          </div>
+          <SettingsDisclosure name="row-separators">{row}</SettingsDisclosure>
         </div>
       </section>
       <section className="astrid-settings-card">

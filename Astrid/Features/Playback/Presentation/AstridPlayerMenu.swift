@@ -16,6 +16,7 @@ struct AstridPlayerMenu: View {
     private enum Setting { case quality, audio, chapters, speed, sound, delay, picture }
     @State private var expanded: Setting?
     @State private var showAllAudio = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(PlayerAudioSourceFilterStore.key) private var hideCommentary = PlayerAudioSourceFilterStore.defaultEnabled
 
     var body: some View {
@@ -155,6 +156,7 @@ struct AstridPlayerMenu: View {
             settingGroups.fixedSize(horizontal: false, vertical: true)
             ScrollView { settingGroups }
         }
+        .animation(reduceMotion ? nil : AstridTokens.disclosureMotion, value: expanded)
         .accessibilityIdentifier("player-settings-menu")
     }
 
@@ -216,6 +218,7 @@ struct AstridPlayerMenu: View {
                     .disabled(local.delaySteps == 0)
                 }
                 .padding(.horizontal, 8)
+                .transition(PlayerDisclosureTransition())
             }
         }
         if local.canDetectBars || local.pictureFit != .off {
@@ -244,7 +247,7 @@ struct AstridPlayerMenu: View {
                 expanded = expanded == key ? nil : key
             }
             if expanded == key {
-                ForEach(rows) { row in AstridMenuDialogRow(row: row) }
+                PlayerDisclosureRows(rows: rows)
             }
         }
     }
@@ -272,7 +275,7 @@ struct AstridPlayerMenu: View {
                     .accessibilityIdentifier("player-quality-output")
             }
             if expanded == .quality {
-                ForEach(rows) { row in AstridMenuDialogRow(row: row) }
+                PlayerDisclosureRows(rows: rows)
             }
         }
     }
@@ -342,6 +345,53 @@ extension AstridPlayerMenu {
         if seconds == 0 { return L10n.string("0.0 s") }
         let sign = seconds > 0 ? "+" : "−"
         return String(format: "%@%.1f s", sign, abs(seconds))
+    }
+}
+
+private struct PlayerDisclosureRows: View {
+    let rows: [AstridMenuRowModel]
+
+    var body: some View {
+        VStack(spacing: 2) {
+            ForEach(rows) { row in AstridMenuDialogRow(row: row) }
+        }
+        .transition(PlayerDisclosureTransition())
+    }
+}
+
+/// Reveal the rows at their natural size while their container takes up
+/// progressively more or less space in the settings stack.
+private struct PlayerDisclosureTransition: Transition {
+    func body(content: Content, phase: TransitionPhase) -> some View {
+        PlayerDisclosureLayout(progress: phase.isIdentity ? 1 : 0) {
+            content
+        }
+        .clipped()
+        .disabled(!phase.isIdentity)
+        .accessibilityHidden(!phase.isIdentity)
+    }
+}
+
+private struct PlayerDisclosureLayout: Layout {
+    var progress: CGFloat
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let content = subviews.first else { return .zero }
+        let size = content.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        return CGSize(width: size.width, height: size.height * progress)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(
+            at: bounds.origin,
+            anchor: .topLeading,
+            proposal: ProposedViewSize(width: bounds.width, height: nil)
+        )
     }
 }
 

@@ -42,7 +42,9 @@ struct PersistenceFailureView: View {
     let failure: AstridPersistenceFailure
     let retry: () -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var recommendation: Recommendation?
+    @State private var detailsExpanded = false
     @State private var working = false
     @State private var copiedDetails = false
     @State private var recoveryError: String?
@@ -91,12 +93,13 @@ struct PersistenceFailureView: View {
         .frame(minWidth: 620, maxWidth: 760, maxHeight: .infinity, alignment: .center)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(AstridTokens.background)
+        .animation(reduceMotion ? nil : AstridTokens.disclosureMotion, value: detailsExpanded)
         .announces(message)
         .task(id: attempt) { await checkBackups() }
     }
 
     private var details: some View {
-        DisclosureGroup(L10n.string("Technical details")) {
+        DisclosureGroup(L10n.string("Technical details"), isExpanded: $detailsExpanded) {
             VStack(alignment: .leading, spacing: 8) {
                 ScrollView {
                     Text(diagnostics)

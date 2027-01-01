@@ -174,6 +174,11 @@ enum AstridTokens {
     /// `--radius-xl`.
     static let radiusXl: CGFloat = 20
 
+    // MARK: - Motion
+
+    /// `--motion` in the hosted interface.
+    static let disclosureMotion = Animation.timingCurve(0.22, 1, 0.36, 1, duration: 0.2)
+
     // MARK: - Helpers
 
     /// Cache the dynamic AppKit colour across player updates. An explicit

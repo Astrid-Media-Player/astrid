@@ -1,6 +1,11 @@
+import {
+  AccordionIndicator,
+  AccordionPanel,
+  restoreAccordionFocus,
+} from "../../components/common/Accordion";
 import { SegmentedControl } from "../../components/common/SegmentedControl";
 import { Button } from "../../components/common/Button";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Commands, Events } from "../../bridge/types";
 import type { ConnectionState, ConnectionTransport } from "../../bridge/types";
 import { useServerManager } from "../../app/ServerManagerContext";
@@ -41,8 +46,9 @@ export function ConnectionScreen({
   const addressField = useRef<HTMLInputElement>(null);
   const portField = useRef<HTMLInputElement>(null);
   const pending = submitting || !!state?.isConnecting;
-  const portRefused = state?.errorFields?.includes("port");
+  const portRefused = state?.errorFields?.includes("port") ?? false;
   const advancedOpen = showAdvanced || portRefused;
+  const advancedID = useId();
 
   // Async completion of a connect arrives as connection.changed events.
   useBridgeEvent<ConnectionState>(Events.connectionChanged, (next) => {
@@ -138,19 +144,23 @@ export function ConnectionScreen({
   useEscapeToCancel(form, pending, cancel);
 
   const advanced = (
-    <>
+    <div className="astrid-connection-advanced">
       <button
         type="button"
         className="astrid-provider astrid-advanced"
         aria-expanded={advancedOpen}
-        onClick={() => setShowAdvanced(!advancedOpen)}
+        aria-controls={advancedID}
+        onClick={(event) => {
+          if (advancedOpen && !portRefused) restoreAccordionFocus(event.currentTarget);
+          setShowAdvanced(!advancedOpen);
+        }}
       >
         <span>{t("Advanced options")}</span>
-        <Icon name={advancedOpen ? "chevronDown" : "chevronRight"} size={14} />
+        <AccordionIndicator size={14} />
       </button>
 
-      {advancedOpen ? (
-        <div className="astrid-form">
+      <AccordionPanel id={advancedID} expanded={advancedOpen} unmountOnCollapse>
+        <div className="astrid-form astrid-connection-advanced__fields">
           <SegmentedControl
             ariaLabel={t("Protocol")}
             options={[
@@ -178,15 +188,15 @@ export function ConnectionScreen({
               setPort(e.target.value);
             }}
           />
+          {state?.candidates && state.candidates.length > 0 && !state.errorMessage ? (
+            <div className="astrid-note">
+              <Icon name="info" size={14} />
+              <span>{t("Will try {candidates}", { candidates: state.candidates.join(", ") })}</span>
+            </div>
+          ) : null}
         </div>
-      ) : null}
-      {advancedOpen && state?.candidates && state.candidates.length > 0 && !state.errorMessage ? (
-        <div className="astrid-note">
-          <Icon name="info" size={14} />
-          <span>{t("Will try {candidates}", { candidates: state.candidates.join(", ") })}</span>
-        </div>
-      ) : null}
-    </>
+      </AccordionPanel>
+    </div>
   );
 
   return (

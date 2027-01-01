@@ -3758,15 +3758,34 @@ button.astrid-detail__upcoming:focus-visible {
 }
 
 .astrid-session summary {
+  display: block;
   width: fit-content;
   cursor: pointer;
+}
+
+.astrid-session summary::-webkit-details-marker {
+  display: none;
+}
+
+.astrid-session summary::before {
+  display: inline-block;
+  width: 0.7em;
+  height: 0.7em;
+  margin-inline-end: 0.35em;
+  background: currentColor;
+  clip-path: polygon(18% 0, 100% 50%, 18% 100%);
+  content: "";
+}
+
+.astrid-session summary:dir(rtl)::before {
+  scale: -1 1;
 }
 
 .astrid-session summary:hover {
   color: var(--text-primary);
 }
 
-.astrid-session details > div {
+.astrid-session .astrid-accordion-body > div {
   margin-top: var(--space-1);
 }
 
@@ -4134,6 +4153,15 @@ button.astrid-detail__upcoming:focus-visible {
 
 .astrid-advanced:hover {
   background: var(--hover-wash);
+}
+
+.astrid-connection-advanced {
+  display: flex;
+  flex-direction: column;
+}
+
+.astrid-connection-advanced__fields {
+  padding-top: var(--space-4);
 }
 
 /* --- Back button (left of the search field in the toolbar) --- */
@@ -4756,7 +4784,10 @@ button.astrid-detail__upcoming:focus-visible {
   + .astrid-settings-card
   > .astrid-pref-list:first-child
   > .astrid-pref-row:first-child,
-.astrid-settings-disclosure > div > .astrid-pref-row:first-child {
+.astrid-settings-disclosure
+  > .astrid-accordion-panel
+  > .astrid-accordion-body
+  > .astrid-pref-row:first-child {
   border-top: 1px solid var(--border);
 }
 
@@ -4774,6 +4805,17 @@ button.astrid-detail__upcoming:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+.astrid-settings__nav-group:has(> .astrid-accordion-panel) {
+  gap: 0;
+}
+
+.astrid-settings__nav-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 2px;
 }
 
 .astrid-settings__nav-group + .astrid-settings__nav-group {
@@ -8321,14 +8363,6 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   margin-top: 0;
 }
 
-.astrid-download-card__disclosure svg {
-  transition: transform var(--motion-fast);
-}
-
-.astrid-download-card__disclosure[aria-expanded="true"] svg {
-  transform: rotate(90deg);
-}
-
 .astrid-download-card__monitor-icon {
   display: grid;
   place-items: center;
@@ -8346,18 +8380,6 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   border-top: 1px solid var(--separator);
   background: transparent;
   padding: var(--space-2) 0 var(--space-3);
-  animation: astrid-download-episodes-in 160ms var(--ease-settle) both;
-}
-
-@keyframes astrid-download-episodes-in {
-  from {
-    opacity: 0;
-    transform: translateY(-3px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
 }
 
 .astrid-download-episodes__toolbar {
@@ -9041,7 +9063,6 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   .astrid-download-card__progress > span,
   .astrid-downloads__aggregate .astrid-download-card__progress > span,
   .astrid-download-episode,
-  .astrid-download-episodes,
   .astrid-download-episode__progress-row .astrid-download-card__progress > span {
     animation: none;
     transition: none;
@@ -9487,12 +9508,10 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   .astrid-download-card,
   .astrid-download-library--list .astrid-poster-card,
   .astrid-download-library--grid .astrid-poster-card,
-  .astrid-download-cards[data-layout] .astrid-download-card,
-  .astrid-download-episodes {
+  .astrid-download-cards[data-layout] .astrid-download-card {
     animation: none;
   }
 
-  .astrid-download-card__disclosure svg,
   .astrid-download-card__progress > span,
   .astrid-download-cards[data-layout="grid"] .astrid-download-card__poster {
     transition: none;

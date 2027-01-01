@@ -530,10 +530,12 @@ export function SettingsSessionsCard({
                 }
                 details={
                   session.ipAddress || session.lastSeenAt ? (
-                    <details className="astrid-pref-row__detail">
+                    <details className="astrid-pref-row__detail astrid-accordion-details">
                       <summary>{activity}</summary>
-                      {session.lastSeenAt ? <div>{signedIn}</div> : null}
-                      {session.ipAddress ? <div>{session.ipAddress}</div> : null}
+                      <div className="astrid-accordion-body">
+                        {session.lastSeenAt ? <div>{signedIn}</div> : null}
+                        {session.ipAddress ? <div>{session.ipAddress}</div> : null}
+                      </div>
                     </details>
                   ) : (
                     <span className="astrid-pref-row__detail">{activity}</span>
