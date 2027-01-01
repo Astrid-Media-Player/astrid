@@ -24,6 +24,12 @@ final class TitleDetailModel {
         case failed(LoadFailure)
     }
 
+    enum RatingToast: Equatable {
+        case saved(Int)
+        case removed
+        case busy
+    }
+
     /// What an action told the person it did, shown as a toast.
     enum Toast: Equatable, Identifiable {
         case watched
@@ -32,6 +38,7 @@ final class TitleDetailModel {
         case favoriteRemoved
         case watchlistAdded
         case watchlistRemoved
+        case rating(RatingToast)
         case failed(LoadFailure)
 
         var id: String {
@@ -42,6 +49,9 @@ final class TitleDetailModel {
             case .favoriteRemoved: "favoriteRemoved"
             case .watchlistAdded: "watchlistAdded"
             case .watchlistRemoved: "watchlistRemoved"
+            case .rating(.saved(let rating)): "ratingSaved:\(rating)"
+            case .rating(.removed): "ratingRemoved"
+            case .rating(.busy): "ratingBusy"
             case .failed(let failure): "failed:\(failure.title)"
             }
         }

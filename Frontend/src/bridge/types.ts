@@ -1686,7 +1686,7 @@ export interface TitleDetailState {
   isApplyingAction: boolean;
   /** Monotonic revision of confirmed local watched changes; orders action replies. */
   watchedRevision?: number;
-  toast?: { kind: string; message: string };
+  toast?: { kind: string; message: string; detail?: string };
 }
 
 // --- Server activity (administrators) --------------------------------------

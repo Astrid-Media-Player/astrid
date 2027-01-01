@@ -106,29 +106,38 @@ extension HomeClient: PersonalStateWriting {
 
 extension TitleDetailModel {
     /// Rates the title from 1 to 10, or removes the rating with nil.
-    @discardableResult
-    func setRating(_ rating: Int?) async -> Bool {
-        await writePersonalState { client, scope in
+    func setRating(_ rating: Int?) async -> ActionResult {
+        guard !isApplyingAction else {
+            return ActionResult(changed: false, toast: .rating(.busy))
+        }
+        var result = await writePersonalState { client, scope in
             try await client.setRating(rating, itemID: itemID, scope)
         } apply: { $0.userRating = rating }
+        if result.changed {
+            result.toast = .rating(rating.map(RatingToast.saved) ?? .removed)
+        }
+        return result
     }
 
     @discardableResult
     func setNotInterested(_ value: Bool) async -> Bool {
-        await writePersonalState { client, scope in
+        let result = await writePersonalState { client, scope in
             try await client.setNotInterested(value, itemID: itemID, scope)
         } apply: { $0.viewerState.isNotInterested = value }
+        if let feedback = result.toast { toast = feedback }
+        return result.changed
     }
 
     private func writePersonalState(
         _ write: (any PersonalStateWriting, ProfileScope) async throws -> Void,
         apply: (inout TitleDetail) -> Void
-    ) async -> Bool {
-        guard detail != nil, let writer = client as? any PersonalStateWriting, beginTitleAction() else { return false }
+    ) async -> ActionResult {
+        guard detail != nil, let writer = client as? any PersonalStateWriting, beginTitleAction() else {
+            return ActionResult(changed: false, toast: nil)
+        }
         defer { endTitleAction() }
         guard let scope = await scope() else {
-            toast = .failed(LoadFailure(kind: .signedOut))
-            return false
+            return ActionResult(changed: false, toast: .failed(LoadFailure(kind: .signedOut)))
         }
         do {
             try await write(writer, scope)
@@ -136,10 +145,9 @@ extension TitleDetailModel {
                 apply(&current)
                 detail = current
             }
-            return true
+            return ActionResult(changed: true, toast: nil)
         } catch {
-            toast = .failed(Self.failure(for: error))
-            return false
+            return ActionResult(changed: false, toast: .failed(Self.failure(for: error)))
         }
     }
 }

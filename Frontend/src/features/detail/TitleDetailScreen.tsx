@@ -876,6 +876,7 @@ export function TitleDetailScreen({
         if (next.toast) {
           showToast({
             message: next.toast.message,
+            detail: next.toast.detail,
             tone: next.toast.kind === "failed" ? "error" : "success",
             operation,
           });

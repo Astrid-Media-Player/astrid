@@ -115,7 +115,8 @@ extension WebSessionController {
     /// The title page's rating and Not Interested. Answers the item whose
     /// recommendations changed.
     func applyPersonalAction(
-        _ type: String, fields: [String: WebJSON], itemID: String, to model: TitleDetailModel
+        _ type: String, fields: [String: WebJSON], itemID: String, to model: TitleDetailModel,
+        changes: inout TitleActionChanges
     ) async throws -> String? {
         switch type {
         case "rating":
@@ -123,7 +124,8 @@ extension WebSessionController {
             guard rating.map((1 ... 10).contains) ?? true else {
                 throw WebBridgeError.invalidPayload("\"value\" must be 1 to 10 or null")
             }
-            await model.setRating(rating)
+            changes.toast = await model.setRating(rating).toast
+            changes.includesToast = true
             return nil
         case "notInterested":
             return await model.setNotInterested(try Self.boolField(fields, "value")) ? itemID : nil
