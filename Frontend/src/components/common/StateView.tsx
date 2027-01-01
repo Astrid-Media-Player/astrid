@@ -1,5 +1,6 @@
+import type { ReactNode } from "react";
 import { t } from "../../i18n";
-import { Button } from "./Button";
+import { Button, type ButtonProps } from "./Button";
 import { Icon, type IconName } from "./Icon";
 
 /**
@@ -24,13 +25,16 @@ export function StateView({
 }: {
   icon: IconName;
   title: string;
-  detail?: string;
+  detail?: ReactNode;
   /** Recoverable failure: one primary "Try again" button. */
   retry?: () => void;
   /** Overrides the retry button's label where a more specific verb fits. */
   retryLabel?: string;
   /** The one primary action for an empty state (e.g. "Search titles"). */
-  action?: { label: string; busyLabel?: string; onClick: () => void };
+  action?: Pick<ButtonProps, "busyLabel" | "className" | "disabled"> & {
+    label: string;
+    onClick: () => void;
+  };
   /** An optional quiet second path (e.g. "Browse libraries"). */
   secondary?: { label: string; onClick: () => void };
   /** Tighter layout for dialog-sized slots. */
@@ -57,7 +61,9 @@ export function StateView({
             <Button
               type="button"
               variant="primary"
+              className={action?.className}
               busyLabel={action?.busyLabel}
+              disabled={action?.disabled}
               onClick={primary.onClick}
             >
               {primary.label}

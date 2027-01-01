@@ -8,32 +8,35 @@ export function useConnectionCheck(
   command: typeof Commands.connectionCheck | typeof Commands.connectionRetry,
 ) {
   const bridge = useBridge();
-  const pending = useRef(false);
-  const [status, setStatus] = useState<"idle" | "checking" | "retrying" | "success" | "failed">(
-    "idle",
-  );
-  useBridgeEvent(Events.connectionInterrupted, () =>
-    setStatus((previous) => (previous === "success" ? "idle" : previous)),
-  );
-  useBridgeEvent(Events.connectionRestored, () =>
-    setStatus((previous) => (previous === "failed" ? "idle" : previous)),
-  );
+  const pending = useRef<{ superseded: boolean } | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [status, setStatus] = useState<"idle" | "success" | "failed">("idle");
+
+  function availabilityChanged(connected: boolean) {
+    const confirmed = connected ? "success" : "failed";
+    if (pending.current) {
+      // An availability event carries newer information than the outstanding reply.
+      pending.current.superseded = true;
+      setStatus(confirmed);
+      return;
+    }
+    setStatus((previous) => (previous === confirmed ? previous : "idle"));
+  }
+  useBridgeEvent(Events.connectionInterrupted, () => availabilityChanged(false));
+  useBridgeEvent(Events.connectionRestored, () => availabilityChanged(true));
 
   const checkConnection = async () => {
     if (pending.current) return;
-    pending.current = true;
-    setStatus(status === "failed" ? "retrying" : "checking");
-    try {
-      const { connected } = await bridge.send<Pick<ConnectionRetryResult, "connected">>(
-        command,
-        {},
-      );
-      setStatus(connected ? "success" : "failed");
-    } catch {
-      setStatus("failed");
-    } finally {
-      pending.current = false;
-    }
+    const request = { superseded: false };
+    pending.current = request;
+    setChecking(true);
+    const connected = await bridge
+      .send<Pick<ConnectionRetryResult, "connected">>(command, {})
+      .then(({ connected }) => connected)
+      .catch(() => false);
+    if (!request.superseded) setStatus(connected ? "success" : "failed");
+    pending.current = null;
+    setChecking(false);
   };
-  return { status, checking: status === "checking" || status === "retrying", checkConnection };
+  return { status, checking, checkConnection };
 }
