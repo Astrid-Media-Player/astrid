@@ -16,8 +16,10 @@ extension WebSessionController {
     // MARK: - Home / library / browse handlers
 
     func handleHomeLayout(_ payload: [String: WebJSON]?) async throws -> WebHomeState {
-        _ = try Self.requireObject(payload, allowed: [])
+        let fields = try Self.requireObject(payload ?? [:], allowed: ["refresh"])
+        let refresh = try optionalBool(fields, "refresh") == true
         guard let model = homeModel else { throw WebBridgeError(.internalError, "not on the home screen") }
+        if refresh { model.invalidate() }
         await model.load()
         return homeState(model)
     }

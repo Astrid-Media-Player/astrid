@@ -174,6 +174,21 @@ struct WebSessionControllerProfileHomeTests {
     }
 
     @Test
+    func explicitHomeRefreshReadsLayoutAndLibrariesAgain() async throws {
+        let reading = GatedHomeReading(layout: Self.layout, libraries: Self.libraries)
+        let controller = try makeController(reading: reading, profile: profile)
+        _ = try await controller.handleHomeLayout(nil)
+        _ = try await controller.handleHomeLayout(["refresh": .bool(false)])
+        #expect(await reading.layoutCalls == 1)
+
+        let refreshed = try await controller.handleHomeLayout(["refresh": .bool(true)])
+
+        #expect(refreshed.rows.map(\.id) == ["continue_watching"])
+        #expect(await reading.layoutCalls == 2)
+        #expect(await reading.libraryScopes.count == 2)
+    }
+
+    @Test
     func navigationWritesAndResetsRefreshTheServerLayout() async throws {
         let reading = GatedHomeReading(layout: Self.layout, libraries: Self.libraries)
         let controller = try makeController(reading: reading, profile: profile)

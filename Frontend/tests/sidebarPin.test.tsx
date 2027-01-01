@@ -141,6 +141,68 @@ async function pressMenu(label: string): Promise<void> {
   });
 }
 
+describe("Home sidebar actions", () => {
+  beforeEach(() => window.localStorage.clear());
+
+  it("refreshes Home from another destination and prevents repeat refreshes in flight", async () => {
+    let finishRefresh: ((result: unknown) => void) | undefined;
+    const harness = await mountShell({
+      onCommand: (request, respond) => {
+        if (request.command === Commands.browseGrid) {
+          respond({ items: [], hasMore: false });
+          return true;
+        }
+        const payload = request.payload as { refresh?: boolean } | undefined;
+        if (request.command !== Commands.homeLayout || !payload?.refresh) {
+          return false;
+        }
+        finishRefresh = respond;
+        return true;
+      },
+    });
+    const { container, posts } = harness;
+    const watchlist = Array.from(
+      container.querySelectorAll<HTMLButtonElement>(".astrid-sidebar__row"),
+    ).find((row) => row.textContent === "Watchlist")!;
+    try {
+      await act(async () => watchlist.click());
+      await openRowMenu(container, "Home");
+      await pressMenu("Refresh");
+      const reads = posts.filter((post) => post.command === Commands.homeLayout);
+      expect(reads[reads.length - 1]?.payload).toEqual({
+        refresh: true,
+      });
+      await openRowMenu(container, "Home");
+      expect(menuItem("Refreshing…")?.getAttribute("aria-disabled")).toBe("true");
+      await act(async () => finishRefresh?.(homeState()));
+      expect(menuItem("Refresh")?.getAttribute("aria-disabled")).toBeNull();
+      expect(watchlist.getAttribute("aria-current")).toBe("page");
+    } finally {
+      await harness.unmount();
+    }
+  });
+
+  it("opens the layout editor from Home's menu", async () => {
+    const harness = await mountShell({
+      onCommand: (request, respond) => {
+        if (request.command !== Commands.personalHomeLayout) return false;
+        respond({ rows: [], presets: [] });
+        return true;
+      },
+    });
+    try {
+      await openRowMenu(harness.container, "Home");
+      await pressMenu("Edit Home");
+      expect(harness.posts.some((post) => post.command === Commands.personalHomeLayout)).toBe(true);
+      expect(document.querySelector('[role="dialog"].astrid-home-layout')?.textContent).toContain(
+        "Edit Home",
+      );
+    } finally {
+      await harness.unmount();
+    }
+  });
+});
+
 describe("sidebar pin flow", () => {
   beforeEach(() => window.localStorage.clear());
 

@@ -585,6 +585,7 @@ export function HomeShell({
   const searchScope = scopeOverride ?? defaultScope;
   useEffect(() => setSearchScope(undefined), [defaultScope]);
   const home = useCommandState<HomeState>(Commands.homeLayout, {}, profileID);
+  const [refreshingHome, setRefreshingHome] = useState(false);
   // A year on any card or title page. The value stays the same between routes,
   // so that navigating does not redraw every card.
   const profileLibraries = home.data?.libraries;
@@ -1249,8 +1250,40 @@ export function HomeShell({
     { kind: "visible" as const, destinations: visibleDestinations },
   ];
   const isPinned = (id: string) => sidebarLayout.pinned.includes(id);
+  const refreshHome = async () => {
+    setRefreshingHome(true);
+    try {
+      const readHome = home.data ? home.refresh : home.reload;
+      await Promise.all([readHome({ refresh: true }), hasLiveTV && liveTVRows.sync()]);
+    } finally {
+      setRefreshingHome(false);
+    }
+  };
   const sidebarDestinationMenu = (destination: SidebarDestination) => {
-    if (destination.id === homeDestination.id) return undefined;
+    if (destination.id === homeDestination.id) {
+      const busy = !home.settled || refreshingHome;
+      return {
+        items: [
+          {
+            id: "refresh",
+            label: busy ? t("Refreshing…") : t("Refresh"),
+            icon: "refresh" as const,
+            disabled: serverUnavailable || busy,
+          },
+          {
+            id: "editHome",
+            label: t("Edit Home"),
+            icon: "pencil" as const,
+            disabled: serverUnavailable,
+          },
+        ],
+        onSelect: (action: string) => {
+          if (serverUnavailable) return;
+          if (action === "editHome") setPersonalDialog("homeLayout");
+          if (action === "refresh" && !busy) void refreshHome();
+        },
+      };
+    }
     const pinned = isPinned(destination.id);
     // A library's own menu carries its management actions (Plex's placement):
     // Scan Library Files and the two metadata refreshes, grouped after the sidebar
@@ -1742,9 +1775,6 @@ export function HomeShell({
                           }}
                           firstLibraryDestination={firstLibraryDestination}
                           home={home}
-                          onEditHome={
-                            serverUnavailable ? undefined : () => setPersonalDialog("homeLayout")
-                          }
                           openTitle={openTitle}
                           openWrapped={openWrapped}
                           openCollection={openCollection}
@@ -2013,7 +2043,6 @@ function RouteView({
   openDownloadSettings,
   firstLibraryDestination,
   home,
-  onEditHome,
   openTitle,
   openWrapped,
   openCollection,
@@ -2046,7 +2075,6 @@ function RouteView({
   openDownloadSettings: () => void;
   firstLibraryDestination?: SidebarId;
   home: HomeScreenState;
-  onEditHome?: () => void;
   openTitle: (itemID: string) => void;
   /** Absent when the profile cannot open Silo Wrapped. */
   openWrapped?: (from: Element) => void;
@@ -2234,7 +2262,6 @@ function RouteView({
           return (
             <HomeScreen
               home={home}
-              onEditHome={onEditHome}
               openCollection={openCollection}
               openTitle={openTitle}
               openSection={openSection}
