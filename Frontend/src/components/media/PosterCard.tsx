@@ -46,7 +46,12 @@ function posterTitle(card: HTMLElement, target: Element) {
   return card.querySelector<HTMLElement>(".astrid-poster-card__title");
 }
 
-export function posterTooltipLabel(element: HTMLElement) {
+export function posterTooltipLabel(element: HTMLElement, target: Element) {
+  // Continue Listening reveals the hovered line on its own. Keyboard focus
+  // lands on the cover, so its tooltip can reveal both clipped lines together.
+  if (element.closest("[data-square-book]") && !target.closest(".astrid-poster-card__open")) {
+    return element.textContent;
+  }
   if (element.matches("span.astrid-poster-card__subtitle")) {
     const title = element.parentElement?.querySelector<HTMLElement>(".astrid-poster-card__title");
     if (title && isClipped(title)) return [title.textContent, element.textContent].join(" · ");

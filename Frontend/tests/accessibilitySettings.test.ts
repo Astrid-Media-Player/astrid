@@ -66,9 +66,24 @@ describe("Accessibility settings", () => {
     card.innerHTML =
       '<button class="astrid-poster-card__title">Middlemarch</button><span class="astrid-poster-card__subtitle">George Eliot</span>';
     const author = card.querySelector("span")!;
-    expect(posterTooltipLabel(author)).toBe("George Eliot");
+    expect(posterTooltipLabel(author, author)).toBe("George Eliot");
     Object.defineProperty(card.querySelector("button")!, "scrollWidth", { value: 120 });
-    expect(posterTooltipLabel(author)).toBe("Middlemarch · George Eliot");
+    expect(posterTooltipLabel(author, author)).toBe("Middlemarch · George Eliot");
+  });
+
+  it("reveals only the hovered line in Continue Listening and both clipped lines from the cover", () => {
+    const slot = document.createElement("div");
+    slot.setAttribute("data-square-book", "");
+    slot.innerHTML =
+      '<div><button class="astrid-poster-card__open"></button><button class="astrid-poster-card__title">The Cartographer’s Guide to the Isles Beyond the Northern Sea</button><span class="astrid-poster-card__subtitle">Alexandra Montgomery and Rebecca Ashford</span></div>';
+    const cover = slot.querySelector(".astrid-poster-card__open")!;
+    const title = slot.querySelector<HTMLElement>(".astrid-poster-card__title")!;
+    const author = slot.querySelector("span")!;
+    Object.defineProperty(title, "scrollWidth", { value: 260 });
+
+    expect(posterTooltipLabel(title, title)).toBe(title.textContent);
+    expect(posterTooltipLabel(author, author)).toBe(author.textContent);
+    expect(posterTooltipLabel(author, cover)).toBe(`${title.textContent} · ${author.textContent}`);
   });
 
   it("detects horizontal ellipsis and clamped lines but leaves fitting labels alone", () => {
