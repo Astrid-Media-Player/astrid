@@ -1255,12 +1255,18 @@ export function HomeShell({
     if (serverUnavailable || homeReadPending) return;
     setRefreshingHome(true);
     try {
-      const readHome = home.data ? home.refresh : home.reload;
-      await Promise.all([readHome({ refresh: true }), hasLiveTV && liveTVRows.sync()]);
+      const readHome = home.data
+        ? home.refresh({ refresh: true }, { reportError: true })
+        : home.reload({ refresh: true });
+      await Promise.all([readHome, hasLiveTV && liveTVRows.sync()]);
     } finally {
       setRefreshingHome(false);
     }
   };
+  const homeFailure =
+    home.data && home.error
+      ? { title: t("Unable to load Home"), message: home.error.message, canRetry: true }
+      : home.data?.failure;
   const sidebarDestinationMenu = (destination: SidebarDestination) => {
     if (destination.id === homeDestination.id) {
       return {
@@ -1738,14 +1744,12 @@ export function HomeShell({
             the cast. The poster glow fills the window instead. */}
           <ShellBackdrop source={shownBackdrop} />
           <div className="astrid-main__content">
-            {home.data?.failure && !serverUnavailable ? (
+            {homeFailure && !serverUnavailable ? (
               <div className="astrid-connection-notice" role="alert">
                 <Icon name="warning" size={16} />
-                <span className="astrid-connection-notice__title">{home.data.failure.title}</span>
-                <span className="astrid-connection-notice__message">
-                  {home.data.failure.message}
-                </span>
-                {home.data.failure.canRetry ? (
+                <span className="astrid-connection-notice__title">{homeFailure.title}</span>
+                <span className="astrid-connection-notice__message">{homeFailure.message}</span>
+                {homeFailure.canRetry ? (
                   <Button size="sm" disabled={homeReadPending} onClick={refreshHome}>
                     {t("Try again")}
                   </Button>
