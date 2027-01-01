@@ -12,6 +12,30 @@ import Testing
 @testable import Astrid
 
 @MainActor
+struct PlayerArrivalTests {
+    @Test(arguments: [false, true])
+    func usesTheIncomingShapeForMotion(isAudiobook: Bool) {
+        let full = PlayerArrival(mode: .full, isAudiobook: isAudiobook, reduceMotion: false)
+        let mini = PlayerArrival(mode: .mini, isAudiobook: isAudiobook, reduceMotion: false)
+
+        #expect(full.anchor == (isAudiobook ? .bottom : .bottomTrailing))
+        #expect(full.transform(at: 0).scale < 1)
+        #expect(full.transform(at: 1) == .identity)
+
+        #expect(mini.transform(at: 0).offset == (isAudiobook ? 24 : 0))
+        #expect(mini.transform(at: 1) == .identity)
+    }
+
+    @Test(arguments: [PlaybackStageMode.full, .mini], [false, true])
+    func reduceMotionShowsTheDestinationImmediately(mode: PlaybackStageMode, isAudiobook: Bool) {
+        let arrival = PlayerArrival(mode: mode, isAudiobook: isAudiobook, reduceMotion: true)
+
+        #expect(arrival == .immediate)
+        #expect(arrival.transform(at: 0) == .identity)
+    }
+}
+
+@MainActor
 struct DialogTransitionTests {
     @Test
     func largeSheetsScaleLessAndBothSizesSettleAtFullSize() {
