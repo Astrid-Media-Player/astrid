@@ -1355,6 +1355,11 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   color: var(--accent-text);
 }
 
+.astrid-row__item[data-square-book] .astrid-poster-card__title {
+  display: block;
+  white-space: nowrap;
+}
+
 /* The kind of a title on a mixed grid (History): "TV show" or "Film", a small
  * quiet line under the title and above the season count / episode / year. */
 .astrid-poster-card__kind {
