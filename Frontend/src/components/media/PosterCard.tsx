@@ -728,12 +728,15 @@ export function PosterRow({
   count,
   liveRevision,
   layout = "poster",
+  useSquareBookSlots = false,
 }: {
   title: string;
   /** `landscape` cards show the 16:9 backdrop/still instead of the 2:3 poster:
    * a wide frame suits stills-led rows like Continue Watching and lets the
    * progress bar read like a player scrubber. Poster rows keep the poster. */
   layout?: "poster" | "landscape";
+  /** Use the standard poster width for audiobooks in a landscape row. */
+  useSquareBookSlots?: boolean;
   items: CatalogCardPayload[];
   onOpen: (itemID: string) => void;
   onPlay?: (card: CatalogCardPayload) => void;
@@ -797,19 +800,26 @@ export function PosterRow({
         role="list"
       >
         {items.map((card) => {
-          if (removingIDs?.has(card.id)) {
-            return (
-              <div key={card.id} className="astrid-row__item" role="listitem" aria-busy="true">
-                <span role="status" className="astrid-visually-hidden">
-                  {t("Loading…")}
-                </span>
-                <CardSkeleton landscape={layout === "landscape"} />
-              </div>
-            );
-          }
+          const squareBookSlot = useSquareBookSlots && card.kind === "audiobook";
+          const removing = removingIDs?.has(card.id);
           return (
-            <div key={card.id} className="astrid-row__item">
-              <ListCard card={card} {...list} landscape={layout === "landscape"} />
+            <div
+              key={card.id}
+              className="astrid-row__item"
+              data-square-book={squareBookSlot || undefined}
+              role={removing ? "listitem" : undefined}
+              aria-busy={removing || undefined}
+            >
+              {removing ? (
+                <>
+                  <span role="status" className="astrid-visually-hidden">
+                    {t("Loading…")}
+                  </span>
+                  <CardSkeleton landscape={layout === "landscape" && !squareBookSlot} />
+                </>
+              ) : (
+                <ListCard card={card} {...list} landscape={layout === "landscape"} />
+              )}
             </div>
           );
         })}
