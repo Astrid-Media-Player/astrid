@@ -45,7 +45,9 @@ class ControlledIntersectionObserver implements IntersectionObserver {
     this.target = target;
   }
   unobserve() {}
-  disconnect() {}
+  disconnect() {
+    this.target = null;
+  }
   takeRecords(): IntersectionObserverEntry[] {
     return [];
   }

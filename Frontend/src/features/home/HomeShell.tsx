@@ -24,6 +24,7 @@ import type {
   NavigationPayload,
   LiveTVFilter,
   LiveTVHomeRows,
+  LiveTVLineup,
   LiveTVState,
   TitleChangedPayload,
   SearchScope,
@@ -94,6 +95,7 @@ import type { CalendarTarget } from "./calendar";
 import { SearchField } from "../search/SearchField";
 import { SearchScreen } from "../search/SearchScreen";
 import { LiveTVScreen } from "../liveTV";
+import { LiveTVSheet } from "../liveTV/LiveTVSheet";
 import { DownloadsScreen } from "../downloads/DownloadsScreen";
 import { DownloadActivityButton } from "../downloads/DownloadActivityButton";
 import { summarizeDownloadActivity } from "../downloads/downloadActivity";
@@ -632,6 +634,25 @@ export function HomeShell({
     void liveTVRows.sync();
   });
   const hasLiveTV = liveTVState.data?.availability === "available";
+  const [liveTVMenuOpen, setLiveTVMenuOpen] = useState(false);
+  const [customisingLiveTV, setCustomisingLiveTV] = useState(false);
+  const canLoadLiveTVLineup = hasLiveTV && !serverUnavailable;
+  const loadLiveTVLineup =
+    canLoadLiveTVLineup &&
+    (liveTVMenuOpen ||
+      customisingLiveTV ||
+      (route.kind === "section" && route.sidebar === "liveTV"));
+  const liveTVLineup = useCommandState<LiveTVLineup>(Commands.liveTVLineup, undefined, profileID, {
+    enabled: loadLiveTVLineup,
+  });
+  useBridgeEvent(Events.liveTVChanged, () => {
+    if (loadLiveTVLineup) void liveTVLineup.sync();
+  });
+  useEffect(() => {
+    if (!canLoadLiveTVLineup) {
+      setCustomisingLiveTV(false);
+    }
+  }, [canLoadLiveTVLineup]);
   const personalSupport = useCommandState<PersonalSupport>(
     Commands.personalSupport,
     {},
@@ -1292,6 +1313,7 @@ export function HomeShell({
       };
     }
     const pinned = isPinned(destination.id);
+    const isLiveTV = destination.id === "liveTV";
     // A library's own menu carries its management actions (Plex's placement):
     // Scan Library Files and the two metadata refreshes, grouped after the sidebar
     // arrangement actions with a separator, and offered only to the acting
@@ -1336,6 +1358,16 @@ export function HomeShell({
         : [];
     return {
       items: [
+        ...(isLiveTV
+          ? [
+              {
+                id: "customiseLiveTV",
+                label: t("Customise Live TV"),
+                icon: "pencil" as const,
+                disabled: !liveTVLineup.data,
+              },
+            ]
+          : []),
         ...managementItems,
         {
           id: "pin",
@@ -1343,17 +1375,26 @@ export function HomeShell({
           icon: (pinned ? "unpin" : "pin") as "pin" | "unpin",
           // When management items lead the menu, pin/hide follow them as the
           // separate sidebar-arrangement group.
-          separatorBefore: managementItems.length > 0,
+          separatorBefore: isLiveTV || managementItems.length > 0,
         },
         {
           id: "hide",
           label: t("Hide from Sidebar"),
           icon: "eyeSlash" as const,
-          separatorBefore: managementItems.length === 0,
+          separatorBefore: !isLiveTV && managementItems.length === 0,
         },
       ],
+      onOpen: isLiveTV
+        ? () => {
+            setLiveTVMenuOpen(true);
+            if (liveTVLineup.error) void liveTVLineup.reload();
+            return () => setLiveTVMenuOpen(false);
+          }
+        : undefined,
       onSelect: (action: string) => {
-        if (action === "scanLibrary" && libraryID !== undefined) {
+        if (action === "customiseLiveTV" && liveTVLineup.data) {
+          setCustomisingLiveTV(true);
+        } else if (action === "scanLibrary" && libraryID !== undefined) {
           libraryAdmin.scan(libraryID, libraryName);
         } else if (action === "refreshMissing" && libraryID !== undefined) {
           libraryAdmin.refresh(libraryID, libraryName, "quick");
@@ -1690,6 +1731,16 @@ export function HomeShell({
             ) : null}
           </DialogPresence>
 
+          <DialogPresence>
+            {customisingLiveTV && liveTVLineup.data ? (
+              <LiveTVSheet
+                lineup={liveTVLineup.data}
+                homeSections={home.data?.rows ?? []}
+                onClose={() => setCustomisingLiveTV(false)}
+              />
+            ) : null}
+          </DialogPresence>
+
           {editingSidebar ? (
             <SidebarEditor
               destinations={destinationsByID}
@@ -1799,6 +1850,7 @@ export function HomeShell({
                           onRefreshItemMetadata={refreshItemMetadataAction}
                           liveTV={{
                             hasChannels: hasLiveTV,
+                            lineup: liveTVLineup.data,
                             rows: hasLiveTV ? liveTVRows.data : undefined,
                             refresh: liveTVRows.sync,
                             onOpenAdmin: actingAdmin ? openAdmin : undefined,
@@ -2109,6 +2161,7 @@ function RouteView({
   onRefreshItemMetadata?: (itemID: string, title: string) => void;
   liveTV: {
     hasChannels: boolean;
+    lineup?: LiveTVLineup;
     rows?: LiveTVHomeRows;
     refresh: () => Promise<void>;
     onOpenAdmin?: () => void;
@@ -2368,7 +2421,7 @@ function RouteView({
             <LiveTVScreen
               filter={route.liveTVFilter}
               onFilterChange={(filter) => setRoute({ ...route, liveTVFilter: filter })}
-              homeSections={home.data?.rows ?? []}
+              lineup={liveTV.lineup}
               openTitle={openTitle}
               onOpenAdmin={liveTV.onOpenAdmin}
             />

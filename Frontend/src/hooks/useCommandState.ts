@@ -73,7 +73,7 @@ export interface CommandState<T> extends DisplayState<T> {
 const INITIAL = { pending: false, settled: false, liveRevision: 0 };
 
 /**
- * Loads a command's result on mount (and whenever `key` changes), with a
+ * Loads a command's result when enabled (and whenever `key` changes), with a
  * manual `reload`. Used by screens whose data arrives from one bridge command
  * (home, library, browse, section, title, person, profiles, search).
  */
@@ -81,7 +81,7 @@ export function useCommandState<T>(
   command: CommandName,
   payload?: unknown,
   key?: unknown,
-  { loadingHint = true }: { loadingHint?: boolean } = {},
+  { enabled = true, loadingHint = true }: { enabled?: boolean; loadingHint?: boolean } = {},
 ) {
   const bridge = useBridge();
   const [state, setState] = useState<CommandResult<T>>(INITIAL);
@@ -245,6 +245,13 @@ export function useCommandState<T>(
     subject.current += 1;
     syncing.current = undefined;
     syncAgain.current = false;
+    if (!enabled) {
+      seq.current += 1;
+      clearHint();
+      setState(INITIAL);
+      setShowLoading(false);
+      return;
+    }
     if (key !== undefined) {
       // The previous result belongs to another screen or profile: drop it at
       // once rather than painting another profile's rows. The loading hint is
@@ -255,11 +262,12 @@ export function useCommandState<T>(
     }
     void track(run());
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [run, key]);
+  }, [run, key, enabled, clearHint]);
 
   // A read the outage failed, or left hanging, runs again once the server is
   // back. A loaded page is left to `useCatalogChangeRefresh`.
   useBridgeEvent(Events.connectionRestored, () => {
+    if (!enabled) return;
     const failed = (state.data as { loading?: unknown } | null | undefined)?.loading === "failed";
     if (!state.settled) void reload();
     else if (state.error || failed) void refresh();
@@ -311,10 +319,10 @@ export function useCommandState<T>(
 
   const isCurrent = activeRun.current === run;
   return {
-    data: state.data,
-    settled: isCurrent && state.settled,
-    error: isCurrent ? state.error : undefined,
-    loading: state.pending && showLoading,
+    data: enabled ? state.data : undefined,
+    settled: enabled && isCurrent && state.settled,
+    error: enabled && isCurrent ? state.error : undefined,
+    loading: enabled && state.pending && showLoading,
     liveRevision: state.liveRevision,
     reload,
     page: reload,

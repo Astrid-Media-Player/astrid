@@ -3,7 +3,7 @@ import { Tooltip } from "../common/Tooltip";
 import type { ReactNode } from "react";
 import type { IconName } from "../common/Icon";
 import { CircularProgress } from "../common/CircularProgress";
-import { ContextMenu } from "../menus/ContextMenu";
+import { ContextMenu, type ContextMenuProps } from "../menus/ContextMenu";
 import { t } from "../../i18n";
 
 export interface SidebarDestination {
@@ -56,6 +56,7 @@ export interface SidebarProps {
           separatorBefore?: boolean;
         }[];
         onSelect: (action: string) => void;
+        onOpen?: ContextMenuProps["onOpen"];
       }
     | undefined;
   /** The currently selected destination id. */
@@ -229,6 +230,7 @@ function SidebarGroupList({
             key={destination.id}
             items={menu.items}
             onSelect={menu.onSelect}
+            onOpen={menu.onOpen}
             surface="chrome"
           >
             {row}
