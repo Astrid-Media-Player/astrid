@@ -54,7 +54,8 @@ class ChangedFilesTests(unittest.TestCase):
 
     def test_backend_changes_skip_only_frontend(self):
         paths = changed("Astrid/Networking/Silo.swift", "Astrid/Persistence/Store.swift",
-                        "Astrid/Diagnostics/Log.swift", "AstridTests/StoreTests.swift",
+                        "Astrid/Diagnostics/Log.swift", "AstridTests/PersistenceBackupTests.swift",
+                        "AstridTests/SiloClientTransportTests.swift",
                         "docs/TESTING.md")
         self.assertFalse(requires_frontend(paths))
         self.assertTrue(requires_macos(paths))
@@ -64,7 +65,8 @@ class ChangedFilesTests(unittest.TestCase):
         for path in (
             "Frontend/src/App.tsx", "Frontend/tests/a.test.ts", "Astrid/Web/Messages.swift",
             "AstridTests/Web/BridgeTests.swift", "AstridTests/Fixtures/example.json",
-            "AstridTests/CollectionsBridgeTests.swift", "AstridTests/Nested/PlaybackBridgeTests.swift",
+            "AstridTests/CollectionsBridgeTests.swift", "AstridTests/CollectionsControllerTests.swift",
+            "AstridTests/PersistenceIsolationTests.swift", "AstridTests/NewNativeTests.swift",
             "Astrid/Assets.xcassets/AccentColor.colorset/Contents.json",
             "Scripts/check.sh", "Astrid/NewArea/File.swift", ".github/workflows/ci.yml",
         ):

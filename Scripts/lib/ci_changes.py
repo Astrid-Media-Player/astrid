@@ -27,9 +27,11 @@ SAFE_PATH = re.compile(r"[A-Za-z0-9_./-]+")
 
 # Vite reads native assets and Vitest imports shared JSON fixtures. Only
 # explicitly independent Swift sources and documentation can skip npm.
+# Bridge tests can live anywhere in AstridTests, so allowlist by exact name.
 NATIVE_ONLY = re.compile(
     r"(?:Astrid/(?:Networking|Persistence|Diagnostics)/.+\.swift"
-    r"|AstridTests/(?!Web/|Fixtures/|.*BridgeTests\.swift$).+\.swift"
+    r"|AstridTests/(?:AstridDiagnosticsErrorHistoryTests|AstridDiagnosticsPrivacyTests"
+    r"|PersistenceBackupTests|SiloClientTransportTests)\.swift"
     r"|[^/]+\.md|docs/.+\.md|Frontend/README\.md)"
 )
 
