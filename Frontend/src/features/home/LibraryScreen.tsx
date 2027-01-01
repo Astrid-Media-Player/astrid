@@ -1,12 +1,12 @@
 import { AudiobookGroupsView, type BookAxis } from "../library/AudiobookGroupsView";
-import { Tabs } from "../../components/common/Tabs";
+import { TabPanel, Tabs, type TabItem } from "../../components/common/Tabs";
 import { dialogCloseDuration } from "../../hooks/useDialogTransition";
 import { isFocusLost } from "../../hooks/useFocusTrap";
 import { DialogPresence } from "../../components/common/DialogPresence";
 import { Button } from "../../components/common/Button";
 import { PageContinuation } from "../../components/common/PageContinuation";
 import { ArtworkImage } from "../../components/media/ArtworkImage";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Commands } from "../../bridge/types";
 import type {
   CatalogCardPayload,
@@ -49,6 +49,13 @@ import {
 import { LIBRARY_TABS, type LibraryTab } from "../library/defaultLibraryTab";
 
 export type { LibraryTab } from "../library/defaultLibraryTab";
+
+const libraryTabs = LIBRARY_TABS.map(({ id, label }) => ({
+  id,
+  label,
+  tabID: `astrid-library-tab-${id}`,
+  panelID: `astrid-library-panel-${id}`,
+})) satisfies TabItem<LibraryTab>[];
 
 export interface SectionOpenLocation {
   sectionID: string;
@@ -108,6 +115,11 @@ export function LibraryScreen(props: LibraryScreenProps) {
   const books = props.libraryKind === "audiobooks";
   const [axis, setAxis] = useState<BookAxis | "books">("books");
   const tab = books ? "library" : (props.tab ?? localTab);
+  const [transition, setTransition] = useState({ tab, enter: false });
+  if (transition.tab !== tab) setTransition({ tab, enter: true });
+  const enter = !books && transition.enter;
+  const selected = libraryTabs.find((item) => item.id === tab);
+  const [count, setCount] = useState<string>();
   const setTab = (next: LibraryTab) => {
     if (props.onTabChange) props.onTabChange(next);
     else setLocalTab(next);
@@ -129,8 +141,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
 
   const title = props.libraryName ?? "";
 
-  // The Library tab draws the strip inside its own layout, so choosing a tab can
-  // replace the button that was pressed.
+  // Safari can leave focus on the page after a pointer click on a tab.
   const picked = useRef<LibraryTab>();
   const selectTab = (next: LibraryTab) => {
     picked.current = next;
@@ -142,101 +153,78 @@ export function LibraryScreen(props: LibraryScreenProps) {
     picked.current = undefined;
   }, [tab]);
 
-  const renderHeader = (count?: string) => (
-    <header className="astrid-library__header">
-      <div className="astrid-library__heading">
-        <h1 className="astrid-page__title">{title}</h1>
-        {count && <span className="astrid-library__count">{count}</span>}
-      </div>
-      {books ? (
-        <Tabs<BookAxis | "books">
-          ariaLabel={title}
-          items={[
-            { id: "books", label: t("Books") },
-            { id: "author", label: t("Authors") },
-            { id: "narrator", label: t("Narrators") },
-            { id: "series", label: t("Series") },
-          ]}
-          value={axis}
-          onChange={setAxis}
-        />
-      ) : (
-        <Tabs
-          ariaLabel={title || t("Library sections")}
-          items={LIBRARY_TABS.map((spec) => ({
-            id: spec.id,
-            label: t(spec.label),
-            tabID: `astrid-library-tab-${spec.id}`,
-            panelID: `astrid-library-panel-${spec.id}`,
-          }))}
-          value={tab}
-          onChange={selectTab}
-        />
-      )}
-    </header>
-  );
-
   return (
     <div className="astrid-page--scroll astrid-library">
-      {tab !== "library" && renderHeader()}
+      <header className="astrid-library__header">
+        <div className="astrid-library__heading">
+          <h1 className="astrid-page__title">{title}</h1>
+          {tab === "library" && axis === "books" && count && (
+            <span className="astrid-library__count">{count}</span>
+          )}
+        </div>
+        {books ? (
+          <Tabs<BookAxis | "books">
+            ariaLabel={title}
+            items={[
+              { id: "books", label: t("Books") },
+              { id: "author", label: t("Authors") },
+              { id: "narrator", label: t("Narrators") },
+              { id: "series", label: t("Series") },
+            ]}
+            value={axis}
+            onChange={setAxis}
+          />
+        ) : (
+          <Tabs
+            ariaLabel={title || t("Library sections")}
+            items={libraryTabs.map((item) => ({ ...item, label: t(item.label) }))}
+            value={tab}
+            onChange={selectTab}
+          />
+        )}
+      </header>
 
       {books && axis !== "books" ? (
-        <>
-          {renderHeader()}
-          <AudiobookGroupsView
-            key={libraryID + axis}
-            libraryID={libraryID}
-            axis={axis}
-            select={(value) => {
-              setFilters([{ kind: axis, value }]);
-              setAxis("books");
-            }}
-          />
-        </>
-      ) : tab === "recommended" ? (
-        <TabPanel id="recommended">
-          <RecommendedTab {...props} />
-        </TabPanel>
+        <AudiobookGroupsView
+          key={libraryID + axis}
+          libraryID={libraryID}
+          axis={axis}
+          select={(value) => {
+            setFilters([{ kind: axis, value }]);
+            setAxis("books");
+          }}
+        />
       ) : tab === "library" ? (
         <LibraryTitlesTab
           key={libraryID}
-          renderHeader={renderHeader}
           {...props}
+          onCountChange={setCount}
+          enter={enter}
           filters={activeFilters}
           onFiltersChange={setFilters}
           sort={activeSort}
           onSortChange={setSort}
           kind={props.libraryKind}
         />
-      ) : (
-        <TabPanel id="collections">
-          <CollectionsTab
-            libraryID={libraryID}
-            libraryName={title}
-            onOpen={(collection) =>
-              props.openCollection?.({
-                id: collection.id,
-                source: collection.source,
-                title: collection.title,
-              })
-            }
-          />
+      ) : selected ? (
+        <TabPanel key={tab} id={selected.panelID} labelledBy={selected.tabID} enter={enter}>
+          {tab === "recommended" ? (
+            <RecommendedTab {...props} />
+          ) : (
+            <CollectionsTab
+              libraryID={libraryID}
+              libraryName={title}
+              onOpen={(collection) =>
+                props.openCollection?.({
+                  id: collection.id,
+                  source: collection.source,
+                  title: collection.title,
+                })
+              }
+            />
+          )}
         </TabPanel>
-      )}
-    </div>
-  );
-}
-
-/** What a tab shows, whether it is loading, failed or ready. */
-function TabPanel({ id, children }: { id: LibraryTab; children: React.ReactNode }) {
-  return (
-    <div
-      className="astrid-library__tab-panel"
-      role="tabpanel"
-      id={`astrid-library-panel-${id}`}
-      aria-labelledby={`astrid-library-tab-${id}`}
-    >
-      {children}
+      ) : null}
     </div>
   );
 }
@@ -350,7 +338,8 @@ function LibraryTitlesTab({
   onFiltersChange,
   sort,
   onSortChange,
-  renderHeader,
+  onCountChange,
+  enter,
   onOpenHome,
   openTitle,
   playCard,
@@ -361,7 +350,8 @@ function LibraryTitlesTab({
   onMatch,
   onRefreshMetadata,
 }: {
-  renderHeader: (count?: string) => React.ReactNode;
+  onCountChange: (count: string | undefined) => void;
+  enter: boolean;
   kind?: LibraryKindPayload;
   filters?: LibraryFilter[];
   onFiltersChange: (filters: LibraryFilter[] | undefined) => void;
@@ -378,6 +368,11 @@ function LibraryTitlesTab({
     browsePayload,
     `${libraryID}\u0000${viewKey}`,
   );
+  const count = libraryCountLabel(browse.data);
+  useLayoutEffect(() => {
+    onCountChange(count);
+    return () => onCountChange(undefined);
+  }, [count, onCountChange]);
   const bridge = useBridge();
   const support = useCommandState<PersonalSupport>(Commands.personalSupport, {}).data;
   const filterOptions = useCommandState<LibraryFiltersState>(
@@ -431,8 +426,12 @@ function LibraryTitlesTab({
       data-alphabet={showAlphabet ? "true" : undefined}
       ref={browseRef}
     >
-      <div className="astrid-library__browse-main">
-        {renderHeader(libraryCountLabel(browse.data))}
+      <TabPanel
+        className="astrid-library__browse-main"
+        id="astrid-library-panel-library"
+        labelledBy="astrid-library-tab-library"
+        enter={enter}
+      >
         {titles.toolbar(
           <LibraryFilterBar
             audiobooks={kind === "audiobooks"}
@@ -453,15 +452,9 @@ function LibraryTitlesTab({
             sort={sort}
             onSortChange={onSortChange}
             onChange={onFiltersChange}
-            selectButton={titles.button}
           />,
         )}
-        <div
-          className="astrid-library__panel"
-          role="tabpanel"
-          id="astrid-library-panel-library"
-          aria-labelledby="astrid-library-tab-library"
-        >
+        <div className="astrid-library__panel">
           <CatalogGrid
             state={browse.data}
             error={browse.error}
@@ -521,7 +514,7 @@ function LibraryTitlesTab({
             selection={titles.cards}
           />
         </div>
-      </div>
+      </TabPanel>
       {showAlphabetRail ? (
         <LibraryAlphabetRail
           libraryID={libraryID}

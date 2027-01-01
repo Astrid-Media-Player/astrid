@@ -20,12 +20,7 @@ import { useSelection, type Selection } from "../../hooks/useSelection";
 import { formatCount, t } from "../../i18n";
 import { followBulkRefresh, settleBulkRefresh } from "../metadata/useItemMetadataRefresh";
 import { CollectionPickerDialog } from "./CollectionPickerDialog";
-import {
-  SelectButton,
-  SelectionBar,
-  SelectionSlot,
-  type SelectionAction,
-} from "./SelectionToolbar";
+import { SelectionBar, SelectionSlot, type SelectionAction } from "./SelectionToolbar";
 
 /** One action as it was sent, so that Try again repeats exactly that. */
 interface BulkChange {
@@ -72,8 +67,6 @@ export function useTitleSelection({
   cards: CardSelection;
   /** While this is true the command handles the History refresh itself. */
   isRemovingHistory: () => boolean;
-  /** Turns selection mode on. Absent while there is nothing to select. */
-  button: ReactNode;
   /** The page's own toolbar, with the selection bar in its place when active. */
   toolbar: (page: ReactNode) => ReactNode;
 } {
@@ -82,6 +75,7 @@ export function useTitleSelection({
   const updateFlags = useContext(UpdateCardFlagsContext);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure>();
+  if (!selection.active && failure) setFailure(undefined);
   // An answer for a selection the viewer has since left must not touch the next.
   const run = useRef(0);
   const removingHistory = useRef(false);
@@ -194,7 +188,6 @@ export function useTitleSelection({
       hasFailed: (id) => failed?.ids.has(id) === true && selection.has(id),
       toggle: busy ? () => {} : selection.toggle,
     },
-    button: items.length > 0 ? <SelectButton selection={selection} /> : null,
     toolbar: (page) => (
       <>
         <SelectionSlot

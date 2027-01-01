@@ -200,15 +200,14 @@ export function BrowseScreen({
       {titles.toolbar(
         <header className="astrid-page__heading">
           <h1 className="astrid-page__title">{t(TITLES[kind] ?? "Watchlist")}</h1>
-          <div className="astrid-page__heading-actions">
-            {onOpenWrapped ? (
+          {onOpenWrapped ? (
+            <div className="astrid-page__heading-actions">
               <Button type="button" onClick={(event) => onOpenWrapped(event.currentTarget)}>
                 <Gift />
                 {t("Silo Wrapped")}
               </Button>
-            ) : null}
-            {titles.button}
-          </div>
+            </div>
+          ) : null}
         </header>,
       )}
       <PosterGrid

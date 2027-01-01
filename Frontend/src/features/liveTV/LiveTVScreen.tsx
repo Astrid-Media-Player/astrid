@@ -1,11 +1,9 @@
 import { Spinner } from "../../components/common/Spinner";
 import { useLibraryTerms } from "../../libraryTerms";
-import { DialogPresence } from "../../components/common/DialogPresence";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import {
   Commands,
   Events,
-  type HomeSectionPayload,
   type LiveTVChannel,
   type LiveTVFilter,
   type LiveTVGuide,
@@ -27,7 +25,6 @@ import { t } from "../../i18n";
 import { GuideSkeleton, GuideView, useGuideHours } from "./GuideView";
 import type { LiveTVActions } from "./LiveTVCard";
 import { LastWatched } from "./LiveTVCard";
-import { LiveTVSheet } from "./LiveTVSheet";
 import {
   DAY_MS,
   dayLabel,
@@ -64,14 +61,14 @@ function ViewSkeleton({ view }: { view: string }) {
 export function LiveTVScreen({
   filter = {},
   onFilterChange,
-  homeSections,
+  lineup,
   openTitle,
   onOpenAdmin,
 }: {
   filter?: LiveTVFilter;
   /** The filter lives with the route, so Back returns to the same channels. */
   onFilterChange: (filter: LiveTVFilter) => void;
-  homeSections: HomeSectionPayload[];
+  lineup?: LiveTVLineup;
   openTitle: (itemID: string) => void;
   /** Present for an administrator, who can turn Live TV on. */
   onOpenAdmin?: () => void;
@@ -86,7 +83,7 @@ export function LiveTVScreen({
       <LiveTVChannels
         filter={filter}
         onFilterChange={onFilterChange}
-        homeSections={homeSections}
+        lineup={lineup}
         openTitle={openTitle}
       />
     );
@@ -122,30 +119,27 @@ export function LiveTVScreen({
 function LiveTVChannels({
   filter,
   onFilterChange,
-  homeSections,
+  lineup,
   openTitle,
-}: Required<Pick<Parameters<typeof LiveTVScreen>[0], "homeSections" | "openTitle">> & {
+}: Pick<Parameters<typeof LiveTVScreen>[0], "lineup" | "openTitle"> & {
   filter: LiveTVFilter;
   onFilterChange: (filter: LiveTVFilter) => void;
 }) {
   const pageRef = useRef<HTMLDivElement>(null);
   const terms = useLibraryTerms();
   const [view, setView] = useStoredChoice(VIEW_KEY, VIEWS);
-  const lineup = useCommandState<LiveTVLineup>(Commands.liveTVLineup);
-  useBridgeEvent(Events.liveTVChanged, () => void lineup.sync());
-  const [customising, setCustomising] = useState(false);
   const query = useMemo(() => ({ ...filter }), [filter]);
   const listKey = JSON.stringify(query);
   const isMoving = Boolean(filter.programKind);
 
-  const now = useServerNow(lineup.data?.clockOffsetMs);
+  const now = useServerNow(lineup?.clockOffsetMs);
   const { actionsFor, withFavorite, dialog } = useChannelActions({
     nowMs: now,
-    timeZone: lineup.data?.timeZone,
+    timeZone: lineup?.timeZone,
     openTitle,
   });
   const actions = actionsFor(query);
-  const last = lineup.data?.lastWatched;
+  const last = lineup?.lastWatched;
   const isFiltered = listKey !== "{}";
   const shared = { query, listKey, isMoving, actions, withFavorite };
 
@@ -168,7 +162,7 @@ function LiveTVChannels({
           />
         }
         filters={[
-          channelField(lineup.data, filter, onFilterChange),
+          channelField(lineup, filter, onFilterChange),
           {
             id: "programKind",
             label: t("Programme Type"),
@@ -179,15 +173,7 @@ function LiveTVChannels({
           },
         ]}
         onClear={() => onFilterChange({})}
-      >
-        <Button
-          type="button"
-          icon="pencil"
-          aria-label={t("Customise Live TV")}
-          disabled={!lineup.data}
-          onClick={() => setCustomising(true)}
-        />
-      </FilterToolbar>
+      />
       {last && !isFiltered && view === "onNow" ? (
         <LastWatched item={withFavorite(last)} nowMs={now} actions={actions} />
       ) : null}
@@ -196,15 +182,6 @@ function LiveTVChannels({
       ) : (
         <OnNowPage {...shared} isFiltered={isFiltered} clear={() => onFilterChange({})} />
       )}
-      <DialogPresence>
-        {customising && lineup.data ? (
-          <LiveTVSheet
-            lineup={lineup.data}
-            homeSections={homeSections}
-            onClose={() => setCustomising(false)}
-          />
-        ) : null}
-      </DialogPresence>
       {dialog}
     </div>
   );

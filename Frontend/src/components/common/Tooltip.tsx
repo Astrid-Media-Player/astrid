@@ -52,7 +52,7 @@ export function isClipped(element: HTMLElement): boolean {
 export interface TooltipProps {
   /** Resolve the visible text only after hover/focus settles, never while rendering a grid. */
   clippedText?: (trigger: HTMLElement, target: Element) => HTMLElement | null;
-  clippedLabel?: (element: HTMLElement) => string | null;
+  clippedLabel?: (element: HTMLElement, target: Element) => string | null;
   /** The tooltip label. Nothing is shown when empty. */
   label?: string;
   /** Rich tooltip content. Takes precedence over `label` when present. */
@@ -96,12 +96,13 @@ export function Tooltip({
   const showTimer = useRef<number | undefined>(undefined);
   const disabledRef = useRef(disabled);
   disabledRef.current = disabled;
-  const [clipped, setClipped] = useState<HTMLElement | null>(null);
+  const [clipped, setClipped] = useState<{ text: HTMLElement; target: Element } | null>(null);
   const [visible, setVisible] = useState(false);
   const [position, setPosition] = useState<TooltipPosition | null>(null);
   const hasContent = content !== undefined && content !== null && content !== false;
 
-  const clippedContent = clipped && (clippedLabel?.(clipped) ?? clipped.textContent);
+  const clippedContent =
+    clipped && (clippedLabel?.(clipped.text, clipped.target) ?? clipped.text.textContent);
   const interactive = hasContent || !!clippedText;
   const clearTimer = useCallback(() => {
     if (showTimer.current !== undefined) {
@@ -122,7 +123,7 @@ export function Tooltip({
           if (!(target instanceof Element) || !element.contains(target)) return;
           const text = clippedText(element, target);
           if (!text || !isClipped(text)) return;
-          setClipped(text);
+          setClipped({ text, target });
         }
         setVisible(true);
       }, SHOW_DELAY_MS);
@@ -151,11 +152,11 @@ export function Tooltip({
     const element = trigger.current;
     const pill = pillRef.current;
     if (!element || !pill) return;
-    if (clipped && (!element.contains(clipped) || !isClipped(clipped))) {
+    if (clipped && (!element.contains(clipped.text) || !isClipped(clipped.text))) {
       setVisible(false);
       return;
     }
-    const rect = (clipped ?? element).getBoundingClientRect();
+    const rect = (clipped?.text ?? element).getBoundingClientRect();
     const pillWidth = pill.offsetWidth;
     const contentHeight = pill.scrollHeight;
     const centreX = rect.left + rect.width / 2;
@@ -244,7 +245,7 @@ export function Tooltip({
       child.props.onMouseOver?.(event);
       if (!clippedText || !(event.target instanceof Element)) return;
       // A card can have separate title and episode actions.
-      if (clipped && clippedText(event.currentTarget as HTMLElement, event.target) !== clipped)
+      if (clipped && clippedText(event.currentTarget as HTMLElement, event.target) !== clipped.text)
         hide();
       show(event.target);
     },

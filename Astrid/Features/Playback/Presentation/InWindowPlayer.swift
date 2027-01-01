@@ -21,24 +21,23 @@ struct InWindowPlayer: View {
     var openItem: (String) -> Void = { _ in }
 
     var body: some View {
-        if let model = stage.model {
-            if let book = stage.currentRequest?.watch.audiobookTimeline ?? model.preparingBook, stage.mode != .hidden {
-                AudiobookPlayer(stage: stage, model: model, book: book)
-            } else {
-                switch stage.mode {
-                case .hidden:
-                    EmptyView()
-                case .full:
-                    fullPlayer(model)
-                case .mini:
-                    PictureInPicturePlayer(stage: stage, model: model)
-                }
-            }
+        if let model = stage.model, stage.mode != .hidden {
+            let book = stage.currentRequest?.watch.audiobookTimeline ?? model.preparingBook
+            player(model, book: book)
+                .modifier(PlayerArrivalMotion(mode: stage.mode, isAudiobook: book != nil))
         }
     }
 
-    private func fullPlayer(_ model: PlayerModel) -> some View {
-        FullPlayerView(stage: stage, model: model, openItem: openItem)
+    @ViewBuilder
+    private func player(_ model: PlayerModel, book: AudiobookTimeline?) -> some View {
+        if let book {
+            AudiobookPlayer(stage: stage, model: model, book: book)
+                .id(stage.mode == .mini)
+        } else if stage.mode == .full {
+            FullPlayerView(stage: stage, model: model, openItem: openItem)
+        } else {
+            PictureInPicturePlayer(stage: stage, model: model)
+        }
     }
 }
 

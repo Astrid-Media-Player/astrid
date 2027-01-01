@@ -512,9 +512,7 @@ export function CollectionViewScreen({
                   clearsOnEscape
                 />
               }
-            >
-              {titles.button}
-            </FilterToolbar>,
+            />,
           )
         : null}
 

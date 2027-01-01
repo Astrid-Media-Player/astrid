@@ -116,6 +116,19 @@ const confirmRemoval = async () => {
   await act(async () => new Promise((resolve) => setTimeout(resolve, 400)));
 };
 
+it("shows bulk controls only while a download poster is selected", async () => {
+  expect(button("Select")).toBeUndefined();
+  expect(button("Select all")).toBeUndefined();
+  const checkbox = document.querySelector('[data-card-id="movie:a"] .astrid-poster-card__select')!;
+  await click(checkbox);
+  expect(selected()).toEqual(["movie:a"]);
+  expect(button("Select all")).toBeDefined();
+  await click(open("a"));
+  expect(selected()).toEqual([]);
+  expect(button("Select all")).toBeUndefined();
+  expect(button("Select")).toBeUndefined();
+});
+
 it("keeps the same titles selected when the layout changes", async () => {
   expect(layout()).toBe("list");
   await click(open("a"), { metaKey: true });

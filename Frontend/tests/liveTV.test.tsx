@@ -6,8 +6,8 @@ import { BridgeProvider } from "../src/app/BridgeContext";
 import { BridgeClient } from "../src/bridge/client";
 import { AppearanceContext, type Appearance } from "../src/appearance";
 import { createShim } from "../src/bridge/shim";
+import { Commands } from "../src/bridge/types";
 import type {
-  LiveTVFilter,
   LiveTVHomeRow,
   LiveTVItem,
   LiveTVLineup,
@@ -17,6 +17,8 @@ import type {
 } from "../src/bridge/types";
 import { channelInitials } from "../src/features/liveTV/ChannelLogo";
 import { guideHours, guideTarget } from "../src/features/liveTV/GuideView";
+import { LiveTVSheet } from "../src/features/liveTV/LiveTVSheet";
+import { useCommandState } from "../src/hooks/useCommandState";
 import {
   HomeLiveTVRows,
   LiveTVScreen,
@@ -158,15 +160,22 @@ async function show(element: () => ReactNode, answers: Answers) {
   await settle(1);
 }
 
-const screen =
-  (
-    props: { filter?: LiveTVFilter; onFilterChange?: (filter: LiveTVFilter) => void } & Partial<
-      Parameters<typeof LiveTVScreen>[0]
-    > = {},
-  ) =>
-  () => (
-    <LiveTVScreen homeSections={[]} openTitle={() => {}} onFilterChange={() => {}} {...props} />
+function TestLiveTVScreen(props: Partial<Parameters<typeof LiveTVScreen>[0]>) {
+  const lineupState = useCommandState<LiveTVLineup>(Commands.liveTVLineup);
+  return (
+    <LiveTVScreen
+      lineup={lineupState.data}
+      openTitle={() => {}}
+      onFilterChange={() => {}}
+      {...props}
+    />
   );
+}
+
+const screen =
+  (props: Partial<Parameters<typeof LiveTVScreen>[0]> = {}) =>
+  () => <TestLiveTVScreen {...props} />;
+const sheet = () => <LiveTVSheet lineup={lineup} homeSections={[]} onClose={() => {}} />;
 
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW });
@@ -653,11 +662,9 @@ describe("Live TV on Home", () => {
   });
 
   it("saves the rows over the ones they were read from", async () => {
-    await show(screen(), {
+    await show(sheet, {
       "tv.homeRows": () => ({ rows: [homeRow], clockOffsetMs: 0, etag: '"7"' }),
     });
-    await press(labelled("Customise Live TV"));
-    await settle(20);
     expect(button("Save").disabled).toBe(true);
     await press(labelled("Show Favourite channels on Home"));
     await press(button("Save"));
@@ -697,11 +704,9 @@ describe("Live TV on Home", () => {
   });
 
   it("hides a collection at once", async () => {
-    await show(screen(), {
+    await show(sheet, {
       "tv.homeRows": () => ({ rows: [], clockOffsetMs: 0, etag: '"7"' }),
     });
-    await press(labelled("Customise Live TV"));
-    await settle(20);
     await press(button("Collections"));
     const toggle = Array.from(document.querySelectorAll<HTMLElement>('[role="switch"]'))[0];
     await press(toggle as HTMLElement);

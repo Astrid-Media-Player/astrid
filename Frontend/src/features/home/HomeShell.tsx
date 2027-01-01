@@ -24,6 +24,7 @@ import type {
   NavigationPayload,
   LiveTVFilter,
   LiveTVHomeRows,
+  LiveTVLineup,
   LiveTVState,
   TitleChangedPayload,
   SearchScope,
@@ -94,6 +95,7 @@ import type { CalendarTarget } from "./calendar";
 import { SearchField } from "../search/SearchField";
 import { SearchScreen } from "../search/SearchScreen";
 import { LiveTVScreen } from "../liveTV";
+import { LiveTVSheet } from "../liveTV/LiveTVSheet";
 import { DownloadsScreen } from "../downloads/DownloadsScreen";
 import { DownloadActivityButton } from "../downloads/DownloadActivityButton";
 import { summarizeDownloadActivity } from "../downloads/downloadActivity";
@@ -585,6 +587,7 @@ export function HomeShell({
   const searchScope = scopeOverride ?? defaultScope;
   useEffect(() => setSearchScope(undefined), [defaultScope]);
   const home = useCommandState<HomeState>(Commands.homeLayout, {}, profileID);
+  const [refreshingHome, setRefreshingHome] = useState(false);
   // A year on any card or title page. The value stays the same between routes,
   // so that navigating does not redraw every card.
   const profileLibraries = home.data?.libraries;
@@ -631,6 +634,25 @@ export function HomeShell({
     void liveTVRows.sync();
   });
   const hasLiveTV = liveTVState.data?.availability === "available";
+  const [liveTVMenuOpen, setLiveTVMenuOpen] = useState(false);
+  const [customisingLiveTV, setCustomisingLiveTV] = useState(false);
+  const canLoadLiveTVLineup = hasLiveTV && !serverUnavailable;
+  const loadLiveTVLineup =
+    canLoadLiveTVLineup &&
+    (liveTVMenuOpen ||
+      customisingLiveTV ||
+      (route.kind === "section" && route.sidebar === "liveTV"));
+  const liveTVLineup = useCommandState<LiveTVLineup>(Commands.liveTVLineup, undefined, profileID, {
+    enabled: loadLiveTVLineup,
+  });
+  useBridgeEvent(Events.liveTVChanged, () => {
+    if (loadLiveTVLineup) void liveTVLineup.sync();
+  });
+  useEffect(() => {
+    if (!canLoadLiveTVLineup) {
+      setCustomisingLiveTV(false);
+    }
+  }, [canLoadLiveTVLineup]);
   const personalSupport = useCommandState<PersonalSupport>(
     Commands.personalSupport,
     {},
@@ -1249,9 +1271,49 @@ export function HomeShell({
     { kind: "visible" as const, destinations: visibleDestinations },
   ];
   const isPinned = (id: string) => sidebarLayout.pinned.includes(id);
+  const homeReadPending = !home.settled || refreshingHome;
+  const refreshHome = async () => {
+    if (serverUnavailable || homeReadPending) return;
+    setRefreshingHome(true);
+    try {
+      const readHome = home.data
+        ? home.refresh({ refresh: true }, { reportError: true })
+        : home.reload({ refresh: true });
+      await Promise.all([readHome, hasLiveTV && liveTVRows.sync()]);
+    } finally {
+      setRefreshingHome(false);
+    }
+  };
+  const homeFailure =
+    home.data && home.error
+      ? { title: t("Unable to load Home"), message: home.error.message, canRetry: true }
+      : home.data?.failure;
   const sidebarDestinationMenu = (destination: SidebarDestination) => {
-    if (destination.id === homeDestination.id) return undefined;
+    if (destination.id === homeDestination.id) {
+      return {
+        items: [
+          {
+            id: "refresh",
+            label: homeReadPending ? t("Refreshing…") : t("Refresh"),
+            icon: "refresh" as const,
+            disabled: serverUnavailable || homeReadPending,
+          },
+          {
+            id: "editHome",
+            label: t("Edit Home"),
+            icon: "pencil" as const,
+            disabled: serverUnavailable,
+          },
+        ],
+        onSelect: (action: string) => {
+          if (serverUnavailable) return;
+          if (action === "editHome") setPersonalDialog("homeLayout");
+          if (action === "refresh") void refreshHome();
+        },
+      };
+    }
     const pinned = isPinned(destination.id);
+    const isLiveTV = destination.id === "liveTV";
     // A library's own menu carries its management actions (Plex's placement):
     // Scan Library Files and the two metadata refreshes, grouped after the sidebar
     // arrangement actions with a separator, and offered only to the acting
@@ -1296,6 +1358,16 @@ export function HomeShell({
         : [];
     return {
       items: [
+        ...(isLiveTV
+          ? [
+              {
+                id: "customiseLiveTV",
+                label: t("Customise Live TV"),
+                icon: "pencil" as const,
+                disabled: !liveTVLineup.data,
+              },
+            ]
+          : []),
         ...managementItems,
         {
           id: "pin",
@@ -1303,17 +1375,26 @@ export function HomeShell({
           icon: (pinned ? "unpin" : "pin") as "pin" | "unpin",
           // When management items lead the menu, pin/hide follow them as the
           // separate sidebar-arrangement group.
-          separatorBefore: managementItems.length > 0,
+          separatorBefore: isLiveTV || managementItems.length > 0,
         },
         {
           id: "hide",
           label: t("Hide from Sidebar"),
           icon: "eyeSlash" as const,
-          separatorBefore: managementItems.length === 0,
+          separatorBefore: !isLiveTV && managementItems.length === 0,
         },
       ],
+      onOpen: isLiveTV
+        ? () => {
+            setLiveTVMenuOpen(true);
+            if (liveTVLineup.error) void liveTVLineup.reload();
+            return () => setLiveTVMenuOpen(false);
+          }
+        : undefined,
       onSelect: (action: string) => {
-        if (action === "scanLibrary" && libraryID !== undefined) {
+        if (action === "customiseLiveTV" && liveTVLineup.data) {
+          setCustomisingLiveTV(true);
+        } else if (action === "scanLibrary" && libraryID !== undefined) {
           libraryAdmin.scan(libraryID, libraryName);
         } else if (action === "refreshMissing" && libraryID !== undefined) {
           libraryAdmin.refresh(libraryID, libraryName, "quick");
@@ -1650,6 +1731,16 @@ export function HomeShell({
             ) : null}
           </DialogPresence>
 
+          <DialogPresence>
+            {customisingLiveTV && liveTVLineup.data ? (
+              <LiveTVSheet
+                lineup={liveTVLineup.data}
+                homeSections={home.data?.rows ?? []}
+                onClose={() => setCustomisingLiveTV(false)}
+              />
+            ) : null}
+          </DialogPresence>
+
           {editingSidebar ? (
             <SidebarEditor
               destinations={destinationsByID}
@@ -1704,15 +1795,13 @@ export function HomeShell({
             the cast. The poster glow fills the window instead. */}
           <ShellBackdrop source={shownBackdrop} />
           <div className="astrid-main__content">
-            {home.data?.failure && !serverUnavailable ? (
+            {homeFailure && !serverUnavailable ? (
               <div className="astrid-connection-notice" role="alert">
                 <Icon name="warning" size={16} />
-                <span className="astrid-connection-notice__title">{home.data.failure.title}</span>
-                <span className="astrid-connection-notice__message">
-                  {home.data.failure.message}
-                </span>
-                {home.data.failure.canRetry ? (
-                  <Button size="sm" onClick={() => home.reload()}>
+                <span className="astrid-connection-notice__title">{homeFailure.title}</span>
+                <span className="astrid-connection-notice__message">{homeFailure.message}</span>
+                {homeFailure.canRetry ? (
+                  <Button size="sm" disabled={homeReadPending} onClick={refreshHome}>
                     {t("Try again")}
                   </Button>
                 ) : null}
@@ -1742,9 +1831,6 @@ export function HomeShell({
                           }}
                           firstLibraryDestination={firstLibraryDestination}
                           home={home}
-                          onEditHome={
-                            serverUnavailable ? undefined : () => setPersonalDialog("homeLayout")
-                          }
                           openTitle={openTitle}
                           openWrapped={openWrapped}
                           openCollection={openCollection}
@@ -1764,6 +1850,7 @@ export function HomeShell({
                           onRefreshItemMetadata={refreshItemMetadataAction}
                           liveTV={{
                             hasChannels: hasLiveTV,
+                            lineup: liveTVLineup.data,
                             rows: hasLiveTV ? liveTVRows.data : undefined,
                             refresh: liveTVRows.sync,
                             onOpenAdmin: actingAdmin ? openAdmin : undefined,
@@ -2013,7 +2100,6 @@ function RouteView({
   openDownloadSettings,
   firstLibraryDestination,
   home,
-  onEditHome,
   openTitle,
   openWrapped,
   openCollection,
@@ -2046,7 +2132,6 @@ function RouteView({
   openDownloadSettings: () => void;
   firstLibraryDestination?: SidebarId;
   home: HomeScreenState;
-  onEditHome?: () => void;
   openTitle: (itemID: string) => void;
   /** Absent when the profile cannot open Silo Wrapped. */
   openWrapped?: (from: Element) => void;
@@ -2076,6 +2161,7 @@ function RouteView({
   onRefreshItemMetadata?: (itemID: string, title: string) => void;
   liveTV: {
     hasChannels: boolean;
+    lineup?: LiveTVLineup;
     rows?: LiveTVHomeRows;
     refresh: () => Promise<void>;
     onOpenAdmin?: () => void;
@@ -2234,7 +2320,6 @@ function RouteView({
           return (
             <HomeScreen
               home={home}
-              onEditHome={onEditHome}
               openCollection={openCollection}
               openTitle={openTitle}
               openSection={openSection}
@@ -2336,7 +2421,7 @@ function RouteView({
             <LiveTVScreen
               filter={route.liveTVFilter}
               onFilterChange={(filter) => setRoute({ ...route, liveTVFilter: filter })}
-              homeSections={home.data?.rows ?? []}
+              lineup={liveTV.lineup}
               openTitle={openTitle}
               onOpenAdmin={liveTV.onOpenAdmin}
             />

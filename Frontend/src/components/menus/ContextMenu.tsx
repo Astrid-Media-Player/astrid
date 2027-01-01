@@ -31,6 +31,8 @@ export interface ContextMenuProps {
   disabled?: boolean;
   items: ContextMenuItem[];
   onSelect: (id: string) => void;
+  /** Runs when the menu opens. Its optional cleanup runs when the menu closes. */
+  onOpen?: () => void | (() => void);
   /** The menu opens on this event; defaults to right-click. `"trigger"` opens
    * on a click of a descendant `[aria-haspopup]` element and anchors the menu
    * to that element's bottom-right corner. */
@@ -98,6 +100,7 @@ export function ContextMenu({
   disabled: disabledProp,
   items,
   onSelect,
+  onOpen,
   trigger = "contextmenu",
   itemDetail,
   openOnSelector,
@@ -120,6 +123,13 @@ export function ContextMenu({
   /** The control the menu belongs to, which gets focus back when it closes. */
   const triggerRef = useRef<HTMLElement | null>(null);
   const openedByKeyboard = useRef(false);
+  const onOpenRef = useRef(onOpen);
+  onOpenRef.current = onOpen;
+  const open = Boolean(anchor && !disabled);
+
+  useEffect(() => {
+    if (open) return onOpenRef.current?.();
+  }, [open]);
 
   useEffect(() => {
     if (disabled) {
@@ -365,8 +375,8 @@ export function ContextMenu({
       onKeyDown={trigger === "contextmenu" ? openFromKeyboard : undefined}
       onClick={trigger === "click" || trigger === "trigger" ? openAt : undefined}
     >
-      {typeof children === "function" ? children(Boolean(anchor && !disabled)) : children}
-      {anchor && !disabled
+      {typeof children === "function" ? children(open) : children}
+      {open
         ? createPortal(
             <>
               <MenuSurface

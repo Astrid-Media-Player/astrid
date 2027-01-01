@@ -50,8 +50,9 @@ export interface CommandState<T> extends DisplayState<T> {
    * (a matched title, a saved edit): the screen keeps showing its current data
    * until the fresh answer lands, so there is no skeleton flash. An optional
    * `override` replaces the stored payload for this one request (e.g.
-   * `{ itemID, force: true }`). */
-  refresh: (override?: unknown) => Promise<T | undefined>;
+   * `{ itemID, force: true }`). Use `reportError` for an explicit user action
+   * whose failure should be displayed alongside the current data. */
+  refresh: (override?: unknown, options?: { reportError?: boolean }) => Promise<T | undefined>;
   /** Follows a change on the server while the page is on show. Like `refresh`,
    * but calls share one read at a time (a call during a read runs once more
    * after it), it waits its turn behind other reads instead of overtaking
@@ -72,7 +73,7 @@ export interface CommandState<T> extends DisplayState<T> {
 const INITIAL = { pending: false, settled: false, liveRevision: 0 };
 
 /**
- * Loads a command's result on mount (and whenever `key` changes), with a
+ * Loads a command's result when enabled (and whenever `key` changes), with a
  * manual `reload`. Used by screens whose data arrives from one bridge command
  * (home, library, browse, section, title, person, profiles, search).
  */
@@ -80,7 +81,7 @@ export function useCommandState<T>(
   command: CommandName,
   payload?: unknown,
   key?: unknown,
-  { loadingHint = true }: { loadingHint?: boolean } = {},
+  { enabled = true, loadingHint = true }: { enabled?: boolean; loadingHint?: boolean } = {},
 ) {
   const bridge = useBridge();
   const [state, setState] = useState<CommandResult<T>>(INITIAL);
@@ -121,7 +122,7 @@ export function useCommandState<T>(
   }, [clearHint]);
 
   const run = useCallback(
-    async (override?: unknown, quiet = false): Promise<T | undefined> => {
+    async (override?: unknown, quiet = false, reportError = false): Promise<T | undefined> => {
       const current = ++seq.current;
       if (quiet) {
         // A quiet re-read leaves the settled screen in place and only swaps
@@ -156,20 +157,16 @@ export function useCommandState<T>(
         if (mounted.current && seq.current === current) {
           clearHint();
           setShowLoading(false);
-          if (quiet) {
-            // A failed quiet re-read keeps the screen's current data instead
-            // of replacing a working page with an error state.
-            setState((previous) => ({ ...previous, pending: false, settled: true }));
-          } else {
-            setState((previous) => ({
-              error: isBridgeError(error)
-                ? error
-                : { code: "internal_error", message: String(error) },
-              pending: false,
-              settled: true,
-              liveRevision: previous.liveRevision,
-            }));
-          }
+          const failure = isBridgeError(error)
+            ? error
+            : { code: "internal_error", message: String(error) };
+          setState((previous) => ({
+            data: quiet ? previous.data : undefined,
+            error: quiet && !reportError ? previous.error : failure,
+            pending: false,
+            settled: true,
+            liveRevision: previous.liveRevision,
+          }));
         }
         return undefined;
       }
@@ -180,10 +177,10 @@ export function useCommandState<T>(
 
   /** Re-reads from the settled screen after a server-side change elsewhere. */
   const refresh = useCallback(
-    async (override?: unknown) => {
+    async (override?: unknown, { reportError = false } = {}) => {
       // Let a running `sync` land first, or its change would be discarded.
       if (syncing.current) await syncing.current;
-      return track(run(override, true));
+      return track(run(override, true, reportError));
     },
     [run, track],
   );
@@ -215,16 +212,17 @@ export function useCommandState<T>(
               syncAgain.current = true;
               continue;
             }
-            setState((previous) =>
-              sameValue(previous.data, data)
-                ? previous
-                : {
-                    data,
-                    pending: false,
-                    settled: true,
-                    liveRevision: previous.liveRevision + 1,
-                  },
-            );
+            setState((previous) => {
+              if (sameValue(previous.data, data)) {
+                return previous.error ? { ...previous, error: undefined } : previous;
+              }
+              return {
+                data,
+                pending: false,
+                settled: true,
+                liveRevision: previous.liveRevision + 1,
+              };
+            });
           } catch {
             // Keep the page on show; the next change tries again.
             if (!isCurrent()) return;
@@ -247,6 +245,13 @@ export function useCommandState<T>(
     subject.current += 1;
     syncing.current = undefined;
     syncAgain.current = false;
+    if (!enabled) {
+      seq.current += 1;
+      clearHint();
+      setState(INITIAL);
+      setShowLoading(false);
+      return;
+    }
     if (key !== undefined) {
       // The previous result belongs to another screen or profile: drop it at
       // once rather than painting another profile's rows. The loading hint is
@@ -257,11 +262,12 @@ export function useCommandState<T>(
     }
     void track(run());
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [run, key]);
+  }, [run, key, enabled, clearHint]);
 
   // A read the outage failed, or left hanging, runs again once the server is
   // back. A loaded page is left to `useCatalogChangeRefresh`.
   useBridgeEvent(Events.connectionRestored, () => {
+    if (!enabled) return;
     const failed = (state.data as { loading?: unknown } | null | undefined)?.loading === "failed";
     if (!state.settled) void reload();
     else if (state.error || failed) void refresh();
@@ -313,10 +319,10 @@ export function useCommandState<T>(
 
   const isCurrent = activeRun.current === run;
   return {
-    data: state.data,
-    settled: isCurrent && state.settled,
-    error: isCurrent ? state.error : undefined,
-    loading: state.pending && showLoading,
+    data: enabled ? state.data : undefined,
+    settled: enabled && isCurrent && state.settled,
+    error: enabled && isCurrent ? state.error : undefined,
+    loading: enabled && state.pending && showLoading,
     liveRevision: state.liveRevision,
     reload,
     page: reload,
