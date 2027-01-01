@@ -24,6 +24,7 @@ actor GatedHomeReading: HomeReading {
     private var gate: CheckedContinuation<Void, Never>?
     private var gateReached: CheckedContinuation<Void, Never>?
     private var isGated = false
+    private var layoutFailure: SiloAPIError?
 
     init(layout: Data, libraries: Data) {
         layoutData = layout
@@ -31,6 +32,8 @@ actor GatedHomeReading: HomeReading {
     }
 
     func holdLayouts() { isGated = true }
+
+    func setLayoutFailure(_ failure: SiloAPIError?) { layoutFailure = failure }
 
     /// Waits until the first layout request is inside `layout(_:)`.
     func waitForLayoutRequest() async {
@@ -58,6 +61,7 @@ actor GatedHomeReading: HomeReading {
                 gateReached = nil
             }
         }
+        if let layoutFailure { throw layoutFailure }
         return try JSONDecoder().decode(HomeLayout.self, from: layoutData)
     }
 
@@ -171,6 +175,41 @@ struct WebSessionControllerProfileHomeTests {
         home.invalidate()
         _ = try await controller.handleHomeLayout(nil)
         #expect(await reading.libraryScopes.count == 3)
+    }
+
+    @Test
+    func explicitHomeRefreshReadsLayoutAndLibrariesAgain() async throws {
+        let reading = GatedHomeReading(layout: Self.layout, libraries: Self.libraries)
+        let controller = try makeController(reading: reading, profile: profile)
+        _ = try await controller.handleHomeLayout(nil)
+        _ = try await controller.handleHomeLayout(["refresh": .bool(false)])
+        #expect(await reading.layoutCalls == 1)
+
+        let refreshed = try await controller.handleHomeLayout(["refresh": .bool(true)])
+
+        #expect(refreshed.rows.map(\.id) == ["continue_watching"])
+        #expect(await reading.layoutCalls == 2)
+        #expect(await reading.libraryScopes.count == 2)
+    }
+
+    @Test
+    func explicitHomeRefreshReportsFailureAndKeepsCachedRows() async throws {
+        let reading = GatedHomeReading(layout: Self.layout, libraries: Self.libraries)
+        let controller = try makeController(reading: reading, profile: profile)
+        let original = try await controller.handleHomeLayout(nil)
+        let refresh: [String: WebJSON] = ["refresh": .bool(true)]
+        await reading.setLayoutFailure(.network(URLError(.timedOut)))
+
+        let failed = try await controller.handleHomeLayout(refresh)
+        #expect(failed.loading == .loaded)
+        #expect(failed.failure?.kind == .unreachable)
+        #expect(failed.failure?.canRetry == true)
+        #expect(failed.rows == original.rows)
+        #expect(failed.libraries == original.libraries)
+        #expect(try await controller.handleHomeLayout(nil).failure == nil)
+
+        await reading.setLayoutFailure(nil)
+        #expect(try await controller.handleHomeLayout(refresh).failure == nil)
     }
 
     @Test

@@ -1355,6 +1355,11 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   color: var(--accent-text);
 }
 
+.astrid-row__item[data-square-book] .astrid-poster-card__title {
+  display: block;
+  white-space: nowrap;
+}
+
 /* The kind of a title on a mixed grid (History): "TV show" or "Film", a small
  * quiet line under the title and above the season count / episode / year. */
 .astrid-poster-card__kind {
@@ -5316,11 +5321,6 @@ button.astrid-detail__upcoming:focus-visible {
   gap: var(--space-6);
 }
 
-/* Only gives the tab strip something to point at. */
-.astrid-library__tab-panel {
-  display: contents;
-}
-
 .astrid-library__header {
   display: flex;
   flex-direction: column;
@@ -5350,32 +5350,33 @@ button.astrid-detail__upcoming:focus-visible {
   gap: var(--space-6);
 }
 
-/* Library browse layout: the title grid and controls share the column, while
- * the alphabetical rail keeps its own trailing column when title order makes
- * it available, so it never overlaps cards or the page scrollbar. */
-.astrid-library__browse {
+/* Keep the header mounted across tabs. In browse, the header and controls
+ * share the main column while the alphabet rail spans both rows. */
+.astrid-library:has(> .astrid-library__browse) {
   --alphabet-rail-width: clamp(32px, 3vw, 40px);
   --alphabet-column-gap: clamp(16px, 2vw, 24px);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-4);
+  grid-template-rows: auto minmax(0, 1fr);
   min-width: 0;
 }
 
-.astrid-library__browse[data-alphabet="true"] {
+.astrid-library:has(> .astrid-library__browse[data-alphabet="true"]) {
   grid-template-columns: minmax(0, 1fr) var(--alphabet-rail-width);
   column-gap: var(--alphabet-column-gap);
 }
 
+.astrid-library__browse {
+  display: contents;
+}
+
 .astrid-library__browse-main {
+  grid-column: 1;
+  grid-row: 2;
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
   min-width: 0;
-}
-
-.astrid-library__browse-main > .astrid-library__header {
-  margin-bottom: var(--space-2);
 }
 
 /* The alphabet rail reserves its own grid column beside the cards and the
@@ -5383,6 +5384,8 @@ button.astrid-detail__upcoming:focus-visible {
  * from the viewport below the persistent toolbar, and sticky so it stays
  * available while the library scrolls. */
 .astrid-library__alphabet {
+  grid-column: 2;
+  grid-row: 1 / span 2;
   --alphabet-padding-y: clamp(16px, calc(4vh - 9px), 24px);
   --alphabet-row-max: 32px;
   --alphabet-height: min(
