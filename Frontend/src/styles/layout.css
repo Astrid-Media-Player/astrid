@@ -84,13 +84,9 @@
   margin-top: var(--space-2);
 }
 
-.astrid-connection-notice.astrid-connection-banner {
+.astrid-shell > .astrid-connection-banner {
   flex: none;
   margin: var(--space-2) var(--space-4) 0;
-}
-
-.astrid-connection-banner > button {
-  margin-inline-start: auto;
 }
 
 /* Dim the artwork, not the page: page opacity fights the enter animation. */

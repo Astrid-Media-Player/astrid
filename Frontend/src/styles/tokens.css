@@ -92,6 +92,8 @@
   --success-soft: rgba(127, 184, 148, 0.14);
   --warning: #e8c084;
   --warning-soft: rgba(209, 162, 94, 0.14);
+  --connection-warning-surface: color-mix(in srgb, var(--warning) 22%, var(--surface-overlay));
+  --connection-warning-border: color-mix(in srgb, var(--warning) 42%, var(--surface-overlay));
   --danger: #ffb0a8;
   --danger-soft: rgba(216, 119, 109, 0.14);
   --info: rgba(242, 242, 244, 0.72);
@@ -256,6 +258,7 @@
   --text-tertiary: #ddd;
   --border: #888;
   --border-strong: #ccc;
+  --connection-warning-border: var(--border-strong);
   --control-border: #ccc;
   --checkbox-border: #ccc;
   --segment-selected: rgba(255, 255, 255, 0.34);
