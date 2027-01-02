@@ -2316,8 +2316,7 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   display: inline;
 }
 
-/* A genre or year that opens the titles sharing it: a quiet text link with a
- * faint underline at rest, so it reads as interactive without becoming a button. */
+/* A genre or year that opens the titles sharing it and brightens on hover. */
 .astrid-metadata-link {
   display: inline;
   padding: 0;
@@ -2326,18 +2325,11 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   font: inherit;
   color: inherit;
   cursor: pointer;
-  text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
-  text-decoration-thickness: 1px;
-  text-underline-offset: 3px;
-  transition:
-    color var(--motion-fast),
-    text-decoration-color var(--motion-fast);
+  transition: color var(--motion-fast);
 }
 
 .astrid-metadata-link:hover {
   color: var(--text-primary);
-  text-decoration-color: currentColor;
 }
 
 .astrid-metadata-link:focus-visible {
