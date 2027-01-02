@@ -73,6 +73,8 @@ final class DownloadManager {
     /// keep their local library and queued progress intact without issuing
     /// registry, transfer or sync requests while offline.
     var serverAvailable: @MainActor () -> Bool = { true }
+    /// Group names read for this manager's acting server and profile.
+    var episodeGroups: [String: [Int: SeasonSummary]] = [:]
     let sleep: @Sendable (Duration) async throws -> Void
     let autoRetry: Bool
     let maxConcurrentTransfers: Int

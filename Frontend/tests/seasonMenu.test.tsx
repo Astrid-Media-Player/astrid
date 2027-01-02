@@ -58,10 +58,10 @@ describe("SeasonCard context menu", () => {
     const items = Array.from(document.querySelectorAll(".astrid-context-menu [role=menuitem]")).map(
       (el) => el.textContent,
     );
-    expect(items.some((text) => text?.includes("Mark Season as Watched"))).toBe(true);
+    expect(items.some((text) => text?.includes("Mark as Watched"))).toBe(true);
     const watched = Array.from(
       document.querySelectorAll(".astrid-context-menu [role=menuitem]"),
-    ).find((el) => el.textContent?.includes("Mark Season as Watched")) as HTMLElement;
+    ).find((el) => el.textContent?.includes("Mark as Watched")) as HTMLElement;
     act(() => watched.click());
     expect(toggled).toBe(1);
     act(() => root.unmount());
@@ -88,7 +88,7 @@ describe("SeasonCard context menu", () => {
     const items = Array.from(document.querySelectorAll(".astrid-context-menu [role=menuitem]")).map(
       (el) => el.textContent,
     );
-    expect(items.some((text) => text?.includes("Mark Season as Unwatched"))).toBe(true);
+    expect(items.some((text) => text?.includes("Mark as Unwatched"))).toBe(true);
     act(() => root.unmount());
     document.body.innerHTML = "";
   });
@@ -117,7 +117,7 @@ describe("SeasonCard context menu", () => {
     });
     const download = Array.from(
       document.querySelectorAll<HTMLButtonElement>(".astrid-context-menu [role=menuitem]"),
-    ).find((item) => item.textContent?.trim() === t("Download Season…"));
+    ).find((item) => item.textContent?.trim() === t("Download Episodes…"));
     expect(download).toBeDefined();
     act(() => {
       download?.click();

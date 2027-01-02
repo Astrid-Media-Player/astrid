@@ -39,6 +39,22 @@ function state(ids: string[], extra: Partial<SearchState> = {}): SearchState {
 }
 
 describe("search bridge commands", () => {
+  it("uses the native episode label with no extra grouping prefix", () => {
+    expect(
+      resultDetails(
+        {
+          ...card("episode"),
+          kind: "episode",
+          seriesTitle: "Coastlines",
+          seasonNumber: 1,
+          episodeNumber: 2,
+          episodeLabel: "Series 1 Episode 2",
+        },
+        libraryTerms(),
+      ),
+    ).toBe("Coastlines · Series 1 Episode 2");
+  });
+
   it("labels audiobook results with their author and media type", () => {
     expect(
       resultDetails(
@@ -115,9 +131,10 @@ describe("toolbar search", () => {
           seriesTitle: "Severance",
           seasonNumber: 0,
           episodeNumber: 2,
+          episodeLabel: "Specials Episode 2",
         },
         libraryTerms(),
       ),
-    ).toBe("Severance · Season 0 · Episode 2 · Episode");
+    ).toBe("Severance · Specials Episode 2");
   });
 });

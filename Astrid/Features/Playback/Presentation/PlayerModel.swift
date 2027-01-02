@@ -134,7 +134,12 @@ final class PlayerModel {
     /// The item's own title: what the page leads with.
     let title: String
     /// The episode line under it, when the item is an episode.
-    let subtitle: String?
+    var subtitle: String? {
+        guard let episode = episodeSwitcher?.playingEpisodeLabel else { return initialSubtitle }
+        guard let series = playingNextSeriesTitle else { return episode }
+        return "\(series) · \(episode)"
+    }
+    private let initialSubtitle: String?
     /// The series an episode belongs to, when it has one.
     let seriesTitle: String?
     /// The series' title for the playing-next card, when the playing item is
@@ -471,7 +476,7 @@ final class PlayerModel {
         artworkServer: ArtworkServerContext? = nil
     ) {
         self.title = title
-        self.subtitle = subtitle
+        initialSubtitle = subtitle
         self.seriesTitle = seriesTitle
         self.nowPlayingSeriesTitle = nowPlayingSeriesTitle
         self.year = year

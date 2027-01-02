@@ -64,8 +64,9 @@ extension PlaybackSourceResolver {
            let seasons = try? await seasonsReader().seasons(seriesID: seriesID, scope), !seasons.isEmpty {
             return seasons.map { EpisodeSwitcherModel.Season(number: $0.seasonNumber, title: $0.label) }
         }
+        let knownGroups = downloadManager()?.episodeGroups[seriesID]
         return Set(localEpisodes(seriesID: seriesID).map(\.seasonNumber)).sorted()
-            .map { EpisodeSwitcherModel.Season(number: $0) }
+            .map { EpisodeSwitcherModel.Season(number: $0, title: knownGroups?[$0]?.label) }
     }
 
     /// One season's episodes for the player: Silo's, or the downloaded ones

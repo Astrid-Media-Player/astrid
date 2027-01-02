@@ -84,8 +84,8 @@ private struct EpisodeSwitcherPanel: View {
                     .contentShape(.rect)
                 }
                 .buttonStyle(PlayerTextLinkButtonStyle())
-                .help(L10n.string("Choose a season"))
-                .accessibilityHint(L10n.string("Choose a season"))
+                .help(switcher.selectedSeasonTitle)
+                .accessibilityHint(L10n.string("Choose an episode group"))
                 .accessibilityIdentifier("player-episodes-season")
             } else {
                 seasonTitle.padding(.vertical, 4)
@@ -100,7 +100,8 @@ private struct EpisodeSwitcherPanel: View {
     private var seasonTitle: some View {
         Text(switcher.selectedSeasonTitle)
             .font(AstridFont.text(.caption, weight: .medium))
-            .lineLimit(1)
+            .lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private var seasonList: some View {
@@ -111,7 +112,9 @@ private struct EpisodeSwitcherPanel: View {
                         AstridMenuDialogRow(row: AstridMenuRowModel(
                             id: String(season.number), title: season.title, detail: nil,
                             isSelected: season.number == switcher.selectedSeason, isEnabled: true,
+                            titleLineLimit: 2,
                             action: { switcher.select(season: season.number) }))
+                            .help(season.title)
                             .background(
                                 season.number == switcher.highlightedSeason ? AstridTokens.hoverWash : .clear,
                                 in: RoundedRectangle(cornerRadius: AstridTokens.radiusSm, style: .continuous))
@@ -138,12 +141,12 @@ private struct EpisodeSwitcherPanel: View {
                 .foregroundStyle(AstridTokens.textSecondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .loaded where switcher.episodes.isEmpty:
-            message(L10n.string("This season has no episodes yet."))
+            message(L10n.string("No episodes yet."))
         case .loaded:
             // A new season starts its own scroll position.
             episodeList.id(switcher.selectedSeason)
         case .offline:
-            message(L10n.string("Your server can't be reached, and no episodes from this season are downloaded."))
+            message(L10n.string("Your server can't be reached, and none of these episodes are downloaded."))
         case .failed:
             message(L10n.string("The episodes could not be loaded."), retries: true)
         }
@@ -305,12 +308,9 @@ private struct EpisodeSwitcherRow: View {
     }
 
     private var title: String {
-        let end = episode.episodeNumberEnd.flatMap { $0 > episode.episodeNumber ? "–\($0)" : nil } ?? ""
-        let number = "\(episode.episodeNumber)\(end)"
-        guard !episode.title.isEmpty else {
-            return L10n.string("Episode {number}", arguments: ["number": number])
-        }
-        return "\(number). \(episode.title)"
+        let label = EpisodeGroupNaming.episodeLabel(number: episode.episodeNumber, end: episode.episodeNumberEnd)
+            ?? L10n.string("Episode")
+        return episode.title.isEmpty ? label : "\(label). \(episode.title)"
     }
 
     private var status: String? {

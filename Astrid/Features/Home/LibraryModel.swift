@@ -197,7 +197,7 @@ extension HomeClient: LibraryReading {
         components?.queryItems = query
         guard let url = components?.url else { throw SiloAPIError.malformedProblem(statusCode: 0) }
         let collection = try await get(url, scope: scope, decoding: LibrarySectionCollection.self)
-        return collection.sections
+        return await namingEpisodeGroups(in: collection.sections, scope: scope, libraryID: libraryID)
     }
 }
 

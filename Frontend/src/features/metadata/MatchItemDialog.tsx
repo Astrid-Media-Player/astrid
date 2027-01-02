@@ -17,6 +17,7 @@ import { Notice } from "../../components/common/Notice";
 import { showToast } from "../../components/common/toasts";
 import { Button } from "../../components/common/Button";
 import { ArtworkImage } from "../../components/media/ArtworkImage";
+import { PosterFallback } from "../../components/media/PosterFallback";
 import { Skeleton } from "../../components/common/Skeleton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -24,7 +25,11 @@ import { isSearchableSelectTarget } from "../../components/forms/selectNavigatio
 import { useDialogTransition } from "../../hooks/useDialogTransition";
 import { useFocusTrap } from "../../hooks/useFocusTrap";
 import { Commands } from "../../bridge/types";
-import type { MetadataEditState, MetadataItemPayload } from "../../bridge/types";
+import type {
+  MatchCandidatePayload,
+  MetadataEditState,
+  MetadataItemPayload,
+} from "../../bridge/types";
 import { useBridge } from "../../app/BridgeContext";
 import { errorMessage } from "../../bridge/client";
 import { Icon } from "../../components/common/Icon";
@@ -389,18 +394,11 @@ export function MatchItemDialog({
                                 data-selected={selected || undefined}
                                 onClick={() => setSelectedID(selected ? null : candidate.id)}
                               >
-                                {candidate.imageURL ? (
-                                  <ArtworkImage
-                                    className="astrid-match__poster"
-                                    src={candidate.imageURL}
-                                    alt=""
-                                    loading="lazy"
-                                  />
-                                ) : (
-                                  <span className="astrid-match__poster astrid-match__poster--empty">
-                                    {(candidate.title || "?").charAt(0).toUpperCase()}
-                                  </span>
-                                )}
+                                <MatchCandidatePoster
+                                  key={JSON.stringify([itemID, candidate.imageURL])}
+                                  candidate={candidate}
+                                  itemID={itemID}
+                                />
                                 <span className="astrid-match__candidate-body">
                                   <span className="astrid-match__candidate-title">
                                     <span>{candidate.title}</span>
@@ -467,6 +465,44 @@ export function MatchItemDialog({
   );
 
   return createPortal(dialog, document.body);
+}
+
+function MatchCandidatePoster({
+  candidate,
+  itemID,
+}: {
+  candidate: MatchCandidatePayload;
+  itemID: string;
+}) {
+  const [status, setStatus] = useState<"loading" | "loaded" | "failed">("loading");
+  // Swift resolves relative references before sending candidates. Only request
+  // resolved web URLs and allow inline image previews through the same renderer.
+  const url = candidate.imageURL?.trim() ?? "";
+  const src =
+    /^data:image\//i.test(url) || (/^https?:\/\/[^/?#\s]/i.test(url) && URL.canParse(url))
+      ? url
+      : undefined;
+
+  return (
+    <span
+      className="astrid-match__poster"
+      aria-hidden="true"
+      data-loaded={status === "loaded" || undefined}
+    >
+      <PosterFallback title={candidate.title || "?"} />
+      {src && status !== "failed" ? (
+        <ArtworkImage
+          src={src}
+          kind="poster"
+          mediaID={itemID}
+          loading="lazy"
+          draggable={false}
+          onLoad={() => setStatus("loaded")}
+          onError={() => setStatus("failed")}
+        />
+      ) : null}
+    </span>
+  );
 }
 
 /** The item's library folder(s) on disk, so the curator can tell which

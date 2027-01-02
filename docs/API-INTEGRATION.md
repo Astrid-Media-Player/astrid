@@ -120,6 +120,84 @@ origin requires fresh authentication even if the public deployment ID matches.
 Decode catalogue responses against official schemas and fixtures. Handle
 optional fields and use documented pagination, sorting and filters.
 
+### Episodic grouping names
+
+Verified against the [Silo v2 OpenAPI contract][grouping-openapi] at
+`995cc8ce60c3455ef08251ecbd137371673c3c68`, the
+[catalogue guide][grouping-catalog] and the [season metadata guide][grouping-admin].
+
+| Operation | Request and response |
+| --- | --- |
+| `listSeriesSeasons` | `GET /api/v2/catalog/series/{id}/seasons` returns an unpaginated `SeasonCollection`. It accepts `library_id` and `include_artwork=false` for name lookups. |
+| `getSeriesSeason` | `GET /api/v2/catalog/series/{id}/seasons/{num}` returns one `Season`. It accepts `library_id` for navigation within a library. |
+| `getCatalogItem` | `GET /api/v2/catalog/items/{id}` returns `CatalogItemDetail`. On a season item, `title` names the grouping and `is_specials` can identify Specials. On an episode item, `title` names the episode. |
+
+These reads use bearer authentication, `X-Profile-Id` and `X-Profile-Token`
+when a profile is PIN-locked. The OpenAPI operations list 400, 401, 403, 404,
+406, 422, 429, 500 and 503 error responses. An unavailable name lookup leaves
+the catalogue card or episode page usable with its fallback.
+
+`Season` requires `content_id`, `season_number`, `title` and
+`episode_count`. Its optional `is_specials` is a boolean. The
+[list fixture][grouping-list-fixture] and [single season fixture][grouping-item-fixture]
+both put `Season 1` in `title`. The
+[episode fixture][grouping-episode-fixture] shows that `Episode.title` names
+the episode. The admin guide documents editable season titles and custom
+arrangements. The client reads their visible catalogue names through the
+profile-scoped operations above.
+
+`CatalogItem` supplies the card's own `title` and may include `series_id`,
+`series_title`, `season_number` and `episode_number`. Search and Home,
+including Continue Watching, use this card shape. Episode cards, episode
+detail, `WatchDetail` and `DownloadManifest` have no parent grouping title
+field. Astrid joins episode cards to the season listing by series ID and
+season number. It reads the grouping for an episode detail by that same pair.
+The Wrapped report's `season_title` describes the series for that highlight.
+It carries no catalogue ID for joining the grouping, so the highlight uses
+the fallback.
+
+Swift uses a meaningful explicit title first, trimming surrounding whitespace
+and control characters. Empty values and values with no letters, numbers or
+symbols use a fallback. The fallback is localised **Specials** for a flagged
+group or number zero, **Season {number}** for a positive number, and
+**Episodes** on a grouping control when neither is known. An episode label
+can read **Series 1 Episode 2**, or **Episode 2** when the grouping is unknown. Season
+numbers, IDs, sorting, episode ranges and playback selection still follow the
+catalogue and playback contracts.
+
+The typed bridge sends `label` for grouping cards, `episodeLabel` for
+episode detail, series resume, Home and search, and `episodeGroupLabel` for
+Downloads and Wrapped. The native player uses the same resolver for its
+header, episode selector and Playing Next. Group actions use generic wording
+in their context menus. Home shares one lookup across included rows for each
+series and library scope. Lookups run at most four at a time and share a
+two-second budget for the layout or result page. Downloads keep online group
+names for the active manager session and use the numeric fallback when offline
+without those names. Metadata editing and download rules use the server's season
+type and numbering. Compact episode codes identify numbered episode
+coordinates in other catalogue and playback controls.
+
+The regression tests exercise the official season response shape, explicit
+season, series and custom names, Specials, unusable titles, and missing
+grouping metadata. They check the native-to-web payload and episode selection
+when the visible name differs from the grouping number.
+
+Poster cards, collection editor tiles and collection previews are too narrow
+for that wording. They show a short code, such as **S4 E2**, and give the full
+label in a tooltip and to VoiceOver (`EpisodeGroupNaming.compactLabel`). The
+season part appears when the group has no usable title, or when the first number
+in its title is the group number. "Series 1" for group 2 and "The Final Season"
+show only **E2**, so the code never contradicts the name. Group zero is **S0**.
+Favourites, Watchlist, library rows and collection pages read group names the
+same way as Home, within the same two-second budget.
+
+[grouping-openapi]: https://github.com/Silo-Server/silo-server/blob/995cc8ce60c3455ef08251ecbd137371673c3c68/contracts/api/v2/openapi.json
+[grouping-catalog]: https://github.com/Silo-Server/silo-server/blob/995cc8ce60c3455ef08251ecbd137371673c3c68/docs/catalog-api.md#library-scoped-version-lists
+[grouping-admin]: https://github.com/Silo-Server/silo-server/blob/995cc8ce60c3455ef08251ecbd137371673c3c68/docs/admin-catalog-api.md#episode-order
+[grouping-list-fixture]: https://github.com/Silo-Server/silo-server/blob/995cc8ce60c3455ef08251ecbd137371673c3c68/contracts/api/v2/fixtures/list_series_seasons_ok.json
+[grouping-item-fixture]: https://github.com/Silo-Server/silo-server/blob/995cc8ce60c3455ef08251ecbd137371673c3c68/contracts/api/v2/fixtures/get_series_season_ok.json
+[grouping-episode-fixture]: https://github.com/Silo-Server/silo-server/blob/995cc8ce60c3455ef08251ecbd137371673c3c68/contracts/api/v2/fixtures/list_season_episodes_ok.json
+
 ### Retained watch history
 
 Silo Server [fb5683f](https://github.com/Silo-Server/silo-server/tree/fb5683fed5778c451aabc5714866ed70eba817e8)
@@ -1044,6 +1122,9 @@ Operations called:
   server collection pages and counts while retaining personal drafts.
   Astrid follows `page.next_cursor` on the catalog route even across empty
   pages. It does not call `getLibraryCollectionItems` or require a viewer flag.
+- Episodes on a collection page and in its editor show `series_title` with the
+  number and title underneath, by the `CatalogCard` rule. Library collections
+  need a server with silo-server#5415 to name the series.
 - Title page "Also in": `listCatalogItemCollections`
   (`GET /api/v2/catalog/items/{id}/collections`), with `preview_items` shown
   when one collection holds the title. Home rows of collections
@@ -1639,7 +1720,16 @@ cached favourites grid natively (`favoritesDidChange`) and the Frontend
 re-reads the grid; the same change propagates the confirmed flag to every
 other cached title page of that item, mirroring `propagateConfirmedWatchlist`.
 
-Operations called: `listFavorites` (`GET /api/v2/favorites`), `addFavorite`
+Silo servers before silo-server#5415 (2026-11-28) send favourite and watchlist
+episodes with only their own `title`: no `series_title`, `series_id` or
+numbering. `HomeClient.completingEpisodes` reads those episodes with
+`getCatalogItem`, six at a time, and takes only the series and numbering from
+the answer. Those servers predate `items_batch`. Complete pages need no extra
+read. The list waits at most three seconds for them. An episode whose series stays unknown shows its own title once, with its
+number underneath when known.
+
+Operations called: `listFavorites` (`GET /api/v2/favorites`), `getCatalogItem`
+(only for an episode sent without its series), `addFavorite`
 (`PUT /api/v2/favorites/{item_id}`) and `deleteFavorite`
 (`DELETE /api/v2/favorites/{item_id}`).
 

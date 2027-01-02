@@ -39,6 +39,7 @@ function episodeDetail(overrides: Partial<TitleDetailPayload> = {}): TitleDetail
     showStatus: "",
     seasonNumber: 5,
     episodeNumber: 10,
+    episodeLabel: "Series 5 Episode 10",
     seriesID: "series:spooks",
     seriesTitle: "Spooks",
     cast: [],
@@ -654,7 +655,7 @@ describe("Title page download actions", () => {
     });
     expect(document.body.textContent).not.toContain(t("Download options"));
     expect(document.querySelector(".astrid-toast__message")?.textContent).toBe(
-      "“Spooks · Season 5 Episode 10 · Aftermath” has been added to your downloads.",
+      "“Spooks · Series 5 Episode 10 · Aftermath” has been added to your downloads.",
     );
     const create = requests.find((request) => request.command === Commands.downloadsCreate);
     expect(create?.payload).toEqual({
@@ -684,7 +685,7 @@ describe("Title page download actions", () => {
     expect(button).not.toBeNull();
     await act(async () => button?.click());
     expect(document.querySelector(".astrid-toast__message")?.textContent).toBe(
-      "“Spooks · Season 5 Episode 10 · Aftermath” is waiting for the server. You can manage it in Downloads.",
+      "“Spooks · Series 5 Episode 10 · Aftermath” is waiting for the server. You can manage it in Downloads.",
     );
     await act(async () => root.unmount());
   });

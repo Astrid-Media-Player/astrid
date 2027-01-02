@@ -21,12 +21,16 @@ nonisolated enum TitleRequestURL {
         SiloRequestURL.make(path: "/api/v2/catalog/series/\(escaped(seriesID))/seasons", baseURL: baseURL)
     }
 
+    /// `getSeriesSeason`: `/api/v2/catalog/series/{id}/seasons/{num}`.
+    static func season(seriesID: String, number: Int, baseURL: URL) -> URL {
+        SiloRequestURL.make(
+            path: "/api/v2/catalog/series/\(escaped(seriesID))/seasons/\(number)", baseURL: baseURL)
+    }
+
     /// `listSeasonEpisodes`: `/api/v2/catalog/series/{id}/seasons/{num}/episodes`.
     static func episodes(seriesID: String, season: Int, baseURL: URL) -> URL {
-        SiloRequestURL.make(
-            path: "/api/v2/catalog/series/\(escaped(seriesID))/seasons/\(season)/episodes",
-            baseURL: baseURL
-        )
+        self.season(seriesID: seriesID, number: season, baseURL: baseURL)
+            .appendingPathComponent("episodes")
     }
 
     /// `createThemeSongPlayback`: `/api/v2/catalog/items/{id}/themes/{theme_id}/playback`.

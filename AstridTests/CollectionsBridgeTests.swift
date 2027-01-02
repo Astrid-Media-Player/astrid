@@ -138,6 +138,46 @@ struct WebCollectionPayloadTests {
         #expect(results.first?["isInProgress"] as? Bool == true)
     }
 
+    struct ItemCase: Sendable {
+        let facts: String
+        var seriesTitle: String?
+        var seriesID: String?
+        var episodeLine: String?
+        var compactLine: String?
+    }
+
+    /// A collection's episode carries its show and its own line, by the same
+    /// rule as every other card. Other kinds send neither.
+    @Test(arguments: [
+        ItemCase(
+            facts: #"""
+            "type": "episode", "title": "Half Loop", "series_title": "Severance",
+            "series_id": "series:severance", "season_number": 1, "episode_number": 2
+            """#,
+            seriesTitle: "Severance", seriesID: "series:severance",
+            episodeLine: "Season 1 Episode 2 · Half Loop", compactLine: "S1 E2 · Half Loop"),
+        ItemCase(
+            facts: #""type": "episode", "title": "Half Loop", "season_number": 1, "episode_number": 2"#,
+            episodeLine: "Season 1 Episode 2", compactLine: "S1 E2"),
+        ItemCase(facts: #""type": "episode", "title": "Half Loop""#),
+        ItemCase(facts: #""type": "episode", "title": "Half Loop", "series_id": "series:severance""#),
+        ItemCase(facts: #""type": "movie", "title": "Heat", "year": 1995"#),
+        ItemCase(facts: #""type": "series", "title": "Severance", "year": 2022"#)
+    ])
+    func anItemNamesItsShowAndEpisode(expected: ItemCase) throws {
+        let json = #"{"content_id": "item:1", "genres": [], "status": "", \#(expected.facts)}"#
+        let card = try JSONDecoder().decode(CatalogCard.self, from: Data(json.utf8))
+        let item = WebCollectionMapper.item(card, canRemove: true)
+        #expect(try roundTrip(item) == item)
+        let sent = try #require(
+            try JSONSerialization.jsonObject(with: JSONEncoder().encode(item)) as? [String: Any])
+        #expect(sent["title"] as? String == card.title)
+        #expect(sent["seriesTitle"] as? String == expected.seriesTitle)
+        #expect(sent["seriesID"] as? String == expected.seriesID)
+        #expect(sent["episodeLine"] as? String == expected.episodeLine)
+        #expect(sent["compactEpisodeLine"] as? String == expected.compactLine)
+    }
+
     @Test
     func smartRulePayloadMapsTheWireOpKey() throws {
         let rule = WebSmartRule(field: "genre", operation: "is", value: "Drama")

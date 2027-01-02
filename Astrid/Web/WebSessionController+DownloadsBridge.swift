@@ -12,15 +12,26 @@ import AppKit
 import Foundation
 
 extension WebSessionController {
-    func handleDownloadsLibrary(_ payload: [String: WebJSON]?) throws -> WebDownloadsLibraryState {
+    func handleDownloadsLibrary(_ payload: [String: WebJSON]?) async throws -> WebDownloadsLibraryState {
         let fields = try Self.validateObject(payload ?? [:], allowed: ["refresh"])
         guard let manager = makeDownloadsManagerIfNeeded() else {
             throw WebBridgeError(.internalError, "not on the home screen")
         }
-        if fields["refresh"]?.boolValue() ?? true {
+        let refresh = fields["refresh"]?.boolValue() ?? true
+        if refresh {
             manager.refreshAll()
         } else {
             manager.reloadLocal()
+        }
+        let seriesIDs = Set(manager.records.lazy.compactMap { record -> String? in
+            guard record.seasonNumber != nil, let id = record.seriesID, !id.isEmpty else { return nil }
+            return id
+        })
+        if refresh, !seriesIDs.isEmpty, !isServerUnavailable, let scope = await manager.scope(),
+           let client = homeModel?.client as? HomeClient {
+            let groups = await client.episodeGroups(for: seriesIDs, scope: scope)
+            guard !Task.isCancelled, downloadsManager === manager else { throw CancellationError() }
+            manager.episodeGroups.merge(groups, uniquingKeysWith: { _, fresh in fresh })
         }
         return downloadsLibraryState(manager)
     }
@@ -39,6 +50,11 @@ extension WebSessionController {
             itemID: itemID, quality: quality, episodeID: episodeID, seasonNumber: seasonNumber)
         guard let manager = makeDownloadsManagerIfNeeded() else {
             throw WebBridgeError(.internalError, "not on the home screen")
+        }
+        if let seriesID = command.facts.seriesID, let model = titleModels[itemID] {
+            for group in model.seasons + [model.detail?.episodeGroup].compactMap({ $0 }) where group.hasSeasonNumber {
+                manager.episodeGroups[seriesID, default: [:]][group.seasonNumber] = group
+            }
         }
         do {
             let outcome = try await manager.createDownload(command)

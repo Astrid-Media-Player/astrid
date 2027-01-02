@@ -236,16 +236,7 @@ export function resultDetails(card: CatalogCardPayload, terms: LibraryTerms) {
   if (card.kind === "audiobook")
     return [kindName(card.kind, terms), card.subtitle].filter(Boolean).join(" · ");
   if (card.kind === "episode")
-    return [
-      card.seriesTitle,
-      card.seasonNumber != null ? t("Season {number}", { number: card.seasonNumber }) : undefined,
-      card.episodeNumber != null
-        ? t("Episode {number}", { number: card.episodeNumber })
-        : undefined,
-      t("Episode"),
-    ]
-      .filter(Boolean)
-      .join(" · ");
+    return [card.seriesTitle, card.episodeLabel ?? t("Episode")].filter(Boolean).join(" · ");
   const kind = card.isSeries
     ? kindName("series", terms)
     : card.kind === "movie"
@@ -361,29 +352,31 @@ function Preview({
       );
     return (
       <div className="quick-row" key={card.id}>
-        <button
-          type="button"
-          className="astrid-menu-item"
-          onClick={() => {
-            commit();
-            openTitle(card.id);
-          }}
-        >
-          <span className="quick-art">
-            <Icon name="movies" size={18} />
-            <ArtworkImage
-              loading="lazy"
-              src={card.posterURL ?? card.backdropURL}
-              kind={card.posterURL ? "poster" : "backdrop"}
-              mediaID={card.id}
-              className={hideStill ? SPOILER_IMAGE_CLASS : undefined}
-            />
-          </span>
-          <span className="quick-copy">
-            <strong>{card.title}</strong>
-            <small>{resultDetails(card, terms)}</small>
-          </span>
-        </button>
+        <Tooltip clippedText={(trigger) => trigger.querySelector(".quick-copy small")}>
+          <button
+            type="button"
+            className="astrid-menu-item"
+            onClick={() => {
+              commit();
+              openTitle(card.id);
+            }}
+          >
+            <span className="quick-art">
+              <Icon name="movies" size={18} />
+              <ArtworkImage
+                loading="lazy"
+                src={card.posterURL ?? card.backdropURL}
+                kind={card.posterURL ? "poster" : "backdrop"}
+                mediaID={card.id}
+                className={hideStill ? SPOILER_IMAGE_CLASS : undefined}
+              />
+            </span>
+            <span className="quick-copy">
+              <strong>{card.title}</strong>
+              <small>{resultDetails(card, terms)}</small>
+            </span>
+          </button>
+        </Tooltip>
         {card.isDirectlyPlayable ? (
           <Button
             type="button"
