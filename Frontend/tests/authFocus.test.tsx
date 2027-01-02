@@ -446,3 +446,43 @@ it("keeps seasonal effects available while disconnected and preserves the focuse
   expect(container.querySelector("[role=switch]")).toBeNull();
   expect(container.querySelector(".astrid-seasonal")).toBeNull();
 });
+
+it("sends a rapid seasonal effects reversal after the first write settles", async () => {
+  const initial: AppStateSnapshot = {
+    schema: "app.state.v1",
+    stage: "connection",
+    seasonalEffects: { decoration: "christmas", enabled: true, canDraw: true },
+  };
+  let finishFirstWrite!: () => void;
+  const firstWrite = new Promise<void>((resolve) => {
+    finishFirstWrite = resolve;
+  });
+  const { update, container, sent } = await render(<AppShell snapshot={initial} />, {
+    [Commands.setSeasonalDecorations]: ({ value }: { value: boolean }) =>
+      value ? undefined : firstWrite,
+  });
+  const toggle = container.querySelector<HTMLButtonElement>(
+    'button[role="switch"][aria-label="Seasonal decorations"]',
+  )!;
+  await act(async () => toggle.click());
+  await act(async () => toggle.click());
+  expect(sent(Commands.setSeasonalDecorations)).toEqual([
+    [Commands.setSeasonalDecorations, { value: false }],
+  ]);
+
+  await update(
+    <AppShell
+      snapshot={{
+        ...initial,
+        seasonalEffects: { decoration: "christmas", enabled: false, canDraw: true },
+      }}
+    />,
+  );
+  await act(async () => finishFirstWrite());
+  expect(sent(Commands.setSeasonalDecorations)).toEqual([
+    [Commands.setSeasonalDecorations, { value: false }],
+    [Commands.setSeasonalDecorations, { value: true }],
+  ]);
+  await update(<AppShell snapshot={initial} />);
+  expect(toggle.getAttribute("aria-checked")).toBe("true");
+});

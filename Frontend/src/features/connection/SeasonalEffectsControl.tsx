@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef, useState } from "react";
 import { useBridge } from "../../app/BridgeContext";
 import { Commands } from "../../bridge/types";
 import type {
@@ -23,6 +24,32 @@ export function SeasonalEffectsControl({
 }: Pick<SeasonalEffectsState, "decoration" | "enabled">) {
   const bridge = useBridge();
   const label = t("Seasonal decorations");
+  const latestChoice = useRef<SetSeasonalDecorationsPayload>();
+  const writes = useRef(Promise.resolve());
+  const [saved, setSaved] = useState<SetSeasonalDecorationsPayload>();
+
+  useLayoutEffect(() => {
+    if (saved === latestChoice.current && saved?.value === enabled) {
+      latestChoice.current = undefined;
+    }
+  }, [enabled, saved]);
+
+  const toggle = () => {
+    // Take clicks against the latest intent while native snapshots catch up.
+    const choice = { value: !(latestChoice.current?.value ?? enabled) };
+    latestChoice.current = choice;
+    writes.current = writes.current.then(async () => {
+      try {
+        await bridge.send<void>(Commands.setSeasonalDecorations, choice);
+        setSaved(choice);
+      } catch {
+        if (latestChoice.current === choice) {
+          latestChoice.current = undefined;
+          showToast({ tone: "error", message: t("Couldn’t save seasonal decorations.") });
+        }
+      }
+    });
+  };
 
   return (
     <Tooltip label={label} placement="bottom">
@@ -32,12 +59,7 @@ export function SeasonalEffectsControl({
         aria-checked={enabled}
         aria-label={label}
         className="astrid-seasonal-control"
-        onClick={() => {
-          const payload: SetSeasonalDecorationsPayload = { value: !enabled };
-          void bridge.send<void>(Commands.setSeasonalDecorations, payload).catch(() => {
-            showToast({ tone: "error", message: t("Couldn’t save seasonal decorations.") });
-          });
-        }}
+        onClick={toggle}
       >
         <span className="astrid-seasonal-control__stops" aria-hidden="true" />
         <span className="astrid-seasonal-control__thumb">
