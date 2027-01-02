@@ -4,6 +4,7 @@ import type { ServerSummary, SignInState } from "../../bridge/types";
 import { useServerManager } from "../../app/ServerManagerContext";
 import { useBridge } from "../../app/BridgeContext";
 import { useBridgeEvent } from "../../hooks/useBridgeEvent";
+import { useSlowWait } from "../../hooks/useSlowWait";
 import { useEscapeToCancel } from "../../hooks/useEscapeToCancel";
 import { claimFocus } from "../../utils/focus";
 import { SessionTransition } from "../../app/SessionTransition";
@@ -103,6 +104,7 @@ export function SignInScreen({ server }: { server?: ServerSummary }) {
   const signingIn =
     sending === "password" || (state?.stage === "waiting" && state.activity === "password");
   const pending = signingIn || sending !== undefined;
+  const canCancel = useSlowWait(signingIn);
   const offered = state?.stage === "ready" || signingIn;
   const providers = state?.nativeSignInServed ? state.providers : [];
   const empty = !providers.length && !state?.deviceAvailable && !state?.passwordLoginAvailable;
@@ -232,6 +234,17 @@ export function SignInScreen({ server }: { server?: ServerSummary }) {
       : state?.errorFields?.includes("password")
         ? state.errorMessage
         : undefined;
+  const cancelButton = canCancel ? (
+    <Button
+      type="button"
+      variant="subtle"
+      className="astrid-auth__cancel"
+      onClick={() => void submit(null)}
+    >
+      {t("Cancel")}
+    </Button>
+  ) : null;
+
   return (
     <div className="astrid-screen astrid-auth" ref={screen}>
       <div className="astrid-screen__inner">
@@ -332,11 +345,6 @@ export function SignInScreen({ server }: { server?: ServerSummary }) {
                   </Select>
                 ) : null}
                 <div className="astrid-form__actions">
-                  {signingIn ? (
-                    <Button type="button" onClick={() => void submit(null)}>
-                      {t("Cancel")}
-                    </Button>
-                  ) : null}
                   <Button
                     type="submit"
                     variant="primary"
@@ -372,7 +380,7 @@ export function SignInScreen({ server }: { server?: ServerSummary }) {
                 {t("Continue with {provider}", { provider: provider.displayName })}
               </Button>
             ))}
-            {state.deviceAvailable ? (
+            {state.deviceAvailable && !canCancel ? (
               <Button
                 data-choice="device"
                 disabled={pending}
@@ -381,6 +389,7 @@ export function SignInScreen({ server }: { server?: ServerSummary }) {
                 {t("Sign in with a device code")}
               </Button>
             ) : null}
+            {state.deviceAvailable ? cancelButton : null}
           </div>
         ) : state?.stage === "waiting" ? (
           <div
@@ -424,18 +433,23 @@ export function SignInScreen({ server }: { server?: ServerSummary }) {
             {t("Try again")}
           </Button>
         ) : null}
-        <Button
-          type="button"
-          variant="subtle"
-          onClick={(event) => {
-            // The manager returns focus to what had it. WebKit does not focus
-            // a clicked button.
-            event.currentTarget.focus();
-            manageServers();
-          }}
-        >
-          {t("Manage servers…")}
-        </Button>
+        {/* Without a device code there is no other row to give up. */}
+        {cancelButton && !state?.deviceAvailable ? (
+          cancelButton
+        ) : (
+          <Button
+            type="button"
+            variant="subtle"
+            onClick={(event) => {
+              // The manager returns focus to what had it. WebKit does not focus
+              // a clicked button.
+              event.currentTarget.focus();
+              manageServers();
+            }}
+          >
+            {t("Manage servers…")}
+          </Button>
+        )}
       </div>
     </div>
   );

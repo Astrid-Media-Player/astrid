@@ -71,7 +71,7 @@ describe("PosterCard", () => {
 
       act(() => open.click());
       expect(onOpen).toHaveBeenCalledOnce();
-      expect(onOpen).toHaveBeenCalledWith(item.seriesID);
+      expect(onOpen).toHaveBeenCalledWith(item.seriesID, "series");
       expect(onPlay).toHaveBeenCalledOnce();
     } finally {
       act(() => root.unmount());

@@ -1820,6 +1820,20 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   flex: none;
 }
 
+/* --- A list waiting for other filters ---
+ * The old titles stay, and dim once the spinner appears. */
+.astrid-results {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  transition: opacity var(--motion);
+}
+
+.astrid-results[data-stale] {
+  opacity: 0.4;
+  transition-delay: var(--spinner-delay);
+}
+
 /* --- Poster-grid loading skeleton (browse grids / section browser) ---
  * Same heading and auto-fill grid as the loaded page, with 2:3 poster cards. */
 .astrid-grid-skeleton {
@@ -1846,6 +1860,7 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
 
 /* --- Title detail --- */
 .astrid-detail {
+  --title-logo-height: 130px;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -2542,6 +2557,28 @@ button.astrid-detail__upcoming:focus-visible {
 
 .astrid-detail-skeleton {
   pointer-events: none;
+}
+
+/* The same heights as the loaded page, from the top, so that its buttons
+ * appear where they will stay. */
+.astrid-detail-skeleton .astrid-detail__meta {
+  justify-content: flex-start;
+}
+
+.astrid-detail-skeleton__logo {
+  display: flex;
+  align-items: flex-end;
+  height: var(--title-logo-height);
+}
+
+.astrid-detail-skeleton .astrid-detail__facts {
+  min-height: 21px;
+}
+
+.astrid-detail-skeleton__overview {
+  display: grid;
+  grid-auto-rows: calc(var(--text-description) * 1.6);
+  align-items: center;
 }
 
 .astrid-detail-skeleton__seasons {
@@ -7892,9 +7929,16 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
  * on the sheet's edges (`--space-1`), so notes, sub-heads and actions match. */
 .astrid-title-logo {
   display: block;
-  max-width: min(100%, 440px);
-  max-height: 130px;
-  object-fit: contain;
+  /* The space is there before the picture, so nothing below it moves. */
+  width: min(100%, 440px);
+  height: var(--title-logo-height);
+  object-fit: scale-down;
+  object-position: left bottom;
+  opacity: 0;
+  transition: opacity var(--motion);
+}
+.astrid-title-logo[data-shown] {
+  opacity: 1;
 }
 .astrid-poster-card {
   position: relative;
@@ -8107,6 +8151,20 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 
 .astrid-auth .astrid-form__actions [data-variant="primary"] {
   flex: 1;
+}
+
+/* Cancel takes over a row that is there anyway, and waits for the spinner. */
+.astrid-auth .astrid-auth__cancel,
+.astrid-auth .astrid-connection-advanced > .astrid-advanced {
+  min-height: 40px;
+}
+
+.astrid-auth__cancel:is(form > *) {
+  margin-block: calc(-1 * var(--space-2));
+}
+
+.astrid-auth__cancel {
+  animation: astrid-fade-in var(--motion-fast);
 }
 
 .astrid-auth__waiting:focus {

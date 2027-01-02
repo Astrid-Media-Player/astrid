@@ -97,6 +97,7 @@ import type { DownloadDialogChoice, DownloadDialogTarget } from "../downloads/Do
 
 export function TitleDetailScreen({
   itemID,
+  expectedKind,
   openPerson,
   openTitle,
   onTitleLoaded,
@@ -120,6 +121,8 @@ export function TitleDetailScreen({
   serverUnavailable,
 }: {
   itemID: string;
+  /** What the card that opened this said it was, for the loading page. */
+  expectedKind?: CatalogCardPayload["kind"];
   openPerson: (personID: string, name: string) => void;
   openTitle: (itemID: string) => void;
   /** Opens the title's originating library filtered by one of its genres. */
@@ -270,6 +273,8 @@ export function TitleDetailScreen({
     detailWatchState !== undefined &&
     hidesEpisodeImage(spoilerPrefs, detailWatchState, detail.backdropIsEpisodeStill);
   const [failedLogo, setFailedLogo] = useState<string>();
+  // By title, so that a renewed address does not fade the same logo in again.
+  const [shownLogo, setShownLogo] = useState<string>();
   const detailPosterImage = useArtworkImage(itemID, "poster", detail?.posterURL);
   const detailBackdropImage = useArtworkImage(itemID, "backdrop", detail?.backdropURL);
 
@@ -392,7 +397,7 @@ export function TitleDetailScreen({
     );
   }
   if (!detail) {
-    return title.loading ? <TitleDetailSkeleton /> : null;
+    return title.loading ? <TitleDetailSkeleton kind={expectedKind} /> : null;
   }
 
   const localRecords = (downloadsLibrary.data?.entries ?? []).filter(
@@ -1192,6 +1197,8 @@ export function TitleDetailScreen({
                     className="astrid-title-logo"
                     src={artworkSource(detail.logoURL, "logo", detail.id)}
                     alt={detail.title}
+                    data-shown={shownLogo === detail.id || undefined}
+                    onLoad={() => setShownLogo(detail.id)}
                     onError={() => setFailedLogo(detail.logoURL)}
                   />
                 ) : (
@@ -1665,7 +1672,8 @@ function downloadTargetName(
   return season ? `${target.title} · ${season.label}` : target.title;
 }
 
-export function TitleDetailSkeleton() {
+export function TitleDetailSkeleton({ kind }: { kind?: CatalogCardPayload["kind"] }) {
+  const titleArt = useAppearance()["ui.title_art"] !== false;
   return (
     <div
       className="astrid-detail astrid-detail-skeleton"
@@ -1677,7 +1685,13 @@ export function TitleDetailSkeleton() {
         <div className="astrid-detail__body">
           <div className="astrid-skeleton astrid-detail-skeleton__poster" />
           <div className="astrid-detail__meta">
-            <Skeleton width={280} height={34} radius={8} />
+            {titleArt ? (
+              <div className="astrid-detail-skeleton__logo">
+                <Skeleton width={280} height={64} radius={8} />
+              </div>
+            ) : (
+              <Skeleton width={280} height={47} radius={8} />
+            )}
             <div className="astrid-detail__facts">
               <Skeleton width={60} height={14} radius={4} />
               <Skeleton width={54} height={14} radius={4} />
@@ -1689,12 +1703,16 @@ export function TitleDetailSkeleton() {
               <Skeleton width={44} height={44} />
               <Skeleton width={44} height={44} />
             </div>
-            <Skeleton width="72%" height={14} radius={4} />
-            <Skeleton width="60%" height={14} radius={4} />
+            <div className="astrid-detail-skeleton__overview">
+              <Skeleton width="92%" height={14} radius={4} />
+              <Skeleton width="96%" height={14} radius={4} />
+              <Skeleton width="64%" height={14} radius={4} />
+            </div>
             <TitleTrackSkeleton />
           </div>
         </div>
-        <SeasonsSkeleton />
+        {/* Unknown until the details arrive when something other than a card led here. */}
+        {!kind || kind === "series" ? <SeasonsSkeleton /> : null}
         <CastSkeleton />
       </div>
     </div>

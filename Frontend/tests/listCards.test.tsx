@@ -72,7 +72,7 @@ describe.each([
     show(list({ items: [card("a")], onOpen: second }));
     act(() => container.querySelector<HTMLButtonElement>('button[aria-label="a"]')!.click());
     expect(first).not.toHaveBeenCalled();
-    expect(second).toHaveBeenCalledWith("a");
+    expect(second).toHaveBeenCalledWith("a", "movie");
   });
 
   it("offer an action as soon as the list has it", () => {

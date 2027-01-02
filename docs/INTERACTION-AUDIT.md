@@ -18,17 +18,17 @@ Visible fixes still need approved mockups under
 
 | ID | Finding | Severity | Scope | Evidence | State |
 | --- | --- | --- | --- | --- | --- |
-| MI-01 | Title page buttons jump twice after the page is visible | High | Isolated | Measured | Open |
+| MI-01 | Title page buttons jump twice after the page is visible | High | Isolated | Measured | Fixed |
 | MI-02 | Posters flicker when the pointer rests on their bottom edge | High | Systemic | Measured | Fixed, except downloaded posters |
 | MI-03 | Settings switches ignore a quick reversal | High | Systemic | Measured | Fixed |
-| MI-04 | Connect and Sign in flash a Cancel button that a double-click presses | High | Isolated | Measured | Open |
+| MI-04 | Connect and Sign in flash a Cancel button that a double-click presses | High | Isolated | Measured | Fixed |
 | MI-05 | With Reduce Motion, spinners overlap button labels in every sheet | High | Systemic | Measured, emulated setting | Fixed |
 | MI-06 | Tooltips cover menus and appear after clicks and Escape | Medium | Systemic | Measured | Triggers fixed. Fade and shared delay open |
 | MI-07 | Loading states flash, and Calendar says it is empty before it has loaded | Medium | Systemic | Measured | Calendar fixed. Skeletons open |
 | MI-08 | Submenus close when the pointer moves diagonally towards them | Medium | Systemic | Measured | Fixed |
 | MI-09 | The mini to full player animation never runs | Medium | Isolated | Measured, cause reproduced | Fixed |
 | MI-10 | Native overlays declare fades that never play | Medium | Systemic | Part measured, part reproduced | Open |
-| MI-11 | Changing a filter blanks the grid and moves it 38px | Medium | Systemic | Measured | Open |
+| MI-11 | Changing a filter blanks the grid and moves it 38px | Medium | Systemic | Measured | Fixed in libraries |
 | MI-12 | Most controls have no pressed state | Medium | Systemic | Code, part measured | Open |
 | MI-13 | Watchlist gives no feedback until the server answers | Medium | Isolated | Measured | Open |
 | MI-14 | Reduce Motion has several conflicting policies | Medium | Systemic | Code, part measured | Open |
@@ -280,10 +280,9 @@ None of this needs new or longer motion. Most of it removes movement.
 
 ## Suggested order
 
-1. **Layout that moves:** MI-01, MI-04, MI-11. These need mockups.
-2. **Shared feedback:** MI-13 and the rest of MI-06 and MI-07.
-3. **Consistency:** MI-10, MI-12, MI-14, MI-21, MI-23.
-4. **Finish:** MI-16 to MI-20, MI-22.
+1. **Shared feedback:** MI-13 and the rest of MI-06 and MI-07.
+2. **Consistency:** MI-10, MI-12, MI-14, MI-21, MI-23.
+3. **Finish:** MI-16 to MI-20, MI-22.
 
 Regression tests suit the switch queue, tooltip triggers, minimum loading time,
 Calendar's empty state and submenu timing. Hover geometry, MI-01 and MI-09 need a

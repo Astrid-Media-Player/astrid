@@ -1451,6 +1451,12 @@ html {
   }
 }
 
+@keyframes astrid-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
 @keyframes astrid-reveal {
   from {
     opacity: 0;

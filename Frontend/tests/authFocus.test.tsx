@@ -1,3 +1,4 @@
+import { SLOW_WAIT_MS } from "../src/hooks/useSlowWait";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { ReactNode } from "react";
@@ -93,6 +94,14 @@ describe("connecting", () => {
     expect(sent(Commands.connect)).toHaveLength(1);
     expect(button("Connect").getAttribute("aria-busy")).toBe("true");
 
+    // Cancel waits for the spinner and takes the closed disclosure's row.
+    const labels = () =>
+      [...document.querySelectorAll("form button")].map(
+        (item) => item.getAttribute("aria-label") ?? item.textContent,
+      );
+    expect(labels()).toEqual(["Connecting…", "Advanced options"]);
+    await act(() => new Promise((resolve) => setTimeout(resolve, SLOW_WAIT_MS + 20)));
+    expect(labels()).toEqual(["Connecting…", "Cancel"]);
     act(() => button("Cancel").focus());
     await emit(Events.connectionChanged, connection({ errorMessage: "Nothing answered." }));
     expect(button("Connect").querySelector(".astrid-spin")).toBeNull();
@@ -182,6 +191,26 @@ describe("signing in", () => {
     expect(document.activeElement).toBe(field("Password"));
     return screen;
   }
+
+  it.each([
+    { row: "Sign in with a device code", deviceAvailable: true },
+    { row: "Manage servers…", deviceAvailable: false },
+  ])("puts Cancel in the place of $row", async ({ row, deviceAvailable }) => {
+    await render(<SignInScreen />, {
+      [Commands.signInState]: signIn({ deviceAvailable }),
+      [Commands.signInStart]: signIn({ stage: "waiting", activity: "password", deviceAvailable }),
+    });
+    const labels = () => [...document.querySelectorAll("button")].map((item) => item.textContent);
+    const at = labels().indexOf(row);
+    const count = labels().length;
+    await type(field("Username"), "laura");
+    await type(field("Password"), "secret");
+    await pressReturn(field("Password"));
+    expect(labels()).not.toContain("Cancel");
+    await act(() => new Promise((resolve) => setTimeout(resolve, SLOW_WAIT_MS + 20)));
+    expect(labels()).toHaveLength(count);
+    expect(labels()[at]).toBe("Cancel");
+  });
 
   it("selects a refused password so that typing replaces it", async () => {
     const { emit } = await attempt();

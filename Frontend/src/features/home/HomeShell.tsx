@@ -913,7 +913,14 @@ export function HomeShell({
     navigate(clearedSearchRoute(route));
   };
 
-  const openTitle = (itemID: string) => navigate({ kind: "title", itemID, from: route });
+  /** A card says what it opens, so the page can load in the right shape. */
+  const openTitle = (itemID: string, kind?: CatalogCardPayload["kind"]) =>
+    navigate({
+      kind: "title",
+      itemID,
+      from: route,
+      ...(kind && { sidebarTitle: { id: itemID, kind } }),
+    });
   const openCollection = (target: CollectionOpenTarget) =>
     navigate({
       kind: "collection",
@@ -2228,6 +2235,7 @@ function RouteView({
       return (
         <TitleDetailScreen
           itemID={route.itemID}
+          expectedKind={route.sidebarTitle?.kind}
           openPerson={(personID, name) =>
             setRoute({ kind: "person", personID, name, ...detailOrigin(route, home.data) })
           }

@@ -209,6 +209,8 @@ whole when the window is narrow.
 - Pass `onClear`, and `onResetMore` with `moreFilters`, as one change of state.
   Clearing fields one after another would overwrite each other's change.
 - An empty list says that filters are on and offers to clear them.
+- Changing a filter keeps the old titles until the new ones arrive. Wrap them in
+  `.astrid-results`, set `data-stale` and `inert`, and pass `busy`. A library does this.
 - Popups hang from `Popup`, which owns their position, dismissal and animation.
 
 ### 2.4 Input errors

@@ -6,7 +6,8 @@ export function PosterGridSkeleton({
   titleWidth = 180,
   label = t("Loading…"),
 }: {
-  titleWidth?: number;
+  /** Null where the page keeps its own heading while it loads. */
+  titleWidth?: number | null;
   label?: string;
 }) {
   return (
@@ -16,7 +17,7 @@ export function PosterGridSkeleton({
       aria-busy="true"
       aria-label={label}
     >
-      <Skeleton width={titleWidth} height={26} radius={6} />
+      {titleWidth === null ? null : <Skeleton width={titleWidth} height={26} radius={6} />}
       <GridSkeleton />
     </div>
   );

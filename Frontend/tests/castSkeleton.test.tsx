@@ -1,3 +1,4 @@
+import { AppearanceContext } from "../src/appearance";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { CastSkeleton, TitleDetailSkeleton } from "../src/features/detail/TitleDetailScreen";
@@ -25,6 +26,19 @@ describe("CastSkeleton", () => {
 
 it("reserves full cast and season strips during the initial title load", () => {
   const html = renderToStaticMarkup(<TitleDetailSkeleton />);
+  // A film has no seasons to make room for.
+  expect(renderToStaticMarkup(<TitleDetailSkeleton kind="movie" />)).not.toContain(
+    "astrid-detail-skeleton__season",
+  );
+  // The logo's space, unless the profile turned title art off.
+  expect(html).toContain("astrid-detail-skeleton__logo");
+  expect(
+    renderToStaticMarkup(
+      <AppearanceContext.Provider value={{ "ui.title_art": false }}>
+        <TitleDetailSkeleton />
+      </AppearanceContext.Provider>,
+    ),
+  ).not.toContain("astrid-detail-skeleton__logo");
   expect(html.match(/astrid-detail-skeleton__season"/g)).toHaveLength(20);
   expect(html.indexOf("astrid-cast-skeleton")).toBeGreaterThan(
     html.indexOf("astrid-detail-skeleton__seasons"),
