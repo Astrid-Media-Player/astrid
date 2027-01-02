@@ -22,7 +22,7 @@ extension WebSessionController {
             _ = model.connectedServer
             _ = model.isConnecting
             _ = model.errorMessage
-            _ = model.transportWarning
+            _ = model.transportNotice
             _ = model.candidateURLs
             _ = model.attempts
         } onChange: { [weak self, weak model] in
@@ -37,7 +37,7 @@ extension WebSessionController {
     }
 
     func connectionChanged() {
-        if connectionModel?.connectedServer != nil, signInModel == nil {
+        if connectionModel?.connectedServer?.needsSetup == false, signInModel == nil {
             savedServer = readSavedServer()
             enterSignIn()
         }

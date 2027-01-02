@@ -25,7 +25,7 @@ export class SessionService {
     return this.bridge.send<AppStateSnapshot>(Commands.getState, {});
   }
 
-  /** The initial snapshot, delivered once after `ready`. */
+  /** A fresh snapshot after `ready` or replacement of the native server session. */
   onSnapshot(handler: (snapshot: AppStateSnapshot) => void): () => void {
     return this.bridge.on<AppStateSnapshot>(Events.snapshot, handler);
   }

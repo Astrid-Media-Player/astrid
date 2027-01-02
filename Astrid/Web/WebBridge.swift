@@ -19,7 +19,9 @@ final class WebBridge: NSObject, WKScriptMessageHandler {
     private let openExternal: (URL) -> Void
     /// The session coordinator that answers feature and playback commands. Weak:
     /// the controller is owned by the host view, which outlives the bridge.
-    weak var session: WebSessionController?
+    weak var session: WebSessionController? {
+        didSet { session?.webRuntimeStatus.nativeBridge = hasHandshaken ? .operational : .installed }
+    }
     /// Whether `app.ready` has arrived. State changes are only pushed after the
     /// frontend has subscribed, so nothing is lost or emitted too early.
     private var hasHandshaken = false
@@ -60,6 +62,11 @@ final class WebBridge: NSObject, WKScriptMessageHandler {
         deliver(WebBridgeEvent(event: event, payload: payload))
     }
 
+    func publishSessionSnapshot() {
+        guard hasHandshaken else { return }
+        emit(event: WebBridgeEvents.snapshot, payload: try? WebJSON.encode(currentSnapshot()))
+    }
+
     // MARK: - WKScriptMessageHandler
 
     func userContentController(
@@ -98,7 +105,7 @@ final class WebBridge: NSObject, WKScriptMessageHandler {
                 hasHandshaken = true
                 session?.webRuntimeStatus.nativeBridge = .operational
                 respond(.success(id: request.id))
-                emit(event: WebBridgeEvents.snapshot, payload: try? WebJSON.encode(currentSnapshot()))
+                publishSessionSnapshot()
             } catch let error as WebBridgeError {
                 respond(.failure(id: request.id, error: error))
             } catch {
@@ -137,12 +144,16 @@ final class WebBridge: NSObject, WKScriptMessageHandler {
             routeOpenExternal(request)
 
         default:
-            Task { await routeSession(request) }
+            let currentSession = session
+            Task { await routeSession(request, session: currentSession) }
         }
     }
 
-    private func routeSession(_ request: WebBridgeRequest) async {
+    private func routeSession(_ request: WebBridgeRequest, session: WebSessionController?) async {
         do {
+            guard session === self.session, session?.reloadServer != true else {
+                throw WebBridgeError(.internalError, "server session changed")
+            }
             let result = try await session?.handle(
                 command: request.command, payload: request.payload?.objectValue)
             respond(.success(id: request.id, result: result))

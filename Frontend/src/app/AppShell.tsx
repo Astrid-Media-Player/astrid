@@ -5,6 +5,7 @@
 // Settings and Switch Profile are home-screen actions, while Sign Out applies
 // on any signed-in stage and asks for confirmation first.
 import { DialogPresence } from "../components/common/DialogPresence";
+import { AuthShell } from "../features/connection/AuthShell";
 import { ServerManager } from "../features/connection/ServerManager";
 import { ServerManagerContext } from "./ServerManagerContext";
 import { followSystemContrast } from "../appearance";
@@ -24,9 +25,15 @@ import { PlaybackOverlay } from "../features/player";
 import { SeasonalDecorations } from "./SeasonalDecorations";
 import { t } from "../i18n";
 
-export function AppShell({ snapshot }: { snapshot: AppStateSnapshot }) {
+export function AppShell({
+  snapshot,
+  session = 0,
+}: {
+  snapshot: AppStateSnapshot;
+  session?: number;
+}) {
   const bridge = useBridge();
-  const unavailable = useServerUnavailable(!!snapshot.interruption);
+  const unavailable = useServerUnavailable(!!snapshot.interruption, session);
   const [managing, setManaging] = useState(false);
   useEffect(() => {
     if (snapshot.smoothScrolling) return installSmoothScrolling();
@@ -43,6 +50,11 @@ export function AppShell({ snapshot }: { snapshot: AppStateSnapshot }) {
   const [homeCommand, setHomeCommand] = useState<HomeCommand>(undefined);
   useEffect(() => setHomeCommand(undefined), [snapshot.profile?.id]);
   const [confirmingSignOut, setConfirmingSignOut] = useState(false);
+
+  useEffect(() => {
+    setManaging(false);
+    setConfirmingSignOut(false);
+  }, [session]);
 
   useBridgeEvent<AppCommandPayload>(Events.command, (payload) => {
     switch (payload?.command) {
@@ -72,15 +84,21 @@ export function AppShell({ snapshot }: { snapshot: AppStateSnapshot }) {
 
   return (
     <ServerManagerContext.Provider value={() => setManaging(true)}>
-      <div className="astrid-shell">
+      <div className="astrid-shell" {...(managing ? { inert: "" } : {})}>
         <SeasonalDecorations decoration={snapshot.seasonalDecoration} />
-        <Stage snapshot={snapshot} homeCommand={homeCommand} unavailable={unavailable} />
+        <Stage
+          snapshot={snapshot}
+          homeCommand={homeCommand}
+          unavailable={unavailable}
+          session={session}
+          covered={managing}
+        />
         <ConnectionCheckBanner
           command={Commands.connectionRetry}
           interrupted={unavailable}
           description={t("Server actions are unavailable. Check Downloads for offline playback.")}
         />
-        <PlaybackOverlay />
+        <PlaybackOverlay key={session} />
         {confirmingSignOut && signedIn ? (
           <ConfirmDialog
             title={t("Sign out?")}
@@ -112,16 +130,27 @@ function Stage({
   snapshot,
   homeCommand,
   unavailable,
+  session,
+  covered,
 }: {
+  session: number;
+  covered: boolean;
   unavailable: boolean;
   snapshot: AppStateSnapshot;
   homeCommand: HomeCommand;
 }) {
   switch (snapshot.stage) {
     case "connection":
-      return <ConnectionScreen />;
     case "signIn":
-      return <SignInScreen server={snapshot.server} />;
+      return (
+        <AuthShell>
+          {snapshot.stage === "connection" ? (
+            <ConnectionScreen key={session} covered={covered} />
+          ) : (
+            <SignInScreen key={session} server={snapshot.server} covered={covered} />
+          )}
+        </AuthShell>
+      );
     case "profilePicker":
       return (
         <ProfilePickerScreen
@@ -137,6 +166,8 @@ function Stage({
       return (
         <HomeShell
           key={JSON.stringify([
+            session,
+            snapshot.server?.baseURL,
             snapshot.server?.serverID ?? snapshot.server?.baseURL,
             snapshot.account?.id ?? snapshot.account?.username,
             snapshot.profile?.id,

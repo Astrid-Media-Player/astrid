@@ -93,19 +93,19 @@ struct ServerConnectionModelTests {
         model.input.address = "10.0.0.5"
         model.input.transport = .http
         model.refreshPreview()
-        #expect(model.transportWarning?.contains("not encrypted") == true)
+        #expect(model.transportNotice == .unencryptedHTTP)
 
         model.input.transport = .https
         model.refreshPreview()
-        #expect(model.transportWarning == nil)
+        #expect(model.transportNotice == nil)
     }
 
     @Test
-    func autoFallbackToStockPortRaisesTheUnencryptedWarning() {
+    func automaticHTTPIsDistinctFromAnExplicitHTTPAddress() {
         let model = ServerConnectionModel(connector: ServerConnector(probe: StubSiloProbe()))
         model.input.address = "192.168.1.20"
         model.refreshPreview()
-        #expect(model.transportWarning != nil)
+        #expect(model.transportNotice == .automaticHTTP)
     }
 
     /// The reported failure only fits one candidate, so the screen has to say
@@ -180,14 +180,14 @@ struct ServerConnectionModelTests {
     @Test
     func connectingSavesTheVerifiedAddressAsTheCurrentServer() async throws {
         let context = try makeContext()
-        let model = ServerConnectionModel(connector: ServerConnector(probe: StubSiloProbe(needsSetup: true)))
+        let model = ServerConnectionModel(connector: ServerConnector(probe: StubSiloProbe()))
         model.input.address = "silo.test"
         model.input.transport = .https
         model.connect(modelContext: context)
         await model.waitForConnection()
 
         #expect(model.errorMessage == nil)
-        #expect(model.connectedServer?.needsSetup == true)
+        #expect(model.connectedServer?.needsSetup == false)
         let servers = try context.fetch(FetchDescriptor<SavedServer>())
         #expect(servers.map(\.baseURL) == ["https://silo.test"])
         #expect(servers.map(\.isLastUsed) == [true])
@@ -375,6 +375,24 @@ extension ServerConnectionModel {
 }
 
 extension ServerConnectionModelTests {
+    @Test
+    func unfinishedSetupStaysInConnectionUntilTheServerIsReady() async throws {
+        let context = try makeContext()
+        let controller = WebSessionController(modelContext: context, openExternal: { _ in })
+        defer { controller.stop() }
+        let model = ServerConnectionModel(connector: ServerConnector(probe: StubSiloProbe(needsSetup: true)))
+        controller.connectionModel = model
+        controller.observeConnection()
+        _ = try await controller.handle(
+            command: WebBridgeCommands.connect, payload: ["address": .string("https://silo.test")])
+        await model.waitForResult()
+        controller.connectionChanged()
+
+        #expect(controller.currentStage == .connection)
+        #expect(controller.connectionState(model).connectedServer?.needsSetup == true)
+        #expect(try context.fetch(FetchDescriptor<SavedServer>()).isEmpty)
+    }
+
     @Test
     func managerOnlyReadsPublicNamesForSavedAddresses() async throws {
         let context = try makeContext()

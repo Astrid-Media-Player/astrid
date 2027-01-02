@@ -3,7 +3,7 @@ import { Commands, Events } from "../../bridge/types";
 import type { DiscoveredServersPayload } from "../../bridge/types";
 import { useBridge } from "../../app/BridgeContext";
 import { useBridgeEvent } from "../../hooks/useBridgeEvent";
-import { Icon } from "../../components/common/Icon";
+import { Notice } from "../../components/common/Notice";
 import { t } from "../../i18n";
 
 // The server manager can open over the connection screen. Native keeps looking
@@ -42,14 +42,14 @@ export function NearbyServers({
 
   if (found?.isDenied) {
     return (
-      <div className="astrid-note">
-        <Icon name="info" size={14} />
+      <Notice tone="neutral">
+        <strong>{t("Local discovery is off")}</strong>
         <span>
           {t(
-            "To find servers on your network, allow Astrid in System Settings › Privacy & Security › Local Network.",
+            "Allow Astrid in System Settings › Privacy & Security › Local Network, or enter the address above.",
           )}
         </span>
-      </div>
+      </Notice>
     );
   }
   if (!found?.servers?.length) return null;

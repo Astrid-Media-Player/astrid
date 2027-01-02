@@ -33,7 +33,7 @@ extension WebSessionController {
             port: model.input.port,
             isConnecting: model.isConnecting,
             errorMessage: model.errorMessage,
-            transportWarning: model.transportWarning,
+            transportNotice: model.transportNotice,
             candidates: model.candidateURLs.map(\.absoluteString),
             attempts: model.attempts.map { attempt in
                 WebConnectionAttempt(
@@ -114,20 +114,12 @@ extension WebSessionController {
     }
 
     static func signInNotes(_ offer: SignInFlow.Offer?) -> [Note] {
-        guard let offer else { return [] }
-        var notes: [Note] = []
-        let hasSSO = !offer.providers.isEmpty
-        let mentionsLocalAccount = offer.providers.contains { $0.id.lowercased() == "local" }
-        if hasSSO, !offer.passwordLoginAvailable, !mentionsLocalAccount {
-            notes.append(Note(id: "password-sign-in-disabled",
-                              text: L10n.string("This server doesn't use passwords to sign in.")))
-        }
-        if hasSSO, !offer.nativeSignInServed {
-            notes.append(Note(id: "no-native-handoff",
-                              text: L10n.string("This server can only sign you in through its web page. "
-                                                  + "Ask your server admin to update Silo.")))
-        }
-        return notes
+        guard let offer, !offer.providers.isEmpty, !offer.nativeSignInServed,
+              !offer.passwordLoginAvailable, offer.device?.available != true else { return [] }
+        return [
+            Note(id: "no-native-handoff",
+                 text: L10n.string("Ask your server admin to update Silo so browser sign-in can finish in Astrid."))
+        ]
     }
 
     struct Note: Equatable {

@@ -32,41 +32,14 @@ struct SignInNoteTests {
         SignInFlow.Offer(providers: providers, passwordLoginAvailable: passwordLogin, nativeSignInServed: native)
     }
 
-    private var passwordDisabledNote: WebSessionController.Note? {
-        WebSessionController.signInNotes(offer(providers: [sso()], passwordLogin: false))
-            .first { $0.id == "password-sign-in-disabled" }
-    }
-
-    /// The live server's answer: one SSO provider, `password_login: false`, and
-    /// no `local` provider, which is how the server says passwords are off.
     @Test
-    func aServerWithoutALocalProviderAndWithoutPasswordLoginSaysPasswordsAreDisabled() {
-        let note = passwordDisabledNote
-        #expect(note?.text == "This server doesn't use passwords to sign in.")
-    }
-
-    /// A fresh server lists no `local` provider and answers `password_login:
-    /// false`, but password sign-in is still on and signup creates the account.
-    /// Calling that "disabled" would tell a person their password is useless.
-    @Test
-    func anEmptyServerDoesNotClaimPasswordsAreDisabled() {
+    func aServerWithoutMethodsHasNoProviderNote() {
         #expect(WebSessionController.signInNotes(offer(providers: [], passwordLogin: false)).isEmpty)
     }
 
-    /// A password-capable instance must not be called disabled.
     @Test
-    func aServerThatStillTakesPasswordsIsNotCalledDisabled() {
-        let notes = WebSessionController.signInNotes(offer(providers: [sso(), local()], passwordLogin: true))
-        #expect(!notes.contains { $0.id == "password-sign-in-disabled" })
-    }
-
-    /// `local` still listed with `password_login: false` has an exact meaning in
-    /// the contract ("no listed provider takes a password"), not the switch, so
-    /// this screen does not claim the switch is off.
-    @Test
-    func aListedLocalProviderAloneIsNotTheSwitchBeingOff() {
-        let notes = WebSessionController.signInNotes(offer(providers: [sso(), local()], passwordLogin: false))
-        #expect(!notes.contains { $0.id == "password-sign-in-disabled" })
+    func aNativeBrowserMethodNeedsNoAdditionalNotice() {
+        #expect(WebSessionController.signInNotes(offer(providers: [sso()], passwordLogin: false)).isEmpty)
     }
 
     @Test
@@ -78,7 +51,13 @@ struct SignInNoteTests {
     @Test
     func aServerWithoutTheAppHandoffSaysToUseItsWebPage() {
         let notes = WebSessionController.signInNotes(offer(providers: [sso()], passwordLogin: false, native: false))
-        #expect(notes.map(\.id) == ["password-sign-in-disabled", "no-native-handoff"])
+        #expect(notes.map(\.id) == ["no-native-handoff"])
+    }
+
+    @Test
+    func anAvailablePasswordMethodTakesPrecedenceOverUnsupportedBrowserSignIn() {
+        let notes = WebSessionController.signInNotes(offer(providers: [sso()], passwordLogin: true, native: false))
+        #expect(notes.isEmpty)
     }
 
     /// An ordinary working sign-in says nothing extra.

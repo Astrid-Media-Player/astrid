@@ -25,20 +25,26 @@ final class WebArtworkSchemeHandler: NSObject, WKURLSchemeHandler {
         super.init()
     }
 
+    func replaceSession(with controller: WebSessionController) {
+        tasks.values.forEach { $0.cancel() }
+        self.controller = controller
+    }
+
     func webView(_ webView: WKWebView, start urlSchemeTask: WKURLSchemeTask) {
         guard let url = urlSchemeTask.request.url else {
             urlSchemeTask.didFailWithError(URLError(.badURL))
             return
         }
         let id = ObjectIdentifier(urlSchemeTask as AnyObject)
-        let task = Task { @MainActor [weak self, weak urlSchemeTask] in
+        let task = Task { @MainActor [weak self, weak urlSchemeTask, controller] in
             guard let self, let urlSchemeTask else { return }
             guard let parsed = ArtworkImageScheme.parse(url) else {
                 self.finish(id, task: urlSchemeTask, error: URLError(.badURL))
                 return
             }
             do {
-                let image = try await self.load(parsed)
+                try Task.checkCancellation()
+                let image = try await self.load(parsed, session: controller)
                 try Task.checkCancellation()
                 self.finish(id, task: urlSchemeTask, image: image)
             } catch {
@@ -49,13 +55,18 @@ final class WebArtworkSchemeHandler: NSObject, WKURLSchemeHandler {
     }
 
     func load(_ parsed: ArtworkImageScheme.Request) async throws -> ArtworkImageData {
-        let server = await controller?.artworkServerContext()
+        try await load(parsed, session: controller)
+    }
+
+    private func load(_ parsed: ArtworkImageScheme.Request, session: WebSessionController?) async throws -> ArtworkImageData {
+        let server = await session?.artworkServerContext()
+        try Task.checkCancellation()
         do {
             return try await pipeline.load(ArtworkImageRequest(
                 url: parsed.resolvedURL, kind: parsed.kind, mediaID: parsed.mediaID, server: server))
         } catch ArtworkImageError.httpStatus(404) {
             try Task.checkCancellation()
-            guard let fresh = await controller?.refreshedPresetURL(for: parsed.resolvedURL),
+            guard let fresh = await session?.refreshedPresetURL(for: parsed.resolvedURL),
                   let server, ArtworkURLResolver.isSameServer(fresh, as: server.baseURL)
             else { throw ArtworkImageError.httpStatus(404) }
             try Task.checkCancellation()

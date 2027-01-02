@@ -74,6 +74,29 @@ it("keeps addresses and HTTP warnings accessible independently of branding and a
   expect(other?.hasAttribute("aria-description")).toBe(false);
 });
 
+it("reveals the full address when the single-line label is clipped", async () => {
+  const address = "https://archive.example.com/media/living-room";
+  await renderManager(
+    vi.fn(async (_command: string, payload: { action: string }) =>
+      payload.action === "list" ? [{ address, active: false }] : null,
+    ),
+  );
+  const text = document.querySelector(".astrid-servers__address > span")!;
+  Object.defineProperties(text, {
+    clientWidth: { value: 160 },
+    scrollWidth: { value: 260 },
+  });
+
+  vi.useFakeTimers();
+  try {
+    act(() => text.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })));
+    act(() => vi.advanceTimersByTime(400));
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toBe(address);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 async function openEditor(active: boolean, connected: boolean) {
   const send = vi.fn(async (_command: string, payload: { action: string }) => {
     if (payload.action === "list") return [{ address: "http://10.0.0.5:8090", active }];
@@ -81,7 +104,9 @@ async function openEditor(active: boolean, connected: boolean) {
     return {
       attempts: [],
       errorMessage: connected ? null : "Not the same server",
-      connectedServer: connected ? { baseURL: "http://10.0.0.6:8090", isEncrypted: false } : null,
+      connectedServer: connected
+        ? { baseURL: "http://10.0.0.6:8090", isEncrypted: false, needsSetup: false }
+        : null,
     };
   });
   const onClose = await renderManager(send);
@@ -98,7 +123,7 @@ async function openEditor(active: boolean, connected: boolean) {
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
   await act(async () =>
-    [...document.querySelectorAll("button")].find((b) => b.textContent === "Save")?.click(),
+    [...document.querySelectorAll("button")].find((b) => b.textContent === "Save address")?.click(),
   );
   return { send, onClose };
 }
@@ -116,9 +141,16 @@ it("sends the edited server with its new address and returns to the list", async
   expect(document.querySelector("#servers-title")?.textContent).toBe("Servers");
 });
 
-it("closes once the active server is changed, because its session restarts", async () => {
+it("holds the active editor in its busy state until the replacement session arrives", async () => {
   const { onClose } = await openEditor(true, true);
-  expect(onClose).toHaveBeenCalled();
+  expect(document.querySelector("#servers-title")?.textContent).toBe("Edit server address");
+  expect(
+    document.querySelector('button[aria-label="Checking address…"]')?.getAttribute("aria-busy"),
+  ).toBe("true");
+  expect(document.querySelector<HTMLButtonElement>('button[aria-label="Close"]')?.disabled).toBe(
+    true,
+  );
+  expect(onClose).not.toHaveBeenCalled();
 });
 
 it("keeps the editor open when the address is refused", async () => {

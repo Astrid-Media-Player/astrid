@@ -69,7 +69,9 @@ must stay in lockstep; the bridge protocol is:
   `WebSessionController.perform`, which drops one the current stage cannot
   answer, collapses the full player and emits `app.command`.
 - **Lifecycle**: React sends `app.ready` when mounted and receives the initial
-  `app.snapshot`.
+  `app.snapshot`. Server replacement rebinds the bridge and artwork handler to
+  the new controller in the same web view. A fresh `app.snapshot` resets
+  React's session-scoped content.
 - **Security**: `WKWebView` loads bundled assets only — no remote content, no
   arbitrary JavaScript access to native internals; JS message handlers are
   removed when the view goes away; navigation is restricted to the read-access

@@ -33,6 +33,7 @@ struct WebAppView: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: WebHostView, context: Context) {
+        nsView.replaceSession(with: controller)
         nsView.openExternal = openExternal
         nsView.zoom = zoom
     }
@@ -143,13 +144,9 @@ final class WebHostView: NSView {
         controller.webRuntimeStatus.frontend = source?.diagnosticKind
         controller.webRuntimeStatus.webView = source == nil ? .failed : .loading
         navigationDelegate.host = self
-        navigationDelegate.controller = controller
         reloadHandler.host = self
         webView.configuration.userContentController.add(reloadHandler, name: "astridReload")
-        bridge.session = controller
-        controller.emit = { [weak bridge] event, payload in
-            bridge?.emit(event: event, payload: payload)
-        }
+        bindSession(controller)
         webView.navigationDelegate = navigationDelegate
         webView.uiDelegate = uiDelegate
         bridge.install(on: webView)
@@ -168,6 +165,24 @@ final class WebHostView: NSView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("WebHostView is created in code") }
+
+    /// Swap the native session in place so server changes never reload the document.
+    func replaceSession(with controller: WebSessionController) {
+        guard self.controller !== controller else { return }
+        self.controller?.emit = nil
+        artworkSchemeHandler?.replaceSession(with: controller)
+        bindSession(controller)
+        bridge.publishSessionSnapshot()
+    }
+
+    private func bindSession(_ controller: WebSessionController) {
+        self.controller = controller
+        navigationDelegate.controller = controller
+        bridge.session = controller
+        controller.emit = { [weak bridge] event, payload in
+            bridge?.emit(event: event, payload: payload)
+        }
+    }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
