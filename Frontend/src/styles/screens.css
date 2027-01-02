@@ -5834,11 +5834,44 @@ button.astrid-detail__upcoming:focus-visible {
   aspect-ratio: 16 / 9;
 }
 
-.astrid-metadata-images__cell img {
+.astrid-metadata-images__preview,
+.astrid-metadata-images__preview > img {
+  position: absolute;
+  inset: 0;
+}
+
+.astrid-metadata-images__fallback {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  color: var(--text-tertiary);
+  opacity: 0.75;
+}
+
+.astrid-metadata-images__preview > img {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  display: block;
+  opacity: 0;
+}
+
+.astrid-metadata-images__preview > img[data-artwork-loading] {
+  animation: none;
+}
+
+.astrid-metadata-images__preview[data-loaded] > .astrid-metadata-images__fallback {
+  opacity: 0;
+}
+
+.astrid-metadata-images__preview[data-loaded] > img {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .astrid-metadata-images__preview[data-loaded] > :is(img, .astrid-metadata-images__fallback) {
+    transition: opacity var(--motion-fast);
+  }
 }
 
 .astrid-metadata-images__cell.astrid-skeleton {
