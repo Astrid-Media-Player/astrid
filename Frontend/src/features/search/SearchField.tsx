@@ -72,6 +72,7 @@ export function SearchField({
 }) {
   const field = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
+  const showingResults = open && !disabled;
   useEffect(() => {
     if (disabled) setOpen(false);
   }, [disabled]);
@@ -108,7 +109,7 @@ export function SearchField({
       role="search"
       ref={field}
       onKeyDown={(event) => {
-        if (event.nativeEvent.isComposing) return;
+        if (disabled || event.nativeEvent.isComposing) return;
         if (event.key === "Escape") {
           event.preventDefault();
           event.stopPropagation();
@@ -150,7 +151,7 @@ export function SearchField({
             : t("Search titles and people")
         }
         aria-haspopup="dialog"
-        aria-expanded={open}
+        aria-expanded={showingResults}
         aria-controls="quick-search"
         value={value}
         maxLength={200}
@@ -184,12 +185,13 @@ export function SearchField({
         id="quick-search"
         role="dialog"
         aria-label={t("Search")}
-        aria-hidden={!open}
+        aria-hidden={!showingResults}
+        {...(!showingResults ? { inert: "" } : {})}
         className="astrid-menu astrid-quick-search"
-        data-open={open || undefined}
+        data-open={showingResults || undefined}
       >
         {query ? (
-          open && !disabled ? (
+          showingResults ? (
             <QuickResults query={query} commit={commit} submit={submit} {...actions} />
           ) : null
         ) : (

@@ -74,13 +74,12 @@ export function AppShell({ snapshot }: { snapshot: AppStateSnapshot }) {
     <ServerManagerContext.Provider value={() => setManaging(true)}>
       <div className="astrid-shell">
         <SeasonalDecorations decoration={snapshot.seasonalDecoration} />
-        {unavailable ? (
-          <ConnectionCheckBanner
-            command={Commands.connectionRetry}
-            description={t("Server actions are unavailable. Check Downloads for offline playback.")}
-          />
-        ) : null}
         <Stage snapshot={snapshot} homeCommand={homeCommand} unavailable={unavailable} />
+        <ConnectionCheckBanner
+          command={Commands.connectionRetry}
+          interrupted={unavailable}
+          description={t("Server actions are unavailable. Check Downloads for offline playback.")}
+        />
         <PlaybackOverlay />
         {confirmingSignOut && signedIn ? (
           <ConfirmDialog

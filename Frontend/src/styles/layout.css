@@ -85,31 +85,65 @@
 }
 
 .astrid-shell > .astrid-connection-banner {
-  flex: none;
-  margin: var(--space-2) var(--space-4) 0;
+  position: absolute;
+  z-index: 5;
+  inset-inline-end: var(--space-4);
+  inset-block-end: var(--space-4);
+  max-width: calc(100% - 2 * var(--space-4));
+  margin: 0;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
 }
 
-/* Dim the artwork, not the page: page opacity fights the enter animation. */
-.astrid-page__transition[inert] :is(img, .astrid-poster-card__fallback) {
-  filter: grayscale(1) brightness(0.5);
+.astrid-shell > .astrid-connection-banner[data-interrupted] {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
 }
 
-/* A hidden episode still stays blurred. */
-.astrid-page__transition[inert] img.astrid-spoiler-image {
-  filter: blur(18px) grayscale(1) brightness(0.5);
+@media (prefers-reduced-motion: no-preference) {
+  .astrid-shell > .astrid-connection-banner {
+    transition:
+      opacity var(--motion-slow),
+      visibility var(--motion-slow);
+  }
+
+  .astrid-shell > .astrid-connection-banner[data-interrupted] {
+    transition: opacity var(--motion-fast);
+  }
+}
+
+/* Inert content falls out of hit testing, so the scroll container supplies
+ * the cursor. Posters transition as a unit, preserving their image effects. */
+.astrid-page[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
+.astrid-page__transition[inert]
+  :is(.astrid-poster-card__media, .astrid-collection-card__poster, .astrid-detail__poster) {
+  filter: grayscale(1) brightness(0.56);
+  opacity: 0.84;
+}
+
+.astrid-page__transition[inert]
+  img:not(
+    :is(.astrid-poster-card__media, .astrid-collection-card__poster, .astrid-detail__poster) img
+  ) {
+  filter: var(--outage-image-filter, grayscale(1) brightness(0.5));
+}
+
+.astrid-page__transition img.astrid-spoiler-image {
+  --outage-image-filter: blur(18px) grayscale(1) brightness(0.5);
 }
 
 .astrid-page__transition[inert] .astrid-button {
   opacity: 0.45;
 }
 
-.astrid-sidebar__row:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-
 /* --- Shell --- */
 .astrid-shell {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -318,7 +352,7 @@
     color 150ms ease;
 }
 
-.astrid-nav-row > svg {
+.astrid-nav-row > :is(svg, .astrid-sidebar__icon) {
   flex: none;
   color: var(--nav-icon, var(--text-tertiary));
   transition: color 150ms ease;
@@ -334,8 +368,8 @@
   font-weight: var(--weight-medium);
 }
 
-.astrid-nav-row:enabled:hover > svg,
-.astrid-nav-row[data-selected] > svg {
+.astrid-nav-row:enabled:hover > :is(svg, .astrid-sidebar__icon),
+.astrid-nav-row[data-selected] > :is(svg, .astrid-sidebar__icon) {
   color: currentColor;
 }
 
@@ -346,6 +380,66 @@
 
 .astrid-sidebar__row {
   font-size: var(--text-sidebar);
+}
+
+.astrid-sidebar__row:disabled {
+  color: var(--text-tertiary);
+  cursor: not-allowed;
+}
+
+.astrid-sidebar__icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+
+.astrid-sidebar__glyph {
+  display: flex;
+}
+
+.astrid-sidebar__row:disabled .astrid-sidebar__glyph {
+  opacity: 0.55;
+}
+
+.astrid-sidebar__unavailable {
+  position: absolute;
+  inset-inline-end: -3px;
+  inset-block-end: -3px;
+  display: flex;
+  border-radius: 50%;
+  background: var(--sidebar-bg);
+  color: var(--text-tertiary);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.astrid-sidebar__row:disabled .astrid-sidebar__unavailable {
+  opacity: 1;
+}
+
+.astrid-sidebar__row:disabled .astrid-sidebar__progress {
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .astrid-sidebar__row {
+    transition:
+      background-color var(--motion-fast),
+      color var(--motion-slow);
+  }
+
+  .astrid-sidebar__row > .astrid-sidebar__icon {
+    transition: color var(--motion-slow);
+  }
+
+  .astrid-sidebar__glyph,
+  .astrid-sidebar__unavailable {
+    transition: opacity var(--motion-slow);
+  }
+
+  .astrid-sidebar__row:disabled .astrid-sidebar__unavailable {
+    transition-duration: 0s;
+  }
 }
 
 .astrid-sidebar[data-compact] .astrid-sidebar__row {
@@ -362,7 +456,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .astrid-nav-row,
-  .astrid-nav-row > svg,
+  .astrid-nav-row > :is(svg, .astrid-sidebar__icon),
   .astrid-sidebar__label {
     transition: none;
   }

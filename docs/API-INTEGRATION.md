@@ -2227,8 +2227,9 @@ The native `ConnectionAvailabilityMonitor` confirms an outage before the
 session publishes `app.stateChanged` and `connection.interrupted`. The app
 snapshot also carries the interruption for a newly loaded web view.
 
-- **Browsing.** A single **Connection lost** banner appears above the current
-  stage. Server destinations, search and catalog actions are disabled.
+- **Browsing.** A single **Connection lost** notice floats over the lower
+  trailing corner of the current stage. Server destinations carry a gray
+  prohibition badge. Those destinations, search and catalog actions are disabled.
   The mounted page keeps its content, history and scroll position. Home,
   Back, Settings and Downloads remain accessible. Downloads uses local files
   even if the last capability response still says the server is available.

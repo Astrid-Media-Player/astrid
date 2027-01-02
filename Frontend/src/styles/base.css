@@ -138,12 +138,12 @@ img {
     transform var(--motion-fast);
 }
 
-.astrid-button:hover {
+.astrid-button:hover:where(:not(:disabled, [aria-disabled="true"])) {
   background: var(--surface-active);
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .astrid-button:active {
+  .astrid-button:active:where(:not(:disabled, [aria-disabled="true"])) {
     transform: scale(0.98);
   }
 }
@@ -154,11 +154,11 @@ img {
   box-shadow: var(--shadow-sm);
 }
 
-.astrid-button[data-variant="primary"]:hover {
+.astrid-button[data-variant="primary"]:hover:where(:not(:disabled, [aria-disabled="true"])) {
   background: var(--accent-hover);
 }
 
-.astrid-button[data-variant="primary"]:active {
+.astrid-button[data-variant="primary"]:active:where(:not(:disabled, [aria-disabled="true"])) {
   background: var(--accent-pressed);
 }
 
@@ -167,7 +167,7 @@ img {
   color: var(--text-secondary);
 }
 
-.astrid-button[data-variant="subtle"]:hover {
+.astrid-button[data-variant="subtle"]:hover:where(:not(:disabled, [aria-disabled="true"])) {
   background: var(--hover-wash);
   color: var(--text-primary);
 }
@@ -177,7 +177,7 @@ img {
   color: var(--danger);
 }
 
-.astrid-button[data-variant="destructive"]:hover {
+.astrid-button[data-variant="destructive"]:hover:where(:not(:disabled, [aria-disabled="true"])) {
   background: color-mix(in srgb, var(--danger) 18%, transparent);
 }
 
@@ -198,7 +198,7 @@ img {
 .astrid-button:is(:disabled, [data-held]),
 .astrid-selection-bar .astrid-button[aria-disabled="true"] {
   opacity: 0.45;
-  cursor: default;
+  cursor: not-allowed;
 }
 
 /* A button whose action is running keeps focus, so it is not disabled. */
@@ -830,14 +830,14 @@ img[data-artwork-loading][data-in-view] {
   transition: background var(--motion-fast);
 }
 
-.astrid-account-menu__item:hover {
+.astrid-account-menu__item:hover:where(:not(:disabled)) {
   background: var(--hover-wash);
 }
 
 .astrid-account-menu__item:disabled {
   background: transparent;
   opacity: 0.45;
-  cursor: default;
+  cursor: not-allowed;
 }
 
 .astrid-account-menu__item svg {
@@ -860,7 +860,7 @@ img[data-artwork-loading][data-in-view] {
   color: var(--danger);
 }
 
-.astrid-account-menu__item[data-tone="destructive"]:hover {
+.astrid-account-menu__item[data-tone="destructive"]:hover:where(:not(:disabled)) {
   background: var(--danger-soft);
 }
 
@@ -953,7 +953,7 @@ img[data-artwork-loading][data-in-view] {
 .astrid-context-menu__item:disabled,
 .astrid-context-menu__item[data-disabled] {
   color: var(--text-tertiary);
-  cursor: default;
+  cursor: not-allowed;
 }
 
 .astrid-context-menu__item:disabled:hover,

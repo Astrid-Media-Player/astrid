@@ -7,13 +7,17 @@ export const SIDEBAR_ICON_SIZE = 18;
 interface SidebarRowProps extends ComponentPropsWithoutRef<"button"> {
   icon: IconName;
   selected: boolean;
+  availabilityBadge?: boolean;
 }
 
 /** Shared presentation for navigation links and sidebar tabs. */
 export const SidebarRow = forwardRef<HTMLButtonElement, SidebarRowProps>(function SidebarRow(
-  { icon, selected, className, children, ...props },
+  { icon, selected, availabilityBadge, className, children, ...props },
   ref,
 ) {
+  const glyph = (
+    <Icon name={icon} size={SIDEBAR_ICON_SIZE} weight={selected ? "fill" : "regular"} />
+  );
   return (
     <button
       {...props}
@@ -22,7 +26,16 @@ export const SidebarRow = forwardRef<HTMLButtonElement, SidebarRowProps>(functio
       className={`astrid-nav-row ${className ?? ""}`}
       data-selected={selected || undefined}
     >
-      <Icon name={icon} size={SIDEBAR_ICON_SIZE} weight={selected ? "fill" : "regular"} />
+      {availabilityBadge ? (
+        <span className="astrid-sidebar__icon" aria-hidden="true">
+          <span className="astrid-sidebar__glyph">{glyph}</span>
+          <span className="astrid-sidebar__unavailable">
+            <Icon name="unavailable" size={12} />
+          </span>
+        </span>
+      ) : (
+        glyph
+      )}
       {children}
     </button>
   );

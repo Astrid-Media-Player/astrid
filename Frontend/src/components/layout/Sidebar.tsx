@@ -10,6 +10,7 @@ export interface SidebarDestination {
   id: string;
   title: string;
   icon: IconName;
+  /** Server destinations carry availability; local destinations omit it. */
   disabled?: boolean;
   /** A library action (scan, metadata refresh) is running for this row, or its
    * changes are arriving: draw the progress ring, turning, beside
@@ -181,11 +182,12 @@ function SidebarGroupList({
       {title && !compact ? <div className="astrid-sidebar__heading">{title}</div> : null}
       {destinations.map((destination) => {
         const selected = destination.id === selectedID;
-        const menu = destination.disabled ? undefined : destinationMenu?.(destination);
+        const menu = destinationMenu?.(destination);
         const accessory = destinationAccessory?.(destination);
         const row = (
           <Tooltip
             key={destination.id}
+            disabled={destination.disabled}
             label={compact ? (destination.activityLabel ?? destination.title) : undefined}
             clippedText={
               compact
@@ -197,6 +199,7 @@ function SidebarGroupList({
               className="astrid-sidebar__row"
               icon={destination.icon}
               disabled={destination.disabled}
+              availabilityBadge={destination.disabled !== undefined}
               selected={selected}
               aria-label={
                 compact
@@ -229,6 +232,7 @@ function SidebarGroupList({
           <ContextMenu
             key={destination.id}
             items={menu.items}
+            disabled={destination.disabled}
             onSelect={menu.onSelect}
             onOpen={menu.onOpen}
             surface="chrome"

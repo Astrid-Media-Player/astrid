@@ -1197,7 +1197,7 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   transition: transform 180ms var(--ease-settle);
 }
 
-.astrid-poster-card__artwork:hover:not(:has(:focus-visible)) {
+.astrid-poster-card__artwork:hover:not(:has(:focus-visible, .astrid-poster-card__open:disabled)) {
   transform: translateY(-2px);
 }
 
@@ -1208,6 +1208,10 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   background: transparent;
   padding: 0;
   cursor: pointer;
+}
+
+.astrid-poster-card__open:disabled {
+  cursor: not-allowed;
 }
 
 .astrid-poster-card__media {
@@ -1225,11 +1229,20 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   transition: box-shadow var(--motion-slow);
 }
 
-.astrid-poster-card__artwork:hover .astrid-poster-card__media,
+.astrid-poster-card__artwork:hover .astrid-poster-card__open:enabled .astrid-poster-card__media,
 .astrid-poster-card__open:focus-visible .astrid-poster-card__media {
   box-shadow:
     0 18px 36px rgba(0, 0, 0, 0.52),
     0 4px 10px rgba(0, 0, 0, 0.36);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .astrid-poster-card__media {
+    transition:
+      box-shadow var(--motion-slow),
+      filter var(--motion-slow),
+      opacity var(--motion-slow);
+  }
 }
 
 .astrid-poster-card__media img {
@@ -1305,13 +1318,8 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   pointer-events: none;
 }
 
-.astrid-poster-card__offline {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  display: grid;
-  place-items: center;
-  color: var(--text-primary);
+.astrid-page__transition[inert] .astrid-poster-card__processing {
+  visibility: hidden;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1858,6 +1866,14 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   overflow: hidden;
   background: var(--surface-inset);
   box-shadow: var(--shadow-poster);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .astrid-detail__poster {
+    transition:
+      filter var(--motion-slow),
+      opacity var(--motion-slow);
+  }
 }
 
 .astrid-detail__poster img {
@@ -4198,7 +4214,7 @@ button.astrid-detail__upcoming:focus-visible {
     transform var(--motion-fast);
 }
 
-.astrid-poster-card:hover .astrid-play-disc,
+.astrid-poster-card:hover:has(.astrid-poster-card__open:enabled) .astrid-play-disc,
 .astrid-poster-card__open:focus-visible .astrid-play-disc,
 .astrid-episode__still--play:is(:hover, :focus-visible) .astrid-play-disc,
 .astrid-play-disc:focus-visible {
@@ -4305,7 +4321,7 @@ button.astrid-detail__upcoming:focus-visible {
 /* Hover: a slightly lifted surface and a single faint hairline — no
  * saturated border and no glow. Applied while unfocused so it never competes
  * with the focused state. */
-.astrid-search-field:hover:not(:focus-within) {
+.astrid-search-field:hover:not(:focus-within, :has(> input:disabled)) {
   border-color: var(--border);
   background: color-mix(in srgb, var(--surface-inset) 76%, var(--surface-hover));
 }
@@ -4322,14 +4338,18 @@ button.astrid-detail__upcoming:focus-visible {
 
 /* Pressed/active (e.g. mouse down inside the field): a hair darker than the
  * focused surface, so the field still responds without flicker. */
-.astrid-search-field:active {
+.astrid-search-field:active:not(:has(> input:disabled)) {
   background: var(--surface);
 }
 
-/* Offline: no hover, press or text cursor either. */
+/* Keep the unavailable cursor across the field, including its clear button. */
 .astrid-search-field:has(> .astrid-search-field__input:disabled) {
   opacity: 0.45;
-  pointer-events: none;
+  cursor: not-allowed;
+}
+
+.astrid-search-field :is(input, button):disabled {
+  cursor: inherit;
 }
 
 .astrid-search-field__icon {
@@ -4384,7 +4404,7 @@ button.astrid-detail__upcoming:focus-visible {
   cursor: pointer;
 }
 
-.astrid-search-field__clear:hover {
+.astrid-search-field__clear:enabled:hover {
   background: var(--pressed-wash);
   color: var(--text-primary);
 }
@@ -5660,6 +5680,16 @@ button.astrid-detail__upcoming:focus-visible {
   transition:
     transform 180ms var(--ease-settle),
     box-shadow var(--motion-slow);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .astrid-collection-card__poster {
+    transition:
+      transform 180ms var(--ease-settle),
+      box-shadow var(--motion-slow),
+      filter var(--motion-slow),
+      opacity var(--motion-slow);
+  }
 }
 
 .astrid-collection-card:hover .astrid-collection-card__poster {

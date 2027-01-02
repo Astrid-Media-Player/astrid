@@ -1808,7 +1808,13 @@ export function HomeShell({
               </div>
             ) : null}
 
-            <main ref={pageRef} className="astrid-page" tabIndex={-1} aria-label={pageName}>
+            <main
+              ref={pageRef}
+              className="astrid-page"
+              tabIndex={-1}
+              aria-label={pageName}
+              aria-disabled={serverPageDisabled || undefined}
+            >
               {/* Replay the enter transition when the visible page changes. */}
               <div
                 key={pageKey}

@@ -5,32 +5,56 @@ import { Button } from "../../components/common/Button";
 import { Icon } from "../../components/common/Icon";
 import { t } from "../../i18n";
 
+/** Pass `interrupted` to keep the banner mounted while its visibility follows
+ * native availability. Omit it where the banner only mounts during an outage. */
 export function ConnectionBanner({
   failed,
   description,
   action,
+  interrupted,
 }: {
   failed?: boolean;
   description?: string;
   action?: ReactNode;
+  interrupted?: boolean;
 }) {
   const disconnected = t("Connection lost");
+  const message = failed ? t("Still offline") : disconnected;
+  const persistent = interrupted !== undefined;
   return (
-    <div className="astrid-connection-banner" data-testid="connection-interruption">
-      <div className="astrid-connection-banner__status" role="status">
-        <Icon name="wifiSlash" size={16} />
-        <span className="astrid-connection-check-slot">
-          <span>{failed ? t("Still offline") : disconnected}</span>
-          {failed && (
-            <span className="astrid-connection-check-slot__space" aria-hidden="true">
-              {disconnected}
-            </span>
-          )}
+    <>
+      {persistent && (
+        <span
+          className="astrid-visually-hidden"
+          role="status"
+          data-testid="connection-announcement"
+        >
+          {interrupted ? `${message} ${description ?? ""}` : ""}
         </span>
-        {description && <span className="astrid-visually-hidden">{description}</span>}
+      )}
+      <div
+        className="astrid-connection-banner"
+        data-testid="connection-interruption"
+        data-interrupted={interrupted || undefined}
+        {...(interrupted === false ? { inert: "" } : {})}
+      >
+        <div className="astrid-connection-banner__status" role={persistent ? undefined : "status"}>
+          <Icon name="wifiSlash" size={16} />
+          <span className="astrid-connection-check-slot">
+            <span>{message}</span>
+            {failed && (
+              <span className="astrid-connection-check-slot__space" aria-hidden="true">
+                {disconnected}
+              </span>
+            )}
+          </span>
+          {!persistent && description && (
+            <span className="astrid-visually-hidden">{description}</span>
+          )}
+        </div>
+        {action}
       </div>
-      {action}
-    </div>
+    </>
   );
 }
 
@@ -38,15 +62,19 @@ export function ConnectionBanner({
 export function ConnectionCheckBanner({
   command,
   description,
+  interrupted,
 }: {
   command: typeof Commands.connectionCheck | typeof Commands.connectionRetry;
   description?: string;
+  interrupted?: boolean;
 }) {
-  const { status, checking, checkConnection } = useConnectionCheck(command);
+  const active = interrupted ?? true;
+  const { status, checking, checkConnection } = useConnectionCheck(command, active);
   return (
     <ConnectionBanner
       failed={status === "failed"}
       description={description}
+      interrupted={interrupted}
       action={
         <Button
           type="button"
@@ -54,7 +82,7 @@ export function ConnectionCheckBanner({
           variant="subtle"
           size="sm"
           busyLabel={checking ? t("Checking…") : undefined}
-          disabled={checking}
+          disabled={!active || checking}
           onClick={checkConnection}
           data-testid="connection-interruption-retry"
         >

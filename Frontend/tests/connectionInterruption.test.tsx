@@ -8,6 +8,8 @@ import { AppShell } from "../src/app/AppShell";
 import { Events } from "../src/bridge/types";
 import type { AppStateSnapshot, BridgeRequest } from "../src/bridge/types";
 import { t } from "../src/i18n";
+import layout from "../src/styles/layout.css?inline";
+import screens from "../src/styles/screens.css?inline";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -179,7 +181,9 @@ describe("connection banner", () => {
     expect(h.container.querySelector(".astrid-connection-banner")).not.toBeNull();
     const stage = h.container.querySelector(".astrid-main");
     await h.mount(homeSnapshot);
-    expect(h.container.querySelector(".astrid-connection-banner")).toBeNull();
+    expect(h.container.querySelector(".astrid-connection-banner")?.hasAttribute("inert")).toBe(
+      true,
+    );
     expect(h.container.querySelector(".astrid-main")).toBe(stage);
     h.cleanup();
   });
@@ -187,7 +191,7 @@ describe("connection banner", () => {
   it("is absent until native reports an interruption", async () => {
     const h = harness();
     await h.mount();
-    expect(document.querySelector('[data-testid="connection-interruption"]')).toBeNull();
+    expect(h.container.querySelector(".astrid-connection-banner[data-interrupted]")).toBeNull();
     h.cleanup();
   });
 
@@ -201,19 +205,39 @@ describe("connection banner", () => {
       Array.from(h.container.querySelectorAll<HTMLButtonElement>("nav button")).find(
         (button) => button.textContent === "Films",
       )!;
-    expect(library().disabled).toBe(false);
+    const row = library();
+    const badge = row.querySelector(".astrid-sidebar__unavailable");
+    const poster = content.querySelector<HTMLButtonElement>(".astrid-poster-card__open")!;
+    const banner = h.container.querySelector(".astrid-connection-banner");
+    const retry = banner?.querySelector("button");
+    const announcement = h.container.querySelector('[data-testid="connection-announcement"]');
+    expect(badge?.parentElement?.getAttribute("aria-hidden")).toBe("true");
+    expect(announcement?.textContent).toBe("");
+    expect(row.disabled).toBe(false);
+    expect(poster.disabled).toBe(false);
     await h.emit(Events.connectionInterrupted, interruptedPayload(true));
     await h.emit(Events.connectionInterrupted, interruptedPayload(true));
     expect(h.container.querySelectorAll(".astrid-connection-banner")).toHaveLength(1);
     expect(h.container.querySelector(".astrid-connection-banner")?.textContent).toContain(
       t("Connection lost"),
     );
-    expect(
-      h.container.querySelector(".astrid-connection-banner [role=status]")?.textContent,
-    ).toContain("Check Downloads for offline playback.");
+    expect(announcement?.textContent).toContain("Check Downloads for offline playback.");
     expect(content.hasAttribute("inert")).toBe(true);
-    expect(content.querySelector(".astrid-poster-card__offline")).not.toBeNull();
-    expect(library().disabled).toBe(true);
+    expect(page.getAttribute("aria-disabled")).toBe("true");
+    expect(library()).toBe(row);
+    expect(row.disabled).toBe(true);
+    expect(poster.disabled).toBe(true);
+    expect(banner?.hasAttribute("inert")).toBe(false);
+    await act(async () => {
+      poster.click();
+      row.click();
+      row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+      row.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true }),
+      );
+    });
+    expect(h.container.querySelector("main")).toBe(page);
+    expect(document.querySelector(".astrid-context-menu")).toBeNull();
     expect(h.container.querySelector<HTMLInputElement>('input[type="search"]')?.disabled).toBe(
       true,
     );
@@ -222,8 +246,27 @@ describe("connection banner", () => {
     expect(page.querySelector(".astrid-page__transition")).toBe(content);
     expect(page.scrollTop).toBe(120);
     expect(content.hasAttribute("inert")).toBe(false);
-    expect(content.querySelector(".astrid-poster-card__offline")).toBeNull();
-    expect(library().disabled).toBe(false);
+    expect(page.hasAttribute("aria-disabled")).toBe(false);
+    expect(library()).toBe(row);
+    expect(row.querySelector(".astrid-sidebar__unavailable")).toBe(badge);
+    expect(content.querySelector(".astrid-poster-card__open")).toBe(poster);
+    expect(poster.disabled).toBe(false);
+    expect(row.disabled).toBe(false);
+    expect(banner?.hasAttribute("inert")).toBe(true);
+    expect(retry?.disabled).toBe(true);
+    expect(announcement?.textContent).toBe("");
+
+    await act(async () => {
+      row.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true }),
+      );
+    });
+    expect(document.querySelector(".astrid-context-menu")).not.toBeNull();
+    await h.emit(Events.connectionInterrupted, interruptedPayload());
+    expect(document.querySelector(".astrid-context-menu")).toBeNull();
+    expect(library()).toBe(row);
+    expect(row.disabled).toBe(true);
+    expect(banner?.querySelector("button")).toBe(retry);
     h.cleanup();
   });
 
@@ -242,6 +285,7 @@ describe("connection banner", () => {
       h.container.querySelectorAll<HTMLButtonElement>("nav button"),
     ).find((button) => button.textContent === t("Downloads"))!;
     expect(downloads.disabled).toBe(false);
+    expect(downloads.querySelector(".astrid-sidebar__unavailable")).toBeNull();
     await act(async () => downloads.click());
     const page = h.container.querySelector(".astrid-downloads");
     expect(page).not.toBeNull();
@@ -260,7 +304,7 @@ describe("connection banner", () => {
       schema: "connection.restored.v1",
       playbackReacquired: false,
     });
-    expect(document.querySelector('[data-testid="connection-interruption"]')).toBeNull();
+    expect(h.container.querySelector(".astrid-connection-banner[data-interrupted]")).toBeNull();
     h.cleanup();
   });
 
@@ -292,7 +336,7 @@ describe("connection banner", () => {
         result: { schema: "connection.retry.v1", connected: false },
       } as never);
     });
-    const status = h.container.querySelector(".astrid-connection-banner [role=status]")!;
+    const status = h.container.querySelector('[data-testid="connection-announcement"]')!;
     expect(status.textContent).toContain(t("Still offline"));
     expect(button.disabled).toBe(false);
     expect(button.textContent).toBe(t("Check connection"));
@@ -332,7 +376,7 @@ describe("connection banner", () => {
       schema: "connection.restored.v1",
       playbackReacquired: true,
     });
-    expect(document.querySelector('[data-testid="connection-interruption"]')).toBeNull();
+    expect(h.container.querySelector(".astrid-connection-banner[data-interrupted]")).toBeNull();
     expect(document.querySelector(".astrid-main")).toBe(stageBefore);
     h.cleanup();
   });
@@ -345,17 +389,66 @@ describe("connection banner", () => {
       h.container.querySelector<HTMLButtonElement>(".astrid-connection-banner button")!.click(),
     );
     const retry = h.posts.find((request) => request.command === "connection.retry")!;
-    await h.emit(Events.connectionRestored, { playbackReacquired: false });
-    await h.emit(Events.connectionInterrupted, interruptedPayload());
+    await act(async () => {
+      h.receive({ event: Events.connectionRestored, payload: { playbackReacquired: false } });
+      h.receive({ event: Events.connectionInterrupted, payload: interruptedPayload() });
+    });
+    const button = h.container.querySelector<HTMLButtonElement>(
+      ".astrid-connection-banner button",
+    )!;
+    await act(async () => button.click());
+    const requests = h.posts.filter((request) => request.command === "connection.retry");
+    expect(requests).toHaveLength(2);
     await act(async () => {
       h.receive({ id: retry.id, ok: true, result: { connected: false } } as never);
     });
+    expect(button.disabled).toBe(true);
     expect(h.container.querySelectorAll(".astrid-connection-banner")).toHaveLength(1);
     expect(
       h.container.querySelector(
-        ".astrid-connection-banner [role=status] span > :not([aria-hidden])",
+        ".astrid-connection-banner__status .astrid-connection-check-slot > :not([aria-hidden])",
       )?.textContent,
     ).toBe(t("Connection lost"));
     h.cleanup();
   });
+});
+
+it("applies outage cursors independently of the optional recovery transitions", () => {
+  const style = document.createElement("style");
+  style.textContent = layout + screens;
+  document.head.appendChild(style);
+  try {
+    const rules = Array.from(style.sheet!.cssRules);
+    const normalMotion = rules
+      .filter((rule) => rule instanceof CSSMediaRule)
+      .filter((rule) => rule.conditionText === "(prefers-reduced-motion: no-preference)")
+      .flatMap((rule) => Array.from(rule.cssRules));
+    for (const selector of [
+      '.astrid-page[aria-disabled="true"]',
+      ".astrid-sidebar__row:disabled",
+      ".astrid-poster-card__open:disabled",
+      ".astrid-search-field:has(> .astrid-search-field__input:disabled)",
+    ]) {
+      const rule = rules.find(
+        (rule) => rule instanceof CSSStyleRule && rule.selectorText === selector,
+      );
+      expect((rule as CSSStyleRule)?.style.getPropertyValue("cursor")).toBe("not-allowed");
+    }
+    for (const [selector, property] of [
+      [".astrid-shell > .astrid-connection-banner", "opacity"],
+      [".astrid-sidebar__glyph,\n  .astrid-sidebar__unavailable", "opacity"],
+      [".astrid-poster-card__media", "filter"],
+    ] as const) {
+      const rule = normalMotion.find(
+        (rule) =>
+          rule instanceof CSSStyleRule &&
+          rule.selectorText.replace(/\s+/g, " ") === selector.replace(/\s+/g, " "),
+      );
+      expect((rule as CSSStyleRule)?.style.getPropertyValue("transition")).toContain(
+        `${property} var(--motion-slow)`,
+      );
+    }
+  } finally {
+    style.remove();
+  }
 });

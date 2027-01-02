@@ -201,7 +201,7 @@ describe("Home sidebar actions", () => {
           }
         });
         expect(menuItem("Refresh")?.getAttribute("aria-disabled")).toBeNull();
-        const notice = container.querySelector(".astrid-connection-notice");
+        const notice = container.querySelector(".astrid-main__content .astrid-connection-notice");
         expect(notice?.textContent).toContain("Try again in a moment.");
         expect(container.querySelector(".astrid-sidebar")?.textContent).toContain("Movies");
 
@@ -212,7 +212,9 @@ describe("Home sidebar actions", () => {
         expect(attempts).toHaveLength(reads.length + 1);
         expect(attempts[attempts.length - 1]?.payload).toEqual({ refresh: true });
         await act(async () => finishRefresh?.(homeState()));
-        expect(container.querySelector(".astrid-connection-notice")).toBeNull();
+        expect(
+          container.querySelector(".astrid-main__content .astrid-connection-notice"),
+        ).toBeNull();
         expect(watchlist.getAttribute("aria-current")).toBe("page");
       } finally {
         await harness.unmount();
