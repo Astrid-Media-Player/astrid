@@ -5182,6 +5182,11 @@ button.astrid-detail__upcoming:focus-visible {
   flex: 1 1 60%;
 }
 
+.astrid-settings-fact--field .astrid-input-wrap:has(> .astrid-pref-select--control) {
+  width: auto;
+  max-width: 100%;
+}
+
 .astrid-settings-fact dt label {
   color: inherit;
   cursor: default;
