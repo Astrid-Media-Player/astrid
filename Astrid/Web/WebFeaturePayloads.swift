@@ -276,6 +276,7 @@ nonisolated struct WebCatalogCard: Codable, Equatable, Sendable {
     var sortProgressRatio: Double?
     var sortPlayCount: Int?
     var listeningLabel: String?
+    var episodeLabel: String?
 }
 
 nonisolated struct WebHomeSection: Codable, Equatable, Sendable {

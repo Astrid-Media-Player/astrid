@@ -226,6 +226,21 @@ struct EpisodeSwitcherPlayerTests {
     }
 
     @Test
+    func browsingAnotherGroupKeepsThePlayingEpisodesOwnLabel() async {
+        let script = ListingScript()
+        script.seasons = [.init(number: 1, title: "Series 1"), .init(number: 2, title: "The Lost Voyages")]
+        let (model, switcher) = await player(script)
+        #expect(switcher.selectedSeasonTitle == "Series 1")
+        #expect(model.subtitle == "Show · Series 1 Episode 2")
+
+        switcher.select(season: 2)
+        await switcher.listingTask?.value
+        #expect(switcher.selectedSeasonTitle == "The Lost Voyages")
+        #expect(switcher.episodes.map(\.id) == ["s2e1", "s2e2"])
+        #expect(model.subtitle == "Show · Series 1 Episode 2")
+    }
+
+    @Test
     func choosingAnEpisodeStartsOneTransition() async {
         let (model, switcher) = await player(ListingScript())
         var choices: [EpisodeSwitcherModel.Choice] = []
@@ -323,11 +338,18 @@ struct EpisodeSwitcherSourceTests {
         #expect(online.episodes.last?.progress?.positionSeconds == 42)
         #expect(await resolver.seasons(for: request, seriesID: "series:show").map(\.number) == [1, 2])
 
+        let manager = try #require(harness.controller.downloadsManager)
+        manager.episodeGroups["series:show"] = [
+            1: SeasonSummary(
+                id: "season-1", seasonNumber: 1, title: "Series 1", episodeCount: 3, airDate: "",
+                overview: "", posterURL: nil)
+        ]
         harness.controller.interruption.isInterrupted = true
         let offline = try await resolver.episodeListing(for: request, seriesID: "series:show", season: 1)
         #expect(offline.isLocalOnly)
         #expect(offline.episodes.map(\.id) == ["episode:1", "episode:3"])
-        #expect(await resolver.seasons(for: request, seriesID: "series:show").map(\.number) == [1])
+        let downloadedGroups = await resolver.seasons(for: request, seriesID: "series:show")
+        #expect(downloadedGroups == [.init(number: 1, title: "Series 1")])
         await #expect(throws: PlaybackSourceError.serverUnavailable) {
             _ = try await resolver.episodeListing(for: request, seriesID: "series:show", season: 2)
         }

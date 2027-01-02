@@ -151,7 +151,7 @@ struct WebSessionControllerDownloadLibraryTests {
         #expect(sent.caps != nil)
 
         await waitForDownload { controller.downloadsManager?.records.first?.isPlayable == true }
-        let state = try controller.handleDownloadsLibrary(nil)
+        let state = try await controller.handleDownloadsLibrary(nil)
         #expect(state.entries.count == 1)
         #expect(state.entries.first?.title == "Heat")
         #expect(state.entries.first?.isPlayable == true)
@@ -290,7 +290,7 @@ struct WebSessionControllerDownloadLibraryTests {
         let manager = try #require(controller.downloadsManager)
         let mediaURL = try #require(manager.localMediaURL(downloadID: "dl-art"))
         #expect(FileManager.default.fileExists(atPath: mediaURL.path))
-        #expect(try controller.handleDownloadsLibrary(["refresh": .bool(false)]).entries.count == 1)
+        #expect(try await controller.handleDownloadsLibrary(["refresh": .bool(false)]).entries.count == 1)
         #expect(manager.artwork(downloadID: "dl-art", kind: "poster")?.mimeType == "image/jpeg")
     }
 

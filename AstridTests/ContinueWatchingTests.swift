@@ -42,9 +42,10 @@ struct ContinueWatchingTests {
     /// episode — numbered and named — sits underneath.
     @Test
     func anEpisodeCardLeadsWithTheShowAndNamesTheEpisodeBelow() {
-        let card = episode()
+        var card = episode()
+        card.episodeGroupTitle = "Series 1"
         #expect(card.headline == "Severance")
-        #expect(card.subtitle == "S1 E2 · Half Loop")
+        #expect(card.subtitle == "Series 1 Episode 2 · Half Loop")
     }
 
     /// With no series title the card cannot pretend to know the show, so it
@@ -53,7 +54,7 @@ struct ContinueWatchingTests {
     func anEpisodeWithoutASeriesTitleFallsBackToItsOwnName() {
         let card = episode(seriesTitle: nil)
         #expect(card.headline == "Half Loop")
-        #expect(card.subtitle == "S1 E2 · Half Loop")
+        #expect(card.subtitle == "Season 1 Episode 2 · Half Loop")
     }
 
     /// A film is unchanged: its own title leads, its year follows.

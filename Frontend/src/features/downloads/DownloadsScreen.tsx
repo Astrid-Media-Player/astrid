@@ -1436,7 +1436,9 @@ function DownloadGroupCard({
       .sort(([left], [right]) => left - right)
       .map(([season, seasonEntries]) => ({
         season,
-        label: season === 0 ? t("Specials") : t("Season {number}", { number: String(season) }),
+        label:
+          seasonEntries.find((entry) => entry.episodeGroupLabel)?.episodeGroupLabel ??
+          t("Episodes"),
         entries: seasonEntries,
       }));
   })();

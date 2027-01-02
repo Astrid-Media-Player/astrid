@@ -73,6 +73,7 @@ function episodeRecord(
     title: `Episode ${episodeNumber}`,
     subtitle: `Severance · S1 E${episodeNumber}`,
     seasonNumber: 1,
+    episodeGroupLabel: "Season 1",
     episodeNumber,
     ...overrides,
   });
@@ -1045,6 +1046,7 @@ describe("DownloadsScreen", () => {
       episodeRecord(2, {
         downloadID: "dl-ep-2",
         seasonNumber: 2,
+        episodeGroupLabel: "Series 2",
         subtitle: "Severance · S2 E2",
         episodeNumber: 2,
       }),
@@ -1083,7 +1085,7 @@ describe("DownloadsScreen", () => {
     const series = container.querySelector(".astrid-downloads__series");
     expect(series).not.toBeNull();
     expect(container.textContent).toContain("Season 1");
-    expect(container.textContent).toContain("Season 2");
+    expect(container.textContent).toContain("Series 2");
     expect(container.textContent).toContain("Episode 1");
     expect(container.textContent).not.toContain("Episode 2");
     expect(container.textContent).not.toContain("Episode 3");
@@ -1091,7 +1093,7 @@ describe("DownloadsScreen", () => {
 
     await act(async () => {
       Array.from(container.querySelectorAll<HTMLButtonElement>(".astrid-season-card__open"))
-        .find((button) => button.textContent?.includes("Season 2"))
+        .find((button) => button.textContent?.includes("Series 2"))
         ?.click();
     });
     expect(container.querySelectorAll(".astrid-episode")).toHaveLength(1);

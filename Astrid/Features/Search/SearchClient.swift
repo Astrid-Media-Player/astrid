@@ -417,7 +417,11 @@ extension HomeClient: SearchReading {
         }
         components?.queryItems = items
         guard let url = components?.url else { throw SiloAPIError.malformedProblem(statusCode: 0) }
-        return try await get(url, scope: scope, decoding: SearchPage.self)
+        let page = try await get(url, scope: scope, decoding: SearchPage.self)
+        let namedCards = await namingEpisodeGroups(in: page.items, scope: scope)
+        return SearchPage(
+            items: namedCards, nextCursor: page.nextCursor, total: page.total,
+            totalExact: page.totalExact, diagnostics: page.diagnostics)
     }
 
     /// `listPeople`: `GET /api/v2/catalog/people` with `q` and `media_scope`.

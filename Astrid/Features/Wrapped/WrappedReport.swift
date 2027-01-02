@@ -82,6 +82,7 @@ nonisolated struct WrappedReport: Codable, Equatable, Sendable {
     let seasonNumber: Int?
     let seasonDays: Int?
     var seasonTitle: Title?
+    var episodeGroupLabel: String?
     let series: Int?
     let seriesSampled: Int?
     /// 1 for Monday through 7 for Sunday.
@@ -103,6 +104,7 @@ nonisolated struct WrappedReport: Codable, Equatable, Sendable {
             return title
         }
         var report = self
+        report.episodeGroupLabel = EpisodeGroupNaming.label(number: seasonNumber)
         report.actorPhotoUrl = ArtworkURLResolver.displayString(actorPhotoUrl, against: baseURL)
         for path in [
             \WrappedReport.firstTitle, \.latestTitle, \.episodeRun, \.rewatch, \.originTitle, \.genreTitle,

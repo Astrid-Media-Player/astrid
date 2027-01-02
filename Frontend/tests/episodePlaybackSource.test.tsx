@@ -113,6 +113,7 @@ const resumingSeries: TitleDetailPayload = {
   playLabel: "Resume",
   seriesResume: {
     title: episode.title,
+    episodeLabel: "Season 1 Episode 1",
     seasonNumber: 1,
     episodeNumber: 1,
     fraction: 0.4,
@@ -233,6 +234,7 @@ describe("Current episode in series detail", () => {
         playItemID: episodeID,
         seriesResume: {
           title: "Crossing the Line",
+          episodeLabel: "The Lost Voyages Episodes 4–5",
           seasonNumber: 2,
           episodeNumber: 4,
           episodeNumberEnd: 5,
@@ -247,7 +249,7 @@ describe("Current episode in series detail", () => {
     const resume = card?.querySelector<HTMLButtonElement>('button[data-variant="primary"]');
     const progress = card?.querySelector('[role="progressbar"]');
 
-    expect(card?.textContent).toContain("Season 2 Episodes 4–5");
+    expect(card?.textContent).toContain("The Lost Voyages Episodes 4–5");
     expect(title?.textContent).toBe("Crossing the Line");
     expect(resume?.textContent).toBe("Resume");
     expect(resume?.getAttribute("aria-label")).toBe("Resume Crossing the Line");

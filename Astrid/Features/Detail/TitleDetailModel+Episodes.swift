@@ -36,21 +36,23 @@ extension TitleDetailModel {
               let seasonNumber = current.seasonNumber else { return }
         isLoadingEpisodes = true
         defer { isLoadingEpisodes = false }
+        async let group = try? client.season(seriesID: seriesID, number: seasonNumber, scope)
         let previous = episodesBySeason[seasonNumber] ?? []
-        var stamped: [EpisodeSummary]
         do {
-            stamped = try await client.episodes(seriesID: seriesID, season: seasonNumber, scope)
+            var stamped = try await client.episodes(seriesID: seriesID, season: seasonNumber, scope)
+            for index in stamped.indices {
+                stamped[index].seriesTitle = current.seriesTitle
+            }
+            let currentList = episodesBySeason[seasonNumber] ?? []
+            episodesBySeason[seasonNumber] = reconcileEpisodeWatchedProgress(
+                fresh: stamped, previous: previous, current: currentList).episodes
         } catch {
             if Self.isAccessRefusal(error) { episodesBySeason[seasonNumber] = nil }
-            return
         }
-        let seriesTitle = current.seriesTitle
-        for index in stamped.indices {
-            stamped[index].seriesTitle = seriesTitle
+        let summary = await group
+        if !Task.isCancelled, detail?.id == current.id, detail?.seasonNumber == seasonNumber {
+            detail?.episodeGroup = summary
         }
-        let currentList = episodesBySeason[seasonNumber] ?? []
-        episodesBySeason[seasonNumber] = reconcileEpisodeWatchedProgress(
-            fresh: stamped, previous: previous, current: currentList).episodes
     }
 
     /// Rebuilds the displayed episode list from the cached season reads.

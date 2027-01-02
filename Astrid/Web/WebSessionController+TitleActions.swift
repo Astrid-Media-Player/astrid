@@ -211,9 +211,9 @@ extension TitleDetail {
     /// The name a toast uses: an episode with its number, as its card says it,
     /// and a season with its show.
     var toastName: String {
-        if isEpisode, let seasonNumber, let episodeNumber {
-            return "S\(seasonNumber) E\(episodeNumber) · \(title)"
+        if isEpisode, let episodeLabel {
+            return "\(episodeLabel) · \(title)"
         }
-        return kind == "season" && !seriesTitle.isEmpty ? "\(seriesTitle) · \(title)" : title
+        return kind == "season" && !seriesTitle.isEmpty ? "\(seriesTitle) · \(displayTitle)" : displayTitle
     }
 }

@@ -124,7 +124,7 @@ struct DownloadMissingReconciliationTests {
         #expect(transfer.calls.count == 1)
 
         try FileManager.default.removeItem(at: seeded.mediaURL)
-        let library = try first.handleDownloadsLibrary(["refresh": .bool(false)])
+        let library = try await first.handleDownloadsLibrary(["refresh": .bool(false)])
         let missing = try #require(library.entries.first)
         #expect(missing.phase == "missing")
         #expect(!missing.isPlayable)
@@ -178,7 +178,7 @@ struct DownloadMissingReconciliationTests {
             manager: restartedManager, service: restartedService, from: restartedListCount)
         #expect(restartedManager.storedRecord("dl-1")?.phase == .missing)
         #expect(restartedTransfer.calls.isEmpty)
-        let restartedLibrary = try restarted.handleDownloadsLibrary(["refresh": .bool(false)])
+        let restartedLibrary = try await restarted.handleDownloadsLibrary(["refresh": .bool(false)])
         #expect(restartedLibrary.entries.first?.phase == "missing")
         #expect(restartedLibrary.entries.first?.isPlayable == false)
 
