@@ -150,4 +150,27 @@ struct PersonalListEpisodeTitleTests {
         #expect(model.items.count == 20)
         #expect(host.captured.count <= 7, "the list, then one group of reads")
     }
+
+    /// A detail read that never finishes must not hold back the list.
+    @Test
+    func aStalledReadStillShowsTheList() async throws {
+        let stall = SiloStubInterruption()
+        defer { stall.drop() }
+        var stalled = SiloStubResponse.json(200, Self.detail)
+        stalled.interruption = stall
+        let host = SiloStubHost([stalled])
+        defer { host.tearDown() }
+        let scope = ProfileScope(
+            baseURL: host.baseURL, accessToken: "token", profileID: "p-owner", profileToken: nil)
+        let bare = #"{"items": [\#(Self.bareEpisode), \#(Self.film)], "page": {"next_cursor": "c2"}}"#
+        let page = try JSONDecoder().decode(BrowsePage.self, from: Data(bare.utf8))
+        let clock = ContinuousClock()
+        let started = clock.now
+
+        let shown = try await HomeClient(session: SiloStubProtocol.session())
+            .completingEpisodes(in: page, scope: scope, budget: .milliseconds(100))
+
+        #expect(shown == page)
+        #expect(started.duration(to: clock.now) < .seconds(10), "far below the request timeout")
+    }
 }
