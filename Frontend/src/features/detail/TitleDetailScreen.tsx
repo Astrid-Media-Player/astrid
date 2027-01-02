@@ -1,3 +1,4 @@
+import { useOptimisticFlags } from "../../hooks/useOptimisticFlags";
 import { AudiobookDetailView } from "./AudiobookDetailView";
 import { errorMessage } from "../../bridge/client";
 import { useLibraryTerms } from "../../libraryTerms";
@@ -206,6 +207,7 @@ export function TitleDetailScreen({
     setQualityDialog(null);
   }, [itemID]);
   const [pendingWatched, setPendingWatched] = useState<boolean>();
+  const { flags, setFlag } = useOptimisticFlags();
   useEffect(() => setPendingWatched(undefined), [itemID]);
   const [pendingWatchedEpisodes, setPendingWatchedEpisodes] = useState<Set<string>>(new Set());
   const episodeWatchedInFlight = useRef<Map<string, symbol>>(new Map());
@@ -911,21 +913,31 @@ export function TitleDetailScreen({
         return undefined;
       });
   };
-  const setWatched = (value: boolean) => void runAction({ type: "watched", value });
-  const setFavorite = (value: boolean) => {
-    void runAction({ type: "favorite", value }).then((next) => {
-      const confirmed = next?.detail?.viewerState.isFavorite;
-      if (next?.detail && confirmed === value) onFavoriteChanged?.(next.detail.id, confirmed);
+  // The buttons follow a press at once. The page's own state stays the server's.
+  const isFavorite = flags[`favorite:${itemID}`] ?? detail.viewerState.isFavorite;
+  const isInWatchlist = flags[`watchlist:${itemID}`] ?? detail.viewerState.inWatchlist;
+  const isWatched = flags[`watched:${itemID}`] ?? detail.isFullyWatched;
+  const setWatched = (value: boolean) =>
+    void setFlag(`watched:${itemID}`, value, async (sent) => {
+      const next = await runAction({ type: "watched", value: sent });
+      return next?.detail?.isFullyWatched;
     });
-  };
+  const setFavorite = (value: boolean) =>
+    void setFlag(`favorite:${itemID}`, value, async (sent) => {
+      const next = await runAction({ type: "favorite", value: sent });
+      const confirmed = next?.detail?.viewerState.isFavorite;
+      if (next?.detail && confirmed === sent) onFavoriteChanged?.(next.detail.id, confirmed);
+      return confirmed;
+    });
   // The title page's own watchlist toggle: targets whatever this page is (a
   // film, a series or an individual episode), never a parent series or season.
-  const setWatchlist = (value: boolean) => {
-    void runAction({ type: "watchlist", value }).then((next) => {
+  const setWatchlist = (value: boolean) =>
+    void setFlag(`watchlist:${itemID}`, value, async (sent) => {
+      const next = await runAction({ type: "watchlist", value: sent });
       const confirmed = next?.detail?.viewerState.inWatchlist;
-      if (next?.detail && confirmed === value) onWatchlistChanged?.(next.detail.id, confirmed);
+      if (next?.detail && confirmed === sent) onWatchlistChanged?.(next.detail.id, confirmed);
+      return confirmed;
     });
-  };
   // One watched write per episode at a time: a rapid repeat double-click
   // joins the request already in flight instead of sending a conflicting
   // write, and the row stays marked pending until the authoritative answer
@@ -1263,24 +1275,20 @@ export function TitleDetailScreen({
                 type="button"
                 size="lg"
                 icon="watchlist"
-                iconWeight={detail.viewerState.inWatchlist ? "fill" : "regular"}
-                onClick={() => setWatchlist(!detail.viewerState.inWatchlist)}
-                aria-label={
-                  detail.viewerState.inWatchlist
-                    ? t("Remove from Watchlist")
-                    : t("Add to Watchlist")
-                }
+                iconWeight={isInWatchlist ? "fill" : "regular"}
+                onClick={() => setWatchlist(!isInWatchlist)}
+                aria-label={isInWatchlist ? t("Remove from Watchlist") : t("Add to Watchlist")}
               />
               <Button
                 type="button"
                 size="lg"
-                icon={detail.isFullyWatched ? "watched" : "check"}
+                icon={isWatched ? "watched" : "check"}
                 onClick={() => {
-                  const value = !detail.isFullyWatched;
+                  const value = !isWatched;
                   if (detail.isSeries) setPendingWatched(value);
                   else setWatched(value);
                 }}
-                aria-label={detail.isFullyWatched ? t("Mark as unwatched") : t("Mark as watched")}
+                aria-label={isWatched ? t("Mark as unwatched") : t("Mark as watched")}
               />
               <DownloadActionButton
                 record={detail.kind === "movie" || detail.isEpisode ? primaryRecord : undefined}
@@ -1304,11 +1312,9 @@ export function TitleDetailScreen({
                 items={[
                   {
                     id: "favorite",
-                    label: detail.viewerState.isFavorite
-                      ? t("Remove from Favourites")
-                      : t("Add to Favourites"),
+                    label: isFavorite ? t("Remove from Favourites") : t("Add to Favourites"),
                     icon: "heart",
-                    iconFilled: detail.viewerState.isFavorite,
+                    iconFilled: isFavorite,
                   },
                   ...personalMenuItems(detail, personalSupport.data),
                   ...(primaryOfflineDownloadID
@@ -1383,7 +1389,7 @@ export function TitleDetailScreen({
                 itemDetail={titleMenuDetail}
                 onSelect={(id) => {
                   if (id === "favorite") {
-                    void setFavorite(!detail.viewerState.isFavorite);
+                    setFavorite(!isFavorite);
                   }
                   if (id === "notInterested") {
                     void runAction({

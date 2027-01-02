@@ -770,6 +770,14 @@ img[data-artwork-loading][data-in-view] {
   background: var(--hover-wash);
 }
 
+.astrid-menu[data-keyboard]
+  :is(.astrid-menu-item, .astrid-account-menu__item, .astrid-episode-nav__item):hover:not(
+    :focus,
+    [data-selected="true"]
+  ) {
+  background: transparent;
+}
+
 .astrid-menu-item[data-selected="true"] {
   background: var(--accent-soft);
 }

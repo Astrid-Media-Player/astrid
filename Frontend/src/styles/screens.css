@@ -811,6 +811,12 @@
   transform: rotate(180deg);
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .astrid-toolbar__chevron {
+    transition: none;
+  }
+}
+
 .astrid-toolbar__photo {
   width: 36px;
   height: 36px;
@@ -1204,7 +1210,8 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
 /* Covers the gap a lifted card leaves, so that a pointer on its bottom edge
  * stays over the card instead of dropping and lifting it over and over. */
 .astrid-poster-card__artwork:hover::after,
-.astrid-profile-tile:hover::after {
+.astrid-profile-tile:hover::after,
+.astrid-download-cards[data-layout="grid"] .astrid-download-card__poster:hover::after {
   content: "";
   position: absolute;
   top: 100%;
@@ -5655,7 +5662,7 @@ button.astrid-detail__upcoming:focus-visible {
 }
 
 .astrid-downloads__skeleton {
-  animation: astrid-downloads-enter 180ms var(--ease-settle) both;
+  animation: astrid-downloads-enter 180ms var(--ease-settle) var(--spinner-delay) both;
 }
 
 .astrid-downloads__hint {
@@ -9372,11 +9379,17 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 
 .astrid-download-cards[data-layout="grid"] .astrid-download-card__poster {
   width: 100%;
+  /* The picture rounds itself, so that the strip under a lifted card shows. */
+  overflow: visible;
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-poster);
   transition:
     transform 180ms var(--ease-settle),
     box-shadow var(--motion-slow);
+}
+
+.astrid-download-cards[data-layout="grid"] .astrid-download-card__poster > * {
+  border-radius: inherit;
 }
 
 .astrid-download-cards[data-layout="grid"] .astrid-download-card__poster:hover:not(:disabled) {

@@ -44,6 +44,8 @@ interface Actions {
 }
 
 const QUICK_CHANNELS = 3;
+/** `--motion-fast`, which the panel fades over. */
+const PANEL_FADE_MS = 120;
 
 export function recentSearches(previous: string[], query: string) {
   const term = query.trim();
@@ -78,6 +80,18 @@ export function SearchField({
   }, [disabled]);
   const [recent, setRecent] = useState<string[]>([]);
   const query = value.trim();
+  // The panel keeps what it showed until it has faded out.
+  const [shownQuery, setShownQuery] = useState<string>();
+  useEffect(() => {
+    if (showingResults) {
+      setShownQuery(query);
+      return;
+    }
+    const timer = window.setTimeout(() => setShownQuery(undefined), PANEL_FADE_MS);
+    return () => window.clearTimeout(timer);
+  }, [showingResults, query]);
+  const panelQuery = showingResults ? query : (shownQuery ?? query);
+  const mountsResults = showingResults || (!disabled && shownQuery !== undefined);
   useEffect(() => {
     if (!open) return;
     const outside = (event: Event) => {
@@ -97,6 +111,8 @@ export function SearchField({
   const commit = () => {
     setRecent((previous) => recentSearches(previous, query));
     setOpen(false);
+    // The page being opened sends its own requests, so stop the preview's first.
+    setShownQuery(undefined);
     input.current?.blur();
   };
   const submit = () => {
@@ -190,9 +206,9 @@ export function SearchField({
         className="astrid-menu astrid-quick-search"
         data-open={showingResults || undefined}
       >
-        {query ? (
-          showingResults ? (
-            <QuickResults query={query} commit={commit} submit={submit} {...actions} />
+        {panelQuery ? (
+          mountsResults ? (
+            <QuickResults query={panelQuery} commit={commit} submit={submit} {...actions} />
           ) : null
         ) : (
           <>

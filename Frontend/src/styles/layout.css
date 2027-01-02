@@ -286,12 +286,20 @@
     height var(--motion-glide);
 }
 
+.astrid-sidebar__pill[data-following] {
+  transition: none;
+}
+
 .astrid-sidebar__pill[data-ready] {
   display: block;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .astrid-sidebar__pill {
+    transition: none;
+  }
+
+  .astrid-sidebar {
     transition: none;
   }
 }

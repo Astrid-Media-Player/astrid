@@ -1,4 +1,4 @@
-import { moveMenuFocus } from "../../utils/menuFocus";
+import { followMenuPointer, moveMenuFocus } from "../../utils/menuFocus";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { createPortal } from "react-dom";
@@ -178,6 +178,7 @@ export function EpisodeNavigator({
               data-can-scroll-up={scrollHints.up || undefined}
               data-can-scroll-down={scrollHints.down || undefined}
               onScroll={syncScrollHints}
+              onPointerMove={followMenuPointer}
               onKeyDown={(event) => {
                 if (event.key === "Tab") {
                   setOpen(false);

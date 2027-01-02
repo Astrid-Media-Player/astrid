@@ -1,3 +1,4 @@
+import { useOptimisticFlags } from "../../hooks/useOptimisticFlags";
 import { usePopover } from "../../hooks/usePopover";
 import { libraryTerms, LibraryTermsProvider } from "../../libraryTerms";
 import { DialogPresence } from "../../components/common/DialogPresence";
@@ -37,7 +38,7 @@ import { analyzeBackdropImage } from "../../utils/backdropContrast";
 import { installScrollbarAutoHide } from "../../utils/scrollbarAutoHide";
 import { useScrollRestoration } from "../../hooks/useScrollRestoration";
 import { useFocusRestoration } from "../../hooks/useFocusRestoration";
-import { focusFirstMenuItem, moveMenuFocus } from "../../utils/menuFocus";
+import { focusFirstMenuItem, followMenuPointer, moveMenuFocus } from "../../utils/menuFocus";
 import { prefersReducedMotion } from "../../utils/reducedMotion";
 import { useBridgeEvent } from "../../hooks/useBridgeEvent";
 import { useCommandState } from "../../hooks/useCommandState";
@@ -1001,7 +1002,19 @@ export function HomeShell({
   // patched in place through the card-flags context so every card showing it
   // updates immediately, without reloading or remounting the screen, and a
   // toast confirms. The next server read refreshes the stored values.
-  const [cardFlags, setCardFlags] = useState<CardFlagOverrides>({});
+  const [confirmedFlags, setCardFlags] = useState<CardFlagOverrides>({});
+  const { flags: pressed, setFlag } = useOptimisticFlags();
+  /** What the server confirmed, under what was pressed and is still saving. */
+  const cardFlags = useMemo(() => {
+    const merged = { ...confirmedFlags };
+    for (const [key, value] of Object.entries(pressed)) {
+      const at = key.indexOf(":");
+      const id = key.slice(at + 1);
+      const flag = key.slice(0, at) === "favorite" ? "isFavorite" : "inWatchlist";
+      merged[id] = { ...merged[id], [flag]: value };
+    }
+    return merged;
+  }, [confirmedFlags, pressed]);
   // Flips the flag the card shows; resolves true when the server confirmed
   // the new value. The target value is sent with the command so the write is
   // the same with or without a card on the Home rows: the watchlist grid, a
@@ -1012,31 +1025,34 @@ export function HomeShell({
     kind: "favorite" | "watchlist",
     card: CatalogCardPayload,
   ): Promise<boolean> => {
-    // The card's current flag tells whether this press is adding or removing;
-    // the server answer confirms the new value.
-    const target = nextCardFlag(kind, card, cardFlags);
+    // The card's current flag tells whether this press is adding or removing.
+    // It shows at once, and the server's answer confirms it.
+    const pressedValue = nextCardFlag(kind, card, cardFlags);
     const name = cardActionName(card);
     const operation = `${kind}:${card.id}`;
-    const fail = (reason?: string) => {
-      showToast({ message: listUnchanged(kind, name, target, reason), tone: "error", operation });
-      return false;
+    const write = async (target: boolean): Promise<boolean | undefined> => {
+      const fail = (reason?: string) => {
+        showToast({ message: listUnchanged(kind, name, target, reason), tone: "error", operation });
+        return undefined;
+      };
+      return bridge
+        .send<CardToggleResult>(Commands.homeToggleCard, { kind, itemID: card.id, value: target })
+        .then((result) => {
+          if (!result.accepted || result.added === undefined) return fail(result.failureMessage);
+          const added = result.added;
+          setCardFlags((current) => ({
+            ...current,
+            [card.id]: {
+              ...current[card.id],
+              ...(kind === "favorite" ? { isFavorite: added } : { inWatchlist: added }),
+            },
+          }));
+          showToast({ message: listChanged(kind, name, added), tone: "success", operation });
+          return added;
+        })
+        .catch((error: unknown) => fail(reasonFrom(error)));
     };
-    return bridge
-      .send<CardToggleResult>(Commands.homeToggleCard, { kind, itemID: card.id, value: target })
-      .then((result) => {
-        if (!result.accepted || result.added === undefined) return fail(result.failureMessage);
-        const added = result.added;
-        setCardFlags((current) => ({
-          ...current,
-          [card.id]: {
-            ...current[card.id],
-            ...(kind === "favorite" ? { isFavorite: added } : { inWatchlist: added }),
-          },
-        }));
-        showToast({ message: listChanged(kind, name, added), tone: "success", operation });
-        return true;
-      })
-      .catch((error: unknown) => fail(reasonFrom(error)));
+    return setFlag(operation, pressedValue, write).then((confirmed) => confirmed !== undefined);
   };
   const toggleFavorite = (card: CatalogCardPayload) => toggleCard("favorite", card);
   const toggleWatchlist = (card: CatalogCardPayload) => toggleCard("watchlist", card);
@@ -1591,6 +1607,7 @@ export function HomeShell({
                           role="menu"
                           tabIndex={-1}
                           aria-label={t("Account menu")}
+                          onPointerMove={followMenuPointer}
                           onKeyDown={(event) => {
                             if (event.key === "Tab") {
                               event.preventDefault();

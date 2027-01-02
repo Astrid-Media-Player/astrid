@@ -42,6 +42,13 @@ struct PlayerMarkerButton: View {
 }
 
 extension PlayerModel {
+    /// The skip button, while there is something to skip and room to show it.
+    var markerOffer: MarkerSkipper.Offer? {
+        guard let offer = skipper.offer, !showsPlayingNext, !isWaitingForPlayback, openMenu != .episodes,
+              controls.isShown || offer.isProminent(at: positionSeconds) else { return nil }
+        return offer
+    }
+
     /// The settings menu's chapter list.
     var chapterRows: [AstridMenuRowModel] {
         chapters.map { chapter in

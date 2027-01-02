@@ -93,16 +93,18 @@ private struct FullPlayerView: View {
                     }
                     .transition(.opacity)
                     .zIndex(6)
-            } else if let channel = model.channel, let message = channel.message {
-                PlayerChannelMessage(channel: channel, message: message)
-                    .transition(.opacity)
-                    .zIndex(3.2)
-            } else if model.loadingPhase == .waiting {
-                PlayerBufferingIndicator()
-                    .id(model.itemID)
-                    .transition(.opacity)
-                    .zIndex(1)
             }
+            PlayerFade(isShown: !model.isWaitingForPlayback && model.channel?.message != nil) {
+                if let channel = model.channel, let message = channel.message {
+                    PlayerChannelMessage(channel: channel, message: message)
+                }
+            }
+            .zIndex(3.2)
+            PlayerFade(isShown: !model.isWaitingForPlayback && model.channel?.message == nil
+                && model.loadingPhase == .waiting) {
+                PlayerBufferingIndicator().id(model.itemID)
+            }
+            .zIndex(1)
 
             PlayerOutageNotice(model: model)
                 .frame(maxHeight: .infinity, alignment: .top)
@@ -184,17 +186,16 @@ private struct FullPlayerView: View {
             .animation(chromeAnimation, value: controls.isShown)
             .zIndex(3)
 
-            if let offer = model.skipper.offer, !model.showsPlayingNext, !model.isWaitingForPlayback,
-               model.openMenu != .episodes,
-               controls.isShown || offer.isProminent(at: model.positionSeconds) {
-                PlayerMarkerButton(model: model, offer: offer)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                    .padding(.trailing, 32)
-                    .padding(.bottom, controls.isShown ? 150 : 48)
-                    .animation(chromeAnimation, value: controls.isShown)
-                    .transition(.opacity)
-                    .zIndex(3.4)
+            PlayerFade(isShown: model.markerOffer != nil) {
+                if let offer = model.markerOffer {
+                    PlayerMarkerButton(model: model, offer: offer)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                        .padding(.trailing, 32)
+                        .padding(.bottom, controls.isShown ? 150 : 48)
+                        .animation(chromeAnimation, value: controls.isShown)
+                }
             }
+            .zIndex(3.4)
 
             if model.showsPlayingNext, model.openMenu != .episodes, let next = model.playingNext {
                 GeometryReader { proxy in

@@ -4,7 +4,7 @@ import type { CSSProperties, HTMLAttributes, ReactNode, RefObject } from "react"
 import { Icon, type IconName } from "../common/Icon";
 import { useFadeOut } from "./Popup";
 import { ServerActionsDisabled } from "../../hooks/useServerUnavailable";
-import { focusFirstMenuItem, moveMenuFocus } from "../../utils/menuFocus";
+import { focusFirstMenuItem, followMenuPointer, moveMenuFocus } from "../../utils/menuFocus";
 import { t } from "../../i18n";
 
 export interface ContextMenuItem {
@@ -307,6 +307,9 @@ export function ContextMenu({
     position: "fixed",
     left: position?.x ?? -9999,
     top: position?.y ?? -9999,
+    // Grow from the pointer or the button, wherever the window let the menu go.
+    transformOrigin:
+      anchor && position ? `${anchor.x - position.x}px ${anchor.y - position.y}px` : undefined,
     zIndex: 4000,
   };
   const submenuStyle: CSSProperties = {
@@ -420,6 +423,7 @@ export function ContextMenu({
                   }
                   moveMenuFocus(event);
                 }}
+                onPointerMove={followMenuPointer}
                 onContextMenu={(event) => event.preventDefault()}
               >
                 {items.map((item, index) => renderItem(item, index))}
@@ -450,6 +454,7 @@ export function ContextMenu({
                     }
                     moveMenuFocus(event);
                   }}
+                  onPointerMove={followMenuPointer}
                   onContextMenu={(event) => event.preventDefault()}
                 >
                   {submenu.item.submenu.description ? (

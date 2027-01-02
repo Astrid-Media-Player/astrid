@@ -19,26 +19,26 @@ Visible fixes still need approved mockups under
 | ID | Finding | Severity | Scope | Evidence | State |
 | --- | --- | --- | --- | --- | --- |
 | MI-01 | Title page buttons jump twice after the page is visible | High | Isolated | Measured | Fixed |
-| MI-02 | Posters flicker when the pointer rests on their bottom edge | High | Systemic | Measured | Fixed, except downloaded posters |
+| MI-02 | Posters flicker when the pointer rests on their bottom edge | High | Systemic | Measured | Fixed |
 | MI-03 | Settings switches ignore a quick reversal | High | Systemic | Measured | Fixed |
 | MI-04 | Connect and Sign in flash a Cancel button that a double-click presses | High | Isolated | Measured | Fixed |
 | MI-05 | With Reduce Motion, spinners overlap button labels in every sheet | High | Systemic | Measured, emulated setting | Fixed |
 | MI-06 | Tooltips cover menus and appear after clicks and Escape | Medium | Systemic | Measured | Triggers fixed. Fade and shared delay open |
-| MI-07 | Loading states flash, and Calendar says it is empty before it has loaded | Medium | Systemic | Measured | Calendar fixed. Skeletons open |
+| MI-07 | Loading states flash, and Calendar says it is empty before it has loaded | Medium | Systemic | Measured | Fixed. No minimum time, as it would hold back loaded content |
 | MI-08 | Submenus close when the pointer moves diagonally towards them | Medium | Systemic | Measured | Fixed |
 | MI-09 | The mini to full player animation never runs | Medium | Isolated | Measured, cause reproduced | Fixed |
-| MI-10 | Native overlays declare fades that never play | Medium | Systemic | Part measured, part reproduced | Open |
+| MI-10 | Native overlays declare fades that never play | Medium | Systemic | Part measured, part reproduced | Declared fades fixed. New ones need approval |
 | MI-11 | Changing a filter blanks the grid and moves it 38px | Medium | Systemic | Measured | Fixed in libraries |
 | MI-12 | Most controls have no pressed state | Medium | Systemic | Code, part measured | Open |
-| MI-13 | Watchlist gives no feedback until the server answers | Medium | Isolated | Measured | Open |
-| MI-14 | Reduce Motion has several conflicting policies | Medium | Systemic | Code, part measured | Open |
+| MI-13 | Watchlist gives no feedback until the server answers | Medium | Isolated | Measured | Fixed |
+| MI-14 | Reduce Motion has several conflicting policies | Medium | Systemic | Code, part measured | Sheets, sidebar and chevron fixed. Policy needs approval |
 | MI-15 | Player controls vanish from under a resting pointer | Medium | Isolated | Measured, documented design | Fixed |
-| MI-16 | Menus highlight two rows at once | Low | Systemic | Measured | Open |
-| MI-17 | Menus grow from the wrong corner | Low | Systemic | Measured | Open |
-| MI-18 | The sidebar highlight trails the sidebar | Low | Isolated | Measured | Open |
+| MI-16 | Menus highlight two rows at once | Low | Systemic | Measured | Fixed |
+| MI-17 | Menus grow from the wrong corner | Low | Systemic | Measured | Fixed |
+| MI-18 | The sidebar highlight trails the sidebar | Low | Isolated | Measured | Sidebar fixed. Settings pace needs approval |
 | MI-19 | Older toasts jump when another arrives | Low | Systemic | Measured | Open |
-| MI-20 | Quick search collapses before it fades | Low | Isolated | Measured | Open |
-| MI-21 | Busy and disabled styling flickers and varies | Low | Systemic | Measured | Busy flash fixed. Cursors open |
+| MI-20 | Quick search collapses before it fades | Low | Isolated | Measured | Fixed |
+| MI-21 | Busy and disabled styling flickers and varies | Low | Systemic | Measured | Fixed. Cursors kept, as #242 chose them |
 | MI-22 | Small gaps in native control states | Low | Isolated | Code | Open |
 | MI-23 | Durations and easings bypass the tokens | Low | Systemic | Code | Open |
 
