@@ -169,10 +169,11 @@ The typed bridge sends `label` for grouping cards, `episodeLabel` for
 episode detail, series resume, Home and search, and `episodeGroupLabel` for
 Downloads and Wrapped. The native player uses the same resolver for its
 header, episode selector and Playing Next. Group actions use generic wording
-in their context menus. Card lookups deduplicate the same series per row or
-page and stop after two seconds. Downloads keep online group names for the
-active manager session and use the numeric fallback when offline without
-those names. Metadata editing and download rules use the server's season
+in their context menus. Home shares one lookup across included rows for each
+series and library scope. Lookups run at most four at a time and share a
+two-second budget for the layout or result page. Downloads keep online group
+names for the active manager session and use the numeric fallback when offline
+without those names. Metadata editing and download rules use the server's season
 type and numbering. Compact episode codes identify numbered episode
 coordinates in other catalogue and playback controls.
 

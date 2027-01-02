@@ -5,22 +5,50 @@
 
 import Foundation
 
+private nonisolated struct EpisodeGroupLookup: Hashable, Sendable {
+    let seriesID: String
+    let libraryID: String?
+
+    init(seriesID: String, libraryID: String?) {
+        self.seriesID = seriesID
+        self.libraryID = libraryID
+    }
+
+    init?(card: CatalogCard, libraryID: String?) {
+        guard card.isEpisode, card.seasonNumber != nil, let id = card.seriesID, !id.isEmpty else { return nil }
+        self.init(seriesID: id, libraryID: libraryID)
+    }
+}
+
 extension HomeClient {
+    func namingEpisodeGroups(in layout: HomeLayout, scope: ProfileScope) async -> HomeLayout {
+        let lookups = layout.includedSections.flatMap { row in
+            row.items.compactMap { EpisodeGroupLookup(card: $0, libraryID: row.libraryID) }
+        }
+        let groups = await episodeGroups(for: lookups, scope: scope)
+        let sections = layout.includedSections.map { row in
+            row.withItems(applyingEpisodeGroups(groups, to: row.items, libraryID: row.libraryID))
+        }
+        return HomeLayout(sections: layout.sections, includedSections: sections)
+    }
+
     /// Episode cards carry a series ID and a group number. Look up each parent
     /// once for this page, with limited concurrency and no artwork preparation.
     func namingEpisodeGroups(
         in cards: [CatalogCard], scope: ProfileScope, libraryID: String? = nil
     ) async -> [CatalogCard] {
-        let seriesIDs = Set(cards.compactMap { card -> String? in
-            guard card.isEpisode, card.seasonNumber != nil, let id = card.seriesID, !id.isEmpty else { return nil }
-            return id
-        })
-        guard !seriesIDs.isEmpty else { return cards }
+        let lookups = cards.compactMap { EpisodeGroupLookup(card: $0, libraryID: libraryID) }
+        let groups = await episodeGroups(for: lookups, scope: scope)
+        return applyingEpisodeGroups(groups, to: cards, libraryID: libraryID)
+    }
 
-        let groups = await episodeGroups(for: seriesIDs, scope: scope, libraryID: libraryID)
+    private func applyingEpisodeGroups(
+        _ groups: [EpisodeGroupLookup: [Int: SeasonSummary]], to cards: [CatalogCard], libraryID: String?
+    ) -> [CatalogCard] {
+        guard !groups.isEmpty else { return cards }
         return cards.map { card in
-            guard card.isEpisode, let id = card.seriesID, let number = card.seasonNumber,
-                  let group = groups[id]?[number] else { return card }
+            guard let lookup = EpisodeGroupLookup(card: card, libraryID: libraryID), let number = card.seasonNumber,
+                  let group = groups[lookup]?[number] else { return card }
             var named = card
             named.episodeGroupTitle = group.title
             named.episodeGroupIsSpecials = group.isSpecials
@@ -31,26 +59,36 @@ extension HomeClient {
     func episodeGroups(
         for seriesIDs: Set<String>, scope: ProfileScope, libraryID: String? = nil
     ) async -> [String: [Int: SeasonSummary]] {
-        await withTaskGroup(of: (String?, [Int: SeasonSummary]?).self) { tasks in
-            guard !seriesIDs.isEmpty else { return [:] }
+        let lookups = seriesIDs.sorted().map { EpisodeGroupLookup(seriesID: $0, libraryID: libraryID) }
+        let groups = await episodeGroups(for: lookups, scope: scope)
+        return Dictionary(uniqueKeysWithValues: groups.map { ($0.key.seriesID, $0.value) })
+    }
+
+    private func episodeGroups(
+        for lookups: [EpisodeGroupLookup], scope: ProfileScope
+    ) async -> [EpisodeGroupLookup: [Int: SeasonSummary]] {
+        guard !lookups.isEmpty, !Task.isCancelled else { return [:] }
+        var seen = Set<EpisodeGroupLookup>()
+        let unique = lookups.filter { seen.insert($0).inserted }
+        return await withTaskGroup(of: (EpisodeGroupLookup?, [Int: SeasonSummary]?).self) { tasks in
             tasks.addTask {
                 try? await Task.sleep(for: .seconds(2))
                 return (nil, nil)
             }
-            var pending = seriesIDs.sorted().makeIterator()
+            var pending = unique.makeIterator()
             for _ in 0..<4 {
-                guard let id = pending.next() else { break }
-                tasks.addTask { await (id, self.readEpisodeGroups(seriesID: id, scope: scope, libraryID: libraryID)) }
+                guard let lookup = pending.next() else { break }
+                tasks.addTask { await (lookup, self.readEpisodeGroups(for: lookup, scope: scope)) }
             }
-            var remaining = seriesIDs.count
-            var results: [String: [Int: SeasonSummary]] = [:]
-            for await (id, seasons) in tasks {
-                guard let id, !Task.isCancelled else { break }
-                results[id] = seasons
+            var remaining = unique.count
+            var results: [EpisodeGroupLookup: [Int: SeasonSummary]] = [:]
+            for await (lookup, seasons) in tasks {
+                guard let lookup, !Task.isCancelled else { break }
+                results[lookup] = seasons
                 remaining -= 1
                 if remaining == 0 { break }
                 if let next = pending.next() {
-                    tasks.addTask { await (next, self.readEpisodeGroups(seriesID: next, scope: scope, libraryID: libraryID)) }
+                    tasks.addTask { await (next, self.readEpisodeGroups(for: next, scope: scope)) }
                 }
             }
             tasks.cancelAll()
@@ -59,13 +97,13 @@ extension HomeClient {
     }
 
     private func readEpisodeGroups(
-        seriesID: String, scope: ProfileScope, libraryID: String?
+        for lookup: EpisodeGroupLookup, scope: ProfileScope
     ) async -> [Int: SeasonSummary]? {
         var components = URLComponents(
-            url: TitleRequestURL.seasons(seriesID: seriesID, baseURL: scope.baseURL),
+            url: TitleRequestURL.seasons(seriesID: lookup.seriesID, baseURL: scope.baseURL),
             resolvingAgainstBaseURL: false)
         var query = [URLQueryItem(name: "include_artwork", value: "false")]
-        if let libraryID { query.append(URLQueryItem(name: "library_id", value: libraryID)) }
+        if let libraryID = lookup.libraryID { query.append(URLQueryItem(name: "library_id", value: libraryID)) }
         components?.queryItems = query
         guard let url = components?.url,
               let list = try? await get(

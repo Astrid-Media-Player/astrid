@@ -50,6 +50,42 @@ struct EpisodeGroupNamingTests {
     }
 
     @Test
+    func includedRowsShareGroupLookupsWithinEachLibraryScope() async throws {
+        let card = """
+        {"content_id":"e1","type":"episode","title":"The Crossing",
+         "series_id":"show","season_number":1,"episode_number":2}
+        """
+        let host = SiloStubHost([
+            .json(200, """
+            {"sections":[{"id":"a"},{"id":"b"},{"id":"c"},{"id":"d"}],"included_sections":[
+              {"id":"b","library_id":"one","items":[\(card)]},
+              {"id":"a","library_id":"one","items":[\(card)]},
+              {"id":"c","library_id":"two","items":[\(card)]},
+              {"id":"d","items":[\(card)]}
+            ]}
+            """),
+            .json(200, """
+            {"items":[{"content_id":"group-1","season_number":1,"title":"Series 1","episode_count":2}]}
+            """)
+        ])
+        defer { host.tearDown() }
+        let client = HomeClient(session: SiloStubProtocol.session(), diagnostics: SiloDiagnostics())
+        let scope = ProfileScope(baseURL: host.baseURL, accessToken: "tok", profileID: "p-viewer", profileToken: nil)
+
+        let layout = try await client.layout(scope, includeCards: 4, itemLimit: 10, posterWidth: nil)
+
+        #expect(layout.orderedRows.map(\.id) == ["a", "b", "c", "d"])
+        #expect(layout.orderedRows.compactMap { $0.items.first?.episodeLabel } ==
+            Array(repeating: "Series 1 Episode 2", count: 4))
+        let requests = host.captured.dropFirst()
+        #expect(requests.count == 3)
+        #expect(requests.allSatisfy { $0.url.path == "/api/v2/catalog/series/show/seasons" })
+        #expect(Set(requests.compactMap { $0.url.query }) == [
+            "include_artwork=false", "include_artwork=false&library_id=one", "include_artwork=false&library_id=two"
+        ])
+    }
+
+    @Test
     @MainActor
     func episodeCardsJoinGroupingMetadataBeforeCrossingTheBridge() async throws {
         let host = "episode-groups-\(UUID().uuidString.lowercased()).test"

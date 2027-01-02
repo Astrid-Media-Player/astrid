@@ -163,12 +163,7 @@ final class HomeClient: HomeReading, @unchecked Sendable {
         components?.queryItems = query
         guard let url = components?.url else { throw SiloAPIError.malformedProblem(statusCode: 0) }
         let layout = try await get(url, scope: scope, decoding: HomeLayout.self, operationName: "getHomeLayout")
-        var sections: [HomeSection] = []
-        for row in layout.includedSections {
-            let cards = await namingEpisodeGroups(in: row.items, scope: scope, libraryID: row.libraryID)
-            sections.append(row.withItems(cards))
-        }
-        return HomeLayout(sections: layout.sections, includedSections: sections)
+        return await namingEpisodeGroups(in: layout, scope: scope)
     }
 
     func sectionItems(sectionID: String, _ scope: ProfileScope, itemLimit: Int?) async throws -> HomeSection {
