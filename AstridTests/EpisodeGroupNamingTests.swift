@@ -97,7 +97,8 @@ struct EpisodeGroupNamingTests {
         defer { SiloStubRegistry.shared.remove(host: host) }
         let cards = try JSONDecoder().decode([CatalogCard].self, from: Data("""
         [
-          {"content_id":"e1","type":"episode","title":"The Crossing","series_id":"show","season_number":1,"episode_number":2},
+          {"content_id":"e1","type":"episode","title":"The Crossing","series_title":"Show",
+           "series_id":"show","season_number":1,"episode_number":2},
           {"content_id":"e2","type":"episode","title":"A New Day","series_id":"show","season_number":2,"episode_number":1}
         ]
         """.utf8))

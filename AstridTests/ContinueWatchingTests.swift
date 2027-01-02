@@ -49,12 +49,13 @@ struct ContinueWatchingTests {
     }
 
     /// With no series title the card cannot pretend to know the show, so it
-    /// falls back to its own name rather than showing nothing.
-    @Test
-    func anEpisodeWithoutASeriesTitleFallsBackToItsOwnName() {
-        let card = episode(seriesTitle: nil)
+    /// falls back to its own name, said once, with the number underneath.
+    @Test(arguments: [nil, ""])
+    func anEpisodeWithoutASeriesTitleFallsBackToItsOwnName(seriesTitle: String?) {
+        let card = episode(seriesTitle: seriesTitle)
         #expect(card.headline == "Half Loop")
-        #expect(card.subtitle == "Season 1 Episode 2 · Half Loop")
+        #expect(card.subtitle == "Season 1 Episode 2")
+        #expect(episode(seriesTitle: seriesTitle, season: nil, episode: nil).subtitle == nil)
     }
 
     /// A film is unchanged: its own title leads, its year follows.

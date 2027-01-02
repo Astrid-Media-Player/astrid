@@ -1708,7 +1708,16 @@ cached favourites grid natively (`favoritesDidChange`) and the Frontend
 re-reads the grid; the same change propagates the confirmed flag to every
 other cached title page of that item, mirroring `propagateConfirmedWatchlist`.
 
-Operations called: `listFavorites` (`GET /api/v2/favorites`), `addFavorite`
+Silo servers before silo-server#5415 (2026-11-28) send favourite and watchlist
+episodes with only their own `title`: no `series_title`, `series_id` or
+numbering. `HomeClient.completingEpisodes` reads those episodes with
+`getCatalogItem`, six at a time, and takes only the series and numbering from
+the answer. Those servers predate `items_batch`. Complete pages need no extra
+read. The list waits at most three seconds for them. An episode whose series stays unknown shows its own title once, with its
+number underneath when known.
+
+Operations called: `listFavorites` (`GET /api/v2/favorites`), `getCatalogItem`
+(only for an episode sent without its series), `addFavorite`
 (`PUT /api/v2/favorites/{item_id}`) and `deleteFavorite`
 (`DELETE /api/v2/favorites/{item_id}`).
 
