@@ -37,10 +37,11 @@ export function reasonFrom(error: unknown): string | undefined {
  * The name toasts use for the item a card action changed. An episode card
  * shows its show's name as the headline (and its episode line as the
  * subtitle); the action changed the episode, so the toast names the episode
- * rather than the show.
+ * rather than the show. Without a known show the headline is already the
+ * episode's title, and the subtitle only its number.
  */
 export function cardActionName(card: CatalogCardPayload): string {
-  if (card.kind === "episode") {
+  if (card.kind === "episode" && card.seriesTitle) {
     if (card.subtitle) return card.subtitle;
     if (card.title) return card.title;
   }
