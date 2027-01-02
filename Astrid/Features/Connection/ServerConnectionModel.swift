@@ -20,16 +20,21 @@ final class ServerConnectionModel {
             inputFailure = nil
             showsAddressConflict = false
             attempts = []
+            connectedServer = nil
         }
     }
 
     /// Why the address was not accepted or did not connect.
     private(set) var inputFailure: InputFailure?
     var errorMessage: String? { inputFailure?.message }
-    /// Plain-HTTP notice. Stays up for as long as traffic would be unencrypted.
-    private(set) var transportWarning: String?
+    nonisolated enum TransportNotice: String, Codable, Sendable {
+        case automaticHTTP
+        case unencryptedHTTP
+    }
+
+    private(set) var transportNotice: TransportNotice?
     private(set) var isConnecting = false
-    /// The verified server, once one has answered and been saved.
+    /// The verified server, saved only once its setup is complete.
     private(set) var connectedServer: VerifiedServer?
     /// Set when the address belongs to a different Silo deployment than a
     /// server already saved, so the two cannot share one local record.
@@ -67,11 +72,11 @@ final class ServerConnectionModel {
     func refreshPreview() {
         candidateURLs = (try? ServerAddressFormatter.candidateURLs(for: input)) ?? []
         if candidateURLs.first?.scheme == "http" {
-            transportWarning = L10n.string("Traffic to this address is not encrypted. Only use plain HTTP on a network you trust.")
+            transportNotice = .unencryptedHTTP
         } else if candidateURLs.contains(where: ServerAddressFormatter.isUnencrypted) {
-            transportWarning = L10n.string("Astrid tries HTTPS first. HTTP fallback is unencrypted.")
+            transportNotice = .automaticHTTP
         } else {
-            transportWarning = nil
+            transportNotice = nil
         }
     }
 
@@ -178,8 +183,14 @@ final class ServerConnectionModel {
         recordAttempts(outcome.failures)
         if let verified = outcome.verified {
             recordSuccess(at: verified.address.url)
-            finishSaving(verified, modelContext: modelContext)
+            if verified.needsSetup {
+                connectedServer = verified
+            } else {
+                connectedServer = nil
+                finishSaving(verified, modelContext: modelContext)
+            }
         } else if let refusal = outcome.refusal {
+            connectedServer = nil
             inputFailure = ServerConnectionMessage.failure(for: refusal)
         }
     }

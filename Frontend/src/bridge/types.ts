@@ -854,7 +854,7 @@ export interface ConnectionState {
   errorMessage?: string;
   /** The fields `errorMessage` belongs to; empty for the whole form. */
   errorFields?: InputFieldName[];
-  transportWarning?: string;
+  transportNotice?: "automaticHTTP" | "unencryptedHTTP";
   candidates: string[];
   attempts: ConnectionAttemptPayload[];
   connectedServer?: ConnectedServerPayload;

@@ -27,7 +27,7 @@ import "../styles/systemDisplay.css";
 
 type BootState =
   | { phase: "loading" }
-  | { phase: "ready"; snapshot: AppStateSnapshot }
+  | { phase: "ready"; snapshot: AppStateSnapshot; session: number }
   | { phase: "error"; message: string };
 
 export function App() {
@@ -60,8 +60,10 @@ function AppBoot() {
   const bridge = useBridge();
   const [state, setState] = useState<BootState>({ phase: "loading" });
   useLayoutEffect(() => connectNativeToasts(bridge), [bridge]);
+  const sessionVersion = state.phase === "ready" ? state.session : 0;
   const snapshot = state.phase === "ready" ? state.snapshot : undefined;
   useLayoutEffect(clearToasts, [
+    sessionVersion,
     snapshot?.server?.baseURL,
     snapshot?.account?.id,
     snapshot?.profile?.id,
@@ -72,14 +74,18 @@ function AppBoot() {
 
   useEffect(() => {
     const session = new SessionService(bridge);
-    const applySnapshot = (snapshot: AppStateSnapshot) => {
+    const applySnapshot = (snapshot: AppStateSnapshot, newSession = false) => {
       // The snapshot carries the resolved interface language (the acting
       // profile's `ui.app_language`, matched against the shipped languages).
       if (snapshot.language) applyResolvedLanguage(snapshot.language);
-      setState({ phase: "ready", snapshot });
+      setState((previous) => ({
+        phase: "ready",
+        snapshot,
+        session: (previous.phase === "ready" ? previous.session : 0) + Number(newSession),
+      }));
     };
 
-    const unsubscribeSnapshot = session.onSnapshot(applySnapshot);
+    const unsubscribeSnapshot = session.onSnapshot((snapshot) => applySnapshot(snapshot, true));
     const unsubscribeChanged = session.onStateChanged(applySnapshot);
     // A language change after a mounted screen (the preference changed, or
     // the profile/session changed) arrives as `app.languageChanged`.
@@ -94,7 +100,7 @@ function AppBoot() {
         // already delivered before this promise resolved, keep the state.
         session.getState().then((snapshot) => {
           setState((previous) =>
-            previous.phase === "loading" ? { phase: "ready", snapshot } : previous,
+            previous.phase === "loading" ? { phase: "ready", snapshot, session: 0 } : previous,
           );
           if (snapshot.language) applyResolvedLanguage(snapshot.language);
         });
@@ -117,7 +123,7 @@ function AppBoot() {
     case "error":
       return <ProblemState detail={state.message} onRetry={() => window.location.reload()} />;
     case "ready":
-      return <AppShell snapshot={state.snapshot} />;
+      return <AppShell snapshot={state.snapshot} session={state.session} />;
   }
 }
 

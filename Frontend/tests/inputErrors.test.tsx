@@ -118,7 +118,8 @@ it("keeps a connection failure off the credentials", async () => {
   await render(<SignInScreen />, async () =>
     signIn({ errorMessage: "The server could not be reached.", errorFields: [] }),
   );
-  expect(document.querySelector('[role="alert"]')?.textContent).toBe(
+  expect(document.querySelector('[role="alert"] strong')?.textContent).toBe("Couldn’t sign in");
+  expect(document.querySelector('[role="alert"]')?.textContent).toContain(
     "The server could not be reached.",
   );
   expect(document.querySelector("[aria-invalid]")).toBeNull();

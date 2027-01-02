@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useBridge } from "../../app/BridgeContext";
 import { Commands, type SavedServerRow } from "../../bridge/types";
 import { Notice } from "../../components/common/Notice";
 import { Button } from "../../components/common/Button";
 import { Icon } from "../../components/common/Icon";
+import { Tooltip } from "../../components/common/Tooltip";
 import { ConfirmDialog } from "../../components/common/ConfirmDialog";
 import { useDialogTransition } from "../../hooks/useDialogTransition";
 import { useFocusTrap } from "../../hooks/useFocusTrap";
@@ -30,8 +31,13 @@ export function ServerManager({
   const [editing, setEditing] = useState<SavedServerRow>();
   const [removal, setRemoval] = useState<SavedServerRow>();
   const [busy, setBusy] = useState(false);
+  const [awaitingSession, setAwaitingSession] = useState(false);
   const [switching, setSwitching] = useState<string>();
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<"list" | "change">();
+  const [listRequest, setListRequest] = useState(0);
+  const editorTrigger = useRef<HTMLButtonElement>();
+  const editingServer = adding || editing !== undefined;
+  const blocked = busy || awaitingSession;
 
   useEffect(() => {
     let live = true;
@@ -41,12 +47,20 @@ export function ServerManager({
         if (live) setServers(rows);
       })
       .catch(() => {
-        if (live) setFailed(true);
+        if (live) setFailed("list");
       });
     return () => {
       live = false;
     };
-  }, [bridge]);
+  }, [bridge, listRequest]);
+
+  useLayoutEffect(() => {
+    if (editingServer || closing || !editorTrigger.current) return;
+    const trigger = editorTrigger.current;
+    editorTrigger.current = undefined;
+    if (trigger.isConnected) trigger.focus();
+    else ref.current?.focus();
+  }, [closing, editingServer]);
 
   // The control in use can leave with its view, such as Back or a forgotten
   // server. Keep focus in the dialog so that Escape and Tab still work.
@@ -55,50 +69,50 @@ export function ServerManager({
   });
 
   const change = async (action: "switch" | "forget", server: SavedServerRow) => {
-    if (busy) return;
+    if (blocked) return;
     setBusy(true);
     if (action === "switch") setSwitching(server.address);
-    setFailed(false);
+    setFailed(undefined);
     try {
       const rows = await bridge.send<SavedServerRow[] | null>(Commands.manageServers, {
         action,
         address: server.address,
       });
-      if (!rows?.length) {
-        onClose();
-        return;
+      if (rows) {
+        setServers(rows);
+        setSwitching(undefined);
+      } else {
+        setAwaitingSession(true);
       }
-      setServers(rows);
     } catch {
-      setFailed(true);
-    } finally {
       setSwitching(undefined);
+      setFailed("change");
+    } finally {
       setBusy(false);
     }
   };
 
   const back = () => {
-    if (busy || removal || closing) return;
+    if (blocked || removal || closing) return;
     if (adding || editing) {
       setAdding(false);
       setEditing(undefined);
-      ref.current?.focus();
     } else onClose();
   };
 
   // Correcting the active server restarts the session behind this dialog.
   const saved = async () => {
-    if (editing?.active) {
-      onClose();
+    if (adding || editing?.active) {
+      setAwaitingSession(true);
       return;
     }
-    setEditing(undefined);
-    ref.current?.focus();
     try {
       setServers(await bridge.send<SavedServerRow[]>(Commands.manageServers, { action: "list" }));
     } catch {
-      setFailed(true);
+      setServers(undefined);
+      setFailed("list");
     }
+    setEditing(undefined);
   };
 
   return createPortal(
@@ -118,7 +132,7 @@ export function ServerManager({
           aria-labelledby="servers-title"
           tabIndex={-1}
           onKeyDown={(event) => {
-            if (event.key === "Escape") {
+            if (event.key === "Escape" && !event.defaultPrevented) {
               event.stopPropagation();
               back();
             }
@@ -131,11 +145,14 @@ export function ServerManager({
                 variant="subtle"
                 size="sm"
                 aria-label={t("Back to servers")}
-                disabled={busy}
+                disabled={blocked}
+                showTooltip={false}
                 onClick={back}
               />
             ) : (
-              <img src={mark} alt="" width={14} height={24} />
+              <span className="astrid-servers__mark">
+                <img src={mark} alt="" width={14} height={24} />
+              </span>
             )}
             <h2 className="astrid-dialog__title" id="servers-title">
               {editing ? t("Edit server address") : adding ? t("Add server") : t("Servers")}
@@ -147,22 +164,24 @@ export function ServerManager({
             className="astrid-dialog__close"
             aria-label={t("Close")}
             showTooltip={false}
-            disabled={busy}
+            disabled={blocked}
             onClick={onClose}
           />
-          {adding || editing ? (
-            <ConnectionScreen
-              embedded
-              editing={editing?.address}
-              onSaved={editing ? () => void saved() : undefined}
-              onBusy={setBusy}
-            />
-          ) : (
-            <>
+          <div className="astrid-servers__body">
+            {editingServer ? (
+              <ConnectionScreen
+                embedded
+                handoff={awaitingSession}
+                editing={editing?.address}
+                onSaved={saved}
+                onBusy={setBusy}
+              />
+            ) : null}
+            <div className="astrid-servers__overview" hidden={editingServer}>
               {!servers && !failed ? (
                 <span className="astrid-servers__status" role="status">
                   <Spinner />
-                  {t("Loading…")}
+                  {t("Loading saved servers…")}
                 </span>
               ) : null}
               {servers?.length === 0 ? (
@@ -176,12 +195,13 @@ export function ServerManager({
                     <ServerRow
                       key={server.address}
                       server={server}
-                      busy={busy}
+                      busy={blocked}
                       switching={switching === server.address}
                       unavailable={server.active && unavailable}
                       onSelect={() => (server.active ? onClose() : void change("switch", server))}
-                      onEdit={() => {
-                        setFailed(false);
+                      onEdit={(trigger) => {
+                        editorTrigger.current = trigger;
+                        setFailed(undefined);
                         setEditing(server);
                       }}
                       onForget={() => setRemoval(server)}
@@ -190,24 +210,45 @@ export function ServerManager({
                 </ul>
               ) : null}
               {failed ? (
-                <Notice tone="error">
-                  {t("Couldn’t update saved servers. Check Keychain access and try again.")}
+                <Notice
+                  tone="error"
+                  action={
+                    failed === "list" ? (
+                      <Button
+                        variant="subtle"
+                        onClick={() => {
+                          setFailed(undefined);
+                          setListRequest((value) => value + 1);
+                        }}
+                      >
+                        {t("Try again")}
+                      </Button>
+                    ) : undefined
+                  }
+                >
+                  <strong>
+                    {failed === "list"
+                      ? t("Couldn’t load saved servers")
+                      : t("Couldn’t update saved servers")}
+                  </strong>
+                  {failed === "change" ? <span>{t("Try again.")}</span> : null}
                 </Notice>
               ) : null}
               <Button
                 className="astrid-servers__add"
                 variant="subtle"
                 icon="plus"
-                disabled={busy}
-                onClick={() => {
-                  setFailed(false);
+                disabled={blocked}
+                onClick={(event) => {
+                  editorTrigger.current = event.currentTarget;
+                  setFailed(undefined);
                   setAdding(true);
                 }}
               >
                 {t("Add server")}
               </Button>
-            </>
-          )}
+            </div>
+          </div>
         </div>
       </div>
       {removal ? (
@@ -245,7 +286,7 @@ function ServerRow({
   switching: boolean;
   unavailable: boolean;
   onSelect: () => void;
-  onEdit: () => void;
+  onEdit: (trigger: HTMLButtonElement) => void;
   onForget: () => void;
 }) {
   const bridge = useBridge();
@@ -266,49 +307,63 @@ function ServerRow({
     };
   }, [address, bridge]);
 
-  const warning = address.startsWith("http://")
-    ? t("Unencrypted HTTP. Others on the network could read your password and activity.")
-    : undefined;
+  const warning = address.startsWith("http://") ? t("Unencrypted HTTP") : undefined;
   const label = name ? t("{name}, {address}", { name, address }) : address;
-  const status = switching ? t("Switching…") : unavailable ? t("Server unavailable") : undefined;
+  const status = switching
+    ? t("Switching…")
+    : unavailable
+      ? t("Server unavailable")
+      : active
+        ? t("Current server")
+        : undefined;
   return (
     <li>
-      <Button
-        variant="subtle"
-        className="astrid-servers__select"
-        aria-current={active || undefined}
-        aria-label={
-          active
-            ? t("{server}, active server", { server: label })
-            : t("Switch to {server}", { server: label })
+      <Tooltip
+        content={
+          warning ? <span>{t("{address} · {warning}", { address, warning })}</span> : undefined
         }
-        aria-description={[warning, status].filter(Boolean).join(" ") || undefined}
-        title={warning}
-        disabled={busy}
-        onClick={onSelect}
+        clippedText={
+          warning
+            ? undefined
+            : (trigger) => trigger.querySelector(".astrid-servers__address > span")
+        }
       >
-        <span className="astrid-servers__details">
-          {name ? <bdi>{name}</bdi> : null}
-          <span className="astrid-servers__address" dir="ltr">
-            {warning ? <Icon name="unlock" size={16} /> : null}
-            <span>{address}</span>
-          </span>
-          {status ? (
-            <span role="status" className="astrid-servers__state">
-              {switching ? <Spinner /> : null}
-              {status}
+        <Button
+          variant="subtle"
+          className="astrid-servers__select"
+          aria-current={active || undefined}
+          aria-label={
+            active
+              ? t("{server}, active server", { server: label })
+              : t("Switch to {server}", { server: label })
+          }
+          aria-description={[warning, status].filter(Boolean).join(" ") || undefined}
+          disabled={busy}
+          onClick={onSelect}
+        >
+          <span className="astrid-servers__details">
+            {name ? <bdi>{name}</bdi> : null}
+            <span className="astrid-servers__address" dir="ltr">
+              {warning ? <Icon name="unlock" size={16} /> : null}
+              <span>{address}</span>
             </span>
-          ) : null}
-        </span>
-        {active ? <Icon name="check" size={17} /> : null}
-      </Button>
+            {status ? (
+              <span role="status" className="astrid-servers__state">
+                {switching ? <Spinner /> : null}
+                {status}
+              </span>
+            ) : null}
+          </span>
+          {active ? <Icon name="check" size={17} /> : null}
+        </Button>
+      </Tooltip>
       <Button
         variant="subtle"
         size="sm"
         icon="pencil"
         disabled={busy}
         aria-label={t("Edit address of {address}", { address })}
-        onClick={onEdit}
+        onClick={(event) => onEdit(event.currentTarget)}
       />
       <Button
         className="astrid-servers__forget"

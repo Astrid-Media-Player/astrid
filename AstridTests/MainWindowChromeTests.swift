@@ -1,4 +1,5 @@
 import AppKit
+import SwiftData
 import SwiftUI
 import Testing
 import WebKit
@@ -16,6 +17,23 @@ struct MainWindowChromeTests {
         webView.cacheDisplay(in: webView.bounds, to: bitmap)
         let pixel = try #require(bitmap.colorAt(x: 16, y: 16))
         #expect(pixel.alphaComponent == 0)
+    }
+
+    @Test func switchingSessionsReusesTheHostedWebView() throws {
+        let container = try ModelContainer(for: SavedServer.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let first = WebSessionController(modelContext: container.mainContext, openExternal: { _ in })
+        let host = WebHostView(controller: first, openExternal: { _ in }, source: nil)
+        let webView = try #require(host.subviews.first as? WKWebView)
+        first.stop()
+        let second = WebSessionController(modelContext: container.mainContext, openExternal: { _ in })
+        defer { second.stop() }
+
+        host.replaceSession(with: second)
+
+        #expect(host.subviews.first === webView)
+        #expect(first.emit == nil)
+        #expect(second.emit != nil)
+        #expect(second.webRuntimeStatus.nativeBridge == .installed)
     }
 
     @Test func tabReachesButtonsAndLinks() {

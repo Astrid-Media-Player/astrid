@@ -20,7 +20,7 @@ nonisolated struct WebConnectionState: Codable, Equatable, Sendable {
     let port: String
     let isConnecting: Bool
     let errorMessage: String?
-    let transportWarning: String?
+    let transportNotice: ServerConnectionModel.TransportNotice?
     let candidates: [String]
     let attempts: [WebConnectionAttempt]
     let connectedServer: WebConnectedServer?
@@ -31,7 +31,7 @@ nonisolated struct WebConnectionState: Codable, Equatable, Sendable {
         port: String,
         isConnecting: Bool,
         errorMessage: String?,
-        transportWarning: String?,
+        transportNotice: ServerConnectionModel.TransportNotice?,
         candidates: [String],
         attempts: [WebConnectionAttempt],
         connectedServer: WebConnectedServer?
@@ -42,7 +42,7 @@ nonisolated struct WebConnectionState: Codable, Equatable, Sendable {
         self.port = port
         self.isConnecting = isConnecting
         self.errorMessage = errorMessage
-        self.transportWarning = transportWarning
+        self.transportNotice = transportNotice
         self.candidates = candidates
         self.attempts = attempts
         self.connectedServer = connectedServer

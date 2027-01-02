@@ -47,19 +47,24 @@ struct ContentView: View {
         Group {
             if let controller = webController {
                 WebRootView(controller: controller)
-                    .id(ObjectIdentifier(controller))
                     .onChange(of: controller.reloadServer) { _, reload in
                         guard reload else { return }
+                        let runtime = controller.webRuntimeStatus
+                        controller.emit = nil
                         controller.resetAppLanguageToDevice()
                         controller.stop()
-                        webController = WebSessionController(
+                        let next = WebSessionController(
                             modelContext: modelContext,
                             openExternal: { url in _ = NSWorkspace.shared.open(url) },
                             updates: windowDelegate?.updates
                         )
+                        next.webRuntimeStatus = runtime
+                        webController = next
                     }
                     .focusedSceneValue(\.sessionController, controller)
-                    .onAppear { windowDelegate?.dockController = controller }
+                    .onChange(of: ObjectIdentifier(controller), initial: true) {
+                        windowDelegate?.dockController = controller
+                    }
                     .onChange(of: dockProgress, initial: true) { _, percent in
                         PlaybackDock.update(percent)
                     }
@@ -118,7 +123,7 @@ private struct WebRootView: View {
         .onChange(of: controller.playback.phoneRemote.connected) {
             controller.emitEvent(WebBridgeEvents.phoneRemoteChanged, controller.phoneRemoteSettings)
         }
-        .onAppear {
+        .onChange(of: ObjectIdentifier(controller), initial: true) {
             if let container = controller.playback.playbackContainer {
                 controller.playback.phoneRemote.restore(from: PhoneRemoteStore(container: container))
             }

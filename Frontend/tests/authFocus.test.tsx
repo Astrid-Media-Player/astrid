@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { AppShell } from "../src/app/AppShell";
 import { BridgeProvider } from "../src/app/BridgeContext";
 import { BridgeClient } from "../src/bridge/client";
 import { Commands, Events } from "../src/bridge/types";
@@ -21,7 +22,10 @@ afterEach(() => {
 /** Renders a screen over a bridge whose replies and events the test controls. */
 async function render(screen: ReactNode, replies: Record<string, unknown> = {}) {
   const handlers = new Map<string, Set<(payload: unknown) => void>>();
-  const send = vi.fn(async (command: string, _payload?: unknown) => replies[command]);
+  const send = vi.fn(async (command: string, payload?: unknown) => {
+    const reply = replies[command];
+    return typeof reply === "function" ? reply(payload) : reply;
+  });
   const client = new BridgeClient({
     send,
     on: (event: string, handler: (payload: unknown) => void) => {
@@ -33,11 +37,13 @@ async function render(screen: ReactNode, replies: Record<string, unknown> = {}) 
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
   unmount = () => act(() => root.unmount());
-  await act(async () => root.render(<BridgeProvider bridge={client}>{screen}</BridgeProvider>));
+  const update = async (next: ReactNode) =>
+    act(async () => root.render(<BridgeProvider bridge={client}>{next}</BridgeProvider>));
+  await update(screen);
   const emit = (event: string, payload: unknown) =>
     act(async () => handlers.get(event)?.forEach((handler) => handler(payload)));
   const sent = (command: string) => send.mock.calls.filter(([name]) => name === command);
-  return { emit, sent, replies };
+  return { emit, sent, replies, update, container };
 }
 
 const field = (label: string) => {
@@ -94,20 +100,20 @@ describe("connecting", () => {
     expect(sent(Commands.connect)).toHaveLength(1);
     expect(button("Connect").getAttribute("aria-busy")).toBe("true");
 
-    // Cancel waits for the spinner and takes the closed disclosure's row.
+    // Cancel waits for the spinner while the disclosure remains available.
     const labels = () =>
       [...document.querySelectorAll("form button")].map(
         (item) => item.getAttribute("aria-label") ?? item.textContent,
       );
-    expect(labels()).toEqual(["Connecting…", "Advanced options"]);
+    expect(labels()).toEqual(["Advanced options", "Connecting…"]);
     await act(() => new Promise((resolve) => setTimeout(resolve, SLOW_WAIT_MS + 20)));
-    expect(labels()).toEqual(["Connecting…", "Cancel"]);
+    expect(labels()).toEqual(["Advanced options", "Connecting…", "Cancel"]);
     act(() => button("Cancel").focus());
     await emit(Events.connectionChanged, connection({ errorMessage: "Nothing answered." }));
     expect(button("Connect").querySelector(".astrid-spin")).toBeNull();
     expect(document.activeElement).toBe(field("Server address"));
     expect(field("Server address").value).toBe("silo.test");
-    expect(document.querySelector('[role="alert"]')?.textContent).toBe("Nothing answered.");
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain("Nothing answered.");
     expect(address.getAttribute("aria-invalid")).toBeNull();
 
     await type(address, "silo.example");
@@ -230,7 +236,7 @@ describe("signing in", () => {
     await emit(Events.signInChanged, signIn({ errorMessage: "The server could not be reached." }));
     expect(field("Password").value).toBe("secret");
     expect(field("Password").getAttribute("aria-invalid")).toBeNull();
-    expect(document.querySelector('.astrid-screen__error[role="alert"]')?.textContent).toBe(
+    expect(document.querySelector('.astrid-notice[role="alert"]')?.textContent).toContain(
       "The server could not be reached.",
     );
   });
@@ -274,11 +280,105 @@ it("keeps focus in the server manager after going back, so Escape still closes i
   await render(<ServerManager unavailable={false} onClose={onClose} />, {
     [Commands.manageServers]: [],
   });
-  await act(async () => button("Add server").click());
+  const addServer = button("Add server");
+  const dialog = document.querySelector('[role="dialog"]');
+  await act(async () => addServer.click());
   expect(document.activeElement).toBe(field("Server address"));
   await act(async () =>
     document.querySelector<HTMLElement>('[aria-label="Back to servers"]')!.click(),
   );
+  expect(document.querySelector('[role="dialog"]')).toBe(dialog);
+  expect(document.activeElement).toBe(addServer);
   await pressEscape();
   expect(onClose).toHaveBeenCalledOnce();
+});
+
+it("keeps the branded shell mounted through connection, sign-in loading, and a new server session", async () => {
+  const initial = { schema: "app.state.v1", stage: "connection" } as const;
+  const selected = {
+    ...initial,
+    stage: "signIn",
+    server: { baseURL: "https://silo.test" },
+  } as const;
+  const { container, update, emit, replies } = await render(<AppShell snapshot={initial} />, {
+    [Commands.signInState]: signIn({ stage: "loading" }),
+  });
+  const shell = container.querySelector(".astrid-auth");
+  const brand = shell?.querySelector("header");
+  await update(<AppShell snapshot={selected} />);
+  expect(container.querySelector(".astrid-auth")).toBe(shell);
+  expect(container.querySelector(".astrid-auth header")).toBe(brand);
+  expect(container.textContent).toContain("Checking sign-in methods…");
+
+  await emit(Events.signInChanged, signIn());
+  expect(document.activeElement).toBe(field("Username"));
+  await type(field("Username"), "laura");
+
+  replies[Commands.signInState] = signIn({ stage: "loading" });
+  await update(<AppShell snapshot={selected} session={1} />);
+  expect(container.querySelector(".astrid-auth header")).toBe(brand);
+  expect(container.querySelector("input")).toBeNull();
+  await emit(Events.signInChanged, signIn());
+  expect(field("Username").value).toBe("");
+});
+
+it("discloses connection attempts only when requested", async () => {
+  const { emit, container } = await render(<ConnectionScreen />);
+  await emit(
+    Events.connectionChanged,
+    connection({
+      transportNotice: "automaticHTTP",
+      errorMessage: "Nothing answered.",
+      attempts: [{ address: "https://silo.test", outcome: "failed", summary: "Nothing answered" }],
+    }),
+  );
+  expect(container.querySelector("[data-tone=neutral]")?.textContent).toContain(
+    "may try unencrypted HTTP",
+  );
+  const disclosure = container.querySelector<HTMLDetailsElement>("details");
+  expect(disclosure?.open).toBe(false);
+  expect(disclosure?.querySelector("summary")?.textContent).toBe("Connection details");
+});
+
+it("holds the setup guidance on the connection screen and verifies again on request", async () => {
+  const connectedServer = { baseURL: "https://silo.test", needsSetup: true, isEncrypted: true };
+  const { emit, sent, container } = await render(<ConnectionScreen />, {
+    [Commands.connect]: connection({ isConnecting: true }),
+  });
+  await type(field("Server address"), "silo.test");
+  await pressReturn(field("Server address"));
+  await emit(Events.connectionChanged, connection({ connectedServer }));
+  expect(container.textContent).toContain("Finish setting up Silo");
+  expect(button("Try again")).toBeTruthy();
+  await act(async () => button("Try again").click());
+  expect(sent(Commands.connect)).toHaveLength(2);
+  expect(container.textContent).toContain("Finish setting up Silo");
+});
+
+it("keeps server management in front until the replacement session is ready", async () => {
+  const initial = {
+    schema: "app.state.v1",
+    stage: "signIn",
+    server: { baseURL: "https://old.test" },
+  } as const;
+  const next = { ...initial, server: { baseURL: "https://new.test" } };
+  const { update, container } = await render(<AppShell snapshot={initial} />, {
+    [Commands.signInState]: signIn(),
+    [Commands.manageServers]: ({ action }: { action: string }) =>
+      action === "list" ? [{ address: next.server.baseURL, active: false }] : null,
+  });
+  await act(async () => button("Manage servers…").click());
+  const dialog = document.querySelector('[role="dialog"]');
+  const target = dialog?.querySelector<HTMLButtonElement>(
+    '[aria-label="Switch to https://new.test"]',
+  );
+  expect(target).toBeTruthy();
+  await act(async () => target?.click());
+  expect(dialog?.closest("[data-closing]")).toBeNull();
+  expect(container.querySelector(".astrid-shell")?.hasAttribute("inert")).toBe(true);
+
+  await update(<AppShell snapshot={next} session={1} />);
+  expect(dialog?.closest("[data-closing]")).toBeTruthy();
+  expect(container.querySelector(".astrid-shell")?.hasAttribute("inert")).toBe(false);
+  expect(container.querySelector(".astrid-server-link")?.textContent).toContain("new.test");
 });

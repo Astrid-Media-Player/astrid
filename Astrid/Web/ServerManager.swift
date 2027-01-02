@@ -171,9 +171,9 @@ extension WebSessionController {
         await model.waitForResult()
         guard serverDraft === model else { return nil }
         serverDraft = nil
-        if model.connectedServer != nil, let editing { serverNames[editing] = nil }
+        if model.connectedServer?.needsSetup == false, let editing { serverNames[editing] = nil }
         // Correcting another server's address leaves the current one in use.
-        if model.connectedServer != nil, editing == nil || editsActiveServer {
+        if model.connectedServer?.needsSetup == false, editing == nil || editsActiveServer {
             signInModel?.detach()
             reloadServer = true
         }

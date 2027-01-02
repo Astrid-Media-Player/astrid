@@ -107,8 +107,7 @@ enum ServerConnectionMessage {
             return L10n.string("Nothing answered at that address and port. Check the server is running and reachable.")
         case .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate,
              .serverCertificateNotYetValid, .serverCertificateHasUnknownRoot, .clientCertificateRejected:
-            let advice = L10n.string("Check the certificate, or connect over HTTP under Advanced Options.")
-            return L10n.string("The server's HTTPS certificate could not be trusted. {advice}", arguments: ["advice": advice])
+            return L10n.string("Astrid couldn’t verify the server’s HTTPS certificate. Ask your server admin to check it.")
         case .notConnectedToInternet, .networkConnectionLost, .internationalRoamingOff:
             return L10n.string("This Mac is not connected to a network.")
         default:

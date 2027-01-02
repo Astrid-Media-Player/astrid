@@ -8065,20 +8065,18 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   --surface-inset: var(--bg-toolbar);
   --tide-height: clamp(120px, 21vh, 240px);
 
-  justify-content: safe center;
-  padding-block: var(--space-6);
-  border-bottom: var(--tide-height) solid transparent;
-  background:
-    url("../assets/astrid-tide.svg") no-repeat bottom / 100% var(--tide-height) border-box;
+  justify-content: flex-start;
+  padding-block: clamp(var(--space-6), 12vh, 104px) var(--space-6);
+  background: url("../assets/astrid-tide.svg") no-repeat bottom / 100% var(--tide-height);
 }
 
 .astrid-auth > .astrid-screen__inner {
-  max-width: 360px;
+  max-width: 400px;
   flex-shrink: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
-.astrid-auth header,
+.astrid-auth__brand,
 .astrid-auth__code {
   display: grid;
   justify-items: center;
@@ -8096,10 +8094,120 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 }
 
 .astrid-auth__heading {
-  margin: var(--space-3) 0 0;
+  margin: 0;
+  font-size: var(--text-title2);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+}
+
+.astrid-auth__step,
+.astrid-servers__overview {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+}
+
+.astrid-auth__step > .astrid-server-link {
+  justify-content: flex-start;
+}
+
+:is(.astrid-auth__step, .astrid-servers) .astrid-notice {
+  align-items: flex-start;
+}
+
+/* Notice icons are 15px. Align them with the heading even when the detail wraps. */
+:is(.astrid-auth__step, .astrid-servers) .astrid-notice > svg {
+  margin-block-start: calc((1lh - 15px) / 2);
+}
+
+:is(.astrid-auth__step, .astrid-servers) .astrid-notice > .astrid-button {
+  align-self: center;
+}
+
+:is(.astrid-auth__step, .astrid-servers) .astrid-notice__text {
+  display: grid;
+  gap: var(--space-1);
+}
+
+:is(.astrid-auth__step, .astrid-servers) .astrid-notice__text > span,
+.astrid-auth__guidance,
+.astrid-auth__status,
+.astrid-auth__details {
   color: var(--text-secondary);
-  font-size: var(--text-callout);
-  font-weight: var(--weight-regular);
+  font-size: var(--text-caption);
+}
+
+.astrid-auth__guidance {
+  margin: 0;
+}
+
+.astrid-auth__status {
+  min-block-size: 55px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.astrid-auth__details summary {
+  cursor: pointer;
+  padding-block: var(--space-1);
+}
+
+.astrid-auth__details summary:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.astrid-auth__details ul {
+  margin-block: var(--space-1);
+  padding-inline-start: var(--space-5);
+}
+
+.astrid-auth__details li {
+  overflow-wrap: anywhere;
+}
+
+.astrid-auth__details li span {
+  display: block;
+  color: var(--text-tertiary);
+}
+
+.astrid-auth__step .astrid-auth__actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 0;
+  gap: 0;
+}
+
+.astrid-auth__step .astrid-auth__actions[data-cancellable] {
+  grid-template-columns: minmax(0, 1fr) 5.5em;
+  gap: var(--space-2);
+}
+
+.astrid-auth__cancel-slot > .astrid-button {
+  width: 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes astrid-auth-content-in {
+    from {
+      opacity: 0.84;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  .astrid-auth__step,
+  .astrid-auth__content,
+  .astrid-servers__overview:not([hidden]) {
+    animation: astrid-auth-content-in var(--motion-fast) both;
+  }
+
+  .astrid-auth__step .astrid-auth__actions {
+    transition:
+      grid-template-columns var(--motion-fast),
+      gap var(--motion-fast);
+  }
 }
 
 .astrid-auth .astrid-screen__title {
@@ -8148,28 +8256,14 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   flex: 1;
 }
 
-/* Cancel takes over a row that is there anyway, and waits for the spinner. */
+/* The password form uses an existing secondary action row for slow cancellation. */
 .astrid-auth .astrid-auth__cancel,
 .astrid-auth .astrid-connection-advanced > .astrid-advanced {
   min-height: 40px;
 }
 
-.astrid-auth__cancel:is(form > *) {
-  margin-block: calc(-1 * var(--space-2));
-}
-
-.astrid-auth__cancel {
-  animation: astrid-fade-in var(--motion-fast);
-}
-
 .astrid-auth__waiting:focus {
   outline: none;
-}
-
-.astrid-auth__waiting > [role="status"] {
-  flex: 1;
-  display: grid;
-  align-content: center;
 }
 
 .astrid-auth__code {
@@ -8195,6 +8289,7 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 }
 
 .astrid-server-link__address {
+  max-inline-size: 100%;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
@@ -8205,10 +8300,15 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 .astrid-server-link a {
   display: inline-flex;
   align-items: center;
+  max-inline-size: 100%;
   gap: var(--space-1);
   color: var(--accent-text);
   text-decoration: none;
   cursor: pointer;
+}
+
+.astrid-server-link a > svg {
+  flex: none;
 }
 
 .astrid-server-link a:hover,
@@ -8229,8 +8329,25 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 .astrid-servers .astrid-dialog {
   width: min(440px, 92vw);
   min-width: 0;
-  max-height: 85vh;
+  block-size: min(420px, 85vh);
   outline: none;
+}
+
+.astrid-servers__body {
+  min-block-size: 0;
+  overflow-y: auto;
+  margin-inline: calc(-1 * var(--space-1));
+  padding: var(--space-1);
+}
+
+.astrid-servers__overview[hidden] {
+  display: none;
+}
+
+.astrid-servers__mark {
+  display: grid;
+  place-items: center;
+  width: 28px;
 }
 
 .astrid-servers__heading,
@@ -8251,7 +8368,6 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   list-style: none;
   padding: var(--space-1);
   margin: calc(-1 * var(--space-1));
-  max-height: 45vh;
 }
 
 .astrid-servers__list li + li {
@@ -8309,6 +8425,13 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
   display: flex;
   align-items: center;
   gap: var(--space-1);
+}
+
+.astrid-servers__address > span {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .astrid-servers__address svg {

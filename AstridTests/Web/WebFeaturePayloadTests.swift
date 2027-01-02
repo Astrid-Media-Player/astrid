@@ -39,7 +39,7 @@ struct WebFeaturePayloadTests {
             port: "",
             isConnecting: false,
             errorMessage: nil,
-            transportWarning: nil,
+            transportNotice: .automaticHTTP,
             candidates: ["http://192.168.1.20:8090"],
             attempts: [.init(address: "http://192.168.1.20:8090", outcome: "connected", summary: "Connected")],
             connectedServer: .init(baseURL: "http://192.168.1.20:8090", serverID: "deployment-1", needsSetup: false, isEncrypted: false)
@@ -49,9 +49,10 @@ struct WebFeaturePayloadTests {
         // are actually encoded.
         #expect(Set(object.keys) == [
             "schema", "address", "transport", "port", "isConnecting",
-            "candidates", "attempts", "connectedServer", "hasSavedServers", "errorFields"
+            "transportNotice", "candidates", "attempts", "connectedServer", "hasSavedServers", "errorFields"
         ])
         #expect(object["schema"] as? String == "connection.state.v1")
+        #expect(object["transportNotice"] as? String == "automaticHTTP")
         let attempt = (object["attempts"] as? [[String: Any]])?.first
         #expect(attempt?["address"] as? String == "http://192.168.1.20:8090")
         #expect(attempt?["outcome"] as? String == "connected")
