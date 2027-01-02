@@ -5,30 +5,46 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>Astrid</title>
         <sparkle:bundleIdentifier>lewislarsen.Astrid</sparkle:bundleIdentifier>
         <item>
-            <title>0.16.0</title>
-            <pubDate>Fri, 01 Jan 2027 13:48:22 +0000</pubDate>
-            <link>https://github.com/Astrid-Media-Player/astrid/releases/tag/v0.16.0</link>
-            <sparkle:version>21</sparkle:version>
-            <sparkle:shortVersionString>0.16.0</sparkle:shortVersionString>
+            <title>0.17.0</title>
+            <pubDate>Sat, 02 Jan 2027 12:40:28 +0000</pubDate>
+            <link>https://github.com/Astrid-Media-Player/astrid/releases/tag/v0.17.0</link>
+            <sparkle:version>22</sparkle:version>
+            <sparkle:shortVersionString>0.17.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>15.8</sparkle:minimumSystemVersion>
             <description sparkle:format="markdown"><![CDATA[## What's Changed
 
-- You can choose a fallback subtitle language for playback when subtitles in your preferred language are unavailable.
-- The series page groups the current episode’s details and play button, and shows streaming progress when available.
-- Expandable sections in Settings, Downloads and the player animate when opened or closed, respecting macOS ‘Reduce motion’.
-- Astrid confirms when you save or remove a rating and shows an error if the change fails.
-- Season posters no longer show a download button. When a season has a download that needs attention, its context menu offers ‘Open Downloads’.
-- The sign-in and connection screens now show the tagline ‘Your Silo library on Mac.’
-- Fixed an issue where audiobook covers were sized inconsistently in ‘Continue Watching’.
-- Fixed an issue where quickly changing search filters could briefly show stale results or errors.
-- Fixed an issue where the connection status could flicker during a check or fail to reflect a newer connection update.
+- Right-click 'Home' in the sidebar to refresh it or open 'Edit Home' from any page.
+- 'Customise Live TV' is now available from the 'Live TV' sidebar context menu.
+- During seasonal events, you can turn 'Seasonal decorations' on or off from the connection and sign-in screens.
+- Astrid displays episode group names supplied by Silo, including labels such as 'Series 1' and custom names.
+- Episodes in 'Favourites', 'Watchlist' and collections show the programme name when available. Affected episodes in 'Favourites' and 'Watchlist' could previously show their title twice on older Silo servers.
+- Episode cards use shorter season and episode labels to leave more room for the title. The full label is available on hover or keyboard focus.
+- Missing or failed artwork displays a placeholder in 'Fix match' results and in the 'Images' tab of 'Edit Metadata'.
+- Bulk selection controls appear after you select a poster and disappear when you clear the selection.
+- The 'Recommended', 'Library' and 'Collections' tabs animate when you switch between them.
+- Switching between the main and mini players animates for video and audiobooks. With Reduce Motion enabled, the switch is immediate.
+- Connection loss notices are easier to see, and the current page stays in place as the notice appears or clears.
+- During a connection outage, Astrid marks unavailable sidebar destinations and keeps downloads, Settings and manual connection checks accessible.
+- Connection and sign-in screens distinguish status messages from security warnings. Failed connection attempts are listed under 'Connection details'.
+- Fixed an issue where signing in or saving a new address for the active server could cause the screen to flash or interrupt keyboard focus.
+- Fixed layout shifts on title pages and when changing library filters.
+- Watchlist, favourite and watched changes appear immediately, and Settings switches respond to quick reversals while saving.
+- Fixed an issue where player controls could disappear while the pointer rested over them.
+- Fixed an issue where 'Play Now' and 'Dismiss' moved as the full player's 'Up next' card closed.
+- Fixed an issue where loading spinners could overlap button labels in sheets when Reduce Motion was enabled.
+- Fixed an issue where long audiobook titles and author names could overflow 'Continue Listening' cards. The full text is available on hover or keyboard focus.
+- Close buttons no longer show tooltips. Other tooltips no longer reappear after you dismiss them with Escape.
+- Submenus stay open as you move the pointer diagonally towards them, and menu and sidebar items have more space between them.
+- Scrollbars are consistent across Settings, dialogs and menus, including quick search and the episode menu.
+- The rating, advisory age and playback quality controls in 'Restrictions' are compact and right-aligned in Settings.
+- Year and genre links brighten on hover.
 
-[Full Changelog](https://github.com/Astrid-Media-Player/astrid/compare/v0.15.0...v0.16.0)
+**Full Changelog** [v0.16.0…v0.17.0](https://github.com/Astrid-Media-Player/astrid/compare/v0.16.0...v0.17.0)
 ]]></description>
-            <enclosure url="https://github.com/Astrid-Media-Player/astrid/releases/download/v0.16.0/Astrid-0.16.0.dmg" length="60304469" type="application/octet-stream" sparkle:edSignature="FarXMMnDKPzR6YW54UJvCtAbUantCZsS7rVFDONhi0BQgyehVFJt0zX5etnADc3l0E63BvpfKyE3LSAWHS9/BA=="></enclosure>
+            <enclosure url="https://github.com/Astrid-Media-Player/astrid/releases/download/v0.17.0/Astrid-0.17.0.dmg" length="60626698" type="application/octet-stream" sparkle:edSignature="N6SeLa7j6HDBglgvy00bjNd4ieWLkqHeAhA8MAZhueoNcZCx56BEnam5ExOdXlbjnaS80wRX+4aRiPfj4braCA=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: buIgbgNK/+KqFO/5pzkp90s3yfr3VpPtvGQgkB6tfUeENocpOTGwh6CXrapoTZqtkp9jKalRWFTyMrudnJ0+Dg==
-length: 2420
+edSignature: JnBMTcnYk/7SYO1Ce1Pc6DOu+inrQnzOUVIgDiTvZsq0Bw6Z97FxniN0vxL/XlvGoKMW4x6FVpceHMlW3QI1CQ==
+length: 4339
 -->
