@@ -157,6 +157,8 @@ nonisolated struct WebCollectionItem: Codable, Equatable, Sendable {
     let seriesTitle: String?
     let seriesID: String?
     let episodeLine: String?
+    /// `episodeLine` with a short code, for the tile.
+    let compactEpisodeLine: String?
     let year: Int?
     let posterURL: String?
     var posterIsEpisodeStill: Bool?
@@ -174,6 +176,7 @@ nonisolated struct WebCollectionItem: Codable, Equatable, Sendable {
     init(
         itemID: String, title: String, kind: String,
         seriesTitle: String? = nil, seriesID: String? = nil, episodeLine: String? = nil,
+        compactEpisodeLine: String? = nil,
         year: Int?, posterURL: String?,
         posterIsEpisodeStill: Bool? = nil, positionSeconds: Double? = nil,
         isInProgress: Bool? = nil,
@@ -186,6 +189,7 @@ nonisolated struct WebCollectionItem: Codable, Equatable, Sendable {
         self.seriesTitle = seriesTitle
         self.seriesID = seriesID
         self.episodeLine = episodeLine
+        self.compactEpisodeLine = compactEpisodeLine
         self.year = year
         self.posterURL = posterURL
         self.posterIsEpisodeStill = posterIsEpisodeStill

@@ -98,6 +98,7 @@ enum WebCollectionMapper {
             seriesTitle: card.isEpisode ? card.seriesTitle : nil,
             seriesID: card.isEpisode ? card.seriesID : nil,
             episodeLine: card.isEpisode ? card.subtitle : nil,
+            compactEpisodeLine: card.compactSubtitle,
             year: card.year,
             posterURL: ArtworkURLResolver.displayString(card.posterURL, against: baseURL),
             posterIsEpisodeStill: card.posterIsEpisodeStill,

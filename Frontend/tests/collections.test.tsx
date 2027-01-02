@@ -429,7 +429,8 @@ const mixedItems: CollectionDetailState["items"] = [
     kind: "episode",
     seriesTitle: "Severance",
     seriesID: "series:severance",
-    episodeLine: "Season 1 Episode 2 · Half Loop",
+    episodeLine: "The Final Season Episode 2 · Half Loop",
+    compactEpisodeLine: "E2 · Half Loop",
     year: 2022,
     overview: "",
     isSeries: false,
@@ -441,6 +442,7 @@ const mixedItems: CollectionDetailState["items"] = [
     title: "Pilot",
     kind: "episode",
     episodeLine: "Season 1 Episode 1",
+    compactEpisodeLine: "S1 E1",
     year: 2004,
     overview: "",
     isSeries: false,
@@ -603,8 +605,8 @@ describe("CollectionDetailScreen", () => {
       ],
     );
     expect(lines).toEqual([
-      ["Severance", "Season 1 Episode 2 · Half Loop"],
-      ["Pilot", "Season 1 Episode 1"],
+      ["Severance", "E2 · Half Loop"],
+      ["Pilot", "S1 E1"],
       ["Heat", "1995"],
     ]);
     // The actions change the episode, so they still name it.
@@ -1982,8 +1984,8 @@ describe("CollectionViewScreen", () => {
         card.querySelector(".astrid-poster-card__subtitle")?.textContent,
       ]);
     expect(cards()).toEqual([
-      ["Severance", "Season 1 Episode 2 · Half Loop"],
-      ["Pilot", "Season 1 Episode 1"],
+      ["Severance", "E2 · Half Loop"],
+      ["Pilot", "S1 E1"],
       ["Heat", "1995"],
     ]);
     const first = view.container.querySelector(".astrid-poster-card")!;
@@ -2005,7 +2007,7 @@ describe("CollectionViewScreen", () => {
         setter?.call(input, query);
         input.dispatchEvent(new Event("input", { bubbles: true }));
       });
-      expect(cards()).toEqual([["Severance", "Season 1 Episode 2 · Half Loop"]]);
+      expect(cards()).toEqual([["Severance", "E2 · Half Loop"]]);
     }
     await view.unmount();
   });

@@ -709,6 +709,7 @@ function itemToCard(item: CollectionItemPayload): CatalogCardPayload {
         : item.isSeries || item.year === undefined
           ? undefined
           : String(item.year),
+    compactSubtitle: item.compactEpisodeLine,
     isDirectlyPlayable: item.isDirectlyPlayable,
     isSeries: item.isSeries,
     isTelevision,

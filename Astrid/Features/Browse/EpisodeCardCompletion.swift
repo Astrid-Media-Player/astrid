@@ -9,13 +9,21 @@ extension HomeClient {
     /// How many of a page's episodes are read at once.
     private static let episodeCompletionLimit = 6
 
+    /// A favourites or watchlist page whose episodes name their show and group.
+    func namedPersonalList(_ page: BrowsePage, scope: ProfileScope) async throws -> BrowsePage {
+        let complete = try await completingEpisodes(in: page, scope: scope)
+        let items = await namingEpisodeGroups(in: complete.items, scope: scope)
+        try Task.checkCancellation()
+        return BrowsePage(items: items, nextCursor: complete.nextCursor)
+    }
+
     /// Names the show on episode cards a personal list sent without one.
     ///
     /// Servers before silo-server#5415 send favourite and watchlist episodes
     /// with only their own title. `getCatalogItem` names the show on those
     /// servers, which do not have the batch read. A complete page costs no
     /// extra request. A card that cannot be completed stays as it was sent.
-    func completingEpisodes(in page: BrowsePage, scope: ProfileScope) async throws -> BrowsePage {
+    private func completingEpisodes(in page: BrowsePage, scope: ProfileScope) async throws -> BrowsePage {
         let incomplete = page.items.filter { $0.isEpisode && !$0.namesSeries }.map(\.id)
         guard !incomplete.isEmpty else { return page }
         var details: [String: TitleDetail] = [:]

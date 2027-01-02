@@ -182,6 +182,15 @@ season, series and custom names, Specials, unusable titles, and missing
 grouping metadata. They check the native-to-web payload and episode selection
 when the visible name differs from the grouping number.
 
+Poster cards, collection editor tiles and collection previews are too narrow
+for that wording. They show a short code, such as **S4 E2**, and give the full
+label in a tooltip and to VoiceOver (`EpisodeGroupNaming.compactLabel`). The
+season part appears when the group has no usable title, or when the first number
+in its title is the group number. "Series 1" for group 2 and "The Final Season"
+show only **E2**, so the code never contradicts the name. Group zero is **S0**.
+Favourites, Watchlist, library rows and collection pages read group names the
+same way as Home, within the same two-second budget.
+
 [grouping-openapi]: https://github.com/Silo-Server/silo-server/blob/995cc8ce60c3455ef08251ecbd137371673c3c68/contracts/api/v2/openapi.json
 [grouping-catalog]: https://github.com/Silo-Server/silo-server/blob/995cc8ce60c3455ef08251ecbd137371673c3c68/docs/catalog-api.md#library-scoped-version-lists
 [grouping-admin]: https://github.com/Silo-Server/silo-server/blob/995cc8ce60c3455ef08251ecbd137371673c3c68/docs/admin-catalog-api.md#episode-order

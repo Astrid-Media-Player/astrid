@@ -122,16 +122,25 @@ nonisolated struct CatalogCard: Identifiable, Equatable, Sendable {
     var subtitle: String? {
         if kind == "audiobook", !authors.isEmpty { return authors.joined(separator: ", ") }
         if isSeries { return year.map(String.init) }
-        if isEpisode {
-            var parts: [String] = []
-            if let episodeLabel { parts.append(episodeLabel) }
-            if namesSeries, !title.isEmpty { parts.append(title) }
-            return parts.isEmpty ? nil : parts.joined(separator: " · ")
-        }
+        if isEpisode { return episodeLine(label: episodeLabel) }
         if let seriesTitle, !seriesTitle.isEmpty { return seriesTitle }
         if let seasonNumber, let episodeNumber { return numbering(season: seasonNumber, episode: episodeNumber) }
         if let year { return String(year) }
         return nil
+    }
+
+    /// An episode's `subtitle` with a short code, for cards too narrow for the
+    /// full wording. Nil on other kinds.
+    var compactSubtitle: String? {
+        guard isEpisode else { return nil }
+        let code = EpisodeGroupNaming.compactLabel(
+            title: episodeGroupTitle, number: seasonNumber, isSpecials: episodeGroupIsSpecials, episode: episodeNumber)
+        return episodeLine(label: code) ?? subtitle
+    }
+
+    private func episodeLine(label: String?) -> String? {
+        let parts = [label, namesSeries && !title.isEmpty ? title : nil].compactMap(\.self)
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     private func numbering(season: Int, episode: Int) -> String { "S\(season) E\(episode)" }

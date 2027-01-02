@@ -30,6 +30,7 @@ import { useArtworkImage } from "../../components/media/ArtworkUpdates";
 import { ConfirmDialog } from "../../components/common/ConfirmDialog";
 import { reasonFrom, withReason } from "../../components/common/toastMessages";
 import { showToast } from "../../components/common/toasts";
+import { EpisodeLineTooltip } from "../../components/media/EpisodeLineTooltip";
 import { itemHeadline } from "./collectionItem";
 import { showCollectionOutcome } from "./collectionToasts";
 import { Input, Select, TextArea } from "../../components/forms/Input";
@@ -1014,11 +1015,13 @@ function CollectionTitleCard({
           )}
         </span>
         <span className="astrid-collection-card__title">{itemHeadline(item)}</span>
-        <span className="astrid-collection-card__count">
-          {item.kind === "episode"
-            ? item.episodeLine
-            : (item.year ?? kindName(item.isSeries ? "series" : "movie", terms))}
-        </span>
+        <EpisodeLineTooltip shown={item.compactEpisodeLine} full={item.episodeLine}>
+          <span className="astrid-collection-card__count">
+            {item.kind === "episode"
+              ? (item.compactEpisodeLine ?? item.episodeLine)
+              : (item.year ?? kindName(item.isSeries ? "series" : "movie", terms))}
+          </span>
+        </EpisodeLineTooltip>
       </div>
       {canEdit ? (
         <div

@@ -1,3 +1,4 @@
+import { EpisodeLineTooltip } from "../../components/media/EpisodeLineTooltip";
 import { Commands } from "../../bridge/types";
 import type {
   CatalogCardPayload,
@@ -95,7 +96,14 @@ function PreviewTitleCard({ card, onOpen }: { card: CatalogCardPayload; onOpen: 
       card.posterIsEpisodeStill,
     );
   return (
-    <button type="button" className="astrid-collection-card" onClick={onOpen}>
+    <button
+      type="button"
+      className="astrid-collection-card"
+      aria-label={
+        card.compactSubtitle ? [card.headline, card.subtitle].filter(Boolean).join(", ") : undefined
+      }
+      onClick={onOpen}
+    >
       <span className="astrid-collection-card__poster">
         {poster.src ? (
           <ArtworkImage
@@ -114,7 +122,11 @@ function PreviewTitleCard({ card, onOpen }: { card: CatalogCardPayload; onOpen: 
       </span>
       <span className="astrid-collection-card__title">{card.headline}</span>
       {card.subtitle ? (
-        <span className="astrid-collection-card__count">{card.subtitle}</span>
+        <EpisodeLineTooltip shown={card.compactSubtitle ?? card.subtitle} full={card.subtitle}>
+          <span className="astrid-collection-card__count">
+            {card.compactSubtitle ?? card.subtitle}
+          </span>
+        </EpisodeLineTooltip>
       ) : null}
     </button>
   );
