@@ -10,12 +10,13 @@ import { ServerManager } from "../features/connection/ServerManager";
 import { ServerManagerContext } from "./ServerManagerContext";
 import { followSystemContrast } from "../appearance";
 import { installSmoothScrolling } from "../utils/smoothScrolling";
-import { useEffect, useState } from "react";
+import { memo, useCallback, useEffect, useState } from "react";
 import { Commands, Events } from "../bridge/types";
 import type { AppCommandName, AppCommandPayload, AppStateSnapshot } from "../bridge/types";
 import { useBridge } from "./BridgeContext";
 import { useServerUnavailable } from "../hooks/useServerUnavailable";
 import { useBridgeEvent } from "../hooks/useBridgeEvent";
+import { useLocale } from "../hooks/useLocale";
 import { ConfirmDialog } from "../components/common/ConfirmDialog";
 import { ConnectionScreen, ConnectionCheckBanner } from "../features/connection";
 import { SignInScreen } from "../features/signin";
@@ -35,6 +36,7 @@ export function AppShell({
   const bridge = useBridge();
   const unavailable = useServerUnavailable(!!snapshot.interruption, session);
   const [managing, setManaging] = useState(false);
+  const manageServers = useCallback(() => setManaging(true), []);
   useEffect(() => {
     if (snapshot.smoothScrolling) return installSmoothScrolling();
   }, [snapshot.smoothScrolling]);
@@ -83,9 +85,14 @@ export function AppShell({
   const signedIn = snapshot.stage !== "connection";
 
   return (
-    <ServerManagerContext.Provider value={() => setManaging(true)}>
+    <ServerManagerContext.Provider value={manageServers}>
       <div className="astrid-shell" {...(managing ? { inert: "" } : {})}>
-        <SeasonalDecorations decoration={snapshot.seasonalDecoration} />
+        <SeasonalDecorations
+          decoration={
+            snapshot.seasonalEffects?.canDraw ? snapshot.seasonalEffects.decoration : undefined
+          }
+          enabled={snapshot.seasonalEffects?.enabled}
+        />
         <Stage
           snapshot={snapshot}
           homeCommand={homeCommand}
@@ -143,12 +150,13 @@ function Stage({
     case "connection":
     case "signIn":
       return (
-        <AuthShell>
-          {snapshot.stage === "connection" ? (
-            <ConnectionScreen key={session} covered={covered} />
-          ) : (
-            <SignInScreen key={session} server={snapshot.server} covered={covered} />
-          )}
+        <AuthShell seasonalEffects={snapshot.seasonalEffects}>
+          <AuthForm
+            key={session}
+            stage={snapshot.stage}
+            serverAddress={snapshot.server?.baseURL}
+            covered={covered}
+          />
         </AuthShell>
       );
     case "profilePicker":
@@ -179,3 +187,24 @@ function Stage({
       );
   }
 }
+
+// A decoration update leaves the active form and its focus where they are.
+const AuthForm = memo(function AuthForm({
+  stage,
+  serverAddress,
+  covered,
+}: {
+  stage: "connection" | "signIn";
+  serverAddress?: string;
+  covered: boolean;
+}) {
+  useLocale();
+  return stage === "connection" ? (
+    <ConnectionScreen covered={covered} />
+  ) : (
+    <SignInScreen
+      server={serverAddress ? { baseURL: serverAddress } : undefined}
+      covered={covered}
+    />
+  );
+});

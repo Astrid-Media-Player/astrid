@@ -63,12 +63,18 @@ struct WebBridgeContractTests {
             server: .init(baseURL: "http://10.0.0.2:8090", serverID: "deployment-1"),
             account: .init(id: "a1", username: "sam", isAdministrator: false, canCurateMetadata: false),
             profile: .init(id: "p1", name: "Sam", hasPIN: true, isChild: false),
-            smoothScrolling: false, posterGlow: true, seasonalDecoration: .newYear
+            smoothScrolling: false, posterGlow: true,
+            seasonalEffects: .init(decoration: .newYear, enabled: false, canDraw: true)
         )
         let decoded = try Self.roundTrip(snapshot)
         #expect(decoded == snapshot)
         let object = try Self.asObject(try Self.encode(snapshot))
-        #expect(object["seasonalDecoration"] as? String == "newYear")
+        let seasonal = try #require(object["seasonalEffects"] as? [String: Any])
+        #expect(Set(seasonal.keys) == ["decoration", "enabled", "canDraw"])
+        #expect(seasonal["decoration"] as? String == "newYear")
+        #expect(seasonal["enabled"] as? Bool == false)
+        #expect(seasonal["canDraw"] as? Bool == true)
+        #expect(WebBridgeCommands.implemented.contains("preferences.setSeasonalDecorations"))
     }
 
     @Test

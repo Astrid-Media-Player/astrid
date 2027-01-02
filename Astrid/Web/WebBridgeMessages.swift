@@ -318,6 +318,7 @@ nonisolated enum WebBridgeCommands {
     static let preferencesState = "preferences.state"
     static let preferencesSync = "preferences.sync"
     static let preferencesSet = "preferences.set"
+    static let setSeasonalDecorations = "preferences.setSeasonalDecorations"
     static let preferencesReset = "preferences.reset"
     static let preferencesProfile = "preferences.profile"
     static let preferencesUploadProfilePhoto = "preferences.uploadProfilePhoto"
@@ -438,7 +439,7 @@ nonisolated enum WebBridgeCommands {
         collectionReorderItems, collectionUploadPoster, collectionRemovePoster, collectionSync,
         collectionSearchTitles, titleCollections,
         titleDetail, copyChapter, titleActions, titleTracks, titlePlay, titleThemeMusic, personDetail, seriesCounts,
-        appearance, preferencesState, preferencesSync, preferencesSet, preferencesReset,
+        appearance, preferencesState, preferencesSync, preferencesSet, setSeasonalDecorations, preferencesReset,
         preferencesProfile, preferencesUploadProfilePhoto, preferencesRemoveProfilePhoto,
         settingsAccount, settingsChangePassword, settingsAddPassword, settingsRevokeSession,
         settingsUnlinkIdentity, settingsRenameDevice, settingsForgetDevice, settingsClearDeviceSettings, settingsRevokeAppKey,

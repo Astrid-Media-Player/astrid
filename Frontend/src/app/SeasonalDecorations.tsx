@@ -27,23 +27,32 @@ function particleStyle(index: number): CSSProperties {
 
 /**
  * The seasonal decoration behind the whole interface. Swift decides which one
- * is due, if any; without one nothing is mounted. Movement is CSS only (see
- * seasonal.css), so it costs no script while it runs.
+ * is due, if any; without one nothing is mounted. The season stays mounted
+ * across preference changes so the same particles can fade in and out.
  */
 export const SeasonalDecorations = memo(function SeasonalDecorations({
   decoration,
+  enabled = true,
 }: {
   decoration?: SeasonalDecoration;
+  enabled?: boolean;
 }) {
-  return decoration ? <DecorationLayer decoration={decoration} /> : null;
+  return decoration ? <DecorationLayer decoration={decoration} enabled={enabled} /> : null;
 });
 
-function DecorationLayer({ decoration }: { decoration: SeasonalDecoration }) {
+function DecorationLayer({
+  decoration,
+  enabled,
+}: {
+  decoration: SeasonalDecoration;
+  enabled: boolean;
+}) {
   const hidden = usePageHidden();
   return (
     <div
       className="astrid-seasonal"
       data-decoration={decoration}
+      data-disabled={!enabled || undefined}
       data-paused={hidden || undefined}
       aria-hidden="true"
     >

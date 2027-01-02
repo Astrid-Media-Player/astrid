@@ -9,19 +9,26 @@
 import Foundation
 
 extension WebSessionController {
-    /// The decoration to draw now. There is none while the player is on screen
-    /// in any size, so nothing moves behind or beside a video.
-    var currentSeasonalDecoration: SeasonalDecoration? {
-        guard playback.mode == .hidden,
-              WebPreferenceItem.seasonalDecorationsEnabled(in: localPreferences) else { return nil }
-        return Season.decoration(on: seasonalDate())
+    var currentSeasonalEffects: WebSeasonalEffectsState? {
+        guard let decoration = Season.decoration(on: seasonalDate()) else { return nil }
+        return WebSeasonalEffectsState(
+            decoration: decoration,
+            enabled: WebPreferenceItem.seasonalDecorationsEnabled(in: localPreferences),
+            canDraw: playback.mode == .hidden
+        )
     }
 
-    /// Reports a decoration that started or ended. Playback calls this on every
-    /// player update, so an unchanged answer must stay cheap.
+    /// Reports a seasonal boundary without sending duplicate snapshots.
     func refreshSeasonalDecoration() {
-        guard currentSeasonalDecoration != lastSnapshot?.seasonalDecoration else { return }
+        guard currentSeasonalEffects != lastSnapshot?.seasonalEffects else { return }
         emitSnapshotIfChanged()
+    }
+
+    /// This command is available before there is an account or server.
+    func handleSetSeasonalDecorations(_ payload: [String: WebJSON]?) throws -> WebJSON? {
+        let fields = try Self.requireObject(payload, allowed: ["value"])
+        try saveLocalBooleanPreference(key: WebPreferenceItem.seasonalDecorationsKey, fields: fields)
+        return nil
     }
 
     /// Follows the local date. macOS posts these at midnight, on waking to a new

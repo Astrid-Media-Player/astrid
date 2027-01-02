@@ -243,6 +243,8 @@ extension WebSessionController {
             return try await WebJSON.encode(handlePreferencesSync(payload))
         case WebBridgeCommands.preferencesSet:
             return try await WebJSON.encode(handlePreferencesSet(payload))
+        case WebBridgeCommands.setSeasonalDecorations:
+            return try handleSetSeasonalDecorations(payload)
         case WebBridgeCommands.preferencesReset:
             return try await WebJSON.encode(handlePreferencesReset(payload))
         case WebBridgeCommands.preferencesProfile:

@@ -3,7 +3,7 @@
 //  Astrid
 //
 //  The seasonal calendar: which decoration, if any, suits a date. The hosted
-//  frontend only draws what this decides (`AppStateSnapshot.seasonalDecoration`).
+//  frontend only draws what this decides (`AppStateSnapshot.seasonalEffects`).
 //
 
 import Foundation

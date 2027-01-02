@@ -87,12 +87,16 @@ extension WebSessionController {
             try saveDefaultLibraryTab(tab)
             return preferencesState(model)
         }
+        try saveLocalBooleanPreference(key: key, fields: fields)
+        return preferencesState(model)
+    }
+
+    func saveLocalBooleanPreference(key: String, fields: [String: WebJSON]) throws {
         guard fields["allDevices"] == nil, case .bool(let enabled) = fields["value"] else {
             throw WebBridgeError.invalidPayload("Expected a local boolean")
         }
         localPreferences.set(enabled, forKey: key)
         emitSnapshotIfChanged()
-        return preferencesState(model)
     }
 
     /// `preferences.reset` for a Mac-local preference.

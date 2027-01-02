@@ -356,8 +356,10 @@ The shared components carry these rules. Follow them when you add one.
 
 ## 5. Seasonal decorations
 
-`Season.all` in Swift owns the dates, and the app snapshot carries the
-decoration to draw. `SeasonalDecorations` and `seasonal.css` only draw it.
+`Season.all` in Swift owns the dates. The app snapshot carries the active
+season, the saved setting and whether the player allows the layer to be drawn.
+The connection and sign-in screens share an icon-led switch while a season
+is active. It writes the same Mac-local preference as Settings.
 
 - The layer sits below the whole interface at `z-index: -1`. Only `html`
   paints `--bg`. A background on `body` or a page surface hides the layer.

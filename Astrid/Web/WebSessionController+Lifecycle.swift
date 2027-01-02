@@ -181,7 +181,7 @@ extension WebSessionController {
             stage: currentStage, server: server, account: account, profile: profile,
             smoothScrolling: WebPreferenceItem.smoothScrollingEnabled(in: localPreferences),
             posterGlow: localPreferences.bool(forKey: WebPreferenceItem.posterGlowKey),
-            seasonalDecoration: currentSeasonalDecoration,
+            seasonalEffects: currentSeasonalEffects,
             defaultLibraryTab: defaultLibraryTab?.rawValue,
             collectionsAvailable: collectionsAvailable,
             language: currentLanguageTag, interruption: currentInterruption,

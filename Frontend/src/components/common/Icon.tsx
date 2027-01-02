@@ -82,6 +82,9 @@ import {
   SkipBack,
   SkipForward,
   Sparkle,
+  Snowflake,
+  Confetti,
+  Ghost,
   PaintBrush,
   SpeakerHigh,
   SpeakerX,
@@ -179,6 +182,9 @@ export type IconName =
   | "grid"
   | "list"
   | "sparkle"
+  | "snowflake"
+  | "confetti"
+  | "ghost"
   | "paintBrush"
   | "pencil"
   | "image"
@@ -297,6 +303,9 @@ const ICONS: Record<Exclude<IconName, "finder">, PhosphorIcon> = {
   grid: SquaresFour,
   list: List,
   sparkle: Sparkle,
+  snowflake: Snowflake,
+  confetti: Confetti,
+  ghost: Ghost,
   paintBrush: PaintBrush,
   pencil: PencilSimple,
   externalLink: ArrowSquareOut,
