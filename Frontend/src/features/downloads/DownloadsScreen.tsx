@@ -35,7 +35,7 @@ import { ContextMenu } from "../../components/menus/ContextMenu";
 import { Icon } from "../../components/common/Icon";
 import { SegmentedControl } from "../../components/common/SegmentedControl";
 import { CardSkeleton } from "../../components/media/CardSkeleton";
-import { PosterFallback } from "../../components/media/PosterCard";
+import { PosterFallback } from "../../components/media/PosterFallback";
 import { StateView } from "../../components/common/StateView";
 import { formatCount, formatDate, t } from "../../i18n";
 import {
