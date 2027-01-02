@@ -220,6 +220,7 @@ extension HomeClient: RowBrowsing {
         }
         components?.queryItems = query
         guard let url = components?.url else { throw SiloAPIError.malformedProblem(statusCode: 0) }
-        return try await get(url, scope: scope, decoding: SectionPage.self)
+        let page = try await get(url, scope: scope, decoding: SectionPage.self)
+        return await namingEpisodeGroups(in: page, scope: scope, libraryID: location.libraryID)
     }
 }

@@ -327,12 +327,10 @@ nonisolated extension WatchState {
 
     /// The subtitle under the player's title: the episode, or the series.
     var subtitleLine: String? {
-        if seasonNumber != nil, episodeNumber != nil {
-            let season = "S\(seasonNumber ?? 0)"
-            let episode = "E\(episodeNumber ?? 0)"
-            return "\(seriesTitle) · \(season)\(episode)"
-        }
-        return nil
+        guard let episodeNumber, let label = EpisodeGroupNaming.episodeLabel(
+            group: EpisodeGroupNaming.label(number: seasonNumber), number: episodeNumber)
+        else { return nil }
+        return seriesTitle.isEmpty ? label : "\(seriesTitle) · \(label)"
     }
 }
 

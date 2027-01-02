@@ -136,4 +136,14 @@ describe("Continue Watching episode card actions name the episode", () => {
     expect(cardActionName(episodeCard())).toBe("S4 E2 · Have a Nice Sol");
     expect(cardActionName(movieCard())).toBe("Heat");
   });
+
+  it("names an episode by its title when its show is unknown", () => {
+    const card = episodeCard({
+      seriesTitle: undefined,
+      seriesID: undefined,
+      headline: "Have a Nice Sol",
+      subtitle: "S4 E2",
+    });
+    expect(cardActionName(card)).toBe("Have a Nice Sol");
+  });
 });

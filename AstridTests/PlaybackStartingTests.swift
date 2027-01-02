@@ -98,7 +98,7 @@ struct PlaybackStartingTests {
     func anEpisodeNamesItsSeasonAndEpisode() throws {
         let watch = try WatchState(data: Self.watchDocument(
             fileIDs: ["7"], season: 2, episode: 5, seriesTitle: "The Show"))
-        #expect(watch.subtitleLine == "The Show · S2E5")
+        #expect(watch.subtitleLine == "The Show · Season 2 Episode 5")
     }
 
     @Test

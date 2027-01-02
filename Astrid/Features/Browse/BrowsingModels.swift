@@ -411,7 +411,8 @@ extension HomeClient: BrowsingReading {
         )
         components?.queryItems = Self.pageQuery(cursor: cursor, limit: limit, posterWidth: posterWidth)
         guard let url = components?.url else { throw SiloAPIError.malformedProblem(statusCode: 0) }
-        return try await get(url, scope: scope, decoding: BrowsePage.self)
+        let page = try await get(url, scope: scope, decoding: BrowsePage.self)
+        return try await namedPersonalList(page, scope: scope)
     }
 
     func favorites(_ scope: ProfileScope, cursor: String?, limit: Int, posterWidth: Int?) async throws -> BrowsePage {
@@ -421,7 +422,8 @@ extension HomeClient: BrowsingReading {
         )
         components?.queryItems = Self.pageQuery(cursor: cursor, limit: limit, posterWidth: posterWidth)
         guard let url = components?.url else { throw SiloAPIError.malformedProblem(statusCode: 0) }
-        return try await get(url, scope: scope, decoding: BrowsePage.self)
+        let page = try await get(url, scope: scope, decoding: BrowsePage.self)
+        return try await namedPersonalList(page, scope: scope)
     }
 
     func history(_ scope: ProfileScope, cursor: String?, limit: Int, posterWidth: Int?) async throws -> HistoryPage {

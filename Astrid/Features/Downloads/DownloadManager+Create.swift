@@ -263,9 +263,7 @@ extension DownloadManager {
         }
         return DownloadItemFacts(
             title: DownloadManager.fallbackEpisodeTitle(),
-            subtitle: command.seasonNumber.map {
-                L10n.string("Season {number}", arguments: ["number": String($0)])
-            },
+            subtitle: EpisodeGroupNaming.label(number: command.seasonNumber),
             kind: "episode",
             seriesID: command.contentID,
             seasonNumber: command.seasonNumber,

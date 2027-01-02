@@ -261,12 +261,13 @@ struct PlayerPlayingNextModelTests {
     }
 
     @Test
-    func playNowForwardsTheIntentAndDismissPutsTheCardAway() {
+    func repeatedPlayNowActivationStartsOnceAndHidesTheCard() {
         let model = PlayerModel(title: "T", subtitle: nil, nowPlayingSeriesTitle: "Severance")
         var played = 0
         model.onPlayNext = { played += 1 }
         model.update(playingNext: Self.next)
         model.showPlayingNext()
+        model.playNext()
         model.playNext()
         #expect(played == 1)
         #expect(!model.showsPlayingNext)

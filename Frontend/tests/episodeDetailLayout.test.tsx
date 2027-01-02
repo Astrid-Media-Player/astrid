@@ -29,6 +29,7 @@ function episodeDetail(overrides: Partial<TitleDetailPayload> = {}): TitleDetail
     showStatus: "",
     seasonNumber: 5,
     episodeNumber: 10,
+    episodeLabel: "Series 5 Episode 10",
     seriesID: "series:spooks",
     seriesTitle: "Spooks",
     cast: [],
@@ -114,7 +115,7 @@ describe("Episode detail layout", () => {
 
     expect(seriesLink?.textContent).toBe("Spooks");
     expect(episodeTitle?.textContent).toBe("Aftermath");
-    expect(numbering?.textContent).toBe("Season 5 Episode 10");
+    expect(numbering?.textContent).toBe("Series 5 Episode 10");
     expect(facts).toEqual(["TV-MA", "18 Oct 2010", "1h"]);
     expect(container.querySelector(".astrid-detail__overview")?.textContent).toBe(
       "The team faces the fallout.",
@@ -151,7 +152,7 @@ describe("Episode detail layout", () => {
     );
     expect(container.querySelectorAll(".astrid-detail__facts > span")).toHaveLength(0);
     expect(container.querySelector(".astrid-detail__episode-number")?.textContent).toBe(
-      "Season 5 Episode 10",
+      "Series 5 Episode 10",
     );
     await act(async () => root.unmount());
   });

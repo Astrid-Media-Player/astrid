@@ -57,7 +57,8 @@ extension WebSessionController {
                 title: detail.isSeries
                     ? detail.title
                     : (detail.seriesTitle.isEmpty ? detail.title : detail.seriesTitle),
-                subtitle: L10n.string("Season {number}", arguments: ["number": String(seasonNumber)]),
+                subtitle: title.seasons.first { $0.seasonNumber == seasonNumber }?.label
+                    ?? EpisodeGroupNaming.label(number: seasonNumber),
                 kind: "season", seriesID: seriesID,
                 seasonNumber: seasonNumber, episodeNumber: nil)
         case .series:

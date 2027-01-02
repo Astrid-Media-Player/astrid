@@ -173,7 +173,7 @@ export function EpisodeNavigator({
               id={menuID}
               className="astrid-menu astrid-episode-nav__menu"
               role="menu"
-              aria-label={t("Episodes in this season")}
+              aria-label={t("Episodes")}
               style={menuStyle}
               data-can-scroll-up={scrollHints.up || undefined}
               data-can-scroll-down={scrollHints.down || undefined}

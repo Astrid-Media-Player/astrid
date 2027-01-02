@@ -107,7 +107,7 @@ describe("DownloadDialog", () => {
       hdRadio.click();
     });
     const confirm = Array.from(document.querySelectorAll<HTMLButtonElement>("button")).find(
-      (node) => node.textContent?.trim() === t("Download season"),
+      (node) => node.textContent?.trim() === t("Download episodes"),
     );
     await act(async () => {
       confirm?.click();

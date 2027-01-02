@@ -28,7 +28,7 @@ extension WebSessionController {
         return WebTitleDetailPayload(
             id: detail.id,
             kind: detail.kind,
-            title: detail.title,
+            title: detail.displayTitle,
             overview: detail.overview,
             tagline: detail.tagline,
             genres: detail.genres,
@@ -51,13 +51,7 @@ extension WebSessionController {
             seriesID: detail.seriesID,
             seriesTitle: detail.seriesTitle,
             cast: detail.cast.map { WebFeatureMapper.cast($0, baseURL: baseURL) },
-            viewerState: WebViewerFlags(
-                played: detail.viewerState.played,
-                isFavorite: detail.viewerState.isFavorite,
-                inWatchlist: detail.viewerState.inWatchlist,
-                isNotInterested: detail.viewerState.isNotInterested,
-                rating: detail.userRating
-            ),
+            viewerState: viewerFlags(for: detail),
             rollup: WebFeatureMapper.rollup(detail.rollup),
             isSeries: detail.isSeries,
             isEpisode: detail.isEpisode,
@@ -72,7 +66,14 @@ extension WebSessionController {
             contentRatingGuidance: ContentRatingInterpreter.guidance(for: detail.contentRating)
                 .map(WebContentRatingGuidance.init),
             extras: detail.extras.map(WebTitleClip.init), trailers: detail.trailers.map(WebTitleClip.init),
-            audiobook: detail.audiobook.map(WebAudiobookDetail.init))
+            audiobook: detail.audiobook.map(WebAudiobookDetail.init), episodeLabel: detail.episodeLabel)
+    }
+
+    private static func viewerFlags(for detail: TitleDetail) -> WebViewerFlags {
+        WebViewerFlags(
+            played: detail.viewerState.played, isFavorite: detail.viewerState.isFavorite,
+            inWatchlist: detail.viewerState.inWatchlist, isNotInterested: detail.viewerState.isNotInterested,
+            rating: detail.userRating)
     }
 
     private static func themeSongsPayload(_ themeSongs: ThemeSongSet?) -> WebThemeSongSet? {
@@ -122,6 +123,7 @@ nonisolated struct WebSeriesResume: Codable, Equatable, Sendable {
     let title: String?
     let fraction: Double?
     let remainingMinutes: Int?
+    let episodeLabel: String?
 
     @MainActor
     init?(selection: PlaybackSelection, model: TitleDetailModel) {
@@ -142,6 +144,11 @@ nonisolated struct WebSeriesResume: Codable, Equatable, Sendable {
             episodeNumber = nil
             episodeNumberEnd = nil
         }
+        let group = seasonNumber.flatMap { number in
+            model.seasons.first { $0.hasSeasonNumber && $0.seasonNumber == number }?.label
+                ?? EpisodeGroupNaming.label(number: number)
+        }
+        episodeLabel = EpisodeGroupNaming.episodeLabel(group: group, number: episodeNumber, end: episodeNumberEnd)
         let name = episode.title.trimmingCharacters(in: .whitespacesAndNewlines)
         title = name.isEmpty ? nil : name
         if let duration = selection.resumeDurationSeconds, duration.isFinite, duration > position {

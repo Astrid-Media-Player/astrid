@@ -76,8 +76,8 @@ extension PlaybackStage {
                 queue: queue, startPosition: nil, restoresPlayingNext: false))
     }
 
-    /// Gives an episode's player the list of its series' episodes. Nothing is
-    /// read until the viewer opens it.
+    /// Loads grouping names for the player header. The episode list is read
+    /// when the viewer opens it.
     private func attachEpisodeSwitcher(for playback: PlaybackRequest, model: PlayerModel) {
         guard let resolver = sourceResolver, let seriesID = playback.seriesID, !seriesID.isEmpty,
               let season = playback.seasonNumber else { return }
@@ -103,6 +103,7 @@ extension PlaybackStage {
             self.changeEpisode(to: choice.episodeID, queue: queue, from: current, model: model)
         }
         model.episodeSwitcher = switcher
+        switcher.refreshGroupNames()
     }
 
     /// Goes on to the next part of the title that is playing.
