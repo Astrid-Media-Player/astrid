@@ -21,6 +21,7 @@ import {
 } from "./PosterAppearance";
 import { useCardFlags } from "./CardFlags";
 import { ArtworkImage } from "./ArtworkImage";
+import { PosterFallback } from "./PosterFallback";
 import { PlayDiscIcon } from "./PlayDisc";
 import { useCardArtwork } from "./ArtworkUpdates";
 import { useItemMetadataLoading } from "./ItemProcessing";
@@ -586,10 +587,6 @@ function sortMetricLabel(card: CatalogCardPayload): string | undefined {
     });
   }
   return undefined;
-}
-
-export function PosterFallback({ title }: { title: string }) {
-  return <div className="astrid-poster-card__fallback">{title.charAt(0).toUpperCase()}</div>;
 }
 
 function PlayBadge({ title, onClick }: { title: string; onClick: (e: React.MouseEvent) => void }) {
