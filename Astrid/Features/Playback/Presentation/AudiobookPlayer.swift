@@ -90,10 +90,12 @@ struct AudiobookPlayer: View {
                     .disabled(menu != nil)
                     .accessibilityHidden(menu != nil)
                     .overlayPreferenceValue(ListeningMenuAnchor.self) { anchor in
-                        if let menu, let anchor {
-                            GeometryReader { geometry in
-                                ListeningOptions(menu: menu, stage: stage, model: model, chapter: chapter,
-                                                 source: geometry[anchor]) { self.menu = nil }
+                        PlayerFade(isShown: menu != nil && anchor != nil) {
+                            if let menu, let anchor {
+                                GeometryReader { geometry in
+                                    ListeningOptions(menu: menu, stage: stage, model: model, chapter: chapter,
+                                                     source: geometry[anchor]) { self.menu = nil }
+                                }
                             }
                         }
                     }
@@ -234,7 +236,7 @@ struct AudiobookPlayer: View {
     private var feedback: some View {
         HStack {
             if let activity {
-                ProgressView().controlSize(.small)
+                LoadingSpinner(size: .inline)
                 Text(activity)
             } else if let notice = model.notice {
                 Text(notice.message).lineLimit(2).help(notice.message)

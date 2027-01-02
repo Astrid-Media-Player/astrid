@@ -104,13 +104,15 @@ private struct WebRootView: View {
             }
         }
         .overlay(alignment: .top) {
-            if let notice = controller.playback.serverNotice {
-                PlayerServerBanner(notice: notice) {
-                    if controller.playback.serverNotice?.id == notice.id {
-                        controller.playback.serverNotice = nil
+            PlayerFade(isShown: controller.playback.serverNotice != nil) {
+                if let notice = controller.playback.serverNotice {
+                    PlayerServerBanner(notice: notice) {
+                        if controller.playback.serverNotice?.id == notice.id {
+                            controller.playback.serverNotice = nil
+                        }
                     }
+                    .padding(.top, 48)
                 }
-                .padding(.top, 48)
             }
         }
         .onChange(of: controller.playback.phoneRemote.connected) {

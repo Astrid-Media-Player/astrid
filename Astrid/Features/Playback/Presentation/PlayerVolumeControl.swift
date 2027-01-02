@@ -16,6 +16,8 @@ struct PlayerVolumeControl: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @Bindable var model: PlayerModel
     let controls: PlayerControlsVisibility
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isHovered = false
 
     var body: some View {
         let muteLabel = L10n.string(model.audibleVolume == 0 ? "Unmute" : "Mute")
@@ -58,11 +60,14 @@ struct PlayerVolumeControl: View {
                 Circle()
                     .fill(.white)
                     .frame(width: 10, height: 10)
+                    .scaleEffect(isHovered && !reduceMotion ? 1.4 : 1)
                     .offset(x: thumbOffset(level: level, width: width))
             }
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
             .gesture(volumeGesture(width: width))
+            .onHover { isHovered = $0 }
+            .animation(.easeInOut(duration: 0.12), value: isHovered)
         }
         .frame(width: 84, height: 16)
         .pointingHand()

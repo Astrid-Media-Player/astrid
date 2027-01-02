@@ -209,7 +209,6 @@
   --motion-fast: 0.12s var(--ease-settle);
   --motion: 0.2s var(--ease-settle);
   --motion-slow: 0.32s var(--ease-settle);
-  --motion-glide: 0.42s var(--ease-settle);
 }
 
 :root {

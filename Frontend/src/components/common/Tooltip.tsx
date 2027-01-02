@@ -3,14 +3,18 @@
 // pseudo-element is cut off by an ancestor's `overflow`, so this draws the
 // same pill in a portal at the trigger's fixed viewport position.
 import { cloneElement, useCallback, useEffect, useRef, useState } from "react";
-import type { ReactElement, ReactNode } from "react";
+import type { HTMLAttributes, ReactElement, ReactNode, RefObject } from "react";
 import { createPortal } from "react-dom";
+import { useFadeOut } from "../menus/Popup";
 
 const GAP_PX = 6;
 const MARGIN_PX = 8;
 const SHOW_DELAY_MS = 350;
 /** Time to cross the gap between the control and a pill worth reading. */
 const LEAVE_DELAY_MS = 120;
+/** After one label, the next control's appears without the wait. */
+const WARM_MS = 300;
+let warmUntil = 0;
 
 /** Keys that move focus. After any other key, or a press, focus was sent to the
  * control by a click or by something that closed, and its label is not news. */
@@ -106,6 +110,17 @@ interface TooltipPosition {
   maxHeight?: number;
 }
 
+function Pill({
+  pillRef,
+  ...rest
+}: HTMLAttributes<HTMLDivElement> & {
+  pillRef: RefObject<HTMLDivElement>;
+  [data: `data-${string}`]: unknown;
+}) {
+  useFadeOut(pillRef, { shrinks: false });
+  return <div ref={pillRef} {...rest} />;
+}
+
 /**
  * Wraps one control with a portalled tooltip. The pill sits above (or below)
  * the control, stays inside the window, and keeps its arrow over the control
@@ -147,6 +162,7 @@ export function Tooltip({
     (target: EventTarget) => {
       if (!label && !hasContent && !clippedText) return;
       clearTimer();
+      const delay = !clippedText && performance.now() < warmUntil ? 0 : SHOW_DELAY_MS;
       showTimer.current = window.setTimeout(() => {
         // Focus can return to a menu trigger just before a dialog mounts.
         const element = trigger.current;
@@ -158,7 +174,7 @@ export function Tooltip({
           setClipped({ text, target });
         }
         setVisible(true);
-      }, SHOW_DELAY_MS);
+      }, delay);
     },
     [clearTimer, hasContent, label, clippedText],
   );
@@ -284,6 +300,7 @@ export function Tooltip({
     },
     onMouseLeave: (event: React.MouseEvent) => {
       child.props.onMouseLeave?.(event);
+      if (visible) warmUntil = performance.now() + WARM_MS;
       if (clippedText && trigger.current?.matches(":focus-within")) return;
       if (interactive && visible) {
         clearTimer();
@@ -312,9 +329,10 @@ export function Tooltip({
       typeof document !== "undefined" &&
       document.body
         ? createPortal(
-            <div
-              ref={pillRef}
+            <Pill
+              pillRef={pillRef}
               className="astrid-tooltip-pill"
+              data-placed={position ? true : undefined}
               data-rich={hasContent || undefined}
               data-clipped={clipped ? true : undefined}
               data-dark-container={nearSettingsSheet(trigger.current) || undefined}
@@ -337,7 +355,7 @@ export function Tooltip({
               }
             >
               {clippedContent ?? content ?? label}
-            </div>,
+            </Pill>,
             document.body,
           )
         : null}

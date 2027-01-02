@@ -11,7 +11,7 @@
  * any `position: fixed` descendant and anchored fixed elements (toasts) to
  * the content instead of the window. */
 .astrid-page__transition:not(:empty) {
-  animation: astrid-page-enter 180ms var(--ease-settle) backwards;
+  animation: astrid-page-enter var(--motion) backwards;
 }
 
 @keyframes astrid-page-enter {
@@ -27,7 +27,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .astrid-page__transition:not(:empty) {
-    animation: none;
+    animation: astrid-fade-in var(--motion-fast) backwards;
   }
 }
 
@@ -281,9 +281,9 @@
   display: none;
   will-change: transform, width, height;
   transition:
-    transform var(--motion-glide),
-    width var(--motion-glide),
-    height var(--motion-glide);
+    transform var(--motion),
+    width var(--motion),
+    height var(--motion);
 }
 
 .astrid-sidebar__pill[data-following] {
@@ -356,14 +356,14 @@
   text-align: left;
   cursor: pointer;
   transition:
-    background-color 150ms ease,
-    color 150ms ease;
+    background-color var(--motion-fast),
+    color var(--motion-fast);
 }
 
 .astrid-nav-row > :is(svg, .astrid-sidebar__icon) {
   flex: none;
   color: var(--nav-icon, var(--text-tertiary));
-  transition: color 150ms ease;
+  transition: color var(--motion-fast);
 }
 
 .astrid-nav-row:enabled:hover:not([data-selected]) {

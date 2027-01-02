@@ -10,6 +10,7 @@ import SwiftUI
 struct PlayerMarkerButton: View {
     let model: PlayerModel
     let offer: MarkerSkipper.Offer
+    @State private var isHovered = false
 
     var body: some View {
         Button { model.takeMarkerOffer() } label: {
@@ -18,11 +19,14 @@ struct PlayerMarkerButton: View {
                 .foregroundStyle(AstridTokens.textPrimary)
                 .padding(.horizontal, 18)
                 .frame(height: 40)
-                .background(Capsule().fill(AstridTokens.playerOverlay.opacity(0.85)))
+                .background(Capsule().fill(isHovered ? AstridTokens.surfaceActive : AstridTokens.playerOverlay.opacity(0.85)))
                 .overlay { Capsule().strokeBorder(AstridTokens.border, lineWidth: 1) }
                 .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PlayerTrackStyle())
+        .onHover { isHovered = $0 }
+        .pointingHand()
+        .animation(.easeInOut(duration: 0.12), value: isHovered)
         // An open menu needs Return for its own rows.
         .keyboardShortcut(model.openMenu == nil ? .defaultAction : nil)
         .announces(label)

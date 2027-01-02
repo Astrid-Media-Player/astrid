@@ -116,15 +116,15 @@ private struct FullPlayerView: View {
             PlayPauseFlashView(flash: model.playPauseFlash)
                 .zIndex(2.5)
 
-            if showsStats {
+            PlayerFade(isShown: showsStats) {
                 PlayerStatsPanel(model: model, surface: stage.playerSurface) {
                     showsStats = false
                 }
                 .padding(.horizontal, 24)
                 .padding(.top, 80)
                 .padding(.bottom, 116)
-                .zIndex(3.8)
             }
+            .zIndex(3.8)
 
             // An open player menu (subtitles / settings) is drawn as an Astrid
             // dialog over the picture: scrim + surfaceDialog card, not a native
@@ -226,7 +226,7 @@ private struct FullPlayerView: View {
             controls.setMenuOpen(open || model.openMenu != nil)
             controls.reveal()
         }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: model.isWaitingForPlayback)
+        .animation(.easeOut(duration: reduceMotion ? 0.12 : 0.2), value: model.isWaitingForPlayback)
         // Escape closes an open menu dialog first, then leaves native full
         // screen, then dismisses the player.
         .onExitCommand {

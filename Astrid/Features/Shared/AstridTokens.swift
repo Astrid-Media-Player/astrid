@@ -99,6 +99,8 @@ enum AstridTokens {
     static let danger = rgb(0xFFB0A8)
     /// `--danger-soft`.
     static let dangerSoft = rgba(0xD8776D, 0.14)
+    /// A destructive button under the pointer, as `.astrid-button` mixes it.
+    static let dangerHover = danger.opacity(0.18)
     /// `--warning`.
     static let warning = rgb(0xE8C084)
     /// `--warning-soft`.

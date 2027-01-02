@@ -427,6 +427,7 @@ private struct PlayerSettingHeader: View {
         .buttonStyle(PlayerTrackStyle())
         .onHover { isHovered = $0 }
         .pointingHand()
+        .animation(.easeInOut(duration: 0.12), value: isHovered)
         .accessibilityLabel(label)
         .accessibilityValue([
             value ?? L10n.string("Automatic"),
@@ -439,6 +440,7 @@ private struct PlayerSettingHeader: View {
 struct PlayerTrackStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.opacity(configuration.isPressed ? 0.75 : 1)
+            .animation(.easeInOut(duration: 0.12), value: configuration.isPressed)
     }
 }
 

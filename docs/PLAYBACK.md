@@ -1235,7 +1235,8 @@ platform-attested. Astrid makes no bitstream passthrough claim.
   delay leaves the warm background in place. Streamed episode transitions
   begin fetching the next backdrop during negotiation.
   Once the clock advances with a frame ready, the backdrop and card fade out
-  together over 200 ms. Reduce Motion skips the fade and rotation. Replacing
+  together over 200 ms, or 120 ms under Reduce Motion, which also skips the
+  rotation. Replacing
   a plan resets readiness for the engine but keeps the player surface visible
   for the rest of this title. The engine may clear its frame on a route change.
 

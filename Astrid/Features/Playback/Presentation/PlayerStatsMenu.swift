@@ -17,36 +17,38 @@ struct PlayerStatsMenu: View {
 
     var body: some View {
         GeometryReader { geometry in
-            if let anchor {
-                let origin = Self.origin(at: anchor, in: geometry.size)
-                Button {
-                    showsStats.toggle()
-                    self.anchor = nil
-                } label: {
-                    HStack(spacing: 8) {
-                        PhosphorIcon(name: showsStats ? .check : .info)
-                            .frame(width: 16, height: 16)
-                        Text(verbatim: L10n.string("Playback Stats"))
-                            .font(AstridFont.text(.caption))
-                        Spacer(minLength: 0)
+            PlayerFade(isShown: anchor != nil) {
+                if let anchor {
+                    let origin = Self.origin(at: anchor, in: geometry.size)
+                    Button {
+                        showsStats.toggle()
+                        self.anchor = nil
+                    } label: {
+                        HStack(spacing: 8) {
+                            PhosphorIcon(name: showsStats ? .check : .info)
+                                .frame(width: 16, height: 16)
+                            Text(verbatim: L10n.string("Playback Stats"))
+                                .font(AstridFont.text(.caption))
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 8)
+                        .frame(maxHeight: .infinity)
+                        .background(hovering ? AstridTokens.hoverWash : Color.clear, in: .rect(cornerRadius: AstridTokens.radiusSm))
+                        .contentShape(.rect)
                     }
-                    .padding(.horizontal, 8)
-                    .frame(maxHeight: .infinity)
-                    .background(hovering ? AstridTokens.hoverWash : Color.clear, in: .rect(cornerRadius: AstridTokens.radiusSm))
-                    .contentShape(.rect)
+                    .buttonStyle(.plain)
+                    .foregroundStyle(AstridTokens.textPrimary)
+                    .accessibilityValue(showsStats ? L10n.string("On") : L10n.string("Off"))
+                    .onHover { hovering = $0 }
+                    .pointingHand()
+                    .animation(.easeInOut(duration: 0.12), value: hovering)
+                    .onDisappear { hovering = false }
+                    .padding(6)
+                    .frame(width: Self.size.width, height: Self.size.height)
+                    .background(AstridTokens.surfaceOverlay, in: .rect(cornerRadius: AstridTokens.radiusLg))
+                    .shadow(color: .black.opacity(0.4), radius: 12, y: 4)
+                    .offset(x: origin.x, y: origin.y)
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(AstridTokens.textPrimary)
-                .accessibilityValue(showsStats ? L10n.string("On") : L10n.string("Off"))
-                .onHover { hovering = $0 }
-                .pointingHand()
-                .animation(.easeInOut(duration: 0.12), value: hovering)
-                .onDisappear { hovering = false }
-                .padding(6)
-                .frame(width: Self.size.width, height: Self.size.height)
-                .background(AstridTokens.surfaceOverlay, in: .rect(cornerRadius: AstridTokens.radiusLg))
-                .shadow(color: .black.opacity(0.4), radius: 12, y: 4)
-                .offset(x: origin.x, y: origin.y)
             }
         }
         .background(PlayerMenuEvents(anchor: $anchor).allowsHitTesting(false))

@@ -171,6 +171,7 @@ private struct PlayerTextLinkBody: View {
             .onHover { isHovered = $0 }
             .pointingHand()
             .animation(.easeInOut(duration: 0.12), value: isHovered)
+            .animation(.easeInOut(duration: 0.12), value: configuration.isPressed)
     }
 }
 
@@ -227,7 +228,8 @@ private struct MiniPlayerIconBody: View {
         }
         .onHover { isHovered = $0 }
         .pointingHand()
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.12), value: isHovered)
+        .animation(.easeInOut(duration: 0.12), value: isHovered)
+        .animation(.easeInOut(duration: 0.12), value: configuration.isPressed)
     }
 
     private var background: Color {

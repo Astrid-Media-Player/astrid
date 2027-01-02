@@ -203,4 +203,34 @@ describe("Tooltip", () => {
     expect(pill()).not.toBeNull();
     await act(async () => root.unmount());
   });
+
+  it("shows a neighbour's label without the wait after one was read", async () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    act(() =>
+      root.render(
+        ["First", "Second"].map((label) => (
+          <Tooltip key={label} label={label}>
+            <button type="button">{label}</button>
+          </Tooltip>
+        )),
+      ),
+    );
+    const [first, second] = container.querySelectorAll("button");
+    const over = (element: Element) =>
+      act(() => void element.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })));
+    over(first!);
+    await act(async () => wait(400));
+    act(
+      () =>
+        void first!.dispatchEvent(
+          new MouseEvent("mouseout", { bubbles: true, relatedTarget: second }),
+        ),
+    );
+    over(second!);
+    await act(async () => wait(30));
+    expect(document.querySelector(".astrid-tooltip-pill")?.textContent).toBe("Second");
+    await act(async () => root.unmount());
+  });
 });

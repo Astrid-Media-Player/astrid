@@ -488,6 +488,7 @@ private struct PlayerIconBody: View {
             .onHover { isHovered = $0 }
             .pointingHand()
             .animation(.easeInOut(duration: 0.12), value: isHovered)
+            .animation(.easeInOut(duration: 0.12), value: configuration.isPressed)
     }
 
     /// The wash follows Astrid's hover/pressed tokens, not `white.opacity`.
