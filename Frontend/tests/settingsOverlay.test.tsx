@@ -605,10 +605,15 @@ describe("SettingsOverlay", () => {
     await render(true);
     const card = document.querySelector(".astrid-settings-profile-card, .astrid-settings-card")!;
     expect(card.closest("[inert]")).not.toBeNull();
-    expect(document.querySelector(".astrid-notice")?.textContent).toContain("Connection lost.");
+    const banner = document.querySelector(".astrid-connection-banner")!;
+    expect(banner.querySelector("[role=status]")?.textContent).toBe("Connection lost");
+    expect(banner.querySelector("button")).toBeNull();
+    expect(document.querySelector(".astrid-settings__connection-detail")?.textContent).toBe(
+      "Server settings are read-only.",
+    );
     await render(false);
     expect(document.querySelector(".astrid-settings__remote[inert]")).toBeNull();
-    expect(document.querySelector(".astrid-notice")).toBeNull();
+    expect(document.querySelector(".astrid-connection-banner")).toBeNull();
     act(() => root.unmount());
     document.body.innerHTML = "";
   });

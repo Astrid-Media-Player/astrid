@@ -86,7 +86,6 @@ struct PlayerNoticeBar: View {
 /// Says the server is down for as long as it is, whether or not the controls
 /// are showing. A stream that has given up shows its own failure instead.
 struct PlayerOutageNotice: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let model: PlayerModel
 
     var body: some View {
@@ -96,19 +95,20 @@ struct PlayerOutageNotice: View {
                     PhosphorIcon(name: .warning)
                         .frame(width: 16, height: 16)
                         .foregroundStyle(AstridTokens.warning)
+                        .accessibilityHidden(true)
                     Text(message)
                         .font(AstridFont.text(.caption2, weight: .medium))
                         .foregroundStyle(AstridTokens.textPrimary)
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .background(Capsule().fill(AstridTokens.surfaceOverlay))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background { Capsule().fill(AstridTokens.connectionWarningSurface) }
+                .overlay { Capsule().strokeBorder(AstridTokens.connectionWarningBorder) }
+                .padding(.horizontal, 12)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("player-outage-notice")
-                .transition(.opacity)
             }
         }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: model.isServerUnavailable)
         .announces(Self.message(for: model))
         .allowsHitTesting(false)
     }
@@ -123,7 +123,7 @@ struct PlayerOutageNotice: View {
         if model.channel?.message != nil { return L10n.string("Connection lost") }
         switch model.stage {
         case .failed, .ended: return nil
-        case .playing, .paused: return L10n.string("Connection lost. Playing the video already loaded.")
+        case .playing, .paused: return L10n.string("Connection lost · Buffered playback")
         default: return L10n.string("Connection lost")
         }
     }
