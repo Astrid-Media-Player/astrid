@@ -160,6 +160,7 @@ struct WebCollectionPayloadTests {
             facts: #""type": "episode", "title": "Half Loop", "season_number": 1, "episode_number": 2"#,
             episodeLine: "Season 1 Episode 2", compactLine: "S1 E2"),
         ItemCase(facts: #""type": "episode", "title": "Half Loop""#),
+        ItemCase(facts: #""type": "episode", "title": "Half Loop", "series_id": "series:severance""#),
         ItemCase(facts: #""type": "movie", "title": "Heat", "year": 1995"#),
         ItemCase(facts: #""type": "series", "title": "Severance", "year": 2022"#)
     ])

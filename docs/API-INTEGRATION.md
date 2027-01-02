@@ -1725,7 +1725,7 @@ episodes with only their own `title`: no `series_title`, `series_id` or
 numbering. `HomeClient.completingEpisodes` reads those episodes with
 `getCatalogItem`, six at a time, and takes only the series and numbering from
 the answer. Those servers predate `items_batch`. Complete pages need no extra
-read. An episode whose series stays unknown shows its own title once, with its
+read. The list waits at most three seconds for them. An episode whose series stays unknown shows its own title once, with its
 number underneath when known.
 
 Operations called: `listFavorites` (`GET /api/v2/favorites`), `getCatalogItem`
