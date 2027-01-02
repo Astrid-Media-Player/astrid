@@ -768,6 +768,12 @@ img[data-artwork-loading][data-in-view] {
   transition: background var(--motion-fast);
 }
 
+/* Neighbouring rows keep their hover, selected and focus shapes apart. */
+:is(.astrid-menu-item, .astrid-account-menu__item, .astrid-context-menu__entry, .quick-row)
+  + :is(.astrid-menu-item, .astrid-account-menu__item, .astrid-context-menu__entry, .quick-row) {
+  margin-top: var(--space-1);
+}
+
 .astrid-menu-item:hover {
   background: var(--hover-wash);
 }

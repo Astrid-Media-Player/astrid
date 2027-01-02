@@ -3370,7 +3370,6 @@ button.astrid-detail__upcoming:focus-visible {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 2px;
 }
 
 .astrid-settings__nav-item {
@@ -4938,7 +4937,7 @@ button.astrid-detail__upcoming:focus-visible {
 .astrid-settings__nav-group {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-1);
 }
 
 .astrid-settings__nav-group:has(> .astrid-accordion-panel) {
@@ -4948,7 +4947,7 @@ button.astrid-detail__upcoming:focus-visible {
 .astrid-settings__nav-rows {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-1);
   padding-top: 2px;
 }
 
@@ -4968,8 +4967,9 @@ button.astrid-detail__upcoming:focus-visible {
   font-size: var(--text-caption);
 }
 
-.astrid-settings__nav-list {
-  gap: 0;
+/* Rows listed without groups, as in the metadata and collection editors. */
+.astrid-settings__nav-list[role="tablist"] {
+  gap: var(--space-1);
 }
 
 /* --- Settings modal: responsive sizing --- */
@@ -10091,6 +10091,7 @@ button.astrid-settings__nav-heading {
 .astrid-collection-picker__list {
   display: flex;
   flex-direction: column;
+  gap: var(--space-1);
   max-height: 320px;
   margin: 0;
   padding: 0;
