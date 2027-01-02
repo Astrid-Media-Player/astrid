@@ -22,14 +22,29 @@ private nonisolated struct EpisodeGroupLookup: Hashable, Sendable {
 
 extension HomeClient {
     func namingEpisodeGroups(in layout: HomeLayout, scope: ProfileScope) async -> HomeLayout {
-        let lookups = layout.includedSections.flatMap { row in
-            row.items.compactMap { EpisodeGroupLookup(card: $0, libraryID: row.libraryID) }
+        let rows = await namingEpisodeGroups(in: layout.includedSections, scope: scope)
+        return HomeLayout(sections: layout.sections, includedSections: rows)
+    }
+
+    /// Rows share one lookup per series. `libraryID` is the page's own library,
+    /// for rows that do not name one.
+    func namingEpisodeGroups(
+        in rows: [HomeSection], scope: ProfileScope, libraryID: String? = nil
+    ) async -> [HomeSection] {
+        let lookups = rows.flatMap { row in
+            row.items.compactMap { EpisodeGroupLookup(card: $0, libraryID: row.libraryID ?? libraryID) }
         }
         let groups = await episodeGroups(for: lookups, scope: scope)
-        let sections = layout.includedSections.map { row in
-            row.withItems(applyingEpisodeGroups(groups, to: row.items, libraryID: row.libraryID))
+        return rows.map { row in
+            row.withItems(applyingEpisodeGroups(groups, to: row.items, libraryID: row.libraryID ?? libraryID))
         }
-        return HomeLayout(sections: layout.sections, includedSections: sections)
+    }
+
+    func namingEpisodeGroups(
+        in page: SectionPage, scope: ProfileScope, libraryID: String? = nil
+    ) async -> SectionPage {
+        let items = await namingEpisodeGroups(in: page.items, scope: scope, libraryID: libraryID)
+        return SectionPage(items: items, total: page.total, totalExact: page.totalExact, nextCursor: page.nextCursor)
     }
 
     /// Episode cards carry a series ID and a group number. Look up each parent

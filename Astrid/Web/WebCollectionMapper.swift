@@ -99,6 +99,7 @@ enum WebCollectionMapper {
             // The card opens the series only when its headline names it.
             seriesID: card.isEpisode && card.namesSeries ? card.seriesID : nil,
             episodeLine: card.isEpisode ? card.subtitle : nil,
+            compactEpisodeLine: card.compactSubtitle,
             year: card.year,
             posterURL: ArtworkURLResolver.displayString(card.posterURL, against: baseURL),
             posterIsEpisodeStill: card.posterIsEpisodeStill,

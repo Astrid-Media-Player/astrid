@@ -143,6 +143,7 @@ struct WebCollectionPayloadTests {
         var seriesTitle: String?
         var seriesID: String?
         var episodeLine: String?
+        var compactLine: String?
     }
 
     /// A collection's episode carries its show and its own line, by the same
@@ -153,10 +154,11 @@ struct WebCollectionPayloadTests {
             "type": "episode", "title": "Half Loop", "series_title": "Severance",
             "series_id": "series:severance", "season_number": 1, "episode_number": 2
             """#,
-            seriesTitle: "Severance", seriesID: "series:severance", episodeLine: "Season 1 Episode 2 · Half Loop"),
+            seriesTitle: "Severance", seriesID: "series:severance",
+            episodeLine: "Season 1 Episode 2 · Half Loop", compactLine: "S1 E2 · Half Loop"),
         ItemCase(
             facts: #""type": "episode", "title": "Half Loop", "season_number": 1, "episode_number": 2"#,
-            episodeLine: "Season 1 Episode 2"),
+            episodeLine: "Season 1 Episode 2", compactLine: "S1 E2"),
         ItemCase(facts: #""type": "episode", "title": "Half Loop""#),
         ItemCase(facts: #""type": "episode", "title": "Half Loop", "series_id": "series:severance""#),
         ItemCase(facts: #""type": "movie", "title": "Heat", "year": 1995"#),
@@ -173,6 +175,7 @@ struct WebCollectionPayloadTests {
         #expect(sent["seriesTitle"] as? String == expected.seriesTitle)
         #expect(sent["seriesID"] as? String == expected.seriesID)
         #expect(sent["episodeLine"] as? String == expected.episodeLine)
+        #expect(sent["compactEpisodeLine"] as? String == expected.compactLine)
     }
 
     @Test

@@ -67,7 +67,8 @@ enum WebFeatureMapper {
             sortProgressRatio: card.sortMetrics?.progressRatio,
             sortPlayCount: card.sortMetrics?.playCount,
             listeningLabel: L10nFormat.listeningDuration(card.listeningSeconds),
-            episodeLabel: card.episodeLabel
+            episodeLabel: card.episodeLabel,
+            compactSubtitle: card.compactSubtitle
         )
     }
 

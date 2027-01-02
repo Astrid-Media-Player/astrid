@@ -28,6 +28,10 @@ struct PersonalListEpisodeTitleTests {
      "series_id": "series:severance", "series_title": "Severance", "season_number": 1,
      "episode_number": 2, "genres": [], "status": ""}
     """#
+    /// Silo names group 1 "Series 2" here, so a bare "S1" would be wrong.
+    private nonisolated static let groups = SiloStubResponse.json(200, #"""
+    {"items": [{"content_id": "season:1", "season_number": 1, "title": "Series 2", "episode_count": 9}]}
+    """#)
     private nonisolated static let film = #"""
     {"content_id": "movie:heat-1995", "type": "movie", "title": "Heat", "year": 1995, "genres": [], "status": "matched"}
     """#
@@ -66,12 +70,13 @@ struct PersonalListEpisodeTitleTests {
         #expect(sent["seasonNumber"] as? Int == 1)
         #expect(sent["episodeNumber"] as? Int == 2)
         #expect(sent["headline"] as? String == "Severance")
-        #expect(sent["subtitle"] as? String == "Season 1 Episode 2 · Half Loop")
+        #expect(sent["subtitle"] as? String == "Series 2 Episode 2 · Half Loop")
+        #expect(sent["compactSubtitle"] as? String == "E2 · Half Loop")
     }
 
     @Test(arguments: [BrowseKind.favorites, .watchlist])
     func anEpisodeSentWithoutItsShowIsCompleted(kind: BrowseKind) async throws {
-        let host = SiloStubHost([Self.page([Self.film, Self.bareEpisode, Self.series]), .json(200, Self.detail)])
+        let host = SiloStubHost([Self.page([Self.film, Self.bareEpisode, Self.series]), .json(200, Self.detail), Self.groups])
         defer { host.tearDown() }
         let model = grid(host, kind)
 
@@ -85,20 +90,21 @@ struct PersonalListEpisodeTitleTests {
         #expect(model.items[2].subtitle == "2022")
         #expect(host.captured.map(\.url.path) == [
             kind == .favorites ? "/api/v2/favorites" : "/api/v2/watchlist",
-            "/api/v2/catalog/items/episode:severance-s01e02"
+            "/api/v2/catalog/items/episode:severance-s01e02",
+            "/api/v2/catalog/series/series:severance/seasons"
         ], "only the episode without a show is read again")
     }
 
     @Test(arguments: [BrowseKind.favorites, .watchlist])
     func aCompleteEpisodeIsNotReadAgain(kind: BrowseKind) async throws {
-        let host = SiloStubHost([Self.page([Self.fullEpisode])])
+        let host = SiloStubHost([Self.page([Self.fullEpisode]), Self.groups])
         defer { host.tearDown() }
         let model = grid(host, kind)
 
         await model.load()
 
         try expectNamed(try #require(model.items.first), kind)
-        #expect(host.captured.count == 1)
+        #expect(host.captured.count == 2, "the list and its group names")
     }
 
     /// A restart and a live update both read the list afresh into a new model.
@@ -107,7 +113,7 @@ struct PersonalListEpisodeTitleTests {
         let first = Self.page([Self.film], next: "c2")
         let second = Self.page([Self.bareEpisode])
         let detail = SiloStubResponse.json(200, Self.detail)
-        let host = SiloStubHost([first, second, detail, first, second, detail])
+        let host = SiloStubHost([first, second, detail, Self.groups, first, second, detail, Self.groups])
         defer { host.tearDown() }
         let model = grid(host, kind)
         await model.load()

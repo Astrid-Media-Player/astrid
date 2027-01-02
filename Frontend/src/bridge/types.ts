@@ -1082,6 +1082,8 @@ export interface CatalogCardPayload {
   /** Derived, sent so React never re-derives presentation rules. */
   headline: string;
   subtitle?: string;
+  /** An episode's `subtitle` with a short code ("S4 E2 · Title"), for narrow cards. */
+  compactSubtitle?: string;
   progress?: number;
   isDirectlyPlayable: boolean;
   isSeries: boolean;
@@ -2903,6 +2905,8 @@ export interface CollectionItemPayload {
   seriesTitle?: string;
   seriesID?: string;
   episodeLine?: string;
+  /** `episodeLine` with a short code, for the tile. */
+  compactEpisodeLine?: string;
   year?: number;
   posterURL?: string;
   posterIsEpisodeStill?: boolean;

@@ -277,6 +277,8 @@ nonisolated struct WebCatalogCard: Codable, Equatable, Sendable {
     var sortPlayCount: Int?
     var listeningLabel: String?
     var episodeLabel: String?
+    /// An episode's `subtitle` with a short code, for the card's narrow line.
+    var compactSubtitle: String?
 }
 
 nonisolated struct WebHomeSection: Codable, Equatable, Sendable {

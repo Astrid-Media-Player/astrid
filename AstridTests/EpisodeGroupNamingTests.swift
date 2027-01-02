@@ -33,6 +33,41 @@ struct EpisodeGroupNamingTests {
         #expect(EpisodeGroupNaming.label(title: "The Lost Voyages", number: nil) == "The Lost Voyages")
     }
 
+    struct CompactCase: Sendable {
+        let title: String?
+        let number: Int?
+        var isSpecials = false
+        var episode: Int? = 2
+        let code: String?
+    }
+
+    /// The short code never contradicts the name the full label shows.
+    @Test(arguments: [
+        CompactCase(title: nil, number: 4, code: "S4 E2"),
+        CompactCase(title: " \n", number: 4, code: "S4 E2"),
+        CompactCase(title: "Season 4", number: 4, code: "S4 E2"),
+        CompactCase(title: "Series 04: The Return", number: 4, code: "S4 E2"),
+        CompactCase(title: "الموسم ٤", number: 4, code: "S4 E2"),
+        CompactCase(title: "2024", number: 2024, code: "S2024 E2"),
+        CompactCase(title: "Series 1", number: 2, code: "E2"),
+        CompactCase(title: "Season 12", number: 1, code: "E2"),
+        CompactCase(title: "The Final Season", number: 5, code: "E2"),
+        CompactCase(title: "Season 99999999999999999999999", number: 9, code: "E2"),
+        CompactCase(title: nil, number: 0, code: "S0 E2"),
+        CompactCase(title: "Christmas Specials", number: 0, code: "S0 E2"),
+        CompactCase(title: nil, number: 13, isSpecials: true, code: "E2"),
+        CompactCase(title: nil, number: nil, code: "E2"),
+        CompactCase(title: nil, number: -1, code: "E2"),
+        CompactCase(title: nil, number: 4, episode: nil, code: "S4"),
+        CompactCase(title: "The Final Season", number: 5, episode: nil, code: nil),
+        CompactCase(title: nil, number: nil, episode: nil, code: nil)
+    ])
+    func compactCodeAgreesWithTheName(expected: CompactCase) {
+        #expect(EpisodeGroupNaming.compactLabel(
+            title: expected.title, number: expected.number, isSpecials: expected.isSpecials,
+            episode: expected.episode) == expected.code)
+    }
+
     @Test
     func missingNullAndMalformedSeasonTitlesUseTheSameFallback() throws {
         let data = Data("""
@@ -107,6 +142,7 @@ struct EpisodeGroupNamingTests {
         let payload = named.map { WebFeatureMapper.card($0) }
         #expect(payload.map(\.episodeLabel) == ["Series 1 Episode 2", "Season 2 Episode 1"])
         #expect(payload.first?.subtitle == "Series 1 Episode 2 · The Crossing")
+        #expect(payload.map(\.compactSubtitle) == ["S1 E2 · The Crossing", "S2 E1"])
         #expect(payload.map(\.seasonNumber) == [1, 2])
         #expect(payload.map(\.id) == ["e1", "e2"])
         let requests = SiloStubRegistry.shared.captured(host: host)
@@ -115,5 +151,42 @@ struct EpisodeGroupNamingTests {
         #expect(request.url.path == "/silo/api/v2/catalog/series/show/seasons")
         #expect(request.url.query == "include_artwork=false&library_id=library")
         #expect(request.header("X-Profile-Id") == "p1")
+    }
+
+    /// Every page that lists episodes reads the same names, so a card reads the
+    /// same on each. A name that cannot be read leaves the page as it was.
+    @Test(arguments: ["Series 1", nil])
+    func collectionAndLibraryPagesReadTheGroupName(name: String?) async throws {
+        let episode = """
+        {"content_id":"e1","type":"episode","title":"The Crossing","series_title":"Show",
+         "series_id":"show","season_number":2,"episode_number":3}
+        """
+        let page = SiloStubResponse.json(200, #"{"items":[\#(episode)],"total":1,"page":{}}"#)
+        let rows = SiloStubResponse.json(200, """
+        {"sections":[{"id":"r","section_type":"x","title":"Row","items":[\(episode)]}]}
+        """)
+        let groups = name.map {
+            SiloStubResponse.json(200, """
+            {"items":[{"content_id":"g","season_number":2,"title":"\($0)","episode_count":3}]}
+            """)
+        } ?? SiloStubResponse(status: 500)
+        let host = SiloStubHost([page, groups, page, groups, rows, groups])
+        defer { host.tearDown() }
+        let client = HomeClient(session: SiloStubProtocol.session(), diagnostics: SiloDiagnostics())
+        let scope = ProfileScope(baseURL: host.baseURL, accessToken: "tok", profileID: "p1", profileToken: nil)
+
+        let collection = try await client.catalogItems(
+            CollectionCatalogQuery(source: "user", collectionID: "c1", cursor: nil, limit: 20, posterWidth: nil), scope)
+        let grid = try await client.catalogPage(
+            LibraryCatalogPageRequest(
+                source: .collection(collectionID: "c1", source: "library"), limit: 20), scope)
+        let library = try await client.librarySections(libraryID: "lib", scope, itemLimit: 20, posterWidth: nil)
+
+        let cards = collection.items + grid.items + library.flatMap(\.items)
+        #expect(cards.map(\.compactSubtitle) == Array(
+            repeating: name == nil ? "S2 E3 · The Crossing" : "E3 · The Crossing", count: 3))
+        #expect(cards.map(\.episodeLabel) == Array(
+            repeating: name == nil ? "Season 2 Episode 3" : "Series 1 Episode 3", count: 3))
+        #expect(host.captured.last?.url.query == "include_artwork=false&library_id=lib")
     }
 }
