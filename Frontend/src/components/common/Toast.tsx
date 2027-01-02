@@ -1,6 +1,6 @@
 import { Spinner } from "./Spinner";
 import { Button } from "./Button";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "./Icon";
 import { noticeIcons } from "./Notice";
@@ -9,6 +9,8 @@ import { t } from "../../i18n";
 import { currentToasts, dismissToast, subscribeToToasts, type ToastEntry } from "./toasts";
 
 const LEAVE_MS = 120;
+/** `--motion`. */
+const GLIDE = { duration: 200, easing: "cubic-bezier(0.22, 1, 0.36, 1)" };
 
 /** One toast. It waits while the pointer or keyboard focus is on it. */
 function Toast({ id, message, detail, tone, action, durationMS }: ToastEntry) {
@@ -19,10 +21,6 @@ function Toast({ id, message, detail, tone, action, durationMS }: ToastEntry) {
 
   useEffect(() => {
     if (!leaving && (held || durationMS === undefined)) return;
-    if (leaving && prefersReducedMotion()) {
-      dismissToast(id);
-      return;
-    }
     const timer = window.setTimeout(
       () => (leaving ? dismissToast(id) : setLeaving(true)),
       leaving ? LEAVE_MS : durationMS,
@@ -33,6 +31,7 @@ function Toast({ id, message, detail, tone, action, durationMS }: ToastEntry) {
   return (
     <div
       className="astrid-toast"
+      data-toast={id}
       data-tone={tone}
       data-leaving={leaving || undefined}
       onMouseEnter={() => setHovered(true)}
@@ -84,6 +83,27 @@ function Toast({ id, message, detail, tone, action, durationMS }: ToastEntry) {
  * a region it already knows. They hold the message without the buttons. */
 export function ToastHost() {
   const toasts = useSyncExternalStore(subscribeToToasts, currentToasts);
+  // A notice that makes room for another, or closes a gap, glides there.
+  const stack = useRef<HTMLDivElement>(null);
+  const places = useRef(new Map<string, number>());
+  useLayoutEffect(() => {
+    const before = places.current;
+    const now = new Map<string, number>();
+    const region = stack.current?.parentElement?.getBoundingClientRect().top ?? 0;
+    for (const toast of stack.current?.querySelectorAll<HTMLElement>("[data-toast]") ?? []) {
+      const id = toast.dataset.toast!;
+      const top = region + toast.offsetTop;
+      const moved = (before.get(id) ?? top) - top;
+      now.set(id, top);
+      if (Math.abs(moved) < 1 || prefersReducedMotion()) continue;
+      toast.animate?.([{ transform: `translateY(${moved}px)` }, { transform: "translateY(0)" }], {
+        ...GLIDE,
+        // On top of an entrance or a glide that is still running.
+        composite: "add",
+      });
+    }
+    places.current = now;
+  }, [toasts]);
   const spoken = (urgent: boolean) =>
     toasts
       .filter((toast) => (toast.tone === "error") === urgent)
@@ -104,7 +124,7 @@ export function ToastHost() {
       </div>
       {toasts.length > 0 ? (
         <div className="astrid-toast-region" role="region" aria-label={t("Notices")}>
-          <div className="astrid-toast-stack">
+          <div className="astrid-toast-stack" ref={stack}>
             {toasts.map((toast) => (
               <Toast key={toast.id} {...toast} />
             ))}

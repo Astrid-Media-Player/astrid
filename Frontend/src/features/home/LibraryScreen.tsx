@@ -368,6 +368,13 @@ function LibraryTitlesTab({
     browsePayload,
     `${libraryID}\u0000${viewKey}`,
   );
+  // Another filter or order keeps the titles on show until its own arrive. An
+  // empty list has nothing to keep, and its message belongs to its filters.
+  const held = useRef<{ libraryID: string; grid: CatalogGridState }>();
+  if (browse.data) held.current = { libraryID, grid: browse.data };
+  const previous = held.current?.libraryID === libraryID ? held.current.grid : undefined;
+  const stale = !browse.data && !browse.error && !!previous?.items.length;
+  const grid = stale ? previous : browse.data;
   const count = libraryCountLabel(browse.data);
   useLayoutEffect(() => {
     onCountChange(count);
@@ -410,15 +417,14 @@ function LibraryTitlesTab({
     browse.continuePage(Commands.libraryEarlier, browsePayload, (_, next) => next);
 
   const titles = useTitleSelection({
-    items: browse.data?.items ?? [],
+    items: grid?.items ?? [],
     scope: `${libraryID}\u0000${viewKey}`,
     hasMore: browse.data?.hasEarlier || (browse.data ? canContinueLibrary(browse.data) : false),
     canRefreshMetadata: onRefreshMetadata !== undefined,
   });
 
   const showAlphabet = isTitleLibrarySort(sort);
-  const showAlphabetRail =
-    showAlphabet && browse.data?.loading === "loaded" && browse.data.items.length > 0;
+  const showAlphabetRail = showAlphabet && grid?.loading === "loaded" && grid.items.length > 0;
 
   return (
     <div
@@ -435,6 +441,7 @@ function LibraryTitlesTab({
         {titles.toolbar(
           <LibraryFilterBar
             audiobooks={kind === "audiobooks"}
+            busy={stale}
             filters={filters}
             genres={filterOptions.data?.genres ?? []}
             facets={filterOptions.data}
@@ -456,7 +463,8 @@ function LibraryTitlesTab({
         )}
         <div className="astrid-library__panel">
           <CatalogGrid
-            state={browse.data}
+            state={grid}
+            stale={stale}
             error={browse.error}
             loading={browse.loading}
             reload={browse.reload}
@@ -520,7 +528,7 @@ function LibraryTitlesTab({
           libraryID={libraryID}
           filters={filters}
           sort={sort}
-          state={browse.data}
+          state={grid}
           containerRef={browseRef}
           onReplaceState={browse.replace}
         />
@@ -679,6 +687,7 @@ type LoadPage = () => Promise<CatalogGridState | undefined>;
 
 function CatalogGrid({
   state,
+  stale,
   error,
   loading,
   reload,
@@ -697,6 +706,8 @@ function CatalogGrid({
   selection,
 }: {
   state?: CatalogGridState;
+  /** `state` is the last list, on show until the one asked for arrives. */
+  stale: boolean;
   error?: { code: string; message: string };
   loading: boolean;
   reload: () => void;
@@ -735,15 +746,20 @@ function CatalogGrid({
     );
   }
   if (loading && !state) {
-    return <PosterGridSkeleton />;
+    return <PosterGridSkeleton titleWidth={null} />;
   }
   if (!state) {
     return null;
   }
   const shown = state.items.length;
   return (
-    <>
-      {state.hasEarlier && loadEarlier ? (
+    <div
+      className="astrid-results"
+      data-stale={stale || undefined}
+      aria-busy={stale || undefined}
+      {...(stale ? { inert: "" } : {})}
+    >
+      {state.hasEarlier && loadEarlier && !stale ? (
         <PageContinuation
           key={`before-${shown}`}
           shown={shown}
@@ -765,9 +781,9 @@ function CatalogGrid({
         empty={empty}
         selection={selection}
       />
-      {canContinueLibrary(state) && (
+      {canContinueLibrary(state) && !stale && (
         <PageContinuation key={shown} shown={shown} loadMore={loadMore} />
       )}
-    </>
+    </div>
   );
 }

@@ -1,3 +1,5 @@
+import { createTitleActionQueue } from "./titleActionQueue";
+import { useOptimisticFlags } from "../../hooks/useOptimisticFlags";
 import { AudiobookDetailView } from "./AudiobookDetailView";
 import { errorMessage } from "../../bridge/client";
 import { useLibraryTerms } from "../../libraryTerms";
@@ -97,6 +99,7 @@ import type { DownloadDialogChoice, DownloadDialogTarget } from "../downloads/Do
 
 export function TitleDetailScreen({
   itemID,
+  expectedKind,
   openPerson,
   openTitle,
   onTitleLoaded,
@@ -120,6 +123,8 @@ export function TitleDetailScreen({
   serverUnavailable,
 }: {
   itemID: string;
+  /** What the card that opened this said it was, for the loading page. */
+  expectedKind?: CatalogCardPayload["kind"];
   openPerson: (personID: string, name: string) => void;
   openTitle: (itemID: string) => void;
   /** Opens the title's originating library filtered by one of its genres. */
@@ -203,6 +208,8 @@ export function TitleDetailScreen({
     setQualityDialog(null);
   }, [itemID]);
   const [pendingWatched, setPendingWatched] = useState<boolean>();
+  const { flags, setFlag } = useOptimisticFlags();
+  const [enqueueAction] = useState(createTitleActionQueue);
   useEffect(() => setPendingWatched(undefined), [itemID]);
   const [pendingWatchedEpisodes, setPendingWatchedEpisodes] = useState<Set<string>>(new Set());
   const episodeWatchedInFlight = useRef<Map<string, symbol>>(new Map());
@@ -270,6 +277,8 @@ export function TitleDetailScreen({
     detailWatchState !== undefined &&
     hidesEpisodeImage(spoilerPrefs, detailWatchState, detail.backdropIsEpisodeStill);
   const [failedLogo, setFailedLogo] = useState<string>();
+  // By title, so that a renewed address does not fade the same logo in again.
+  const [shownLogo, setShownLogo] = useState<string>();
   const detailPosterImage = useArtworkImage(itemID, "poster", detail?.posterURL);
   const detailBackdropImage = useArtworkImage(itemID, "backdrop", detail?.backdropURL);
 
@@ -392,7 +401,7 @@ export function TitleDetailScreen({
     );
   }
   if (!detail) {
-    return title.loading ? <TitleDetailSkeleton /> : null;
+    return title.loading ? <TitleDetailSkeleton kind={expectedKind} /> : null;
   }
 
   const localRecords = (downloadsLibrary.data?.entries ?? []).filter(
@@ -879,8 +888,11 @@ export function TitleDetailScreen({
     const actionItemID = itemID;
     // Undoing a change replaces its toast, on whatever part of the title.
     const operation = [payload.type, payload.episodeID ?? payload.seasonID ?? itemID].join(":");
-    return bridge
-      .send<TitleDetailState>(Commands.titleActions, { itemID, ...payload })
+    return enqueueAction(
+      itemID,
+      payload.type === "episodeWatched" ? "episodeWatched" : "title",
+      () => bridge.send<TitleDetailState>(Commands.titleActions, { itemID, ...payload }),
+    )
       .then((next) => {
         if (activeItemIDRef.current !== actionItemID) return undefined;
         applyTitleActionState(next, options?.episodeID);
@@ -906,21 +918,31 @@ export function TitleDetailScreen({
         return undefined;
       });
   };
-  const setWatched = (value: boolean) => void runAction({ type: "watched", value });
-  const setFavorite = (value: boolean) => {
-    void runAction({ type: "favorite", value }).then((next) => {
-      const confirmed = next?.detail?.viewerState.isFavorite;
-      if (next?.detail && confirmed === value) onFavoriteChanged?.(next.detail.id, confirmed);
+  // The buttons follow a press at once. The page's own state stays the server's.
+  const isFavorite = flags[`favorite:${itemID}`] ?? detail.viewerState.isFavorite;
+  const isInWatchlist = flags[`watchlist:${itemID}`] ?? detail.viewerState.inWatchlist;
+  const isWatched = flags[`watched:${itemID}`] ?? detail.isFullyWatched;
+  const setWatched = (value: boolean) =>
+    void setFlag(`watched:${itemID}`, value, async (sent) => {
+      const next = await runAction({ type: "watched", value: sent });
+      return next?.detail?.isFullyWatched;
     });
-  };
+  const setFavorite = (value: boolean) =>
+    void setFlag(`favorite:${itemID}`, value, async (sent) => {
+      const next = await runAction({ type: "favorite", value: sent });
+      const confirmed = next?.detail?.viewerState.isFavorite;
+      if (next?.detail && confirmed === sent) onFavoriteChanged?.(next.detail.id, confirmed);
+      return confirmed;
+    });
   // The title page's own watchlist toggle: targets whatever this page is (a
   // film, a series or an individual episode), never a parent series or season.
-  const setWatchlist = (value: boolean) => {
-    void runAction({ type: "watchlist", value }).then((next) => {
+  const setWatchlist = (value: boolean) =>
+    void setFlag(`watchlist:${itemID}`, value, async (sent) => {
+      const next = await runAction({ type: "watchlist", value: sent });
       const confirmed = next?.detail?.viewerState.inWatchlist;
-      if (next?.detail && confirmed === value) onWatchlistChanged?.(next.detail.id, confirmed);
+      if (next?.detail && confirmed === sent) onWatchlistChanged?.(next.detail.id, confirmed);
+      return confirmed;
     });
-  };
   // One watched write per episode at a time: a rapid repeat double-click
   // joins the request already in flight instead of sending a conflicting
   // write, and the row stays marked pending until the authoritative answer
@@ -1192,6 +1214,8 @@ export function TitleDetailScreen({
                     className="astrid-title-logo"
                     src={artworkSource(detail.logoURL, "logo", detail.id)}
                     alt={detail.title}
+                    data-shown={shownLogo === detail.id || undefined}
+                    onLoad={() => setShownLogo(detail.id)}
                     onError={() => setFailedLogo(detail.logoURL)}
                   />
                 ) : (
@@ -1256,24 +1280,20 @@ export function TitleDetailScreen({
                 type="button"
                 size="lg"
                 icon="watchlist"
-                iconWeight={detail.viewerState.inWatchlist ? "fill" : "regular"}
-                onClick={() => setWatchlist(!detail.viewerState.inWatchlist)}
-                aria-label={
-                  detail.viewerState.inWatchlist
-                    ? t("Remove from Watchlist")
-                    : t("Add to Watchlist")
-                }
+                iconWeight={isInWatchlist ? "fill" : "regular"}
+                onClick={() => setWatchlist(!isInWatchlist)}
+                aria-label={isInWatchlist ? t("Remove from Watchlist") : t("Add to Watchlist")}
               />
               <Button
                 type="button"
                 size="lg"
-                icon={detail.isFullyWatched ? "watched" : "check"}
+                icon={isWatched ? "watched" : "check"}
                 onClick={() => {
-                  const value = !detail.isFullyWatched;
+                  const value = !isWatched;
                   if (detail.isSeries) setPendingWatched(value);
                   else setWatched(value);
                 }}
-                aria-label={detail.isFullyWatched ? t("Mark as unwatched") : t("Mark as watched")}
+                aria-label={isWatched ? t("Mark as unwatched") : t("Mark as watched")}
               />
               <DownloadActionButton
                 record={detail.kind === "movie" || detail.isEpisode ? primaryRecord : undefined}
@@ -1297,11 +1317,9 @@ export function TitleDetailScreen({
                 items={[
                   {
                     id: "favorite",
-                    label: detail.viewerState.isFavorite
-                      ? t("Remove from Favourites")
-                      : t("Add to Favourites"),
+                    label: isFavorite ? t("Remove from Favourites") : t("Add to Favourites"),
                     icon: "heart",
-                    iconFilled: detail.viewerState.isFavorite,
+                    iconFilled: isFavorite,
                   },
                   ...personalMenuItems(detail, personalSupport.data),
                   ...(primaryOfflineDownloadID
@@ -1376,7 +1394,7 @@ export function TitleDetailScreen({
                 itemDetail={titleMenuDetail}
                 onSelect={(id) => {
                   if (id === "favorite") {
-                    void setFavorite(!detail.viewerState.isFavorite);
+                    setFavorite(!isFavorite);
                   }
                   if (id === "notInterested") {
                     void runAction({
@@ -1665,7 +1683,8 @@ function downloadTargetName(
   return season ? `${target.title} · ${season.label}` : target.title;
 }
 
-export function TitleDetailSkeleton() {
+export function TitleDetailSkeleton({ kind }: { kind?: CatalogCardPayload["kind"] }) {
+  const titleArt = useAppearance()["ui.title_art"] !== false;
   return (
     <div
       className="astrid-detail astrid-detail-skeleton"
@@ -1677,7 +1696,13 @@ export function TitleDetailSkeleton() {
         <div className="astrid-detail__body">
           <div className="astrid-skeleton astrid-detail-skeleton__poster" />
           <div className="astrid-detail__meta">
-            <Skeleton width={280} height={34} radius={8} />
+            {titleArt ? (
+              <div className="astrid-detail-skeleton__logo">
+                <Skeleton width={280} height={64} radius={8} />
+              </div>
+            ) : (
+              <Skeleton width={280} height={47} radius={8} />
+            )}
             <div className="astrid-detail__facts">
               <Skeleton width={60} height={14} radius={4} />
               <Skeleton width={54} height={14} radius={4} />
@@ -1689,12 +1714,16 @@ export function TitleDetailSkeleton() {
               <Skeleton width={44} height={44} />
               <Skeleton width={44} height={44} />
             </div>
-            <Skeleton width="72%" height={14} radius={4} />
-            <Skeleton width="60%" height={14} radius={4} />
+            <div className="astrid-detail-skeleton__overview">
+              <Skeleton width="92%" height={14} radius={4} />
+              <Skeleton width="96%" height={14} radius={4} />
+              <Skeleton width="64%" height={14} radius={4} />
+            </div>
             <TitleTrackSkeleton />
           </div>
         </div>
-        <SeasonsSkeleton />
+        {/* Unknown until the details arrive when something other than a card led here. */}
+        {!kind || kind === "series" ? <SeasonsSkeleton /> : null}
         <CastSkeleton />
       </div>
     </div>

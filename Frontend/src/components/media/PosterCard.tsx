@@ -99,7 +99,7 @@ export function PosterCard({
    * subtitle names the kind ("TV Show" / "Film"), so a show is never mistaken
    * for a film. A show card still keeps its season count / episode line below. */
   kindLabel?: boolean;
-  onOpen: (itemID: string) => void;
+  onOpen: (itemID: string, kind?: CatalogCardPayload["kind"]) => void;
   onPlay?: (card: CatalogCardPayload) => void;
   /** Continue Watching: starts the item from 0, skipping the resume prompt. */
   onPlayFromBeginning?: () => void;
@@ -190,8 +190,14 @@ export function PosterCard({
   const seriesID = isEpisode && card.seriesID ? card.seriesID : undefined;
   const primaryID = seriesID ?? card.id;
   const image = useCardArtwork(card, landscape, appearance);
-  const handleOpen = useCallback(() => onOpen(primaryID), [primaryID, onOpen]);
-  const handleOpenEpisode = useCallback(() => onOpen(card.id), [card.id, onOpen]);
+  const handleOpen = useCallback(
+    () => onOpen(primaryID, seriesID ? "series" : card.kind),
+    [primaryID, seriesID, card.kind, onOpen],
+  );
+  const handleOpenEpisode = useCallback(
+    () => onOpen(card.id, card.kind),
+    [card.id, card.kind, onOpen],
+  );
   const handlePlay = useCallback(
     (event: React.MouseEvent) => {
       event.stopPropagation();
@@ -624,7 +630,7 @@ type CardAction = (card: CatalogCardPayload) => void;
 
 /** What a row or grid does for any of its cards. */
 interface CardHandlers {
-  onOpen: (itemID: string) => void;
+  onOpen: (itemID: string, kind?: CatalogCardPayload["kind"]) => void;
   onPlay?: CardAction;
   onPlayFromBeginning?: CardAction;
   onToggleFavorite?: CardAction;
@@ -689,7 +695,8 @@ const ListCard = memo(function ListCard({
       name: Exclude<keyof CardHandlers, "onOpen" | "menuItems" | "onMenuItem" | "onSelect">,
     ) => (names.has(name) ? () => handlers.current[name]?.(card) : undefined);
     return {
-      onOpen: (itemID: string) => handlers.current.onOpen(itemID),
+      onOpen: (itemID: string, kind?: CatalogCardPayload["kind"]) =>
+        handlers.current.onOpen(itemID, kind),
       onPlay: action("onPlay"),
       onPlayFromBeginning: action("onPlayFromBeginning"),
       onToggleFavorite: action("onToggleFavorite"),
@@ -755,7 +762,7 @@ export function PosterRow({
   /** Use the standard poster width for audiobooks in a landscape row. */
   useSquareBookSlots?: boolean;
   items: CatalogCardPayload[];
-  onOpen: (itemID: string) => void;
+  onOpen: (itemID: string, kind?: CatalogCardPayload["kind"]) => void;
   onPlay?: (card: CatalogCardPayload) => void;
   onSeeAll?: () => void;
   /** When set, every card offers "Remove from Continue Watching" on right-click. */
@@ -867,7 +874,7 @@ export function PosterGrid({
   selection,
 }: {
   items: CatalogCardPayload[];
-  onOpen: (itemID: string) => void;
+  onOpen: (itemID: string, kind?: CatalogCardPayload["kind"]) => void;
   onPlay?: (card: CatalogCardPayload) => void;
   /** Eligible cards (started, not finished) offer right-click "Play from beginning". */
   onPlayFromBeginning?: (card: CatalogCardPayload) => void;

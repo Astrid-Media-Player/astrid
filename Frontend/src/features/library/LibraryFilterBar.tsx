@@ -27,6 +27,7 @@ export function LibraryFilterBar({
   genres,
   facets,
   audiobooks = false,
+  busy = false,
   genresLoading = false,
   genresFailure,
   onRetryGenres,
@@ -36,6 +37,8 @@ export function LibraryFilterBar({
   onChange,
 }: {
   audiobooks?: boolean;
+  /** The grid is waiting for these filters' results. */
+  busy?: boolean;
   filters?: LibraryFilter[];
   genres: string[];
   /** The other values this library can be narrowed by. */
@@ -101,6 +104,7 @@ export function LibraryFilterBar({
     <>
       <FilterToolbar
         label={t("Library filters")}
+        busy={busy}
         filters={[genre]}
         moreFilters={more}
         onClear={() => onChange(undefined)}

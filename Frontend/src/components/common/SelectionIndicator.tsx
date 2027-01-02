@@ -11,6 +11,7 @@ export function SelectionIndicator({
   selectedSelector: string;
 }) {
   const ref = useRef<HTMLSpanElement>(null);
+  const last = useRef<{ row?: HTMLElement; width?: number }>({});
 
   useLayoutEffect(() => {
     const pill = ref.current;
@@ -24,6 +25,13 @@ export function SelectionIndicator({
         pill.removeAttribute("style");
         return;
       }
+
+      // A row that is only changing width, as when the sidebar folds, carries its
+      // highlight with it. A glide would trail behind.
+      const width = row.offsetWidth;
+      if (row !== last.current.row) delete pill.dataset.following;
+      else if (width !== last.current.width) pill.dataset.following = "true";
+      last.current = { row, width };
 
       // The sheet scales as it opens. Use layout coordinates within it so the
       // opening transform doesn't get applied a second time to the highlight.

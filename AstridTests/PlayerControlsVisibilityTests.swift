@@ -53,21 +53,21 @@ struct PlayerControlsVisibilityTests {
     }
 
     @Test
-    func stationaryPointerOverControlsEventuallyHidesThem() {
+    func pointerOverControlsKeepsThemUntilItLeaves() {
         let timer = ManualControlsTimer()
         let controls = PlayerControlsVisibility(
-            delay: .milliseconds(40), hoverDelay: .milliseconds(150), scheduleTimer: timer.schedule)
+            delay: .milliseconds(40), scheduleTimer: timer.schedule)
         controls.setPlaying(true)
         timer.advance(by: .milliseconds(20))
         controls.setPointerOverControls(true)
-        #expect(controls.isHideScheduled)
-
-        timer.advance(by: .milliseconds(149))
+        #expect(!controls.isHideScheduled)
+        timer.advance(by: .seconds(60))
         #expect(controls.isShown)
-        timer.advance(by: .milliseconds(1))
-        #expect(!controls.isShown)
 
+        // Leaving, or the player going away under the pointer, starts the quiet period.
         controls.pointerLeftPlayer()
+        #expect(controls.isHideScheduled)
+        timer.advance(by: .milliseconds(40))
         #expect(!controls.isShown)
         controls.reveal()
         #expect(controls.isShown)

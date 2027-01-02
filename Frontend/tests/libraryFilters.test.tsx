@@ -540,6 +540,25 @@ describe("library filter interface", () => {
     harness.container.remove();
   });
 
+  it("keeps the old titles out of reach until the new filter's arrive", async () => {
+    const harness = mountLibrary({
+      initial: [genreFilter("Drama")],
+      browse: ({ filters }) => grid([card(filters ? "Heat" : "Alien")]),
+    });
+    await harness.render();
+    const results = () => harness.container.querySelector(".astrid-results");
+    await act(async () =>
+      harness.container.querySelector<HTMLButtonElement>(".astrid-filter-clear")!.click(),
+    );
+    expect(results()?.textContent).toContain("Heat");
+    expect(results()?.hasAttribute("inert")).toBe(true);
+    await harness.answerAll();
+    expect(results()?.textContent).toContain("Alien");
+    expect(results()?.textContent).not.toContain("Heat");
+    expect(results()?.hasAttribute("inert")).toBe(false);
+    await act(async () => harness.root.unmount());
+  });
+
   it("shows a filtered empty state with a clear-filters action", async () => {
     const changes: Array<LibraryFilterPayload[] | undefined> = [];
     const harness = mountLibrary({

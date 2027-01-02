@@ -141,6 +141,7 @@ private struct ListeningChapterRow: View {
         .opacity(unavailable ? 0.5 : 1)
         .pointingHand(enabled && !unavailable)
         .onHover { hovered = $0 }
+        .animation(.easeInOut(duration: 0.12), value: hovered)
         .help(title)
         .accessibilityLabel(title)
         .accessibilityValue(accessibilityStatus)

@@ -23,7 +23,9 @@ struct InWindowPlayer: View {
     var body: some View {
         if let model = stage.model, stage.mode != .hidden {
             let book = stage.currentRequest?.watch.audiobookTimeline ?? model.preparingBook
-            player(model, book: book)
+            // The branches swap as the mode changes. A modifier on them directly is
+            // rebuilt with them, and its trigger would never change.
+            ZStack { player(model, book: book) }
                 .modifier(PlayerArrivalMotion(mode: stage.mode, isAudiobook: book != nil))
         }
     }
@@ -91,16 +93,18 @@ private struct FullPlayerView: View {
                     }
                     .transition(.opacity)
                     .zIndex(6)
-            } else if let channel = model.channel, let message = channel.message {
-                PlayerChannelMessage(channel: channel, message: message)
-                    .transition(.opacity)
-                    .zIndex(3.2)
-            } else if model.loadingPhase == .waiting {
-                PlayerBufferingIndicator()
-                    .id(model.itemID)
-                    .transition(.opacity)
-                    .zIndex(1)
             }
+            PlayerFade(isShown: !model.isWaitingForPlayback && model.channel?.message != nil) {
+                if let channel = model.channel, let message = channel.message {
+                    PlayerChannelMessage(channel: channel, message: message)
+                }
+            }
+            .zIndex(3.2)
+            PlayerFade(isShown: !model.isWaitingForPlayback && model.channel?.message == nil
+                && model.loadingPhase == .waiting) {
+                PlayerBufferingIndicator().id(model.itemID)
+            }
+            .zIndex(1)
 
             PlayerOutageNotice(model: model)
                 .frame(maxHeight: .infinity, alignment: .top)
@@ -112,15 +116,15 @@ private struct FullPlayerView: View {
             PlayPauseFlashView(flash: model.playPauseFlash)
                 .zIndex(2.5)
 
-            if showsStats {
+            PlayerFade(isShown: showsStats) {
                 PlayerStatsPanel(model: model, surface: stage.playerSurface) {
                     showsStats = false
                 }
                 .padding(.horizontal, 24)
                 .padding(.top, 80)
                 .padding(.bottom, 116)
-                .zIndex(3.8)
             }
+            .zIndex(3.8)
 
             // An open player menu (subtitles / settings) is drawn as an Astrid
             // dialog over the picture: scrim + surfaceDialog card, not a native
@@ -182,17 +186,16 @@ private struct FullPlayerView: View {
             .animation(chromeAnimation, value: controls.isShown)
             .zIndex(3)
 
-            if let offer = model.skipper.offer, !model.showsPlayingNext, !model.isWaitingForPlayback,
-               model.openMenu != .episodes,
-               controls.isShown || offer.isProminent(at: model.positionSeconds) {
-                PlayerMarkerButton(model: model, offer: offer)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                    .padding(.trailing, 32)
-                    .padding(.bottom, controls.isShown ? 150 : 48)
-                    .animation(chromeAnimation, value: controls.isShown)
-                    .transition(.opacity)
-                    .zIndex(3.4)
+            PlayerFade(isShown: model.markerOffer != nil) {
+                if let offer = model.markerOffer {
+                    PlayerMarkerButton(model: model, offer: offer)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                        .padding(.trailing, 32)
+                        .padding(.bottom, controls.isShown ? 150 : 48)
+                        .animation(chromeAnimation, value: controls.isShown)
+                }
             }
+            .zIndex(3.4)
 
             if model.showsPlayingNext, model.openMenu != .episodes, let next = model.playingNext {
                 GeometryReader { proxy in
@@ -223,7 +226,7 @@ private struct FullPlayerView: View {
             controls.setMenuOpen(open || model.openMenu != nil)
             controls.reveal()
         }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: model.isWaitingForPlayback)
+        .animation(.easeOut(duration: reduceMotion ? 0.12 : 0.2), value: model.isWaitingForPlayback)
         // Escape closes an open menu dialog first, then leaves native full
         // screen, then dismisses the player.
         .onExitCommand {
@@ -281,6 +284,8 @@ private struct FullPlayerView: View {
             if isCountingDown { model.closeEpisodes() }
         }
         .onDisappear {
+            // The Back button goes without the pointer leaving it.
+            controls.pointerLeftPlayer()
             model.closeEpisodes()
             if statsAnchor != nil { controls.setMenuOpen(false) }
         }

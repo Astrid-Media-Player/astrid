@@ -811,6 +811,12 @@
   transform: rotate(180deg);
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .astrid-toolbar__chevron {
+    transition: none;
+  }
+}
+
 .astrid-toolbar__photo {
   width: 36px;
   height: 36px;
@@ -900,7 +906,7 @@
   background: var(--bg-toolbar);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
-  animation: astrid-context-menu-in 120ms ease-out both;
+  animation: astrid-context-menu-in var(--motion-fast) both;
   transform-origin: top right;
 }
 
@@ -1194,11 +1200,24 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   position: relative;
   width: 100%;
   flex: 0 0 auto;
-  transition: transform 180ms var(--ease-settle);
+  transition: transform var(--motion);
 }
 
 .astrid-poster-card__artwork:hover:not(:has(:focus-visible, .astrid-poster-card__open:disabled)) {
   transform: translateY(-2px);
+}
+
+/* Covers the gap a lifted card leaves, so that a pointer on its bottom edge
+ * stays over the card instead of dropping and lifting it over and over. */
+.astrid-poster-card__artwork:hover::after,
+.astrid-profile-tile:hover::after,
+.astrid-download-cards[data-layout="grid"] .astrid-download-card__poster:hover::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  height: 2px;
 }
 
 .astrid-poster-card__open {
@@ -1808,6 +1827,20 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   flex: none;
 }
 
+/* --- A list waiting for other filters ---
+ * The old titles stay, and dim once the spinner appears. */
+.astrid-results {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  transition: opacity var(--motion);
+}
+
+.astrid-results[data-stale] {
+  opacity: 0.4;
+  transition-delay: var(--spinner-delay);
+}
+
 /* --- Poster-grid loading skeleton (browse grids / section browser) ---
  * Same heading and auto-fill grid as the loaded page, with 2:3 poster cards. */
 .astrid-grid-skeleton {
@@ -1834,6 +1867,7 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
 
 /* --- Title detail --- */
 .astrid-detail {
+  --title-logo-height: 130px;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -2148,7 +2182,7 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   padding: 6px;
   border-radius: var(--radius-lg);
   background: var(--surface-overlay);
-  animation: astrid-context-menu-in 120ms ease-out both;
+  animation: astrid-context-menu-in var(--motion-fast) both;
   transform-origin: top right;
   --episode-nav-fade-top: 0px;
   --episode-nav-fade-bottom: 0px;
@@ -2252,7 +2286,7 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
 
 @media (prefers-reduced-motion: reduce) {
   .astrid-episode-nav__menu {
-    animation: none;
+    animation-name: astrid-fade-in;
   }
   .astrid-episode-nav__chevron {
     transition: none;
@@ -2530,6 +2564,28 @@ button.astrid-detail__upcoming:focus-visible {
 
 .astrid-detail-skeleton {
   pointer-events: none;
+}
+
+/* The same heights as the loaded page, from the top, so that its buttons
+ * appear where they will stay. */
+.astrid-detail-skeleton .astrid-detail__meta {
+  justify-content: flex-start;
+}
+
+.astrid-detail-skeleton__logo {
+  display: flex;
+  align-items: flex-end;
+  height: var(--title-logo-height);
+}
+
+.astrid-detail-skeleton .astrid-detail__facts {
+  min-height: 21px;
+}
+
+.astrid-detail-skeleton__overview {
+  display: grid;
+  grid-auto-rows: calc(var(--text-description) * 1.6);
+  align-items: center;
 }
 
 .astrid-detail-skeleton__seasons {
@@ -3571,17 +3627,6 @@ button.astrid-detail__upcoming:focus-visible {
 
 .astrid-connection-check-slot__space {
   visibility: hidden;
-}
-
-/* A fast check retains the idle label and opacity until the shared spinner appears. */
-.astrid-connection-check-button[aria-busy="true"] {
-  animation: astrid-connection-check-busy 0s var(--spinner-delay) backwards;
-}
-
-@keyframes astrid-connection-check-busy {
-  from {
-    opacity: 1;
-  }
 }
 
 .astrid-server-check__result {
@@ -5617,7 +5662,7 @@ button.astrid-detail__upcoming:focus-visible {
 }
 
 .astrid-downloads__skeleton {
-  animation: astrid-downloads-enter 180ms var(--ease-settle) both;
+  animation: astrid-downloads-enter var(--motion) var(--spinner-delay) both;
 }
 
 .astrid-downloads__hint {
@@ -5678,14 +5723,14 @@ button.astrid-detail__upcoming:focus-visible {
   background: var(--surface-inset);
   box-shadow: var(--shadow-poster);
   transition:
-    transform 180ms var(--ease-settle),
+    transform var(--motion),
     box-shadow var(--motion-slow);
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .astrid-collection-card__poster {
     transition:
-      transform 180ms var(--ease-settle),
+      transform var(--motion),
       box-shadow var(--motion-slow),
       filter var(--motion-slow),
       opacity var(--motion-slow);
@@ -6959,8 +7004,8 @@ button.astrid-detail__upcoming:focus-visible {
 @media (prefers-reduced-motion: no-preference) {
   .astrid-segmented__indicator {
     transition:
-      transform 180ms var(--ease-settle),
-      width 180ms var(--ease-settle);
+      transform var(--motion),
+      width var(--motion);
   }
 }
 
@@ -7532,7 +7577,7 @@ button.astrid-detail__upcoming:focus-visible {
   pointer-events: none;
   will-change: transform;
   filter: drop-shadow(0 22px 34px rgba(0, 0, 0, 0.55));
-  animation: astrid-collection-ghost-in 140ms ease-out both;
+  animation: astrid-collection-ghost-in var(--motion-fast) both;
 }
 
 .astrid-collections__ghost .astrid-collection-card {
@@ -7793,7 +7838,7 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
     0 14px 30px rgba(0, 0, 0, 0.5),
     0 0 0 1px rgba(242, 242, 244, 0.12);
   cursor: grabbing;
-  animation: astrid-sidebar-ghost-in 120ms ease-out both;
+  animation: astrid-sidebar-ghost-in var(--motion-fast) both;
 }
 
 .astrid-sidebar-row--ghost[data-sidebar] {
@@ -7891,9 +7936,16 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
  * on the sheet's edges (`--space-1`), so notes, sub-heads and actions match. */
 .astrid-title-logo {
   display: block;
-  max-width: min(100%, 440px);
-  max-height: 130px;
-  object-fit: contain;
+  /* The space is there before the picture, so nothing below it moves. */
+  width: min(100%, 440px);
+  height: var(--title-logo-height);
+  object-fit: scale-down;
+  object-position: left bottom;
+  opacity: 0;
+  transition: opacity var(--motion);
+}
+.astrid-title-logo[data-shown] {
+  opacity: 1;
 }
 .astrid-poster-card {
   position: relative;
@@ -8106,6 +8158,20 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 
 .astrid-auth .astrid-form__actions [data-variant="primary"] {
   flex: 1;
+}
+
+/* Cancel takes over a row that is there anyway, and waits for the spinner. */
+.astrid-auth .astrid-auth__cancel,
+.astrid-auth .astrid-connection-advanced > .astrid-advanced {
+  min-height: 40px;
+}
+
+.astrid-auth__cancel:is(form > *) {
+  margin-block: calc(-1 * var(--space-2));
+}
+
+.astrid-auth__cancel {
+  animation: astrid-fade-in var(--motion-fast);
 }
 
 .astrid-auth__waiting:focus {
@@ -9228,7 +9294,7 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 
 /* --- Download refinement: minimal empty state, filters and downloaded indicator --- */
 .astrid-downloads__empty {
-  animation: astrid-downloads-enter 180ms var(--ease-settle) both;
+  animation: astrid-downloads-enter var(--motion) both;
 }
 
 .astrid-downloads__title-row {
@@ -9242,7 +9308,7 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 }
 
 .astrid-download-card {
-  animation: astrid-downloads-enter 180ms var(--ease-settle) both;
+  animation: astrid-downloads-enter var(--motion) both;
 }
 
 @keyframes astrid-downloads-enter {
@@ -9271,7 +9337,7 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 }
 
 .astrid-download-cards[data-layout="grid"] .astrid-download-card {
-  animation: astrid-downloads-grid-layout-in 180ms var(--ease-settle) both;
+  animation: astrid-downloads-grid-layout-in var(--motion) both;
 }
 
 @keyframes astrid-downloads-list-layout-in {
@@ -9313,11 +9379,17 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 
 .astrid-download-cards[data-layout="grid"] .astrid-download-card__poster {
   width: 100%;
+  /* The picture rounds itself, so that the strip under a lifted card shows. */
+  overflow: visible;
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-poster);
   transition:
-    transform 180ms var(--ease-settle),
+    transform var(--motion),
     box-shadow var(--motion-slow);
+}
+
+.astrid-download-cards[data-layout="grid"] .astrid-download-card__poster > * {
+  border-radius: inherit;
 }
 
 .astrid-download-cards[data-layout="grid"] .astrid-download-card__poster:hover:not(:disabled) {
@@ -9629,7 +9701,7 @@ body.astrid-collection-dragging .astrid-collections__own-grid * {
 }
 
 .astrid-download-library--grid .astrid-poster-card {
-  animation: astrid-downloads-grid-layout-in 180ms var(--ease-settle) both;
+  animation: astrid-downloads-grid-layout-in var(--motion) both;
 }
 
 /* Dedicated downloaded-series page: reuses the title page's season cards
@@ -9846,7 +9918,7 @@ button.astrid-settings__nav-heading {
 }
 @media (prefers-reduced-motion: no-preference) {
   .astrid-settings__nav-list[id="settings-results"] {
-    animation: astrid-settings-results 130ms ease-out;
+    animation: astrid-settings-results var(--motion-fast);
   }
   .astrid-settings__reset,
   .astrid-settings__nav-heading > svg:last-child {
@@ -9861,17 +9933,6 @@ button.astrid-settings__nav-heading {
     transform: translateY(2px);
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .astrid-settings-overlay,
-  .astrid-settings-overlay::before,
-  .astrid-settings-overlay *,
-  .astrid-settings-overlay *::before,
-  .astrid-settings-overlay *::after {
-    animation: none;
-    transition: none;
-  }
-}
-
 /* --- Selecting several titles ---
  * The selection bar lies over the page's own toolbar, which keeps its place,
  * so no card moves when selection starts or ends. */
@@ -10354,4 +10415,32 @@ button.astrid-settings__nav-heading {
   font-size: var(--text-caption);
   line-height: var(--leading-normal);
   padding: var(--space-2);
+}
+
+/* --- Pressed ---
+ * Flat controls answer a press with a wash a step deeper than hover. Raised
+ * buttons have their own, and posters only lift. */
+:is(
+  .astrid-nav-row,
+  .astrid-menu-item,
+  .astrid-account-menu__item,
+  .astrid-episode-nav__item,
+  .astrid-segmented__option,
+  .astrid-chip,
+  .astrid-filter-button,
+  .astrid-icon-button,
+  .astrid-toolbar__account,
+  .astrid-toolbar__toggle,
+  .astrid-toolbar__fullscreen,
+  .astrid-activity-button,
+  .astrid-download-activity__trigger
+):active:not(:disabled):not(
+  [data-selected],
+  [data-active],
+  [data-tone="destructive"],
+  [aria-pressed="true"],
+  [aria-selected="true"],
+  [aria-disabled="true"]
+) {
+  background: var(--pressed-wash);
 }

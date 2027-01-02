@@ -292,4 +292,27 @@ describe("calendar navigation target", () => {
     ]);
     await act(async () => root.unmount());
   });
+
+  it("says nothing is scheduled only once the month has loaded", async () => {
+    vi.useFakeTimers();
+    const posts: BridgeRequest[] = [];
+    const { receive, bridge } = createShim((request) => {
+      if (request.command === Commands.calendarMonth) posts.push(request);
+    });
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(
+        <BridgeProvider bridge={new BridgeClient(bridge)}>
+          <CalendarScreen libraries={[]} openTitle={() => {}} onChange={() => {}} />
+        </BridgeProvider>,
+      );
+    });
+    expect(container.textContent).not.toContain("Nothing scheduled");
+    await act(async () => void vi.advanceTimersByTime(300));
+    expect(container.textContent).toContain("Loading…");
+    await act(async () => receive({ id: posts[0]!.id, ok: true, result: { events: [] } }));
+    expect(container.textContent).toContain("Nothing scheduled this month");
+    await act(async () => root.unmount());
+  });
 });

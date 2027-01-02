@@ -8,6 +8,7 @@ import {
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
+import { prefersReducedMotion } from "../../utils/reducedMotion";
 import { menuBounds } from "../forms/selectNavigation";
 
 /** Shorter than the way in, so a choice never feels held up. */
@@ -17,7 +18,7 @@ const CLOSE_MS = 100;
  * Fades a popup out after React has removed it. A lifeless copy plays the
  * animation, so the real popup is gone from the page as soon as it closes.
  */
-export function useFadeOut(ref: RefObject<HTMLElement>) {
+export function useFadeOut(ref: RefObject<HTMLElement>, { shrinks = true } = {}) {
   useLayoutEffect(() => {
     const node = ref.current;
     const openedAt = performance.now();
@@ -25,7 +26,6 @@ export function useFadeOut(ref: RefObject<HTMLElement>) {
       // Strict Mode mounts twice in development, which is not a close.
       if (!node || performance.now() - openedAt < 50) return;
       if (typeof node.animate !== "function") return;
-      if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
       const ghost = node.cloneNode(true) as HTMLElement;
       for (const element of [ghost, ...ghost.querySelectorAll("[id], [role]")]) {
         element.removeAttribute("id");
@@ -46,13 +46,13 @@ export function useFadeOut(ref: RefObject<HTMLElement>) {
       const fade = ghost.animate(
         [
           { opacity: 1, transform: "none" },
-          { opacity: 0, transform: "scale(0.98)" },
+          { opacity: 0, transform: shrinks && !prefersReducedMotion() ? "scale(0.98)" : "none" },
         ],
         { duration: CLOSE_MS, easing: "ease-in", fill: "forwards" },
       );
       fade.onfinish = fade.oncancel = () => ghost.remove();
     };
-  }, [ref]);
+  }, [ref, shrinks]);
 }
 
 export interface PopupProps extends HTMLAttributes<HTMLDivElement> {

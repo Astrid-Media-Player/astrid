@@ -3,14 +3,47 @@
 // pseudo-element is cut off by an ancestor's `overflow`, so this draws the
 // same pill in a portal at the trigger's fixed viewport position.
 import { cloneElement, useCallback, useEffect, useRef, useState } from "react";
-import type { ReactElement, ReactNode } from "react";
+import type { HTMLAttributes, ReactElement, ReactNode, RefObject } from "react";
 import { createPortal } from "react-dom";
+import { useFadeOut } from "../menus/Popup";
 
 const GAP_PX = 6;
 const MARGIN_PX = 8;
 const SHOW_DELAY_MS = 350;
 /** Time to cross the gap between the control and a pill worth reading. */
 const LEAVE_DELAY_MS = 120;
+/** After one label, the next control's appears without the wait. */
+const WARM_MS = 300;
+let warmUntil = 0;
+
+/** Keys that move focus. After any other key, or a press, focus was sent to the
+ * control by a click or by something that closed, and its label is not news. */
+const FOCUS_KEYS = new Set([
+  "Tab",
+  "ArrowUp",
+  "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
+  "Home",
+  "End",
+]);
+let movesFocusByKeyboard = false;
+if (typeof window !== "undefined") {
+  window.addEventListener(
+    "keydown",
+    (event) => {
+      movesFocusByKeyboard = FOCUS_KEYS.has(event.key);
+    },
+    true,
+  );
+  window.addEventListener(
+    "mousedown",
+    () => {
+      movesFocusByKeyboard = false;
+    },
+    true,
+  );
+}
 
 /** The Settings sheet is always dark whatever the system theme; a pill over
  * it takes that palette (the pill is portalled to the body, outside the
@@ -38,6 +71,9 @@ function inToolbarSection(element: HTMLElement | null): boolean {
 /** A portalled tooltip must belong to the frontmost modal, if one is open. */
 export function canShowTooltip(trigger: HTMLElement | null): boolean {
   if (!trigger || (trigger instanceof HTMLButtonElement && trigger.disabled)) return false;
+  // The menu or popover it opened says more, and the pill would cover it.
+  if (trigger.hasAttribute("aria-haspopup") && trigger.getAttribute("aria-expanded") === "true")
+    return false;
   const modals = trigger.ownerDocument.querySelectorAll('[aria-modal="true"]');
   // Popups such as selects portalled to the body belong to the dialog that
   // opened them even though their DOM sits outside it.
@@ -74,13 +110,24 @@ interface TooltipPosition {
   maxHeight?: number;
 }
 
+function Pill({
+  pillRef,
+  ...rest
+}: HTMLAttributes<HTMLDivElement> & {
+  pillRef: RefObject<HTMLDivElement>;
+  [data: `data-${string}`]: unknown;
+}) {
+  useFadeOut(pillRef, { shrinks: false });
+  return <div ref={pillRef} {...rest} />;
+}
+
 /**
  * Wraps one control with a portalled tooltip. The pill sits above (or below)
  * the control, stays inside the window, and keeps its arrow over the control
  * even when the pill has to shift sideways at a window edge. It appears after
  * a short delay so sweeping across a row of icon buttons does not flash a
- * trail of pills, and hides on pointer leave, blur, Escape or when the
- * control becomes disabled.
+ * trail of pills, and hides on a press, pointer leave, blur, Escape or when the
+ * control becomes disabled. Focus shows it only when the keyboard moved there.
  */
 export function Tooltip({
   label,
@@ -115,6 +162,7 @@ export function Tooltip({
     (target: EventTarget) => {
       if (!label && !hasContent && !clippedText) return;
       clearTimer();
+      const delay = !clippedText && performance.now() < warmUntil ? 0 : SHOW_DELAY_MS;
       showTimer.current = window.setTimeout(() => {
         // Focus can return to a menu trigger just before a dialog mounts.
         const element = trigger.current;
@@ -126,7 +174,7 @@ export function Tooltip({
           setClipped({ text, target });
         }
         setVisible(true);
-      }, SHOW_DELAY_MS);
+      }, delay);
     },
     [clearTimer, hasContent, label, clippedText],
   );
@@ -223,6 +271,7 @@ export function Tooltip({
     onMouseOver?: (event: React.MouseEvent) => void;
     onMouseEnter?: (event: React.MouseEvent) => void;
     onMouseLeave?: (event: React.MouseEvent) => void;
+    onMouseDown?: (event: React.MouseEvent) => void;
     onFocus?: (event: React.FocusEvent) => void;
     onBlur?: (event: React.FocusEvent) => void;
   }>;
@@ -251,15 +300,20 @@ export function Tooltip({
     },
     onMouseLeave: (event: React.MouseEvent) => {
       child.props.onMouseLeave?.(event);
+      if (visible) warmUntil = performance.now() + WARM_MS;
       if (clippedText && trigger.current?.matches(":focus-within")) return;
       if (interactive && visible) {
         clearTimer();
         showTimer.current = window.setTimeout(hide, LEAVE_DELAY_MS);
       } else hide();
     },
+    onMouseDown: (event: React.MouseEvent) => {
+      child.props.onMouseDown?.(event);
+      hide();
+    },
     onFocus: (event: React.FocusEvent) => {
       child.props.onFocus?.(event);
-      show(event.target);
+      if (movesFocusByKeyboard) show(event.target);
     },
     onBlur: (event: React.FocusEvent) => {
       child.props.onBlur?.(event);
@@ -275,9 +329,10 @@ export function Tooltip({
       typeof document !== "undefined" &&
       document.body
         ? createPortal(
-            <div
-              ref={pillRef}
+            <Pill
+              pillRef={pillRef}
               className="astrid-tooltip-pill"
+              data-placed={position ? true : undefined}
               data-rich={hasContent || undefined}
               data-clipped={clipped ? true : undefined}
               data-dark-container={nearSettingsSheet(trigger.current) || undefined}
@@ -300,7 +355,7 @@ export function Tooltip({
               }
             >
               {clippedContent ?? content ?? label}
-            </div>,
+            </Pill>,
             document.body,
           )
         : null}

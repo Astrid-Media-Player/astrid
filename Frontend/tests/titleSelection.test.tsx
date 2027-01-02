@@ -150,7 +150,7 @@ describe("selecting posters", () => {
   it("opens titles as usual until something is selected", async () => {
     await mount()({ items: five });
     await click(poster("a"));
-    expect(onOpen).toHaveBeenCalledWith("a");
+    expect(onOpen).toHaveBeenCalledWith("a", "movie");
     expect(bar()).toBeNull();
   });
 
@@ -181,7 +181,7 @@ describe("selecting posters", () => {
     expect(onOpen).not.toHaveBeenCalled();
     expect(onPlay).not.toHaveBeenCalled();
     await click(poster("a"));
-    expect(onOpen).toHaveBeenCalledWith("a");
+    expect(onOpen).toHaveBeenCalledWith("a", "movie");
   });
 
   it("starts from a card's own square and from Command-click", async () => {

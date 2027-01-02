@@ -1235,7 +1235,8 @@ platform-attested. Astrid makes no bitstream passthrough claim.
   delay leaves the warm background in place. Streamed episode transitions
   begin fetching the next backdrop during negotiation.
   Once the clock advances with a frame ready, the backdrop and card fade out
-  together over 200 ms. Reduce Motion skips the fade and rotation. Replacing
+  together over 200 ms, or 120 ms under Reduce Motion, which also skips the
+  rotation. Replacing
   a plan resets readiness for the engine but keeps the player surface visible
   for the rest of this title. The engine may clear its frame on a route change.
 
@@ -1398,8 +1399,8 @@ surfaced two runtime defects, both fixed:
 - Pointer movement over the player reveals the header and controls (with
   dedupe so a title-bar shift does not count as a move); during playback the
   controls fade out over 120 ms after 500 ms of inactivity over the picture
-  or 1.5 seconds over a control by default. Extended allows eight seconds
-  in either location. Always Visible disables automatic hiding.
+  by default. Extended allows eight seconds. They stay for as long as the
+  pointer is over a control. Always Visible disables automatic hiding.
   A dark gradient behind the bottom bar and
   the 12% picture tint fade with them. The video keeps playing.
 - The controls stay while paused, ended or failed, while a player dialog or its menus are open,

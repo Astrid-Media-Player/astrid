@@ -205,6 +205,14 @@ img {
 .astrid-button[aria-busy="true"] {
   opacity: 0.7;
   cursor: default;
+  /* A fast action keeps its opacity until the shared spinner appears. */
+  animation: astrid-button-busy 0s var(--spinner-delay) backwards;
+}
+
+@keyframes astrid-button-busy {
+  from {
+    opacity: 1;
+  }
 }
 
 .astrid-button[data-icon-only="true"] {
@@ -638,9 +646,11 @@ img[data-artwork-loading][data-in-view] {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .astrid-toast,
+  .astrid-toast {
+    animation-name: astrid-fade-in;
+  }
   .astrid-toast[data-leaving] {
-    animation: none;
+    animation-name: astrid-fade-out;
   }
 }
 
@@ -762,6 +772,14 @@ img[data-artwork-loading][data-in-view] {
   background: var(--hover-wash);
 }
 
+.astrid-menu[data-keyboard]
+  :is(.astrid-menu-item, .astrid-account-menu__item, .astrid-episode-nav__item):hover:not(
+    :focus,
+    [data-selected="true"]
+  ) {
+  background: transparent;
+}
+
 .astrid-menu-item[data-selected="true"] {
   background: var(--accent-soft);
 }
@@ -773,7 +791,7 @@ img[data-artwork-loading][data-in-view] {
   border-radius: var(--radius-lg);
   /* The account menu hangs off the toolbar, so it takes its darker surface. */
   background: var(--bg-toolbar);
-  animation: astrid-context-menu-in 120ms ease-out both;
+  animation: astrid-context-menu-in var(--motion-fast) both;
   transform-origin: top right;
 }
 
@@ -870,7 +888,7 @@ img[data-artwork-loading][data-in-view] {
   min-width: 210px;
   padding: 6px;
   border-radius: var(--radius-lg);
-  animation: astrid-context-menu-in 120ms ease-out both;
+  animation: astrid-context-menu-in var(--motion-fast) both;
   transform-origin: top left;
 }
 
@@ -895,7 +913,7 @@ img[data-artwork-loading][data-in-view] {
   .astrid-account-menu,
   .astrid-activity-popover,
   .astrid-select-menu {
-    animation: none;
+    animation-name: astrid-fade-in;
   }
 }
 
@@ -1045,6 +1063,10 @@ html {
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
 }
 
+.astrid-tooltip-pill[data-placed] {
+  animation: astrid-fade-in var(--motion-fast);
+}
+
 .astrid-tooltip-pill[data-dark-container] {
   --tooltip-pill-bg: rgba(255, 255, 255, 0.16);
   --tooltip-pill-fg: var(--text-primary);
@@ -1189,7 +1211,7 @@ html {
   width: max-content;
   overflow-y: auto;
   overscroll-behavior: contain;
-  animation: astrid-context-menu-in 120ms ease-out both;
+  animation: astrid-context-menu-in var(--motion-fast) both;
   transform-origin: top;
 }
 
@@ -1440,6 +1462,18 @@ html {
     animation:
       astrid-reveal 0s var(--spinner-delay) backwards,
       astrid-spin 1s linear var(--spinner-delay) infinite;
+  }
+}
+
+@keyframes astrid-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes astrid-fade-out {
+  to {
+    opacity: 0;
   }
 }
 

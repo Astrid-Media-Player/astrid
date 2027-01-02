@@ -228,7 +228,7 @@ struct AstridDialogButton: View {
         case .subtle:
             return isHovered ? AstridTokens.hoverWash : .clear
         case .destructive:
-            return AstridTokens.dangerSoft
+            return isHovered ? AstridTokens.dangerHover : AstridTokens.dangerSoft
         case .standard:
             return isHovered ? AstridTokens.surfaceActive : AstridTokens.surfaceRaised
         }

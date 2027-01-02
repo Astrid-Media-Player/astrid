@@ -5,7 +5,6 @@
   --filter-chip-height: calc(26px * var(--type-scale, 1));
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
   min-width: 0;
 }
 
@@ -24,6 +23,11 @@
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
+}
+
+/* The space above folds away with the row. */
+.astrid-filters__active {
+  padding-top: var(--space-3);
 }
 
 .astrid-filters__group--end {
@@ -159,7 +163,7 @@
 
 /* --- Active filters --- */
 .astrid-filters__active[data-reserved] {
-  min-height: var(--filter-chip-height);
+  min-height: calc(var(--filter-chip-height) + var(--space-3));
 }
 
 .astrid-filter-chip {

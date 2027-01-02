@@ -22,13 +22,6 @@ const TITLES: Record<string, string> = {
   forYou: "For You",
 };
 
-const TITLE_WIDTHS: Record<string, number> = {
-  watchlist: 120,
-  favorites: 120,
-  history: 100,
-  forYou: 110,
-};
-
 /** The `browse.grid` kind for each page. The wire uses the server's
  * American "favorites" for the favourites list (Silo's `listFavorites`). */
 export type BrowsePageKind = "watchlist" | "favorites" | "history" | "forYou";
@@ -116,7 +109,19 @@ export function BrowseScreen({
       }
     },
   });
-  const titleWidth = TITLE_WIDTHS[kind] ?? 180;
+  const heading = (
+    <header className="astrid-page__heading">
+      <h1 className="astrid-page__title">{t(TITLES[kind] ?? "Watchlist")}</h1>
+      {onOpenWrapped ? (
+        <div className="astrid-page__heading-actions">
+          <Button type="button" onClick={(event) => onOpenWrapped(event.currentTarget)}>
+            <Gift />
+            {t("Silo Wrapped")}
+          </Button>
+        </div>
+      ) : null}
+    </header>
+  );
 
   // Until data arrive, the placeholder is shown only if the request is slow
   // enough for the hook's delayed hint — a fast answer never flashes it, and
@@ -132,10 +137,15 @@ export function BrowseScreen({
     );
   }
   if (browse.loading && !state) {
-    return <PosterGridSkeleton titleWidth={titleWidth} />;
+    return (
+      <div className="astrid-page--scroll">
+        {heading}
+        <PosterGridSkeleton titleWidth={null} />
+      </div>
+    );
   }
   if (!state) {
-    return null;
+    return <div className="astrid-page--scroll">{heading}</div>;
   }
 
   // Each list has its own empty state: what the list is for, how things
@@ -197,19 +207,7 @@ export function BrowseScreen({
 
   return (
     <div className="astrid-page--scroll">
-      {titles.toolbar(
-        <header className="astrid-page__heading">
-          <h1 className="astrid-page__title">{t(TITLES[kind] ?? "Watchlist")}</h1>
-          {onOpenWrapped ? (
-            <div className="astrid-page__heading-actions">
-              <Button type="button" onClick={(event) => onOpenWrapped(event.currentTarget)}>
-                <Gift />
-                {t("Silo Wrapped")}
-              </Button>
-            </div>
-          ) : null}
-        </header>,
-      )}
+      {titles.toolbar(heading)}
       <PosterGrid
         items={state.items}
         liveRevision={browse.liveRevision}

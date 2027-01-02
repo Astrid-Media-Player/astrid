@@ -1,3 +1,4 @@
+import { AccordionPanel } from "../common/Accordion";
 import { Spinner } from "../common/Spinner";
 import {
   useId,
@@ -294,6 +295,7 @@ export function FilterToolbar({
   onClear,
   onResetMore,
   reserveChipRow = false,
+  busy = false,
   children,
 }: {
   /** Names the toolbar for assistive technology. */
@@ -311,11 +313,18 @@ export function FilterToolbar({
   onResetMore?: () => void;
   /** Keeps one chip row of space when no filters are active. */
   reserveChipRow?: boolean;
+  /** The list is waiting for these filters' results. */
+  busy?: boolean;
   children?: ReactNode;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const showGroupedFilters = moreFilters.length > 0 && !viewOptions;
   const active = [...filters, ...moreFilters].filter((field) => field.value);
+  // The chips stay in their row while it folds shut.
+  const lastActive = useRef(active);
+  if (active.length) lastActive.current = active;
+  const chips = active.length || reserveChipRow ? active : lastActive.current;
+  const rowID = useId();
   // The pressed chip is about to go, so hand its focus to a control that stays.
   const keepFocus = () =>
     root.current
@@ -342,14 +351,14 @@ export function FilterToolbar({
           </div>
         ) : null}
       </div>
-      {active.length || reserveChipRow ? (
+      <AccordionPanel id={rowID} expanded={active.length > 0 || reserveChipRow} unmountOnCollapse>
         <div
           className="astrid-filters__active"
           data-reserved={reserveChipRow || undefined}
           role={active.length ? "group" : undefined}
           aria-label={active.length ? t("Active filters") : undefined}
         >
-          {active.map((field) => {
+          {chips.map((field) => {
             const text = chipLabel(field);
             const remove = t("Remove {filter}", { filter: text });
             return (
@@ -371,7 +380,7 @@ export function FilterToolbar({
               </span>
             );
           })}
-          {onClear && active.length > 0 ? (
+          {onClear && chips.length > 0 ? (
             <button
               type="button"
               className="astrid-filter-clear"
@@ -383,8 +392,9 @@ export function FilterToolbar({
               {t("Clear all")}
             </button>
           ) : null}
+          {busy ? <Spinner label={t("Loading…")} /> : null}
         </div>
-      ) : null}
+      </AccordionPanel>
     </div>
   );
 }

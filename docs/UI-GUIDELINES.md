@@ -209,6 +209,8 @@ whole when the window is narrow.
 - Pass `onClear`, and `onResetMore` with `moreFilters`, as one change of state.
   Clearing fields one after another would overwrite each other's change.
 - An empty list says that filters are on and offers to clear them.
+- Changing a filter keeps the old titles until the new ones arrive. Wrap them in
+  `.astrid-results`, set `data-stale` and `inert`, and pass `busy`. A library does this.
 - Popups hang from `Popup`, which owns their position, dismissal and animation.
 
 ### 2.4 Input errors
@@ -290,6 +292,14 @@ One pattern covers every form.
   brightens `AstridTokens`. Reduce Transparency sets
   `data-transparency="reduced"`; give a blurred or see-through layer a solid
   background there.
+- Use the motion tokens: `--motion-fast` for feedback and fades, `--motion` for
+  movement. Every control answers a press: flat ones with `--pressed-wash`, raised
+  ones with a small scale. The element that detects a hover must not move away
+  from the pointer.
+- Under Reduce Motion nothing travels, scales or turns, and fades stay at 120 ms or
+  less. Never turn off `animation` on `*`, because the spinner's delay is one.
+- Show a choice at once and save it behind, with `useOptimisticFlags`.
+  Wait 200 ms before showing a wait, with `useSlowWait`.
 - Use `aria-label`s on icon-only buttons, `role="tablist"`/`aria-selected` for
   tabs, `role="switch"` for switches, `aria-pressed` for segmented options.
 

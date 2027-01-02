@@ -155,7 +155,7 @@ describe("sidebar selection indicator", () => {
 
   it("hides the unplaced indicator and removes the glide under Reduce Motion", () => {
     expect(layout).toMatch(
-      /\.astrid-sidebar__pill \{[^}]*display: none;[^}]*transform var\(--motion-glide\)/,
+      /\.astrid-sidebar__pill \{[^}]*display: none;[^}]*transform var\(--motion\)/,
     );
     expect(layout).toMatch(
       /prefers-reduced-motion: reduce\) \{\s*\.astrid-sidebar__pill \{\s*transition: none;/,
@@ -269,7 +269,7 @@ describe("segmented selection indicator", () => {
 
   it("only animates the highlight when motion is allowed", () => {
     expect(screens).toMatch(
-      /prefers-reduced-motion: no-preference\) \{\s*\.astrid-segmented__indicator \{[^}]*transform 180ms var\(--ease-settle\)/,
+      /prefers-reduced-motion: no-preference\) \{\s*\.astrid-segmented__indicator \{[^}]*transform var\(--motion\)/,
     );
   });
 });

@@ -11,6 +11,7 @@ import type { ConnectionState, ConnectionTransport } from "../../bridge/types";
 import { useServerManager } from "../../app/ServerManagerContext";
 import { useBridge } from "../../app/BridgeContext";
 import { useBridgeEvent } from "../../hooks/useBridgeEvent";
+import { useSlowWait } from "../../hooks/useSlowWait";
 import { useEscapeToCancel } from "../../hooks/useEscapeToCancel";
 import { claimFocus } from "../../utils/focus";
 import { NearbyServers } from "./NearbyServers";
@@ -46,6 +47,7 @@ export function ConnectionScreen({
   const addressField = useRef<HTMLInputElement>(null);
   const portField = useRef<HTMLInputElement>(null);
   const pending = submitting || !!state?.isConnecting;
+  const canCancel = useSlowWait(pending);
   const portRefused = state?.errorFields?.includes("port") ?? false;
   const advancedOpen = showAdvanced || portRefused;
   const advancedID = useId();
@@ -142,6 +144,17 @@ export function ConnectionScreen({
     bridge.send<ConnectionState>(Commands.connectCancel, {}).then(setState, () => {});
   };
   useEscapeToCancel(form, pending, cancel);
+
+  const cancelButton = canCancel ? (
+    <Button
+      type="button"
+      variant={embedded ? "default" : "subtle"}
+      className={embedded ? undefined : "astrid-auth__cancel"}
+      onClick={cancel}
+    >
+      {t("Cancel")}
+    </Button>
+  ) : null;
 
   const advanced = (
     <div className="astrid-connection-advanced">
@@ -272,11 +285,7 @@ export function ConnectionScreen({
               </div>
             ) : null}
             <div className="astrid-form__actions">
-              {pending ? (
-                <Button type="button" onClick={cancel}>
-                  {t("Cancel")}
-                </Button>
-              ) : null}
+              {embedded ? cancelButton : null}
               <Button
                 type="submit"
                 variant="primary"
@@ -289,13 +298,21 @@ export function ConnectionScreen({
               </span>
             </div>
 
-            {embedded ? null : advanced}
+            {/* Cancel takes the closed disclosure's row, so nothing moves. */}
+            {embedded ? null : (
+              <>
+                {cancelButton}
+                {cancelButton && !advancedOpen ? null : advanced}
+              </>
+            )}
 
-            {!embedded && state?.hasSavedServers && !pending ? (
+            {!embedded && state?.hasSavedServers ? (
               <Button
                 type="button"
                 variant="subtle"
+                disabled={canCancel}
                 onClick={(event) => {
+                  if (pending) return;
                   // The manager returns focus to what had it. WebKit does not
                   // focus a clicked button.
                   event.currentTarget.focus();
