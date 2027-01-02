@@ -19,9 +19,7 @@ final class EpisodeSwitcherModel {
 
         init(number: Int, title: String? = nil) {
             self.number = number
-            self.title = title ?? (number == 0
-                ? L10n.string("Specials")
-                : L10n.string("Season {number}", arguments: ["number": String(number)]))
+            self.title = title ?? EpisodeGroupNaming.label(number: number) ?? L10n.string("Episodes")
         }
     }
 
@@ -97,7 +95,16 @@ final class EpisodeSwitcherModel {
     }
 
     var selectedSeasonTitle: String {
-        seasons.first { $0.number == selectedSeason }?.title ?? Season(number: selectedSeason).title
+        groupLabel(for: selectedSeason)
+    }
+
+    var playingEpisodeLabel: String? {
+        guard let episodeNumber else { return nil }
+        return EpisodeGroupNaming.episodeLabel(group: groupLabel(for: season), number: episodeNumber)
+    }
+
+    func groupLabel(for number: Int) -> String {
+        seasons.first { $0.number == number }?.title ?? Season(number: number).title
     }
 
     var isServerUnavailable: Bool { source.isServerUnavailable() }
@@ -135,6 +142,12 @@ final class EpisodeSwitcherModel {
 
     /// Reads the seasons and the one on screen again, keeping what is shown.
     func reload() {
+        refreshGroupNames()
+        refreshed = []
+        readSelectedSeason()
+    }
+
+    func refreshGroupNames() {
         seasonsTask?.cancel()
         seasonsTask = Task { [weak self, source] in
             let seasons = await source.seasons()
@@ -145,8 +158,6 @@ final class EpisodeSwitcherModel {
             guard isKnown, !(self.isServerUnavailable && seasons.count < self.seasons.count) else { return }
             self.seasons = seasons
         }
-        refreshed = []
-        readSelectedSeason()
     }
 
     func select(season: Int) {

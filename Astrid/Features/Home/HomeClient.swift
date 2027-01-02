@@ -162,7 +162,8 @@ final class HomeClient: HomeReading, @unchecked Sendable {
         }
         components?.queryItems = query
         guard let url = components?.url else { throw SiloAPIError.malformedProblem(statusCode: 0) }
-        return try await get(url, scope: scope, decoding: HomeLayout.self, operationName: "getHomeLayout")
+        let layout = try await get(url, scope: scope, decoding: HomeLayout.self, operationName: "getHomeLayout")
+        return await namingEpisodeGroups(in: layout, scope: scope)
     }
 
     func sectionItems(sectionID: String, _ scope: ProfileScope, itemLimit: Int?) async throws -> HomeSection {
@@ -174,7 +175,9 @@ final class HomeClient: HomeReading, @unchecked Sendable {
             components?.queryItems = [URLQueryItem(name: "item_limit", value: String(itemLimit))]
         }
         guard let url = components?.url else { throw SiloAPIError.malformedProblem(statusCode: 0) }
-        return try await get(url, scope: scope, decoding: HomeSection.self, operationName: "getHomeSectionItems")
+        let row = try await get(url, scope: scope, decoding: HomeSection.self, operationName: "getHomeSectionItems")
+        let cards = await namingEpisodeGroups(in: row.items, scope: scope, libraryID: row.libraryID)
+        return row.withItems(cards)
     }
 
     func libraries(_ scope: ProfileScope) async throws -> [Library] {
@@ -224,10 +227,12 @@ final class HomeClient: HomeReading, @unchecked Sendable {
     /// A profile-scoped GET. Internal so the library reads, which live in
     /// their own file, use the same request rules instead of repeating them.
     func get<Value: Decodable>(
-        _ url: URL, scope: ProfileScope, decoding: Value.Type, operationName: String? = nil
+        _ url: URL, scope: ProfileScope, decoding: Value.Type, operationName: String? = nil,
+        timeout: TimeInterval? = nil
     ) async throws -> Value {
         var request = profileRequest(url, scope: scope)
         request.httpMethod = "GET"
+        if let timeout { request.timeoutInterval = timeout }
         return try await send(request, decoding: Value.self, scope: scope, operationName: operationName)
     }
 

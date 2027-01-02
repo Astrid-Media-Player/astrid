@@ -35,6 +35,7 @@ nonisolated struct PlayingNextItem: Equatable, Sendable {
     var isPlayed: Bool = false
     var isInProgress: Bool = false
     var positionSeconds: Double?
+    var seriesID: String?
 
     /// An episode is unwatched while it is neither played nor in progress.
     var isUnwatchedEpisode: Bool {
@@ -69,7 +70,8 @@ nonisolated struct PlayingNextItem: Equatable, Sendable {
                 ? detail.backdropIsEpisodeStill : stillIsEpisodeStill,
             isPlayed: detail.rollup?.played ?? isPlayed,
             isInProgress: detail.rollup?.isInProgress ?? isInProgress,
-            positionSeconds: detail.rollup?.positionSeconds ?? positionSeconds)
+            positionSeconds: detail.rollup?.positionSeconds ?? positionSeconds,
+            seriesID: detail.seriesID ?? seriesID)
     }
 
     /// How the episode is numbered: `S1 E2`, or `S1 E2–E3` for a multi-episode

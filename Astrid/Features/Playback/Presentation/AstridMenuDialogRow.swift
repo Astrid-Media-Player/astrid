@@ -14,6 +14,7 @@ struct AstridMenuRowModel: Identifiable {
     let isEnabled: Bool
     var icon: PhosphorIcon.Name?
     var isAction = false
+    var titleLineLimit = 1
     let action: () -> Void
 }
 
@@ -48,7 +49,7 @@ struct AstridMenuDialogRow<Leading: View>: View {
                 Text(row.title)
                     .font(AstridFont.text(.callout))
                     .foregroundStyle(titleColor)
-                    .lineLimit(1)
+                    .lineLimit(row.titleLineLimit)
                     .truncationMode(.tail)
                 if let detail = row.detail {
                     Text(detail)

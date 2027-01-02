@@ -41,6 +41,20 @@ nonisolated struct CatalogCard: Identifiable, Equatable, Sendable {
     let itemSource: String?
     let episodeNumber: Int?
     let seasonNumber: Int?
+    var episodeGroupTitle: String?
+    var episodeGroupIsSpecials = false
+
+    var episodeGroupLabel: String? {
+        guard isEpisode || kind == "season" else { return nil }
+        return EpisodeGroupNaming.label(
+            title: kind == "season" ? title : episodeGroupTitle,
+            number: seasonNumber, isSpecials: episodeGroupIsSpecials)
+    }
+
+    var episodeLabel: String? {
+        guard isEpisode else { return nil }
+        return EpisodeGroupNaming.episodeLabel(group: episodeGroupLabel, number: episodeNumber)
+    }
 
     /// The viewer's flags for the item.
     var overlaySummary: [String: WebJSON]?
@@ -96,7 +110,7 @@ nonisolated struct CatalogCard: Identifiable, Equatable, Sendable {
     /// episode name and belongs underneath; otherwise the title itself.
     var headline: String {
         if isEpisode, let seriesTitle, !seriesTitle.isEmpty { return seriesTitle }
-        return title
+        return kind == "season" ? episodeGroupLabel ?? title : title
     }
 
     /// Episodes show their number and title. For a series the year is the
@@ -106,7 +120,7 @@ nonisolated struct CatalogCard: Identifiable, Equatable, Sendable {
         if isSeries { return year.map(String.init) }
         if isEpisode {
             var parts: [String] = []
-            if let seasonNumber, let episodeNumber { parts.append(numbering(season: seasonNumber, episode: episodeNumber)) }
+            if let episodeLabel { parts.append(episodeLabel) }
             if !title.isEmpty { parts.append(title) }
             return parts.isEmpty ? nil : parts.joined(separator: " · ")
         }

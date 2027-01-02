@@ -225,11 +225,13 @@ nonisolated struct WebDownloadRecord: Codable, Equatable, Sendable {
     let queuePosition: Int?
     /// Active or failed/cancelled explicit quality replacement, when present.
     let replacement: WebDownloadReplacement?
+    let episodeGroupLabel: String?
 
     init(
         _ record: OfflineDownloadRecord, retrying: Bool = false,
         metrics: DownloadTransferMetrics? = nil, queuePosition: Int? = nil,
-        replacement: DownloadReplacementRecord? = nil, waitReason: String? = nil
+        replacement: DownloadReplacementRecord? = nil, waitReason: String? = nil,
+        episodeGroup: SeasonSummary? = nil
     ) {
         downloadID = record.downloadID
         contentID = record.contentID
@@ -240,6 +242,7 @@ nonisolated struct WebDownloadRecord: Codable, Equatable, Sendable {
         kind = record.kind
         seriesID = record.seriesID
         seasonNumber = record.seasonNumber
+        episodeGroupLabel = episodeGroup?.label ?? EpisodeGroupNaming.label(number: record.seasonNumber)
         episodeNumber = record.episodeNumber
         quality = record.quality
         effectiveQuality = record.effectiveQuality
@@ -355,12 +358,15 @@ nonisolated struct WebDownloadsLibraryState: Codable, Equatable, Sendable {
         }
         let positions = manager.queuePositions()
         entries = manager.records.map { record in
-            WebDownloadRecord(
+            let group = record.seriesID.flatMap { seriesID in
+                record.seasonNumber.flatMap { manager.episodeGroups[seriesID]?[$0] }
+            }
+            return WebDownloadRecord(
                 record, retrying: manager.isRetrying(record.downloadID),
                 metrics: manager.transferMetrics(for: record.downloadID),
                 queuePosition: positions[record.downloadID],
                 replacement: manager.replacementRecords[record.downloadID],
-                waitReason: manager.waits[record.downloadID]?.reason)
+                waitReason: manager.waits[record.downloadID]?.reason, episodeGroup: group)
         }
         subscriptions = manager.subscriptions.map(WebDownloadSubscription.init)
         totalBytes = manager.totalLocalBytes()

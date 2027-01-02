@@ -1077,6 +1077,7 @@ export interface CatalogCardPayload {
   itemSource?: string;
   episodeNumber?: number;
   seasonNumber?: number;
+  episodeLabel?: string;
   userState?: CardUserStatePayload;
   /** Derived, sent so React never re-derives presentation rules. */
   headline: string;
@@ -1583,6 +1584,7 @@ export interface TitleDetailPayload {
   showStatus: string;
   seasonNumber?: number;
   episodeNumber?: number;
+  episodeLabel?: string;
   seriesID?: string;
   seriesTitle: string;
   cast: CastMemberPayload[];
@@ -1601,6 +1603,7 @@ export interface TitleDetailPayload {
     seasonNumber?: number;
     episodeNumber?: number;
     episodeNumberEnd?: number;
+    episodeLabel?: string;
     title?: string;
     fraction?: number;
     remainingMinutes?: number;
@@ -2383,6 +2386,7 @@ export interface DownloadReplacement {
 
 /** One local download row on the library page. */
 export interface DownloadRecord {
+  episodeGroupLabel?: string;
   downloadID: string;
   contentID: string;
   episodeID?: string;
@@ -3195,6 +3199,7 @@ export interface WrappedReport {
   seasonNumber?: number;
   seasonDays?: number;
   seasonTitle?: WrappedTitle;
+  episodeGroupLabel?: string;
   series?: number;
   seriesSampled?: number;
   /** 1 for Monday through 7 for Sunday. */

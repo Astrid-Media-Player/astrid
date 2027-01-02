@@ -465,7 +465,7 @@ export function TitleDetailScreen({
       : undefined;
   const seasonsForDialog = seasons.map((season) => ({
     seasonNumber: season.seasonNumber,
-    label: season.label || t("Season {number}", { number: String(season.seasonNumber) }),
+    label: season.label,
     episodeCount: season.episodeCount,
   }));
   const seriesEpisodeRecords = seriesRecords.filter((record) => record.episodeID !== undefined);
@@ -602,7 +602,7 @@ export function TitleDetailScreen({
         itemID,
         kind: "episode",
         title: detail.title,
-        subtitle: [detail.seriesTitle, episodeLabel(detail)].filter(Boolean).join(" · "),
+        subtitle: [detail.seriesTitle, detail.episodeLabel].filter(Boolean).join(" · "),
         runtimeSeconds,
         posterURL: detailPosterImage.src,
       };
@@ -1179,8 +1179,8 @@ export function TitleDetailScreen({
                 {detail.hasParentSeries && detail.seriesID ? (
                   <h2 className="astrid-detail__episode-title">{detail.title}</h2>
                 ) : null}
-                {episodeLabel(detail) ? (
-                  <p className="astrid-detail__episode-number">{episodeLabel(detail)}</p>
+                {detail.episodeLabel ? (
+                  <p className="astrid-detail__episode-number">{detail.episodeLabel}</p>
                 ) : null}
               </div>
             ) : (
@@ -1459,13 +1459,13 @@ export function TitleDetailScreen({
 
         {seasons.length > 0 ? (
           <section style={{ display: "flex", flexDirection: "column" }}>
-            <h2 className="astrid-detail__section-title">{t("Seasons")}</h2>
+            <h2 className="astrid-detail__section-title">{t("Episodes")}</h2>
             <HorizontalScroller
               className="astrid-seasons"
               trackClassName="astrid-seasons__track"
               itemSelector=".astrid-season-card"
               itemCount={seasons.length}
-              ariaLabel={t("Seasons")}
+              ariaLabel={t("Episodes")}
             >
               {seasons.map((season) => (
                 <SeasonCard
@@ -1503,7 +1503,7 @@ export function TitleDetailScreen({
                   onMatch={onMatchItem ? () => onMatchItem(season.id) : undefined}
                   onRefreshMetadata={
                     onRefreshItemMetadata
-                      ? () => onRefreshItemMetadata(season.id, season.title || season.label)
+                      ? () => onRefreshItemMetadata(season.id, season.label)
                       : undefined
                   }
                 />
@@ -1886,9 +1886,7 @@ export function SeasonCard({
   /** Right-click "Match…" for the season (curators). */
   onMatch?: () => void;
 }) {
-  const watchedLabel = season.isPlayed
-    ? t("Mark Season as Unwatched")
-    : t("Mark Season as Watched");
+  const watchedLabel = season.isPlayed ? t("Mark as Unwatched") : t("Mark as Watched");
   const posterImage = useArtworkImage(season.id, "poster", season.posterURL);
   const refreshing = useItemRefreshBusy(season.id);
   const partialLabel =
@@ -1917,7 +1915,7 @@ export function SeasonCard({
           {
             id: "download",
             label:
-              offlineState === "some" ? t("Download Remaining Episodes…") : t("Download Season…"),
+              offlineState === "some" ? t("Download Remaining Episodes…") : t("Download Episodes…"),
             icon: "download" as const,
           },
         ]
@@ -1948,7 +1946,7 @@ export function SeasonCard({
       : []),
     ...(onMatch ? [{ id: "matchItem", label: t("Fix Match…"), icon: "search" as const }] : []),
   ];
-  const openButton = (
+  const seasonButton = (
     <button
       type="button"
       className="astrid-season-card__open"
@@ -2005,6 +2003,11 @@ export function SeasonCard({
             })}
       </span>
     </button>
+  );
+  const openButton = (
+    <Tooltip clippedText={(trigger) => trigger.querySelector(".astrid-season-card__label")}>
+      {seasonButton}
+    </Tooltip>
   );
   return (
     <div
@@ -2212,7 +2215,7 @@ export function EpisodesPanel({
             </div>
           ))
         ) : (
-          <div className="astrid-episode__empty">{t("No episodes listed for this season.")}</div>
+          <div className="astrid-episode__empty">{t("No episodes yet.")}</div>
         )
       ) : visible.length === 0 ? (
         <div className="astrid-episode__empty">
@@ -2805,30 +2808,6 @@ function castKey(member: CastMemberPayload) {
   return `${member.order}-${member.name}-${member.character}`;
 }
 
-/** "Season 1 Episode 2" for an episode page, or empty when the server sent no
- * numbering. */
-function episodeLabel({
-  seasonNumber,
-  episodeNumber,
-  episodeNumberEnd,
-}: {
-  seasonNumber?: number;
-  episodeNumber?: number;
-  episodeNumberEnd?: number;
-}): string {
-  if (seasonNumber === undefined || episodeNumber === undefined) return "";
-  const season = formatCount(seasonNumber);
-  const episode = formatCount(episodeNumber);
-  if (episodeNumberEnd !== undefined) {
-    return t("Season {season} Episodes {episode}–{end}", {
-      season,
-      episode,
-      end: formatCount(episodeNumberEnd),
-    });
-  }
-  return t("Season {season} Episode {episode}", { season, episode });
-}
-
 function SeriesResume({
   resume,
   onOpen,
@@ -2838,12 +2817,13 @@ function SeriesResume({
   onOpen: () => void;
   playbackAction: ReactNode;
 }) {
-  const { title, fraction, remainingMinutes } = resume;
-  const numbering = episodeLabel(resume);
+  const { title, fraction, remainingMinutes, episodeLabel } = resume;
   return (
     <div className="astrid-detail__resume">
       <div className="astrid-detail__resume-episode">
-        {numbering ? <span className="astrid-detail__resume-numbering">{numbering}</span> : null}
+        {episodeLabel ? (
+          <span className="astrid-detail__resume-numbering">{episodeLabel}</span>
+        ) : null}
         <h2 className="astrid-detail__resume-title">
           <button type="button" onClick={onOpen}>
             {title || t("Episode details")}

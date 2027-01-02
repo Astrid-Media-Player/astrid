@@ -526,10 +526,7 @@ export function DownloadedSeriesView({
       .map(([seasonNumber, entries]) => ({
         seasonNumber,
         entries: [...entries].sort(compareEpisodes),
-        label:
-          seasonNumber === 0
-            ? t("Specials")
-            : t("Season {number}", { number: String(seasonNumber) }),
+        label: entries.find((entry) => entry.episodeGroupLabel)?.episodeGroupLabel ?? t("Episodes"),
       }));
   }, [playable]);
   const [selectedSeason, setSelectedSeason] = useState<number | null>(null);
@@ -598,14 +595,14 @@ export function DownloadedSeriesView({
         </div>
       </header>
       {sections.length > 0 ? (
-        <section className="astrid-downloads__series-seasons" aria-label={t("Seasons")}>
-          <h2 className="astrid-detail__section-title">{t("Seasons")}</h2>
+        <section className="astrid-downloads__series-seasons" aria-label={t("Episodes")}>
+          <h2 className="astrid-detail__section-title">{t("Episodes")}</h2>
           <HorizontalScroller
             className="astrid-seasons"
             trackClassName="astrid-seasons__track"
             itemSelector=".astrid-season-card"
             itemCount={seasons.length}
-            ariaLabel={t("Seasons")}
+            ariaLabel={t("Episodes")}
           >
             {seasons.map((season) => (
               <SeasonCard

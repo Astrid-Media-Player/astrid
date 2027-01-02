@@ -29,7 +29,7 @@ enum WebFeatureMapper {
         WebCatalogCard(
             id: card.id,
             kind: card.kind,
-            title: card.title,
+            title: card.kind == "season" ? card.headline : card.title,
             seriesTitle: card.seriesTitle,
             seriesID: card.seriesID,
             year: card.year,
@@ -66,7 +66,8 @@ enum WebFeatureMapper {
                 .map(WebContentRatingGuidance.init),
             sortProgressRatio: card.sortMetrics?.progressRatio,
             sortPlayCount: card.sortMetrics?.playCount,
-            listeningLabel: L10nFormat.listeningDuration(card.listeningSeconds)
+            listeningLabel: L10nFormat.listeningDuration(card.listeningSeconds),
+            episodeLabel: card.episodeLabel
         )
     }
 

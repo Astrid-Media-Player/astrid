@@ -89,6 +89,22 @@ nonisolated struct TitleDetail: Identifiable, Equatable, Sendable {
     /// are disabled because Silo never upscales a source.
     var maxReadableVersionHeight: Int?
     var audiobook: AudiobookDetail?
+    var episodeGroup: SeasonSummary?
+    var isSpecials: Bool?
+
+    var displayTitle: String { kind == "season" ? episodeGroupLabel ?? title : title }
+
+    var episodeLabel: String? {
+        guard isEpisode else { return nil }
+        return EpisodeGroupNaming.episodeLabel(group: episodeGroupLabel, number: episodeNumber)
+    }
+
+    var episodeGroupLabel: String? {
+        if kind == "season" {
+            return EpisodeGroupNaming.label(title: title, number: seasonNumber, isSpecials: isSpecials == true)
+        }
+        return episodeGroup?.label ?? EpisodeGroupNaming.label(number: seasonNumber)
+    }
 
     /// Whether every episode of a series has been played.
     ///
@@ -219,13 +235,15 @@ nonisolated struct SeasonSummary: Identifiable, Equatable, Sendable {
     /// The episode the server says to play next in this season
     /// (`play_content_id`). Absent for a season with nothing to play.
     var playContentID: String?
+    var hasSeasonNumber = true
 
     /// Whether the season is the Specials bucket.
     var belongsToSpecials: Bool { isSpecials || seasonNumber == 0 }
 
-    /// A season's label as a listing shows it: the server's title, or the
-    /// number when the title is the bare "Season 1" it generates anyway.
-    var label: String { title.isEmpty ? "Season \(seasonNumber)" : title }
+    var label: String {
+        EpisodeGroupNaming.label(title: title, number: hasSeasonNumber ? seasonNumber : nil, isSpecials: isSpecials)
+            ?? L10n.string("Episodes")
+    }
 
     /// What the resolver needs from the season's rollup.
     var candidate: PlaybackSeasonCandidate {
@@ -269,6 +287,7 @@ extension TitleDetail: Decodable {
         case airDate = "air_date"
         case showStatus = "show_status"
         case seasonNumber = "season_number"
+        case isSpecials = "is_specials"
         case episodeNumber = "episode_number"
         case seriesID = "series_id"
         case seriesTitle = "series_title"
@@ -311,6 +330,7 @@ extension TitleDetail: Decodable {
         airDate = try container.decodeIfPresent(String.self, forKey: .airDate) ?? ""
         showStatus = try container.decodeIfPresent(String.self, forKey: .showStatus) ?? ""
         seasonNumber = try container.decodeIfPresent(Int.self, forKey: .seasonNumber)
+        isSpecials = try container.decodeIfPresent(Bool.self, forKey: .isSpecials)
         episodeNumber = try container.decodeIfPresent(Int.self, forKey: .episodeNumber)
         seriesID = try container.decodeIfPresent(String.self, forKey: .seriesID)
         seriesTitle = try container.decodeIfPresent(String.self, forKey: .seriesTitle) ?? ""
@@ -383,8 +403,10 @@ extension SeasonSummary: Decodable {
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(String.self, forKey: .id)
-        seasonNumber = try container.decodeIfPresent(Int.self, forKey: .seasonNumber) ?? 0
-        title = try container.decodeIfPresent(String.self, forKey: .title) ?? ""
+        let number = try container.decodeIfPresent(Int.self, forKey: .seasonNumber)
+        seasonNumber = number ?? 0
+        hasSeasonNumber = number != nil
+        title = (try? container.decodeIfPresent(String.self, forKey: .title)) ?? ""
         episodeCount = try container.decodeIfPresent(Int.self, forKey: .episodeCount) ?? 0
         airDate = try container.decodeIfPresent(String.self, forKey: .airDate) ?? ""
         overview = try container.decodeIfPresent(String.self, forKey: .overview) ?? ""
