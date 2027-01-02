@@ -232,7 +232,7 @@ export function PosterCard({
   // Taking the click on its way down keeps selecting from ever opening or
   // playing a title, whichever part of the card is under the pointer.
   const selectOnClick = (event: React.MouseEvent) => {
-    if (!selection) return;
+    if (offline || !selection) return;
     const checkbox =
       event.target instanceof Element ? event.target.closest(".astrid-poster-card__select") : null;
     if (!(selecting || checkbox || event.metaKey || event.shiftKey)) return;
@@ -261,6 +261,7 @@ export function PosterCard({
           ref={posterButton}
           type="button"
           className="astrid-poster-card__open"
+          disabled={offline}
           onClick={handleOpen}
           aria-label={card.headline}
           role={selecting ? "checkbox" : undefined}
@@ -293,11 +294,7 @@ export function PosterCard({
               <PosterFallback title={card.headline} />
             )}
             {landscape ? <span className="astrid-poster-card__scrim" aria-hidden="true" /> : null}
-            {offline ? (
-              <span className="astrid-poster-card__offline" aria-hidden="true">
-                <Icon name="wifiSlash" size={18} />
-              </span>
-            ) : metadataLoading ? (
+            {metadataLoading ? (
               // Decorative: the item's loading state is presentational, and the
               // card button keeps its own name for assistive tech.
               <span className="astrid-poster-card__processing" aria-hidden="true">
@@ -409,7 +406,7 @@ export function PosterCard({
     </div>
   );
   const cardWithTitle = (
-    <Tooltip clippedText={posterTooltipText} clippedLabel={posterTooltipLabel}>
+    <Tooltip disabled={offline} clippedText={posterTooltipText} clippedLabel={posterTooltipLabel}>
       {body}
     </Tooltip>
   );

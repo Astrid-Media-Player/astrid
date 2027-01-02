@@ -68,6 +68,7 @@ import {
   Pause,
   PictureInPicture,
   Play,
+  ProhibitInset,
   Pulse,
   PushPin,
   PushPinSimpleSlash,
@@ -155,6 +156,7 @@ export type IconName =
   | "warningCircle"
   | "info"
   | "wifiSlash"
+  | "unavailable"
   // Account / profile
   | "account"
   | "user"
@@ -272,6 +274,7 @@ const ICONS: Record<Exclude<IconName, "finder">, PhosphorIcon> = {
   warningCircle: WarningCircle,
   info: Info,
   wifiSlash: WifiSlash,
+  unavailable: ProhibitInset,
 
   account: IdentificationCard,
   user: User,

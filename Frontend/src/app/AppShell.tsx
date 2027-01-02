@@ -74,8 +74,8 @@ export function AppShell({ snapshot }: { snapshot: AppStateSnapshot }) {
     <ServerManagerContext.Provider value={() => setManaging(true)}>
       <div className="astrid-shell">
         <SeasonalDecorations decoration={snapshot.seasonalDecoration} />
-        {unavailable ? <ConnectionBanner /> : null}
         <Stage snapshot={snapshot} homeCommand={homeCommand} unavailable={unavailable} />
+        <ConnectionBanner interrupted={unavailable} />
         <PlaybackOverlay />
         {confirmingSignOut && signedIn ? (
           <ConfirmDialog

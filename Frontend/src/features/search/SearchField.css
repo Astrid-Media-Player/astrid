@@ -8,12 +8,12 @@
 .astrid-toolbar .astrid-global-search > .astrid-search-field__input::placeholder {
   color: var(--text-secondary);
 }
-.astrid-toolbar .astrid-global-search:hover:not(:focus-within),
+.astrid-toolbar .astrid-global-search:hover:not(:focus-within, :has(input:disabled)),
 .astrid-toolbar .astrid-global-search:focus-within {
   background: var(--surface-active);
 }
 /* Leave keyboard focus to the shared search field and High Contrast rules. */
-.astrid-toolbar .astrid-global-search:hover:not(:focus-within) {
+.astrid-toolbar .astrid-global-search:hover:not(:focus-within, :has(input:disabled)) {
   border-color: color-mix(in srgb, var(--border-strong), var(--text-primary) 14%);
 }
 .astrid-toolbar .astrid-global-search:active {
