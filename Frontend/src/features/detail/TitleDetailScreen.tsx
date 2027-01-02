@@ -1,3 +1,4 @@
+import { createTitleActionQueue } from "./titleActionQueue";
 import { useOptimisticFlags } from "../../hooks/useOptimisticFlags";
 import { AudiobookDetailView } from "./AudiobookDetailView";
 import { errorMessage } from "../../bridge/client";
@@ -208,6 +209,7 @@ export function TitleDetailScreen({
   }, [itemID]);
   const [pendingWatched, setPendingWatched] = useState<boolean>();
   const { flags, setFlag } = useOptimisticFlags();
+  const [enqueueAction] = useState(createTitleActionQueue);
   useEffect(() => setPendingWatched(undefined), [itemID]);
   const [pendingWatchedEpisodes, setPendingWatchedEpisodes] = useState<Set<string>>(new Set());
   const episodeWatchedInFlight = useRef<Map<string, symbol>>(new Map());
@@ -886,8 +888,11 @@ export function TitleDetailScreen({
     const actionItemID = itemID;
     // Undoing a change replaces its toast, on whatever part of the title.
     const operation = [payload.type, payload.episodeID ?? payload.seasonID ?? itemID].join(":");
-    return bridge
-      .send<TitleDetailState>(Commands.titleActions, { itemID, ...payload })
+    return enqueueAction(
+      itemID,
+      payload.type === "episodeWatched" ? "episodeWatched" : "title",
+      () => bridge.send<TitleDetailState>(Commands.titleActions, { itemID, ...payload }),
+    )
       .then((next) => {
         if (activeItemIDRef.current !== actionItemID) return undefined;
         applyTitleActionState(next, options?.episodeID);

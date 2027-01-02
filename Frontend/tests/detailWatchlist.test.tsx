@@ -14,6 +14,7 @@ import type {
   TitleDetailPayload,
   TitleDetailState,
 } from "../src/bridge/types";
+import { createTitleActionQueue } from "../src/features/detail/titleActionQueue";
 import { TitleDetailScreen } from "../src/features/detail/TitleDetailScreen";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -650,5 +651,77 @@ describe("Watchlist sync from detail pages to poster cards", () => {
     });
     expect(changes).toEqual([["episode:severance-s01e01", true]]);
     act(() => root.unmount());
+  });
+});
+
+describe("overlapping title actions", () => {
+  const actions = (posts: BridgeRequest[]) =>
+    posts.filter((post) => post.command === Commands.titleActions);
+
+  it("saves a second choice once the first one has been answered", async () => {
+    const { posts, receive, container, root } = await mountWith(state());
+    const button = (label: string) =>
+      container.querySelector<HTMLButtonElement>(
+        `.astrid-detail__actions button[aria-label="${label}"]`,
+      );
+    await act(async () => button("Mark as watched")!.click());
+    await act(async () => button("Add to Watchlist")!.click());
+
+    // Both show at once, but native would drop a second write while one runs.
+    expect(button("Mark as unwatched")).not.toBeNull();
+    expect(button("Remove from Watchlist")).not.toBeNull();
+    expect(actions(posts).map((post) => post.payload)).toEqual([
+      { itemID: "movie:heat-1995", type: "watched", value: true },
+    ]);
+
+    const watched = detail({ isFullyWatched: true });
+    await act(async () =>
+      receive({ id: actions(posts)[0]!.id, ok: true, result: state({ detail: watched }) }),
+    );
+    expect(actions(posts)[1]?.payload).toEqual({
+      itemID: "movie:heat-1995",
+      type: "watchlist",
+      value: true,
+    });
+    expect(button("Remove from Watchlist")).not.toBeNull();
+    const both = { ...watched, viewerState: { ...watched.viewerState, inWatchlist: true } };
+    await act(async () =>
+      receive({ id: actions(posts)[1]!.id, ok: true, result: state({ detail: both }) }),
+    );
+    expect(button("Mark as unwatched")).not.toBeNull();
+    expect(button("Remove from Watchlist")).not.toBeNull();
+    await act(async () => root.unmount());
+  });
+
+  it("runs episodes' watched writes together and everything else alone", async () => {
+    const enqueue = createTitleActionQueue();
+    const started: string[] = [];
+    const finish = new Map<string, (fails?: boolean) => void>();
+    const add = (name: string, kind: "title" | "episodeWatched", itemID = "a") =>
+      void enqueue(itemID, kind, () => {
+        started.push(name);
+        return new Promise<void>((resolve, reject) =>
+          finish.set(name, (fails) => (fails ? reject(new Error(name)) : resolve())),
+        );
+      }).catch(() => {});
+    const settle = () => new Promise((resolve) => setTimeout(resolve));
+    add("one", "episodeWatched");
+    add("two", "episodeWatched");
+    add("rating", "title");
+    add("three", "episodeWatched");
+    add("elsewhere", "title", "b");
+    await settle();
+    expect(started.sort()).toEqual(["elsewhere", "one", "two"]);
+    finish.get("one")!();
+    await settle();
+    expect(started).not.toContain("rating");
+    finish.get("two")!();
+    await settle();
+    expect(started).toContain("rating");
+    expect(started).not.toContain("three");
+    // A failure lets the next one through.
+    finish.get("rating")!(true);
+    await settle();
+    expect(started).toContain("three");
   });
 });
