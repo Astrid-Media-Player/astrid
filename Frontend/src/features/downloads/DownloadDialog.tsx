@@ -146,12 +146,12 @@ export function DownloadDialog({
       if (canChooseScope && scope === "series") {
         return t("Download {library}", { library: terminology.shows.singular });
       }
-      return t("Download season");
+      return t("Download episodes");
     }
     if (canChooseScope && scope === "series") {
       return t("Download {library}", { library: terminology.shows.singular });
     }
-    if (canChooseScope) return t("Download season");
+    if (canChooseScope) return t("Download episodes");
     return t("Download");
   })();
 

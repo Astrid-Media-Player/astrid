@@ -18,9 +18,9 @@ nonisolated struct CatalogCard: Identifiable, Equatable, Sendable {
     let kind: String
     let title: String
     /// A series' title on an episode or season card, when it is not the title.
-    let seriesTitle: String?
+    var seriesTitle: String?
     /// The series this episode or season belongs to, for opening it.
-    let seriesID: String?
+    var seriesID: String?
     let year: Int?
     let overview: String
     let genres: [String]
@@ -39,8 +39,22 @@ nonisolated struct CatalogCard: Identifiable, Equatable, Sendable {
     let progressUpdatedAt: String?
     /// How the item continues: `in_progress` or `next_up`.
     let itemSource: String?
-    let episodeNumber: Int?
-    let seasonNumber: Int?
+    var episodeNumber: Int?
+    var seasonNumber: Int?
+    var episodeGroupTitle: String?
+    var episodeGroupIsSpecials = false
+
+    var episodeGroupLabel: String? {
+        guard isEpisode || kind == "season" else { return nil }
+        return EpisodeGroupNaming.label(
+            title: kind == "season" ? title : episodeGroupTitle,
+            number: seasonNumber, isSpecials: episodeGroupIsSpecials)
+    }
+
+    var episodeLabel: String? {
+        guard isEpisode else { return nil }
+        return EpisodeGroupNaming.episodeLabel(group: episodeGroupLabel, number: episodeNumber)
+    }
 
     /// The viewer's flags for the item.
     var overlaySummary: [String: WebJSON]?
@@ -92,28 +106,41 @@ nonisolated struct CatalogCard: Identifiable, Equatable, Sendable {
     /// lead with.
     var isEpisode: Bool { kind == "episode" }
 
+    /// Whether the server named the series this card belongs to.
+    var namesSeries: Bool { seriesTitle?.isEmpty == false }
+
     /// The card's headline: the series for an episode, whose own title is the
     /// episode name and belongs underneath; otherwise the title itself.
     var headline: String {
         if isEpisode, let seriesTitle, !seriesTitle.isEmpty { return seriesTitle }
-        return title
+        return kind == "season" ? episodeGroupLabel ?? title : title
     }
 
-    /// Episodes show their number and title. For a series the year is the
-    /// fallback until the poster has a positive season count.
+    /// Episodes show their number and title, or only the number when the title
+    /// is already the headline because the series is unknown. For a series the
+    /// year is the fallback until the poster has a positive season count.
     var subtitle: String? {
         if kind == "audiobook", !authors.isEmpty { return authors.joined(separator: ", ") }
         if isSeries { return year.map(String.init) }
-        if isEpisode {
-            var parts: [String] = []
-            if let seasonNumber, let episodeNumber { parts.append(numbering(season: seasonNumber, episode: episodeNumber)) }
-            if !title.isEmpty { parts.append(title) }
-            return parts.isEmpty ? nil : parts.joined(separator: " · ")
-        }
+        if isEpisode { return episodeLine(label: episodeLabel) }
         if let seriesTitle, !seriesTitle.isEmpty { return seriesTitle }
         if let seasonNumber, let episodeNumber { return numbering(season: seasonNumber, episode: episodeNumber) }
         if let year { return String(year) }
         return nil
+    }
+
+    /// An episode's `subtitle` with a short code, for cards too narrow for the
+    /// full wording. Nil on other kinds.
+    var compactSubtitle: String? {
+        guard isEpisode else { return nil }
+        let code = EpisodeGroupNaming.compactLabel(
+            title: episodeGroupTitle, number: seasonNumber, isSpecials: episodeGroupIsSpecials, episode: episodeNumber)
+        return episodeLine(label: code) ?? subtitle
+    }
+
+    private func episodeLine(label: String?) -> String? {
+        let parts = [label, namesSeries && !title.isEmpty ? title : nil].compactMap(\.self)
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     private func numbering(season: Int, episode: Int) -> String { "S\(season) E\(episode)" }
@@ -190,6 +217,18 @@ nonisolated struct CatalogCard: Identifiable, Equatable, Sendable {
         kind == "series" || kind == "season" || kind == "episode"
             || (seriesTitle.map { !$0.isEmpty } ?? false)
             || (seriesID.map { !$0.isEmpty } ?? false)
+    }
+
+    /// A copy that takes its series and numbering from the episode's own page.
+    /// Everything else, the episode's title included, stays as the list sent it.
+    func namingSeries(from detail: TitleDetail) -> CatalogCard {
+        guard !detail.seriesTitle.isEmpty else { return self }
+        var copy = self
+        copy.seriesTitle = detail.seriesTitle
+        copy.seriesID = detail.seriesID ?? seriesID
+        copy.seasonNumber = detail.seasonNumber ?? seasonNumber
+        copy.episodeNumber = detail.episodeNumber ?? episodeNumber
+        return copy
     }
 
     /// A copy with the favourite flag replaced (for an in-place update).

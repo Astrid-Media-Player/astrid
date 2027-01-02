@@ -125,43 +125,52 @@ describe("connection banner", () => {
     await h.mount({ ...homeSnapshot, interruption: interruptedPayload() });
     await h.emit(Events.command, { command: "settings" });
     const sheet = document.querySelector(".astrid-settings")!;
-    expect(sheet.textContent).toContain(
-      t("Silo is offline. You can still change settings stored on this Mac."),
-    );
+    expect(sheet.querySelectorAll(".astrid-connection-banner")).toHaveLength(1);
+    const status = () => sheet.querySelector(".astrid-connection-banner [role=status]");
+    expect(status()?.textContent).toContain(t("Connection lost"));
+    expect(status()?.textContent).toContain(t("You can still change settings stored on this Mac."));
     expect(sheet.querySelector(".astrid-settings__section-title")?.textContent).toBe("Appearance");
-    expect(sheet.textContent).not.toContain("—");
     expect(sheet.textContent).not.toContain("No server");
-    const check = Array.from(sheet.querySelectorAll("button")).find(
-      (button) => button.textContent === t("Check connection"),
-    )!;
+    const check = sheet.querySelector<HTMLButtonElement>(".astrid-connection-banner button")!;
+    check.focus();
     await act(async () => check.click());
+    expect(document.activeElement).toBe(check);
+    expect(check.getAttribute("aria-busy")).toBe("true");
+    expect(check.getAttribute("aria-disabled")).toBe("true");
     const firstCheck = h.posts.find((request) => request.command === "connection.check")!;
     await act(async () => {
       h.receive({ id: firstCheck.id, ok: true, result: { connected: false } });
     });
-    expect(sheet.querySelector(".astrid-server-check [data-status=failed]")?.textContent).toBe(
-      t("Couldn’t connect to Silo. Try again."),
-    );
+    expect(status()?.textContent).toContain(t("Still offline"));
+    expect(document.activeElement).toBe(check);
 
     const subtitles = Array.from(
       sheet.querySelectorAll<HTMLButtonElement>(".astrid-settings__nav-item"),
     ).find((button) => button.textContent?.trim() === t("Subtitles"))!;
     await act(async () => subtitles.click());
-    const offlineCheck = sheet.querySelector<HTMLButtonElement>(".astrid-state__actions button")!;
+    expect(sheet.querySelectorAll(".astrid-connection-banner")).toHaveLength(1);
+    expect(status()?.textContent).toBe(t("Connection lost"));
+    expect(sheet.textContent).toContain(t("Settings will load when Silo reconnects."));
+    const offlineCheck = sheet.querySelector<HTMLButtonElement>(
+      ".astrid-connection-banner button",
+    )!;
     await act(async () => offlineCheck.click());
-    expect(sheet.querySelector(".astrid-state__actions button")).toBe(offlineCheck);
     const offlineRequest = h.posts.filter((request) => request.command === "connection.check")[1]!;
     await act(async () => {
       h.receive({ id: offlineRequest.id, ok: true, result: { connected: false } });
     });
-    const detail = sheet.querySelector(
-      ".astrid-state__detail .astrid-connection-check-slot > span",
-    )!;
-    expect(detail.textContent).toBe(t("Still unable to connect."));
+    expect(status()?.textContent).toContain(t("Still offline"));
     await act(async () => offlineCheck.click());
+    expect(sheet.querySelector(".astrid-connection-banner button")).toBe(offlineCheck);
     expect(offlineCheck.getAttribute("aria-busy")).toBe("true");
     expect(offlineCheck.disabled).toBe(true);
-    expect(detail.textContent).toBe(t("Still unable to connect."));
+    expect(status()?.textContent).toContain(t("Still offline"));
+
+    await h.emit(Events.connectionRestored, {
+      schema: "connection.restored.v1",
+      playbackReacquired: false,
+    });
+    expect(status()).toBeNull();
     localStorage.removeItem("astrid.settings.section");
     h.cleanup();
   });
@@ -327,15 +336,14 @@ describe("connection banner", () => {
         result: { schema: "connection.retry.v1", connected: false },
       } as never);
     });
-    const status = h.container.querySelector(".astrid-connection-notice__title > span")!;
-    expect(status.textContent).toBe(t("Could not reconnect to the server."));
+    const status = h.container.querySelector('[data-testid="connection-announcement"]')!;
+    expect(status.textContent).toContain(t("Still offline"));
     expect(button.disabled).toBe(false);
-    const label = ".astrid-connection-check-slot > span:not([aria-hidden])";
-    expect(button.querySelector(label)?.textContent).toBe(t("Try again"));
+    expect(button.textContent).toBe(t("Check connection"));
     await act(async () => button.click());
     expect(h.container.querySelector('[data-testid="connection-interruption-retry"]')).toBe(button);
-    expect(button.querySelector(label)?.textContent).toBe(t("Try again"));
-    expect(status.textContent).toBe(t("Could not reconnect to the server."));
+    expect(button.textContent).toBe(t("Check connection"));
+    expect(status.textContent).toContain(t("Still offline"));
     h.cleanup();
   });
 
@@ -396,9 +404,11 @@ describe("connection banner", () => {
     });
     expect(button.disabled).toBe(true);
     expect(h.container.querySelectorAll(".astrid-connection-banner")).toHaveLength(1);
-    expect(h.container.querySelector(".astrid-connection-notice__title > span")?.textContent).toBe(
-      t("Connection lost"),
-    );
+    expect(
+      h.container.querySelector(
+        ".astrid-connection-banner__status .astrid-connection-check-slot > :not([aria-hidden])",
+      )?.textContent,
+    ).toBe(t("Connection lost"));
     h.cleanup();
   });
 });
@@ -425,7 +435,7 @@ it("applies outage cursors independently of the optional recovery transitions", 
       expect((rule as CSSStyleRule)?.style.getPropertyValue("cursor")).toBe("not-allowed");
     }
     for (const [selector, property] of [
-      [".astrid-connection-banner", "opacity"],
+      [".astrid-shell > .astrid-connection-banner", "opacity"],
       [".astrid-sidebar__glyph,\n  .astrid-sidebar__unavailable", "opacity"],
       [".astrid-poster-card__media", "filter"],
     ] as const) {

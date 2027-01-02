@@ -207,7 +207,7 @@ struct TitleDetailModelTests {
         )
         #expect(detail.episodesBySeason[5]?.allSatisfy { $0.seriesTitle == "Spooks" } == true)
         #expect(detail.episodesBySeason[4] == nil)
-        #expect(await client.seasonCalls == 0)
+        #expect(detail.detail?.episodeLabel == "Series 5 Episode 10")
     }
 
     @Test
@@ -439,7 +439,6 @@ actor EpisodeSeasonStub: TitlePageClient {
 
     private let failsEpisodes: Bool
     private(set) var episodeRequests: [EpisodeRequest] = []
-    private(set) var seasonCalls = 0
 
     init(failsEpisodes: Bool = false) {
         self.failsEpisodes = failsEpisodes
@@ -461,9 +460,13 @@ actor EpisodeSeasonStub: TitlePageClient {
         return try JSONDecoder().decode(TitleDetail.self, from: Data(json.utf8))
     }
 
-    func seasons(seriesID: String, _ scope: ProfileScope) async throws -> [SeasonSummary] {
-        seasonCalls += 1
-        return []
+    func seasons(seriesID: String, _ scope: ProfileScope) async throws -> [SeasonSummary] { [] }
+
+    func season(seriesID: String, number: Int, _ scope: ProfileScope) async throws -> SeasonSummary? {
+        guard seriesID == "series:spooks", number == 5 else { return nil }
+        return SeasonSummary(
+            id: "season:spooks-5", seasonNumber: number, title: "Series 5", episodeCount: 3,
+            airDate: "", overview: "", posterURL: nil)
     }
 
     func episodes(seriesID: String, season: Int, _ scope: ProfileScope) async throws -> [EpisodeSummary] {

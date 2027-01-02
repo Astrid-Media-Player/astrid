@@ -169,6 +169,11 @@ struct PlayerModelStateTests {
         model.isServerUnavailable = true
         #expect(model.loadingPhase == nil)
         #expect(PlayerOutageNotice.message(for: model) == "Connection lost")
+        for stage in [PlayerModel.Stage.playing, .paused] {
+            model.update(stage: stage)
+            #expect(PlayerOutageNotice.message(for: model) == "Connection lost · Buffered playback")
+        }
+        model.update(stage: .reconnecting)
         model.isServerUnavailable = false
         model.update(wantsToPlay: false)
         #expect(model.loadingPhase == nil)

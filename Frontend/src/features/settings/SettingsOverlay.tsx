@@ -60,6 +60,7 @@ import {
   preferenceUnsetLabel,
 } from "./settingsText";
 import { useLogoLabels } from "../liveTV";
+import { ConnectionBanner, ConnectionCheckBanner } from "../connection";
 
 import { SettingsDisclosure } from "./SettingsDisclosure";
 import { DownloadsStorageSettings } from "./DownloadsStorageSettings";
@@ -495,14 +496,10 @@ export function SettingsPanel({
           )}
 
           {offline && mixed && !local && (
-            <Notice
-              tone="warning"
-              role="status"
-              icon="wifiSlash"
-              action={<ServerConnectionCheck />}
-            >
-              {t("Silo is offline. You can still change settings stored on this Mac.")}
-            </Notice>
+            <ConnectionCheckBanner
+              command={Commands.connectionCheck}
+              description={t("You can still change settings stored on this Mac.")}
+            />
           )}
 
           {active &&
@@ -606,7 +603,12 @@ export function SettingsPanel({
             <UpdatesCard />
           ) : active.scope === "mac" || (mixed && offline && unavailable) ? null : unavailable ? (
             offline ? (
-              <OfflineSettings />
+              <div>
+                <ConnectionCheckBanner command={Commands.connectionCheck} />
+                <p className="astrid-settings__connection-detail">
+                  {t("Settings will load when Silo reconnects.")}
+                </p>
+              </div>
             ) : (
               <StateView
                 icon="warningCircle"
@@ -621,9 +623,12 @@ export function SettingsPanel({
             <>
               {offline ? (
                 active?.id === "server" || mixed ? null : (
-                  <Notice tone="warning" role="status" icon="wifiSlash">
-                    {t("Connection lost. You can change these when Astrid reconnects.")}
-                  </Notice>
+                  <div>
+                    <ConnectionBanner />
+                    <p className="astrid-settings__connection-detail">
+                      {t("Server settings are read-only.")}
+                    </p>
+                  </div>
                 )
               ) : state.syncError ? (
                 <Notice tone="error">{state.syncError}</Notice>
@@ -872,35 +877,6 @@ function ProfileSection({
         onProfile={onProfile}
       />
     </div>
-  );
-}
-
-/** Stands in for server settings that were never read. The browsing banner is
- * behind the sheet, so the check is offered here too. */
-function OfflineSettings() {
-  const { status, checking, checkConnection } = useConnectionCheck(Commands.connectionCheck);
-  const defaultDetail = t("They'll load when Astrid reconnects to your server.");
-  return (
-    <StateView
-      icon="wifiSlash"
-      title={t("These settings aren't available offline")}
-      detail={
-        <span className="astrid-connection-check-slot">
-          <span>{status === "failed" ? t("Still unable to connect.") : defaultDetail}</span>
-          <span className="astrid-connection-check-slot__space" aria-hidden="true">
-            {defaultDetail}
-          </span>
-        </span>
-      }
-      action={{
-        label: t("Check connection"),
-        className: "astrid-connection-check-button",
-        busyLabel: checking ? t("Checking…") : undefined,
-        disabled: checking,
-        onClick: () => void checkConnection(),
-      }}
-      compact
-    />
   );
 }
 

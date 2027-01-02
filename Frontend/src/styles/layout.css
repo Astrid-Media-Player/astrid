@@ -84,39 +84,34 @@
   margin-top: var(--space-2);
 }
 
-.astrid-connection-notice.astrid-connection-banner {
+.astrid-shell > .astrid-connection-banner {
   position: absolute;
   z-index: 5;
   inset-inline-end: var(--space-4);
   inset-block-end: var(--space-4);
   max-width: calc(100% - 2 * var(--space-4));
   margin: 0;
-  border: 1px solid var(--border-strong);
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
 }
 
-.astrid-connection-banner[data-interrupted] {
+.astrid-shell > .astrid-connection-banner[data-interrupted] {
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .astrid-connection-banner {
+  .astrid-shell > .astrid-connection-banner {
     transition:
       opacity var(--motion-slow),
       visibility var(--motion-slow);
   }
 
-  .astrid-connection-banner[data-interrupted] {
+  .astrid-shell > .astrid-connection-banner[data-interrupted] {
     transition: opacity var(--motion-fast);
   }
-}
-
-.astrid-connection-banner > button {
-  margin-inline-start: auto;
 }
 
 /* Inert content falls out of hit testing, so the scroll container supplies

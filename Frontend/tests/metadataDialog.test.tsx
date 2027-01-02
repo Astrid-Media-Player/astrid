@@ -456,6 +456,67 @@ describe("MetadataEditDialog", () => {
   const skeletons = () => document.querySelectorAll(".astrid-metadata-images .astrid-skeleton");
   const unread = () => editState({ images: images({ loading: "idle", choices: [] }) });
 
+  it("shows a fallback for image choices with unusable preview URLs", async () => {
+    const choice = images().choices[0]!;
+    const choices = ["", "  ", "file:///poster.jpg", "https://"].map((url, index) => ({
+      ...choice,
+      url,
+      originalURL: `${choice.originalURL}?id=${index}`,
+    }));
+    const harness = mountDialog(({ respond }) => {
+      respond(editState({ images: images({ choices }) }));
+      return true;
+    });
+    await harness.render();
+    await openTab("images");
+
+    const tiles = document.querySelectorAll<HTMLButtonElement>(".astrid-metadata-images__cell");
+    expect(tiles).toHaveLength(choices.length);
+    for (const tile of tiles) {
+      expect(tile.querySelector("img")).toBeNull();
+      expect(tile.querySelector(".astrid-metadata-images__fallback")).not.toBeNull();
+    }
+    harness.cleanup();
+  });
+
+  it("keeps a failed preview selectable and loads a replacement URL independently", async () => {
+    const choice = images().choices[0]!;
+    let previewURL = choice.url;
+    const harness = mountDialog(({ request, respond }) => {
+      const selectedURL = (request.payload as { selectedURL?: string } | undefined)?.selectedURL;
+      respond(
+        editState({ images: images({ choices: [{ ...choice, url: previewURL }], selectedURL }) }),
+      );
+      return true;
+    });
+    await harness.render();
+    await openTab("images");
+
+    const tile = document.querySelector<HTMLButtonElement>(".astrid-metadata-images__cell")!;
+    const failedImage = tile.querySelector("img")!;
+    act(() => failedImage.dispatchEvent(new Event("error")));
+    expect(tile.querySelector("img")).toBeNull();
+    expect(tile.querySelector(".astrid-metadata-images__fallback")).not.toBeNull();
+
+    await click(tile);
+    expect(tile.getAttribute("aria-pressed")).toBe("true");
+    expect(tile.querySelector("img")).toBeNull();
+    expect(button("Apply Poster")?.disabled).toBe(false);
+
+    previewURL = "https://img.test/replacement.jpg";
+    await click(tile);
+    const nextImage = tile.querySelector("img")!;
+    const preview = nextImage.parentElement!;
+    expect(nextImage.getAttribute("src")).toBe(previewURL);
+    act(() => failedImage.dispatchEvent(new Event("load")));
+    expect(preview.hasAttribute("data-loaded")).toBe(false);
+    act(() => nextImage.dispatchEvent(new Event("load")));
+    expect(preview.hasAttribute("data-loaded")).toBe(true);
+    expect(tile.querySelector("img")).toBe(nextImage);
+    expect(tile.querySelector(".astrid-metadata-images__lang")?.textContent).toBe("EN");
+    harness.cleanup();
+  });
+
   it("shows no empty message until the image read answers", async () => {
     let answer: ((result: unknown) => void) | undefined;
     const harness = mountDialog(({ request, respond }) => {

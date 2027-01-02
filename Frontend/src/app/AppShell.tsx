@@ -16,7 +16,7 @@ import { useBridge } from "./BridgeContext";
 import { useServerUnavailable } from "../hooks/useServerUnavailable";
 import { useBridgeEvent } from "../hooks/useBridgeEvent";
 import { ConfirmDialog } from "../components/common/ConfirmDialog";
-import { ConnectionScreen, ConnectionBanner } from "../features/connection";
+import { ConnectionScreen, ConnectionCheckBanner } from "../features/connection";
 import { SignInScreen } from "../features/signin";
 import { ProfilePickerScreen } from "../features/profiles";
 import { HomeShell } from "../features/home";
@@ -75,7 +75,11 @@ export function AppShell({ snapshot }: { snapshot: AppStateSnapshot }) {
       <div className="astrid-shell">
         <SeasonalDecorations decoration={snapshot.seasonalDecoration} />
         <Stage snapshot={snapshot} homeCommand={homeCommand} unavailable={unavailable} />
-        <ConnectionBanner interrupted={unavailable} />
+        <ConnectionCheckBanner
+          command={Commands.connectionRetry}
+          interrupted={unavailable}
+          description={t("Server actions are unavailable. Check Downloads for offline playback.")}
+        />
         <PlaybackOverlay />
         {confirmingSignOut && signedIn ? (
           <ConfirmDialog

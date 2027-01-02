@@ -195,10 +195,100 @@ async function press(label: string) {
 }
 
 afterEach(() => {
+  delete (window as { astridBridge?: unknown }).astridBridge;
   document.body.innerHTML = "";
 });
 
 describe("MatchItemDialog", () => {
+  it("keeps candidates selectable when poster references are missing, empty or invalid", async () => {
+    const candidates = [undefined, "", "  ", "file:///poster.png", "https://"].map(
+      (imageURL, index) => ({ ...candidate(index), imageURL }),
+    );
+    const harness = mountDialog({
+      load: editState({ matchResults: { candidates, truncated: false } }),
+    });
+    await harness.render();
+    await flush();
+
+    const rows = document.querySelectorAll<HTMLButtonElement>(".astrid-match__candidate");
+    expect(rows).toHaveLength(candidates.length);
+    for (const row of rows) {
+      expect(row.querySelector("img")).toBeNull();
+      expect(row.querySelector(".astrid-poster-card__fallback")?.textContent).toBe("H");
+    }
+
+    act(() => rows[4]!.click());
+    await press("Apply");
+    expect(
+      harness.posts.find((request) => request.command === "metadata.matchApply")?.payload,
+    ).toMatchObject({ providerIDs: candidates[4]!.providerIDs });
+    harness.cleanup();
+  });
+
+  it("shows the placeholder through failure and never retries the same candidate source on update", async () => {
+    const choice = { ...candidate(0), imageURL: "https://artwork.test/unavailable.webp" };
+    const results = { candidates: [choice], truncated: false };
+    const harness = mountDialog({
+      load: editState({ matchResults: results }),
+      search: editState({ matchResults: { ...results, candidates: [{ ...choice }] } }),
+    });
+    await harness.render();
+    await flush();
+
+    const poster = document.querySelector(".astrid-match__poster")!;
+    expect(poster.hasAttribute("data-loaded")).toBe(false);
+    const image = document.querySelector<HTMLImageElement>(".astrid-match__candidate img")!;
+    act(() => image.dispatchEvent(new Event("error")));
+    expect(document.querySelector(".astrid-match__candidate img")).toBeNull();
+    expect(poster.querySelector(".astrid-poster-card__fallback")).not.toBeNull();
+
+    await press("Search");
+    expect(document.querySelector(".astrid-match__poster")).toBe(poster);
+    expect(poster.querySelector("img")).toBeNull();
+    expect(poster.hasAttribute("data-loaded")).toBe(false);
+    harness.cleanup();
+  });
+
+  it("loads a new poster after failure and ignores events from the old image", async () => {
+    (window as { astridBridge?: unknown }).astridBridge = {};
+    const choice = candidate(0);
+    const oldURL = "https://artwork.test/old.webp";
+    const newURL = "https://artwork.test/new.webp?sig=a%2Bb";
+    const harness = mountDialog({
+      load: editState({
+        matchResults: { candidates: [{ ...choice, imageURL: oldURL }], truncated: false },
+      }),
+      search: editState({
+        matchResults: { candidates: [{ ...choice, imageURL: newURL }], truncated: false },
+      }),
+    });
+    await harness.render();
+    await flush();
+
+    const oldImage = document.querySelector<HTMLImageElement>(".astrid-match__poster img")!;
+    act(() => oldImage.dispatchEvent(new Event("error")));
+    await press("Search");
+
+    const poster = document.querySelector(".astrid-match__poster")!;
+    const newImage = poster.querySelector("img")!;
+    const source = new URL(newImage.src);
+    expect(source.protocol).toBe("astrid-artwork:");
+    expect(source.searchParams.get("url")).toBe(newURL);
+    expect(oldImage.isConnected).toBe(false);
+
+    act(() => {
+      oldImage.dispatchEvent(new Event("load"));
+      oldImage.dispatchEvent(new Event("error"));
+    });
+    expect(poster.hasAttribute("data-loaded")).toBe(false);
+    expect(poster.querySelector("img")).toBe(newImage);
+
+    act(() => newImage.dispatchEvent(new Event("load")));
+    expect(poster.hasAttribute("data-loaded")).toBe(true);
+    expect(poster.querySelector("img")).toBe(newImage);
+    harness.cleanup();
+  });
+
   it("pins the form and footer outside the scrolling results region", async () => {
     const harness = mountDialog();
     await harness.render();

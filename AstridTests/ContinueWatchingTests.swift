@@ -42,18 +42,25 @@ struct ContinueWatchingTests {
     /// episode — numbered and named — sits underneath.
     @Test
     func anEpisodeCardLeadsWithTheShowAndNamesTheEpisodeBelow() {
-        let card = episode()
+        var card = episode()
+        card.episodeGroupTitle = "Series 1"
         #expect(card.headline == "Severance")
-        #expect(card.subtitle == "S1 E2 · Half Loop")
+        #expect(card.subtitle == "Series 1 Episode 2 · Half Loop")
+        #expect(card.compactSubtitle == "S1 E2 · Half Loop")
+        card.episodeGroupTitle = "The Final Season"
+        #expect(card.subtitle == "The Final Season Episode 2 · Half Loop")
+        #expect(card.compactSubtitle == "E2 · Half Loop")
     }
 
     /// With no series title the card cannot pretend to know the show, so it
-    /// falls back to its own name rather than showing nothing.
-    @Test
-    func anEpisodeWithoutASeriesTitleFallsBackToItsOwnName() {
-        let card = episode(seriesTitle: nil)
+    /// falls back to its own name, said once, with the number underneath.
+    @Test(arguments: [nil, ""])
+    func anEpisodeWithoutASeriesTitleFallsBackToItsOwnName(seriesTitle: String?) {
+        let card = episode(seriesTitle: seriesTitle)
         #expect(card.headline == "Half Loop")
-        #expect(card.subtitle == "S1 E2 · Half Loop")
+        #expect(card.subtitle == "Season 1 Episode 2")
+        #expect(card.compactSubtitle == "S1 E2")
+        #expect(episode(seriesTitle: seriesTitle, season: nil, episode: nil).subtitle == nil)
     }
 
     /// A film is unchanged: its own title leads, its year follows.
@@ -62,6 +69,7 @@ struct ContinueWatchingTests {
         let card = movie()
         #expect(card.headline == "Heat")
         #expect(card.subtitle == "1995")
+        #expect(card.compactSubtitle == nil)
     }
 
     /// The report: one big clickable area hid that an episode card names two

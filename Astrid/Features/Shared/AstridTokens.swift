@@ -103,6 +103,11 @@ enum AstridTokens {
     static let warning = rgb(0xE8C084)
     /// `--warning-soft`.
     static let warningSoft = rgba(0xE8C084, 0.14)
+    /// `--connection-warning-surface`: an sRGB mix of warning and surface overlay.
+    static let connectionWarningSurface = rgb(0x413C3A)
+    /// `--connection-warning-border`.
+    @MainActor static var connectionWarningBorder: Color { connectionWarningBorderPair.current }
+    private static let connectionWarningBorderPair = ContrastPair(0x6C5E4D, increased: 0xCCCCCC)
     /// `--success`.
     static let success = rgb(0x9BD5AC)
     /// `--success-soft`.
