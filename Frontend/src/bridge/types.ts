@@ -2899,6 +2899,10 @@ export interface CollectionItemPayload {
   itemID: string;
   title: string;
   kind: string;
+  /** An episode's show, when known, and its line under the show's name. */
+  seriesTitle?: string;
+  seriesID?: string;
+  episodeLine?: string;
   year?: number;
   posterURL?: string;
   posterIsEpisodeStill?: boolean;

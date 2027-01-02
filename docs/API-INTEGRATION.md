@@ -1113,6 +1113,9 @@ Operations called:
   server collection pages and counts while retaining personal drafts.
   Astrid follows `page.next_cursor` on the catalog route even across empty
   pages. It does not call `getLibraryCollectionItems` or require a viewer flag.
+- Episodes on a collection page and in its editor show `series_title` with the
+  number and title underneath, by the `CatalogCard` rule. Library collections
+  need a server with silo-server#5415 to name the series.
 - Title page "Also in": `listCatalogItemCollections`
   (`GET /api/v2/catalog/items/{id}/collections`), with `preview_items` shown
   when one collection holds the title. Home rows of collections

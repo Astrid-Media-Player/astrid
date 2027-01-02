@@ -25,6 +25,7 @@ import { ConfirmDialog } from "../../components/common/ConfirmDialog";
 import { Skeleton } from "../../components/common/Skeleton";
 import { reasonFrom, withReason } from "../../components/common/toastMessages";
 import { showToast } from "../../components/common/toasts";
+import { itemHeadline } from "./collectionItem";
 import { showCollectionOutcome, showCollectionSync, showSyncFailure } from "./collectionToasts";
 import { ContextMenu } from "../../components/menus/ContextMenu";
 import { Input } from "../../components/forms/Input";
@@ -235,7 +236,9 @@ export function CollectionViewScreen({
   const filterQuery = filterText.trim().toLowerCase();
   const filtering = filterQuery.length > 0;
   const visibleItems = filtering
-    ? (state?.items ?? []).filter((item) => item.title.toLowerCase().includes(filterQuery))
+    ? (state?.items ?? []).filter((item) =>
+        [itemHeadline(item), item.title].some((name) => name.toLowerCase().includes(filterQuery)),
+      )
     : (state?.items ?? []);
   const cards = visibleItems.map(itemToCard);
   const titles = useTitleSelection({
@@ -689,6 +692,8 @@ function itemToCard(item: CollectionItemPayload): CatalogCardPayload {
     id: item.itemID,
     kind: item.kind,
     title: item.title,
+    seriesTitle: item.seriesTitle,
+    seriesID: item.seriesID,
     year: item.year,
     overview: item.overview,
     genres: [],
@@ -697,8 +702,13 @@ function itemToCard(item: CollectionItemPayload): CatalogCardPayload {
     positionSeconds: item.positionSeconds,
     isInProgress: item.isInProgress,
     userState: item.userState,
-    headline: item.title,
-    subtitle: item.isSeries ? undefined : item.year !== undefined ? String(item.year) : undefined,
+    headline: itemHeadline(item),
+    subtitle:
+      item.kind === "episode"
+        ? item.episodeLine
+        : item.isSeries || item.year === undefined
+          ? undefined
+          : String(item.year),
     isDirectlyPlayable: item.isDirectlyPlayable,
     isSeries: item.isSeries,
     isTelevision,
