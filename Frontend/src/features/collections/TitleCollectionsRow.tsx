@@ -96,39 +96,41 @@ function PreviewTitleCard({ card, onOpen }: { card: CatalogCardPayload; onOpen: 
       card.posterIsEpisodeStill,
     );
   return (
-    <button
-      type="button"
-      className="astrid-collection-card"
-      aria-label={
-        card.compactSubtitle ? [card.headline, card.subtitle].filter(Boolean).join(", ") : undefined
-      }
-      onClick={onOpen}
-    >
-      <span className="astrid-collection-card__poster">
-        {poster.src ? (
-          <ArtworkImage
-            src={poster.src}
-            imageKey={poster.key}
-            className={hideStill ? SPOILER_IMAGE_CLASS : undefined}
-            alt=""
-            loading="lazy"
-            draggable={false}
-          />
-        ) : (
-          <span className="astrid-collection-card__fallback" aria-hidden="true">
-            <Icon name="movies" size={20} />
-          </span>
-        )}
-      </span>
-      <span className="astrid-collection-card__title">{card.headline}</span>
-      {card.subtitle ? (
-        <EpisodeLineTooltip shown={card.compactSubtitle ?? card.subtitle} full={card.subtitle}>
+    <EpisodeLineTooltip shown={card.compactSubtitle ?? card.subtitle} full={card.subtitle}>
+      <button
+        type="button"
+        className="astrid-collection-card"
+        aria-label={
+          card.compactSubtitle
+            ? [card.headline, card.subtitle].filter(Boolean).join(", ")
+            : undefined
+        }
+        onClick={onOpen}
+      >
+        <span className="astrid-collection-card__poster">
+          {poster.src ? (
+            <ArtworkImage
+              src={poster.src}
+              imageKey={poster.key}
+              className={hideStill ? SPOILER_IMAGE_CLASS : undefined}
+              alt=""
+              loading="lazy"
+              draggable={false}
+            />
+          ) : (
+            <span className="astrid-collection-card__fallback" aria-hidden="true">
+              <Icon name="movies" size={20} />
+            </span>
+          )}
+        </span>
+        <span className="astrid-collection-card__title">{card.headline}</span>
+        {card.subtitle ? (
           <span className="astrid-collection-card__count">
             {card.compactSubtitle ?? card.subtitle}
           </span>
-        </EpisodeLineTooltip>
-      ) : null}
-    </button>
+        ) : null}
+      </button>
+    </EpisodeLineTooltip>
   );
 }
 

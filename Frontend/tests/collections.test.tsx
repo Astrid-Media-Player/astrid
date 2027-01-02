@@ -609,6 +609,24 @@ describe("CollectionDetailScreen", () => {
       ["Pilot", "S1 E1"],
       ["Heat", "1995"],
     ]);
+    // A shortened line is reachable by keyboard and read out in full.
+    const counts = Array.from(document.querySelectorAll(".astrid-collection-card__count"));
+    expect(
+      counts.map((line) => [line.getAttribute("aria-label"), line.hasAttribute("tabindex")]),
+    ).toEqual([
+      ["The Final Season Episode 2 · Half Loop", true],
+      ["Season 1 Episode 1", true],
+      [null, false],
+    ]);
+    vi.useFakeTimers();
+    await act(async () => {
+      (counts[0] as HTMLElement).focus();
+      vi.advanceTimersByTime(500);
+    });
+    vi.useRealTimers();
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toBe(
+      "The Final Season Episode 2 · Half Loop",
+    );
     // The actions change the episode, so they still name it.
     expect(
       document.querySelector(

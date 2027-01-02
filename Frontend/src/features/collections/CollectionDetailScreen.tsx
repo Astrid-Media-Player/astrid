@@ -993,6 +993,8 @@ function CollectionTitleCard({
       },
       item.posterIsEpisodeStill,
     );
+  const shortened =
+    item.compactEpisodeLine !== undefined && item.compactEpisodeLine !== item.episodeLine;
   // The cards are not links while editing: opening a title would leave the
   // sheet and drop unsaved changes.
   return (
@@ -1016,7 +1018,11 @@ function CollectionTitleCard({
         </span>
         <span className="astrid-collection-card__title">{itemHeadline(item)}</span>
         <EpisodeLineTooltip shown={item.compactEpisodeLine} full={item.episodeLine}>
-          <span className="astrid-collection-card__count">
+          {/* The tile opens nothing, so a shortened line takes focus itself. */}
+          <span
+            className="astrid-collection-card__count"
+            {...(shortened ? { role: "note", tabIndex: 0, "aria-label": item.episodeLine } : {})}
+          >
             {item.kind === "episode"
               ? (item.compactEpisodeLine ?? item.episodeLine)
               : (item.year ?? kindName(item.isSeries ? "series" : "movie", terms))}
