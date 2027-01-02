@@ -12,6 +12,35 @@ const SHOW_DELAY_MS = 350;
 /** Time to cross the gap between the control and a pill worth reading. */
 const LEAVE_DELAY_MS = 120;
 
+/** Keys that move focus. After any other key, or a press, focus was sent to the
+ * control by a click or by something that closed, and its label is not news. */
+const FOCUS_KEYS = new Set([
+  "Tab",
+  "ArrowUp",
+  "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
+  "Home",
+  "End",
+]);
+let movesFocusByKeyboard = false;
+if (typeof window !== "undefined") {
+  window.addEventListener(
+    "keydown",
+    (event) => {
+      movesFocusByKeyboard = FOCUS_KEYS.has(event.key);
+    },
+    true,
+  );
+  window.addEventListener(
+    "mousedown",
+    () => {
+      movesFocusByKeyboard = false;
+    },
+    true,
+  );
+}
+
 /** The Settings sheet is always dark whatever the system theme; a pill over
  * it takes that palette (the pill is portalled to the body, outside the
  * sheet's subtree, so it asks the trigger where it lives). */
@@ -38,6 +67,9 @@ function inToolbarSection(element: HTMLElement | null): boolean {
 /** A portalled tooltip must belong to the frontmost modal, if one is open. */
 export function canShowTooltip(trigger: HTMLElement | null): boolean {
   if (!trigger || (trigger instanceof HTMLButtonElement && trigger.disabled)) return false;
+  // The menu or popover it opened says more, and the pill would cover it.
+  if (trigger.hasAttribute("aria-haspopup") && trigger.getAttribute("aria-expanded") === "true")
+    return false;
   const modals = trigger.ownerDocument.querySelectorAll('[aria-modal="true"]');
   // Popups such as selects portalled to the body belong to the dialog that
   // opened them even though their DOM sits outside it.
@@ -79,8 +111,8 @@ interface TooltipPosition {
  * the control, stays inside the window, and keeps its arrow over the control
  * even when the pill has to shift sideways at a window edge. It appears after
  * a short delay so sweeping across a row of icon buttons does not flash a
- * trail of pills, and hides on pointer leave, blur, Escape or when the
- * control becomes disabled.
+ * trail of pills, and hides on a press, pointer leave, blur, Escape or when the
+ * control becomes disabled. Focus shows it only when the keyboard moved there.
  */
 export function Tooltip({
   label,
@@ -223,6 +255,7 @@ export function Tooltip({
     onMouseOver?: (event: React.MouseEvent) => void;
     onMouseEnter?: (event: React.MouseEvent) => void;
     onMouseLeave?: (event: React.MouseEvent) => void;
+    onMouseDown?: (event: React.MouseEvent) => void;
     onFocus?: (event: React.FocusEvent) => void;
     onBlur?: (event: React.FocusEvent) => void;
   }>;
@@ -257,9 +290,13 @@ export function Tooltip({
         showTimer.current = window.setTimeout(hide, LEAVE_DELAY_MS);
       } else hide();
     },
+    onMouseDown: (event: React.MouseEvent) => {
+      child.props.onMouseDown?.(event);
+      hide();
+    },
     onFocus: (event: React.FocusEvent) => {
       child.props.onFocus?.(event);
-      show(event.target);
+      if (movesFocusByKeyboard) show(event.target);
     },
     onBlur: (event: React.FocusEvent) => {
       child.props.onBlur?.(event);

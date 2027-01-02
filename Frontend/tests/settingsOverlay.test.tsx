@@ -340,6 +340,60 @@ describe("SettingsOverlay", () => {
     document.body.innerHTML = "";
   });
 
+  it.each([
+    { name: "sends a switch's latest position once the running write is done", fails: false },
+    { name: "drops a failed write the viewer has already reversed", fails: true },
+  ])("$name", async ({ fails }) => {
+    localStorage.setItem("astrid.settings.section", "appearance");
+    const sent: unknown[] = [];
+    const answers: (() => void)[] = [];
+    const answer = (value: boolean) => {
+      const next = state();
+      next.groups[0]!.items[1]!.value = value;
+      return next;
+    };
+    const bridge = new BridgeClient({
+      send: (command, payload) => {
+        if (command !== Commands.preferencesSet)
+          return Promise.resolve(
+            command === Commands.settingsAccount ? accountSecurity() : state(),
+          );
+        const { value } = payload as { value: boolean };
+        sent.push(value);
+        return new Promise((resolve, reject) =>
+          answers.push(() => (fails ? reject({ message: "No." }) : resolve(answer(value)))),
+        );
+      },
+      on: () => () => {},
+    });
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    await act(async () =>
+      root.render(
+        <BridgeProvider bridge={bridge}>
+          <SettingsPanel onClose={() => {}} />
+        </BridgeProvider>,
+      ),
+    );
+    const row = container.querySelector('[data-key="ui.reduce_motion"]')!;
+    const toggle = row.querySelector<HTMLButtonElement>('[role="switch"]')!;
+    const press = () => act(async () => toggle.click());
+    await press();
+    expect(toggle.disabled).toBe(false);
+    await press();
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    expect(sent).toEqual([true]);
+
+    await act(async () => answers[0]!());
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    expect(sent).toEqual(fails ? [true] : [true, false]);
+    if (!fails) await act(async () => answers[1]!());
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    expect(row.querySelector('[role="alert"]')).toBeNull();
+    expect(row.querySelector(".astrid-settings__saving")).toBeNull();
+    await act(async () => root.unmount());
+  });
+
   it("shows the sidebar sections and switches the content when a section is selected", async () => {
     const commands: string[] = [];
     const bridge = new BridgeClient({

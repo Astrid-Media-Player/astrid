@@ -9,8 +9,8 @@ import Observation
 /// When the player's chrome is on screen.
 ///
 /// The video is the focus: the controls reveal when the pointer moves over
-/// the player, stay while the viewer is using them
-/// (a menu open, a scrub in progress), and fade out after a quiet period while
+/// the player, stay while the viewer is using them (the pointer over them, a
+/// menu open, a scrub in progress), and fade out after a quiet period while
 /// playback runs. Paused playback keeps them: the viewer must always have a
 /// way to resume. This is the official macOS player's rule — a timer that
 /// hides only while playing and is re-armed by every reveal.
@@ -42,7 +42,7 @@ final class PlayerControlsVisibility {
         reveal()
     }
 
-    /// Allow extra time to click when the pointer stops over a control.
+    /// The pointer rests on the controls, which keeps them up.
     private(set) var isPointerOverControls = false
     /// A menu (NSMenu / SwiftUI Menu) is open, which keeps them up.
     private(set) var isMenuOpen = false
@@ -58,15 +58,12 @@ final class PlayerControlsVisibility {
 
     @ObservationIgnored private var cancelTimer: CancelTimer?
     @ObservationIgnored private let delay: Duration
-    @ObservationIgnored private let hoverDelay: Duration
     @ObservationIgnored private let scheduleTimer: ScheduleTimer
 
     init(
         delay: Duration = PlayerControlsVisibility.autoHideDelay,
-        hoverDelay: Duration = .milliseconds(1500),
         scheduleTimer: @escaping ScheduleTimer = PlayerControlsVisibility.scheduleTask
     ) {
-        self.hoverDelay = hoverDelay
         self.delay = delay
         self.scheduleTimer = scheduleTimer
     }
@@ -75,9 +72,9 @@ final class PlayerControlsVisibility {
     var isHideScheduled: Bool { cancelTimer != nil }
 
     /// Whether the controls may hide right now: playing, and the viewer is
-    /// not holding a menu or scrub open.
+    /// not on the controls or holding a menu or scrub open.
     var canHide: Bool {
-        timing != .always && !hasControlFocus && Self.shouldHide(isShown: isShown, isPlaying: isPlaying,
+        timing != .always && !hasControlFocus && !isPointerOverControls && Self.shouldHide(isShown: isShown, isPlaying: isPlaying,
                         isMenuOpen: isMenuOpen, isScrubbing: isScrubbing,
                         usesAssistiveNavigation: usesAssistiveNavigation)
     }
@@ -95,7 +92,7 @@ final class PlayerControlsVisibility {
         scheduleHide(after: Self.keyboardDelay)
     }
 
-    /// Return to the shorter delay when the pointer leaves the player.
+    /// The pointer left the player, or the player left the pointer.
     func pointerLeftPlayer() {
         setPointerOverControls(false)
     }
@@ -145,7 +142,7 @@ final class PlayerControlsVisibility {
 
     /// Recomputes the hide timer from the current state.
     func scheduleHide() {
-        scheduleHide(after: isPointerOverControls ? hoverDelay : delay)
+        scheduleHide(after: delay)
     }
 
     private func scheduleHide(after quietPeriod: Duration) {
@@ -179,7 +176,6 @@ final class PlayerControlsVisibility {
         cancelTimer = nil
     }
 
-    /// Hover changes the delay, never eligibility.
     static func shouldHide(
         isShown: Bool,
         isPlaying: Bool,

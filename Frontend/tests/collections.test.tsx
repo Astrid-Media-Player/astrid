@@ -620,6 +620,7 @@ describe("CollectionDetailScreen", () => {
     ]);
     vi.useFakeTimers();
     await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab" }));
       (counts[0] as HTMLElement).focus();
       vi.advanceTimersByTime(500);
     });

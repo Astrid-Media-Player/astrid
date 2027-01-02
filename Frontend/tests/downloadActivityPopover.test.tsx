@@ -278,6 +278,7 @@ describe("Download activity popover", () => {
       ".astrid-download-activity__trigger",
     );
     await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab" }));
       trigger?.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
     });
     await act(async () => {

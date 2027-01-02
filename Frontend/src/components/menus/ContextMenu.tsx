@@ -50,6 +50,10 @@ export interface ContextMenuProps {
   surface?: "chrome";
 }
 
+/** How long a submenu stays open while the pointer crosses other rows, so that
+ * it can be reached in a straight line. */
+const SUBMENU_LEAVE_MS = 180;
+
 export interface ContextMenuAnchor {
   x: number;
   y: number;
@@ -119,6 +123,14 @@ export function ContextMenu({
   const submenuRef = useRef<HTMLDivElement>(null);
   const submenuTriggerRef = useRef<HTMLButtonElement | null>(null);
   const focusSubmenuRef = useRef(false);
+  const submenuTimer = useRef<number | undefined>(undefined);
+  const keepSubmenu = () => window.clearTimeout(submenuTimer.current);
+  /** Runs `action` at once, or after a pause while a submenu is open. */
+  const leaveSubmenu = (action: () => void) => {
+    keepSubmenu();
+    if (submenu) submenuTimer.current = window.setTimeout(action, SUBMENU_LEAVE_MS);
+    else action();
+  };
 
   /** The control the menu belongs to, which gets focus back when it closes. */
   const triggerRef = useRef<HTMLElement | null>(null);
@@ -130,6 +142,9 @@ export function ContextMenu({
   useEffect(() => {
     if (open) return onOpenRef.current?.();
   }, [open]);
+
+  // A pause belongs to the submenu it was started for.
+  useEffect(() => () => window.clearTimeout(submenuTimer.current), [submenu, open]);
 
   useEffect(() => {
     if (disabled) {
@@ -320,13 +335,11 @@ export function ContextMenu({
         aria-expanded={item.submenu ? submenu?.item.id === item.id : undefined}
         disabled={item.disabled}
         onMouseEnter={(event) => {
-          if (!item.submenu) {
-            if (!nested) setSubmenu(null);
-            return;
-          }
-          if (submenu?.item.id !== item.id) {
-            openSubmenu(item, event.currentTarget, false);
-          }
+          if (nested) return;
+          const row = event.currentTarget;
+          if (submenu?.item.id === item.id) keepSubmenu();
+          else if (item.submenu) leaveSubmenu(() => openSubmenu(item, row, false));
+          else leaveSubmenu(() => setSubmenu(null));
         }}
         onClick={(event) => {
           // Portal clicks bubble through the React tree to the trigger wrapper;
@@ -418,6 +431,7 @@ export function ContextMenu({
                   data-surface={surface}
                   role="menu"
                   style={submenuStyle}
+                  onMouseEnter={keepSubmenu}
                   aria-label={submenu.item.label}
                   onKeyDown={(event) => {
                     if (event.key === "Escape" || event.key === "ArrowLeft") {

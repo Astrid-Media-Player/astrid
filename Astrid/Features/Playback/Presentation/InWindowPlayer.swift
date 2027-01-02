@@ -23,7 +23,9 @@ struct InWindowPlayer: View {
     var body: some View {
         if let model = stage.model, stage.mode != .hidden {
             let book = stage.currentRequest?.watch.audiobookTimeline ?? model.preparingBook
-            player(model, book: book)
+            // The branches swap as the mode changes. A modifier on them directly is
+            // rebuilt with them, and its trigger would never change.
+            ZStack { player(model, book: book) }
                 .modifier(PlayerArrivalMotion(mode: stage.mode, isAudiobook: book != nil))
         }
     }
@@ -281,6 +283,8 @@ private struct FullPlayerView: View {
             if isCountingDown { model.closeEpisodes() }
         }
         .onDisappear {
+            // The Back button goes without the pointer leaving it.
+            controls.pointerLeftPlayer()
             model.closeEpisodes()
             if statsAnchor != nil { controls.setMenuOpen(false) }
         }

@@ -1398,8 +1398,8 @@ surfaced two runtime defects, both fixed:
 - Pointer movement over the player reveals the header and controls (with
   dedupe so a title-bar shift does not count as a move); during playback the
   controls fade out over 120 ms after 500 ms of inactivity over the picture
-  or 1.5 seconds over a control by default. Extended allows eight seconds
-  in either location. Always Visible disables automatic hiding.
+  by default. Extended allows eight seconds. They stay for as long as the
+  pointer is over a control. Always Visible disables automatic hiding.
   A dark gradient behind the bottom bar and
   the 12% picture tint fade with them. The video keeps playing.
 - The controls stay while paused, ended or failed, while a player dialog or its menus are open,

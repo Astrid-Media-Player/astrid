@@ -205,6 +205,14 @@ img {
 .astrid-button[aria-busy="true"] {
   opacity: 0.7;
   cursor: default;
+  /* A fast action keeps its opacity until the shared spinner appears. */
+  animation: astrid-button-busy 0s var(--spinner-delay) backwards;
+}
+
+@keyframes astrid-button-busy {
+  from {
+    opacity: 1;
+  }
 }
 
 .astrid-button[data-icon-only="true"] {

@@ -26,19 +26,25 @@ describe("Button", () => {
     const root = createRoot(host);
     vi.useFakeTimers();
     try {
-      flushSync(() => root.render(<>
-        <Button icon="close" aria-label="Close" />
-        <Button icon="close" aria-label="Close" title="Close (Esc)" />
-        <Button menu={menu}>Save</Button>
-      </>));
+      flushSync(() =>
+        root.render(
+          <>
+            <Button icon="close" aria-label="Close" />
+            <Button icon="close" aria-label="Close" title="Close (Esc)" />
+            <Button menu={menu}>Save</Button>
+          </>,
+        ),
+      );
       expect(host.querySelector("[title]")).toBeNull();
       const triggers = host.querySelectorAll("button[aria-label]");
       expect(triggers).toHaveLength(3);
       triggers.forEach((trigger, index) => {
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab" }));
         trigger.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
         flushSync(() => vi.advanceTimersByTime(400));
-        expect(document.querySelector('[role="tooltip"]')?.textContent)
-          .toBe(["Close", "Close (Esc)", menu.label][index]);
+        expect(document.querySelector('[role="tooltip"]')?.textContent).toBe(
+          ["Close", "Close (Esc)", menu.label][index],
+        );
         flushSync(() => trigger.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
       });
     } finally {
@@ -48,16 +54,21 @@ describe("Button", () => {
   });
 
   it("keeps the ordinary button markup when there are no options", () => {
-    expect(renderToStaticMarkup(<Button menu={{ ...menu, items: [] }}>Save</Button>))
-      .toBe(renderToStaticMarkup(<Button>Save</Button>));
+    expect(renderToStaticMarkup(<Button menu={{ ...menu, items: [] }}>Save</Button>)).toBe(
+      renderToStaticMarkup(<Button>Save</Button>),
+    );
   });
 
   it("separates the submit action from a matching, accessible menu trigger", () => {
     const container = document.createElement("div");
     const root = createRoot(container);
-    flushSync(() => root.render(
-      <Button type="submit" variant="primary" size="lg" disabled menu={menu}>Save</Button>,
-    ));
+    flushSync(() =>
+      root.render(
+        <Button type="submit" variant="primary" size="lg" disabled menu={menu}>
+          Save
+        </Button>,
+      ),
+    );
     const buttons = container.querySelectorAll("button");
     root.unmount();
     expect(buttons).toHaveLength(2);

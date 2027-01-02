@@ -377,8 +377,8 @@ export function CalendarScreen({
           detail={result.error.message}
           retry={() => void result.reload()}
         />
-      ) : result.loading ? (
-        <div role="status">{t("Loading…")}</div>
+      ) : !result.settled ? (
+        <div role="status">{result.loading ? t("Loading…") : null}</div>
       ) : !hasAny ? (
         <div role="status" className="release-calendar__empty">
           {libraryID

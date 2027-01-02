@@ -5,6 +5,7 @@
 //
 // Settings are saved as soon as they change (no save button);
 // a refused write reverts the control and says why.
+import { errorMessage } from "../../bridge/client";
 import { Notice } from "../../components/common/Notice";
 import { Button } from "../../components/common/Button";
 import { SheetHeader } from "../../components/common/SheetHeader";
@@ -227,8 +228,14 @@ export function SettingsPanel({
   // A local write can finish before the initial server read. Its partial snapshot
   // must not hide the full response when that arrives.
   const partial = synced?.loading === "idle" || synced?.loading === "loading";
-  const state =
-    (partial ? (preferences.data ?? synced) : (synced ?? preferences.data)) ?? cached.data;
+  // Switches moved again while their last change was still saving. They show
+  // where the viewer left them, whatever snapshots arrive in between.
+  const latestSwitch = useRef(new Map<string, boolean>());
+  const [switches, setSwitches] = useState<Record<string, boolean>>({});
+  const state = Object.entries(switches).reduce<PreferencesState | undefined>(
+    (current, [key, value]) => applyValueToState(current ?? null, key, value) ?? undefined,
+    (partial ? (preferences.data ?? synced) : (synced ?? preferences.data)) ?? cached.data,
+  );
   const offline = useServerUnavailable(serverUnavailable);
   useBridgeEvent<PreferencesState>(Events.preferencesChanged, setSynced);
   useBridgeEvent(Events.connectionRestored, () => {
@@ -239,13 +246,21 @@ export function SettingsPanel({
 
   // Keep pending resets visible too, even when another write refreshes the snapshot.
   const [pendingKeys, setPendingKeys] = useState<Set<string>>(() => new Set());
-  const writePreference = (
+  const writePreference = async (
     item: PreferenceItemPayload,
     value?: boolean | string | number | null,
     allDevices?: boolean,
   ) => {
-    if (pendingKeys.has(item.key)) return;
     const key = item.key;
+    if (pendingKeys.has(key)) {
+      // Native takes one write per setting at a time. A switch stays live
+      // meanwhile, and its latest position is sent once this write is done.
+      if (item.kind === "boolean" && typeof value === "boolean") {
+        latestSwitch.current.set(key, value);
+        setSwitches((current) => ({ ...current, [key]: value }));
+      }
+      return;
+    }
     setPendingKeys((current) => new Set(current).add(key));
     setWriteErrors((current) => {
       const next = { ...current };
@@ -253,41 +268,59 @@ export function SettingsPanel({
       return next;
     });
     if (value !== undefined) setSynced(applyValueToState(state ?? null, key, value));
-    track(() =>
-      value === undefined
-        ? bridge.send<PreferencesState>(Commands.preferencesReset, { key })
-        : bridge.send<PreferencesState>(Commands.preferencesSet, {
-            key,
-            value,
-            ...(allDevices === undefined ? {} : { allDevices }),
-          }),
-    )
-      .then(setSynced)
-      .catch((error) => {
-        setWriteErrors((current) => ({
-          ...current,
-          [key]: error?.message ?? t("Could not save this setting. Try again."),
-        }));
-        if (value !== undefined && state) {
+    let sending = value;
+    let saved = item;
+    for (;;) {
+      const sent = sending;
+      try {
+        const next = await track(() =>
+          sent === undefined
+            ? bridge.send<PreferencesState>(Commands.preferencesReset, { key })
+            : bridge.send<PreferencesState>(Commands.preferencesSet, {
+                key,
+                value: sent,
+                ...(allDevices === undefined ? {} : { allDevices }),
+              }),
+        );
+        setSynced(next);
+        saved = next.groups.flatMap((group) => group.items).find((entry) => entry.key === key) ?? {
+          ...saved,
+          value: sent ?? null,
+        };
+      } catch (error) {
+        const before = saved;
+        // A newer choice is about to replace the one that failed.
+        if (!latestSwitch.current.has(key)) {
+          setWriteErrors((current) => ({
+            ...current,
+            [key]: errorMessage(error, t("Could not save this setting. Try again.")),
+          }));
+        }
+        if (sent !== undefined && state) {
           setSynced(
             (current) =>
               current && {
                 ...current,
                 groups: current.groups.map((group) => ({
                   ...group,
-                  items: group.items.map((entry) => (entry.key === key ? item : entry)),
+                  items: group.items.map((entry) => (entry.key === key ? before : entry)),
                 })),
               },
           );
         }
-      })
-      .finally(() =>
-        setPendingKeys((current) => {
-          const next = new Set(current);
-          next.delete(key);
-          return next;
-        }),
-      );
+      }
+      const wanted = latestSwitch.current.get(key);
+      // A choice made before the last attempt has had its turn, even if it failed.
+      latestSwitch.current.delete(key);
+      if (wanted === undefined || wanted === saved.value) break;
+      sending = wanted;
+    }
+    setSwitches(({ [key]: _, ...rest }) => rest);
+    setPendingKeys((current) => {
+      const next = new Set(current);
+      next.delete(key);
+      return next;
+    });
   };
 
   // Profile writes: each answers the refreshed settings state (the profile's
@@ -1253,7 +1286,7 @@ function PreferenceRow({
       {item.kind === "boolean" ? (
         <Switch
           checked={item.value === true}
-          disabled={busy}
+          disabled={item.isWriting && !pending}
           label={title}
           onChange={(next) => onSet(next)}
         />
@@ -1752,8 +1785,12 @@ function TimingRows({ matches }: { matches?: SettingsResult["local"] }) {
     },
   } satisfies { [K in keyof PlayerTiming]: Record<PlayerTiming[K], string> };
   const help = {
-    normal: t("Controls hide after 0.5 seconds over video or 1.5 seconds over controls."),
-    extended: t("Controls hide after 8 seconds of inactivity."),
+    normal: t(
+      "Controls hide after 0.5 seconds over video and stay while the pointer is over them.",
+    ),
+    extended: t(
+      "Controls hide after 8 seconds over video and stay while the pointer is over them.",
+    ),
     always: t("Controls stay on screen during playback."),
   };
   async function update(key: keyof PlayerTiming, value: string) {

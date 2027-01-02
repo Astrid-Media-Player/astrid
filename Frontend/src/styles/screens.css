@@ -1201,6 +1201,18 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   transform: translateY(-2px);
 }
 
+/* Covers the gap a lifted card leaves, so that a pointer on its bottom edge
+ * stays over the card instead of dropping and lifting it over and over. */
+.astrid-poster-card__artwork:hover::after,
+.astrid-profile-tile:hover::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  height: 2px;
+}
+
 .astrid-poster-card__open {
   display: block;
   width: 100%;
@@ -3571,17 +3583,6 @@ button.astrid-detail__upcoming:focus-visible {
 
 .astrid-connection-check-slot__space {
   visibility: hidden;
-}
-
-/* A fast check retains the idle label and opacity until the shared spinner appears. */
-.astrid-connection-check-button[aria-busy="true"] {
-  animation: astrid-connection-check-busy 0s var(--spinner-delay) backwards;
-}
-
-@keyframes astrid-connection-check-busy {
-  from {
-    opacity: 1;
-  }
 }
 
 .astrid-server-check__result {
@@ -9861,17 +9862,6 @@ button.astrid-settings__nav-heading {
     transform: translateY(2px);
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .astrid-settings-overlay,
-  .astrid-settings-overlay::before,
-  .astrid-settings-overlay *,
-  .astrid-settings-overlay *::before,
-  .astrid-settings-overlay *::after {
-    animation: none;
-    transition: none;
-  }
-}
-
 /* --- Selecting several titles ---
  * The selection bar lies over the page's own toolbar, which keeps its place,
  * so no card moves when selection starts or ends. */

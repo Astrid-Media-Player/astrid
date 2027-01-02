@@ -156,4 +156,51 @@ describe("Tooltip", () => {
     expect(document.querySelector(".astrid-tooltip-pill")).toBeNull();
     await act(async () => root.unmount());
   });
+
+  it("stays away after a press, over its own menu and when focus was sent back", async () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const render = (expanded: boolean) =>
+      act(() =>
+        root.render(
+          <Tooltip label="Title options">
+            <button type="button" aria-haspopup="menu" aria-expanded={expanded}>
+              More
+            </button>
+          </Tooltip>,
+        ),
+      );
+    render(false);
+    const button = container.querySelector("button")!;
+    const pill = () => document.querySelector(".astrid-tooltip-pill");
+    const settle = () => act(async () => wait(400));
+    const fire = (event: Event) => act(() => void button.dispatchEvent(event));
+
+    fire(new MouseEvent("mouseover", { bubbles: true }));
+    await settle();
+    expect(pill()).not.toBeNull();
+    fire(new MouseEvent("mousedown", { bubbles: true }));
+    expect(pill()).toBeNull();
+
+    // A press before the delay is up cancels it, and an open menu keeps it away.
+    fire(new MouseEvent("mouseout", { bubbles: true, relatedTarget: document.body }));
+    render(true);
+    fire(new MouseEvent("mouseover", { bubbles: true }));
+    await settle();
+    expect(pill()).toBeNull();
+    render(false);
+
+    fire(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    act(() => button.focus());
+    await settle();
+    expect(pill()).toBeNull();
+    act(() => button.blur());
+
+    fire(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    act(() => button.focus());
+    await settle();
+    expect(pill()).not.toBeNull();
+    await act(async () => root.unmount());
+  });
 });

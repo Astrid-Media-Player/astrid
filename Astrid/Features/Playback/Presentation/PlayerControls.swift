@@ -71,7 +71,7 @@ struct PlayerControls: View {
                 .padding(.top, -32)
                 .allowsHitTesting(false)
         }
-        // Give the viewer time to click without keeping the bar up indefinitely.
+        // The bar stays for as long as the pointer is on it.
         .onHover { over in
             controls.setPointerOverControls(over)
         }
