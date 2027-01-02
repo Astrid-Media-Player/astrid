@@ -1001,8 +1001,11 @@ img[data-artwork-loading][data-in-view] {
  * The WebKit pseudo-elements draw the bar rather than the standard
  * `scrollbar-width`/`scrollbar-color` properties: when both are set the
  * standard properties win, and a colour change alone does not repaint a
- * resting WebKit scrollbar, so the fade could not play. The strip this draws
- * is the same 9px subtle bar the standard properties gave before. */
+ * resting WebKit scrollbar, so the fade could not play.
+ *
+ * Every vertical bar is 4px thick and sits 1px from its surface's edge. Pages
+ * keep a 9px strip that is easy to grab. Menus use a 6px strip that fits their
+ * edge padding. */
 html {
   --scrollbar-thumb: var(--border-strong);
   --scrollbar-thumb-active: var(--text-tertiary);
@@ -1019,11 +1022,18 @@ html {
 
 *::-webkit-scrollbar-thumb {
   min-height: 28px;
-  border: 2px solid transparent;
-  border-radius: var(--radius-full);
+  border: solid transparent;
+  border-width: 2px 1px 2px 4px;
+  /* Each radius is its border plus 2px, so the visible ends stay round. */
+  border-radius: 6px 3px 3px 6px / 4px;
   background-clip: padding-box;
   background-color: transparent;
   transition: background-color 0.35s ease-out;
+}
+
+*::-webkit-scrollbar-thumb:horizontal {
+  border-width: 4px 2px 1px;
+  border-radius: 4px / 6px 6px 3px 3px;
 }
 
 *::-webkit-scrollbar-thumb:hover {
@@ -1038,6 +1048,59 @@ html {
 
 *::-webkit-scrollbar-corner {
   background: transparent;
+}
+
+/* A menu's scrollbar takes the place of its right-hand padding. These menus
+ * always reserve the strip, so rows keep one width and even sides. */
+.astrid-select-menu::-webkit-scrollbar,
+.astrid-searchable-select__options::-webkit-scrollbar,
+.astrid-episode-nav__menu::-webkit-scrollbar,
+.astrid-quick-search__list::-webkit-scrollbar {
+  width: 6px;
+}
+
+.astrid-select-menu::-webkit-scrollbar-thumb,
+.astrid-searchable-select__options::-webkit-scrollbar-thumb,
+.astrid-episode-nav__menu::-webkit-scrollbar-thumb,
+.astrid-quick-search__list::-webkit-scrollbar-thumb {
+  border-left-width: 1px;
+  border-radius: 3px / 4px;
+}
+
+/* Stop the bar short of rounded corners, which would cut off its ends. */
+.astrid-settings__content::-webkit-scrollbar-track,
+.astrid-edit-profile::-webkit-scrollbar-track,
+.astrid-live-program::-webkit-scrollbar-track {
+  margin-block: var(--radius-xl);
+}
+
+/* The editor's footer covers the bottom corner. */
+.astrid-collection-content__scroll::-webkit-scrollbar-track {
+  margin-top: var(--radius-xl);
+}
+
+.astrid-select-menu::-webkit-scrollbar-track,
+.astrid-episode-nav__menu::-webkit-scrollbar-track {
+  margin-block: var(--radius-lg);
+}
+
+.astrid-collection-detail__search-results::-webkit-scrollbar-track {
+  margin-block: var(--radius-md);
+}
+
+.astrid-tooltip-pill::-webkit-scrollbar-track {
+  margin-block: var(--radius-sm);
+}
+
+/* The menu's 6px padding already clears part of the corner. */
+.astrid-searchable-select__options::-webkit-scrollbar-track,
+.astrid-quick-search__list::-webkit-scrollbar-track {
+  margin-bottom: calc(var(--radius-lg) - 6px);
+}
+
+.astrid-searchable-select__options:first-child::-webkit-scrollbar-track,
+.astrid-quick-search__list::-webkit-scrollbar-track {
+  margin-top: calc(var(--radius-lg) - 6px);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1215,7 +1278,8 @@ html {
   position: fixed;
   z-index: 4100;
   width: max-content;
-  overflow-y: auto;
+  padding-right: 0;
+  overflow-y: scroll;
   overscroll-behavior: contain;
   animation: astrid-context-menu-in var(--motion-fast) both;
   transform-origin: top;
@@ -1274,7 +1338,7 @@ html {
 
 .astrid-searchable-select__search {
   flex: 0 0 auto;
-  padding-bottom: 6px;
+  padding: 0 6px 6px 0;
 }
 
 .astrid-searchable-select__options {
@@ -1282,7 +1346,7 @@ html {
   flex-direction: column;
   flex: 1 1 auto;
   min-height: 0;
-  overflow-y: auto;
+  overflow-y: scroll;
   overscroll-behavior: contain;
 }
 

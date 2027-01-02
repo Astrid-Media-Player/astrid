@@ -2177,9 +2177,9 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
   position: fixed;
   z-index: 4100;
   width: max-content;
-  overflow-y: auto;
+  overflow-y: scroll;
   overscroll-behavior: contain;
-  padding: 6px;
+  padding: 6px 0 6px 6px;
   border-radius: var(--radius-lg);
   background: var(--surface-overlay);
   animation: astrid-context-menu-in var(--motion-fast) both;
@@ -2208,23 +2208,6 @@ button.astrid-activity-row:is(:hover, :focus-visible) {
 
 .astrid-episode-nav__menu[data-can-scroll-down] {
   --episode-nav-fade-bottom: 24px;
-}
-
-/* Keep a visible scrollbar in the episode list so a long season reads as
- * scrollable, unlike the app's otherwise auto-hiding scrollbars. */
-.astrid-episode-nav__menu::-webkit-scrollbar {
-  width: 9px;
-}
-
-.astrid-episode-nav__menu::-webkit-scrollbar-thumb {
-  border: 2px solid transparent;
-  border-radius: var(--radius-full);
-  background-clip: padding-box;
-  background-color: color-mix(in srgb, var(--text-primary) 32%, transparent);
-}
-
-.astrid-episode-nav__menu::-webkit-scrollbar-thumb:hover {
-  background-color: color-mix(in srgb, var(--text-primary) 48%, transparent);
 }
 
 .astrid-episode-nav__item {

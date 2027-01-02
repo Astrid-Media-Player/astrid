@@ -55,28 +55,11 @@
 }
 .astrid-quick-search__list {
   min-height: 0;
-  overflow-y: auto;
+  /* Put the scrollbar in the menu's edge padding. */
+  margin-right: -6px;
+  overflow-y: scroll;
   overscroll-behavior: contain;
   scroll-padding: var(--space-2);
-}
-/* Keep the scroll affordance visible between gestures in the compact results list. */
-.astrid-quick-search__list::-webkit-scrollbar {
-  width: var(--space-3);
-}
-.astrid-quick-search__list::-webkit-scrollbar-track {
-  background: var(--hover-wash);
-  border-radius: var(--radius-full);
-}
-.astrid-quick-search .astrid-quick-search__list::-webkit-scrollbar-thumb {
-  min-height: 40px;
-  background-color: var(--text-tertiary);
-  transition: background-color var(--motion-fast);
-}
-.astrid-quick-search .astrid-quick-search__list::-webkit-scrollbar-thumb:hover {
-  background-color: var(--text-secondary);
-}
-.astrid-quick-search .astrid-quick-search__list::-webkit-scrollbar-thumb:active {
-  background-color: var(--accent-text);
 }
 .astrid-quick-search h3 {
   margin: 0;
@@ -198,9 +181,6 @@
   background: var(--pressed-wash);
 }
 @media (prefers-reduced-motion: reduce) {
-  .astrid-quick-search .astrid-quick-search__list::-webkit-scrollbar-thumb {
-    transition: none;
-  }
   .astrid-quick-search {
     transition: none;
     transform: none;
