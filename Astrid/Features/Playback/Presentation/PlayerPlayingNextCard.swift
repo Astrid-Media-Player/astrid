@@ -136,8 +136,11 @@ struct PlayerPlayingNextCard: View {
             if let show = item.seriesTitle ?? model.playingNextSeriesTitle, !show.isEmpty {
                 Text(show)
             }
-            if item.seasonNumber > 0 || item.episodeNumber > 0 {
-                Text(item.numbering)
+            if item.isEpisode, item.seasonNumber > 0 || item.episodeNumber > 0,
+               let label = EpisodeGroupNaming.episodeLabel(
+                   group: nextEpisodeGroupLabel, number: item.episodeNumber, end: item.episodeNumberEnd) {
+                Text(label)
+                    .help(label)
             }
             if let runtime = runtimeLabel {
                 Text(runtime)
@@ -146,6 +149,12 @@ struct PlayerPlayingNextCard: View {
         .font(AstridFont.text(.caption2))
         .foregroundStyle(AstridTokens.textSecondary)
         .lineLimit(1)
+    }
+
+    private var nextEpisodeGroupLabel: String? {
+        let sameSeries = item.seriesID == nil || item.seriesID == model.seriesID
+        if sameSeries, let switcher = model.episodeSwitcher { return switcher.groupLabel(for: item.seasonNumber) }
+        return EpisodeGroupNaming.label(number: item.seasonNumber)
     }
 
     private var runtimeLabel: String? {

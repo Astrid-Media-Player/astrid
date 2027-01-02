@@ -540,8 +540,7 @@ function curiousFacts(report: WrappedReport, terms: LibraryTerms): Fact[] {
       label: t("Fastest season"),
       value: seasonTitle.title,
       detail: [
-        report.seasonNumber !== undefined &&
-          t("Season {season}", { season: String(report.seasonNumber) }),
+        report.episodeGroupLabel,
         seasonTitle.episodes !== undefined && episodeCount(seasonTitle.episodes),
         report.seasonDays !== undefined && dayCount(report.seasonDays),
       ]

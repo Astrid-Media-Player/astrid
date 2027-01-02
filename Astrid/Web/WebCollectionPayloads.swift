@@ -152,6 +152,13 @@ nonisolated struct WebCollectionItem: Codable, Equatable, Sendable {
     let itemID: String
     let title: String
     let kind: String
+    /// An episode's show, and its line under the show's name (`CatalogCard`).
+    /// Absent on other kinds. An episode whose show is unknown has only the line.
+    let seriesTitle: String?
+    let seriesID: String?
+    let episodeLine: String?
+    /// `episodeLine` with a short code, for the tile.
+    let compactEpisodeLine: String?
     let year: Int?
     let posterURL: String?
     var posterIsEpisodeStill: Bool?
@@ -167,7 +174,10 @@ nonisolated struct WebCollectionItem: Codable, Equatable, Sendable {
     let canRemove: Bool
 
     init(
-        itemID: String, title: String, kind: String, year: Int?, posterURL: String?,
+        itemID: String, title: String, kind: String,
+        seriesTitle: String? = nil, seriesID: String? = nil, episodeLine: String? = nil,
+        compactEpisodeLine: String? = nil,
+        year: Int?, posterURL: String?,
         posterIsEpisodeStill: Bool? = nil, positionSeconds: Double? = nil,
         isInProgress: Bool? = nil,
         overview: String, isSeries: Bool, isDirectlyPlayable: Bool,
@@ -176,6 +186,10 @@ nonisolated struct WebCollectionItem: Codable, Equatable, Sendable {
         self.itemID = itemID
         self.title = title
         self.kind = kind
+        self.seriesTitle = seriesTitle
+        self.seriesID = seriesID
+        self.episodeLine = episodeLine
+        self.compactEpisodeLine = compactEpisodeLine
         self.year = year
         self.posterURL = posterURL
         self.posterIsEpisodeStill = posterIsEpisodeStill

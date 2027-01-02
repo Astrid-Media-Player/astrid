@@ -200,7 +200,9 @@ private struct FullPlayerView: View {
                         .frame(width: min(520, proxy.size.width * 0.43), height: max(0, proxy.size.height - 224))
                         .position(x: proxy.size.width * 0.73, y: proxy.size.height / 2)
                 }
-                .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 20)))
+                .transition(reduceMotion ? .opacity : .asymmetric(
+                    insertion: .opacity.combined(with: .offset(y: 20)),
+                    removal: .opacity))
                 .zIndex(3.5)
             }
         }

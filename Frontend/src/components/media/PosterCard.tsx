@@ -21,6 +21,7 @@ import {
 } from "./PosterAppearance";
 import { useCardFlags } from "./CardFlags";
 import { ArtworkImage } from "./ArtworkImage";
+import { PosterFallback } from "./PosterFallback";
 import { PlayDiscIcon } from "./PlayDisc";
 import { useCardArtwork } from "./ArtworkUpdates";
 import { useItemMetadataLoading } from "./ItemProcessing";
@@ -31,13 +32,15 @@ import { useSeriesCounts, useSeriesSubtitle } from "./SeriesCounts";
 import { useLocale } from "../../hooks/useLocale";
 import { sameValue } from "../../utils/sameValue";
 import { formatCount, formatPercent, t } from "../../i18n";
+import { EpisodeLineTooltip } from "./EpisodeLineTooltip";
 import { YearLink } from "./YearLink";
 
 export { rowScrollEdges } from "./HorizontalScroller";
 
 export function posterTooltipText(card: HTMLElement, target: Element) {
   const subtitle = target.closest<HTMLElement>(".astrid-poster-card__subtitle");
-  if (subtitle) return subtitle;
+  // A short episode line has a tooltip of its own, with the full wording.
+  if (subtitle) return subtitle.hasAttribute("data-compact") ? null : subtitle;
   const cover = target.closest(".astrid-poster-card__open");
   if (!cover && !target.closest(".astrid-poster-card__title")) return null;
   if (cover && (target.matches(":focus-visible") || card.closest("[data-square-book]"))) {
@@ -166,7 +169,9 @@ export function PosterCard({
   // films and other cards keep the server's subtitle (usually the year). A list
   // sorted by progress or plays shows the value it was sorted by instead.
   const seriesSubtitle = useSeriesSubtitle(card);
-  const subtitle = sortMetricLabel(card) ?? seriesSubtitle ?? card.subtitle;
+  const fullSubtitle = sortMetricLabel(card) ?? seriesSubtitle ?? card.subtitle;
+  const subtitle = card.kind === "episode" ? (card.compactSubtitle ?? fullSubtitle) : fullSubtitle;
+  const compact = subtitle !== fullSubtitle || undefined;
   // The kind under the title: a show (a series, or a season/episode of one)
   // is "TV show", anything else in these grids is a film. The bridge sends
   // `isTelevision`; the kind fields are the fallback for older payloads.
@@ -376,23 +381,28 @@ export function PosterCard({
         </span>
       ) : subtitle ? (
         seriesID ? (
-          <button
-            type="button"
-            className="astrid-poster-card__subtitle astrid-poster-card__subtitle--link"
-            onClick={handleOpenEpisode}
-            aria-label={subtitle}
-            tabIndex={selecting ? -1 : undefined}
-          >
-            {subtitle}
-          </button>
+          <EpisodeLineTooltip shown={subtitle} full={fullSubtitle}>
+            <button
+              type="button"
+              className="astrid-poster-card__subtitle astrid-poster-card__subtitle--link"
+              data-compact={compact}
+              onClick={handleOpenEpisode}
+              aria-label={fullSubtitle}
+              tabIndex={selecting ? -1 : undefined}
+            >
+              {subtitle}
+            </button>
+          </EpisodeLineTooltip>
         ) : (
-          <span className="astrid-poster-card__subtitle">
-            {!selecting && card.year !== undefined && subtitle === String(card.year) ? (
-              <YearLink year={card.year} kind={card.kind} />
-            ) : (
-              subtitle
-            )}
-          </span>
+          <EpisodeLineTooltip shown={subtitle} full={fullSubtitle}>
+            <span className="astrid-poster-card__subtitle" data-compact={compact}>
+              {!selecting && card.year !== undefined && subtitle === String(card.year) ? (
+                <YearLink year={card.year} kind={card.kind} />
+              ) : (
+                subtitle
+              )}
+            </span>
+          </EpisodeLineTooltip>
         )
       ) : null}
       {card.kind === "audiobook" && (card.isWatched || card.listeningLabel !== undefined) && (
@@ -577,10 +587,6 @@ function sortMetricLabel(card: CatalogCardPayload): string | undefined {
     });
   }
   return undefined;
-}
-
-export function PosterFallback({ title }: { title: string }) {
-  return <div className="astrid-poster-card__fallback">{title.charAt(0).toUpperCase()}</div>;
 }
 
 function PlayBadge({ title, onClick }: { title: string; onClick: (e: React.MouseEvent) => void }) {

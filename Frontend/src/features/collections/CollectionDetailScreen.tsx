@@ -30,6 +30,8 @@ import { useArtworkImage } from "../../components/media/ArtworkUpdates";
 import { ConfirmDialog } from "../../components/common/ConfirmDialog";
 import { reasonFrom, withReason } from "../../components/common/toastMessages";
 import { showToast } from "../../components/common/toasts";
+import { EpisodeLineTooltip } from "../../components/media/EpisodeLineTooltip";
+import { itemHeadline } from "./collectionItem";
 import { showCollectionOutcome } from "./collectionToasts";
 import { Input, Select, TextArea } from "../../components/forms/Input";
 import { SwitchRow } from "../../components/common/SwitchRow";
@@ -991,6 +993,8 @@ function CollectionTitleCard({
       },
       item.posterIsEpisodeStill,
     );
+  const shortened =
+    item.compactEpisodeLine !== undefined && item.compactEpisodeLine !== item.episodeLine;
   // The cards are not links while editing: opening a title would leave the
   // sheet and drop unsaved changes.
   return (
@@ -1012,10 +1016,18 @@ function CollectionTitleCard({
             </span>
           )}
         </span>
-        <span className="astrid-collection-card__title">{item.title}</span>
-        <span className="astrid-collection-card__count">
-          {item.year ?? kindName(item.isSeries ? "series" : "movie", terms)}
-        </span>
+        <span className="astrid-collection-card__title">{itemHeadline(item)}</span>
+        <EpisodeLineTooltip shown={item.compactEpisodeLine} full={item.episodeLine}>
+          {/* The tile opens nothing, so a shortened line takes focus itself. */}
+          <span
+            className="astrid-collection-card__count"
+            {...(shortened ? { role: "note", tabIndex: 0, "aria-label": item.episodeLine } : {})}
+          >
+            {item.kind === "episode"
+              ? (item.compactEpisodeLine ?? item.episodeLine)
+              : (item.year ?? kindName(item.isSeries ? "series" : "movie", terms))}
+          </span>
+        </EpisodeLineTooltip>
       </div>
       {canEdit ? (
         <div

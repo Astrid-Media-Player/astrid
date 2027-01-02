@@ -405,6 +405,7 @@ nonisolated protocol TitleReading: SeriesSeasonsReading {
         posterWidth: Int?,
         backdropWidth: Int?
     ) async throws -> TitleDetail
+    func season(seriesID: String, number: Int, _ scope: ProfileScope) async throws -> SeasonSummary?
     /// `listSeasonEpisodes`: one season's episodes.
     func episodes(seriesID: String, season: Int, _ scope: ProfileScope) async throws -> [EpisodeSummary]
     /// `listSimilar`: titles like this one, for the row under the credits.
@@ -414,6 +415,12 @@ nonisolated protocol TitleReading: SeriesSeasonsReading {
         limit: Int,
         posterWidth: Int?
     ) async throws -> [CatalogCard]
+}
+
+extension TitleReading {
+    func season(seriesID: String, number: Int, _ scope: ProfileScope) async throws -> SeasonSummary? {
+        try await seasons(seriesID: seriesID, scope).first { $0.hasSeasonNumber && $0.seasonNumber == number }
+    }
 }
 
 extension HomeClient: TitlePageClient {
@@ -439,6 +446,13 @@ extension HomeClient: TitlePageClient {
             decoding: SeasonList.self
         )
         return list.items
+    }
+
+    func season(seriesID: String, number: Int, _ scope: ProfileScope) async throws -> SeasonSummary? {
+        let season = try await get(
+            TitleRequestURL.season(seriesID: seriesID, number: number, baseURL: scope.baseURL),
+            scope: scope, decoding: SeasonSummary.self, operationName: "getSeriesSeason", timeout: 2)
+        return season.hasSeasonNumber && season.seasonNumber == number ? season : nil
     }
 
     func episodes(seriesID: String, season: Int, _ scope: ProfileScope) async throws -> [EpisodeSummary] {

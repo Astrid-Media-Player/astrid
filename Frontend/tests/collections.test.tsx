@@ -421,6 +421,46 @@ function detailState(overrides: Partial<CollectionDetailState> = {}): Collection
   };
 }
 
+/** Two episodes, one without a known show, beside titles of other kinds. */
+const mixedItems: CollectionDetailState["items"] = [
+  {
+    itemID: "episode:severance-s01e02",
+    title: "Half Loop",
+    kind: "episode",
+    seriesTitle: "Severance",
+    seriesID: "series:severance",
+    episodeLine: "The Final Season Episode 2 · Half Loop",
+    compactEpisodeLine: "E2 · Half Loop",
+    year: 2022,
+    overview: "",
+    isSeries: false,
+    isDirectlyPlayable: true,
+    canRemove: true,
+  },
+  {
+    itemID: "episode:unknown",
+    title: "Pilot",
+    kind: "episode",
+    episodeLine: "Season 1 Episode 1",
+    compactEpisodeLine: "S1 E1",
+    year: 2004,
+    overview: "",
+    isSeries: false,
+    isDirectlyPlayable: true,
+    canRemove: true,
+  },
+  {
+    itemID: "movie:heat-1995",
+    title: "Heat",
+    kind: "movie",
+    year: 1995,
+    overview: "",
+    isSeries: false,
+    isDirectlyPlayable: true,
+    canRemove: true,
+  },
+];
+
 describe("CollectionDetailScreen", () => {
   const sheetText = () => {
     const overlays = document.querySelectorAll(".astrid-collection-overlay");
@@ -545,6 +585,54 @@ describe("CollectionDetailScreen", () => {
     expect(buttons.every((button) => button.closest(".astrid-collection-title__actions"))).toBe(
       true,
     );
+    await unmount();
+  });
+
+  it("names an episode's show in the editor, with the episode underneath", async () => {
+    const { unmount } = await renderWith(
+      detailState({ items: mixedItems, total: 3 }),
+      <CollectionDetailScreen
+        collectionID="c1"
+        source="user"
+        title="Rainy days"
+        onBack={() => {}}
+      />,
+    );
+    const lines = Array.from(document.querySelectorAll(".astrid-collection-title__open")).map(
+      (card) => [
+        card.querySelector(".astrid-collection-card__title")?.textContent,
+        card.querySelector(".astrid-collection-card__count")?.textContent,
+      ],
+    );
+    expect(lines).toEqual([
+      ["Severance", "E2 · Half Loop"],
+      ["Pilot", "S1 E1"],
+      ["Heat", "1995"],
+    ]);
+    // A shortened line is reachable by keyboard and read out in full.
+    const counts = Array.from(document.querySelectorAll(".astrid-collection-card__count"));
+    expect(
+      counts.map((line) => [line.getAttribute("aria-label"), line.hasAttribute("tabindex")]),
+    ).toEqual([
+      ["The Final Season Episode 2 · Half Loop", true],
+      ["Season 1 Episode 1", true],
+      [null, false],
+    ]);
+    vi.useFakeTimers();
+    await act(async () => {
+      (counts[0] as HTMLElement).focus();
+      vi.advanceTimersByTime(500);
+    });
+    vi.useRealTimers();
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toBe(
+      "The Final Season Episode 2 · Half Loop",
+    );
+    // The actions change the episode, so they still name it.
+    expect(
+      document.querySelector(
+        `[aria-label="${t("Remove {title} from the collection", { title: "Half Loop" })}"]`,
+      ),
+    ).toBeTruthy();
     await unmount();
   });
 
@@ -1903,6 +1991,42 @@ describe("CollectionViewScreen", () => {
       ".astrid-collection-view__poster img",
     ) as HTMLImageElement | null;
     expect(poster?.getAttribute("src")).toBe("https://cdn.example/poster.jpg");
+    await view.unmount();
+  });
+
+  it("names an episode's show, opens both pages and filters by either name", async () => {
+    const view = await renderView({ items: mixedItems, total: 3 });
+    const cards = () =>
+      Array.from(view.container.querySelectorAll(".astrid-poster-card")).map((card) => [
+        card.querySelector(".astrid-poster-card__title")?.textContent,
+        card.querySelector(".astrid-poster-card__subtitle")?.textContent,
+      ]);
+    expect(cards()).toEqual([
+      ["Severance", "E2 · Half Loop"],
+      ["Pilot", "S1 E1"],
+      ["Heat", "1995"],
+    ]);
+    const first = view.container.querySelector(".astrid-poster-card")!;
+    await act(async () => {
+      first.querySelector<HTMLButtonElement>(".astrid-poster-card__title")!.click();
+      first.querySelector<HTMLButtonElement>(".astrid-poster-card__subtitle--link")!.click();
+    });
+    expect(view.openTitle.mock.calls.map(([id]) => id)).toEqual([
+      "series:severance",
+      "episode:severance-s01e02",
+    ]);
+
+    const input = view.container.querySelector<HTMLInputElement>(
+      `[aria-label="Search this collection's titles"]`,
+    )!;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    for (const query of ["severance", "half loop"]) {
+      await act(async () => {
+        setter?.call(input, query);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      expect(cards()).toEqual([["Severance", "E2 · Half Loop"]]);
+    }
     await view.unmount();
   });
 

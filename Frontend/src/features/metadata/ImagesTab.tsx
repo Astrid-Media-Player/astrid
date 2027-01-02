@@ -382,16 +382,11 @@ export function ImagesTab({
                 disabled={pending}
                 onClick={() => selectChoice(isSelected ? null : choice)}
               >
-                {choice.url ? (
-                  <ArtworkImage
-                    src={choice.url}
-                    kind={choice.type}
-                    mediaID={state.itemID}
-                    alt=""
-                    loading="lazy"
-                    draggable={false}
-                  />
-                ) : null}
+                <ImageChoicePreview
+                  key={JSON.stringify([state.itemID, choice.url])}
+                  choice={choice}
+                  itemID={state.itemID}
+                />
                 {isCurrent ? (
                   <span className="astrid-metadata-images__badge">{t("Current")}</span>
                 ) : null}
@@ -406,6 +401,38 @@ export function ImagesTab({
         </div>
       )}
     </div>
+  );
+}
+
+function ImageChoicePreview({ choice, itemID }: { choice: ItemImagePayload; itemID: string }) {
+  const [status, setStatus] = useState<"loading" | "loaded" | "failed">("loading");
+  const url = choice.url.trim();
+  // Native resolves server-relative URLs. The payload can also carry an
+  // inline preview, or the original reference when resolution failed.
+  const usable =
+    /^data:image\//i.test(url) || (/^https?:\/\/[^/?#\s]/i.test(url) && URL.canParse(url));
+
+  return (
+    <span
+      className="astrid-metadata-images__preview"
+      aria-hidden="true"
+      data-loaded={status === "loaded" || undefined}
+    >
+      <span className="astrid-metadata-images__fallback">
+        <Icon name="image" size={24} />
+      </span>
+      {usable && status !== "failed" ? (
+        <ArtworkImage
+          src={url}
+          kind={choice.type}
+          mediaID={itemID}
+          loading="lazy"
+          draggable={false}
+          onLoad={() => setStatus("loaded")}
+          onError={() => setStatus("failed")}
+        />
+      ) : null}
+    </span>
   );
 }
 

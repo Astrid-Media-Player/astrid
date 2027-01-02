@@ -189,7 +189,8 @@ extension HomeClient: CollectionStore, CollectionCapabilityReading {
         if let posterWidth = query.posterWidth { items.append(URLQueryItem(name: "poster_width", value: String(posterWidth))) }
         components?.queryItems = items
         guard let url = components?.url else { throw SiloAPIError.malformedProblem(statusCode: 0) }
-        return try await get(url, scope: scope, decoding: SectionPage.self, operationName: "listCatalogItems")
+        let page = try await get(url, scope: scope, decoding: SectionPage.self, operationName: "listCatalogItems")
+        return await namingEpisodeGroups(in: page, scope: scope)
     }
 
     /// `listCatalogItems` with `q=`: the viewer-scoped title search. Only the
