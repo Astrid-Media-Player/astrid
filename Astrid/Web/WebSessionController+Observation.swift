@@ -114,7 +114,10 @@ extension WebSessionController {
                 guard let self else { return }
                 self.themeMusic?.setPlayerCoversPage(self.playback.mode == .full)
                 self.emitPlaybackState()
-                self.refreshSeasonalDecoration()
+                if let effects = self.lastSnapshot?.seasonalEffects,
+                   effects.canDraw != (self.playback.mode == .hidden) {
+                    self.emitSnapshotIfChanged()
+                }
                 self.observePlayback()
             }
         }

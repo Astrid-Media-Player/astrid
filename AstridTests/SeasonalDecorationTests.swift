@@ -65,8 +65,7 @@ struct SeasonalDecorationControllerTests {
     @MainActor
     private final class Harness {
         let controller: WebSessionController
-        /// The decoration carried by each `app.stateChanged` event.
-        private(set) var reported: [SeasonalDecoration?] = []
+        private(set) var reported: [WebAppStateSnapshot] = []
         var now: Date
 
         init(defaults: UserDefaults, now: Date) throws {
@@ -80,7 +79,7 @@ struct SeasonalDecorationControllerTests {
             controller.emit = { [weak self] event, payload in
                 guard event == WebBridgeEvents.stateChanged,
                       let snapshot = try? payload?.decode(WebAppStateSnapshot.self) else { return }
-                self?.reported.append(snapshot.seasonalDecoration)
+                self?.reported.append(snapshot)
             }
         }
     }
@@ -118,24 +117,85 @@ struct SeasonalDecorationControllerTests {
     }
 
     @Test
-    func turningTheSettingOffRemovesTheDecorationAndPersists() async throws {
+    func preAuthenticationChangesUseTheSamePreferenceAsSettings() async throws {
         try await withHarness(on: localDate(12, 10)) { harness, defaults in
             let controller = harness.controller
             let model = AccountPreferencesModel(client: HomeClient(), scope: { nil })
             let key = WebPreferenceItem.seasonalDecorationsKey
-            #expect(controller.currentSnapshot().seasonalDecoration == .christmas)
+            let enabled = WebSeasonalEffectsState(decoration: .christmas, enabled: true, canDraw: true)
+            let disabled = WebSeasonalEffectsState(decoration: .christmas, enabled: false, canDraw: true)
+            #expect(controller.currentSnapshot().seasonalEffects == enabled)
 
-            _ = try await controller.handleLocalPreferenceSet(
-                key: key, fields: ["value": .bool(false)], model: model)
-            #expect(harness.reported == [nil])
+            _ = try await controller.handle(
+                command: WebBridgeCommands.setSeasonalDecorations, payload: ["value": .bool(false)])
+            #expect(harness.reported.map(\.seasonalEffects) == [disabled])
+            #expect(harness.reported.last?.stage == .connection)
+            #expect(WebPreferenceItem.seasonalDecorations(defaults: defaults).value == .bool(false))
 
-            // A later launch reads the same saved choice.
+            // A fresh controller reads the same saved choice.
             let relaunched = try Harness(defaults: defaults, now: harness.now)
             defer { relaunched.controller.stop() }
-            #expect(relaunched.controller.currentSnapshot().seasonalDecoration == nil)
+            #expect(relaunched.controller.currentSnapshot().seasonalEffects == disabled)
 
+            _ = try await controller.handleLocalPreferenceSet(
+                key: key, fields: ["value": .bool(true)], model: model)
+            _ = try await controller.handle(
+                command: WebBridgeCommands.setSeasonalDecorations, payload: ["value": .bool(false)])
             _ = try controller.handleLocalPreferenceReset(key: key, model: model)
-            #expect(harness.reported == [nil, .christmas])
+            #expect(harness.reported.map(\.seasonalEffects) == [disabled, enabled, disabled, enabled])
+        }
+    }
+
+    @Test
+    func theSavedChoiceSurvivesServerAndAuthenticationChanges() async throws {
+        try await withHarness(on: localDate(12, 10)) { harness, defaults in
+            let controller = harness.controller
+            let other = try Harness(defaults: defaults, now: harness.now)
+            defer { other.controller.stop() }
+            _ = try await controller.handle(
+                command: WebBridgeCommands.setSeasonalDecorations, payload: ["value": .bool(false)])
+            let store = StubCredentialStore()
+            let url = try #require(URL(string: "https://other.test"))
+            let signIn = SignInModel(
+                flow: SignInFlow(client: StubAuthenticator(), openBrowser: { _ in }),
+                baseURL: url, serverID: "other", store: store
+            )
+            other.controller.signInModel = signIn
+            #expect(other.controller.currentSnapshot().stage == .signIn)
+            #expect(other.controller.currentSnapshot().seasonalEffects?.enabled == false)
+            try store.save(
+                StoredCredentials(
+                    accessToken: "token", refreshToken: "refresh",
+                    account: SignedInAccount(
+                        id: "a1", username: "sam", email: "", role: .user, permissions: [],
+                        downloadAllowed: true, passwordChangeRequired: false
+                    )
+                ),
+                for: CredentialKey.forServer(at: url)
+            )
+            await signIn.loadOffer()
+            #expect(other.controller.currentSnapshot().stage == .profilePicker)
+            #expect(other.controller.currentSnapshot().seasonalEffects?.enabled == false)
+            await other.controller.signOut()
+            #expect(other.controller.currentSnapshot().stage == .signIn)
+            #expect(other.controller.currentSnapshot().seasonalEffects?.enabled == false)
+        }
+    }
+
+    @Test
+    func thePreAuthenticationCommandRejectsInvalidValuesAndScope() async throws {
+        try await withHarness(on: localDate(12, 10)) { harness, defaults in
+            let invalidPayloads: [[String: WebJSON]] = [
+                [:], ["value": .string("false")], ["value": .bool(false), "allDevices": .bool(true)]
+            ]
+            for payload in invalidPayloads {
+                await #expect(throws: WebBridgeError.self) {
+                    try await harness.controller.handle(
+                        command: WebBridgeCommands.setSeasonalDecorations, payload: payload)
+                }
+            }
+            #expect(WebPreferenceItem.seasonalDecorationsEnabled(in: defaults))
+            #expect(harness.reported.isEmpty)
         }
     }
 
@@ -143,14 +203,16 @@ struct SeasonalDecorationControllerTests {
         Notification.Name.NSCalendarDayChanged, .NSSystemClockDidChange, .NSSystemTimeZoneDidChange
     ])
     func seasonsStartAndEndWhileAstridStaysOpen(notification: Notification.Name) async throws {
-        try await withHarness(on: localDate(11, 30)) { harness, _ in
+        try await withHarness(on: localDate(11, 30)) { harness, defaults in
+            defaults.set(false, forKey: WebPreferenceItem.seasonalDecorationsKey)
             for (month, day) in [(12, 1), (12, 2), (12, 27), (12, 31)] {
                 harness.now = try localDate(month, day)
                 NotificationCenter.default.post(name: notification, object: nil)
                 await drainMainQueue()
             }
             // 2 December changes nothing, so it reports nothing.
-            #expect(harness.reported == [.christmas, nil, .newYear])
+            #expect(harness.reported.map { $0.seasonalEffects?.decoration } == [.christmas, nil, .newYear])
+            #expect(harness.reported.compactMap { $0.seasonalEffects?.enabled } == [false, false])
 
             harness.controller.stop()
             // Stopping the player queues one last playback update.
@@ -166,20 +228,21 @@ struct SeasonalDecorationControllerTests {
     func nothingIsDrawnWhileThePlayerIsOnScreen() async throws {
         try await withHarness(on: localDate(10, 31)) { harness, _ in
             let playback = harness.controller.playback
-            #expect(harness.controller.currentSeasonalDecoration == .halloween)
+            #expect(harness.controller.currentSeasonalEffects?.decoration == .halloween)
+            #expect(harness.controller.currentSeasonalEffects?.canDraw == true)
 
             _ = playback.prepare(watch: try WatchState(data: Data("{}".utf8)), itemID: "movie:1")
             #expect(playback.mode == .full)
-            #expect(harness.controller.currentSeasonalDecoration == nil)
-            await waitUntil { harness.reported == [nil] }
+            #expect(harness.controller.currentSeasonalEffects?.canDraw == false)
+            await waitUntil { harness.reported.map { $0.seasonalEffects?.canDraw } == [false] }
 
             playback.minimise()
             #expect(playback.mode == .mini)
-            #expect(harness.controller.currentSeasonalDecoration == nil)
+            #expect(harness.controller.currentSeasonalEffects?.canDraw == false)
 
             playback.stop()
-            await waitUntil { harness.reported == [nil, .halloween] }
-            #expect(harness.reported == [nil, .halloween])
+            await waitUntil { harness.reported.last?.seasonalEffects?.canDraw == true }
+            #expect(harness.reported.map { $0.seasonalEffects?.canDraw } == [false, true])
         }
     }
 

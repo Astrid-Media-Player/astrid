@@ -1,3 +1,7 @@
+:root {
+  --seasonal-motion: 180ms var(--ease-settle);
+}
+
 /* Seasonal decorations, drawn by SeasonalDecorations. The layer sits below
  * every other element and above the window background that `html` paints, so
  * it only shows where the interface leaves the background bare. Only
@@ -10,6 +14,21 @@
   overflow: hidden;
   contain: strict;
   pointer-events: none;
+  opacity: 1;
+  visibility: visible;
+}
+
+.astrid-seasonal[data-disabled] {
+  opacity: 0;
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .astrid-seasonal {
+    transition:
+      opacity var(--seasonal-motion),
+      visibility var(--seasonal-motion);
+  }
 }
 
 .astrid-seasonal > span {
@@ -110,7 +129,7 @@
 /* Hold still while nobody can see the page, and beneath anything that covers
  * it. A dialog blurs what is behind it, and movement there would repaint the
  * blur on every frame. */
-.astrid-seasonal[data-paused] > span,
+.astrid-seasonal:is([data-paused], [data-disabled]) > span,
 body:has(.astrid-settings-overlay, .astrid-dialog-backdrop) .astrid-seasonal > span {
   animation-play-state: paused;
 }
@@ -119,5 +138,97 @@ body:has(.astrid-settings-overlay, .astrid-dialog-backdrop) .astrid-seasonal > s
 @media (prefers-reduced-motion: reduce) {
   .astrid-seasonal[data-decoration] > span {
     animation: none;
+  }
+}
+
+/* Anchored to the shared auth viewport, outside the form and its layout. */
+.astrid-seasonal-control {
+  position: absolute;
+  inset-block-start: var(--space-4);
+  inset-inline-end: var(--space-6);
+  width: 58px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.astrid-seasonal-control:hover {
+  border-color: var(--field-focus);
+  background: var(--surface-raised);
+}
+
+.astrid-seasonal-control:focus-visible {
+  outline-offset: 3px;
+}
+
+.astrid-seasonal-control__stops {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  place-items: center;
+  color: var(--text-tertiary);
+  opacity: 0.78;
+}
+
+.astrid-seasonal-control__stops::before,
+.astrid-seasonal-control__stops::after {
+  content: "";
+  border-radius: var(--radius-full);
+  background: currentColor;
+}
+
+.astrid-seasonal-control__stops::before {
+  width: 7px;
+  height: 1px;
+}
+
+.astrid-seasonal-control__stops::after {
+  width: 4px;
+  height: 4px;
+}
+
+.astrid-seasonal-control__thumb {
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-start: 2px;
+  display: grid;
+  width: 24px;
+  height: 22px;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  background: var(--surface-hover);
+  color: var(--text-secondary);
+}
+
+.astrid-seasonal-control[aria-checked="true"] .astrid-seasonal-control__thumb {
+  transform: translateX(28px);
+  background: color-mix(in srgb, var(--accent) 48%, var(--surface-hover));
+  color: var(--text-primary);
+}
+
+.astrid-seasonal-control[aria-checked="true"]:dir(rtl) .astrid-seasonal-control__thumb {
+  transform: translateX(-28px);
+}
+
+.astrid-seasonal-control[aria-checked="true"]:hover .astrid-seasonal-control__thumb {
+  background: color-mix(in srgb, var(--accent) 65%, var(--surface-hover));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .astrid-seasonal-control {
+    transition:
+      background-color var(--motion-fast),
+      border-color var(--motion-fast);
+  }
+
+  .astrid-seasonal-control__thumb {
+    transition:
+      transform var(--seasonal-motion),
+      background-color var(--seasonal-motion),
+      color var(--seasonal-motion);
   }
 }

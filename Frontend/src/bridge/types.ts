@@ -288,6 +288,7 @@ export const Commands = {
   preferencesState: "preferences.state",
   preferencesSync: "preferences.sync",
   preferencesSet: "preferences.set",
+  setSeasonalDecorations: "preferences.setSeasonalDecorations",
   preferencesReset: "preferences.reset",
   /** Writes the acting profile's details (name, child flag, PIN, preset profile photo). */
   preferencesProfile: "preferences.profile",
@@ -602,13 +603,23 @@ export interface ProfileSummary {
  * Swift. Swift owns the calendar. */
 export type SeasonalDecoration = "christmas" | "newYear" | "halloween";
 
+/** Mirrors `WebSeasonalEffectsState` in Swift. */
+export interface SeasonalEffectsState {
+  decoration: SeasonalDecoration;
+  enabled: boolean;
+  canDraw: boolean;
+}
+
+export interface SetSeasonalDecorationsPayload {
+  value: boolean;
+}
+
 /** The app state snapshot, mirrored as `WebAppStateSnapshot` in Swift. */
 export interface AppStateSnapshot {
   smoothScrolling?: boolean;
   posterGlow?: boolean;
-  /** The decoration to draw now. Absent outside a season, with the setting
-   * off, and while the player is on screen. */
-  seasonalDecoration?: SeasonalDecoration;
+  /** Absent outside a season. */
+  seasonalEffects?: SeasonalEffectsState;
   /** The acting profile's stored default library tab, scoped to the server
    * and account. Absent until a profile is selected. */
   defaultLibraryTab?: "recommended" | "library" | "collections";
