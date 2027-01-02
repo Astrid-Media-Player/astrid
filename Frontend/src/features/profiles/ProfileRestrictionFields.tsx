@@ -74,6 +74,8 @@ export function ProfileRestrictionFields({
   };
   const age = restrictions.maxAdvisoryAge ?? null;
   const allowed = restrictions.allowedLibraryIDs;
+  // Settings uses its compact select. The dialog keeps one column of equal widths.
+  const selectClass = draft ? undefined : "astrid-pref-select--control";
 
   const changeAge = (value: string) => {
     if (value) onChange({ maxAdvisoryAge: Number(value) });
@@ -87,6 +89,7 @@ export function ProfileRestrictionFields({
     <dl className="astrid-settings-facts">
       <SettingsFact field label={t("Content rating limit")}>
         <SearchableSelect
+          className={selectClass}
           aria-label={t("Content rating limit")}
           value={restrictions.maxContentRating}
           disabled={busy}
@@ -104,6 +107,7 @@ export function ProfileRestrictionFields({
       {restrictions.maxAdvisoryAgeSupported ? (
         <SettingsFact field label={t("Advisory age limit")}>
           <SearchableSelect
+            className={selectClass}
             aria-label={t("Advisory age limit")}
             value={age === null ? "" : String(age)}
             disabled={busy}
@@ -132,6 +136,7 @@ export function ProfileRestrictionFields({
 
       <SettingsFact field label={t("Playback quality limit")}>
         <SearchableSelect
+          className={selectClass}
           aria-label={t("Playback quality limit")}
           value={restrictions.maxPlaybackQuality}
           disabled={busy}
